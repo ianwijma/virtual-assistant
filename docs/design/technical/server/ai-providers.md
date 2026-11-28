@@ -54,9 +54,11 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
 An assistant does not ask for confirmation before it acts, for now, with
 two exceptions: it asks before it searches a person's clipboard (see
 [clipboard](clipboard.md)), and a reply to an email is sent only
-after the person has seen or heard it (see [email](email.md)). The
-first tools carry no real risk: nothing buys anything, and a message or a
-broadcast to the household goes out directly. Confirmation is added when
+after the person has seen or heard it (see [email](email.md)). Such a
+question is an approval, kept and answered as described in
+[approvals](approvals.md). The first tools carry no real risk: nothing
+buys anything, and a message or a broadcast to the household goes out
+directly. Confirmation is added when
 a tool arrives that needs it, or when use shows that one does. The gateway
 every tool call passes is where it would be added.
 
