@@ -462,3 +462,27 @@ are 25 November 2026 unless a section says otherwise.
 | 435 | The trade mark search for the name waits until the name is used in public | [identity](design/visual/identity.md) |
 | 436 | The speed of the blur is not measured ahead, and whether a toolkit can grow one thing out of another is found out during the build | [glass](design/visual/glass.md) |
 | 437 | The interface is calm and precise and the characters are warm and playful; "character" is the word for an assistant's look and behaviour, "figure" for its drawn body | [identity](design/visual/identity.md) |
+| 438 | Settled things are kept for a month by default, and the time can be set | [visual](design/visual/README.md) |
+| 439 | A notification card leaves after about 8 seconds unless it needs an answer | [visual](design/visual/README.md) |
+| 440 | A new notification stays at the top of the list until it is seen | [phone](design/visual/phone.md) |
+| 441 | The sheet of a clipboard item has the desktop's actions as buttons | [phone](design/visual/phone.md) |
+| 442 | The shelf holds up to three glance bars, the most pressing, and an admin can pin one | [tablet](design/visual/tablet.md) |
+| 443 | An empty conversation column shows one quiet line, and mute is a slashed microphone | [tablet](design/visual/tablet.md) |
+| 444 | The column shows what fits and scrolls, and a card has at most two buttons | [tablet](design/visual/tablet.md) |
+| 445 | A wrong match of a voice is corrected by a touch on the chip or by voice | [tablet](design/visual/tablet.md) |
+| 446 | No countdown is shown before a conversation closes | [tablet](design/visual/tablet.md) |
+| 447 | An unanswered question to approve stays in Notifications; its rules are for the technical design | [tablet](design/visual/tablet.md) |
+| 448 | A voice that is not recognised carries on as a guest unless guests are not allowed | [tablet](design/visual/tablet.md) |
+| 449 | Anyone can change a tablet's comfort settings, and the rest is for an admin | [tablet](design/visual/tablet.md) |
+| 450 | While talking, the launcher shows the character on the left and the conversation on the right | [desktop](design/visual/desktop.md) |
+| 451 | The tray icon is the solid small logo in the tray's colour | [desktop](design/visual/desktop.md) |
+| 452 | The account switch shows people as photo rings and asks for a passcode | [desktop](design/visual/desktop.md) |
+| 453 | A device's page also holds its name, room, kind, vibration, chat text size and sign-in | [admin panel](design/visual/admin-panel.md) |
+| 454 | A person's page holds name, photo, email, role, accent, devices and assistants | [admin panel](design/visual/admin-panel.md) |
+| 455 | Gallery pictures change every 5 minutes by default, settable per gallery | [admin panel](design/visual/admin-panel.md) |
+| 456 | The Speech page holds provider, language, voice, wake word sensitivity and tests | [admin panel](design/visual/admin-panel.md) |
+| 457 | Undo covers settings and names, not people, devices, approvals, sent things or deleted data | [admin panel](design/visual/admin-panel.md) |
+| 458 | At phone width the destinations are a plain list under the search field | [admin panel](design/visual/admin-panel.md) |
+| 459 | A new device is set up in five short steps | [admin panel](design/visual/admin-panel.md) |
+| 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
+| 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |

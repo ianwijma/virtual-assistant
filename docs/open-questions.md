@@ -56,17 +56,7 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. They are lettered so that the numbers below stay for the
-questions. The readings that the owner has since confirmed, or has seen
-and agreed to in the boards and mockups, are removed.
-
-P. Growing from what was touched is read as the rule for every sheet,
-   pop-up and new page in every client, with titles and other shared
-   parts moving into place. [motion]
-Z. The list of changes with before and after is read as planned and not
-   part of the first designs. [components]
-AH. "In the audit, agents, latency" is read as: the request timeline of
-   the admin panel records that a screen was composed. [components]
+unless corrected. All readings so far are confirmed by the owner.
 
 ## 1. Now
 
@@ -249,57 +239,9 @@ detail.
 
 ### The clients
 
-41. Are settled things kept for two weeks or for a month? [visual]
-42. How are the figure and the conversation arranged inside the
-   launcher, and how large is the figure there? [visual desktop]
-43. What is the tray icon? It waits for the logo. [visual desktop]
-44. How is the account switch designed, and where do the accounts on a
-   shared computer come from? [visual desktop]
-45. Where does the set-up choice, personal or household, sit among the
-   steps of the setup? [visual phone]
-46. How is the code for signing in entered: six boxes? [visual phone]
-47. Does a new notification that needs no answer stay at the top until
-   it is seen, or go to its place in the order at once? [visual phone]
-48. What does the sheet of a clipboard item show, and which actions does
-   it have beside Copy? [visual phone]
-49. How does the character look while home cannot be reached? This is
+41. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-50. How many glance bars fit on the shelf, and which ones are chosen?
-   [visual tablet]
-51. How long does a notification card stay on the screen before it
-   leaves? [visual tablet]
-52. What does the conversation column show while it is empty, and how is
-   a muted microphone shown on its button? [visual tablet]
-53. How many rows does the column show before its list scrolls? [visual
-   tablet]
-54. Which buttons does each kind of card have? [visual tablet]
-55. How is a wrong match of a voice to a person corrected? [visual
-   tablet]
-56. Is a countdown shown before a conversation closes? [visual tablet]
-57. After how long does an unanswered question to approve count as No,
-   and who may approve what? [visual tablet]
-58. What may a guest do at a tablet, and is "carry on as a guest"
-   offered to a voice that is not recognised? [visual tablet]
-59. Which settings may anyone at the tablet change, and which only an
-   admin? [visual tablet]
-60. What are the steps of the setup of a tablet, beyond the welcome and
-   the invite code, and what is shown when a code is refused or has run
-   out? [visual tablet]
-61. Which further settings does the page of a device hold, such as
-   vibration on a phone? [visual admin panel]
-62. Which fields does the page of a person hold, and what does "Invite a
-   person" open? [visual admin panel]
-63. How often do the pictures of a gallery change, and which size and
-   kind of picture can be added? [visual admin panel]
-64. Which fields does the Speech page hold beyond provider, language and
-   voice? [visual admin panel]
-65. Which changes count as safe to undo in the audit log, and which
-   filters does the log have? [visual admin panel]
-66. At the width of a phone, are the destinations a plain list under the
-   search field, as drawn? [visual admin panel]
-67. Where does the set-up pane of the voice page sit among the panes of
-   the setup? [visual voice page]
-68. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -309,7 +251,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-69. Before the name is used in public: a search of the trade mark
+43. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

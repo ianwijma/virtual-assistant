@@ -65,24 +65,29 @@ Status: started. The idle screen and the active screen are set.
 - **The time before a conversation closes is 30 seconds at first.**
 - **The character shows that the conversation is about to close,** by
   winding down.
+- **The shelf holds up to three glance bars, the most pressing ones:**
+  what is running now, then the next reminder, then one more. An admin can
+  pin a bar that always shows.
+- **The conversation column is empty until something is said,** with one
+  quiet line. A muted microphone is a microphone with a slash on a pressed
+  button, and the character looks muted.
+- **The column shows as many rows as fit and then scrolls.** A card has
+  one primary action and at most one other; the rest is in its sheet.
+- **A wrong match of a voice is corrected by touch or by voice.** A touch
+  on the chip with the name offers the other people and Guest, and a
+  person can also say that they are someone else.
+- **No countdown is shown before a conversation closes.** The character
+  winding down is the sign.
+- **A question to approve that is not answered stays in Notifications,**
+  under what needs attention, when its sheet closes with the conversation.
+  Who may approve what, and after how long it counts as No, is for the
+  technical design.
+- **A voice that is not recognised carries on as a guest,** with a Guest
+  chip, unless guests are not allowed on that device or in the household.
+  Then the assistant says that it cannot help.
+- **Anyone at the tablet can change the comfort settings:** volume,
+  brightness, the size of the chat's text and how dark it gets. Everything
+  else is for an admin.
 
 ## Open questions
 
-- How many glance bars fit on the shelf, and which ones are chosen?
-- How long does a notification card stay on the screen before it
-  leaves?
-- What does the conversation column show while it is empty, and how is
-  a muted microphone shown on its button?
-- How many rows does the column show before its list scrolls?
-- Which buttons does each kind of card have?
-- How is a wrong match of a voice to a person corrected?
-- Is a countdown shown before a conversation closes?
-- After how long does an unanswered question to approve count as No,
-  and who may approve what?
-- What may a guest do at a tablet, and is "carry on as a guest" offered
-  to a voice that is not recognised?
-- Which settings may anyone at the tablet change, and which only an
-  admin?
-- What are the steps of the setup of a tablet, beyond the welcome and
-  the invite code, and what is shown when a code is refused or has run
-  out?

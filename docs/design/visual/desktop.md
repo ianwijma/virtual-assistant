@@ -86,6 +86,14 @@ settings are set.
 - **A question from an assistant stays on screen until it is answered or
   dismissed.**
 - **The order of the actions follows this person's own use.**
+- **While a person talks to the assistant the launcher widens:** the
+  character stands on the left at about a third of the width, and the
+  conversation and the field to type are on the right.
+- **The tray icon is the solid small form of the logo,** in one colour
+  that follows the system tray.
+- **The account switch shows the people as photos in their rings, and then
+  asks for a passcode.** Where the accounts on a shared computer come from
+  is for the technical design.
 
 ## The keys for actions
 
@@ -124,8 +132,3 @@ tried out in use.
 
 ## Open questions
 
-- How are the figure and the conversation arranged inside the launcher,
-  and how large is the figure there?
-- What is the tray icon? It waits for the logo.
-- How is the account switch designed, and where do the accounts on a
-  shared computer come from?

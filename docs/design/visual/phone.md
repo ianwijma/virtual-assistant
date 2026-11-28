@@ -78,15 +78,13 @@ Status: started. The screens, how they are joined and the call are set.
 - **The fixed button shows a grid icon with the word "All".**
 - **The line of text is switched on with a button on the call screen,**
   and the app remembers it.
+- **A new notification stays at the top until it has been seen,** also one
+  that needs no answer.
+- **The sheet of a clipboard item shows its whole content, and where and
+  when it was copied.** Its buttons are the actions of the desktop: Copy,
+  Open, Save to a file, Pin, Send to a device and Delete.
 
 ## Open questions
 
-- Where does the set-up choice, personal or household, sit among the
-  steps of the setup?
-- How is the code for signing in entered: six boxes?
-- Does a new notification that needs no answer stay at the top until it
-  is seen, or go to its place in the order at once?
-- What does the sheet of a clipboard item show, and which actions does
-  it have beside Copy?
 - How does the character look while home cannot be reached? This is for
   the thread on the character.

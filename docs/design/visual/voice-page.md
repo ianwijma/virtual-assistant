@@ -37,11 +37,10 @@ folded into that of the app.
   set-up.**
 - **On a wide screen the page is the stage,** as the one folding design
   gives.
+- **The set-up pane is the same third step as on any device.**
 
 ## Open questions
 
-- Where does the set-up pane of the voice page sit among the panes of
-  the setup?
 - How does a person reach the settings of the voice page, which has no
   menu?
 

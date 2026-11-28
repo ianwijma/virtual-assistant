@@ -94,6 +94,9 @@ mockups.
 - **The next components are the ones the mockups need:** the launcher's
   search and results, a sheet, a menu, the tab bar and the side bar, a
   table for logs, the chat, and each card of the A2UI catalog.
+- **The text of the chat has three sizes,** small, medium and large, with
+  medium at first. Small fits more on the screen; large can be read
+  without glasses.
 
 ## The examples
 

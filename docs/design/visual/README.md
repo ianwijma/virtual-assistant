@@ -114,6 +114,11 @@ One look for every screen the system has:
 - **The desktop launcher is the one window that does not fold.** It has
   its own sizes.
 - **A household tablet has four pinned areas, set by an admin.**
+- **Settled things are kept for a month at first,** and the household can
+  change that.
+- **A notification card at the top right leaves by itself after about 8
+  seconds.** One that needs an answer stays until it is answered. Either
+  way it is in Notifications afterwards.
 
 ## A fresh start
 
@@ -291,4 +296,3 @@ this work is merged. These decisions reach into it:
 
 Each subject's questions are in its own document.
 
-- Are settled things kept for two weeks or for a month?

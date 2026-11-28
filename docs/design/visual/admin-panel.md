@@ -64,18 +64,29 @@ Status: started. The principle and the layout are set.
 - **The figure in the welcome is that of the default household
   assistant.**
 - **The language is chosen on the welcome itself.**
+- **The page of a device also holds** its name, room and kind, vibration
+  on a phone, the size of the chat's text, and what it is signed in as.
+- **The page of a person holds** their name, photo, email address, role,
+  accent, devices and assistants. "Invite a person" opens a sheet for an
+  email address and a role.
+- **The pictures of a gallery change every 5 minutes at first,** set per
+  gallery from one minute to a day. Photos in the common formats can be
+  added; they are scaled down and cropped to fill the screen, with the
+  centre kept.
+- **The Speech page holds** provider, language and voice, the sensitivity
+  of the wake word, and a button to test each. Small changes may follow
+  from the earlier voice assistant.
+- **Undo is offered for a changed setting, accent, pinned areas and a
+  renamed thing.** It is not offered for removing a person or a device,
+  for an approval, for anything that was sent, or for deleted data. The
+  log is filtered by person, by kind of change and by date.
+- **At the width of a phone the destinations are a plain list under the
+  search field.**
+- **A new device is set up in five short steps:** a welcome; finding the
+  home server; personal or household; signing in with an email address and
+  a code in six boxes, or an invite code; and a last pane for its name,
+  its room and the microphone. A code that is refused or has run out
+  shakes, says why in one line, and offers to ask an admin for a new one.
 
 ## Open questions
 
-- Which further settings does the page of a device hold, such as
-  vibration on a phone?
-- Which fields does the page of a person hold, and what does "Invite a
-  person" open?
-- How often do the pictures of a gallery change, and which size and
-  kind of picture can be added?
-- Which fields does the Speech page hold beyond provider, language and
-  voice?
-- Which changes count as safe to undo in the audit log, and which
-  filters does the log have?
-- At the width of a phone, are the destinations a plain list under the
-  search field, as drawn?
