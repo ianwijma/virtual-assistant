@@ -216,7 +216,7 @@ The boards in `examples/`:
 | [material-board.html](examples/material-board.html) | Four designs of the material: as first drawn, more glass, calmer, closer to Apple | Chosen from |
 | [launcher-board.html](examples/launcher-board.html) | The desktop launcher at four levels of see-through | Chosen from |
 | [tablet-board.html](examples/tablet-board.html) | Five arrangements of the tablet around the character, and one without a figure | Chosen from |
-| [name-and-logo-board.html](examples/name-and-logo-board.html) | Six name directions and six logo marks | "Hearth" chosen and later dropped; logo to a second round |
+| [name-and-logo-board.html](examples/name-and-logo-board.html) | Six name directions and six logo marks | Chosen from; the name shown is now "Heem"; logo to a second round |
 | [tablet-idle-board.html](examples/tablet-idle-board.html) | Five designs of the tablet while nobody is using it | Chosen from; a second round follows |
 | [phone-home-board.html](examples/phone-home-board.html) | Five designs of the first screen of the phone app | Chosen from; a second round follows |
 | [phone-talk-board.html](examples/phone-talk-board.html) | Five designs of the phone while talking to an assistant | Chosen from; a second round follows |

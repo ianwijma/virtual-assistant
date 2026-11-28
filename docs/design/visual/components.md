@@ -98,6 +98,13 @@ mockups.
   medium at first. Small fits more on the screen; large can be read
   without glasses.
 
+## A page for every shared element
+
+Every element that is used across the clients gets its own drawn
+example: each kind of button, field, toggle, chip, row, card, sheet,
+menu, bar and so on, in each of its states. This is made in a thread of
+its own, after the visual design is merged.
+
 ## The examples
 
 They are on [the example components page](examples/components.html), in

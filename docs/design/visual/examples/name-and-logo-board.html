@@ -52,7 +52,7 @@
 </div>
 <script>
   var names = [
-    ['Hearth', 'The fireplace at the centre of a home.', 'warm, the centre of the household.', 'light', 'accent-ember'],
+    ['Heem', 'An old Dutch word for a homestead.', 'rooted and calm, the ground a home stands on.', 'light', 'accent-ember'],
     ['Lares', 'In ancient Rome, the guardian spirits of a household.', 'characters that live in and look after the home.', 'dark', 'accent-aurora'],
     ['Familiar', 'A companion spirit, and the word for what you know well. It holds “family”.', 'a friendly presence that belongs to the family.', 'light', 'accent-tide'],
     ['Pane', 'A sheet of glass in a window.', 'the glass look; quiet, clear, a window onto the home.', 'dark', 'accent-moss'],
@@ -84,7 +84,7 @@
         '<rect x="22" y="22" width="52" height="52" rx="16" fill="var(--accent-2)" fill-opacity=".45" stroke="var(--text)" stroke-opacity=".3" stroke-width="2"/>' +
         '<rect x="36" y="36" width="52" height="52" rx="16" fill="url(#g' + i + ')" fill-opacity=".85" stroke="var(--text)" stroke-opacity=".4" stroke-width="2"/>';
     }],
-    ['D. Hearth glow', 'A doorway with a warm glow inside.', function (i) {
+    ['D. Warm glow', 'A doorway with a warm glow inside.', function (i) {
       return '<defs><radialGradient id="g' + i + '"><stop offset="0" stop-color="var(--accent-2)"/><stop offset="1" stop-color="var(--accent)"/></radialGradient></defs>' +
         '<path d="M18 86 V46 A30 30 0 0 1 78 46 V86 Z" fill="var(--accent)" fill-opacity=".22" stroke="var(--accent)" stroke-width="6" stroke-linejoin="round"/>' +
         '<circle cx="48" cy="62" r="20" fill="var(--accent-2)" fill-opacity=".3"/><circle cx="48" cy="62" r="12" fill="url(#g' + i + ')"/>';
@@ -105,7 +105,7 @@
   document.getElementById('mark-tiles').innerHTML = [['light', 'accent-tide'], ['dark', 'accent-aurora']].map(function (t) {
     return '<div class="tile backdrop ' + t[0] + ' ' + t[1] + '"><div class="marks">' + marks.map(function (m) {
       return '<div class="glass mark-card">' + svg(m, 'big') + '<div class="lab">' + m[0] + '</div><div class="idea">' + m[1] + '</div>' +
-        '<div class="small">' + svg(m, '') + 'Virtual Assistant</div></div>';
+        '<div class="small">' + svg(m, '') + 'Heem</div></div>';
     }).join('') + '</div></div>';
   }).join('');
 </script>

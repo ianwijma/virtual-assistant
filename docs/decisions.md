@@ -486,3 +486,4 @@ are 25 November 2026 unless a section says otherwise.
 | 459 | A new device is set up in five short steps | [admin panel](design/visual/admin-panel.md) |
 | 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
 | 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |
+| 462 | Every shared element gets its own drawn example, in a thread of its own after the visual design is merged | [components](design/visual/components.md) |
