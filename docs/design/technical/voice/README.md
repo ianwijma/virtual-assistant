@@ -106,7 +106,7 @@ These are targets to tune against, not gates.
 ## Open questions
 
 - What the first release offers to a tablet too old for the app, and to
-  a guest who has only a browser, now that the voice page comes after the
+  a guest who has only a browser, since the voice page comes after the
   first release. Options: accept the gap and say so; a typed chat in the
   browser as a smaller first piece; or bring the voice page forward.
   Recommendation: accept the gap for the first release.
