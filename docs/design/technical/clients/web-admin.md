@@ -55,8 +55,7 @@ fewer columns are in view, and at the width of a phone the destinations
 are a plain list under the search field.
 
 - **Settings can be searched.** The search field finds any setting by its
-  name and leads to it. The server holds the list of settings and their
-  names. See [settings](../server/settings.md).
+  name and leads to it. See [settings](../server/settings.md).
 - **Little is shown at once.** A page shows the high-level things first,
   and detail is one step further in. Every setting can be reached.
 - **Settings pages are made by hand,** so that they belong together. A page
@@ -66,10 +65,10 @@ are a plain list under the search field.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
-  previewed on the phone app, the tablet, the desktop and the admin panel,
-  drawn by the panel from the same tokens. The accent of one device is
-  previewed on that device only. See
-  [design tokens](../design-tokens.md).
+  previewed on the phone app, the tablet, the desktop and the admin panel.
+  The accent of one device is previewed on that device only. Whether the
+  panel draws the preview or the real devices show it is a question in
+  [protocol](../server/protocol.md#open-questions).
 
 ### Pages
 
@@ -147,11 +146,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- What does the language chosen on the welcome set: the language of the
-  panel for this person, the household's language, or the language of the
-  default assistant, which selects its speech models and wake words?
-  Recommendation: the language of the panel and of the default assistant
-  together, since English is the only one at first.
-- What does Undo do when the setting has changed again since the entry
-  was made? Recommendation: refuse, say who changed it last, and show the
-  current value.
+None at the moment. What the language chosen on the welcome sets is a
+question in [settings](../server/settings.md#open-questions), and Undo
+after a later change is one in [the server](../server/README.md#open-questions).
