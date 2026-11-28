@@ -173,8 +173,8 @@ to personal devices.
 - Whether opening an item that needs no answer settles it, or it waits
   for an acknowledgement. Recommendation: opening marks it seen only.
 - Where the choice of a notification's main action is kept: for the
-  person, or for each device. Recommendation: for each device, since it
-  is a key on the desktop and a touch elsewhere.
+  person, or for each device. Recommendation: for the person, with the
+  rest of their settings.
 - What happens to a settled thing older than the time it is kept:
   it is erased, or it only leaves Notifications and stays in the
   history, which is kept forever by default. Recommendation: it leaves
