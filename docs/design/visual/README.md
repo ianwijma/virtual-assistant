@@ -280,6 +280,11 @@ this work is merged. These decisions reach into it:
 
 ## Open questions
 
-
 Each subject's questions are in its own document.
 
+- Is the Overview on a phone the same thing as Notifications, or does it
+  hold more, such as the card of the assistant and what is running now?
+- How does a thing move from "needs attention" to "being worked on" and
+  to "settled": by what a person does, by itself, or both?
+- Within a section of Notifications, what is the order: what needs an
+  answer first, then the newest?
