@@ -271,5 +271,6 @@ are not gates.
   holds the pointer.
 - How does our own Wayland code reach the window that Slint makes, to ask
   for the blur behind it, and can it be made to work in the renderers that
-  have the blur? This is for research. Does the desktop of the owner's
-  machine, from before COSMIC, support the protocol at all?
+  have the blur? This is for research.
+- Does the desktop of the owner's machine, from before COSMIC, support
+  the protocol at all? This is for research.
