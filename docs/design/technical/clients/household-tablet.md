@@ -11,9 +11,9 @@ Status: draft. Android is in the first release. iOS follows after it.
 A second-hand tablet, an iPad or an Android tablet, set up once and left
 running. It is a voice device for everyone in the household, with a
 screen. It is the same app as the [phone app](mobile.md), chosen as a
-household device at set-up, and it is added with an admin's invite and
-approved by an admin. See
-[identity and sharing](../server/identity-and-sharing.md).
+household device at set-up. It announces itself to the server or uses an
+admin's invite, and waits for an admin's approval. See
+[pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the
   screen off.
@@ -47,9 +47,9 @@ device uses the roomy density.
   running timer, the next reminder or the number of items on the shopping
   list. The shelf holds up to three of the most pressing: what is running
   now, then the next reminder, then one more. An admin can pin a bar that
-  always shows, and it takes one of the three places. The server chooses
-  the bars and sends them. See [glance bars](../server/glance-bars.md).
-  They show from the device's cache while home cannot be reached.
+  always shows, and it takes one of the three places. See
+  [glance bars](../server/glance-bars.md). They show from the device's
+  saved copy while home cannot be reached.
 - **Several assistants.** A tablet shows one figure at a time. Only the
   assistants assigned to it appear. Small dots under the figure show that
   there are others. A touch on the dots changes the figure. The assistant
@@ -75,8 +75,7 @@ A device's settings hold:
 - **Which of two night screens it uses:** one that goes black except for
   the clock, or one that stops with the figure asleep and never goes fully
   black, such as in a living room.
-- **The hours, and how dark it gets.** The levels of light at which the
-  screen dims can be set.
+- **The hours.**
 
 This is the light and dark setting of the device, with the same options as
 any device. See [the clients](README.md).
@@ -129,9 +128,12 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-- Where does an admin change the settings that are not comfort settings:
-  in the admin panel only, or also on the tablet after identifying
-  themselves? Recommendation: in the admin panel only, since the tablet
-  has no sign-in of its own.
+- Where an admin changes the settings of a household tablet that are not
+  comfort settings, and how they show at the tablet that they are an
+  admin. A voice match is a convenience, not security. Options: the
+  admin signs in on the tablet; or the rest is changed only in the admin
+  panel and the tablet's own settings hold the comfort settings only.
+  Recommendation: the admin panel only, since the tablet has no sign-in
+  of its own.
 - Can an iPad read the light in the room, as the dark setting needs? This
   is for research. Without it, an iPad uses the hours.
