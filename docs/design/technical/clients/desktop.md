@@ -24,7 +24,8 @@ and a work server. See
 
 The switch shows the people as their photos, each in a ring in the
 person's accent, and then asks for the passcode. Where the list of
-accounts on a shared computer comes from is an open question below.
+accounts on a shared computer comes from is a question in
+[identity and sharing](../server/identity-and-sharing.md#open-questions).
 
 ## The launcher
 
@@ -186,7 +187,8 @@ real desktop depends on the toolkit and the desktop. See
 - **The glass stays as designed over any desktop.** Text can be hard to
   read over some windows, and that is accepted for now. Thickening the
   glass by what is behind it comes after the first release, if the client
-  can find out how bright the windows are.
+  can find out how bright the windows are. That is a question in
+  [glass](../../visual/glass.md#open-questions).
 
 ## Requirements
 
@@ -257,11 +259,6 @@ are not gates.
 
 ## Open questions
 
-- Where does the list of accounts on a shared computer come from: the
-  people of the household's server, the computer's own users, or a list
-  made on the computer? Recommendation: the people of the server, so that
-  a photo and an accent are already there, with the computer holding only
-  which accounts are signed in on it.
 - Is the count of how often an action is used kept on the device, or does
   it follow the person to their other devices? Recommendation: on the
   device, like the shortcuts, since it needs no sync and each computer is
@@ -276,6 +273,3 @@ are not gates.
   for the blur behind it, and can it be made to work in the renderers that
   have the blur? This is for research. Does the desktop of the owner's
   machine, from before COSMIC, support the protocol at all?
-- Can the launcher find out how bright the windows behind it are, so that
-  its glass can thicken over a bright one? This is for research, after
-  the first release.
