@@ -18,6 +18,24 @@ Status: draft. The rules it builds on are in
 A QR code or an invite carries the server's address and the fingerprint
 of its key, so the device knows it is talking to the right server.
 
+## The five steps of setting up a device
+
+Every client sets up a new device with the same five panes, as the
+first-run setup of the server does, in the density of that device. See
+[the admin panel](../../visual/admin-panel.md).
+
+1. **A welcome,** where the language is chosen.
+2. **Finding the home server,** as above.
+3. **Personal or household.**
+4. **Signing in,** with an email address and a code in six boxes, or with
+   an invite code.
+5. **The last pane:** the device's name, its room and the microphone.
+
+- **A code that is refused or has run out** shakes and says why in one
+  line. It offers to ask an admin for a new one, which is a code an admin
+  issues.
+- The flows below say what happens behind these panes.
+
 ## A personal device
 
 1. The app finds the server and shows its name. It remembers the server's
@@ -56,13 +74,21 @@ it.
 
 ## A voice page
 
-1. The page is opened by its address. Without anything further it can
-   talk to guest assistants.
-2. The person chooses personal or household.
-3. Personal follows steps 2 to 5 of a personal device. The credential is
-   kept in the browser's storage.
-4. Household follows steps 2 to 5 of a household device, or uses an
+The voice page comes after the first release. It is the app's talking
+screen in a browser, and it is set up like any other device.
+
+1. The page is opened by its address. A browser that is not set up shows
+   the same choice screen as other devices: personal or household.
+2. Personal follows steps 2 to 5 of a personal device. The credential is
+   kept in the browser's storage, and so is how the page was set up. It
+   can be reset from the page.
+3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
+4. **A household can allow any browser to reach its guest assistant.**
+   This is a household setting, off at first. Where it is on, a browser
+   that is not set up can talk to the guest assistant at once, and a
+   quiet link on the page leads to the set-up. Where it is off, the page
+   must be set up first. See [settings](settings.md).
 
 ## Removing a device
 
@@ -72,6 +98,13 @@ it.
 
 ## Open questions
 
+- Where a household device's wait for approval fits in the five steps:
+  at the sign-in step, or after the last pane. Recommendation: after the
+  last pane, so that the admin sees the name and the room when they
+  approve.
+- How long a code lasts, how many tries it allows, whether it is six
+  digits or six characters, and whether an invite code uses the same six
+  boxes. This can be settled while building.
 - Whether finding the server by mDNS works reliably from an Android app
   and an iOS app, and on home networks that separate Wi-Fi clients. This
   is research still to do.
