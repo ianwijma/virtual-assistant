@@ -88,8 +88,8 @@ The app has a settings screen for this device, with the Save bar and a
 section for dangerous actions such as a reset. At first, a person's own
 settings live in the [admin panel](web-admin.md). The app has a quick link
 that opens it already signed in, using the app's own sign-in. A household
-device is set up with an admin's invite and then approved by an admin. See
-[identity and sharing](../server/identity-and-sharing.md).
+device announces itself or uses an admin's invite, and waits for an
+admin's approval. See [pairing](../server/pairing.md).
 
 ## iOS and macOS
 
