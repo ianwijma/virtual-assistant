@@ -14,8 +14,8 @@ body { background: var(--bg); }
 .in { position: absolute; left: 0; top: 0; display: flex; gap: 10px; padding: 10px; box-sizing: border-box; }
 .mini .in { width: 738px; height: 540px; zoom: .8; }
 .wide .in { width: 1200px; height: 640px; }
-.frame.wide.tall { height: 940px; }
-.wide.tall .in { height: 940px; }
+.frame.wide.tall { height: 1010px; }
+.wide.tall .in { height: 1010px; }
 .pn .in { width: 360px; height: 640px; zoom: .8; }
 .in > * { min-width: 0; min-height: 0; }
 .in .abs { position: absolute; }
@@ -247,9 +247,13 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
       path(['Devices', 'Kitchen tablet']) +
       '<div class="head">' + ib('device-tablet', 1) + '<div class="grow"><div class="t-title">Kitchen tablet</div><div class="t-label t-2">Household tablet &middot; last seen just now</div></div>' + online(1) + '</div>' +
       '<div class="sgrid">' +
+        sc('This device', '<div class="two">' + fld('Name', 'Kitchen tablet') + fld('Room', 'Kitchen') + '</div>' +
+          '<div class="srow"><span class="grow">Kind</span><span class="t-label t-2">Household tablet</span></div>' +
+          '<div class="srow"><span class="grow">Signed in as</span><span class="t-label t-2">Household</span></div>') +
         sc('Display', '<div>' + lab('Density') + seg(['Compact', 'Roomy'], 1) + '</div>' +
           '<div>' + lab('Light and dark') + seg(['Follow device', 'Light', 'Dark', 'By time', 'By room light'], 4) + '</div>' +
-          '<div>' + lab('Glass', 1) + seg(['Clear', 'Thicker', 'Solid'], 1) + '<div class="hint" style="margin-top:4px">Clear is the glass as designed. Solid follows reduced transparency.</div></div>') +
+          '<div>' + lab('Glass', 1) + seg(['Clear', 'Thicker', 'Solid'], 1) + '<div class="hint" style="margin-top:4px">Clear is the glass as designed. Solid follows reduced transparency.</div></div>' +
+          '<div>' + lab('Chat text size') + seg(['Small', 'Medium', 'Large'], 1) + '</div>') +
         sc('Sound and motion', srow('Conversation sounds', 0) + srow('Other sounds', 1) + srow('Reduced motion', 0) +
           '<div class="hint">Timers, alarms and notifications use the other sounds.</div>' +
           '<div class="srow" style="margin-top:var(--s-1)"><span class="grow">Accent</span><span class="sw s"></span><span class="t-label t-2">Follows the household (Tide)</span>' + chev() + '</div>') +
@@ -313,8 +317,15 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
     return side('People') + listCol('People', rows, 'Invite a person') +
       page(path(['People', 'Sam']) +
         '<div class="head">' + pav('S', 'ember', 52) + '<div><div class="t-title">Sam</div><div class="t-label t-2">Member</div></div></div>' +
-        grp([row('Email', 'sam@home.example'), row('Role', 'Member'), row('Photo', 'None, the initial is shown'), '<div class="row"><div class="grow ell">Accent</div><span class="sw s accent-ember"></span><span class="val">Ember</span>' + chev() + '</div>', row('Devices', '2 devices')]) +
+        grp([row('Name', 'Sam'), row('Photo', 'None, the initial is shown'), row('Email', 'sam@home.example'), row('Role', 'Member'), '<div class="row"><div class="grow ell">Accent</div><span class="sw s accent-ember"></span><span class="val">Ember</span>' + chev() + '</div>', row('Devices', '2 devices'), row('Assistants', 'Sage')]) +
         '<div class="t-label t-2" style="padding:0 var(--s-1)">A person is marked by a ring in their accent, with their photo or their initial.</div>');
+  }
+  function invite() {
+    return '<div class="bk behind">' + people() + '</div><div class="dim"></div>' +
+      '<div class="glass-thick abs sheet" style="text-align:left"><div class="t-heading">Invite a person</div>' +
+      fld('Email address', '<span class="ph">name@example.org</span>') +
+      '<div>' + lab('Role') + seg(['Member', 'Admin'], 0) + '</div>' +
+      '<div class="col" style="gap:var(--s-2)"><span class="btn btn-primary">Send invite</span><span class="btn btn-quiet">Cancel</span></div></div>';
   }
 
   /* 6 A character */
@@ -382,12 +393,15 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
   }
 
   /* 10 A destination without a list */
+  function tst(inner) { return '<div style="display:flex;gap:var(--s-2);align-items:flex-end"><div class="grow">' + inner + '</div><span class="btn">Test</span></div>'; }
+  function slider(v) { return '<div style="position:relative;height:20px;display:flex;align-items:center"><div class="track" style="flex:1"><i class="ac" style="left:0;width:' + v + '%"></i></div><span style="position:absolute;left:calc(' + v + '% - 9px);width:18px;height:18px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--glass-solid),var(--shadow-1)"></span></div><div class="hint" style="display:flex;justify-content:space-between"><span>Fewer false wakes</span><span>Hears more</span></div>'; }
   function speech() {
     return side('Speech') +
       page(path(['Speech']) + '<div class="t-title" style="padding:0 var(--s-1)">Speech</div>' +
         '<div class="sgrid" style="grid-template-columns:1fr 1fr">' +
-        sc('Speech to text', '<div>' + lab('Provider') + sel('Local model (small)') + '</div><div>' + lab('Language') + sel('English (UK)') + '</div>') +
-        sc('Text to speech', '<div>' + lab('Provider') + sel('Local voice (small)') + '</div><div>' + lab('Default voice') + sel('Warm, calm') + '</div>') + '</div>' +
+        sc('Speech to text', tst(lab('Provider') + sel('Local model (small)')) + '<div>' + lab('Language') + sel('English (UK)') + '</div>') +
+        sc('Text to speech', '<div>' + lab('Provider') + sel('Local voice (small)') + '</div>' + tst(lab('Default voice') + sel('Warm, calm'))) +
+        sc('Wake word', tst(lab('Wake word') + sel('Hey Juno')) + '<div>' + lab('Wake word sensitivity', 1) + slider(60) + '</div>') + '</div>' +
         '<div class="t-label t-2" style="padding:0 var(--s-1)">Better local and cloud options are suggested here once the household is set up.</div>');
   }
 
@@ -442,7 +456,8 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
       var end = a[4] ? '<span class="t-label t-2" style="display:flex;align-items:center;gap:6px;max-width:210px">' + I('info', 14) + a[4] + '</span>' : '<span class="btn btn-quiet">' + I('arrow-counter-clockwise', 14) + 'Undo</span>';
       return bigRow(pav(a[0], a[1], 32), a[2], a[3], 0, end);
     });
-    return side('Audit') + '<section class="col grow" style="gap:2px"><div class="t-heading" style="padding:var(--s-1) var(--s-2) 0">Audit</div><div class="t-caption" style="padding:0 var(--s-2) var(--s-1)">Every settings change &middot; newest first</div>' + rows.join('') + '</section>';
+    var chips = '<div class="chips" style="padding:0 var(--s-2) var(--s-1)">' + ['Person', 'Kind of change', 'Date'].map(function (c) { return '<span class="chip">' + c + ' ' + I('caret-down', 10) + '</span>'; }).join('') + '</div>';
+    return side('Audit') + '<section class="col grow" style="gap:2px"><div class="t-heading" style="padding:var(--s-1) var(--s-2) 0">Audit</div><div class="t-caption" style="padding:0 var(--s-2) var(--s-1)">Every settings change &middot; newest first</div>' + chips + rows.join('') + '</section>';
   }
 
   /* 15, 16 Setup */
@@ -499,16 +514,16 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
       ['Every device has the same settings: density (a tablet starts roomy), light and dark (follow the device, light, dark, by the time, or by the light in the room, which a new tablet starts on), the glass level (clear, thicker or solid), sounds and reduced motion. Conversation sounds are off unless switched on; every other sound is on unless switched off.',
        'A household tablet also has the wallpaper gallery assigned to it and its four pinned areas, set by an admin. Nothing on the tablet marks them as set by an admin. A phone or a desktop has neither: the wallpaper is only for a household device. Its accent is a link to the next screen.',
        'Three changed settings carry a dot, and the Save bar counts them. Reset this device and Remove this device sit last, in a separate group for dangerous actions: each asks first, then acts at once, and neither goes through the Save bar. Asked-for cards and the idle figure follow the household; the tag shows that the value is set for the household and a device can differ.',
-       'Not decided: which further settings a device page holds, such as vibration on a phone.']],
+       'The page starts with This device: its name, room and kind, and who it is signed in as. A phone’s page also has vibration.']],
     ['3. A device’s accent', 'The accent of one device, previewed on that device only.', 0, [F('wide', 1, deviceAccent)],
       ['A device follows the household’s accent until it is given its own. The same built-in accents, pairs and colour wheel are used as for the household. The preview shows the one device (here, a tablet); it does not show the other three.',
        'The most specific accent wins: a person’s own, then the device’s, then the household’s. The panel keeps the accent of the person signed in.']],
     ['4. Leaving with unsaved changes', 'A sheet asks: Save, Discard or Stay.', 0, [F('mini', 0, leave)],
       ['Leaving a page with changes that are not saved, by another destination, item or link, asks first. Save is the primary button; Stay returns to the page. The same sheet is used on every client.',
-       'Not decided: the count in the Save bar will open a list of the changes with each value before and after. It comes after the first designs.']],
-    ['5. People', 'The people of the household.', 0, [F('mini', 1, people)],
+       'Later: the count in the Save bar will open a list of the changes with each value before and after.']],
+    ['5. People', 'The people of the household.', 0, [F('mini', 1, people), F('mini', 0, invite)],
       ['Each person is marked by a round photo with a ring in their accent. A person without a photo shows their initial in the ring, on a soft fill of their accent (Sam, Jo and Kit here; Alex has a photo). A member who is not an admin sees only their own settings.',
-       'Not decided: the fields on a person’s page beyond those drawn, and what Invite a person opens.']],
+       'A person’s page shows their name, photo, email, role, accent, devices and assistants. Invite a person opens a small sheet: an email address, a role (Member or Admin) and Send invite.']],
     ['6. A character', 'The assistant’s figure beside its settings.', 1, [F('wide', 1, character)],
       ['Left, a glass card with the whole figure (it floats, so it is glass). The figure is drawn in its own two colours, which are not the panel’s accent. Right, a plain form: Identity, the two colours, Abilities, Brain, Scope and guests.',
        'The two colours are chosen with the same picker as an accent: pairs that go together, Shuffle, and a link to the free choice. A colour that is hard to read gives a warning and is allowed. Both can be the same colour.',
@@ -523,10 +538,10 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
     ['9. Wallpaper galleries', 'An admin makes galleries and assigns them to household devices.', 0, [F('wide', 1, wallpapers)],
       ['A gallery is a set of pictures. It is assigned to one household device, several, or all of them, and its pictures change by themselves with a slow fade. A wallpaper is only for a household device.',
        'Members adding pictures when an admin allows it comes close to the first release, so the switch is drawn but off, marked “Later”. Guests cannot add pictures.',
-       'Not decided: how often the pictures change (5 minutes is a placeholder), and the size and kind of pictures that can be added.']],
+       'How often the pictures change is set per gallery, from one minute to a day. Photos in the common formats can be added; they are scaled down and cropped to fill the screen, with the centre kept.']],
     ['10. A destination without a list', 'Speech: two columns, the page takes the room.', 0, [F('mini', 1, speech)],
       ['A destination without a list of items, such as Speech or Feedback, leaves out the second column, and the page takes the room. Appearance is the same.',
-       'Not decided: the fields of the Speech page beyond the provider, language and voice.']],
+       'Each provider, the voice and the wake word has a small Test button beside it. Wake word sensitivity is a slider. Small changes may follow from the earlier voice assistant.']],
     ['11. Search settings', 'Typing in the side bar’s search field.', 1, [F('mini', 0, search)],
       ['The search field finds any setting by its name. The results take the second and third columns as one wide list, each with the setting and the path to it. A result opens that setting’s page, and the three columns return.']],
     ['12. Request list', 'Recent requests, each with a strip of its steps.', 0, [F('mini', 1, requests)],
@@ -537,19 +552,20 @@ mark { background: var(--accent-soft); color: var(--text); border-radius: 3px; p
     ['14. Audit log', 'Every settings change, who made it, and Undo where it is safe.', 0, [F('mini', 1, audit)],
       ['The audit log has no list of items, so it is one wide list, newest first: what changed, who, when, and old to new. Undo is quiet, writes a new row, and never removes the old one.',
        'A change that cannot be put back cleanly has no button and says why in a line.',
-       'Not decided: which changes count as safe to undo, beyond these examples, and the filters.']],
+       'Undo is offered for a changed setting, an accent, pinned areas and a renamed thing. It is not offered for removing a person or a device, an approval, anything sent, or deleted data.']],
     ['15. First-run setup: Hello', 'The welcome of a new server.', 1, [F('mini', 1, hello, 'setup')],
       ['Follows Apple’s first setup. The figure of the default household assistant says Hello, with the greeting in a fixed handful of languages around it, for show. The language of the setup is chosen here, with the chip under it. Five dots across the top show the steps ahead.',
        'No side bar or top bar, since nothing is configured yet. One wide button at the bottom.']],
     ['16. First-run setup: the panes', 'Step 1, the mail account, and step 4, who should do the thinking.', 1, [F('mini', 1, function () { return step(1); }, 'setup'), F('mini', 0, function () { return step(4); }, 'setup')],
       ['One centred pane for each step: a round symbol, a large title, a short sentence, the few fields or choices, a quiet link for the alternative, and one wide Continue button. The back arrow is at the top left; the current dot is long.',
-       'The steps are mail, you, household, AI and speech. A phone, a tablet or a desktop that joins the household is set up with the same panes, in the density of that device.']],
+       'The steps are mail, you, household, AI and speech. A phone, a tablet or a desktop that joins the household is set up with the same panes, in the density of that device.',
+       'A new device is set up in five short steps: welcome; finding the home server; personal or household; signing in with a six-box code or an invite code; name, room and microphone.']],
     ['17. Medium width', 'From 600 to 1000: as many levels as fit, here two.', 1, [F('mini', 1, function () { return medium(0); }), F('mini', 0, function () { return medium(1); })],
       ['The three levels are the same at every width, and a screen shows as many as fit. With two columns the destinations and the list are in view first.',
        'Going into the third level, the page, turns the destinations into a narrow rail of icons at the left, beside the list and the page. The current destination is highlighted.']],
     ['18. Narrow width', 'Under 600: one level at a time, each taking the screen.', 0, [F('pn', 1, function () { return narrow(0); }), F('pn', 0, function () { return narrow(1); }), F('pn', 1, function () { return narrow(2); })],
       ['Each level becomes a full screen that drills in: the destinations, then the list, then the page, with a back arrow at the top left. The Save bar and the sheet that asks on leaving work the same way.',
-       'Not decided: what the destinations become at the width of a phone. They are drawn as a plain list under the search field.']]
+       'The destinations are a plain list under the search field.']]
   ];
   document.getElementById('shots').innerHTML = S.map(function (s, i) {
     var span = s[3].some(function (f) { return f.size.indexOf('wide') === 0; }) || s[3].length > 1;

@@ -82,8 +82,7 @@ One look for every screen the system has:
   or a person has started goes to being worked on. A snoozed thing
   returns to needs attention. A person can also move any item.
 - **Within a section, what needs an answer is first, then the newest.**
-- **Settled things are kept for two weeks to a month,** and are shown
-  per day.
+- **Settled things are shown per day.**
   These are the tablet of "The same stack, at the top" and the phone of
   "Into the Overview" on
   [the app notification board](examples/app-notification-board.html).

@@ -174,6 +174,16 @@
   .warn { display: flex; align-items: center; gap: var(--s-2); padding: 7px 10px; background: var(--surface-2); border: 1px solid var(--line); border-bottom: 2px solid var(--warning); border-radius: var(--r-md); flex: none; font-size: 11px; line-height: 14px; }
   .warn .w { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); flex: none; }
   .warn .btn { height: 26px; padding: 0 8px; font-size: 11px; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin-top: 14px; flex: none; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); display: block; }
+  .dots i.on { width: 18px; background: var(--accent); }
+  .codes { display: flex; gap: 6px; }
+  .codes .cb { flex: 1; min-width: 0; height: 44px; border-radius: var(--r-sm); background: var(--control); border: 1px solid var(--line); display: grid; place-items: center; font: 600 18px/1 var(--font-sans); }
+  .codes .cb.is-focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .cgrid .btn { height: auto; min-height: 34px; padding: 4px 6px; font-size: 11px; gap: 5px; white-space: normal; text-align: left; line-height: 13px; justify-content: flex-start; }
+  .seg3 { display: flex; }
+  .seg3 > * { flex: 1; justify-content: center; font: var(--type-label); font-size: 12px; }
   .opt { padding: 12px; display: flex; flex-direction: column; gap: 4px; border-radius: var(--r-lg); }
   .opt.on { outline: 2px solid var(--accent); }
 </style>
@@ -182,18 +192,19 @@
 <div class="mock-page">
 <header>
   <h1>Heem on the phone, personal use</h1>
-  <p>The phone as one person's device. Twenty-six screens, five to a row. The tab bar has four buttons the person sets (Overview, Juno, Timeline and Chat to begin with) and the fixed All button, with a grid icon and the word. Roomy density, touch sized. Icons are Phosphor, outlined. Where nothing is decided the screen is drawn plainly and its note says "Not decided".</p>
+  <p>The phone as one person's device. Twenty-eight screens, five to a row. The tab bar has four buttons the person sets (Overview, Juno, Timeline and Chat to begin with) and the fixed All button, with a grid icon and the word. Roomy density, touch sized. Icons are Phosphor, outlined.</p>
 </header>
 
 <div class="grid">
 
 <!-- 1 -->
 <figure class="screen">
-  <figcaption><h2>1. Set-up choice</h2><p>First run: what the device is for.</p></figcaption>
+  <figcaption><h2>1. Set-up choice</h2><p>Step 3 of 5: what the device is for.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb">
-      <div style="margin-top:var(--s-6)"><div class="t-caption">Heem</div><h1 class="t-title">Use this device as</h1></div>
+      <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i></div>
+      <div style="margin-top:var(--s-4)"><div class="t-caption">Heem</div><h1 class="t-title">Use this device as</h1></div>
       <div class="stack" style="margin-top:var(--s-3)">
         <div class="surface opt on"><span class="t-strong">Personal</span><span class="t-label t-2">My phone. My notifications, clipboard and assistants.</span></div>
         <div class="surface opt"><span class="t-strong">Household</span><span class="t-label t-2">A shared device in a room, for everyone.</span></div>
@@ -203,7 +214,7 @@
     </div>
   </div></div>
   <div class="notes">
-    <div class="note">Not decided. Two plain options, one selected with an accent outline, and one primary button. Where this sits among the first-run steps (a welcome, then one pane per step with five dots, as Apple does) is not decided.</div>
+    <div class="note">This is step 3 of five short steps: a welcome; finding the home server; personal or household; signing in or an invite code; name, room and microphone. Five dots at the top, the third current. Two plain options, one selected with an accent outline, and one primary button.</div>
     <div class="note">Personal goes on to sign-in. Household goes on to an invite code.</div>
   </div>
 </figure>
@@ -221,13 +232,31 @@
     </div>
   </div></div>
   <div class="notes">
-    <div class="note">Not decided. A plain form: one field, one primary button. The next step is six digit boxes for the code, which is not drawn.</div>
+    <div class="note">A plain form: one field, one primary button. The next step is the code (screen 3).</div>
   </div>
 </figure>
 
 <!-- 3 -->
 <figure class="screen">
-  <figcaption><h2>3. Overview</h2><p>What needs an answer, what is running, then the rest.</p></figcaption>
+  <figcaption><h2>3. The code</h2><p>Six boxes for the one-time code.</p></figcaption>
+  <div class="frames"><div class="frame pm backdrop dark">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb">
+      <div style="margin-top:var(--s-6)"><h1 class="t-title">Enter the code</h1><p class="t-label t-2" style="margin-top:var(--s-1)">We sent a code to alex@example.com.</p></div>
+      <div class="codes" style="margin-top:var(--s-3)"><span class="cb">4</span><span class="cb">8</span><span class="cb">1</span><span class="cb">6</span><span class="cb is-focus"></span><span class="cb"></span></div>
+      <div style="margin-top:var(--s-2)"><span class="link" style="padding-left:0">Send a new code</span></div>
+      <div class="spacer"></div>
+      <span class="btn btn-primary" style="height:48px;margin-bottom:16px">Sign in</span>
+    </div>
+  </div></div>
+  <div class="notes">
+    <div class="note">Six boxes, one digit each. Four are filled and the fifth has the focus. A quiet link, Send a new code, sits under them.</div>
+  </div>
+</figure>
+
+<!-- 4 -->
+<figure class="screen">
+  <figcaption><h2>4. Overview</h2><p>What needs an answer, what is running, then the rest.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-tide">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar ov" style="-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px));mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px))">
@@ -246,14 +275,14 @@
   </div></div>
   <div class="notes">
     <div class="note">Notifications is the hub for everything that needs a person: notifications, reminders, approvals and questions from an assistant. It has three sections, one under another: Needs attention, Being worked on and Settled. On a narrow screen the Overview shows them as one list under the Talk to Juno row; there is no greeting. Only the question has the primary button; a snoozed item carries a small mark. The list scrolls; the rest fades under the bar. Settled is folded to one line, “Settled today · 4”, that opens on a touch.</div>
-    <div class="note">Not decided: whether the Overview is the same thing as Notifications or holds more; how a thing moves between the sections.</div>
-    <div class="note">The assistant row starts a call. Its head is the small one, as in a row. The person is a round photo in a ring of their accent. A touch on a row lifts it into a sheet (screen 12).</div>
+    <div class="note">The Overview is Notifications with the Talk card on top. Things move between the sections by themselves and by hand. Within a section, what needs an answer is first, then the newest. Settled things are kept for a month and shown per day.</div>
+    <div class="note">The assistant row starts a call. Its head is the small one, as in a row. The person is a round photo in a ring of their accent. A touch on a row lifts it into a sheet (screen 13).</div>
   </div>
 </figure>
 
-<!-- 4 -->
+<!-- 5 -->
 <figure class="screen">
-  <figcaption><h2>4. A notification arrives</h2><p>It enters the top of Needs attention.</p></figcaption>
+  <figcaption><h2>5. A notification arrives</h2><p>It enters the top of Needs attention.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-tide">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar ov" style="-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px));mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px))">
@@ -271,13 +300,14 @@
   </div></div>
   <div class="notes">
     <div class="note">On a narrow screen a notification is the same row, entering the top of Needs attention with a soft accent fill and a New chip. There is no floating card; from 600 wide it is a glass card at the top right.</div>
-    <div class="note">Not decided: whether a notification that needs no answer keeps the top until it is seen, or goes to its place in the order of its section.</div>
+    <div class="note">A new notification stays at the top until it has been seen, also one that needs no answer.</div>
   </div>
 </figure>
 
 <!-- 4b -->
+<!-- 6 -->
 <figure class="screen">
-  <figcaption><h2>5. A notification, held</h2><p>Holding a row opens a menu of actions.</p></figcaption>
+  <figcaption><h2>6. A notification, held</h2><p>Holding a row opens a menu of actions.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-tide">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar ov">
@@ -304,9 +334,9 @@
   </div>
 </figure>
 
-<!-- 5 -->
+<!-- 7 -->
 <figure class="screen">
-  <figcaption><h2>6. Timeline</h2><p>Everything of today in one stream, newest first.</p></figcaption>
+  <figcaption><h2>7. Timeline</h2><p>Everything of today in one stream, newest first.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -326,9 +356,9 @@
   </div>
 </figure>
 
-<!-- 6 -->
+<!-- 8 -->
 <figure class="screen">
-  <figcaption><h2>7. Juno</h2><p>The assistant screen: the whole figure, ready to be talked to.</p></figcaption>
+  <figcaption><h2>8. Juno</h2><p>The assistant screen: the whole figure, ready to be talked to.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -344,13 +374,13 @@
   </div></div>
   <div class="notes">
     <div class="note">The figure has most of the screen, with room around it for a larger figure later, and breathes while it listens. The whole screen is the character's room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away. It is drawn in Juno's own two colours (violet and cyan) while the backdrop and the bar follow the person's accent, here Ember.</div>
-    <div class="note">A touch on the figure starts a call (screen 9). The bar stays.</div>
+    <div class="note">A touch on the figure starts a call (screen 10). The bar stays.</div>
   </div>
 </figure>
 
-<!-- 7 -->
+<!-- 9 -->
 <figure class="screen">
-  <figcaption><h2>8. Chat</h2><p>The conversation with an assistant, as text.</p></figcaption>
+  <figcaption><h2>9. Chat</h2><p>The conversation with an assistant, as text.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-moss">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -372,9 +402,9 @@
   </div>
 </figure>
 
-<!-- 8 -->
+<!-- 10 -->
 <figure class="screen">
-  <figcaption><h2>9. The call</h2><p>The whole figure, and three round buttons.</p></figcaption>
+  <figcaption><h2>10. The call</h2><p>The whole figure, and three round buttons.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <span class="glass cc"><i data-i="cc" data-s="18"></i></span>
@@ -392,13 +422,13 @@
   </div></div>
   <div class="notes">
     <div class="note">Like a call: no tab bar. Name and state with the time at the top, the standing figure, then Mute, Chat and End. End is red. The captions button is at the top right. The whole screen is the character's room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away.</div>
-    <div class="note">Chat folds the call into the chat (screen 11). End closes the call and returns to the screen the person came from. Muted, the figure turns grey and the button shows a slashed microphone. The conversation's sounds are off unless switched on, and the phone vibrates only if switched on.</div>
+    <div class="note">Chat folds the call into the chat (screen 12). End closes the call and returns to the screen the person came from. Muted, the figure turns grey and the button shows a slashed microphone. The conversation's sounds are off unless switched on, and the phone vibrates only if switched on.</div>
   </div>
 </figure>
 
-<!-- 9 -->
+<!-- 11 -->
 <figure class="screen">
-  <figcaption><h2>10. The call, with captions</h2><p>A line of what the assistant says.</p></figcaption>
+  <figcaption><h2>11. The call, with captions</h2><p>A line of what the assistant says.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <span class="glass cc on"><i data-i="cc" data-s="18"></i></span>
@@ -421,9 +451,9 @@
   </div>
 </figure>
 
-<!-- 10 -->
+<!-- 12 -->
 <figure class="screen">
-  <figcaption><h2>11. The call folds into the chat</h2><p>The call goes on while the chat is shown.</p></figcaption>
+  <figcaption><h2>12. The call folds into the chat</h2><p>The call goes on while the chat is shown.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb">
@@ -451,9 +481,9 @@
   </div>
 </figure>
 
-<!-- 11 -->
+<!-- 13 -->
 <figure class="screen">
-  <figcaption><h2>12. A row lifted into a sheet</h2><p>A touch on the Shopping row (screen 3).</p></figcaption>
+  <figcaption><h2>13. A row lifted into a sheet</h2><p>A touch on the Shopping row (screen 4).</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-tide">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -480,9 +510,9 @@
   </div>
 </figure>
 
-<!-- 12 -->
+<!-- 14 -->
 <figure class="screen">
-  <figcaption><h2>13. All areas</h2><p>The fixed All button opens a sheet that scrolls.</p></figcaption>
+  <figcaption><h2>14. All areas</h2><p>The fixed All button opens a sheet that scrolls.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-moss">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -514,13 +544,13 @@
   <div class="notes">
     <div class="note">A thick glass sheet grows from the fixed button and covers the lower part of the screen. The screen stays visible above it, dimmed. The button shows a grid icon with the word All, and it shows as selected.</div>
     <div class="note">Every area is a tile. The four on the bar have a soft fill. When there are more areas than fit, the sheet scrolls (the last row fades, with a thin scroll bar). A touch on an area opens it.</div>
-    <div class="note">Edit changes the four buttons of the bar (screen 14).</div>
+    <div class="note">Edit changes the four buttons of the bar (screen 15).</div>
   </div>
 </figure>
 
-<!-- 13 -->
+<!-- 15 -->
 <figure class="screen">
-  <figcaption><h2>14. Changing the bar</h2><p>Edit turns the four buttons into numbered slots.</p></figcaption>
+  <figcaption><h2>15. Changing the bar</h2><p>Edit turns the four buttons into numbered slots.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-moss">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -554,9 +584,9 @@
   </div>
 </figure>
 
-<!-- 14 -->
+<!-- 16 -->
 <figure class="screen">
-  <figcaption><h2>15. Shopping list</h2><p>A list, shared with the household.</p></figcaption>
+  <figcaption><h2>16. Shopping list</h2><p>A list, shared with the household.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-tide">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -577,9 +607,9 @@
   </div>
 </figure>
 
-<!-- 15 -->
+<!-- 17 -->
 <figure class="screen">
-  <figcaption><h2>16. Clipboard</h2><p>A touch on an item copies it.</p></figcaption>
+  <figcaption><h2>17. Clipboard</h2><p>A touch on an item copies it.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -595,13 +625,13 @@
   </div></div>
   <div class="notes">
     <div class="note">Plain rows: a preview cut to one line, the device it came from and its age. A touch on a row copies the item to this phone, and the row says Copied for a moment (the first row here).</div>
-    <div class="note">Holding a row opens the item (screen 17).</div>
+    <div class="note">Holding a row opens the item (screen 18).</div>
   </div>
 </figure>
 
-<!-- 16 -->
+<!-- 18 -->
 <figure class="screen">
-  <figcaption><h2>17. A clipboard item, held</h2><p>Holding a row opens the item.</p></figcaption>
+  <figcaption><h2>18. A clipboard item, held</h2><p>Holding a row opens the item.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -611,22 +641,28 @@
       </div>
     </div>
     <nav class="glass-thick tb dim" data-on="4"></nav>
-    <div class="glass-thick sheet" style="top:110px">
-      <div class="hd"><i data-i="link" data-s="20"></i><span class="tx" style="flex:1"><span class="t-strong" style="display:block">Link</span><span class="sub2">Alex’s desktop · 2 min ago</span></span><span class="btn btn-quiet btn-icon" style="width:32px;height:32px"><i data-i="x" data-s="16"></i></span></div>
+    <div class="glass-thick sheet" style="top:84px;left:8px;right:8px;padding:12px">
+      <div class="hd"><i data-i="link" data-s="20"></i><span class="tx" style="flex:1"><span class="t-strong" style="display:block">Link</span><span class="sub2">Copied on Alex’s desktop · 2 min ago</span></span><span class="btn btn-quiet btn-icon" style="width:32px;height:32px"><i data-i="x" data-s="16"></i></span></div>
       <div class="surface" style="padding:var(--s-2) var(--s-3);font:var(--type-mono);font-size:12px;word-break:break-all">https://recipes.example/pasta/quick-tomato</div>
-      <div class="sub2">Text · 41 characters · copied once on this phone</div>
-      <div class="acts"><span class="btn"><i data-i="trash" data-s="16"></i>Remove</span><span class="btn btn-primary"><i data-i="copy" data-s="16"></i>Copy</span></div>
+      <div class="sub2">Text · 41 characters</div>
+      <div class="cgrid">
+        <span class="btn btn-primary"><i data-i="copy" data-s="14"></i>Copy</span>
+        <span class="btn"><i data-i="open" data-s="14"></i>Open</span>
+        <span class="btn"><i data-i="save" data-s="14"></i>Save to a file</span>
+        <span class="btn"><i data-i="pin" data-s="14"></i>Pin</span>
+        <span class="btn"><i data-i="send" data-s="14"></i>Send to a device</span>
+        <span class="btn btn-danger"><i data-i="trash" data-s="14"></i>Delete</span>
+      </div>
     </div>
   </div></div>
   <div class="notes">
-    <div class="note">The item opens as a sheet that grows from the row, with its whole content and what else is known about it.</div>
-    <div class="note">Not decided: which details the sheet shows, and which actions it offers beside Copy. The ones drawn are a plain proposal.</div>
+    <div class="note">The item opens as a sheet that grows from the row. It shows the whole content, where and when it was copied, and the actions of the desktop: Copy, Open, Save to a file, Pin, Send to a device and Delete.</div>
   </div>
 </figure>
 
-<!-- 17 -->
+<!-- 19 -->
 <figure class="screen">
-  <figcaption><h2>18. Settings, level one</h2><p>The groups. Each level takes the screen in turn.</p></figcaption>
+  <figcaption><h2>19. Settings, level one</h2><p>The groups. Each level takes the screen in turn.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -653,9 +689,9 @@
   </div>
 </figure>
 
-<!-- 18 -->
+<!-- 20 -->
 <figure class="screen">
-  <figcaption><h2>19. Settings, level two</h2><p>The items of one group.</p></figcaption>
+  <figcaption><h2>20. Settings, level two</h2><p>The items of one group.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar">
@@ -664,6 +700,7 @@
         <div class="nrow" style="min-height:52px"><span class="tx sm">Accent colour<span class="sub2">Ember</span></span><span class="sw3"></span><i data-i="next" data-s="14"></i></div>
         <div class="nrow" style="min-height:52px"><span class="tx sm">Light and dark<span class="sub2">Follow the device</span></span><i data-i="next" data-s="14"></i></div>
         <div class="nrow" style="min-height:52px"><span class="tx sm">Density<span class="sub2">Roomy, the phone's default</span></span><i data-i="next" data-s="14"></i></div>
+        <div class="nrow" style="min-height:52px"><span class="tx sm">Chat text size<span class="sub2">Medium</span></span><i data-i="next" data-s="14"></i></div>
         <div class="nrow"><span class="tx sm">Reduced motion<span class="sub2">Starts from the device</span></span><span class="toggle"></span></div>
       </div>
     </div>
@@ -675,9 +712,33 @@
   </div>
 </figure>
 
-<!-- 19 -->
+<!-- 21 -->
 <figure class="screen">
-  <figcaption><h2>20. Settings, level three: accent</h2><p>Seven built in, pairs, and your own.</p></figcaption>
+  <figcaption><h2>21. Settings, level three: chat text size</h2><p>Three steps, with a sample.</p></figcaption>
+  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb bar">
+      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Appearance</span><span class="ttl" style="font-size:12.5px;white-space:nowrap">Chat text size</span><span class="bal"></span></div>
+      <div class="surface" style="margin-top:var(--s-1);padding:var(--s-3);display:flex;flex-direction:column;gap:var(--s-3)">
+        <div class="segmented seg3"><span>Small</span><span class="on">Medium</span><span>Large</span></div>
+        <div class="lab" style="margin:0">Sample</div>
+        <div class="stack">
+          <div class="bubble" style="font-size:13px;max-width:90%">Hi Alex. What can I do?</div>
+          <div class="bubble me" style="font-size:13px;max-width:90%">Put milk and eggs on the shopping list</div>
+          <div class="bubble" style="font-size:13px;max-width:90%">Done. I added milk and eggs to Shopping.</div>
+        </div>
+      </div>
+    </div>
+    <nav class="glass-thick tb" data-on="4"></nav>
+  </div></div>
+  <div class="notes">
+    <div class="note">A segmented control with three steps: Small, Medium and Large. Medium is on. The sample shows chat text in the chosen size, and the chat uses it.</div>
+  </div>
+</figure>
+
+<!-- 22 -->
+<figure class="screen">
+  <figcaption><h2>22. Settings, level three: accent</h2><p>Seven built in, pairs, and your own.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar sv" style="gap:5px">
@@ -699,14 +760,14 @@
     <nav class="glass-thick tb" data-on="4"></nav>
   </div></div>
   <div class="notes">
-    <div class="note">The seven built-in accents are round swatches of both colours: Tide, Ember, Aurora, Moss, Blossom, Cherry and Graphite. Under them is a grid of pairs that go well together, with Shuffle to bring a new set, and a link to a free choice (screen 21).</div>
-    <div class="note">The preview shows this device only. The accent of the household is previewed on all four devices in the admin panel. The changed field has a dot, and the Save bar appears (screen 22).</div>
+    <div class="note">The seven built-in accents are round swatches of both colours: Tide, Ember, Aurora, Moss, Blossom, Cherry and Graphite. Under them is a grid of pairs that go well together, with Shuffle to bring a new set, and a link to a free choice (screen 23).</div>
+    <div class="note">The preview shows this device only. The accent of the household is previewed on all four devices in the admin panel. The changed field has a dot, and the Save bar appears (screen 24).</div>
   </div>
 </figure>
 
-<!-- 20 -->
+<!-- 23 -->
 <figure class="screen">
-  <figcaption><h2>21. Your own accent</h2><p>One colour wheel with two handles.</p></figcaption>
+  <figcaption><h2>23. Your own accent</h2><p>One colour wheel with two handles.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-blossom">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar sv" style="gap:6px">
@@ -730,9 +791,9 @@
   </div>
 </figure>
 
-<!-- 21 -->
+<!-- 24 -->
 <figure class="screen">
-  <figcaption><h2>22. Changed settings: the Save bar</h2><p>Dots on changed fields, a count at the bottom.</p></figcaption>
+  <figcaption><h2>24. Changed settings: the Save bar</h2><p>Dots on changed fields, a count at the bottom.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar sv">
@@ -752,9 +813,9 @@
   </div>
 </figure>
 
-<!-- 22 -->
+<!-- 25 -->
 <figure class="screen">
-  <figcaption><h2>23. Leaving with unsaved changes</h2><p>The back arrow asks first.</p></figcaption>
+  <figcaption><h2>25. Leaving with unsaved changes</h2><p>The back arrow asks first.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar sv dim">
@@ -780,9 +841,9 @@
   </div>
 </figure>
 
-<!-- 23 -->
+<!-- 26 -->
 <figure class="screen">
-  <figcaption><h2>24. Waiting</h2><p>Quiet: a thin line, and the last content kept.</p></figcaption>
+  <figcaption><h2>26. Waiting</h2><p>Quiet: a thin line, and the last content kept.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-aurora">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
     <div class="pb bar" style="gap:6px">
@@ -802,9 +863,9 @@
   </div>
 </figure>
 
-<!-- 24 -->
+<!-- 27 -->
 <figure class="screen">
-  <figcaption><h2>25. Home cannot be reached</h2><p>Everything looks as usual; changes wait.</p></figcaption>
+  <figcaption><h2>27. Home cannot be reached</h2><p>Everything looks as usual; changes wait.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop light accent-tide">
     <div class="sb"><span>14:09</span><span>●●●</span></div>
     <div class="pb bar" style="gap:6px">
@@ -827,9 +888,9 @@
   </div>
 </figure>
 
-<!-- 25 -->
+<!-- 28 -->
 <figure class="screen">
-  <figcaption><h2>26. An assistant, without home</h2><p>It says so in one line.</p></figcaption>
+  <figcaption><h2>28. An assistant, without home</h2><p>It says so in one line.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-tide">
     <div class="sb"><span>14:09</span><span>●●●</span></div>
     <div class="pb bar" style="gap:6px">
@@ -844,15 +905,15 @@
     <nav class="glass-thick tb" data-on="1"></nav>
   </div></div>
   <div class="notes">
-    <div class="note">An assistant that is opened while home cannot be reached says in one line that it cannot reach home. The bar and the count stay as on screen 25.</div>
-    <div class="note">Not decided: how the figure looks in its Waiting state. It is drawn as usual here.</div>
+    <div class="note">An assistant that is opened while home cannot be reached says in one line that it cannot reach home. The bar and the count stay as on screen 27.</div>
+    <div class="note">The character’s look out of reach is for the character thread.</div>
   </div>
 </figure>
 
 </div>
 </div>
 <script>
-var P = {"caretdown":"<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>","home":"<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>","assistant":"<path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/>","timeline":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","chat":"<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>","all":"<path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/>","lists":"<path d=\"M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z\"/>","clip":"<path d=\"M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm72,184H56V48H82.75A47.93,47.93,0,0,0,80,64v8a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V64a47.93,47.93,0,0,0-2.75-16H200Z\"/>","timer":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/>","bell":"<path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/>","search":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","gear":"<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z\"/>","mic":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","mute":"<path d=\"M213.92,218.62l-160-176A8,8,0,0,0,42.08,53.38L80,95.09V128a48,48,0,0,0,69.11,43.12l11.1,12.2A63.41,63.41,0,0,1,128,192a64.07,64.07,0,0,1-64-64,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.59a78.83,78.83,0,0,0,35.16-12.22l30.92,34a8,8,0,1,0,11.84-10.76ZM128,160a32,32,0,0,1-32-32V112.69l41.66,45.82A32,32,0,0,1,128,160Zm57.52-3.91A63.32,63.32,0,0,0,192,128a8,8,0,0,1,16,0,79.16,79.16,0,0,1-8.11,35.12,8,8,0,0,1-7.19,4.49,7.88,7.88,0,0,1-3.51-.82A8,8,0,0,1,185.52,156.09ZM84,44.87A48,48,0,0,1,176,64v64a49.19,49.19,0,0,1-.26,5,8,8,0,0,1-8,7.17,8.13,8.13,0,0,1-.84,0,8,8,0,0,1-7.12-8.79c.11-1.1.17-2.24.17-3.36V64A32,32,0,0,0,98.64,51.25,8,8,0,1,1,84,44.87Z\"/>","end":"<path d=\"M231.59,90.13h0C175.44,34,80.56,34,24.41,90.13c-20,20-21.92,49.49-4.69,71.71A16,16,0,0,0,32.35,168a15.8,15.8,0,0,0,5.75-1.08l49-17.37.29-.11a16,16,0,0,0,9.75-11.73l5.9-29.52a76.52,76.52,0,0,1,49.68-.11h0l6.21,29.75a16,16,0,0,0,9.72,11.59l.29.11,49,17.39a16,16,0,0,0,18.38-5.06C253.51,139.62,251.58,110.13,231.59,90.13ZM223.67,152l-.3-.12-48.82-17.33-6.21-29.74A16,16,0,0,0,158,93a92.56,92.56,0,0,0-60.34.13,16,16,0,0,0-10.32,12l-5.9,29.51L32.63,151.86c-.1,0-.17.13-.27.17-12.33-15.91-11-36.23,3.36-50.58,25-25,58.65-37.53,92.28-37.53s67.27,12.51,92.28,37.53C234.61,115.8,236,136.12,223.67,152Zm.32,48a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,200Z\"/>","cc":"<path d=\"M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192ZM118.92,151.71A8,8,0,0,1,116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,118.92,151.71Zm80,0A8,8,0,0,1,196,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,198.92,151.71Z\"/>","users":"<path d=\"M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z\"/>","device":"<path d=\"M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM72,64H184V192H72Zm8-32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z\"/>","pen":"<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>","check":"<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","trash":"<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","cloudoff":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>","back":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","next":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","send":"<path d=\"M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z\"/>","copy":"<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>","shuffle":"<path d=\"M237.66,178.34a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L212.69,192H200.94a72.12,72.12,0,0,1-58.59-30.15l-41.72-58.4A56.1,56.1,0,0,0,55.06,80H32a8,8,0,0,1,0-16H55.06a72.12,72.12,0,0,1,58.59,30.15l41.72,58.4A56.1,56.1,0,0,0,200.94,176h11.75l-10.35-10.34a8,8,0,0,1,11.32-11.32ZM143,107a8,8,0,0,0,11.16-1.86l1.2-1.67A56.1,56.1,0,0,1,200.94,80h11.75L202.34,90.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L212.69,64H200.94a72.12,72.12,0,0,0-58.59,30.15l-1.2,1.67A8,8,0,0,0,143,107Zm-30,42a8,8,0,0,0-11.16,1.86l-1.2,1.67A56.1,56.1,0,0,1,55.06,176H32a8,8,0,0,0,0,16H55.06a72.12,72.12,0,0,0,58.59-30.15l1.2-1.67A8,8,0,0,0,113,149Z\"/>","link":"<path d=\"M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z\"/>","image":"<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z\"/>","mail":"<path d=\"M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z\"/>","alarm":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM61.66,37.66l-32,32A8,8,0,0,1,18.34,58.34l32-32A8,8,0,0,1,61.66,37.66Zm176,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,69.66ZM184,128a8,8,0,0,1,0,16H128a8,8,0,0,1-8-8V80a8,8,0,0,1,16,0v48Z\"/>","palette":"<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>","sliders":"<path d=\"M64,105V40a8,8,0,0,0-16,0v65a32,32,0,0,0,0,62v49a8,8,0,0,0,16,0V167a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,56,152Zm80-95V40a8,8,0,0,0-16,0V57a32,32,0,0,0,0,62v97a8,8,0,0,0,16,0V119a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,128,104Zm104,64a32.06,32.06,0,0,0-24-31V40a8,8,0,0,0-16,0v97a32,32,0,0,0,0,62v17a8,8,0,0,0,16,0V199A32.06,32.06,0,0,0,232,168Zm-32,16a16,16,0,1,1,16-16A16,16,0,0,1,200,184Z\"/>","speaker":"<path d=\"M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>","vibrate":"<path d=\"M160,32H96A24,24,0,0,0,72,56V200a24,24,0,0,0,24,24h64a24,24,0,0,0,24-24V56A24,24,0,0,0,160,32Zm8,168a8,8,0,0,1-8,8H96a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8h64a8,8,0,0,1,8,8ZM216,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm32,16v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0ZM56,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0ZM24,104v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","globe":"<path d=\"M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z\"/>"};
+var P = {"caretdown":"<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>","home":"<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>","assistant":"<path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/>","timeline":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","chat":"<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>","all":"<path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/>","lists":"<path d=\"M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z\"/>","clip":"<path d=\"M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm72,184H56V48H82.75A47.93,47.93,0,0,0,80,64v8a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V64a47.93,47.93,0,0,0-2.75-16H200Z\"/>","timer":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/>","bell":"<path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/>","search":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","gear":"<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z\"/>","mic":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","mute":"<path d=\"M213.92,218.62l-160-176A8,8,0,0,0,42.08,53.38L80,95.09V128a48,48,0,0,0,69.11,43.12l11.1,12.2A63.41,63.41,0,0,1,128,192a64.07,64.07,0,0,1-64-64,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.59a78.83,78.83,0,0,0,35.16-12.22l30.92,34a8,8,0,1,0,11.84-10.76ZM128,160a32,32,0,0,1-32-32V112.69l41.66,45.82A32,32,0,0,1,128,160Zm57.52-3.91A63.32,63.32,0,0,0,192,128a8,8,0,0,1,16,0,79.16,79.16,0,0,1-8.11,35.12,8,8,0,0,1-7.19,4.49,7.88,7.88,0,0,1-3.51-.82A8,8,0,0,1,185.52,156.09ZM84,44.87A48,48,0,0,1,176,64v64a49.19,49.19,0,0,1-.26,5,8,8,0,0,1-8,7.17,8.13,8.13,0,0,1-.84,0,8,8,0,0,1-7.12-8.79c.11-1.1.17-2.24.17-3.36V64A32,32,0,0,0,98.64,51.25,8,8,0,1,1,84,44.87Z\"/>","end":"<path d=\"M231.59,90.13h0C175.44,34,80.56,34,24.41,90.13c-20,20-21.92,49.49-4.69,71.71A16,16,0,0,0,32.35,168a15.8,15.8,0,0,0,5.75-1.08l49-17.37.29-.11a16,16,0,0,0,9.75-11.73l5.9-29.52a76.52,76.52,0,0,1,49.68-.11h0l6.21,29.75a16,16,0,0,0,9.72,11.59l.29.11,49,17.39a16,16,0,0,0,18.38-5.06C253.51,139.62,251.58,110.13,231.59,90.13ZM223.67,152l-.3-.12-48.82-17.33-6.21-29.74A16,16,0,0,0,158,93a92.56,92.56,0,0,0-60.34.13,16,16,0,0,0-10.32,12l-5.9,29.51L32.63,151.86c-.1,0-.17.13-.27.17-12.33-15.91-11-36.23,3.36-50.58,25-25,58.65-37.53,92.28-37.53s67.27,12.51,92.28,37.53C234.61,115.8,236,136.12,223.67,152Zm.32,48a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,200Z\"/>","cc":"<path d=\"M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192ZM118.92,151.71A8,8,0,0,1,116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,118.92,151.71Zm80,0A8,8,0,0,1,196,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,198.92,151.71Z\"/>","users":"<path d=\"M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z\"/>","device":"<path d=\"M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM72,64H184V192H72Zm8-32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z\"/>","pen":"<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>","check":"<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","trash":"<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","cloudoff":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>","back":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","next":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","send":"<path d=\"M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z\"/>","copy":"<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>","shuffle":"<path d=\"M237.66,178.34a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L212.69,192H200.94a72.12,72.12,0,0,1-58.59-30.15l-41.72-58.4A56.1,56.1,0,0,0,55.06,80H32a8,8,0,0,1,0-16H55.06a72.12,72.12,0,0,1,58.59,30.15l41.72,58.4A56.1,56.1,0,0,0,200.94,176h11.75l-10.35-10.34a8,8,0,0,1,11.32-11.32ZM143,107a8,8,0,0,0,11.16-1.86l1.2-1.67A56.1,56.1,0,0,1,200.94,80h11.75L202.34,90.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L212.69,64H200.94a72.12,72.12,0,0,0-58.59,30.15l-1.2,1.67A8,8,0,0,0,143,107Zm-30,42a8,8,0,0,0-11.16,1.86l-1.2,1.67A56.1,56.1,0,0,1,55.06,176H32a8,8,0,0,0,0,16H55.06a72.12,72.12,0,0,0,58.59-30.15l1.2-1.67A8,8,0,0,0,113,149Z\"/>","link":"<path d=\"M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z\"/>","image":"<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z\"/>","mail":"<path d=\"M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z\"/>","alarm":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM61.66,37.66l-32,32A8,8,0,0,1,18.34,58.34l32-32A8,8,0,0,1,61.66,37.66Zm176,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,69.66ZM184,128a8,8,0,0,1,0,16H128a8,8,0,0,1-8-8V80a8,8,0,0,1,16,0v48Z\"/>","palette":"<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>","sliders":"<path d=\"M64,105V40a8,8,0,0,0-16,0v65a32,32,0,0,0,0,62v49a8,8,0,0,0,16,0V167a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,56,152Zm80-95V40a8,8,0,0,0-16,0V57a32,32,0,0,0,0,62v97a8,8,0,0,0,16,0V119a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,128,104Zm104,64a32.06,32.06,0,0,0-24-31V40a8,8,0,0,0-16,0v97a32,32,0,0,0,0,62v17a8,8,0,0,0,16,0V199A32.06,32.06,0,0,0,232,168Zm-32,16a16,16,0,1,1,16-16A16,16,0,0,1,200,184Z\"/>","speaker":"<path d=\"M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>","vibrate":"<path d=\"M160,32H96A24,24,0,0,0,72,56V200a24,24,0,0,0,24,24h64a24,24,0,0,0,24-24V56A24,24,0,0,0,160,32Zm8,168a8,8,0,0,1-8,8H96a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8h64a8,8,0,0,1,8,8ZM216,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm32,16v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0ZM56,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0ZM24,104v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","globe":"<path d=\"M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z\"/>","open":"<path d=\"M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z\"/>","save":"<path d=\"M219.31,72,184,36.69A15.86,15.86,0,0,0,172.69,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V83.31A15.86,15.86,0,0,0,219.31,72ZM168,208H88V152h80Zm40,0H184V152a16,16,0,0,0-16-16H88a16,16,0,0,0-16,16v56H48V48H172.69L208,83.31ZM160,72a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h56A8,8,0,0,1,160,72Z\"/>","pin":"<path d=\"M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z\"/>"};
   function svg(n, s) { return '<svg class="i" width="' + s + '" height="' + s + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + P[n] + '</svg>'; }
   document.querySelectorAll('i[data-i]').forEach(function (e) {
     var s = +e.getAttribute('data-s') || 16;
