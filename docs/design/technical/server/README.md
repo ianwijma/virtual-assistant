@@ -25,7 +25,9 @@ and tablet app, the admin panel and the voice page.
 | People, devices, roles and sharing | [identity-and-sharing.md](identity-and-sharing.md) |
 | Settings: scopes, which wins, saving a change | [settings.md](settings.md) |
 | Wallpaper galleries for household tablets | [wallpapers.md](wallpapers.md) |
-| The notification centre and its routing | [notifications-and-routing.md](notifications-and-routing.md) |
+| Notifications and their routing | [notifications-and-routing.md](notifications-and-routing.md) |
+| Approvals and questions from an assistant | [approvals.md](approvals.md) |
+| The glance bars of an idle household tablet | [glance-bars.md](glance-bars.md) |
 | The AI providers behind assistants | [ai-providers.md](ai-providers.md) |
 | Home network, remote access and certificates | [networking.md](networking.md) |
 | Assistants, summoning and speech | [../voice/README.md](../voice/README.md) |
