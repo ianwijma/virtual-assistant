@@ -54,6 +54,8 @@ home cannot be reached.
 - **The first change stands.** When two people change the same thing,
   the second person gets an error that says someone else changed it, and
   what the value is now.
+- **Which change is first is assumed, not decided.** The text here
+  assumes the first change to reach the server. See the questions below.
 - **A change says what it was based on.** It carries the version of the
   thing as the device last saw it. If the server holds a newer version
   when the change arrives, the change is refused. Otherwise it is
@@ -83,7 +85,9 @@ is never erased. See [identity and sharing](identity-and-sharing.md).
 ## How long history is kept
 
 History is kept forever by default: clipboard items, notifications and
-other events. A person or an admin can set a limit per kind, such as 90
+other events. Settled things in Notifications are the exception: they
+are kept for a month by default, see
+[notifications and routing](notifications-and-routing.md). A person or an admin can set a limit per kind, such as 90
 days for the clipboard. The household's retention settings are listed in
 [settings](settings.md).
 
@@ -118,8 +122,10 @@ assistant.
 - Whether "first" means the first change to reach the server, which is
   what the text above assumes, or the first one made, when a device was
   out of reach while it was made. Recommendation: the first to reach the
-  server, since device clocks cannot be trusted. Also where a refused
-  change that waited is shown to the person once the device reconnects.
+  server, since device clocks cannot be trusted.
+- Where a refused change that waited is shown to the person once the
+  device reconnects. Recommendation: on the field it was made in, and
+  in the top bar's count until it is seen.
 - Whether following several logs is simple enough. This is checked
   together with the choice of database.
 - How search stays fast over years of history. This is research still to
