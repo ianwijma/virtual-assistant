@@ -461,3 +461,4 @@ are 25 November 2026 unless a section says otherwise.
 | 434 | Settled things are kept for two weeks to a month and shown per day | [visual](design/visual/README.md) |
 | 435 | The trade mark search for the name waits until the name is used in public | [identity](design/visual/identity.md) |
 | 436 | The speed of the blur is not measured ahead, and whether a toolkit can grow one thing out of another is found out during the build | [glass](design/visual/glass.md) |
+| 437 | The interface is calm and precise and the characters are warm and playful; "character" is the word for an assistant's look and behaviour, "figure" for its drawn body | [identity](design/visual/identity.md) |

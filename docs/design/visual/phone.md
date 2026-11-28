@@ -81,4 +81,12 @@ Status: started. The screens, how they are joined and the call are set.
 
 ## Open questions
 
-
+- Where does the set-up choice, personal or household, sit among the
+  steps of the setup?
+- How is the code for signing in entered: six boxes?
+- Does a new notification that needs no answer stay at the top until it
+  is seen, or go to its place in the order at once?
+- What does the sheet of a clipboard item show, and which actions does
+  it have beside Copy?
+- How does the character look while home cannot be reached? This is for
+  the thread on the character.

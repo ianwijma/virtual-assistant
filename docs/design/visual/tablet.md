@@ -68,4 +68,21 @@ Status: started. The idle screen and the active screen are set.
 
 ## Open questions
 
-
+- How many glance bars fit on the shelf, and which ones are chosen?
+- How long does a notification card stay on the screen before it
+  leaves?
+- What does the conversation column show while it is empty, and how is
+  a muted microphone shown on its button?
+- How many rows does the column show before its list scrolls?
+- Which buttons does each kind of card have?
+- How is a wrong match of a voice to a person corrected?
+- Is a countdown shown before a conversation closes?
+- After how long does an unanswered question to approve count as No,
+  and who may approve what?
+- What may a guest do at a tablet, and is "carry on as a guest" offered
+  to a voice that is not recognised?
+- Which settings may anyone at the tablet change, and which only an
+  admin?
+- What are the steps of the setup of a tablet, beyond the welcome and
+  the invite code, and what is shown when a code is refused or has run
+  out?

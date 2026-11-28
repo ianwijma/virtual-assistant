@@ -67,3 +67,15 @@ Status: started. The principle and the layout are set.
 
 ## Open questions
 
+- Which further settings does the page of a device hold, such as
+  vibration on a phone?
+- Which fields does the page of a person hold, and what does "Invite a
+  person" open?
+- How often do the pictures of a gallery change, and which size and
+  kind of picture can be added?
+- Which fields does the Speech page hold beyond provider, language and
+  voice?
+- Which changes count as safe to undo in the audit log, and which
+  filters does the log have?
+- At the width of a phone, are the destinations a plain list under the
+  search field, as drawn?

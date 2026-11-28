@@ -40,6 +40,8 @@ folded into that of the app.
 
 ## Open questions
 
+- Where does the set-up pane of the voice page sit among the panes of
+  the setup?
 - How does a person reach the settings of the voice page, which has no
   menu?
 

@@ -124,4 +124,8 @@ tried out in use.
 
 ## Open questions
 
-
+- How are the figure and the conversation arranged inside the launcher,
+  and how large is the figure there?
+- What is the tray icon? It waits for the logo.
+- How is the account switch designed, and where do the accounts on a
+  shared computer come from?
