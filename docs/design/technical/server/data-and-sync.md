@@ -124,8 +124,7 @@ assistant.
   out of reach while it was made. Recommendation: the first to reach the
   server, since device clocks cannot be trusted.
 - Where a refused change that waited is shown to the person once the
-  device reconnects. Recommendation: on the field it was made in, and
-  in the top bar's count until it is seen.
+  device reconnects.
 - Whether following several logs is simple enough. This is checked
   together with the choice of database.
 - How search stays fast over years of history. This is research still to
