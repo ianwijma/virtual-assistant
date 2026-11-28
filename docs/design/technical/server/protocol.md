@@ -51,14 +51,51 @@ Audio travels on the same connection as binary frames.
 |---|---|---|
 | Session | Hello, with protocol version, device and capabilities | Welcome, or "update needed" |
 | Sync | Events from the outbox; how far it has read | New events; confirmation of received events |
-| Notifications | A local notification; an action on a notification | A notification to show or speak; a change of its state |
+| Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen | A notification to show or speak; a change of its section, snooze or seen state |
+| Approvals | The answer to an approval or a question | An approval or a question to put to a person |
+| Glance bars | Nothing | The bars an idle household device shows, and changes to them |
+| Settings | A change of a setting made on the device | The settings that apply to the device, and each change to them |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking" | The device's new state; speech audio; tag events |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a correction of who is speaking | The device's new state; speech audio; tag events; who was recognised; the text of what the assistant says, as it goes; that the conversation is closing, and that it has closed |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Sign-in | Email address, code, invite | Credential; "waiting for approval" |
 | Health | Ping | Pong |
 
 Every command carries a number, and its result carries the same number.
+
+## What the messages must carry
+
+The shapes are not designed. What must be carried follows from the
+design.
+
+- **A notification's state.** Its section, whether it needs an answer,
+  whether it was seen, and when a snooze ends. Every change, made by a
+  person on a device or by the server, reaches every device of that
+  person. See
+  [notifications and routing](notifications-and-routing.md).
+- **An action on a notification,** with its snooze time where there is
+  one. An action for the device that holds the source waits for it, as
+  described there.
+- **Who is speaking.** When an assistant recognises a person, the
+  server tells the device the person's name, photo and accent, so that
+  a household device can show them for as long as the conversation
+  lasts. The device can correct the match, by touch or by voice, and
+  that correction goes up. See
+  [speaker identification](../voice/speaker-identification.md).
+- **The state of the assistant,** such as listening, thinking or
+  speaking, so that a device can show its character, and when a
+  conversation is about to close and has closed. The server decides
+  when a conversation closes, after a time without speech, 30 seconds at
+  first. The device shows no countdown. See
+  [character](../voice/character.md).
+- **The text of the conversation as it happens,** from the assistant, and
+  text typed by the person, so that a client can show a live chat and
+  the line of words under the figure.
+- **A changed setting.** The device receives the settings that apply to
+  it, and a change made elsewhere reaches it, such as a change of
+  accent, density or how dark a tablet gets. See [settings](settings.md).
+- **Glance bars** for a household device with an idle screen. See
+  [glance bars](glance-bars.md).
 
 ## Versions
 
@@ -94,12 +131,20 @@ Every command carries a number, and its result carries the same number.
 | Window control | It can control other applications' windows |
 | Start applications | It can open an application or a link |
 | Always on | It is expected to stay on, such as a tablet in kiosk mode |
+| Idle screen | It shows an idle screen with glance bars while nobody uses it |
 
 The catalog version is one number. The server sends a device only
 components that its version knows.
 
 ## Open questions
 
+- How a device gets the level of a voice for the character. It could
+  measure it from the audio it plays and records, or the server could
+  send it. Recommendation: the device measures it, since it already
+  holds the audio.
+- Whether choosing an accent in the admin panel sends a preview to the
+  real devices, or the panel only draws how it would look on each.
+  Recommendation: the panel draws it, and no message is needed.
 - Whether audio on the same connection is fast enough, or needs its own.
   To be measured when the first voice device exists.
 - Whether JSON is fast enough for sync of large histories, or a compact
