@@ -32,6 +32,20 @@ The clipboard is a feature of the system. A
 - **History is stored on the server.** The device keeps a local index for
   search, and the server can search it too.
 - **Password-manager copies are not synced** by default.
+- **Each item records where it was copied and when,** so that a client
+  can show its source and time.
+- **A person can pin an item to keep it.** A pinned item is stored and
+  synced like any other, and a limit on history does not remove it.
+- **The actions on an item are the same everywhere:** copy, open, save to
+  a file, pin, send to a device, delete, and copy as plain text for
+  text. A client offers the ones that fit it. See
+  [desktop](../clients/desktop.md) and [mobile](../clients/mobile.md).
+- **Send to a device** carries an item to another of the person's
+  devices on request, besides the automatic sharing of the newest item.
+- **On the desktop the launcher shows a preview of the highlighted item.**
+  The clipboard is the only view with a preview for now.
+- **On a phone a touch on an item copies it to the phone's clipboard,**
+  and holding it opens the item with what else is known about it.
 - **Phones** cannot read the clipboard in the background. They use a share
   action, a shortcut or a keyboard.
 
@@ -46,6 +60,11 @@ The clipboard is a feature of the system. A
 
 ## Open questions
 
+- What "send to a device" does on the other device: puts the item on its
+  clipboard, or shows it as an item in Notifications for the person to
+  take. Recommendation: put it on the clipboard history of that device
+  and show a short notice. Whether a phone may write its clipboard
+  this way is for research.
 - How copied HTML is drawn with its formatting, safely, on each platform.
   A browser can isolate it in a sandboxed frame; what the Rust desktop
   client and the phone apps can use has to be found out. This is research
