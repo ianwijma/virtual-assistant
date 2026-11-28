@@ -74,7 +74,8 @@ Known traps, from the earlier voice assistant:
 
 - Which of the services the system suggests have a referral programme,
   and on what terms. This is research still to do.
-- Our own icons, logo and sounds: which licence they carry. This is for
-  research. See [design tokens](design-tokens.md).
+- Which licence our own icons, logo and sounds carry, and how the logo,
+  as a mark of the product, sits with the GPLv3. This is for research.
+  See [design tokens](design-tokens.md).
 - Which speech models and voices have licences that allow selling
   hardware. See [voice](voice/README.md).
