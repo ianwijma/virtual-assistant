@@ -399,8 +399,68 @@ g. A correction of a voice match is logged. [speaker identification]
 
 ## 4. Proposals to review
 
-None at the moment. A proposal is a section headed "Proposal" in a design
-file, written for the owner to agree to or correct.
+A proposal is a section headed "Proposal" in a design file, written for
+the owner to agree to or correct. None of those is waiting.
+
+### Proposed answers
+
+An agent has proposed an answer to the questions below. None of them is
+decided: each question stays in the list above and in its design file
+until the owner confirms. The numbers are those of this list as it
+stands. The owner confirms by number, or says "all but" some. A
+confirmed answer is written into the design and logged as a decision.
+
+| # | Proposed answer | Why |
+|---|---|---|
+| 1 | Undo is offered only while the current value is still the one that change set. Otherwise it is refused, and the entry shows who changed it last and the current value | An Undo must never silently overwrite a later change |
+| 2 | "First" is the first change to reach the server | The server is the one place that sees both, and a device's clock cannot be trusted |
+| 3 | The other changes of the batch are applied, and the refused one is reported | Settings are separate from each other |
+| 4 | On the first-run setup it sets the household's language: the start for the interface on every device, and the default assistant's language. On a later device's setup it sets that device's interface language only | A device may differ from the household, as with other settings; English is the only language at first |
+| 5 | Approvals travel with Notifications and settings through Sync. Glance bars are a small group of their own | Approvals are items in Notifications, settings are kept in the logs, and glance bars are neither |
+| 6 | Members are allowed to add pictures for each gallery | A household can keep one gallery closed |
+| 7 | The member who added a picture, and any admin, may remove it | |
+| 8 | A device shows one gallery. A gallery assigned to that device wins over one assigned to all household devices | The most specific wins, as with settings |
+| 10 | A person's name, photo and accent are kept in the household log. The rest of their data stays in their own log | A household device follows only the household log, and must show these three |
+| 11 | Guests are allowed at first, for the household and for a new household device | The default assistant already starts as a guest assistant |
+| 12 | A guest changes no setting by voice | Only the comfort settings at a tablet, by touch, are open to anyone |
+| 13 | Both switches count. An unrecognised voice carries on as a guest only when the assistant is a guest assistant and guests are allowed on the device and in the household. Any other assistant still gives the short refusal | This keeps decision 82 and decision 448 both true |
+| 15 | A correction is not used to improve recognition. It is only logged | Voice data is only what a person recorded themselves |
+| 16 | Off at first: a voice page is set up before use until an admin allows any browser | The safer start |
+| 17 | The person the request is for approves it. An admin approves for household things. Nobody else does | |
+| 19 | "Seen" is kept per person | An item's state is shared between a person's devices |
+| 20 | The choice of a notification's main action is kept for the person | It goes with the rest of their settings |
+| 21 | The gap is accepted: the first release has no way in for a tablet too old for the app or for a guest with only a browser, and the design says so | The owner moved the voice page for a smaller first release |
+| 22 | The count of how often an action is used is kept on the device | It needs no sync, and each computer is used differently |
+| 23 | In the admin panel only. The tablet's own settings hold the comfort settings | The tablet has no sign-in, and a voice match is not security |
+| 24 | A glance-bar pin is set for each device, with no household default at first | The kitchen tablet pins the shopping list; a default can be added later |
+| 25 | A household tablet's glance bars show household things only | The same rule as for what a household device may say |
+| 26 | Yes, the time before a conversation closes can be set per device, over the server's value | The same rule as the card time |
+| 27 | A person's second device starts with the default four areas | The four areas are per device |
+| 28 | A reset asks the server to remove the device. If home cannot be reached, the record stays until an admin removes it | A device that is reset is set up again as new |
+| 30 | The server keeps one scaled-down copy and each device crops it to its screen | Tablets differ in shape |
+| 31 | The accounts are those signed in on that computer, taken from the people of the server. The passcode is chosen on that computer and kept there as a hash, never sent to the server | The photo and accent are already there, and the switch works while home is out of reach |
+| 32 | A device's kind cannot change. The device is set up again | Personal and household devices follow different logs |
+| 33 | A household device waits for approval after the last pane | The admin then sees its name and room when approving |
+| 36 | There is no separate importance. The order is what needs an answer first, then the newest, and the kind only tells what needs an answer | The latest of the three decisions |
+| 37 | Opening an item that needs no answer marks it seen only | Only answering, acknowledging or finishing settles it |
+| 38 | A settled thing past its time leaves Notifications and stays in the history, under the history's own limit | Nothing is erased by a display setting |
+| 40 | The device mutes and tells the server, which holds mute as a state of the conversation | Silence while muted must not close the conversation, and every screen of the call shows it |
+| 42 | The device measures the level of the sound it plays and hears | No traffic, and it stays in step with what is heard |
+| 44 | The Speech page sets the provider and the household's default language and voice. An assistant's own language and voice win | Language and voice are per assistant already |
+| 45 | Wake word sensitivity is set per device, with a household default | Rooms differ |
+| 46 | The item is put in the clipboard history of the other device, with a short notice. Writing a phone's clipboard stays a research question | |
+| 48 | The server chooses the glance bars and sends them | One rule for every tablet, and the server keeps personal things from reaching a household device |
+| 49 | One Rust function in a shared crate, called by the clients and by the generator | Every device agrees, and it works without the server |
+| 50 | Gallery pictures change in order | None is skipped |
+| 52 | The admin panel draws the preview itself. Nothing is sent to the real devices | The decision describes a preview in the panel |
+| 56 | An alarm or a timer that a person set always rings. The sound setting covers the other sounds | A silent alarm fails at its one job |
+| 58 | The token source and the assets live under `design/`. The generator is a crate under `crates/` | The generator is Rust code |
+| 59 | Yes, the build checks the contrast of 4.5 to 1 | A small calculation that guards every later change of a colour |
+| 60 | One folder at the root holds the translations, with a text direction for each language | Every client and the server share one set |
+
+Left without a proposal, for the owner: 9, 14, 18, 29, 34, 35, 39, 41,
+43, 47, 51, 53, 54, 55, 57, 61 and 62. The questions of part 5 need
+research and those of part 6 a visual example or the character thread.
 
 ## 5. To research
 
