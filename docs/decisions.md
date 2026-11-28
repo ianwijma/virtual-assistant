@@ -456,3 +456,6 @@ are 25 November 2026 unless a section says otherwise.
 | 429 | The phone's Overview has no greeting, scrolls, and folds "Settled" to one line | [phone](design/visual/phone.md) |
 | 430 | The voice page comes after the first release, and is the app's talking screen in a browser, not a design of its own | [voice page](design/visual/voice-page.md) |
 | 431 | The technical design is brought in step with the visual decisions in a thread of its own, after this work is merged | [visual](design/visual/README.md) |
+| 432 | On a narrow screen the Overview is Notifications, with the card of the assistant on top for now | [visual](design/visual/README.md) |
+| 433 | A thing moves between the sections of Notifications by itself and by hand, and within a section what needs an answer is first | [visual](design/visual/README.md) |
+| 434 | Settled things are kept for two weeks to a month and shown per day | [visual](design/visual/README.md) |

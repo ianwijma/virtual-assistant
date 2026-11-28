@@ -315,14 +315,8 @@ detail.
 
 ### The clients
 
-40. Is the Overview on a phone the same thing as Notifications, or does
-   it hold more, such as the card of the assistant and what is running
-   now? [visual]
-41. How does a thing move from "needs attention" to "being worked on"
-   and to "settled": by what a person does, by itself, or both? [visual]
-42. Within a section of Notifications, what is the order: what needs an
-   answer first, then the newest? [visual]
-43. How does a person reach the settings of the voice page, which has no
+40. Are settled things kept for two weeks or for a month? [visual]
+41. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -332,16 +326,16 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-44. A search of the trade mark registers of the EU, the Benelux, the UK
+42. A search of the trade mark registers of the EU, the Benelux, the UK
    and the US for "Heem", in the classes for software and devices. The
    registers could not be reached in the checks so far. [visual
    identity]
-45. How fast the blur is on an old tablet and in the launcher, measured
+43. How fast the blur is on an old tablet and in the launcher, measured
    on real devices. [glass]
-46. Whether Slint, Jetpack Compose, SwiftUI and CSS can each grow a
+44. Whether Slint, Jetpack Compose, SwiftUI and CSS can each grow a
    sheet or a page out of one element and keep a shared element, such as
    a title, moving between two screens. [motion]
-47. How much power a three-dimensional figure uses on an old tablet that
+45. How much power a three-dimensional figure uses on an old tablet that
    is on all day. No figures were found. [assistant visuals]
 
 [identity]: design/technical/server/identity-and-sharing.md

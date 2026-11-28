@@ -73,8 +73,17 @@ One look for every screen the system has:
   person:** notifications, reminders, approvals and questions from an
   assistant. It is called "Notifications" on every device. It has three
   sections: what needs attention, what is being worked on, and what is
-  settled. On a narrow screen the Overview's list shows the same three
-  sections. See [desktop](desktop.md).
+  settled. On a narrow screen the Overview is Notifications: the
+  same three sections, with the card of the assistant on top. That card
+  will probably go later, since the bar has a button for the assistant.
+  See [desktop](desktop.md).
+- **A thing moves between the sections by itself and by hand.** What is
+  answered, acknowledged or finished goes to settled. What an assistant
+  or a person has started goes to being worked on. A snoozed thing
+  returns to needs attention. A person can also move any item.
+- **Within a section, what needs an answer is first, then the newest.**
+- **Settled things are kept for two weeks to a month,** and are shown
+  per day.
   These are the tablet of "The same stack, at the top" and the phone of
   "Into the Overview" on
   [the app notification board](examples/app-notification-board.html).
@@ -282,9 +291,4 @@ this work is merged. These decisions reach into it:
 
 Each subject's questions are in its own document.
 
-- Is the Overview on a phone the same thing as Notifications, or does it
-  hold more, such as the card of the assistant and what is running now?
-- How does a thing move from "needs attention" to "being worked on" and
-  to "settled": by what a person does, by itself, or both?
-- Within a section of Notifications, what is the order: what needs an
-  answer first, then the newest?
+- Are settled things kept for two weeks or for a month?
