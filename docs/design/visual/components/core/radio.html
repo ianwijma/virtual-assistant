@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Radio <span class="state">To review</span></h1>
+  <p>Chooses one of several answers. The radio is the ring; a choice is a row with a title and a line of help; a card form serves the few large choices.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>The bare radio</h2>
+  <p>A radio chooses one of several. It is a ring; the chosen one has a thick ring in the accent that closes in to a dot. It is round by nature. It is always used with a title that can be touched, and a group has exactly one chosen.</p>
+  <div class="demo">
+    <div class="cells "><figure class="cell "><span class="radio "></span><figcaption>Off</figcaption></figure><figure class="cell "><span class="radio is-on"></span><figcaption>On</figcaption></figure><figure class="cell "><span class="radio is-hover"></span><figcaption>Pointed at</figcaption></figure><figure class="cell "><span class="radio is-on is-hover"></span><figcaption>On, pointed at</figcaption></figure><figure class="cell "><span class="radio is-pressed"></span><figcaption>Pressed</figcaption></figure><figure class="cell "><span class="radio is-focus"></span><figcaption>Focus</figcaption></figure><figure class="cell "><span class="radio is-disabled"></span><figcaption>Disabled</figcaption></figure><figure class="cell "><span class="radio is-on is-disabled"></span><figcaption>Disabled, on</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The choice</h2>
+  <p>A choice is a row with a radio first, a strong title and a second line that says what it means. The chosen row has the soft accent ground. In set-up and in the admin panel a group of them is a list of three or four.</p>
+  <div class="demo">
+    <div class="choices"><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">A local model</span><span class="choice-s">On this server, private, slower</span></div></div><div class="choice is-selected"><span class="radio "></span><div class="grow"><span class="choice-t">Claude Code</span><span class="choice-s">Cloud, needs your account</span></div></div><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">OpenRouter</span><span class="choice-s">Cloud, many models, needs a key</span></div></div></div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="choices"><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">A local model</span><span class="choice-s">On this server, private, slower</span></div></div><div class="choice is-selected"><span class="radio "></span><div class="grow"><span class="choice-t">Claude Code</span><span class="choice-s">Cloud, needs your account</span></div></div><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">OpenRouter</span><span class="choice-s">Cloud, many models, needs a key</span></div></div></div>
+  </div>
+  <div class="demo" data-density="compact">
+    <div class="choices"><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">A local model</span><span class="choice-s">On this server, private, slower</span></div></div><div class="choice is-selected"><span class="radio "></span><div class="grow"><span class="choice-t">Claude Code</span><span class="choice-s">Cloud, needs your account</span></div></div><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">OpenRouter</span><span class="choice-s">Cloud, many models, needs a key</span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States of a choice</h2>
+  <p>Pointing at a row gives it the control ground. Pressing darkens it. Focus is a ring round the whole row. A disabled row quietens both lines.</p>
+  <div class="demo">
+    <div class="stack" style="gap:6px;max-width:420px"><div class="choice "><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Rest</span></div></div><div class="choice is-hover"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Pointed at</span></div></div><div class="choice is-pressed"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Pressed</span></div></div><div class="choice is-focus"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Focus</span></div></div><div class="choice is-disabled"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Disabled</span></div></div><div class="choice is-selected"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Chosen</span></div></div><div class="choice is-selected is-hover"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Chosen, pointed at</span></div></div><div class="choice is-selected is-disabled"><span class="radio "></span><div class="grow"><span class="choice-t">Hey Juno</span><span class="choice-s">Chosen, disabled</span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The card form</h2>
+  <p>When a choice is large and rare, such as what a phone is for, it is a card. The chosen card has an outline in the accent, and its radio is filled as well, so that the choice is not shown by colour alone.</p>
+  <div class="demo">
+    <div class="cells top" style="gap:12px"><div style="width:240px"><div class="opt is-selected"><div class="opt-h"><span>Personal</span><span class="radio "></span></div><span class="opt-s">My phone. My notifications, clipboard and assistants.</span></div></div><div style="width:240px"><div class="opt "><div class="opt-h"><span>Shared</span><span class="radio "></span></div><span class="opt-s">The family phone. Anyone can use it.</span></div></div></div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="cells top" style="gap:12px"><div style="width:240px"><div class="opt is-selected"><div class="opt-h"><span>Personal</span><span class="radio "></span></div><span class="opt-s">My phone. My notifications, clipboard and assistants.</span></div></div><div style="width:240px"><div class="opt "><div class="opt-h"><span>Shared</span><span class="radio "></span></div><span class="opt-s">The family phone. Anyone can use it.</span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Radio</td><td><code>icon-sm</code></td><td>18</td><td>14</td></tr>
+    <tr><td>Ring</td><td><code>focus-ring</code>; chosen 28% of the radio, in <code>accent</code></td><td>2 / 5</td><td>2 / 4</td></tr>
+    <tr><td>Choice height</td><td><code>row-h</code> plus <code>s-2</code></td><td>60</td><td>44</td></tr>
+    <tr><td>Choice padding</td><td><code>s-2</code> above and below, <code>pad</code> at the sides</td><td>8 / 16</td><td>8 / 12</td></tr>
+    <tr><td>Corner</td><td><code>r-md</code> for a choice; <code>r-lg</code> for a card</td><td>14 / 20</td><td>10 / 14</td></tr>
+    <tr><td>Gap between choices</td><td><code>s-1</code></td><td>4</td><td>4</td></tr>
+    <tr><td>Space between radio and words</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Ground</td><td colspan="3">Chosen <code>accent-soft</code>; pointed at <code>control</code>; card <code>surface</code> with <code>line</code></td></tr>
+    <tr><td>Card chosen</td><td colspan="3">Border and a second line of 1 in <code>accent</code></td></tr>
+    <tr><td>Movement</td><td colspan="3">The ring closes in over <code>t-base</code> with <code>spring</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Set-up:</b> the first choice a browser sees, and the choice of how to hear (a local model, Claude Code, Codex, OpenRouter), on the voice page.</li>
+    <li><b>The admin panel:</b> "Follow the household" or "Its own" for an accent or a device setting, and the provider choices of the assistant.</li>
+    <li><b>The phone:</b> what the phone is for (Personal or Shared) as two cards.</li>
+    <li><b>Not here:</b> a few choices in one row of a few words are a <a href="segmented.html">segmented control</a>; on or off is a <a href="toggle.html">toggle</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

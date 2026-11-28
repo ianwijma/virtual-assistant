@@ -1,0 +1,108 @@
+/*
+  Text field. See field.html.
+  Parts:   .field-wrap (label, field and hint or message, stacked)
+           .field-label  .field  .field-hint  .field-msg
+  Inside a field: .field-text (what is typed; a real input takes the same class),
+           .ph (the placeholder word), .field-caret (a caret drawn on a still),
+           .field-unit (a unit after a number), an icon before, a small button after.
+  States:  :focus-within/.is-focus  :hover/.is-hover  .is-error  .is-disabled
+           .is-readonly  (.is-changed goes on the .field-wrap: a dot beside the label)
+  Forms:   .field-pass (dots)  .field-num (right aligned, with a unit)
+           .field-multi (grown taller)  .field-sm (small height)
+  Message field of the chat bar: .field-round (round ends) with .field-send,
+           inside .field-bar (the glass pill around it).
+  Local custom property: --field-send, the size of the send button (calc of tokens).
+*/
+.field-wrap { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; width: 100%; }
+.field-label { font: var(--type-label); color: var(--text-2); display: flex; align-items: center; gap: var(--s-2); }
+/* The mark of a changed setting: a small dot in the accent, beside the label. */
+.field-wrap.is-changed .field-label::after {
+  content: ""; width: var(--s-2); height: var(--s-2); border-radius: 50%; background: var(--accent); flex: none; }
+
+.field {
+  display: flex; align-items: center; gap: var(--s-2); width: 100%; min-width: 0;
+  height: var(--control-h); padding: 0 var(--s-3); border-radius: var(--r-md);
+  background: var(--control); border: 1px solid var(--line);
+  font: var(--type-body); color: var(--text); caret-color: var(--accent);
+  outline: var(--focus-ring) solid transparent; outline-offset: var(--focus-gap);
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), outline-color var(--t-fast) var(--ease);
+}
+.field > svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.field-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: none; border: 0; outline: 0; padding: 0; margin: 0; font: inherit; color: inherit; }
+input.field-text::placeholder { color: var(--text-3); opacity: 1; }
+.field .ph { color: var(--text-3); }
+.field-caret { display: inline-block; width: var(--focus-ring); height: 1.2em; background: var(--accent);
+  vertical-align: -.2em; margin-left: 1px; animation: field-blink calc(var(--t-slow) * 2) steps(1) infinite; }
+@keyframes field-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .field-caret { animation: none; } }
+/* A small button at the end of a field (Show, Clear): it tucks into the padding. */
+.field > .btn-sm { margin-right: calc(var(--s-2) * -1); }
+.field > .btn-icon.btn-sm { margin-right: calc(var(--s-1) * -1); }
+
+/* States */
+.field:hover, .field.is-hover { background: var(--control-hover); }
+.field:focus-within, .field.is-focus { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+.field.is-error { border-color: var(--danger); }
+.field.is-disabled, .field[disabled] { color: var(--text-3); background: var(--control); pointer-events: none; }
+.field.is-disabled > svg.ic { color: var(--text-3); }
+/* Read-only: full-strength text on no ground, so it reads as a value and not as a thing to fill in. */
+.field.is-readonly { background: transparent; border-style: dashed; }
+
+/* Hint and message: one line under the field. */
+.field-hint { font: var(--type-caption); color: var(--text-2); }
+.field-msg { font: var(--type-label); font-weight: 600; color: var(--danger); }
+/* A coloured word never sits straight on glass, so the message keeps a solid ground there. */
+.glass .field-msg, .glass-thick .field-msg { align-self: flex-start; background: var(--glass-solid);
+  padding: 0 var(--s-2); border-radius: var(--r-xs); }
+
+/* Forms */
+.field-pass .field-text { letter-spacing: .15em; }
+.field-num .field-text { text-align: right; font-variant-numeric: tabular-nums; }
+.field-unit { color: var(--text-2); white-space: nowrap; }
+.field-multi { height: auto; min-height: calc(var(--control-h) * 2); align-items: flex-start; padding: var(--s-3); }
+.field-multi .field-text { white-space: pre-wrap; overflow: visible; }
+.field-sm { height: var(--control-h-sm); padding: 0 var(--s-2); border-radius: var(--r-sm); }
+
+/* The message field of the chat bar: round ends, the send button in the accent at its end. */
+.field-round { --field-send: var(--control-h-sm); border-radius: var(--r-full); padding: 0 calc((var(--control-h) - var(--field-send)) / 2) 0 var(--s-4); }
+.field-send {
+  display: grid; place-items: center; flex: none; width: var(--field-send, var(--control-h-sm)); height: var(--field-send, var(--control-h-sm));
+  border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); cursor: pointer; padding: 0;
+  transition: transform var(--t-fast) var(--spring), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.field-send svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.field-send:hover, .field-send.is-hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.field-send:active, .field-send.is-pressed { background: color-mix(in srgb, var(--accent) 78%, var(--text)); transform: scale(.94); }
+.field-send[disabled], .field-send.is-disabled { background: var(--control-hover); color: var(--text-3); pointer-events: none; transform: none; }
+/* The pill of glass around the message field, as the bar at the foot of a chat. */
+.field-bar { display: flex; align-items: center; padding: var(--s-1); border-radius: var(--r-full); width: 100%; }
+
+/*
+  Motion. See ../motion/fields-and-menus.html.
+  The focus ring fades in (t-fast, above). The changed dot pops in with the spring.
+  The message slides down and fades in (t-base); .is-leaving fades it out (t-fast).
+  Words that leave the field (sent, cleared): put .is-leaving on the .field-text.
+  The placeholder or a new value that appears: .is-new on the .field-text.
+*/
+.field-wrap.is-changed .field-label::after { animation: field-dot-in var(--t-base) var(--spring) backwards; }
+@keyframes field-dot-in { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.field-msg { animation: field-msg-in var(--t-base) var(--ease) backwards; }
+@keyframes field-msg-in { from { opacity: 0; transform: translateY(calc(var(--s-2) * -1)); } to { opacity: 1; transform: none; } }
+.field-msg.is-leaving { animation: field-msg-out var(--t-fast) var(--ease) forwards; }
+@keyframes field-msg-out { to { opacity: 0; transform: translateY(calc(var(--s-1) * -1)); } }
+.field-text { transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.field-text.is-leaving { opacity: 0; transform: translateX(var(--s-2)); }
+.field-text.is-new { animation: field-value-in var(--t-fast) var(--ease) backwards; }
+@keyframes field-value-in { from { opacity: 0; } to { opacity: 1; } }
+.reduced-motion .field-wrap.is-changed .field-label::after { animation-name: field-value-in; }
+.reduced-motion .field-msg { animation-name: field-value-in; }
+.reduced-motion .field-msg.is-leaving { animation-name: field-msg-fade-out; }
+.reduced-motion .field-text.is-leaving { transform: none; }
+@keyframes field-msg-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .field-wrap.is-changed .field-label::after { animation-name: field-value-in; }
+  .field-msg { animation-name: field-value-in; }
+  .field-msg.is-leaving { animation-name: field-msg-fade-out; }
+  .field-text.is-leaving { transform: none; }
+}

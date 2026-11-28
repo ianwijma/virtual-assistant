@@ -1,0 +1,62 @@
+/*
+  Menu. See menu.html. Put .menu with .glass-thick: thick glass with a smaller corner.
+  Parts:   .menu-item (icon, word, then a key hint or a tick)  .menu-head (a small header line)
+           .menu-sep (a divider, an <hr>)  .menu-key (the key hint)  .menu-tick (the chosen one)
+  States:  :hover/.is-hover and .is-selected (accent-soft ground)  .is-chosen  .is-disabled
+  Kinds:   .menu-danger (an item in the danger colour, on a solid ground)
+  Undecided: .menu-lines (hairlines between items, as the phone mockup draws it)
+*/
+.menu { display: flex; flex-direction: column; min-width: 200px; padding: var(--s-1); border-radius: var(--r-md); }
+.menu-item {
+  display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-3);
+  border-radius: calc(var(--r-md) - var(--s-1)); font: var(--type-body); color: var(--text);
+  white-space: nowrap; cursor: pointer; user-select: none; position: relative; text-decoration: none;
+  transition: background var(--t-fast) var(--ease);
+}
+.menu-item > svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.menu-item:hover, .menu-item.is-hover, .menu-item.is-selected { background: var(--accent-soft); }
+.menu-item:focus-visible { outline-offset: calc(var(--focus-ring) * -1); }
+.menu-item.is-chosen { font-weight: 600; }
+/* The key hint at the end of an item: plain words, no box. */
+.menu-key { margin-left: auto; padding-left: var(--s-4); font: var(--type-label); color: var(--text-2); }
+.menu-tick { margin-left: auto; padding-left: var(--s-4); display: flex; color: var(--text); }
+.menu-tick svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.menu-item .grow + .menu-tick, .menu-item .grow + .menu-key { margin-left: 0; }
+
+/* Danger: the word is coloured, so on glass it sits on a solid ground, as a danger button does. */
+.menu-danger, .menu-danger > svg.ic { color: var(--danger); }
+.menu-danger { background: var(--glass-solid); }
+.menu-danger:hover, .menu-danger.is-hover, .menu-danger.is-selected { background: color-mix(in srgb, var(--danger) 8%, var(--glass-solid)); }
+
+.menu-item.is-disabled, .menu-item[disabled] { color: var(--text-3); pointer-events: none; }
+.menu-item.is-disabled > svg.ic { color: var(--text-3); }
+
+.menu-head { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.menu-sep { border: 0; height: 1px; background: var(--line); margin: var(--s-1) var(--s-2); }
+
+/* Hairlines between items. Not decided: see the undecided section of menu.html. */
+.menu-lines .menu-item + .menu-item::before {
+  content: ""; position: absolute; top: 0; left: var(--s-3); right: var(--s-3); height: 1px; background: var(--line); }
+.menu-lines .menu-item:hover::before, .menu-lines .menu-item.is-hover::before, .menu-lines .menu-item.is-selected::before,
+.menu-lines .menu-item:hover + .menu-item::before, .menu-lines .menu-item.is-hover + .menu-item::before,
+.menu-lines .menu-item.is-selected + .menu-item::before { opacity: 0; }
+
+/*
+  Motion. See ../motion/fields-and-menus.html.
+  A menu that opens and closes: add .menu-pop, and .is-open while it is open. It grows out of
+  what opened it (scale from .92 and opacity 0, t-base, spring) and leaves quicker (t-fast, ease,
+  no overshoot). Where it grows from is --menu-origin (default top left); .menu-pop-end grows
+  from the top right. The items arrive with the menu, not one by one.
+  The tick: give every item a .menu-tick; only the .is-chosen one shows it.
+*/
+.menu-pop { transform-origin: var(--menu-origin, top left); transition: transform var(--t-base) var(--spring), opacity var(--t-base) var(--ease); }
+.menu-pop-end { --menu-origin: top right; }
+.menu-pop:not(.is-open) { opacity: 0; transform: scale(.92); pointer-events: none;
+  transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.menu-tick { transition: opacity var(--t-fast) var(--ease), transform var(--t-base) var(--spring); }
+.menu-item:not(.is-chosen) > .menu-tick { opacity: 0; transform: scale(.5); }
+.menu-item:active, .menu-item.is-pressed { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.reduced-motion .menu-pop:not(.is-open), .reduced-motion .menu-item:not(.is-chosen) > .menu-tick { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop:not(.is-open), .menu-item:not(.is-chosen) > .menu-tick { transform: none; }
+}

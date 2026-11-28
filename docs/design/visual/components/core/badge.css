@@ -1,0 +1,40 @@
+/*
+  Badge. See badge.html.
+  Dot:    .dot (8, takes the colour of its text)  .dot.neutral  .dot.accent  .dot.success  .dot.warning  .dot.danger
+  Count:  .count (accent)  .count.neutral
+  Placed: .has-badge on the host (an icon, an icon box), the badge inside it; it sits on the corner,
+          with a ring of the ground behind it. The ring is --badge-ground, which is
+          glass-solid and is set again on a plain surface.
+  A changed field: .dot.accent beside its label.
+*/
+.dot { transition: color var(--t-fast) var(--ease); display: inline-block; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: currentColor; flex: none; }
+.dot.neutral { color: var(--text-2); }
+.dot.accent { color: var(--accent); }
+.dot.success { color: var(--success); }
+.dot.warning { color: var(--warning); }
+.dot.danger { color: var(--danger); }
+
+.count {
+  display: inline-block; min-width: var(--s-4); height: var(--s-4); padding: 0 var(--s-1); flex: none;
+  border-radius: var(--r-full); background: var(--accent); color: var(--on-accent);
+  font: var(--type-caption); font-weight: 700; letter-spacing: 0; text-align: center; font-variant-numeric: tabular-nums;
+}
+.count.neutral { background: var(--text-2); color: var(--bg); }
+
+.has-badge { --badge-ground: var(--glass-solid); position: relative; display: inline-flex; }
+.surface .has-badge { --badge-ground: var(--bg); }
+.has-badge > .dot, .has-badge > .count {
+  position: absolute; right: calc(var(--s-1) * -1); top: calc(var(--s-1) * -1);
+  box-shadow: 0 0 0 calc(var(--s-1) / 2) var(--badge-ground);
+}
+
+/* Motion. A mark that arrives pops onto its host with the light overshoot (t-base, spring); a count that
+   changes pops a little (.is-bump). Add the class when it happens. */
+.dot.is-pop, .count.is-pop { animation: badge-pop var(--t-base) var(--spring) both; }
+.count.is-bump { animation: badge-bump var(--t-base) var(--spring) both; }
+@keyframes badge-pop { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+@keyframes badge-bump { from { transform: scale(.7); } to { transform: none; } }
+@keyframes badge-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dot.is-pop, .count.is-pop { animation-name: badge-fade; } .count.is-bump { animation: none; } }
+.reduced-motion .dot.is-pop, .reduced-motion .count.is-pop { animation-name: badge-fade; }
+.reduced-motion .count.is-bump { animation: none; }

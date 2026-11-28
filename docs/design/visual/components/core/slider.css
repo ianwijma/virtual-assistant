@@ -1,0 +1,73 @@
+/*
+  Slider. See slider.html. Design A (a thin track with a round knob) is the
+  one proposed; B and C are drawn as options until the owner chooses.
+  Parts:   .slider  (the line: an icon, the bar, an icon, a value)
+           .slider-bar  (the touch target, as tall as a control)
+           .slider-track  .slider-fill  .slider-knob
+           .slider-val  (the value at the end)
+  Forms:   (none)  A: thin track, round knob
+           .slider-thick  B: a thick track that fills, no knob
+           .slider-steps  C: a thin track with the steps marked (.slider-tick)
+  The value: set --v on .slider-bar, a number from 0 to 100.
+  States:  :hover/.is-hover  :active/.is-pressed (dragged)  :focus-visible/.is-focus
+           [disabled]/.is-disabled  (on the .slider-bar, or on the .slider)
+  Local custom properties (need tokens): --slider-track (thin track: 4, compact 3),
+  --slider-knob (20, compact 14). The thick track is control-h minus s-2.
+*/
+.slider { --slider-track: 4px; --slider-knob: 20px; display: flex; align-items: center; gap: var(--s-3); min-width: 0; color: var(--text-2); }
+.compact .slider { --slider-track: 3px; --slider-knob: 14px; }
+.roomy .slider { --slider-track: 4px; --slider-knob: 20px; }
+.slider > svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.slider-val { font: var(--type-label); color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; flex: none; }
+
+.slider-bar {
+  --v: 50; flex: 1; min-width: 0; height: var(--control-h); display: flex; align-items: center;
+  padding: 0 calc(var(--slider-knob) / 2); cursor: pointer; touch-action: none; user-select: none;
+}
+.slider-track { position: relative; flex: 1; height: var(--slider-track); border-radius: var(--r-full); background: var(--control-hover); }
+.slider-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 1%); border-radius: var(--r-full); background: var(--accent); }
+.slider-knob {
+  position: absolute; top: 50%; left: calc(var(--v) * 1%); width: var(--slider-knob); height: var(--slider-knob);
+  margin: calc(var(--slider-knob) / -2) 0 0 calc(var(--slider-knob) / -2); border-radius: var(--r-full);
+  background: var(--accent); box-shadow: 0 0 0 var(--s-1) var(--glass-solid), var(--shadow-1);
+  transition: transform var(--t-fast) var(--spring), box-shadow var(--t-fast) var(--ease);
+}
+
+/* Pointed at, dragged */
+.slider-bar:hover .slider-knob, .slider-bar.is-hover .slider-knob { transform: scale(1.1); }
+.slider-bar:active .slider-knob, .slider-bar.is-pressed .slider-knob {
+  transform: scale(1.15);
+  box-shadow: 0 0 0 var(--s-1) var(--glass-solid), 0 0 0 calc(var(--s-1) + var(--s-2)) var(--accent-soft), var(--shadow-1); }
+
+/* Focus: the ring goes round the knob (the bar for B), not round the whole line. */
+.slider-bar.is-focus, .slider-bar:focus-visible { outline: 0; }
+.slider-bar.is-focus .slider-knob, .slider-bar:focus-visible .slider-knob {
+  outline: var(--focus-ring) solid var(--accent); outline-offset: calc(var(--s-1) + var(--focus-gap)); }
+
+/* B: a thick track that fills; no separate knob */
+.slider-thick .slider-bar { padding: 0; }
+.slider-thick .slider-track { height: calc(var(--control-h) - var(--s-2)); border-radius: var(--r-sm); overflow: hidden;
+  transition: transform var(--t-fast) var(--spring); }
+.slider-thick .slider-fill { border-radius: 0; transition: background var(--t-fast) var(--ease); }
+.slider-thick .slider-knob { display: none; }
+.slider-thick .slider-bar:hover .slider-fill, .slider-thick .slider-bar.is-hover .slider-fill { background: color-mix(in srgb, var(--accent) 90%, var(--text)); }
+.slider-thick .slider-bar:active .slider-track, .slider-thick .slider-bar.is-pressed .slider-track { transform: scaleY(1.12); }
+.slider-thick .slider-bar:active .slider-fill, .slider-thick .slider-bar.is-pressed .slider-fill { background: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+.slider-thick .slider-bar.is-focus .slider-track, .slider-thick .slider-bar:focus-visible .slider-track {
+  outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+
+/* C: the steps marked under a thin track */
+.slider-tick { position: absolute; top: calc(100% + var(--s-2)); left: calc(var(--v) * 1%); width: 2px; height: var(--s-2);
+  margin-left: -1px; border-radius: 1px; background: var(--text-3); }
+.slider-steps .slider-bar { align-items: center; }
+
+/* Disabled */
+.slider.is-disabled, .slider[aria-disabled="true"] { color: var(--text-3); }
+.slider.is-disabled .slider-val, .slider[aria-disabled="true"] .slider-val { color: var(--text-3); }
+.slider-bar[disabled], .slider-bar.is-disabled, .slider.is-disabled .slider-bar { pointer-events: none; }
+.slider-bar[disabled] .slider-fill, .slider-bar.is-disabled .slider-fill, .slider.is-disabled .slider-fill { background: var(--text-3); }
+.slider-bar[disabled] .slider-knob, .slider-bar.is-disabled .slider-knob, .slider.is-disabled .slider-knob {
+  background: var(--text-3); box-shadow: 0 0 0 var(--s-1) var(--glass-solid); }
+
+/* In a setting line the slider takes its own width at the end. */
+.setting > .slider { flex: 0 1 220px; }

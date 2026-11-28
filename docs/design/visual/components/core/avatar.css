@@ -1,0 +1,72 @@
+/*
+  Avatar. See avatar.html. A person is a round photo or an initial inside a ring of their own accent.
+  Put the person's accent class on the avatar (accent-tide ...).
+  Size:    .avatar.sm (24)  .avatar (32)  .avatar.lg (44)  .avatar.xl (64)
+  Form:    .avatar (an initial)  .avatar.photo
+  Stack:   .avatars (overlapping)      Line: .who (avatar, name and role)
+  Pick:    .acct (avatar over a name, as in the account switch)  .is-on  .is-hover  .is-focus
+  Character (a placeholder, see the page): .character  .listening  .muted  .figure
+  Local values: --d (the size), --rw (ring width) and --rg (gap between ring and photo); --photo, the
+  stand-in for a person's photo. Ring widths need a token.
+*/
+.avatar {
+  --d: var(--s-8); --rw: calc(var(--s-1) / 2); --rg: calc(var(--s-1) / 2);
+  --photo: radial-gradient(circle at 50% 36%, var(--text-3) 0 19%, transparent 20%),
+           radial-gradient(ellipse at 50% 102%, var(--text-2) 0 44%, transparent 45%), var(--control-hover);
+  width: var(--d); height: var(--d); flex: none; border-radius: var(--r-full);
+  border: var(--rw) solid var(--accent); padding: var(--rg);
+  display: grid; place-items: center;
+  background: var(--accent-soft); background-clip: content-box;
+  color: var(--text); font: var(--type-label); font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+.avatar.sm { --d: var(--s-6); --rg: calc(var(--s-1) / 4); font: var(--type-caption); font-weight: 600; }
+.avatar.lg { --d: calc(var(--s-10) + var(--s-1)); --rw: calc(var(--s-1) * .75); --rg: calc(var(--s-1) * .75); font: var(--type-heading); }
+.avatar.xl { --d: var(--s-16); --rw: calc(var(--s-1) * .75); --rg: var(--s-1); font: var(--type-title); }
+.avatar.photo { font-size: 0; background: var(--photo); background-clip: content-box; background-origin: content-box; }
+
+/* Several people: they overlap, and each keeps a solid gap from the next. */
+.avatars { --avatar-ground: var(--glass-solid); display: inline-flex; }
+.surface .avatars { --avatar-ground: var(--bg); }
+.avatars > .avatar { box-shadow: inset 0 0 0 var(--rg) var(--avatar-ground); }
+.avatars > .avatar + .avatar { margin-left: calc(var(--s-2) * -1); }
+
+/* An avatar with a name and a role. */
+.who { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.who > div { display: flex; flex-direction: column; min-width: 0; }
+
+/* The account switch: a person to choose. */
+.acct {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding: var(--s-3);
+  border-radius: var(--r-lg); font: var(--type-label); font-weight: 600; color: var(--text); cursor: pointer;
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring);
+}
+.acct:hover, .acct.is-hover { background: var(--control-hover); }
+.acct.is-on { background: var(--accent-soft); }
+.acct.is-on:hover, .acct.is-on.is-hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* Character: a placeholder for an assistant's illustrated figure. Copied from examples/components.css, unchanged. */
+.character { --size: 64px; width: var(--size); height: var(--size); flex: none; position: relative;
+  border-radius: 42% 42% 46% 46% / 48% 48% 44% 44%;
+  background: linear-gradient(160deg, var(--accent-2), var(--accent));
+  box-shadow: 0 0 calc(var(--size) * .4) -6px var(--accent), inset 0 calc(var(--size) * -.08) calc(var(--size) * .16) rgba(0,0,0,.18); }
+.character::before, .character::after { content: ""; position: absolute; top: 40%; width: 10%; height: 16%;
+  border-radius: 50%; background: #fff; }
+.character::before { left: 30%; } .character::after { right: 30%; }
+.character.listening { animation: va-breathe 1.6s var(--ease) infinite alternate; }
+.character.muted { filter: grayscale(1); opacity: .6; }
+@keyframes va-breathe { to { transform: scale(1.06); } }
+
+/* A whole figure: the same placeholder with a body, for where the character has the screen. */
+.figure { display: inline-flex; flex-direction: column; align-items: center; flex: none; }
+.figure::after { content: ""; width: calc(var(--size, 64px) * .78); height: calc(var(--size, 64px) * .9); margin-top: calc(var(--size, 64px) * -.08);
+  border-radius: 40% 40% 28% 28% / 34% 34% 20% 20%;
+  background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--bg))); }
+.figure > .character { z-index: 1; }
+
+/* Motion. Choosing a person brings the soft ground (t-fast, ease) and the ring grows a little, with the light
+   overshoot (t-base, spring). A press gives a little, as any pressed thing does. */
+.acct .avatar { transition: border-width var(--t-fast) var(--ease), transform var(--t-base) var(--spring); }
+.acct.is-on .avatar { --rw: calc(var(--s-1) * .75); transform: scale(1.06); }
+.acct:active, .acct.is-pressed { transform: scale(.97); }
+.reduced-motion .acct.is-on .avatar, .reduced-motion .acct:active, .reduced-motion .acct.is-pressed { transform: none; }
+@media (prefers-reduced-motion: reduce) { .acct.is-on .avatar, .acct:active { transform: none; } }

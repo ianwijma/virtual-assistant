@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swatch</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Swatch <span class="state">To review</span></h1>
+  <p>Chooses an accent. A swatch is a circle in the two colours of an accent; a colour well is the small square of one colour with its value, used with the colour wheel.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec undecided">
+  <h2>How is the chosen swatch marked?</h2>
+  <p>The mockups differ: a ring in the text colour (phone, desktop), a ring in the accent (admin panel) and a tick badge (admin panel). The same four swatches, Ember chosen.</p>
+  <div class="demo"><div class="stack" style="gap:20px"><div class="stack" style="gap:8px"><span class="t-strong">A. A ring in the text colour</span><span class="cap-under" style="max-width:480px">Recommended. Black in light and white in dark: it reads on every swatch, including Graphite, and a ring is a shape, not only a colour.</span><div class="swrow"><div class="swi"><span class="sw accent-tide  "></span><span>Tide</span></div><div class="swi is-selected"><span class="sw accent-ember is-selected "></span><span>Ember</span></div><div class="swi"><span class="sw accent-blossom  "></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry  "></span><span>Cherry</span></div></div></div><div class="stack" style="gap:8px"><span class="t-strong">B. A ring in the swatch's own accent</span><span class="cap-under" style="max-width:480px">Prettier and calmer. But a ring of the swatch's own colour hardly shows, and the focus ring is also in the accent.</span><div class="swrow"><div class="swi"><span class="sw accent-tide  "></span><span>Tide</span></div><div class="swi is-selected"><span class="sw accent-ember is-selected mark-accent "></span><span>Ember</span></div><div class="swi"><span class="sw accent-blossom  "></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry  "></span><span>Cherry</span></div></div></div><div class="stack" style="gap:8px"><span class="t-strong">C. A small tick badge</span><span class="cap-under" style="max-width:480px">Clearest, since it says "chosen" without colour. It sticks out of the swatch, so rows need more room, and a small swatch has a tiny tick.</span><div class="swrow"><div class="swi"><span class="sw accent-tide  "></span><span>Tide</span></div><div class="swi is-selected"><span class="sw accent-ember is-selected mark-tick "><span class="sw-tick"><i data-i="check"></i></span></span><span>Ember</span></div><div class="swi"><span class="sw accent-blossom  "></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry  "></span><span>Cherry</span></div></div></div></div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>How is the "own colour" swatch drawn?</h2>
+  <p>It opens the colour wheel. A plus is quiet; a ring of hues is clearer about what it does.</p>
+  <div class="demo"><div class="cells top" style="gap:40px"><div class="stack" style="gap:8px"><span class="t-strong">A. A plus</span><span class="cap-under" style="max-width:480px">Recommended. A quiet ring with a plus: "add one".</span><div class="swrow"><span class="sw accent-tide  "></span><span class="sw sw-own"><i data-i="plus"></i></span></div></div><div class="stack" style="gap:8px"><span class="t-strong">B. A ring of hues</span><span class="cap-under" style="max-width:480px">Says "any colour" at a glance, but it is the loudest thing in a row of quiet swatches.</span><div class="swrow"><span class="sw accent-tide  "></span><span class="sw sw-rainbow"><i data-i="plus"></i></span></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>The swatch</h2>
+  <p>A swatch is a circle split on the diagonal into the two colours of an accent. It is chosen by touch, and one in a row is chosen. Each takes its own colours from its accent class, so it looks the same in any scope. The name goes under it.</p>
+  <div class="demo">
+    <div class="stack"><div class="swrow"><div class="swi is-selected"><span class="sw accent-tide is-selected "></span><span>Tide</span></div><div class="swi"><span class="sw accent-ember  "></span><span>Ember</span></div><div class="swi"><span class="sw accent-blossom  "></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry  "></span><span>Cherry</span></div><div class="swi"><span class="sw accent-aurora  "></span><span>Aurora</span></div><div class="swi"><span class="sw accent-moss  "></span><span>Moss</span></div><div class="swi"><span class="sw accent-graphite  "></span><span>Graphite</span></div></div><span class="cap-under">The seven accents, Tide chosen</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a swatch makes it a little larger; pressing makes it a little smaller. The chosen swatch has a ring with a gap of solid ground. When it also has focus, the focus ring stands further out so that the two can be told apart. A disabled swatch is faded, for an accent that the household has fixed.</p>
+  <div class="demo">
+    <div class="cells center"><figure class="cell "><span class="sw accent-ember  "></span><figcaption>Rest</figcaption></figure><figure class="cell "><span class="sw accent-ember is-hover "></span><figcaption>Pointed at</figcaption></figure><figure class="cell "><span class="sw accent-ember is-pressed "></span><figcaption>Pressed</figcaption></figure><figure class="cell "><span class="sw accent-ember is-focus "></span><figcaption>Focus</figcaption></figure><figure class="cell "><span class="sw accent-ember is-selected "></span><figcaption>Chosen</figcaption></figure><figure class="cell "><span class="sw accent-ember is-selected is-focus "></span><figcaption>Chosen, in focus</figcaption></figure><figure class="cell "><span class="sw accent-ember is-disabled "></span><figcaption>Disabled</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p>Regular is the size for a picker; small is for a grid of colour pairs; the dot sits beside a word, such as "Follows the household (Tide)". The regular swatch is 32 roomy and 24 compact.</p>
+  <div class="demo">
+    <div class="cells "><figure class="cell "><span class="sw accent-tide  "></span><figcaption>Regular</figcaption></figure><figure class="cell "><span class="sw accent-tide  sw-sm"></span><figcaption>Small</figcaption></figure><figure class="cell "><span class="hrow"><span class="sw accent-tide  sw-xs"></span><span class="t-label t-2">Follows the household (Tide)</span></span><figcaption>Dot with a word</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Own colour and pairs</h2>
+  <p>"Your own" is the last swatch of the row. Choosing it shows a grid of ready pairs of colours, and the colour wheel for a pair of one's own. The pair that is set is chosen in the grid, as in a row.</p>
+  <div class="demo">
+    <div class="stack"><div class="swrow"><div class="swi"><span class="sw accent-tide  "></span><span>Tide</span></div><div class="swi"><span class="sw accent-ember  "></span><span>Ember</span></div><div class="swi"><span class="sw accent-blossom  "></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry  "></span><span>Cherry</span></div><div class="swi"><span class="sw accent-aurora  "></span><span>Aurora</span></div><div class="swi"><span class="sw accent-moss  "></span><span>Moss</span></div><div class="swi"><span class="sw accent-graphite  "></span><span>Graphite</span></div><div class="swi is-selected"><span class="sw is-selected" style="--accent:#E0457B;--accent-2:#F2A93B"></span><span>Your own</span></div></div><span class="cap-under">A row with an own colour chosen</span><div class="pairs"><span class="sw " style="--accent:#0F7B8A;--accent-2:#F2C14E"></span><span class="sw " style="--accent:#3B4CCA;--accent-2:#F28BB3"></span><span class="sw " style="--accent:#2E7D5B;--accent-2:#E9D8A6"></span><span class="sw " style="--accent:#8E3B9E;--accent-2:#FF9E7A"></span><span class="sw is-selected" style="--accent:#E0457B;--accent-2:#F2A93B"></span><span class="sw " style="--accent:#1D6FB8;--accent-2:#6FD3C0"></span><span class="sw " style="--accent:#B5472B;--accent-2:#F4D35E"></span><span class="sw " style="--accent:#2B6E8F;--accent-2:#C3E0E5"></span><span class="sw " style="--accent:#5F4B8B;--accent-2:#E8A0BF"></span><span class="sw " style="--accent:#3D7A45;--accent-2:#C5E384"></span><span class="sw " style="--accent:#C2410C;--accent-2:#FDBA74"></span><span class="sw " style="--accent:#334155;--accent-2:#94A3B8"></span><span class="sw sw-own"><i data-i="plus"></i></span></div><span class="cap-under">A grid of pairs, with the own colour at the end</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The colour well</h2>
+  <p>A colour well is a small rounded square of one colour and its hex value, in a box like a field. A touch on it opens the colour wheel. The square is never a circle, so that it is not taken for a swatch.</p>
+  <div class="demo">
+    <div class="cells top" style="gap:12px 16px"><figure class="cell accent-aurora"><div style="width:170px"><div class="well "><span class="well-c" style="--c:var(--accent)"></span><span class="well-v">#5B43E0</span></div></div><figcaption>Main</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well "><span class="well-c" style="--c:var(--accent-2)"></span><span class="well-v">#22C1E6</span></div></div><figcaption>Second</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well is-hover"><span class="well-c" style="--c:var(--accent)"></span><span class="well-v">#5B43E0</span></div></div><figcaption>Pointed at</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well is-focus"><span class="well-c" style="--c:var(--accent)"></span><span class="well-v">#5B43E0</span></div></div><figcaption>Focus</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well is-error"><span class="well-c" style="--c:transparent"></span><span class="well-v">#5B4</span></div></div><figcaption>Not a colour</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well is-disabled"><span class="well-c" style="--c:var(--accent)"></span><span class="well-v">#5B43E0</span></div></div><figcaption>Disabled</figcaption></figure></div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells top" style="gap:12px 16px"><figure class="cell accent-aurora"><div style="width:170px"><div class="well "><span class="well-c" style="--c:var(--accent)"></span><span class="well-v">#5B43E0</span></div></div><figcaption>Main</figcaption></figure><figure class="cell accent-aurora"><div style="width:170px"><div class="well "><span class="well-c" style="--c:var(--accent-2)"></span><span class="well-v">#22C1E6</span></div></div><figcaption>Second</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Swatch</td><td>local <code>--sw</code> (needs a token)</td><td>32</td><td>24</td></tr>
+    <tr><td>Small / dot</td><td>75% of the swatch / <code>s-3</code></td><td>24 / 12</td><td>18 / 12</td></tr>
+    <tr><td>Half circle</td><td colspan="3">The accent and <code>accent-2</code>, split at 135 degrees</td></tr>
+    <tr><td>Chosen ring</td><td><code>focus-gap</code> of <code>glass-solid</code>, then <code>focus-gap</code> of <code>text</code></td><td>2 + 2</td><td>2 + 2</td></tr>
+    <tr><td>Focus ring</td><td><code>focus-ring</code> in <code>accent</code>; 6 away when chosen</td><td>2</td><td>2</td></tr>
+    <tr><td>Gap in a row</td><td><code>s-4</code></td><td>16</td><td>16</td></tr>
+    <tr><td>Name</td><td colspan="3"><code>type-label</code>, <code>text-2</code>; chosen <code>text</code> at 600</td></tr>
+    <tr><td>Own colour ring of hues</td><td colspan="3">local <code>--rainbow</code> (needs a token)</td></tr>
+    <tr><td>Well height</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
+    <tr><td>Well square</td><td><code>icon</code>, corner <code>r-xs</code></td><td>22</td><td>16</td></tr>
+    <tr><td>Well box</td><td colspan="3"><code>control</code> with <code>line</code>; corner <code>r-sm</code>; value <code>type-mono</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel:</b> the accent of a person, a device or the household, as a row of seven with names, and the grid of pairs for an own colour.</li>
+    <li><b>The phone:</b> the same row, smaller, in its settings.</li>
+    <li><b>The desktop settings:</b> a compact row of swatches beside "Accent".</li>
+    <li><b>Set-up:</b> the first accent, chosen on the welcome step.</li>
+    <li><b>Colour wells:</b> "Main" and "Second" under "Its two colours", with the colour wheel.</li>
+    <li><b>Not here:</b> the colour wheel itself is its own component.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

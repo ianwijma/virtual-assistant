@@ -1,0 +1,38 @@
+/*
+  Icon. See icon.html. The icon itself (svg.ic, .sm) is in base.css; this file
+  adds the box an icon sits in and the round symbol.
+  Colour:  .ic-accent  .ic-success  .ic-warning  .ic-danger   (an icon otherwise takes its text's colour)
+  Box:     .icon-box (small)  .icon-box.l (large)  .icon-box.accent  .icon-box.is-selected
+           A box can carry a badge: put .has-badge on it (badge.css).
+  Symbol:  .icon-sym (a round symbol for a set-up step or an empty state)
+*/
+.ic-accent { color: var(--accent); }
+.ic-success { color: var(--success); }
+.ic-warning { color: var(--warning); }
+.ic-danger { color: var(--danger); }
+
+/* The box: a rounded square. Small is the height of a small control, large the height of a control. */
+.icon-box {
+  width: var(--control-h-sm); height: var(--control-h-sm); flex: none; position: relative;
+  display: grid; place-items: center;
+  border-radius: var(--r-sm); background: var(--control); color: var(--text-2);
+}
+.icon-box svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.icon-box.l { width: var(--control-h); height: var(--control-h); border-radius: var(--r-md); }
+.icon-box.l svg.ic { width: var(--icon); height: var(--icon); }
+
+/* Accent: the soft accent ground, the icon in the accent. On glass the ground is laid on solid, as a chip is. */
+.icon-box.accent { background: var(--accent-soft); color: var(--accent); }
+.glass .icon-box.accent, .glass-thick .icon-box.accent {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid); }
+
+/* Chosen: a ring in the accent, as the tile of an area that is on. */
+.icon-box.is-selected { outline: var(--focus-ring) solid var(--accent); }
+
+/* The round symbol. */
+.icon-sym {
+  width: calc(var(--s-12) + var(--s-2)); height: calc(var(--s-12) + var(--s-2)); flex: none;
+  display: grid; place-items: center; border-radius: var(--r-full);
+  background: var(--accent-soft); color: var(--accent);
+}
+.glass .icon-sym, .glass-thick .icon-sym { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid); }

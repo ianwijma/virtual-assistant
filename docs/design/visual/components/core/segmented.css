@@ -1,0 +1,56 @@
+/*
+  Segmented control. See segmented.html.
+  Parts:   .segmented  (the group; its children are the segments)
+  Forms:   .segmented-block  (as wide as its place, equal parts)
+           .segmented-icons  (icons alone, each segment a little narrower)
+  States:  :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus  (on a segment)
+           .is-on or .on or aria-checked="true" (the chosen segment)
+           [disabled]/.is-disabled on one segment, or on the whole group
+  Local custom property: none.
+*/
+.segmented {
+  display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-sm); min-width: 0;
+  background: var(--control); border: 1px solid var(--line);
+}
+.segmented > * {
+  display: flex; align-items: center; justify-content: center; gap: var(--s-2); flex: none;
+  height: calc(var(--control-h) - 8px); padding: 0 var(--s-3); border-radius: calc(var(--r-sm) - 3px);
+  border: 0; background: transparent; font: var(--type-label); color: var(--text-2); white-space: nowrap;
+  cursor: pointer; user-select: none;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--spring);
+}
+.segmented > * svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.segmented-icons > * { padding: 0 var(--s-4); }
+.segmented-icons > * svg.ic { width: var(--icon); height: var(--icon); }
+.segmented-block { display: flex; width: 100%; }
+.segmented-block > * { flex: 1; }
+
+/* States */
+.segmented > *:hover, .segmented > .is-hover { background: var(--control-hover); color: var(--text); }
+.segmented > *:active, .segmented > .is-pressed { background: var(--control-hover); color: var(--text); transform: scale(.97); }
+.segmented > .is-on, .segmented > .on, .segmented > [aria-checked="true"] {
+  background: var(--glass-solid); color: var(--text); box-shadow: var(--shadow-1); }
+.segmented > .is-on:hover, .segmented > .on:hover, .segmented > .is-on.is-hover { background: var(--glass-solid); }
+
+/* One segment disabled; or the whole group */
+.segmented > [disabled], .segmented > .is-disabled { pointer-events: none; color: var(--text-3); background: transparent; }
+.segmented > .is-on.is-disabled, .segmented > [disabled].is-on { background: var(--control); box-shadow: none; }
+.segmented[disabled], .segmented.is-disabled { pointer-events: none; }
+.segmented[disabled] > *, .segmented.is-disabled > * { color: var(--text-3); }
+.segmented[disabled] > .is-on, .segmented.is-disabled > .is-on, .segmented.is-disabled > .on {
+  background: var(--control); box-shadow: none; color: var(--text-2); }
+
+/* The sliding thumb (optional). Add .slide to the group and give it --seg-x and --seg-w, the left edge and the width
+   of the chosen segment (the page works them out; the film does it with offsetLeft and offsetWidth). The one thumb
+   then moves from segment to segment, and the chosen segment keeps no ground of its own. */
+.segmented.slide { position: relative; }
+.segmented.slide::before {
+  content: ""; position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--seg-w, 0); z-index: 0;
+  transform: translateX(var(--seg-x, 0)); border-radius: calc(var(--r-sm) - 3px);
+  background: var(--glass-solid); box-shadow: var(--shadow-1);
+  transition: transform var(--t-base) var(--spring), width var(--t-base) var(--spring);
+}
+.segmented.slide > * { position: relative; z-index: 1; }
+.segmented.slide > .is-on, .segmented.slide > .on, .segmented.slide > [aria-checked="true"],
+.segmented.slide > .is-on:hover, .segmented.slide > .on:hover, .segmented.slide > .is-on.is-hover {
+  background: transparent; box-shadow: none; }

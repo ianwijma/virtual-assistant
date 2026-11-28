@@ -1,0 +1,82 @@
+/*
+  Swatch and colour well. See swatch.html.
+  Swatch:  .sw  (a circle split in the two colours of an accent; put the accent
+           class, such as accent-tide, on it)  .sw-tick  (the badge, in one option)
+           .swi  (a swatch with its name under it)  .swrow  (a row)  .pairs  (a grid)
+           .sw-own  (the "own colour" swatch, a plus)  .sw-rainbow  (the other option)
+  Sizes:   (none) regular  .sw-sm  .sw-xs (a dot beside a word)
+  States:  :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus
+           [disabled]/.is-disabled  .is-selected (or .sel); option marks .mark-accent, .mark-tick
+  Well:    .well  (a field-like box)  .well-c  (the square of colour; its colour is --c)
+           .well-v  (the hex value)   states :hover/.is-hover  .is-focus  .is-error  .is-disabled
+  Local custom properties (need tokens): --sw (regular 32, compact 24; small is 75%,
+  dot is 12px) and --rainbow (the ring of hues of "own colour": it is every colour, so
+  it is not made from the accents).
+*/
+.sw {
+  --sw: 32px; position: relative; display: block; flex: none; padding: 0; border: 0; cursor: pointer;
+  width: var(--sw); height: var(--sw); border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 50%, var(--accent-2) 50%);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: transform var(--t-fast) var(--spring), box-shadow var(--t-base) var(--spring);
+}
+.compact .sw { --sw: 24px; }
+.roomy .sw { --sw: 32px; }
+.sw-sm { width: calc(var(--sw) * .75); height: calc(var(--sw) * .75); }
+.sw-xs { width: var(--s-3); height: var(--s-3); cursor: default; }
+
+.sw:hover, .sw.is-hover { transform: scale(1.1); }
+.sw:active, .sw.is-pressed { transform: scale(.92); }
+
+/* Chosen: a ring in the text colour, with a gap of solid ground so it reads on any backdrop. */
+.sw.is-selected, .sw.sel { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 var(--focus-gap) var(--glass-solid), 0 0 0 calc(var(--focus-gap) * 2) var(--text); }
+.sw.is-selected.mark-accent { box-shadow: inset 0 0 0 1px var(--line), 0 0 0 var(--focus-gap) var(--glass-solid), 0 0 0 calc(var(--focus-gap) + var(--focus-ring) + 1px) var(--accent); }
+.sw.is-selected.mark-tick { box-shadow: inset 0 0 0 1px var(--line); }
+.sw-tick {
+  position: absolute; right: calc(var(--s-2) * -1); top: calc(var(--s-2) * -1); display: grid; place-items: center;
+  width: calc(var(--sw) * .5); height: calc(var(--sw) * .5); border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 var(--focus-gap) var(--glass-solid);
+}
+.sw-tick svg.ic { width: 60%; height: 60%; }
+
+/* Focus: further out when the swatch is also chosen, so the two rings stay apart. */
+.sw.is-focus, .sw:focus-visible { outline-offset: var(--focus-gap); }
+.sw.is-selected.is-focus, .sw.is-selected:focus-visible { outline-offset: calc(var(--focus-gap) * 3); }
+
+.sw[disabled], .sw.is-disabled { pointer-events: none; opacity: .4; }
+
+/* A swatch with its name; a row of them; a grid of pairs. */
+.swi { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); cursor: pointer; }
+.swi.is-selected, .swi.sel { color: var(--text); font-weight: 600; }
+.swrow { display: flex; flex-wrap: wrap; gap: var(--s-4); padding: var(--s-2) var(--s-2) var(--s-1); }
+.pairs { --pw: 26px; display: grid; grid-template-columns: repeat(6, var(--pw)); gap: var(--s-3) var(--s-4); padding: var(--s-2); justify-content: start; }
+.compact .pairs { --pw: 20px; }
+.pairs .sw { --sw: var(--pw); }
+
+/* Own colour: a plus, or a ring of hues. */
+.sw-own { background: var(--control); box-shadow: inset 0 0 0 var(--focus-ring) var(--text-3); color: var(--text-2); display: grid; place-items: center; }
+.sw-own:hover, .sw-own.is-hover { color: var(--text); box-shadow: inset 0 0 0 var(--focus-ring) var(--text-2); }
+.sw-own svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.sw-rainbow {
+  --rainbow: conic-gradient(in oklch longer hue, oklch(.78 .15 0), oklch(.78 .15 0));
+  background: var(--rainbow); color: var(--text); display: grid; place-items: center;
+}
+.sw-rainbow::before { content: ""; position: absolute; inset: var(--s-1); border-radius: 50%; background: var(--glass-solid); }
+.sw-rainbow svg.ic { position: relative; width: var(--icon-sm); height: var(--icon-sm); }
+
+/* Colour well: the square of a colour and its value, in a box like a field. */
+.well {
+  display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-3); min-width: 0;
+  border-radius: var(--r-sm); background: var(--control); border: 1px solid var(--line);
+  font: var(--type-label); color: var(--text); cursor: pointer;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.well-c { --c: var(--accent); width: var(--icon); height: var(--icon); flex: none; border-radius: var(--r-xs); background: var(--c); box-shadow: inset 0 0 0 1px var(--line); }
+.well-v { font: var(--type-mono); color: var(--text-2); flex: 1; min-width: 0; }
+.well:hover, .well.is-hover { background: var(--control-hover); }
+.well.is-focus, .well:focus-within { border-color: var(--accent); }
+.well.is-error { border-color: var(--danger); }
+.well.is-error .well-c { background: transparent; box-shadow: inset 0 0 0 var(--focus-ring) var(--danger); }
+.well[disabled], .well.is-disabled { pointer-events: none; color: var(--text-3); }
+.well.is-disabled .well-v { color: var(--text-3); }
+.well.is-disabled .well-c { opacity: .4; }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Search</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Search <span class="state">To review</span></h1>
+  <p>Two forms. The large search line is the top of the launcher, with no border and no label. The regular search field sits in a side bar or at the top of a page, and is a text field with a magnifying glass and a clear button. Both show the matched part of a result in a soft mark.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>The launcher line</h2>
+  <p>The first thing in the launcher window, in the heading size. It has no border; the thick glass of the window is its ground. The caret in the accent blinks from the moment the window opens. Results, when there are some, come under a divider.</p>
+  <div class="demo" data-ground="bare" data-wall="wallpaper">
+    <div class="cells top">
+<figure class="cell"><div class="glass-thick" style="width:480px;border-radius:var(--r-xl)"><div class="search "><i data-i="magnifying-glass"></i><span class="search-text"><span class="caret"></span><span class="ph">Search lists, timers and settings</span></span></div></div><figcaption>Empty, with the caret and a placeholder</figcaption></figure><figure class="cell"><div class="glass-thick" style="width:480px;border-radius:var(--r-xl)"><div class="search "><i data-i="magnifying-glass"></i><span class="search-text">shopping<span class="caret"></span></span></div></div><figcaption>Typed</figcaption></figure><figure class="cell"><div class="glass-thick" style="width:480px;border-radius:var(--r-xl)"><div class="search has-results"><i data-i="magnifying-glass"></i><span class="search-text">shopping<span class="caret"></span></span></div><div class="stack" style="padding:var(--s-3) var(--s-5)"><span class="t-body"><mark>Shopping</mark> list</span><span class="t-body t-2">Add to <mark>shopping</mark> list&hellip;</span></div></div><figcaption>Typed, with results under it</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The regular search field</h2>
+  <p>A text field with a magnifying glass before and a Clear button at the end once something is typed. It filters in place as the person types. In the admin panel it sits at the top of the side bar and finds settings anywhere.</p>
+  <div class="demo">
+    <div class="cells top">
+<figure class="cell"><div class="field field-search " style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text"><span class="ph">Search settings</span></span></div><figcaption>Empty, with a placeholder</figcaption></figure><figure class="cell"><div class="field field-search is-focus" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text"><span class="ph">Search settings</span></span></div><figcaption>Focus</figcaption></figure><figure class="cell"><div class="field field-search is-focus" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text">wake<span class="field-caret"></span></span></div><figcaption>Typed</figcaption></figure><figure class="cell"><div class="field field-search is-focus" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text">wake word<span class="field-caret"></span></span><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x"></i></span></div><figcaption>Typed, with Clear</figcaption></figure><figure class="cell"><div class="field field-search is-hover" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text"><span class="ph">Search settings</span></span></div><figcaption>Pointed at</figcaption></figure><figure class="cell"><div class="field field-search is-disabled" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text"><span class="ph">Search settings</span></span></div><figcaption>Disabled</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells top">
+<figure class="cell"><div class="field field-search " style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text"><span class="ph">Search settings</span></span></div><figcaption>Compact, empty</figcaption></figure><figure class="cell"><div class="field field-search is-focus" style="width:215px"><i data-i="magnifying-glass"></i><span class="field-text">wake word<span class="field-caret"></span></span><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x"></i></span></div><figcaption>Compact, typed</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The matched part</h2>
+  <p>The part of a result's text that matched is in a soft ground of the accent, and the text keeps its colour. Matching ignores capitals.</p>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="stack" style="width:420px">
+      <div class="stack" style="gap:0"><span class="t-body"><mark>Wake</mark> words</span><span class="t-label t-2">Assistants &rsaquo; Juno &rsaquo; Identity</span></div>
+      <div class="stack" style="gap:0"><span class="t-body"><mark>Wake</mark> word sensitivity</span><span class="t-label t-2">Speech</span></div>
+      <div class="stack" style="gap:0"><span class="t-body">Quiet at night (stops the <mark>wake</mark> word)</span><span class="t-label t-2">Devices &rsaquo; Kitchen tablet &rsaquo; Sound and motion</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Launcher line height</td><td><code>control-h-lg</code> and <code>s-1</code> (a calc)</td><td>56</td><td>44</td></tr>
+    <tr><td>Padding at the sides; icon and word</td><td><code>s-5</code>; <code>s-3</code></td><td>20 / 12</td><td>20 / 12</td></tr>
+    <tr><td>Word</td><td><code>type-heading</code> at weight 500</td><td>17</td><td>15</td></tr>
+    <tr><td>Magnifying glass</td><td><code>icon</code>, <code>text-2</code></td><td>22</td><td>16</td></tr>
+    <tr><td>Caret</td><td colspan="3"><code>accent</code>, <code>focus-ring</code> wide</td></tr>
+    <tr><td>Regular field</td><td>As the text field, with <code>icon-sm</code> and a small Clear button</td><td>44</td><td>32</td></tr>
+    <tr><td>Matched part</td><td colspan="3"><code>accent-soft</code> ground, <code>r-xs</code> corner, text unchanged</td></tr>
+  </table>
+</section>
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The launcher</b> of the desktop: the line at the top of the thick glass window.</li>
+    <li><b>The admin panel:</b> the search at the top of the side bar, and the search of the logs.</li>
+    <li><b>The desktop settings:</b> the search of the side bar.</li>
+    <li><b>The phone:</b> the search of the list of lists and of the clipboard.</li>
+    <li><b>Not here:</b> the hint of the key that opens the launcher is a key; the message field of the chat is the <a href="field.html">text field</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

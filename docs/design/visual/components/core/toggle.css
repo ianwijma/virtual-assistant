@@ -1,0 +1,59 @@
+/*
+  Toggle and the labelled setting line. See toggle.html.
+  Toggle:   .toggle  (state .is-on, or .on, or aria-checked="true")
+  Setting:  .setting (a line: title and a second line, then the control at the end)
+            .setting-t  .setting-s  (.is-changed puts the dot beside the title)
+  States:   :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus
+            [disabled]/.is-disabled  .is-on
+  Local custom properties (need tokens): --toggle-w, --toggle-h, --toggle-knob,
+  --toggle-gap. Roomy 44, 26, 20, 3. Compact 34, 20, 14, 3. The travel of the
+  knob and its widening when pressed are worked out from them.
+*/
+.toggle {
+  --toggle-w: 44px; --toggle-h: 26px; --toggle-knob: 20px; --toggle-gap: 3px;
+  --toggle-travel: calc(var(--toggle-w) - var(--toggle-knob) - var(--toggle-gap) * 2);
+  display: block; position: relative; flex: none; padding: 0; border: 0; cursor: pointer;
+  width: var(--toggle-w); height: var(--toggle-h); border-radius: var(--r-full);
+  background: var(--control-hover);
+  transition: background var(--t-base) var(--ease);
+}
+.compact .toggle { --toggle-w: 34px; --toggle-h: 20px; --toggle-knob: 14px; }
+.roomy .toggle { --toggle-w: 44px; --toggle-h: 26px; --toggle-knob: 20px; }
+.toggle::after {
+  content: ""; position: absolute; top: var(--toggle-gap); left: var(--toggle-gap);
+  width: var(--toggle-knob); height: var(--toggle-knob); border-radius: var(--r-full);
+  background: var(--glass-solid); box-shadow: var(--shadow-1);
+  transition: transform var(--t-base) var(--spring), width var(--t-fast) var(--ease), background var(--t-base) var(--ease);
+}
+
+/* On */
+.toggle.is-on, .toggle.on, .toggle[aria-checked="true"] { background: var(--accent); }
+.toggle.is-on::after, .toggle.on::after, .toggle[aria-checked="true"]::after {
+  transform: translateX(var(--toggle-travel)); background: var(--on-accent); }
+
+/* Pointed at */
+.toggle:hover, .toggle.is-hover { background: color-mix(in srgb, var(--control-hover) 70%, var(--text) 30%); }
+.toggle.is-on:hover, .toggle.on:hover, .toggle[aria-checked="true"]:hover,
+.toggle.is-on.is-hover, .toggle.on.is-hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+
+/* Pressed: the knob widens a little, and stays at its own side. */
+.toggle:active::after, .toggle.is-pressed::after { width: calc(var(--toggle-knob) + var(--s-1)); }
+.toggle.is-on:active::after, .toggle.on:active::after, .toggle[aria-checked="true"]:active::after,
+.toggle.is-on.is-pressed::after, .toggle.on.is-pressed::after {
+  transform: translateX(calc(var(--toggle-travel) - var(--s-1))); }
+
+/* Disabled wins over every other state. */
+.toggle[disabled], .toggle.is-disabled { pointer-events: none; background: var(--control); }
+.toggle[disabled]::after, .toggle.is-disabled::after { background: var(--text-3); box-shadow: none; width: var(--toggle-knob); }
+.toggle[disabled].is-on, .toggle.is-disabled.is-on, .toggle.is-disabled.on { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.toggle.is-disabled.is-on::after, .toggle.is-disabled.on::after { background: color-mix(in srgb, var(--on-accent) 70%, transparent); }
+
+/* The labelled line: a setting. Its changed mark sits beside the title, not on the control. */
+.setting { display: flex; align-items: center; gap: var(--s-3); min-height: var(--row-h); padding: var(--s-2) var(--pad); min-width: 0; }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting > .grow { display: flex; flex-direction: column; gap: 2px; }
+.setting-t { font: var(--type-body); color: var(--text); display: flex; align-items: center; gap: var(--s-2); }
+.setting-s { font: var(--type-label); color: var(--text-2); }
+.setting.is-changed .setting-t::after {
+  content: ""; width: var(--s-2); height: var(--s-2); border-radius: 50%; background: var(--accent); flex: none; }
+.setting.is-disabled .setting-t, .setting.is-disabled .setting-s { color: var(--text-3); }

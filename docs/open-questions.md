@@ -205,43 +205,153 @@ detail.
 
 ### Motion and sound
 
+30. When the code for signing in is wrong, do the six boxes shake once
+   sideways, or only turn to the danger outline? The shake is shown in
+   [the fields and menus
+   film](design/visual/components/motion/fields-and-menus.html). A text
+   field with an error does not shake. [motion]
+31. Do the items of a menu arrive together with the menu, or one after
+   another? They arrive together in [the fields and menus
+   film](design/visual/components/motion/fields-and-menus.html).
+   [motion]
+32. When another radio is chosen, does the soft ground fade from one row
+   to the other, or slide as one ground, the way the chosen part of a
+   segmented control does? It fades in [the controls
+   film](design/visual/components/motion/controls.html). [motion]
+33. With reduced motion, does a loader stand still as a ring, or keep
+   turning because it shows that something is happening? It stands still
+   in [the controls
+   film](design/visual/components/motion/controls.html). [motion]
+34. Does a new notification row grow in place at the top of the list, or
+   slide in from the top edge? It grows in place in [the lists and
+   feedback
+   film](design/visual/components/motion/lists-and-feedback.html).
+   [motion]
+35. When a count changes, does the number pop a little or only change? It
+   pops in [the lists and feedback
+   film](design/visual/components/motion/lists-and-feedback.html).
+   [motion]
+36. Do the small movements get tokens of their own: the time between
+   things that arrive one after another, the distance of a nudge or a
+   shake, and the hold before a sheet's content fades in? They are
+   worked out from the timing and spacing tokens for now. [motion]
 
 ### Tokens and components
 
+37. What does a slider look like: a thin track with a round knob, a thick
+   track that fills, or a thin track with its steps marked? The three
+   are on [the slider page](design/visual/components/core/slider.html);
+   the page uses the first. [components]
+38. Is there also a square checkbox for choosing several things in
+   settings, or is the round tick the only one, or does each option get
+   a toggle? See [the checkbox
+   page](design/visual/components/core/checkbox.html). [components]
+39. How is the chosen accent swatch marked: a ring in the text colour, a
+   ring in its own accent, or a small tick? See [the swatch
+   page](design/visual/components/core/swatch.html). [components]
+40. How is the swatch for an own colour drawn: a plus, or a ring of hues?
+   See [the swatch page](design/visual/components/core/swatch.html).
+   [components]
+41. Is a link underlined in the text colour, or in the accent at a
+   heavier weight? The mockups draw both. See [the link
+   page](design/visual/components/core/link.html). [components]
+42. Is the back link plain text with an arrow, a small pill with a
+   ground, or an arrow alone in the accent? The mockups draw all three.
+   See [the link page](design/visual/components/core/link.html).
+   [components]
+43. Does a menu have thin lines between its items, as on the phone's
+   mockup, or none, as on the desktop's? See [the menu
+   page](design/visual/components/core/menu.html). [components]
+44. On a phone, does a select open as a menu under its field, or as a
+   sheet from the foot of the screen? See [the select
+   page](design/visual/components/core/select.html). [components]
+45. How does a value that can be read and copied but not changed look: a
+   dashed outline, plain text, or a solid ground? See [the text field
+   page](design/visual/components/core/field.html). [components]
+46. How does a muted microphone look: a pressed button with a slash and
+   the word Muted, an accent fill with the word Unmute, or a slash in
+   the danger colour? See [the round button
+   page](design/visual/components/core/round-button.html). [components]
+47. How are the dots of a set-up drawn: done, now and to come; only the
+   step now drawn long; or only the step now in the accent? The mockups
+   draw all three. See [the progress
+   page](design/visual/components/core/progress.html). [components]
+48. Does a banner have a line in the colour of its kind under it, as on
+   the phone's mockup, or only its dot, as on the tablet's and the
+   desktop's? See [the banner
+   page](design/visual/components/core/banner.html). [components]
+49. Does a person's chip draw its own small ring, or hold the smallest
+   avatar and grow to fit it? See [the chip
+   page](design/visual/components/core/chip.html). [components]
+50. Does a photo in an avatar have a gap between it and the ring, as on
+   the phone's mockup, or none, as in the account switch? See [the
+   avatar page](design/visual/components/core/avatar.html). [components]
+51. Are these new tokens agreed: a small control of 32 (24 when compact),
+   a large control of 52 (40), and a small icon of 18 (14)? They are
+   used on [the button page](design/visual/components/core/button.html)
+   and by most components. [components]
+52. Do the sizes that the components had to work out become tokens as
+   drawn: the toggle, the slider's track and knob, the swatch, the
+   avatars of 24, 32, 44 and 64, the large round button of 76 (64 when
+   compact), the least width of a menu of 200, and the half second
+   before the waiting line shows? Each page lists its own under
+   Measures. [components]
+53. Are the three sizes of the chat's text 13, 15 and 17 (12, 13 and 15
+   when compact)? See [the bubble
+   page](design/visual/components/core/bubble.html). [components]
+54. Is the Talk button of the voice page a pill with a word, as in its
+   mockup, or a round button with a microphone, as on [the round button
+   page](design/visual/components/core/round-button.html)? [components]
+55. Over a photo, does the word under a round button get a small glass
+   ground so that it can be read? It is drawn that way on [the round
+   button page](design/visual/components/core/round-button.html).
+   [components]
+56. Does a choice drawn as a card show a radio as well as its outline, so
+   that the choice is not shown by colour alone? It is drawn that way on
+   [the radio page](design/visual/components/core/radio.html).
+   [components]
+57. Does a password field show and hide its value with the words Show and
+   Hide, or with an eye icon? It is drawn with the words on [the text
+   field page](design/visual/components/core/field.html). [components]
+58. Does the knob of a toggle widen a little while it is pressed? It is
+   drawn that way on [the toggle
+   page](design/visual/components/core/toggle.html). [components]
+59. Are the mockups drawn again from the component library once it is
+   approved, so that the first example components can go? [components]
 
 ### Assistant visuals
 
-30. Where the character is shown as a small head today, such as in a
+60. Where the character is shown as a small head today, such as in a
    list row or in the header of the folded call, is that the character
    far away, or a picture of it apart from the room? [assistant visuals]
-31. With reduced motion, how does the character get from one place to
+61. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-32. How much power does a three-dimensional figure use on an old tablet
+62. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-33. In which style are the full figures drawn, when they are redesigned
+63. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-34. Does a figure have a mouth that moves when it talks, and arms? Both
+64. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-35. Is the figure of the first release a rendered three-dimensional one,
+65. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-36. Who draws the figures, and how many are there in the first release?
+66. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-37. How does a person give their own assistant a look: by choosing from
+67. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-38. How playful is the default household assistant: cute, friendly, or
+68. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-39. May a person bring their own figure, such as a character they like
+69. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-40. From the research: which of the three routes above do the first
+70. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-41. How does the character look while home cannot be reached? This is
+71. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-42. How does a person reach the settings of the voice page, which has no
+72. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -251,7 +361,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-43. Before the name is used in public: a search of the trade mark
+73. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

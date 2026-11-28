@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text field</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Text field <span class="state">To review</span></h1>
+  <p>Where a person types a word, a name or a number. The label sits above it, a hint or one line of error sits under it. The same field grows into a taller one for longer text, and rounds its ends for the message field of the chat bar.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Parts</h2>
+  <p>A <b>label</b> above, the <b>field</b> with its value, and a <b>hint</b> under it that says what the value is for. The placeholder is a hint inside the field and goes when something is typed; it never replaces the label.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell" style="width:260px"><div class="field-wrap"><span class="field-label">Device name</span><div class="field"><span class="field-text">Kitchen tablet</span></div><span class="field-hint">Shown in the list of devices.</span></div><figcaption>Label, value and hint</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a field lifts its ground a little. Focus is a ring in the accent with a caret in the accent, always shown. A <b>changed</b> setting gets a small dot in the accent beside its label, until it is saved. An <b>error</b> turns the border to the danger colour and says in one line what is wrong. A <b>disabled</b> field is dimmed. A <b>read-only</b> value is full strength with no ground, so it reads as a value, and its words can still be copied.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field"><span class="field-text">Alex</span></div></div><figcaption>Rest</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field is-hover"><span class="field-text">Alex</span></div></div><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field is-focus"><span class="field-text">Alex<span class="field-caret"></span></span></div></div><figcaption>Focus</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap is-changed"><span class="field-label">Name</span><div class="field"><span class="field-text">Alexander</span></div></div><figcaption>Changed</figcaption></figure>
+    </div>
+    <div class="cells top">
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Wake word</span><div class="field is-error"><span class="field-text">Hey</span></div><span class="field-msg">Too short.</span></div><figcaption>Error</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field is-disabled"><span class="field-text">Alex</span></div></div><figcaption>Disabled</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div><figcaption>Read-only value</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap is-changed"><span class="field-label">Wake word</span><div class="field is-error is-focus"><span class="field-text">Hey<span class="field-caret"></span></span></div><span class="field-msg">Too short.</span></div><figcaption>Changed, error, focus</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="cells top">
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field"><span class="field-text">Alex</span></div></div><figcaption>Rest</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field is-focus"><span class="field-text">Alex<span class="field-caret"></span></span></div></div><figcaption>Focus</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap is-changed"><span class="field-label">Name</span><div class="field"><span class="field-text">Alexander</span></div></div><figcaption>Changed</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Wake word</span><div class="field is-error"><span class="field-text">Hey</span></div><span class="field-msg">Too short.</span></div><figcaption>Error</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field is-disabled"><span class="field-text">Alex</span></div></div><figcaption>Disabled</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec undecided">
+  <h2>How does a read-only value look?</h2>
+  <p>The mockups never draw one. A read-only value is shown to be copied, such as the address of home or the code of a device.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div><figcaption><b>A (recommended)</b> Dashed outline</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="t-body" style="height:var(--control-h);display:flex;align-items:center">juno.home.local</div></div><figcaption><b>B</b> Plain text</figcaption></figure>
+      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field" style="background:var(--surface-2)"><span class="field-text t-2">juno.home.local</span></div></div><figcaption><b>C</b> Solid ground</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>With an icon, a button, a unit</h2>
+  <p>An icon before the value says what the field is for. A small quiet button at the end acts on the value: <b>Show</b> for a password, a cross to clear. A number is aligned to the right and its unit sits after it, so the unit is never typed. A <b>multi-line</b> field is the same field grown taller, with its text starting at the top.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Wi-Fi network</span><div class="field"><i data-i="globe"></i><span class="field-text">Home</span></div></div><figcaption>Icon before</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Message</span><div class="field"><span class="field-text">Back at six</span><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x"></i></span></div></div><figcaption>Clear at the end</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Password</span><div class="field field-pass"><i data-i="lock"></i><span class="field-text">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</span><span class="btn btn-quiet btn-sm">Show</span></div></div><figcaption>Password</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Password</span><div class="field is-focus"><i data-i="lock"></i><span class="field-text">sunny-kettle-42<span class="field-caret"></span></span><span class="btn btn-quiet btn-sm">Hide</span></div></div><figcaption>Password, shown</figcaption></figure>
+    </div>
+    <div class="cells top">
+      <figure class="cell" style="width:100px"><div class="field-wrap"><span class="field-label">Quiet after</span><div class="field field-num"><span class="field-text">5</span><span class="field-unit">min</span></div></div><figcaption>Number with a unit</figcaption></figure>
+      <figure class="cell" style="width:100px"><div class="field-wrap is-changed"><span class="field-label">Volume</span><div class="field field-num is-focus"><span class="field-text">70<span class="field-caret"></span></span><span class="field-unit">%</span></div></div><figcaption>Number in focus</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi"><span class="field-text">Bins go out on Thursday.<br>Sam has the spare key.</span></div><span class="field-hint">Shown on the kitchen tablet.</span></div><figcaption>Multi-line</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi is-focus"><span class="field-text ph">Write a note</span></div></div><figcaption>Multi-line, empty</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The message field of the chat bar</h2>
+  <p>The one field with round ends, since a chat bar is round by nature. It has no label; its placeholder says who is listening. The round send button in the accent sits at its end and is dimmed until something is typed.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells top">
+      <figure class="cell" style="width:215px"><div class="glass field-bar"><div class="field field-round"><span class="field-text ph">Type to Juno&hellip;</span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Empty, send dimmed</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="glass field-bar"><div class="field field-round is-focus"><span class="field-text"><span class="field-caret"></span><span class="ph" style="margin-left:var(--s-1)">Type to Juno&hellip;</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Focus</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="glass field-bar"><div class="field field-round is-focus"><span class="field-text">Add milk to the list<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>Typed, send ready</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="glass field-bar"><div class="field field-round"><span class="field-text">Add milk to the list</span><span class="field-send is-pressed"><i data-i="send"></i></span></div></div><figcaption>Send pressed</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p>A field is as tall as a control. A <b>small</b> field sits in a row, a table or a bar of filters. Compact is for the desktop and the admin panel. A field takes the width of its place; the example pages give it a width only so it does not stretch.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Name</span><div class="field"><span class="field-text">Alex</span></div></div><figcaption>Regular</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Name</span><div class="field field-sm"><span class="field-text">Alex</span></div></div><figcaption>Small</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-density="compact">
+    <div class="cells top">
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Name</span><div class="field"><span class="field-text">Alex</span></div></div><figcaption>Regular</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Name</span><div class="field field-sm"><span class="field-text">Alex</span></div></div><figcaption>Small</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>A page of settings: fields in a grid, a changed one marked with its dot, an error in one line under its field.</p>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s-4);max-width:640px">
+      <div class="field-wrap"><span class="field-label">Device name</span><div class="field"><span class="field-text">Kitchen tablet</span></div></div>
+      <div class="field-wrap is-changed"><span class="field-label">Wake word</span><div class="field"><span class="field-text">Hey Juno</span></div></div>
+      <div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div>
+      <div class="field-wrap"><span class="field-label">Quiet after</span><div class="field field-num"><span class="field-text">5</span><span class="field-unit">min</span></div></div>
+      <div class="field-wrap"><span class="field-label">Timer name</span><div class="field is-error"><span class="field-text"></span></div><span class="field-msg">Give the timer a name.</span></div>
+      <div class="field-wrap"><span class="field-label">Owner</span><div class="field is-disabled"><span class="field-text">Alex</span></div><span class="field-hint">Only an admin can change this.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height</td><td><code>control-h</code>; small <code>control-h-sm</code> (proposed)</td><td>44 / 32</td><td>32 / 24</td></tr>
+    <tr><td>Padding at the sides</td><td><code>s-3</code>; small <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>
+    <tr><td>Corner</td><td><code>r-md</code>; small <code>r-sm</code>; chat bar <code>r-full</code></td><td>14 / 10</td><td>10 / 8</td></tr>
+    <tr><td>Value</td><td><code>type-body</code></td><td>15</td><td>13</td></tr>
+    <tr><td>Label</td><td><code>type-label</code>, <code>text-2</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Hint</td><td><code>type-caption</code>, <code>text-2</code></td><td>11</td><td>11</td></tr>
+    <tr><td>Message</td><td><code>type-label</code> at weight 600, <code>danger</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Space: label, field, hint; icon and value</td><td><code>s-1</code>; <code>s-2</code></td><td>4 / 8</td><td>4 / 8</td></tr>
+    <tr><td>Icon in the field</td><td><code>icon-sm</code> (proposed)</td><td>18</td><td>14</td></tr>
+    <tr><td>Changed dot</td><td><code>s-2</code> in <code>accent</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Multi-line</td><td>Twice <code>control-h</code> at least; padding <code>s-3</code></td><td>88</td><td>64</td></tr>
+    <tr><td>Send button</td><td><code>control-h-sm</code>, a round <code>accent</code> ground</td><td>32</td><td>24</td></tr>
+    <tr><td>Ground</td><td colspan="3"><code>control</code> with <code>line</code>; pointed at <code>control-hover</code>; read-only none, dashed</td></tr>
+    <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away; the caret is the accent, 2 wide</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel and the desktop settings:</b> every typed setting, such as a device name or a wake word, with the changed dot and the Save bar.</li>
+    <li><b>Set-up:</b> a name, a home address and a password, one large step at a time.</li>
+    <li><b>The chat bar</b> of the phone, the tablet and the voice page: the message field with its send button.</li>
+    <li><b>Not here:</b> a closed list of choices is the <a href="select.html">select</a>; the search line is the <a href="search.html">search</a>; the code to sign in a device is the <a href="code.html">code</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

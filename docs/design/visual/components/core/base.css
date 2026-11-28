@@ -1,0 +1,65 @@
+/*
+  The base every component stands on: the type classes, the icon, the
+  state classes and the focus ring. Built only from ../../examples/tokens.css.
+
+  States. A real control gets its state from the browser (:hover, :active,
+  :focus-visible, [disabled]). An example page shows a state as a still, so
+  every state also has a class:
+    .is-hover  .is-pressed  .is-focus  .is-disabled
+    .is-on  .is-selected  .is-changed  .is-error  .is-waiting
+  A component's file writes both forms side by side.
+*/
+* { box-sizing: border-box; }
+
+/* Proposed tokens. They are not in tokens.md yet; see "Open questions" in ../../components.md. */
+:root {
+  --control-h-sm: 32px;   /* a small control, inside a row or a card */
+  --control-h-lg: 52px;   /* the one large action of a sheet or a set-up step */
+  --icon-sm: 18px;        /* an icon beside a label, inside a control */
+  --focus-ring: 2px;      /* the width of the focus ring */
+  --focus-gap: 2px;       /* the space between a control and its ring */
+}
+.compact {
+  --control-h-sm: 24px;
+  --control-h-lg: 40px;
+  --icon-sm: 14px;
+}
+/* tokens.css sets the roomy values on :root only; set them again so a roomy part can sit inside a compact one. */
+.roomy {
+  --control-h: 44px; --row-h: 52px; --pad: 16px; --icon: 22px;
+  --control-h-sm: 32px; --control-h-lg: 52px; --icon-sm: 18px;
+  --type-body: 400 15px/22px var(--font-sans);
+  --type-body-strong: 600 15px/22px var(--font-sans);
+  --type-label: 500 13px/18px var(--font-sans);
+  --type-heading: 600 17px/22px var(--font-sans);
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 28px;
+}
+
+.va { font: var(--type-body); color: var(--text); }
+.va h1, .va h2, .va h3, .va p { margin: 0; }
+
+/* Type */
+.t-display-xl { font: var(--type-display-xl); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.t-display { font: var(--type-display); letter-spacing: -.02em; }
+.t-title { font: var(--type-title); letter-spacing: -.01em; }
+.t-heading { font: var(--type-heading); }
+.t-body { font: var(--type-body); }
+.t-strong { font: var(--type-body-strong); }
+.t-label { font: var(--type-label); }
+.t-caption { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.t-mono { font: var(--type-mono); }
+.t-2 { color: var(--text-2); }
+.t-3 { color: var(--text-3); }
+.num { font-variant-numeric: tabular-nums; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+
+/* Icon: Phosphor, regular weight, outlined. It takes the colour of its text. */
+svg.ic { width: var(--icon); height: var(--icon); display: block; flex: none; }
+svg.ic.sm { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* Focus: always visible, a ring in the accent. */
+.is-focus, .va :focus-visible {
+  outline: var(--focus-ring) solid var(--accent);
+  outline-offset: var(--focus-gap);
+}

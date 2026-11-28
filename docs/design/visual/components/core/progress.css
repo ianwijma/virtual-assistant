@@ -1,0 +1,77 @@
+/*
+  Progress: everything that shows waiting or how far. See progress.html.
+  Classes: .wait-line   the thin line under the top bar while the server is waited for
+           .loader      a spinner  (.lg for the large one)
+           .steps       the dots of a set-up: i, i.done, i.now (the rest are to come)
+           .bar-track + .bar-fill   a bar with a known amount (--v), .thin for a thinner one
+           .level       the level bars of a voice: i with --h, .is-speaking moves them
+           .strip       thin bars of how long each part of a request took: i.p1 .p2 .p3
+  Forced stills: .wait-line.is-still  .level.is-speaking
+  Local custom properties (needs a token, see the report):
+    --wait-delay  how long a wait lasts before the line shows: 500ms
+*/
+
+/* Waiting for the server: shown only once the wait has lasted about half a second. */
+.wait-line {
+  --wait-delay: 500ms;
+  height: calc(var(--s-1) - 1px); background: var(--line); position: relative; overflow: hidden; width: 100%;
+  animation: wait-show 1ms linear var(--wait-delay) backwards;
+}
+.wait-line::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 38%; background: var(--accent); border-radius: var(--r-xs);
+  animation: wait-sweep 1400ms var(--ease) infinite;
+}
+.wait-line.is-still::after { animation: none; }
+@keyframes wait-show { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wait-sweep { from { transform: translateX(-100%); } to { transform: translateX(263%); } }
+
+/* Loader */
+.loader {
+  width: var(--icon-sm); height: var(--icon-sm); border-radius: 50%; flex: none; display: block;
+  border: 2px solid color-mix(in srgb, var(--text) 18%, transparent); border-top-color: var(--accent);
+  animation: va-spin 800ms linear infinite;
+}
+.loader.lg { width: var(--control-h-sm); height: var(--control-h-sm); border-width: 3px; }
+@keyframes va-spin { to { transform: rotate(360deg); } }
+
+/* Steps: done, now and to come. */
+.steps { display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
+.steps i { display: block; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); box-sizing: border-box;
+  border: 1.5px solid var(--text-3); transition: width var(--t-base) var(--ease), background var(--t-base) var(--ease), border-color var(--t-base) var(--ease); }
+.steps i.done { background: var(--accent); border-color: var(--accent); }
+.steps i.now { width: var(--s-6); background: var(--accent); border-color: var(--accent); }
+
+/* A bar with a known amount: --v is how far, --from where it starts (a part of a longer one). */
+.bar-track { position: relative; height: var(--s-2); border-radius: var(--s-1); width: 100%;
+  background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.bar-track.thin { height: var(--s-1); border-radius: var(--s-1); }
+.bar-fill { position: absolute; top: 0; bottom: 0; left: var(--from, 0%); width: var(--v, 0%); border-radius: inherit;
+  background: var(--accent); transition: width var(--t-base) var(--ease); }
+
+/* Level bars of a voice. Each bar says its own height with --h. */
+.level { --lo: 20%; display: flex; align-items: center; gap: calc(var(--s-1) - 1px); height: var(--icon); }
+.level i { display: block; width: calc(var(--s-1) - 1px); height: var(--lo); border-radius: var(--r-full); background: var(--text-3);
+  transition: height var(--t-base) var(--ease), background var(--t-fast) var(--ease); }
+.level.is-speaking i { background: var(--accent); height: var(--h, 60%);
+  animation: level-move 700ms ease-in-out infinite alternate; }
+.level.is-speaking i:nth-child(2n) { animation-delay: -200ms; animation-duration: 560ms; }
+.level.is-speaking i:nth-child(3n) { animation-delay: -420ms; animation-duration: 840ms; }
+@keyframes level-move { from { height: var(--lo); } to { height: var(--h, 60%); } }
+
+/* Timing strip: one thin bar cut in parts, each as wide as its time (flex), the slowest part in the accent. */
+.strip { display: flex; gap: 1px; height: var(--s-1); }
+.strip i { display: block; border-radius: var(--r-xs); min-width: 1px; background: color-mix(in srgb, var(--text) 16%, transparent); }
+.strip i.p2 { background: color-mix(in srgb, var(--text) 28%, transparent); }
+.strip i.p3 { background: var(--accent); }
+
+/* Reduced motion: nothing moves. The line stands still and the level bars rest at their height. */
+@media (prefers-reduced-motion: reduce) {
+  .wait-line::after, .level.is-speaking i { animation: none; }
+  .loader { animation-duration: 2400ms; }
+}
+.reduced-motion .wait-line::after, .reduced-motion .level.is-speaking i { animation: none; }
+
+/* Motion. The line shows only after a wait of half a second (--wait-delay) and fades out when the wait ends.
+   The step dots move on one step at a time: the long "now" dot shortens as the next one lengthens, and the
+   done one fills (t-base, ease, set above). The bar fills smoothly (set above). The level bars settle to rest. */
+.wait-line.is-leaving { opacity: 0; transition: opacity var(--t-fast) var(--ease); }

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chip</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Chip <span class="state">To review</span></h1>
+  <p>A small round label. It names a kind, shows a status, counts something, or is chosen from a row of others, such as the areas under the launcher's search. A person has a chip too, with their small ring and their name.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Kinds</h2>
+  <p>A <b>label</b> is an uppercase caption. <b>Accent</b> marks what is the person's own or what is current. A <b>status</b> has a dot and a word: Online, Waiting to send, Offline. A <b>count</b> puts a number after the word. On glass a coloured chip sits on a solid ground, so its word stays readable.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="chip">Kitchen tablet</span><figcaption>Label</figcaption></figure>
+      <figure class="cell"><span class="chip accent">This device</span><figcaption>Accent</figcaption></figure>
+      <figure class="cell"><span class="chip success"><i class="dot"></i>Online</span><figcaption>Status, success</figcaption></figure>
+      <figure class="cell"><span class="chip warning"><i class="dot"></i>Waiting to send</span><figcaption>Status, warning</figcaption></figure>
+      <figure class="cell"><span class="chip"><i class="dot neutral"></i>Offline</span><figcaption>Status, neutral</figcaption></figure>
+      <figure class="cell"><span class="chip danger"><i class="dot"></i>Not reachable</span><figcaption>Status, danger</figcaption></figure>
+      <figure class="cell"><span class="chip">Reminders <span class="chip-n">3</span></span><figcaption>Count</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="cells">
+      <figure class="cell"><span class="chip">Kitchen tablet</span><figcaption>Label</figcaption></figure>
+      <figure class="cell"><span class="chip accent">This device</span><figcaption>Accent</figcaption></figure>
+      <figure class="cell"><span class="chip success"><i class="dot"></i>Online</span><figcaption>Status, success</figcaption></figure>
+      <figure class="cell"><span class="chip warning"><i class="dot"></i>Waiting to send</span><figcaption>Status, warning</figcaption></figure>
+      <figure class="cell"><span class="chip"><i class="dot neutral"></i>Offline</span><figcaption>Status, neutral</figcaption></figure>
+      <figure class="cell"><span class="chip danger"><i class="dot"></i>Not reachable</span><figcaption>Status, danger</figcaption></figure>
+      <figure class="cell"><span class="chip">Reminders <span class="chip-n">3</span></span><figcaption>Count</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The chip that is chosen</h2>
+  <p>A row of chips chooses an area, as under the launcher's search. The chips share the width and <b>All</b> keeps its own. The chosen chip has the soft accent ground. Pointing at a chip darkens it, and focus is a ring, since Tab and Shift Tab move between the chips. The word keeps its weight in every state so the row does not shift.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="chip pick"><i data-i="bell"></i>Alerts</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-hover"><i data-i="bell"></i>Alerts</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-pressed"><i data-i="bell"></i>Alerts</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-on"><i data-i="bell"></i>Alerts</span><figcaption>On</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-focus"><i data-i="bell"></i>Alerts</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-disabled"><i data-i="bell"></i>Alerts</span><figcaption>Disabled</figcaption></figure>
+    </div>
+    <div class="chips" style="max-width:520px">
+      <span class="chip pick all is-on">All</span>
+      <span class="chip pick"><i data-i="timer"></i>Timers</span>
+      <span class="chip pick"><i data-i="lists"></i>Lists</span>
+      <span class="chip pick"><i data-i="clipboard-text"></i>Clipboard</span>
+      <span class="chip pick"><i data-i="bell"></i>Alerts</span>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells">
+      <figure class="cell"><span class="chip pick">Alerts</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-hover">Alerts</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-on">Alerts</span><figcaption>On</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-focus">Alerts</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="chip pick is-disabled">Alerts</span><figcaption>Disabled</figcaption></figure>
+    </div>
+    <div class="chips" style="max-width:520px">
+      <span class="chip pick all is-on">All</span>
+      <span class="chip pick"><i data-i="timer"></i>Timers</span>
+      <span class="chip pick"><i data-i="lists"></i>Lists</span>
+      <span class="chip pick"><i data-i="clipboard-text"></i>Clipboard</span>
+      <span class="chip pick"><i data-i="bell"></i>Alerts</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>A person</h2>
+  <p>A person's chip has their ring, in their own accent, and their name. The ring holds an initial or a photo. A chip that was touched has a ring around it. It sits on a solid ground on glass and on plain.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="chip person accent-tide"><span class="chip-ring">A</span>Alex</span><figcaption>Initial</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-ember"><span class="chip-ring photo"></span>Sam</span><figcaption>Photo</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-aurora"><span class="chip-ring">J</span>Jo</span><figcaption>Initial</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-moss is-touched"><span class="chip-ring">K</span>Kit</span><figcaption>Touched</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells">
+      <figure class="cell"><span class="chip person accent-tide"><span class="chip-ring">A</span>Alex</span><figcaption>Initial</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-ember"><span class="chip-ring photo"></span>Sam</span><figcaption>Photo</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-aurora"><span class="chip-ring">J</span>Jo</span><figcaption>Initial</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-moss is-touched"><span class="chip-ring">K</span>Kit</span><figcaption>Touched</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec undecided">
+  <h2>The ring of a person's chip: its own, or the avatar</h2>
+  <p>The smallest avatar is 24. A chip is 24 high on a compact screen, so the avatar does not fit inside it there.</p>
+  <div class="demo" data-density="compact">
+    <div class="cells">
+      <figure class="cell"><span class="chip person accent-tide"><span class="chip-ring">A</span>Alex</span><figcaption>A (recommended): the chip draws its own ring, 20 compact and 24 roomy</figcaption></figure>
+      <figure class="cell"><span class="chip person accent-tide" style="height:var(--s-8);padding-left:var(--s-1)"><span class="avatar sm">A</span>Alex</span><figcaption>B: the chip holds the 24 avatar, so the chip grows to 32</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>The launcher's area chips, with the device's status beside them.</p>
+  <div class="demo" data-ground="thick">
+    <div class="stack" style="max-width:520px">
+      <div class="chips"><span class="chip pick all is-on">All</span><span class="chip pick"><i data-i="timer"></i>Timers</span><span class="chip pick"><i data-i="lists"></i>Lists</span><span class="chip pick"><i data-i="bell"></i>Alerts</span></div>
+      <div class="hrow"><span class="chip success"><i class="dot"></i>Online</span><span class="chip accent">Office desktop</span><span class="chip person accent-ember"><span class="chip-ring">S</span>Sam</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height, label</td><td><code>s-6</code></td><td>24</td><td>24</td></tr>
+    <tr><td>Height, chosen</td><td><code>control-h-sm</code> (proposed)</td><td>32</td><td>24</td></tr>
+    <tr><td>Height, person</td><td><code>control-h-sm</code> and <code>s-1</code></td><td>36</td><td>28</td></tr>
+    <tr><td>Ring in a person chip</td><td><code>control-h-sm</code> less <code>s-1</code>, border <code>s-1</code> halved</td><td>28</td><td>20</td></tr>
+    <tr><td>Padding at the sides</td><td><code>s-3</code>; chosen row <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>
+    <tr><td>Space between parts</td><td><code>s-2</code>; chosen <code>s-1</code>; row <code>s-1</code></td><td>8 / 4 / 4</td><td>8 / 4 / 4</td></tr>
+    <tr><td>Corner</td><td><code>r-full</code></td><td colspan="2">round by nature</td></tr>
+    <tr><td>Word</td><td><code>type-caption</code> uppercase; chosen and person <code>type-label</code> at 600</td><td>11 / 13</td><td>11 / 12</td></tr>
+    <tr><td>Ground</td><td colspan="3">Label <code>control</code>; accent <code>accent-soft</code>; on glass <code>glass-solid</code>; chosen <code>accent-soft</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Chosen chips:</b> the areas under the search of the launcher (desktop).</li>
+    <li><b>Person chips:</b> who touched the Kitchen tablet, on the tablet's idle screen.</li>
+    <li><b>Status and label chips:</b> the top bar of the phone, devices in the admin panel, the offline marks.</li>
+  </ul>
+</section>
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

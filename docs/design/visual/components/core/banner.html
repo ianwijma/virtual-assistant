@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banner</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .topbar { padding: var(--s-2) var(--s-4); border-radius: var(--r-lg); min-height: var(--control-h); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Banner <span class="state">To review</span></h1>
+  <p>A message across the top of a screen or of a part: home cannot be reached, changes are waiting, or a change was not saved. It is quiet and plain, never glass, and has at most one small button.</p>
+  <div class="page-tools"></div>
+</header>
+<section class="spec">
+  <h2>Kinds</h2>
+  <p><b>Out of reach</b> says home cannot be reached, with the time of the saved copy and a button to try again. <b>A neutral notice</b> is for something that is simply so, such as the changes that wait to be sent. <b>An error</b> is for a change that did not go through. A banner has no button, or one small one at the end. The dot and the line under it carry the kind, so the words stay in the usual colour.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full">
+      <div class="banner banner-warn "><span class="grow ell">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm">Try again</span></div>
+      <div class="banner  "><span class="grow ell">3 changes are waiting to be sent</span></div>
+      <div class="banner banner-error "><span class="grow ell">Someone else changed this. Your change was not saved.</span><span class="btn btn-sm">Reload</span></div>
+      <span class="cap-under">Edge to edge, one slim line: under the top bar of a tablet or a desktop</span>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="stack w-full">
+      <div class="banner banner-warn "><span class="grow ell">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm">Try again</span></div>
+      <div class="banner  "><span class="grow ell">3 changes are waiting to be sent</span></div>
+      <div class="banner banner-error "><span class="grow ell">Someone else changed this. Your change was not saved.</span><span class="btn btn-sm">Reload</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Inset and two lines</h2>
+  <p>Both forms are used, by width. A phone shows the banner <b>inset</b>, with round corners, and its message may take <b>two lines</b>: the point first, then what it means. A tablet or a desktop shows it <b>edge to edge</b> in one slim line.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="max-width:380px">
+      <div class="banner banner-warn inset"><span class="grow ell">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm">Try again</span></div>
+      <div class="banner  inset"><span class="grow ell">3 changes are waiting to be sent</span></div>
+      <div class="banner banner-error inset"><span class="grow ell">Someone else changed this. Your change was not saved.</span><span class="btn btn-sm">Reload</span></div>
+      <span class="cap-under">Inset, one line (a long message is cut with dots)</span>
+      <div class="banner banner-warn inset two"><span class="msg"><b>Home cannot be reached</b><span>Showing the copy from 14:32</span></span><span class='btn btn-sm'>Try again</span></div>
+      <div class="banner  inset two"><span class="msg"><b>3 changes are waiting to be sent</b><span>They are kept on this phone</span></span></div>
+      <div class="banner banner-error inset two"><span class="msg"><b>Someone else changed this</b><span>Your change was not saved</span></span><span class='btn btn-sm'>Reload</span></div>
+      <span class="cap-under">Inset, two lines, for a phone</span>
+    </div>
+  </div>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="stack w-full">
+      <div class="banner banner-warn "><span class="grow ell">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm">Try again</span></div>
+      <div class="banner  "><span class="grow ell">3 changes are waiting to be sent</span></div>
+      <div class="banner banner-error "><span class="grow ell">Someone else changed this. Your change was not saved.</span><span class="btn btn-sm">Reload</span></div>
+      <span class="cap-under">Compact, edge to edge: the desktop and the admin panel</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec undecided">
+  <h2>Does a banner have a coloured line under it</h2>
+  <p>The phone and the voice page draw a 2 pixel line in the colour of the kind. The tablet and the desktop draw a plain hairline and only the dot.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full">
+      <div class="banner banner-warn "><span class="grow ell">A (recommended): with the line</span><span class="btn btn-sm">Try again</span></div>
+      <div class="banner banner-warn no-line"><span class="grow ell">B: without the line</span><span class="btn btn-sm">Try again</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>The banner sits under the top bar and above the content, and pushes the content down. The top bar, not the banner, counts the changes that wait.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="gap:0">
+      <div class="glass hrow topbar"><b class="t-strong grow">Kitchen tablet</b><span class="t-label t-2">3 waiting</span></div>
+      <div style="height:var(--s-2)"></div>
+      <div class="banner banner-warn "><span class="grow ell">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm">Try again</span></div>
+      <div class="surface" style="border-radius:0;border-top:0;padding:var(--pad)"><span class="t-body">Shopping list: milk, eggs, rice</span><br><span class="t-label t-2">Waiting to send, added by Sam</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height, one line</td><td><code>control-h-sm</code> + <code>s-2</code></td><td>40</td><td>32</td></tr>
+    <tr><td>Padding at the sides</td><td><code>pad</code></td><td>16</td><td>12</td></tr>
+    <tr><td>Padding of two lines</td><td><code>s-2</code> above and below</td><td>8</td><td>8</td></tr>
+    <tr><td>Corner when inset</td><td><code>r-md</code></td><td>14</td><td>10</td></tr>
+    <tr><td>Dot</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Line under it</td><td>2, in <code>warning</code>, <code>danger</code> or <code>text-3</code></td><td>2</td><td>2</td></tr>
+    <tr><td>Words</td><td><code>type-label</code>; first of two lines weight 600</td><td>13</td><td>12</td></tr>
+    <tr><td>Ground</td><td colspan="3"><code>surface-2</code>, plain. Button: small <a href="button.html">button</a></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Home cannot be reached:</b> under the top bar of every client, the phone inset, the tablet and the desktop edge to edge, and on the voice page.</li>
+    <li><b>Waiting to send:</b> a neutral notice that counts the changes kept on the device.</li>
+    <li><b>Two people changed the same thing:</b> an error that tells the second person their change was not saved.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

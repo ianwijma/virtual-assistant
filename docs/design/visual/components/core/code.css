@@ -1,0 +1,47 @@
+/*
+  Code, the six boxes for signing in a device. See code.html.
+  Parts:   .code (the row)  .code-box (one digit)  .code-wait (the line while it is checked)
+  States:  .code-box :focus-within/.is-focus (the current box)  .code.is-error  .code.is-waiting
+  Message under a wrong code: .field-msg, from field.css.
+  Roomy is the tablet size, compact is smaller.
+*/
+.code { display: flex; gap: var(--s-2); }
+.code-box {
+  width: var(--control-h); height: calc(var(--control-h-lg) + var(--s-1)); display: grid; place-items: center;
+  border-radius: var(--r-md); background: var(--control); border: 1px solid var(--line);
+  font: var(--type-title); font-variant-numeric: tabular-nums; color: var(--text); caret-color: var(--accent);
+  outline: var(--focus-ring) solid transparent; outline-offset: var(--focus-gap);
+  transition: border-color var(--t-fast) var(--ease), outline-color var(--t-fast) var(--ease), outline-offset var(--t-fast) var(--ease);
+}
+.compact .code-box { font: var(--type-heading); }
+.code-box:focus-within, .code-box.is-focus { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+.code-box .field-caret { height: 1em; margin: 0; }
+
+/* Wrong: all six boxes get the danger outline. */
+.code.is-error .code-box { border-color: var(--danger); outline: var(--focus-ring) solid var(--danger); outline-offset: calc(var(--focus-ring) * -1); }
+/* Waiting: the digits stay, the boxes pulse, and a loader line says so. */
+.code.is-waiting { pointer-events: none; }
+.code.is-waiting .code-box { animation: code-pulse calc(var(--t-slow) * 3) var(--ease) infinite alternate; }
+@keyframes code-pulse { from { opacity: 1; } to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .code.is-waiting .code-box { animation: none; opacity: .6; } }
+.code-wait { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
+.code-wait::before { content: ""; width: var(--icon-sm); height: var(--icon-sm); border-radius: 50%; flex: none;
+  border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--text);
+  animation: btn-spin calc(var(--t-slow) * 2) linear infinite; }
+
+/*
+  Motion. See ../motion/fields-and-menus.html.
+  The ring moves from box to box: it fades out of one and into the next (t-fast, above).
+  A typed digit pops in with the spring: wrap it in .code-digit.
+  A wrong code may give one short shake: .is-shake on .code (undecided; none in reduced motion).
+*/
+.code-digit { display: block; animation: code-pop var(--t-base) var(--spring) backwards; }
+@keyframes code-pop { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: none; } }
+.code.is-shake { animation: code-shake var(--t-slow) var(--ease); }
+@keyframes code-shake { 0%, 100% { transform: none; } 25% { transform: translateX(calc(var(--s-2) * -1)); } 60% { transform: translateX(var(--s-2)); } 85% { transform: translateX(calc(var(--s-1) * -1)); } }
+.reduced-motion .code-digit { animation-name: field-value-in; }
+.reduced-motion .code.is-shake { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .code-digit { animation-name: field-value-in; }
+  .code.is-shake { animation: none; }
+}

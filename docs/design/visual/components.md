@@ -4,8 +4,8 @@ The shared components and how they behave. Part of
 [the visual design](README.md).
 
 Status: started. The example components are agreed as the base for the
-rest. The full set follows the
-mockups.
+rest. The core components are drawn in
+[the component library](components/README.md) and wait for review.
 
 ## Design
 
@@ -102,8 +102,10 @@ mockups.
 
 Every element that is used across the clients gets its own drawn
 example: each kind of button, field, toggle, chip, row, card, sheet,
-menu, bar and so on, in each of its states. This is made in a thread of
-its own, after the visual design is merged.
+menu, bar and so on, in each of its states. They are in
+[the component library](components/README.md), which is built up in
+three levels: the core components, the components composed from them,
+and the screens. The core components are drawn and wait for review.
 
 ## The examples
 
@@ -123,3 +125,83 @@ light and dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+- What does a slider look like: a thin track with a round knob, a thick
+  track that fills, or a thin track with its steps marked? The three
+  are on [the slider page](components/core/slider.html);
+  the page uses the first.
+- Is there also a square checkbox for choosing several things in
+  settings, or is the round tick the only one, or does each option get
+  a toggle? See [the checkbox
+  page](components/core/checkbox.html).
+- How is the chosen accent swatch marked: a ring in the text colour, a
+  ring in its own accent, or a small tick? See [the swatch
+  page](components/core/swatch.html).
+- How is the swatch for an own colour drawn: a plus, or a ring of hues?
+  See [the swatch page](components/core/swatch.html).
+  
+- Is a link underlined in the text colour, or in the accent at a
+  heavier weight? The mockups draw both. See [the link
+  page](components/core/link.html).
+- Is the back link plain text with an arrow, a small pill with a
+  ground, or an arrow alone in the accent? The mockups draw all three.
+  See [the link page](components/core/link.html).
+  
+- Does a menu have thin lines between its items, as on the phone's
+  mockup, or none, as on the desktop's? See [the menu
+  page](components/core/menu.html).
+- On a phone, does a select open as a menu under its field, or as a
+  sheet from the foot of the screen? See [the select
+  page](components/core/select.html).
+- How does a value that can be read and copied but not changed look: a
+  dashed outline, plain text, or a solid ground? See [the text field
+  page](components/core/field.html).
+- How does a muted microphone look: a pressed button with a slash and
+  the word Muted, an accent fill with the word Unmute, or a slash in
+  the danger colour? See [the round button
+  page](components/core/round-button.html).
+- How are the dots of a set-up drawn: done, now and to come; only the
+  step now drawn long; or only the step now in the accent? The mockups
+  draw all three. See [the progress
+  page](components/core/progress.html).
+- Does a banner have a line in the colour of its kind under it, as on
+  the phone's mockup, or only its dot, as on the tablet's and the
+  desktop's? See [the banner
+  page](components/core/banner.html).
+- Does a person's chip draw its own small ring, or hold the smallest
+  avatar and grow to fit it? See [the chip
+  page](components/core/chip.html).
+- Does a photo in an avatar have a gap between it and the ring, as on
+  the phone's mockup, or none, as in the account switch? See [the
+  avatar page](components/core/avatar.html).
+- Are these new tokens agreed: a small control of 32 (24 when compact),
+  a large control of 52 (40), and a small icon of 18 (14)? They are
+  used on [the button page](components/core/button.html)
+  and by most components.
+- Do the sizes that the components had to work out become tokens as
+  drawn: the toggle, the slider's track and knob, the swatch, the
+  avatars of 24, 32, 44 and 64, the large round button of 76 (64 when
+  compact), the least width of a menu of 200, and the half second
+  before the waiting line shows? Each page lists its own under
+  Measures.
+- Are the three sizes of the chat's text 13, 15 and 17 (12, 13 and 15
+  when compact)? See [the bubble
+  page](components/core/bubble.html).
+- Is the Talk button of the voice page a pill with a word, as in its
+  mockup, or a round button with a microphone, as on [the round button
+  page](components/core/round-button.html)?
+- Over a photo, does the word under a round button get a small glass
+  ground so that it can be read? It is drawn that way on [the round
+  button page](components/core/round-button.html).
+  
+- Does a choice drawn as a card show a radio as well as its outline, so
+  that the choice is not shown by colour alone? It is drawn that way on
+  [the radio page](components/core/radio.html).
+  
+- Does a password field show and hide its value with the words Show and
+  Hide, or with an eye icon? It is drawn with the words on [the text
+  field page](components/core/field.html).
+- Does the knob of a toggle widen a little while it is pressed? It is
+  drawn that way on [the toggle
+  page](components/core/toggle.html).
+- Are the mockups drawn again from the component library once it is
+  approved, so that the first example components can go?

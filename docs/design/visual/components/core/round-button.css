@@ -1,0 +1,88 @@
+/*
+  Round button. See round-button.html.
+  The buttons of a call (Mute, Chat, End), the captions switch and the
+  small buttons of the folded call and of the chat bar. A glass circle with
+  an icon, and often a word under it.
+  Parts:  .rb (the circle)  .rb-cap (the word under it)
+          .rb-item (a circle with its word)  .rb-row (a row of them)
+  Kinds:  .rb (glass)  .rb-primary (accent, the talk button)  .rb-end (danger)
+  Sizes:  .rb-sm (control-h)  .rb (control-h-lg)  .rb-lg (read across a room)
+  States: .is-on (accent, e.g. Chat shown, captions on)  .is-muted (pressed, with a slashed microphone)
+          .is-hover  .is-pressed  .is-focus  .is-disabled
+  Local custom properties (needs a token, see the report):
+    --rb-lg  the large size: control-h-lg plus s-6 (76 roomy, 64 compact)
+*/
+.rb {
+  --rb: var(--control-h-lg);
+  --rb-icon: var(--icon);
+  --rb-lg: calc(var(--control-h-lg) + var(--s-6));
+  width: var(--rb); height: var(--rb); padding: 0; flex: none;
+  display: grid; place-items: center; border-radius: var(--r-full);
+  color: var(--text); background: var(--glass); border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-edge);
+  cursor: pointer; user-select: none;
+  transition: transform var(--t-fast) var(--spring), background var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.rb svg.ic { width: var(--rb-icon); height: var(--rb-icon); }
+.rb-sm { --rb: var(--control-h); }
+.rb-lg { --rb: var(--rb-lg); --rb-icon: calc(var(--icon) * 1.5); }
+
+/* On glass or a plain surface a round button is a control, not glass of its own. */
+.glass .rb, .glass-thick .rb, .surface .rb {
+  background: var(--control); border-color: var(--line); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* States */
+.rb:hover, .rb.is-hover { background: var(--glass-thick); }
+.glass .rb:hover, .glass .rb.is-hover, .glass-thick .rb:hover, .glass-thick .rb.is-hover,
+.surface .rb:hover, .surface .rb.is-hover { background: var(--control-hover); }
+.rb:active, .rb.is-pressed { transform: scale(.94); background: var(--glass-thick); }
+.glass .rb:active, .glass .rb.is-pressed, .glass-thick .rb:active, .glass-thick .rb.is-pressed,
+.surface .rb:active, .surface .rb.is-pressed { background: var(--control-hover); }
+
+/* On: the accent. A thing that is switched on, such as the chat or the captions. */
+.rb.is-on, .rb-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.rb.is-on:hover, .rb.is-on.is-hover, .rb-primary:hover, .rb-primary.is-hover,
+.glass .rb.is-on:hover, .glass .rb-primary:hover, .surface .rb.is-on:hover, .surface .rb-primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.rb.is-on:active, .rb.is-on.is-pressed, .rb-primary:active, .rb-primary.is-pressed {
+  background: color-mix(in srgb, var(--accent) 78%, var(--text)); }
+.glass .rb.is-on, .glass .rb-primary, .glass-thick .rb.is-on, .glass-thick .rb-primary,
+.surface .rb.is-on, .surface .rb-primary { background: var(--accent); border-color: transparent; }
+
+/* Muted: a pressed button with a slashed microphone. It is not the accent, so it does not read as "switched on". */
+.rb.is-muted, .glass .rb.is-muted, .glass-thick .rb.is-muted, .surface .rb.is-muted {
+  background: color-mix(in srgb, var(--text) 18%, var(--glass-thick));
+  box-shadow: inset 0 2px 6px color-mix(in srgb, var(--text) 35%, transparent); }
+
+/* End: the danger fill. The word on it is the on-accent colour. */
+.rb-end, .glass .rb-end, .glass-thick .rb-end, .surface .rb-end {
+  background: var(--danger); color: var(--on-accent); border-color: transparent; }
+.rb-end:hover, .rb-end.is-hover, .glass .rb-end:hover, .surface .rb-end:hover { background: color-mix(in srgb, var(--danger) 88%, var(--text)); }
+.rb-end:active, .rb-end.is-pressed { background: color-mix(in srgb, var(--danger) 78%, var(--text)); }
+
+/* Disabled, or off because the call has no use for it now: half strength, whatever its kind. */
+.rb[disabled], .rb.is-disabled { opacity: .5; pointer-events: none; transform: none; }
+
+/* The word under a circle, and a circle with its word. */
+.rb-cap { font: var(--type-caption); color: var(--text-2); text-align: center; white-space: nowrap; }
+.rb-item { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); }
+.rb-item:has(.is-disabled, [disabled]) .rb-cap { opacity: .5; }
+.rb-row { display: flex; justify-content: center; align-items: flex-start; gap: var(--s-6); }
+.rb-row.lg { gap: var(--s-8); }
+/* On a photo the word needs a ground, or it is lost. */
+.wallpaper .rb-cap { background: var(--glass); color: var(--text); padding: 1px var(--s-2); border-radius: var(--r-full);
+  -webkit-backdrop-filter: blur(var(--glass-blur)); backdrop-filter: blur(var(--glass-blur)); }
+
+/* Option C of the muted look: the slash in the danger colour, on a solid ground. */
+.rb.is-muted.rb-muted-alert, .glass .rb.is-muted.rb-muted-alert { color: var(--danger); background: var(--glass-solid); }
+
+/* The icon of a button that has just become muted swaps in with a small spring (the page changes the icon as it sets .is-muted). */
+.rb.is-muted > svg.ic { animation: rb-swap var(--t-base) var(--spring); }
+@keyframes rb-swap { from { opacity: 0; transform: scale(.6); } }
+@keyframes rb-swap-fade { from { opacity: 0; } }
+.reduced-motion .rb.is-muted > svg.ic { animation-name: rb-swap-fade; }
+@media (prefers-reduced-motion: reduce) { .rb.is-muted > svg.ic { animation-name: rb-swap-fade; } }

@@ -198,6 +198,7 @@ everywhere is written in the file of its subject, such as
 | [assistant-visuals.md](assistant-visuals.md) | How an assistant appears and reacts to speech | Started |
 | [tokens.md](tokens.md) | The full set of tokens | A first set |
 | [components.md](components.md) | The shared components and how they behave | Started |
+| [components/](components/README.md) | The component library: every shared element on a page of its own | Core components to review |
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |

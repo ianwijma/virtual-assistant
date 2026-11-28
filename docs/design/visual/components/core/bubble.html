@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bubble</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Bubble <span class="state">To review</span></h1>
+  <p>The chat bubble. The assistant's is on the control ground, the person's is in the accent. Also the live line of a call, the strip with the words being heard.</p>
+  <div class="page-tools"></div>
+</header>
+<section class="spec">
+  <h2>Kinds, on glass</h2>
+  <p>The <b>assistant's</b> bubble sits on the left on the control ground. The <b>person's</b> sits on the right in the accent, with the on-accent colour for its words. A bubble is at most 80% of the width, so a long one wraps. Corners are the same all round, so a run from one side is a plain stack with a small gap, and a change of side gets a little more.</p>
+  <div class="demo"><div class="cells top" style="gap:var(--s-4)">
+      <div class="stack" style="flex:1;min-width:240px"><span class="cap-under">Short, and one from each side</span><div class="chat "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me ">Add milk to the list</div></div><span class="cap-under">Several in a row from one side</span><div class="chat "><div class="bubble me ">Hello</div><div class="bubble me ">Can you set a timer?</div><div class="bubble">For how long?</div><div class="bubble me ">Eight minutes, for the pasta</div><div class="bubble me ">Thanks</div></div></div>
+      <div class="stack" style="flex:1;min-width:240px"><span class="cap-under">A conversation, with a long bubble (at most 80% of the width)</span><div class="chat "><div class="bubble">Good morning, Sam. Bin day is tomorrow.</div><div class="bubble me ">Is the pasta timer still running?</div><div class="bubble">Yes. It has seven minutes left. I will tell you when it ends.</div><div class="bubble me ">Thanks. Add milk and eggs to the shopping list.</div><div class="bubble">Done. The shopping list has 5 items now. Alex added rice earlier.</div><div class="bubble">Kit asked me to turn on the kitchen lights at six. I did that. Sam has since asked for them to be dimmed for dinner, so they are at 40 percent now. Tell me if you want them back at full strength.</div></div></div>
+    </div></div>
+</section>
+
+<section class="spec">
+  <h2>While it is said, with a time, waiting and not sent, on a plain surface</h2>
+  <p>While the assistant is still speaking, the words already said are in the secondary colour and the words of the moment are in full strength; this is how <code>.old</code> is used in the mockups. A time sits under a bubble, on its side. A waiting bubble is three dots. A bubble that did not go has a solid ground with a danger edge, and a short note under it, in the danger colour on a solid ground.</p>
+  <div class="demo" data-ground="plain"><div class="cells top" style="gap:var(--s-4)">
+      <div class="stack" style="flex:1;min-width:240px"><span class="cap-under">With a time under each</span><div class="chat "><div class="bubble">Your pasta timer has 7 minutes left.</div><span class="bubble-time">14:32</span><div class="bubble me ">Thanks, Juno</div><span class="bubble-time">14:33</span></div><span class="cap-under">Waiting for the assistant</span><div class="chat "><div class="bubble me ">Add milk and eggs to the list</div><div class="bubble is-waiting"><i></i><i></i><i></i></div></div></div>
+      <div class="stack" style="flex:1;min-width:240px"><span class="cap-under">While the assistant is still speaking</span><div class="chat "><div class="bubble"><span class="old">The pasta timer has seven</span> minutes left, and the shopping list</div></div><span class="cap-under">Not sent</span><div class="chat "><div class="bubble me is-error">Remind Alex about the bin</div><span class="bubble-time is-error">Not sent. Try again</span></div></div>
+    </div></div>
+</section>
+
+<section class="spec">
+  <h2>Three text sizes</h2>
+  <p>The text of the chat has three sizes, medium at first. Small fits more on the screen; large can be read without glasses. The padding grows with the large one.</p>
+  <div class="demo"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="flex:1;min-width:200px"><span class="cap-under">Small</span><div class="chat is-small"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me ">Add milk to the list, please</div></div></div><div class="stack" style="flex:1;min-width:200px"><span class="cap-under">Medium</span><div class="chat "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me ">Add milk to the list, please</div></div></div><div class="stack" style="flex:1;min-width:200px"><span class="cap-under">Large</span><div class="chat is-large"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me ">Add milk to the list, please</div></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>The live line of a call</h2>
+  <p>Under the figure of a call, one glass strip shows the words being heard, centred. It shows what the assistant says, not what the person says, and is off unless it is switched on. The words already said are in the secondary colour.</p>
+  <div class="demo" data-ground="bare">
+    <div class="glass words"><span class="old">The pasta timer has seven</span> minutes left.</div>
+    <div class="glass words"><span class="old">Bin day is tomorrow. I have put it on the list for</span> Sam and Jo.</div>
+  </div>
+  <div class="demo" data-ground="bare" data-wall="wallpaper" data-modes="light">
+    <div class="glass words"><span class="old">The pasta timer has seven</span> minutes left.</div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>The conversation column of a tablet is glass, with the bubbles on it. The same bubbles sit on a plain surface in the admin panel's history.</p>
+  <div class="demo" data-ground="thick">
+    <div style="max-width:420px"><div class="chat "><div class="bubble me ">Add milk to the list</div><div class="bubble">Done. The shopping list has 5 items now.</div><span class="bubble-time">14:32</span><div class="bubble me ">Set a timer for pasta</div><div class="bubble is-waiting"><i></i><i></i><i></i></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Widest</td><td>80% of the column</td><td>80%</td><td>80%</td></tr>
+    <tr><td>Padding</td><td><code>s-2</code> above and below, <code>s-3</code> at the sides; large <code>s-3</code> and <code>s-4</code></td><td>8 / 12</td><td>8 / 12</td></tr>
+    <tr><td>Corner</td><td><code>r-md</code></td><td>14</td><td>10</td></tr>
+    <tr><td>Text: small</td><td><code>type-label</code> (needs a token)</td><td>13</td><td>12</td></tr>
+    <tr><td>Text: medium</td><td><code>type-body</code></td><td>15</td><td>13</td></tr>
+    <tr><td>Text: large</td><td><code>type-heading</code> at weight 400 (needs a token)</td><td>17</td><td>15</td></tr>
+    <tr><td>Gap: same side; change of side</td><td><code>s-1</code>; <code>s-1</code> + <code>s-2</code></td><td>4 / 12</td><td>4 / 12</td></tr>
+    <tr><td>Time</td><td><code>type-caption</code>, <code>text-2</code></td><td>11</td><td>11</td></tr>
+    <tr><td>Waiting dots</td><td><code>s-2</code>, <code>text-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Ground</td><td colspan="3">Assistant <code>control</code>; person <code>accent</code> with <code>on-accent</code>; not sent <code>glass-solid</code> with a <code>danger</code> edge</td></tr>
+    <tr><td>Live line</td><td><code>type-body</code> at weight 500; padding <code>s-3</code> and <code>s-4</code>; corner <code>r-lg</code></td><td>15</td><td>13</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The phone:</b> the conversation under the folded call, and the live line under the figure.</li>
+    <li><b>The tablet:</b> the conversation column on glass, with the chat text size set in settings.</li>
+    <li><b>The voice page:</b> the conversation beside the figure, and the line of words.</li>
+    <li><b>The admin panel:</b> the history of a conversation, on a plain surface.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

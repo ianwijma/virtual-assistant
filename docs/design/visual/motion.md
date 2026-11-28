@@ -38,6 +38,14 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **Only sheets and things that are pressed end with the light
   overshoot.** A page settles without it.
 
+## The motion of the core components
+
+How each core component moves is shown in three films in
+[the component library](components/README.md): the controls, the fields
+and menus, and the lists and feedback. Each is a page that plays by
+itself in a browser, and plays with reduced motion when `?reduced` is
+added to its address. They wait for the owner's review.
+
 ## Sound and vibration
 
 - **Feedback is visual first.** What happens is shown on the screen, so
@@ -65,3 +73,28 @@ Status: agreed. What each toolkit can do is found out during the build.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
+
+- When the code for signing in is wrong, do the six boxes shake once
+  sideways, or only turn to the danger outline? The shake is shown in
+  [the fields and menus film](components/motion/fields-and-menus.html).
+  A text field with an error does not shake.
+- Do the items of a menu arrive together with the menu, or one after
+  another? They arrive together in [the fields and menus
+  film](components/motion/fields-and-menus.html).
+- When another radio is chosen, does the soft ground fade from one row
+  to the other, or slide as one ground, the way the chosen part of a
+  segmented control does? It fades in [the controls
+  film](components/motion/controls.html).
+- With reduced motion, does a loader stand still as a ring, or keep
+  turning because it shows that something is happening? It stands still
+  in [the controls film](components/motion/controls.html).
+- Does a new notification row grow in place at the top of the list, or
+  slide in from the top edge? It grows in place in [the lists and
+  feedback film](components/motion/lists-and-feedback.html).
+- When a count changes, does the number pop a little or only change? It
+  pops in [the lists and feedback
+  film](components/motion/lists-and-feedback.html).
+- Do the small movements get tokens of their own: the time between
+  things that arrive one after another, the distance of a nudge or a
+  shake, and the hold before a sheet's content fades in? They are worked
+  out from the timing and spacing tokens for now.

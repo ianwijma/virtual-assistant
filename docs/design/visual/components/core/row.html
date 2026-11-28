@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Row</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .states { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Row <span class="state">To review</span></h1>
+  <p>The list row, the part used most. It is plain inside a list, and floats as glass when it is a card. A row has something at its start, a title with an optional second line, and something at its end.</p>
+  <div class="page-tools"></div>
+</header>
+<section class="spec">
+  <h2>Lists</h2>
+  <p>A list is plain, never glass. In a <b>plain list</b> hairlines run between the rows. An <b>inset list</b> has no lines, and the chosen row has its own round ground. The one thing that floats is a <b>glass row</b>: it is a closed card, one per card, with a gap between those that are stacked. A row has an icon or a round stand-in for a picture, the title with a second line under it, and what sits at the end: a time, a value, a chevron, a number or a small button.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells top" style="gap:var(--s-4)">
+      <div class="stack grow" style="min-width:230px"><span class="cap-under">Plain list, with lines</span><div class="surface"><div class="list"><div class="row tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div><div class="row tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">Added by Sam, 4 items</span></span><span class=row-end><span class="row-time">2 min</span><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div><div class="row tap is-selected"><i data-i="clip"></i><span class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Pasta, 8 minutes</span></span><span class=row-end><span class="row-time">now</span></span></div></div></div></div>
+      <div class="stack grow" style="min-width:230px"><span class="cap-under">Inset list, a chosen row</span><div class="surface"><div class="list inset"><div class="row tap"><i data-i="tablet"></i><span class="row-main"><span class="row-title">Kitchen tablet</span><span class="row-sub">Online</span></span><span class=row-end><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div><div class="row tap is-selected"><i data-i="tablet"></i><span class="row-main"><span class="row-title">Living room tablet</span><span class="row-sub">Online</span></span><span class=row-end><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div><div class="row tap"><i data-i="desktop"></i><span class="row-main"><span class="row-title">Office desktop</span><span class="row-sub">Last seen 09:14</span></span><span class=row-end><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div></div></div></div>
+    </div>
+    <div class="stack"><span class="cap-under">Glass rows, stacked: a timer, a question and a reminder</span><div class="list float"><div class="row row-float glass tap "><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class=row-end><span class="btn btn-sm">Stop</span></span></div><div class="row row-float glass tap is-new"><i data-i="sparkle"></i><span class="row-main"><span class="row-title">Sam: add milk to the list?</span><span class="row-sub">Juno asks</span></span><span class=row-end><span class="btn btn-sm">Add</span><span class="btn btn-sm">No</span></span></div><div class="row row-float glass tap "><i data-i="bell"></i><span class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Reminder, 08:00</span></span><span class=row-end><span class="row-time">now</span></span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The settings line</h2>
+  <p>A row with a title, a second line when it helps, and a small button or a value with a chevron at the end. A line that was changed carries a small dot in the accent before it, until it is saved.</p>
+  <div class="demo" data-ground="bare">
+    <div class="surface"><div class="list"><div class="row "><i data-i="textaa"></i><span class="row-main"><span class="row-title">Chat text size</span><span class="row-sub">Medium</span></span><span class=row-end><span class="btn btn-sm">Change</span></span></div><div class="row tap"><span class="row-main"><span class="row-title">Accent</span></span><span class=row-end><span class="row-ph"></span><span class="row-val">Ember</span><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div><div class="row tap is-changed"><span class="row-main"><span class="row-title">Name of the assistant</span><span class="row-sub">Shown on every device</span></span><span class=row-end><span class="row-val">Juno</span><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a row darkens its ground; pressing darkens it more. The chosen row is in the soft accent. Focus is a ring inside the row, so a list does not cut it off. A snoozed row is faded. A disabled row is in the third text colour. A new notification is the soft accent over glass.</p>
+  <div class="demo" data-ground="bare">
+    <div class="states"><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Rest</span><div class="surface"><div class="list"><div class="row "><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Pointed at</span><div class="surface"><div class="list"><div class="row tap is-hover"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Pressed</span><div class="surface"><div class="list"><div class="row tap is-pressed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Focus</span><div class="surface"><div class="list"><div class="row tap is-focus"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Selected</span><div class="surface"><div class="list"><div class="row tap is-selected"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Dimmed (snoozed)</span><div class="surface"><div class="list"><div class="row tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Disabled</span><div class="surface"><div class="list"><div class="row is-disabled"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Changed</span><div class="surface"><div class="list"><div class="row is-changed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div></div></div></div><div class="stack" style="gap:var(--s-1)"><span class="cap-under">Danger</span><div class="surface"><div class="list"><div class="row tap is-danger"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span></div></div></div></div></div>
+    <div class="stack" style="max-width:520px"><div class="list float"><div class="row row-float glass tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Rest</span><span class="row-sub">Floating glass row</span></span></div><div class="row row-float glass tap is-hover"><i data-i="bell"></i><span class="row-main"><span class="row-title">Pointed at</span><span class="row-sub">Floating glass row</span></span></div><div class="row row-float glass tap is-pressed"><i data-i="bell"></i><span class="row-main"><span class="row-title">Pressed</span><span class="row-sub">Floating glass row</span></span></div><div class="row row-float glass tap is-selected"><i data-i="bell"></i><span class="row-main"><span class="row-title">Selected</span><span class="row-sub">Floating glass row</span></span></div><div class="row row-float glass tap is-new"><i data-i="bell"></i><span class="row-main"><span class="row-title">New</span><span class="row-sub">A new notification</span></span><span class=row-end><span class="btn btn-sm">Mark as read</span></span></div><div class="row row-float glass tap is-focus"><i data-i="bell"></i><span class="row-main"><span class="row-title">Focus</span><span class="row-sub">Floating glass row</span></span></div></div></div>
+  </div>
+  </section>
+
+<section class="spec">
+  <h2>Dangerous lines</h2>
+  <p>The line that resets a device has its words in the danger colour. On glass it gets a solid ground, since a coloured word never sits straight on glass.</p>
+  <div class="demo" data-ground="plain"><div class="surface"><div class="list"><div class="row tap is-danger"><i data-i="reset"></i><span class="row-main"><span class="row-title">Reset this device</span><span class="row-sub">Forgets its name and its saved copy</span></span></div></div></div></div>
+  <div class="demo" data-ground="bare"><div class="glass-thick" style="padding:var(--s-2)"><div class="list inset"><div class="row tap is-danger"><i data-i="trash"></i><span class="row-main"><span class="row-title">Remove this device</span></span></div><div class="row tap is-danger"><i data-i="reset"></i><span class="row-main"><span class="row-title">Reset this device</span></span></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Roomy and compact</h2>
+  <p>The roomy rows are above. A compact row is for the desktop and the admin panel. In the compact launcher the second line sits beside the title, not under it.</p>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="surface"><div class="list"><div class="row tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div><div class="row tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">Added by Sam, 4 items</span></span><span class=row-end><span class="row-time">2 min</span><span class="row-chev"><i data-i="caret-right" data-s="16"></i></span></span></div><div class="row tap is-selected"><i data-i="clip"></i><span class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Pasta, 8 minutes</span></span><span class=row-end><span class="row-time">now</span></span></div></div></div>
+    <div class="surface"><div class="list"><div class="row is-inline tap is-selected"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></span><span class=row-end><span class="row-num">07:12</span></span></div><div class="row is-inline tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Add milk</span><span class="row-sub">Shopping list</span></span><span class=row-end><span class="row-time">now</span></span></div><div class="row is-inline tap"><i data-i="clip"></i><span class="row-main"><span class="row-title">Clipboard history</span><span class="row-sub">Ctrl Shift V</span></span></div><div class="row is-inline tap"><span class="row-ph"></span><span class="row-main"><span class="row-title">Sam</span><span class="row-sub">Mobile, online</span></span></div></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height</td><td><code>row-h</code>, at least</td><td>52</td><td>36</td></tr>
+    <tr><td>Padding at the sides; above and below</td><td><code>pad</code>; <code>s-2</code></td><td>16 / 8</td><td>12 / 8</td></tr>
+    <tr><td>Glass row, padding at the sides</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Corner: glass row; inset row</td><td><code>r-lg</code>; <code>r-md</code></td><td>20 / 14</td><td>14 / 10</td></tr>
+    <tr><td>Space between parts</td><td><code>s-3</code>; at the end <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>
+    <tr><td>Space between glass rows</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Title; with a second line</td><td><code>type-body</code>; <code>type-body-strong</code></td><td>15</td><td>13</td></tr>
+    <tr><td>Second line, value</td><td><code>type-label</code>, <code>text-2</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Time</td><td><code>type-caption</code></td><td>11</td><td>11</td></tr>
+    <tr><td>Icon; round stand-in</td><td><code>icon</code>; <code>control-h-sm</code></td><td>22 / 32</td><td>16 / 24</td></tr>
+    <tr><td>Changed dot</td><td><code>s-2</code>, in <code>accent</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Ground</td><td colspan="3">Pointed at <code>control-hover</code>; chosen <code>accent-soft</code>; lines <code>line</code>; danger on glass <code>glass-solid</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The launcher:</b> results in a compact list, the chosen one in the soft accent, with its second line beside the title.</li>
+    <li><b>The phone home and the tablet:</b> glass rows for timers, questions and notifications, stacked.</li>
+    <li><b>Settings, in every client:</b> the settings line, with the changed dot.</li>
+    <li><b>The admin panel:</b> device and request lists, and the dangerous section at the end of a device.</li>
+    <li><b>The desktop:</b> lists of timers, clipboard items and notifications, dimmed when snoozed.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>
