@@ -12,7 +12,8 @@ only if it is tied to that machine or must respond within a frame.
 
 | Data | Lives | Notes |
 |---|---|---|
-| People, roles, shares, routing, credentials, settings | Server | Devices keep a read-only copy |
+| People, roles, shares, routing, credentials, settings | Server | Devices keep a saved, read-only copy |
+| A person's photo and the pictures of wallpaper galleries | Server | A device keeps the pictures it shows. See [wallpapers](wallpapers.md) |
 | Notifications | Server | A desktop is a source and a display |
 | Clipboard | Captured on the device, stored on the server | The device keeps a local index |
 | New email | Server | Kept for a week by default |
@@ -28,6 +29,16 @@ the fast path:
 3. Send the outbox to the server in the background.
 4. If the server cannot be reached, the outbox waits and empties on
    reconnect.
+5. When the server confirms a change, the change loses its "Waiting to
+   send" mark. Nothing else is said.
+
+A change that waits is marked on the device, and the top bar counts the
+changes that wait. A page of settings is saved as one batch from a Save
+bar. See [settings](settings.md).
+
+**Each client keeps a saved copy** of what it follows, and it knows when
+that copy was last brought up to date. The client works from it while
+home cannot be reached.
 
 ## The sync model
 
@@ -35,23 +46,46 @@ the fast path:
 - Each device remembers how far it has read and catches up from there.
 - Most data is only ever added (clipboard items, notifications),
   so there are few conflicts.
-- Settings use last-writer-wins.
+- Settings, names and anything else that can be changed in place follow
+  the rule below.
+
+## Two changes to the same thing
+
+- **The first change stands.** When two people change the same thing,
+  the second person gets an error that says someone else changed it, and
+  what the value is now.
+- **A change says what it was based on.** It carries the version of the
+  thing as the device last saw it. If the server holds a newer version
+  when the change arrives, the change is refused. Otherwise it is
+  applied and the thing gets a new version.
+- **A refused change is not applied and is not merged.** The device drops
+  its "Waiting to send" mark and shows the error.
+- **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data
 
 Removing a person is a soft deletion. Their data is marked as removed and
 is never erased. See [identity and sharing](identity-and-sharing.md).
 
-## When the server is down
+## When home cannot be reached
 
-A device keeps working from its cache. Server data is read-only until the
-connection returns.
+- A device keeps working from its saved copy, and says how old the copy
+  is, with a button to try again.
+- **What can wait is kept and sent later.** A change to a setting, and a
+  timer, which runs on the device. Both look as usual, marked "Waiting
+  to send".
+- **What needs the server does not work,** such as asking an assistant
+  or sending something to another device. An assistant that is opened
+  says that it cannot reach home.
+- How a device finds home on each network is in
+  [networking](networking.md).
 
 ## How long history is kept
 
 History is kept forever by default: clipboard items, notifications and
 other events. A person or an admin can set a limit per kind, such as 90
-days for the clipboard.
+days for the clipboard. The household's retention settings are listed in
+[settings](settings.md).
 
 ## Nothing is migrated
 
@@ -81,6 +115,11 @@ assistant.
 
 ## Open questions
 
+- Whether "first" means the first change to reach the server, which is
+  what the text above assumes, or the first one made, when a device was
+  out of reach while it was made. Recommendation: the first to reach the
+  server, since device clocks cannot be trusted. Also where a refused
+  change that waited is shown to the person once the device reconnects.
 - Whether following several logs is simple enough. This is checked
   together with the choice of database.
 - How search stays fast over years of history. This is research still to
