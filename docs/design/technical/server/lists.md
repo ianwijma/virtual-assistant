@@ -19,6 +19,15 @@ Status: draft. Only the outline is decided.
   entry. It is how an assistant keeps
   something across conversations, because it has no memory of its own
   for now. See [assistants](../voice/assistants.md).
+- **Each item records who added it and when,** so that a shared list
+  can show the person's photo and accent beside it, see
+  [colour](../../visual/colour.md).
+- **A list item is created, edited and ticked off by hand** on any
+  client as well as by an assistant. A single list, such as Shopping,
+  can be pinned as one of a person's four areas; that is stored per
+  person with the settings in [settings](settings.md).
+- **A list can be sent to another of the person's devices,** as an
+  item can in the [clipboard](clipboard.md).
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
