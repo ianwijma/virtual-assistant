@@ -5,12 +5,80 @@ device. Part of [the server design](README.md).
 
 Status: draft.
 
-## The notification centre
+## Notifications
 
-- Every notification lives on the server, per person, with its state:
-  unread, dismissed or replied.
-- State is shared. Dismissing or replying on one device updates the server,
-  and every other device follows.
+The notification centre is called "Notifications" on every device. It is
+the hub for everything that needs a person: notifications, reminders,
+approvals and questions from an assistant. How it looks is in
+[the visual design](../../visual/README.md) and
+[desktop](../../visual/desktop.md).
+
+- Every item lives on the server, per person, or for the household for a
+  household item.
+- State is shared. What a person does to an item on one device is
+  stored on the server, and every other device follows.
+
+### What an item holds
+
+| Part | Meaning |
+|---|---|
+| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant |
+| Time | When it arrived |
+| Section | Needs attention, being worked on, or settled |
+| Needs an answer | Whether it asks for a reply or a yes or no, or only informs |
+| Seen | Whether the person has seen it |
+| Snoozed until | When a snoozed item returns, if it is snoozed |
+
+### The three sections
+
+| Section | What is in it |
+|---|---|
+| Needs attention | New things, and snoozed things that are back |
+| Being worked on | What an assistant or a person has started |
+| Settled | What is answered, acknowledged or finished |
+
+- **An item moves by itself** when something happens to it: answering,
+  acknowledging or finishing settles it, starting work on it moves it to
+  being worked on, and the end of a snooze returns it to needs
+  attention.
+- **A person can also move any item by hand.** The server stores the
+  section, so a move on one device shows on all of them.
+- **Within a section, what needs an answer comes first, then the
+  newest.**
+- **Settled things are kept for a month by default.** The household can
+  change the time, and older settled things are removed. A client shows
+  them per day.
+
+### Actions
+
+| Action | What it does |
+|---|---|
+| Open | Shows the whole item to read. It marks the item seen |
+| Acknowledge | Settles an item that needs no answer |
+| Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
+| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
+| Delete | Removes the item |
+
+- **A person chooses what the main action is,** opening or acknowledging.
+  This is stored per person, with the settings in
+  [settings](settings.md).
+- **A notification is answered in Notifications, not on its card on the
+  desktop.** The card does not take input.
+- **A reminder is an item that arrives at its time,** see
+  [timers](timers.md). An approval or a question from an assistant is
+  an item that needs an answer, see [approvals](approvals.md).
+
+### New items and seen
+
+- **A new item stays at the top of its list until it has been seen,**
+  also one that needs no answer. The server stores whether it was seen.
+- **A narrow screen shows a dot on the Overview button** while there is
+  an unseen item and another area is open.
+- **A card at the top right of a wide screen leaves by itself after about
+  8 seconds,** unless the item needs an answer; then it stays until the
+  item is answered. The item is in Notifications either way. Showing and
+  removing the card is the client's work. The item carries whether it
+  needs an answer.
 
 ## Sources
 
@@ -23,11 +91,11 @@ Status: draft.
 
 ## One notification centre, on every personal device
 
-- Every personal device shows the notification centre: the person's own
+- Every personal device shows Notifications: the person's own
   notifications and the household's.
 - **Notifications are controlled from anywhere.** What a person does to a
-  notification on one device, such as dismissing it, holds on all of
-  them. It is one system, not a set of separate inboxes.
+  notification on one device, such as acknowledging or snoozing it,
+  holds on all of them. It is one system, not a set of separate inboxes.
 - **A notification can be acted on from another device,** in the first
   release: replied to, such as a chat message that arrived on the
   desktop, or opened on the device it came from. The action always
@@ -92,4 +160,16 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- Whether "seen" is kept per person or per device. Per person means
+  that seeing an item on the phone clears the dot on the desktop; per
+  device means each device keeps its own. Recommendation: per person,
+  since the state of an item is shared between a person's devices.
+- How the order inside a section is settled. One rule says what needs
+  an answer comes first and then the newest; another says importance;
+  another says kind and then age. The design uses the first. Whether
+  items also carry an importance, or the kind is only used to tell what
+  needs an answer, is open. Recommendation: no separate importance,
+  the order is needs an answer first and then the newest, and kind only
+  decides what needs an answer.
+- Whether opening an item that needs no answer settles it, or it waits
+  for an acknowledgement. Recommendation: opening marks it seen only.
