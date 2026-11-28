@@ -1,14 +1,13 @@
 # Notifications and routing
 
-The notification centre on the server and how a notification reaches a
+Notifications on the server, and how a notification reaches a
 device. Part of [the server design](README.md).
 
 Status: draft.
 
 ## Notifications
 
-The notification centre is called "Notifications" on every device. It is
-the hub for everything that needs a person: notifications, reminders,
+Notifications has that name on every device. It is the hub for everything that needs a person: notifications, reminders,
 approvals and questions from an assistant. How it looks is in
 [the visual design](../../visual/README.md) and
 [desktop](../../visual/desktop.md).
@@ -46,8 +45,8 @@ approvals and questions from an assistant. How it looks is in
 - **Within a section, what needs an answer comes first, then the
   newest.**
 - **Settled things are kept for a month by default.** The household can
-  change the time, and older settled things are removed. A client shows
-  them per day.
+  change the time. What happens to an older settled thing is a question
+  below. A client shows them per day.
 
 ### Actions
 
@@ -59,9 +58,9 @@ approvals and questions from an assistant. How it looks is in
 | Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
 | Delete | Removes the item |
 
-- **A person chooses what the main action is,** opening or acknowledging.
-  This is stored per person, with the settings in
-  [settings](settings.md).
+- **A person can choose what the main action is,** opening or
+  acknowledging. Opening is the default. Where the choice is kept is a
+  question below. See [settings](settings.md).
 - **A notification is answered in Notifications, not on its card on the
   desktop.** The card does not take input.
 - **A reminder is an item that arrives at its time,** see
@@ -89,7 +88,7 @@ approvals and questions from an assistant. How it looks is in
   so it shows the popup at once. It then forwards the notification to the
   server, where it is routed like any other and kept in history.
 
-## One notification centre, on every personal device
+## Notifications on every personal device
 
 - Every personal device shows Notifications: the person's own
   notifications and the household's.
@@ -173,3 +172,10 @@ to personal devices.
   decides what needs an answer.
 - Whether opening an item that needs no answer settles it, or it waits
   for an acknowledgement. Recommendation: opening marks it seen only.
+- Where the choice of a notification's main action is kept: for the
+  person, or for each device. Recommendation: for each device, since it
+  is a key on the desktop and a touch elsewhere.
+- What happens to a settled thing older than the time it is kept:
+  it is erased, or it only leaves Notifications and stays in the
+  history, which is kept forever by default. Recommendation: it leaves
+  Notifications and stays in the history, under the history's own limit.
