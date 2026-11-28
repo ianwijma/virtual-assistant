@@ -52,11 +52,8 @@ Audio travels on the same connection as binary frames.
 | Session | Hello, with protocol version, device and capabilities | Welcome, or "update needed" |
 | Sync | Events from the outbox; how far it has read | New events; confirmation of received events |
 | Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen | A notification to show or speak; a change of its section, snooze or seen state |
-| Approvals | The answer to an approval or a question | An approval or a question to put to a person |
-| Glance bars | Nothing | The bars an idle household device shows, and changes to them |
-| Settings | A change of a setting made on the device | The settings that apply to the device, and each change to them |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a correction of who is speaking | The device's new state; speech audio; tag events; who was recognised; the text of what the assistant says, as it goes; that the conversation is closing, and that it has closed |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a correction of who is speaking; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Sign-in | Email address, code, invite | Credential; "waiting for approval" |
 | Health | Ping | Pong |
@@ -66,7 +63,8 @@ Every command carries a number, and its result carries the same number.
 ## What the messages must carry
 
 The shapes are not designed. What must be carried follows from the
-design.
+design. Which group carries approvals, glance bars and settings is a
+question below.
 
 - **A notification's state.** Its section, whether it needs an answer,
   whether it was seen, and when a snooze ends. Every change, made by a
@@ -88,9 +86,18 @@ design.
   when a conversation closes, after a time without speech, 30 seconds at
   first. The device shows no countdown. See
   [character](../voice/character.md).
-- **The text of the conversation as it happens,** from the assistant, and
-  text typed by the person, so that a client can show a live chat and
-  the line of words under the figure.
+- **Mute.** The person mutes the microphone on the device, and the
+  character looks muted. Where the state of mute is held is a question
+  in [assistants](../voice/assistants.md#open-questions).
+- **The text of the conversation as it happens:** what the person said,
+  as heard, what they typed, and what the assistant says, each marked
+  apart. A client shows the live chat from all of it, and the line of
+  words under the figure from the assistant's words only.
+- **The assistants of a device.** The server tells a device which
+  assistants are assigned to it, with their characters, so that a
+  tablet can show one figure at a time and change between them.
+- **Approvals and questions from an assistant,** and the answer. See
+  [approvals](approvals.md).
 - **A changed setting.** The device receives the settings that apply to
   it, and a change made elsewhere reaches it, such as a change of
   accent, density or how dark a tablet gets. See [settings](settings.md).
@@ -138,10 +145,11 @@ components that its version knows.
 
 ## Open questions
 
-- How a device gets the level of a voice for the character. It could
-  measure it from the audio it plays and records, or the server could
-  send it. Recommendation: the device measures it, since it already
-  holds the audio.
+- Whether approvals, glance bars and settings travel in the agreed
+  groups or in groups of their own. Options: approvals with
+  Notifications, since they are items there; settings through Sync,
+  since they are kept in the logs; glance bars as a group of their own.
+  Recommendation: those three choices.
 - Whether choosing an accent in the admin panel sends a preview to the
   real devices, or the panel only draws how it would look on each.
   Recommendation: the panel draws it, and no message is needed.
