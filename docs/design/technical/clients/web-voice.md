@@ -62,8 +62,9 @@ Assumed, needing a build to confirm:
 When the page is opened, the person chooses to use it as a personal
 device or as a household device, with the same choice screen and the same
 set-up as in the [phone app](mobile.md). A personal page is signed in with
-an email address and a code, and a household page is added with an admin's
-invite and then approved.
+an email address and a code, and a household page joins as a household
+device does and waits for an admin's approval. See
+[pairing](../server/pairing.md).
 
 - **The page remembers how it was set up,** in that browser. It can be
   reset from the page.
