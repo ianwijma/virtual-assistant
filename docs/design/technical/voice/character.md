@@ -60,7 +60,7 @@ when a notification comes in. These are its inputs.
 | Input | Comes from |
 |---|---|
 | The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state" |
-| Muted | The server. A mute is a state of the conversation, and the character looks muted |
+| Muted | The person, with the Mute button. The character looks muted. Where the state is held is a question in [assistants](assistants.md#open-questions) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
 | An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent when the clause it stands in starts to play |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |
