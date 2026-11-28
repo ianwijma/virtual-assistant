@@ -26,12 +26,19 @@ Status: draft. The detector is not chosen.
 - A device with its own settings screen, such as the desktop client, sets
   this itself. A device without one, such as a tablet in kiosk mode, is set
   in the [admin panel](../clients/web-admin.md).
+- **How sensitive detection is, is set on the Speech page** of the admin
+  panel, with the provider, language and voice and a test of each. See
+  [speech to text](speech-to-text.md) and
+  [text to speech](text-to-speech.md).
+- **A household device shows no hint of the wake word** on its idle
+  screen, since a device can have several assistants with a wake word
+  each. See [household tablet](../clients/household-tablet.md).
 - Detection is the first step of [summoning](summoning.md).
 - Where detection runs depends on the device:
 
 | Device | Where the wake word is detected |
 |---|---|
-| Voice page in a browser | On the server. The page streams audio, so it stays small and works on old tablets. This costs server processing per device |
+| Voice page in a browser, after the first release | On the server. The page streams audio, so it stays small. This costs server processing per device. A browser cannot keep listening while the page is not visible, so the page hears the wake word only while it is shown |
 | Android tablet or phone | On the device. The app can keep listening with the screen off |
 | iPad or iPhone | On the device, while the app is open in the foreground |
 | Desktop client | On the server. While listening is switched on, the desktop streams its microphone to the server |
@@ -67,6 +74,10 @@ wake words. This helps where a device does not pick a person up well.
 
 ## Open questions
 
+- Whether the wake word sensitivity is one setting for the household, one
+  per assistant, or one per device, since the Speech page holds it.
+  Recommendation: one per device, because rooms differ, with a household
+  default.
 - Which detector to use, and whether a detection is confirmed by
   transcribing the same audio. It must accept any typed word. Finding the
   wake word in the transcript is the fallback. Also whether training a
