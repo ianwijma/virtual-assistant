@@ -19,6 +19,28 @@ The first release has these two roles only. A restricted role, for
 children, comes later. A guest is not a role: it is a voice the system
 does not recognise.
 
+An admin invites a person with an email address and a role. The person
+signs in with a one-time code like anyone else.
+
+## A person's profile
+
+A person's page holds their name, photo, email address, role, accent,
+devices and assistants.
+
+- **A photo can be uploaded.** It is shown small and round in a ring in
+  the person's accent, with their name, wherever the person is marked:
+  in the chip on a household device, and beside an item they added to a
+  shared list. A person without a photo shows their initial in the ring.
+- **The accent** is one of the built-in ones or the person's own, a pair
+  of colours. It is set per person, and wins over a device's and the
+  household's. See [settings](settings.md).
+- **A person changes their own page.** What an admin may change on
+  someone else's page is a question below. An admin alone changes a
+  role.
+- **Name, photo and accent are shown on household devices,** so they
+  are readable by the whole household, unlike the rest of a person's
+  data. Where they are kept for that is a question below.
+
 ## Signing in
 
 **There are no passwords.** To sign in, a person enters their email
@@ -57,11 +79,23 @@ There are two kinds of device:
   nothing until an admin approves it. For each invite the admin can set
   how many devices it may add and how long it is valid. Both are
   unlimited unless set. An admin can withdraw an invite at any time.
+  The request to join reaches every admin as an approval in
+  [Notifications](notifications-and-routing.md).
+- **A new device is set up in five steps,** with the same design as the
+  first-run setup. See [pairing](pairing.md).
+- **The page of a device** holds its name, its room and its kind, its
+  vibration on a phone, the size of the chat's text, and what it is
+  signed in as. The other settings of a device are in
+  [settings](settings.md).
 - **Several accounts on one device.** A computer can hold more than one
   account. Each account has its own passcode of four to six digits. It is
   asked for when switching to that account, when the client starts, and
   when the computer is unlocked. The accounts can be different people in
   one household, or one person's accounts on different servers.
+- **The accounts on a computer are the ones signed in on it.** A person
+  is added to the switch by signing in on that computer, and it then
+  shows them as photos in their rings. The passcode is chosen on that
+  computer and kept there as a hash. It is never sent to the server.
 - A personal device still receives household events, such as a "dinner is
   ready" broadcast.
 - A personal device can be a direct target, such as a call to one person's
@@ -94,6 +128,16 @@ There are two kinds of device:
 What an unrecognised voice may do is configurable. As a starting point it
 can do things that touch nobody's private data: set a timer, ask a
 general question, ask for a joke, report a bug.
+
+- **A voice that is not recognised carries on as a guest,** unless
+  guests are not allowed. Guests can be switched off for the household
+  or for one device, and either switch is enough. Both are on at first.
+  Where guests are not allowed the assistant says that it cannot help.
+- **A guest changes no setting** and cannot add pictures to a gallery.
+- **A wrong match is corrected** by the person, by touch or by voice. See
+  [speaker identification](../voice/speaker-identification.md).
+- **Whether any browser may reach the guest assistant** is a household
+  setting. See [pairing](pairing.md).
 
 This is done with **guest assistants**. "Guest" is a setting of an
 assistant:
@@ -134,6 +178,8 @@ way to erase it from inside the system.
   owns the box and the network.
 - This is a server setting that can be tightened later.
 - Admin access to other people's data is logged.
+- **Only admins open the request timeline,** since it shows the first
+  words a person said.
 
 ## Who is acting
 
@@ -162,6 +208,33 @@ On a household device:
   a device only at the moment they use the wake word and their voice is
   recognised.
 
+## Who may change what
+
+| What | Who |
+|---|---|
+| The household's settings, roles, devices, galleries | An admin |
+| A person's own page and their own devices | That person |
+| A household tablet's volume, brightness, chat text size and how dark it gets | Anyone at the tablet |
+| The rest of a household tablet's settings | An admin |
+| Anything in settings | Never a guest |
+
+Who may approve what an assistant asks is in
+[approvals](approvals.md).
+
+The settings model is in [settings](settings.md).
+
 ## Open questions
 
+- What an admin may change on another person's page, apart from the
+  role: their name, photo, accent and device settings. Recommendation:
+  the name, role and devices, and not the photo or accent.
+- How household devices get a person's name, photo and accent, which
+  they show, while they follow only the household log. Recommendation:
+  that small public part of a person's profile is kept in the household
+  log, and the rest of the person's data stays in theirs.
+- Whether the switch on a computer may also offer the other people of the
+  household who have not signed in on it. Recommendation: no, only
+  accounts signed in on it.
+- Whether a device's kind can change after it was set up. Recommendation:
+  no, it is set up again.
 - What a restricted role for children may do, once it is added.
