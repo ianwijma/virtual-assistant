@@ -3,7 +3,7 @@
 Corners, density, spacing and icons. Part of
 [the visual design](README.md).
 
-Status: started. The exact values are made with the design tokens.
+Status: agreed. The exact values are in the design tokens.
 
 ## Design
 

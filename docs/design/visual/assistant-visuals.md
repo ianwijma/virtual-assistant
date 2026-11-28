@@ -4,8 +4,8 @@ How an assistant appears and reacts to speech. Part of
 [the visual design](README.md). What an assistant is, is in
 [assistants](../technical/voice/assistants.md).
 
-Status: started. A character is an illustrated figure. Its style is not
-chosen yet.
+Status: the character is designed in a thread of its own. What is here
+is how the rest of the design makes room for it.
 
 ## Design
 

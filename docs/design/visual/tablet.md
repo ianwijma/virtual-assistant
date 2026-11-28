@@ -4,7 +4,7 @@ How the look applies to a tablet in a room, in kiosk mode. Part of
 [the visual design](README.md). What it does is in
 [the technical design](../technical/clients/mobile.md).
 
-Status: started. The idle screen and the active screen are set.
+Status: agreed.
 
 ## Design
 

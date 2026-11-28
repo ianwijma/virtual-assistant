@@ -3,8 +3,7 @@
 The colours of the system, in light and dark. Part of
 [the visual design](README.md).
 
-Status: started. The structure is set. The exact values are made with the
-design tokens.
+Status: agreed. The exact values are in the tokens.
 
 ## Design
 

@@ -3,7 +3,7 @@
 How things move, and what is heard and felt. Part of
 [the visual design](README.md).
 
-Status: started. The character of the motion is set. Sound is open.
+Status: agreed. What each toolkit can do is found out during the build.
 
 ## Design
 

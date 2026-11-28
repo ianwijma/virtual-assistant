@@ -2,7 +2,7 @@
 
 The typeface and the type scale. Part of [the visual design](README.md).
 
-Status: started. The typeface is chosen and a first scale is set.
+Status: agreed.
 
 ## Design
 

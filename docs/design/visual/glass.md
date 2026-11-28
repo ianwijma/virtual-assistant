@@ -3,8 +3,7 @@
 The frosted glass material and where it is used. Part of
 [the visual design](README.md).
 
-Status: started. The material, where it is used and what is behind it are
-set. What each toolkit can draw is still to be researched.
+Status: agreed.
 
 ## Design
 

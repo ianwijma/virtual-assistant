@@ -4,7 +4,7 @@ How the look applies to the phone app in personal use. Part of
 [the visual design](README.md). What the app does is in
 [the technical design](../technical/clients/mobile.md).
 
-Status: started. The screens, how they are joined and the call are set.
+Status: agreed.
 
 ## Design
 

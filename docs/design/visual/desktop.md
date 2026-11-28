@@ -4,8 +4,7 @@ How the look applies to the desktop client. Part of
 [the visual design](README.md). What the client does is in
 [the technical design](../technical/clients/desktop.md).
 
-Status: started. The launcher's glass and shape and the place of the
-settings are set.
+Status: agreed.
 
 ## Design
 

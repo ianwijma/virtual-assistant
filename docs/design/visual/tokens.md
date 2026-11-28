@@ -2,8 +2,8 @@
 
 The full set of design tokens. Part of [the visual design](README.md).
 
-Status: a first set. The values are tried out in
-[the example components](examples/components.html) and will be tuned.
+Status: the first values are agreed as a start, and are tuned when real
+screens are built.
 
 ## Design
 

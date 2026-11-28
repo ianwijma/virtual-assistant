@@ -4,7 +4,7 @@ How the look applies to the admin panel. Part of
 [the visual design](README.md). What the panel does is in
 [the technical design](../technical/clients/web-admin.md).
 
-Status: started. The principle and the layout are set.
+Status: agreed.
 
 ## Design
 

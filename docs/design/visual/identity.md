@@ -3,7 +3,8 @@
 The name, the feel, and what makes the product recognisable. Part of
 [the visual design](README.md).
 
-Status: started. The feel is set. The name is open.
+Status: agreed. The name is "Heem", until the trade mark registers are
+searched.
 
 ## Design
 

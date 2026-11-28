@@ -3,9 +3,8 @@
 How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
-Status: started. The design language has a first set of tokens, and the
-main design of each client is chosen. The assistant's figure, the logo and
-the remaining boards are next.
+Status: agreed for the first release, apart from the character, which
+has a thread of its own. The mockups of each client are agreed.
 
 ## What is being designed
 
@@ -167,7 +166,7 @@ everywhere is written in the file of its subject, such as
    done; the candidates were on
    [the direction board](examples/direction-board.html).
 2. **The design language:** colour, type, shape, spacing and motion,
-   written as [tokens](tokens.md). A first set exists.
+   written as [tokens](tokens.md). The first values are agreed.
 3. **Example components:** a few components that show the language in
    use. See [components](components.md).
 4. **Low-fidelity mockups** of each client. They show layout and content,
