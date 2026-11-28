@@ -11,25 +11,55 @@ is planned for from the start.
 | Use | Device | What it does |
 |---|---|---|
 | Personal | A person's phone | Their notifications, shared clipboard and assistants. It also receives household events, such as a broadcast, and can be targeted directly |
-| Household | A tablet in a room, in kiosk mode | A voice device for everyone, with a screen |
+| Household | A tablet in a room, in kiosk mode | A voice device for everyone, with a screen. See [household tablet](household-tablet.md) |
 
 It is one app. When it is installed, the person chooses to set it up as a
 personal device or as a household device, and each choice has its own
-sign-in flow.
+sign-in flow. The app is set up with the same panes as every new device.
+See [pairing](../server/pairing.md).
 
-A second-hand tablet is the intended household device: an iPad or an
-Android tablet, set up once and left running.
+The rest of this file is the personal use. The layout follows the width of
+the screen, so the phone app on a tablet gets the layout of its width. See
+[the clients](README.md).
 
-## Household use
+## The main screens
 
-- **Android:** the app can keep listening for the wake word with the
-  screen off.
-- **iPad:** the app listens while it is open in the foreground, so it runs
-  as a kiosk.
-- **Low-power mode:** a black screen at minimum brightness, waking on
-  voice or touch. A black screen alone saves power only on OLED screens.
-- **A browser** is the fallback for a tablet too old for the app. See
-  [voice page](web-voice.md).
+The app has several main screens and no fixed first one. A person chooses
+which screen it opens on, in the settings of the app on that device.
+
+| Screen | What it is |
+|---|---|
+| Overview | Notifications, with the assistant's card on top |
+| Assistant | The character has the screen, ready to be talked to |
+| Timeline | Everything of today in one stream, newest first |
+| Chat | The conversation with an assistant as text |
+
+- **The bar has four buttons that the person sets, and one fixed
+  "All" button.** The fixed button opens a sheet with every area: the
+  lists, the clipboard, the settings and any module added later. An
+  Edit button there changes the four. A new person's four are Overview,
+  the assistant, Timeline and Chat. Anything can be one of the four: an
+  area, a single list such as Shopping, and later a screen of a module.
+  The four are set per device, on that device. See
+  [settings](../server/settings.md).
+- **The Overview is Notifications.** It has the same three sections as on
+  every device, with the assistant's card on top and no greeting. The
+  settled section is folded to one line with a count. A new notification
+  enters the top of the list and stays there until it has been seen, also
+  one that needs no answer. While another area is open, a dot on the
+  Overview button shows that something new arrived. The model is in
+  [notifications and routing](../server/notifications-and-routing.md).
+- **Talking is a call.** The figure has the whole screen, with Mute, Chat
+  and End. A line of text under the figure can be switched on with a
+  button, and the app remembers it. Chat folds the call into the
+  conversation without leaving it. What an assistant shows pops up as a
+  sheet over the lower part of the screen. See
+  [the clients](README.md).
+- **A touch on a clipboard item copies it to the phone.** Holding it
+  opens the item, with its whole content and where and when it was
+  copied. Its buttons are the actions of the desktop: Copy, Open, Save to
+  a file, Pin, Send to a device and Delete. See
+  [clipboard](../server/clipboard.md).
 
 ## Personal use
 
@@ -41,18 +71,23 @@ Android tablet, set up once and left running.
   [clipboard](../server/clipboard.md).
 - Remote access uses the installed Tailscale app first. See
   [networking](../server/networking.md).
+- Vibration is a setting of the device, off in a conversation unless
+  switched on.
 
 ## How it is built
 
 Native shells (Jetpack Compose on Android, SwiftUI on iOS) over the shared
 Rust core, joined by generated bindings (UniFFI). Official A2UI renderers
-exist for both.
+exist for both. The blur on Android is drawn with the Haze library on
+Android 12 and later, with a flat tint on Android 11 and earlier. See
+[the clients](README.md).
 
 ## Settings
 
-At first, a person's settings live in the
-[admin panel](web-admin.md). The app has a quick link that opens it
-already signed in, using the app's own sign-in. A household
+The app has a settings screen for this device, with the Save bar and a
+section for dangerous actions such as a reset. At first, a person's own
+settings live in the [admin panel](web-admin.md). The app has a quick link
+that opens it already signed in, using the app's own sign-in. A household
 device is set up with an admin's invite and then approved by an admin. See
 [identity and sharing](../server/identity-and-sharing.md).
 
