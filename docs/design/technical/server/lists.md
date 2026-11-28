@@ -24,8 +24,12 @@ Status: draft. Only the outline is decided.
   [colour](../../visual/colour.md).
 - **A list item is created, edited and ticked off by hand** on any
   client as well as by an assistant. A single list, such as Shopping,
-  can be pinned as one of a person's four areas; that is stored per
-  person with the settings in [settings](settings.md).
+  can be pinned as one of a person's four areas, which are kept per
+  device, see [settings](settings.md).
+- **Two changes to the same entry or item** follow the rule in
+  [data and sync](data-and-sync.md#two-changes-to-the-same-thing): the
+  first change stands. Adding an item is only added data and has no
+  conflict.
 - **A list can be sent to another of the person's devices,** as an
   item can in the [clipboard](clipboard.md).
 - A list is a household thing by default and is shared with everyone. A
