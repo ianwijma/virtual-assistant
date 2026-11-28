@@ -11,7 +11,7 @@ device. A household can have several, each a distinct character.
 
 | Part | What it holds |
 |---|---|
-| Identity | Name, wake words, voice, visual and personality |
+| Identity | Name, wake words, voice, [character](character.md) and personality |
 | Brain | The [AI provider](../server/ai-providers.md) that answers |
 | Abilities | The [modules](../modules/README.md) it has. A module is a set of tools, and the same module can be given to several assistants |
 | Scope | The whole household, or one person |
@@ -38,7 +38,8 @@ device. A household can have several, each a distinct character.
   added later.
 - **A conversation is remembered for a short time only.** A person can
   carry on a conversation for a little while. After a pause, two minutes
-  by default, the assistant starts fresh. There is no memory across
+  by default, the assistant starts fresh. A household device closes the
+  conversation sooner, as set out in [summoning](summoning.md). There is no memory across
   conversations for now. This is kept simple on purpose and will be
   reworked, so it must stay easy to change.
 - **Remembering on request is a tool, not conversation memory.** "Remember
@@ -62,8 +63,36 @@ device. A household can have several, each a distinct character.
   that person.
 - On a device with a screen, an assistant can answer with a screen. On a
   device without one, it answers by voice. See [A2UI](../a2ui.md).
-- The visual side of an assistant belongs to
-  [the visual design](../../visual/README.md).
+- **Every assistant has a character,** with a configuration of its own:
+  a figure, or a sound wave where it has none, and two colours. See
+  [character](character.md). How it looks is in
+  [the visual design](../../visual/assistant-visuals.md).
+- **A tablet with several assistants shows one figure at a time** on its
+  idle screen. The server sends the device the list of the assistants
+  assigned to it. See [household tablet](../clients/household-tablet.md).
+
+## Talking to an assistant is a call
+
+Talking to an assistant, by voice or by typing, is a call: one
+conversation with a start and an end, which the server tracks.
+
+- **A call has three controls:** Mute, Chat and End. A household device
+  shows the same controls as a personal one.
+- **Mute** mutes the microphone for the assistant. The server holds it as
+  a state of the conversation, and the character looks muted.
+- **End** ends the conversation.
+- **Chat** changes the view only. The figure folds into a header above the
+  conversation as live text, with a field to type in. The call goes on:
+  changing the view never ends or restarts the conversation, so the
+  server does not need to know which view is shown. Typing in that field
+  is typing to the same conversation. See
+  [summoning](summoning.md).
+- **A line of text can show what is said.** It shows only what the
+  assistant says, never the person's words. The server therefore sends
+  the text the assistant speaks apart from the transcript of the person.
+  The device remembers whether the line is switched on.
+- **A household device closes the conversation** after a time without
+  speech. See [summoning](summoning.md).
 
 ## What is taken from the earlier voice assistant
 
@@ -81,6 +110,7 @@ is used.
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
 | The pause that ends a conversation | 2 minutes |
+| The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
