@@ -78,8 +78,8 @@ conversation with a start and an end, which the server tracks.
 
 - **A call has three controls:** Mute, Chat and End. A household device
   shows the same controls as a personal one.
-- **Mute** mutes the microphone for the assistant. The server holds it as
-  a state of the conversation, and the character looks muted.
+- **Mute** mutes the microphone for the assistant, and the character
+  looks muted. Where the state of mute is held is a question below.
 - **End** ends the conversation.
 - **Chat** changes the view only. The figure folds into a header above the
   conversation as live text, with a field to type in. The call goes on:
@@ -118,4 +118,9 @@ is used.
 
 ## Open questions
 
-None at the moment.
+- Where the state of mute is held: on the device only, which stops
+  sending audio, or also on the server as a state of the conversation,
+  so that silence while muted does not close a conversation on a
+  household device and every screen of the call shows it.
+  Recommendation: the device mutes and tells the server, which holds it
+  as a state of the conversation.
