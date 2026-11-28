@@ -85,7 +85,8 @@ screen in a browser, and it is set up like any other device.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
 4. **A household can allow any browser to reach its guest assistant.**
-   This is a household setting, off at first. Where it is on, a browser
+   This is a household setting. Whether it is on at first is a question
+   below. Where it is on, a browser
    that is not set up can talk to the guest assistant at once, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
@@ -98,6 +99,10 @@ screen in a browser, and it is set up like any other device.
 
 ## Open questions
 
+- Whether a household allows any browser to reach its guest assistant
+  at first, or the voice page must be set up until an admin allows it.
+  Recommendation: off at first, so that a page is set up before it is
+  used.
 - Where a household device's wait for approval fits in the five steps:
   at the sign-in step, or after the last pane. Recommendation: after the
   last pane, so that the admin sees the name and the room when they
