@@ -19,6 +19,9 @@ A setting is kept at one or more of three scopes:
 - **The most specific value wins.** Where a setting can be kept at more
   than one scope, a person's value wins over the device's, and the
   device's wins over the household's.
+- **Guests allowed is the exception.** Guests are refused where either
+  the household or the device does not allow them. See
+  [identity and sharing](identity-and-sharing.md).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -60,20 +63,25 @@ stored, at which scope and what it starts as.
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household | 30 seconds | Between 20 and 30 seconds in the design. Whether a device can differ is a question below |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
-| Guests allowed | Household, device | Allowed | See [identity and sharing](identity-and-sharing.md) |
-| Any browser may reach the guest assistant | Household | Off | See [pairing](pairing.md) |
-| A household device's wallpaper gallery | Device | None | See [wallpapers](wallpapers.md) |
+| Guests allowed | Household, device | Not decided | Either switch refuses guests. The default is a question in [identity and sharing](identity-and-sharing.md#open-questions) |
+| Any browser may reach the guest assistant | Household | Not decided | The default is a question in [pairing](pairing.md#open-questions) |
+| A household device's wallpaper gallery | One household device, or all of them | None | Which wins when both are set is a question in [wallpapers](wallpapers.md#open-questions) |
+| The pinned glance bar | Not decided | None | Set by an admin. The scope is a question in [glance bars](glance-bars.md#open-questions) |
+| The main action of a notification | Not decided | Open | Open or acknowledge. The scope is a question in [notifications and routing](notifications-and-routing.md#open-questions) |
+| The advanced mode of the chat's history | Not decided | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
+| Wake word sensitivity | Not decided | | On the Speech page of the admin panel. The scope is a question in [wake word](../voice/wake-word.md#open-questions) |
+| Interface language | Not decided | | Chosen on the welcome of the setup. See the questions below |
 
-The interface language is not in the table; where it is kept is a
-question below. The language of speech is a household setting on the
-Speech page.
+The language of speech is set on the Speech page of the admin panel.
+How it relates to each assistant's language is a question in
+[speech to text](../voice/speech-to-text.md#open-questions).
 
 Household-level retention is a household setting too. The kinds that
 exist so far:
 
 | Retention | Set at | Where it is described |
 |---|---|---|
-| How long settled notifications are kept | Household | [notifications and routing](notifications-and-routing.md) |
+| How long settled things are kept in Notifications | Household, a month at first | [notifications and routing](notifications-and-routing.md) |
 | How long history is kept, per kind | Household, and a person for their own | [data and sync](data-and-sync.md) |
 
 ## The four pinned areas
@@ -96,11 +104,11 @@ exist so far:
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to |
 | A household device: its comfort settings | Anyone at the tablet |
-| A household device: everything else | An admin |
+| A household device: everything else | An admin. How an admin does so at the tablet is a question in [household tablet](../clients/household-tablet.md#open-questions) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
   the chat's text, and how dark it gets.
-- **A guest changes no setting.**
+- **Whether a guest may change a setting** is a question below.
 
 ## Saving a change
 
@@ -152,17 +160,19 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Where the interface language is kept: for the household, for a person
-  or for a device. It is chosen on the welcome of the first-run setup.
-  Recommendation: for a device, with the household's as the start.
+- What the language chosen on the welcome of a setup sets, and where it
+  is kept: the language of the interface for the household, for a person
+  or for a device, and whether it also sets the language of the default
+  assistant, which selects its speech models and wake words.
+  Recommendation: it sets the interface language for the device, with
+  the household's as the start, and on the first-run setup also the
+  default assistant's language, since English is the only one at first.
 - Whether the time before a conversation closes can also be set per
   device, as the design leaves possible. Recommendation: yes. It is the
   same household-with-a-device-override rule as the card time.
-- How someone shows that they are an admin at a household tablet, to
-  change what is not a comfort setting. A voice match is a convenience,
-  not security. Options: the admin signs in on the tablet; or the rest is
-  changed only in the admin panel and the tablet's own settings hold the
-  comfort settings only. Recommendation: the admin panel only.
+- Whether a guest may change any setting by voice, apart from the
+  comfort settings that anyone at a tablet may change by touch.
+  Recommendation: no.
 - Whether a person's second device starts with the four areas of their
   first, or with the defaults. Recommendation: the defaults.
 - What happens to the rest of a batch when one change in it is refused
