@@ -28,6 +28,12 @@ docs/
 Crates and binaries use the neutral prefix `va-` until the product has a
 name.
 
+The tokens in `design/tokens/` are the single source of every theme.
+Our own generator turns them into the themes for Slint, SwiftUI, Jetpack
+Compose and CSS as a build step. See
+[design tokens](design-tokens.md). Where the generator, the bundled
+fonts, icons, sounds and logo, and the translations live is not decided.
+
 ## Rules
 
 - Message types live in the `protocol` crate, which every Rust binary
@@ -41,7 +47,10 @@ name.
 
 - Pull requests go into `develop`. `main` receives releases.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
-- "Virtual Assistant" is a working title.
+- "Virtual Assistant" is a working title. The product name is a
+  candidate, and its trade mark search waits until it is used in public.
+  Until then package names, app identifiers and the web address are
+  provisional, and none holds the candidate name.
 
 ## Review and testing
 
@@ -66,6 +75,13 @@ before.
 
 ## Open questions
 
+- Where do the design tokens' generator, the bundled assets and the
+  translations live? See [design tokens](design-tokens.md), which holds
+  the question for the first two. For translations: the strings could
+  sit in one folder at the root with a text direction for each language,
+  or in each crate and app that uses them. Recommendation: one folder, so
+  that every client and the server share one set. Which web address the
+  project uses is also open.
 - How the research threads are run after the merge.
 - Can the development virtual machine run an Android emulator with sound
   and virtual machines inside it? Both need virtualisation inside a
