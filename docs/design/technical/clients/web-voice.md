@@ -35,7 +35,8 @@ assistant from a browser. This leaves out two cases:
 - **A tablet too old for the app** cannot be a household device.
 - **A guest with only a browser** cannot talk to a guest assistant.
 
-Both wait for the voice page. Everyone else uses the app.
+Whether the first release accepts this gap is a question in
+[voice](../voice/README.md#open-questions).
 
 ## Design
 
