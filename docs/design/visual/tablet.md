@@ -37,6 +37,9 @@ Status: started. The idle screen and the active screen are set.
   is fully dark everything is black except the clock. The clock is
   always shown. It is one screen whose parts change, so the change is
   smooth.
+- **How dark it gets can be set.** A tablet can be set to stop with the
+  figure asleep and never go fully black, such as in a living room. What
+  drives the darkening can be set too: the light in the room, or hours.
   This can be set per tablet. These are the two night screens on
   [the idle figures board](examples/idle-figures-board.html).
 - **Low-power mode is that same screen at its darkest:** black, with a
@@ -65,7 +68,4 @@ Status: started. The idle screen and the active screen are set.
 
 ## Open questions
 
-- With one screen that darkens, is there still a setting that keeps the
-  character asleep on screen in a fully dark room, or does only the
-  light decide?
 

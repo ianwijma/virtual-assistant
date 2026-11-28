@@ -35,6 +35,10 @@ Status: started. The screens, how they are joined and the call are set.
   and a touch on an area puts it there. This is "A sheet that grows from
   the button" on
   [the second phone bar board](examples/phone-bar-board-2.html).
+- **The Overview has no greeting.** Under the top bar is the card of the
+  assistant and then the list, which scrolls.
+- **"Settled" is folded.** It is one line with a count, such as "Settled
+  today, 4", and opens on a touch.
 - **A notification enters the top of the Overview's list.** See
   [the visual design](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it
@@ -77,7 +81,4 @@ Status: started. The screens, how they are joined and the call are set.
 
 ## Open questions
 
-- The three sections, the assistant's card and the greeting do not fit
-  on one phone screen. What gives way: the greeting, the settled
-  section, or does the list simply scroll?
 

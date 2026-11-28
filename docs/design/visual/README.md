@@ -17,7 +17,7 @@ One look for every screen the system has:
 | [Phone app](../technical/clients/mobile.md), personal | A person's phone | Touch, notifications, a quick talk to an assistant |
 | [Phone app](../technical/clients/mobile.md), household | A tablet in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
 | [Admin panel](../technical/clients/web-admin.md) | A browser | Many settings, logs and timelines |
-| [Voice page](../technical/clients/web-voice.md) | A browser, often an old tablet | An assistant's character and a chat |
+| [Voice page](../technical/clients/web-voice.md), after the first release | A browser, often an old tablet | An assistant's character and a chat |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
 
 ## Decided
@@ -257,6 +257,26 @@ The boards in `examples/`:
 
 No board is waiting to be made. New ones are added here as subjects come
 up.
+
+## What this means for the technical design
+
+The technical design is brought in step in a thread of its own, after
+this work is merged. These decisions reach into it:
+
+| Decision here | Touches |
+|---|---|
+| The voice page comes after the first release, and is the app's talking screen in a browser | [voice page](../technical/clients/web-voice.md), [clients](../technical/clients/README.md) |
+| Notifications is the hub for everything that needs a person, with three sections, snooze and actions | [notifications](../technical/server/notifications-and-routing.md) |
+| The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
+| Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |
+| Wallpaper galleries made by an admin, with members adding pictures later | [data and sync](../technical/server/data-and-sync.md) |
+| A person has a photo and an accent; a character has two colours and its own configuration | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
+| Only admins open the request timeline; the audit log offers Undo where it is safe | [admin panel](../technical/clients/web-admin.md) |
+| The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
+| A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
+| The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
+| Settings pages made by hand, a generated page allowed | [A2UI](../technical/a2ui.md) |
+| The character as a system of its own, with the whole screen as its room | [assistants](../technical/voice/assistants.md) |
 
 ## Open questions
 

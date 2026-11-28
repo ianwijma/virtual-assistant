@@ -135,9 +135,6 @@ AI. "Characters" is read as the preferred word for an assistant's look,
 AJ. "The choice screen we have on other devices" is read as the pane of
    the setup of a new device that asks: personal or household. [visual
    voice page]
-AN. The default keys for actions in the launcher were chosen by the
-   agent at the owner's request and are to be validated. [visual
-   desktop]
 
 ## 1. Now
 
@@ -318,13 +315,7 @@ detail.
 
 ### The clients
 
-40. The three sections, the assistant's card and the greeting do not fit
-   on one phone screen. What gives way: the greeting, the settled
-   section, or does the list simply scroll? [visual phone]
-41. With one screen that darkens, is there still a setting that keeps
-   the character asleep on screen in a fully dark room, or does only the
-   light decide? [visual tablet]
-42. How does a person reach the settings of the voice page, which has no
+40. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -334,16 +325,16 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-43. A search of the trade mark registers of the EU, the Benelux, the UK
+41. A search of the trade mark registers of the EU, the Benelux, the UK
    and the US for "Heem", in the classes for software and devices. The
    registers could not be reached in the checks so far. [visual
    identity]
-44. How fast the blur is on an old tablet and in the launcher, measured
+42. How fast the blur is on an old tablet and in the launcher, measured
    on real devices. [glass]
-45. Whether Slint, Jetpack Compose, SwiftUI and CSS can each grow a
+43. Whether Slint, Jetpack Compose, SwiftUI and CSS can each grow a
    sheet or a page out of one element and keep a shared element, such as
    a title, moving between two screens. [motion]
-46. How much power a three-dimensional figure uses on an old tablet that
+44. How much power a three-dimensional figure uses on an old tablet that
    is on all day. No figures were found. [assistant visuals]
 
 [identity]: design/technical/server/identity-and-sharing.md

@@ -3,7 +3,9 @@
 The light web page for talking to an assistant from any browser. Part of
 [the clients design](README.md).
 
-Status: draft.
+Status: draft. Moved to after the first release; see
+[the visual design of the voice page](../../visual/voice-page.md). The
+rest of this file is brought in step with the technical design later.
 
 ## What it is
 

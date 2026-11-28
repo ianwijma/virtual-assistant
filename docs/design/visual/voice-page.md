@@ -4,9 +4,19 @@ How the look applies to the voice page. Part of
 [the visual design](README.md). What the page does is in
 [the technical design](../technical/clients/web-voice.md).
 
-Status: started. The design follows the phone app.
+Status: moved to after the first release. The design stands and is
+folded into that of the app.
 
 ## Design
+
+- **The voice page comes after the first release.** The app for phones
+  and tablets is the first way to talk to an assistant, since a native
+  app can listen for the wake word, work in the background and draw the
+  character with the device's full power. The voice page is a quick way
+  to reach an assistant from a browser, and is added later.
+- **It is not a design of its own.** It is the app's talking screen in a
+  browser: the same call and stage, the same controls, the same set-up
+  screen and the same reset in the settings.
 
 - **The page reuses the design of the phone app.** Talking to an
   assistant is the same call: the figure has the screen, with the same

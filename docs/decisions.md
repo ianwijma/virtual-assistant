@@ -452,3 +452,7 @@ are 25 November 2026 unless a section says otherwise.
 | 425 | The character is a system of its own, with behaviour that follows what happens; its states are settled in the character thread | [assistant visuals](design/visual/assistant-visuals.md) |
 | 426 | One typeface family is used for the interface, and JetBrains Mono for logs and technical text in the admin panel | [typography](design/visual/typography.md) |
 | 427 | Every action in the launcher has a key combination with Ctrl that means the same in every view, with a set of defaults that can be changed | [desktop](design/visual/desktop.md) |
+| 428 | How dark a tablet gets can be set, and what drives the darkening: the light in the room or hours | [tablet](design/visual/tablet.md) |
+| 429 | The phone's Overview has no greeting, scrolls, and folds "Settled" to one line | [phone](design/visual/phone.md) |
+| 430 | The voice page comes after the first release, and is the app's talking screen in a browser, not a design of its own | [voice page](design/visual/voice-page.md) |
+| 431 | The technical design is brought in step with the visual decisions in a thread of its own, after this work is merged | [visual](design/visual/README.md) |
