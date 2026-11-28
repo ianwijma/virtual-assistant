@@ -56,10 +56,7 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. They are lettered so that the numbers below stay for the
-questions.
-
-None at the moment.
+unless corrected. All readings so far are confirmed by the owner.
 
 ## 1. Now
 
@@ -180,15 +177,85 @@ product, not a complete study.
 
 ## 6. Visual design
 
-These are not asked in the technical planning thread. The owner works on
-the look and feel in a separate thread.
+These are answered in the visual design thread. The candidates that
+several of them refer to are on
+[the direction board](design/visual/examples/direction-board.html), a page
+to open in a browser. Each group is needed before its part is designed in
+detail.
 
-28. Three or four words for how it should feel, and products whose look
-   you admire. [visual]
-29. Are settings screens generated from each feature's description, so
-   that one definition serves the phone app, the desktop client and the
-   admin panel? This is decided once there are visual designs of the app
-   and the admin panel. [visual]
+### The feel and the name
+
+28. Which web address does the project use? heem.com, heem.app, heem.nl
+   and heem.dev are taken. A prefix is likely, such as getheem.com. This
+   is decided after the trade mark search. [visual identity]
+
+### The glass
+
+29. Can the launcher find out how bright the windows behind it are? This
+   is to be looked into for after the first release. [glass]
+
+### The colours
+
+
+### Typography
+
+
+### Shape, spacing and icons
+
+
+### Motion and sound
+
+
+### Tokens and components
+
+
+### Assistant visuals
+
+30. Where the character is shown as a small head today, such as in a
+   list row or in the header of the folded call, is that the character
+   far away, or a picture of it apart from the room? [assistant visuals]
+31. With reduced motion, how does the character get from one place to
+   another without walking? [assistant visuals]
+32. How much power does a three-dimensional figure use on an old tablet
+   that is on all day? No figures were found. [assistant visuals]
+33. In which style are the full figures drawn, when they are redesigned
+   later? Five styles are on the figure style board. [assistant visuals]
+34. Does a figure have a mouth that moves when it talks, and arms? Both
+   are ideas for the thread on the figures. [assistant visuals]
+35. Is the figure of the first release a rendered three-dimensional one,
+   or the flat one for now? [assistant visuals]
+36. Who draws the figures, and how many are there in the first release?
+   [assistant visuals]
+37. How does a person give their own assistant a look: by choosing from
+   a set of figures, by adjusting parts such as colour and clothing, or
+   by supplying their own drawing? [assistant visuals]
+38. How playful is the default household assistant: cute, friendly, or
+   calm? [assistant visuals]
+39. May a person bring their own figure, such as a character they like
+   from elsewhere? The project cannot ship characters that belong to
+   others. [assistant visuals]
+40. From the research: which of the three routes above do the first
+   figures take? [assistant visuals]
+
+### The clients
+
+41. How does the character look while home cannot be reached? This is
+   for the thread on the character. [visual phone]
+42. How does a person reach the settings of the voice page, which has no
+   menu? [visual voice page]
+
+### The mockups
+
+
+### To research
+
+An agent does this work and the owner agrees to the outcome.
+
+43. Before the name is used in public: a search of the trade mark
+   registers of the EU, the Benelux, the UK and the US for "Heem", in
+   the classes for software and devices. It waits until then, since this
+   is an open source project. The registers could not be reached in the
+   checks so far. [visual identity]
 
 [identity]: design/technical/server/identity-and-sharing.md
 [assistants]: design/technical/voice/assistants.md
@@ -222,3 +289,18 @@ the look and feel in a separate thread.
 [licensing]: design/technical/licensing-and-hardware.md
 [repository]: design/technical/repository.md
 [visual]: design/visual/README.md
+[visual identity]: design/visual/identity.md
+[glass]: design/visual/glass.md
+[colour]: design/visual/colour.md
+[typography]: design/visual/typography.md
+[shape]: design/visual/shape-and-spacing.md
+[motion]: design/visual/motion.md
+[assistant visuals]: design/visual/assistant-visuals.md
+[tokens]: design/visual/tokens.md
+[components]: design/visual/components.md
+[mockups]: design/visual/mockups/README.md
+[visual desktop]: design/visual/desktop.md
+[visual phone]: design/visual/phone.md
+[visual tablet]: design/visual/tablet.md
+[visual admin panel]: design/visual/admin-panel.md
+[visual voice page]: design/visual/voice-page.md

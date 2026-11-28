@@ -1,0 +1,93 @@
+# Household tablet
+
+How the look applies to a tablet in a room, in kiosk mode. Part of
+[the visual design](README.md). What it does is in
+[the technical design](../technical/clients/mobile.md).
+
+Status: agreed.
+
+## Design
+
+- **While nobody uses it, the tablet shows the wallpaper,** such as a
+  family photo, with three things on it: a large clock, a few small
+  glance bars, and the assistant's figure.
+- **A slim glass shelf runs along the bottom of the screen.** The glance
+  bars sit in it and the figure stands on it. The bars are at
+  the right of the shelf and the figure stands on its left end. The clock
+  is large at the top left, on the photo. The rest of the photo stays
+  clear. This is "Shelf with bars, clock above" on
+  [the third tablet idle board](examples/tablet-idle-board-3.html).
+- **A glance bar is a small, flat rectangle** with one fact: a running
+  timer, the next reminder, the number of items on the shopping list. It
+  is a [card](components.md) in its closed form.
+- **A tablet with several assistants shows one figure at a time.** Small
+  dots under it show that there are others. This is "One at a time" on
+  [the idle figures board](examples/idle-figures-board.html).
+- **The figure lives on the idle screen.** There is no written hint of
+  how to call it, since a tablet can have several assistants, each with
+  its own wake word.
+- **The conversation closes after 20 to 30 seconds without speech,** and
+  the idle screen returns. The time is set for the whole server, and
+  may also be set per device.
+- **When an assistant is active it stands on a stage.** See
+  [assistant visuals](assistant-visuals.md).
+- **In the dark the tablet follows the light in the room, on one
+  screen.** The darker the room, the darker the same idle screen
+  becomes: the photo is dimmed and the figure sleeps, and when the room
+  is fully dark everything is black except the clock. The clock is
+  always shown. It is one screen whose parts change, so the change is
+  smooth.
+- **How dark it gets can be set.** A tablet can be set to stop with the
+  figure asleep and never go fully black, such as in a living room. What
+  drives the darkening can be set too: the light in the room, or hours.
+  This can be set per tablet. These are the two night screens on
+  [the idle figures board](examples/idle-figures-board.html).
+- **Low-power mode is that same screen at its darkest:** black, with a
+  dim clock and no glass. See [glass](glass.md).
+- **Nothing marks the pinned areas as set by an admin.** The pencil to
+  change them is left out.
+- **When home cannot be reached, a bar across the top of the screen says
+  so.** The rest of the screen becomes a little smaller to make room.
+- **Text is sized to be read from across a room.**
+- The designs these came from are on
+  [the tablet idle board](examples/tablet-idle-board.html) and
+  [the tablet board](examples/tablet-board.html).
+- **The figure on the idle screen changes by a touch on the dots.** It
+  does not change by itself unless that is switched on, for the
+  household or for one device, and then it
+  changes every 10 to 15 minutes. This leaves a character free to play
+  an idle animation. The assistant that was used last is shown first.
+- **The clock shifts a little now and then,** to protect the screen.
+- **A tablet that cannot measure the light uses the time of day,** with
+  hours that can be set.
+- **For the dark, a tablet's settings hold which of the two screens is
+  used and the hours.**
+- **The time before a conversation closes is 30 seconds at first.**
+- **The character shows that the conversation is about to close,** by
+  winding down.
+- **The shelf holds up to three glance bars, the most pressing ones:**
+  what is running now, then the next reminder, then one more. An admin can
+  pin a bar that always shows.
+- **The conversation column is empty until something is said,** with one
+  quiet line. A muted microphone is a microphone with a slash on a pressed
+  button, and the character looks muted.
+- **The column shows as many rows as fit and then scrolls.** A card has
+  one primary action and at most one other; the rest is in its sheet.
+- **A wrong match of a voice is corrected by touch or by voice.** A touch
+  on the chip with the name offers the other people and Guest, and a
+  person can also say that they are someone else.
+- **No countdown is shown before a conversation closes.** The character
+  winding down is the sign.
+- **A question to approve that is not answered stays in Notifications,**
+  under what needs attention, when its sheet closes with the conversation.
+  Who may approve what, and after how long it counts as No, is for the
+  technical design.
+- **A voice that is not recognised carries on as a guest,** with a Guest
+  chip, unless guests are not allowed on that device or in the household.
+  Then the assistant says that it cannot help.
+- **Anyone at the tablet can change the comfort settings:** volume,
+  brightness, the size of the chat's text and how dark it gets. Everything
+  else is for an admin.
+
+## Open questions
+
