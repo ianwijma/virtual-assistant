@@ -87,6 +87,8 @@ of four web addresses each:
 
 To research:
 
-- A search of the trade mark registers of the EU, the Benelux, the UK
-  and the US for "Heem", in the classes for software and devices. The
-  registers could not be reached in the checks so far.
+- Before the name is used in public: a search of the trade mark
+  registers of the EU, the Benelux, the UK and the US for "Heem", in the
+  classes for software and devices. It waits until then, since this is
+  an open source project. The registers could not be reached in the
+  checks so far.

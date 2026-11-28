@@ -31,6 +31,8 @@ Status: started. The character of the motion is set. Sound is open.
   80 ms. It is drawn and takes typing at once; the animation does not
   delay it. See [desktop](../technical/clients/desktop.md).
 - **Sounds and vibration are switched on per device.**
+- **Whether a toolkit can grow one thing out of another is found out
+  while each client is built.**
 - **Where a toolkit cannot grow one thing out of another,** a sheet rises
   from below and a page fades in.
 - **Only sheets and things that are pressed end with the light
@@ -63,10 +65,3 @@ Status: started. The character of the motion is set. Sound is open.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
-
-
-To research:
-
-- Whether Slint, Jetpack Compose, SwiftUI and CSS can each grow a sheet
-  or a page out of one element and keep a shared element, such as a
-  title, moving between two screens.

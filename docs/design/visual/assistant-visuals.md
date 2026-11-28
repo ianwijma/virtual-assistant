@@ -114,6 +114,8 @@ These are for the thread on the character.
   away, or a picture of it apart from the room?
 - With reduced motion, how does the character get from one place to
   another without walking?
+- How much power does a three-dimensional figure use on an old tablet
+  that is on all day? No figures were found.
 
 
 - In which style are the full figures drawn, when they are redesigned
@@ -135,8 +137,3 @@ These are for the thread on the character.
 
 - From the research: which of the three routes above do the first
   figures take?
-
-To research:
-
-- How much power a three-dimensional figure uses on an old tablet that
-  is on all day. No figures were found.

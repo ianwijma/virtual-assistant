@@ -30,7 +30,9 @@ set. What each toolkit can draw is still to be researched.
 - **Members of the household will be able to add pictures to a
   gallery,** when the admin allows it. Guests cannot. This comes close
   to the first release.
-- **The glass has three levels of see-through,** as a setting.
+- **The glass has three levels of see-through,** as a setting. The speed
+  of the blur is not measured ahead; on a device where it is slow, a
+  thicker or solid level is chosen.
 - **On Linux the launcher blurs the real desktop where the desktop can
   do it,** through the Wayland protocol for it, with a small piece of
   our own code. Where the desktop cannot blur, such as under Sway and on
@@ -153,9 +155,3 @@ Assumed:
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-
-
-To research:
-
-- How fast the blur is on an old tablet and in the launcher, measured on
-  real devices.

@@ -459,3 +459,5 @@ are 25 November 2026 unless a section says otherwise.
 | 432 | On a narrow screen the Overview is Notifications, with the card of the assistant on top for now | [visual](design/visual/README.md) |
 | 433 | A thing moves between the sections of Notifications by itself and by hand, and within a section what needs an answer is first | [visual](design/visual/README.md) |
 | 434 | Settled things are kept for two weeks to a month and shown per day | [visual](design/visual/README.md) |
+| 435 | The trade mark search for the name waits until the name is used in public | [identity](design/visual/identity.md) |
+| 436 | The speed of the blur is not measured ahead, and whether a toolkit can grow one thing out of another is found out during the build | [glass](design/visual/glass.md) |
