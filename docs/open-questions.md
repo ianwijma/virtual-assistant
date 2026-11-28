@@ -406,7 +406,7 @@ file, written for the owner to agree to or correct.
 
 These need investigation. An agent does the work
 and writes the outcome into the design; the owner then agrees or
-corrects it. They are sorted by how much depends on them.
+corrects it. They are grouped by area.
 
 This work is done in separate threads, after the planning pull request is
 merged. It is not started from the planning thread.
