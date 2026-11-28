@@ -25,6 +25,12 @@ Remote access is opt-in, through Tailscale, and is hidden behind one
 A device stores the server's home-network address and its Tailscale
 address at pairing, and tries the home network first.
 
+## When home cannot be reached
+
+A device that reaches the server by neither address works from its saved
+copy, keeps what can wait in its outbox and says that home is out of
+reach. See [data and sync](data-and-sync.md).
+
 ## Certificates
 
 - **Native apps** need no web certificate. They pin the server's key at
@@ -33,6 +39,10 @@ address at pairing, and tries the home network first.
   certificate authority, which each browser device trusts once, needs no
   internet and is the starting idea. Which way is used is being
   researched.
+- **A browser that is not set up** can reach the guest assistant when the
+  household allows it. It cannot have trusted the server's own
+  certificate authority, so that setting needs a certificate that
+  browsers already trust. See [pairing](pairing.md).
 - **Alternatives:** a real certificate from the household's own domain, or
   from Tailscale.
 
@@ -55,4 +65,6 @@ Assumed, needing a build to confirm:
   Tailscale, a proxy domain per installation that the project provides,
   the person's own certificates, accepting the browser's warning at
   first, and the server's own certificate authority. This is research
-  still to do.
+  still to do. The project's own web address is not chosen yet (see the
+  open questions of the project), so the proxy domain option depends on
+  it, and no address is written into the design.
