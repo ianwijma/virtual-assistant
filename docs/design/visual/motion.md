@@ -74,27 +74,49 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
+Each proposal below is an agent's and waits for the owner's approval.
+
 - When the code for signing in is wrong, do the six boxes shake once
   sideways, or only turn to the danger outline? The shake is shown in
   [the fields and menus film](components/motion/fields-and-menus.html).
-  A text field with an error does not shake.
+  A text field with an error does not shake. **Proposed, needs
+  approval:** Yes, one short shake, and none with reduced motion. A
+  wrong code is the one place where a shake is understood at once, and
+  it is small and happens once.
 - Do the items of a menu arrive together with the menu, or one after
   another? They arrive together in [the fields and menus
-  film](components/motion/fields-and-menus.html).
+  film](components/motion/fields-and-menus.html). **Proposed, needs
+  approval:** Together. Motion never makes a person wait, and a menu is
+  used at once.
 - When another radio is chosen, does the soft ground fade from one row
   to the other, or slide as one ground, the way the chosen part of a
   segmented control does? It fades in [the controls
-  film](components/motion/controls.html).
+  film](components/motion/controls.html). **Proposed, needs approval:**
+  It fades. The rows of a list stay still; one ground sliding over them
+  would draw more attention than a choice needs.
 - With reduced motion, does a loader stand still as a ring, or keep
   turning because it shows that something is happening? It stands still
-  in [the controls film](components/motion/controls.html).
+  in [the controls film](components/motion/controls.html). **Proposed,
+  needs approval:** It stands still. Reduced motion keeps at most a
+  short fade, and a turning ring is movement. The words beside it say
+  that something is happening.
 - Does a new notification row grow in place at the top of the list, or
   slide in from the top edge? It grows in place in [the lists and
-  feedback film](components/motion/lists-and-feedback.html).
+  feedback film](components/motion/lists-and-feedback.html). **Proposed,
+  needs approval:** It grows in place. That follows "what opens grows
+  from what was touched" as closely as an arrival can, and the rows
+  under it stay on screen and slide down.
 - When a count changes, does the number pop a little or only change? It
   pops in [the lists and feedback
-  film](components/motion/lists-and-feedback.html).
+  film](components/motion/lists-and-feedback.html). **Proposed, needs
+  approval:** It only changes, with the short fade. Only sheets and
+  things that are pressed end with the overshoot, and a count is
+  neither. The film shows the pop, so the film changes when this is
+  approved.
 - Do the small movements get tokens of their own: the time between
   things that arrive one after another, the distance of a nudge or a
   shake, and the hold before a sheet's content fades in? They are worked
-  out from the timing and spacing tokens for now.
+  out from the timing and spacing tokens for now. **Proposed, needs
+  approval:** Not yet. They stay worked out from the timing and spacing
+  tokens until real screens show which values are needed, as the tokens
+  document says of every first value.
