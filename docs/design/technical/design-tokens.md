@@ -47,8 +47,8 @@ timing of its own, and a component uses tokens only. See
   main colour, a second colour and the colour of text on it, in light
   and dark. A new household starts with Tide.
 - **An accent of a person's own is not in the token set.** It is two
-  colours stored with the person, and the tokens made from it are worked
-  out as below.
+  colours stored with the setting it was chosen for, and the tokens made
+  from it are worked out as below.
 - **The example components are the base for the components.**
   [components.css](../visual/examples/components.css) is built from the
   tokens, and each client builds the same components in its own toolkit.
@@ -84,6 +84,8 @@ is sold. See [licensing and hardware](licensing-and-hardware.md).
 - **The tray icon is the solid small form of the logo,** in one colour.
 - **The sounds are plain tones for now,** made by us, and are replaced
   later or before the first release.
+- **The licence of our own icons, logo and sounds** is a question in
+  [licensing and hardware](licensing-and-hardware.md#open-questions).
 
 ## Verified and assumed
 
@@ -123,9 +125,6 @@ Assumed:
   background has a contrast of at least 4.5 to 1? The values were
   checked by calculation once. Recommendation: yes, as one of the few
   tests in CI.
-- Which licence do our own icons, logo and sounds carry, and how does
-  the logo, as a mark of the product, sit with the GPLv3? This is for
-  research.
 - Do Inter and JetBrains Mono, and the Phosphor set, come in a form that
   each of the four toolkits can bundle without conversion that their
   licences forbid? This is for research.
