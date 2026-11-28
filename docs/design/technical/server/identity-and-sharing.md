@@ -92,10 +92,9 @@ There are two kinds of device:
   asked for when switching to that account, when the client starts, and
   when the computer is unlocked. The accounts can be different people in
   one household, or one person's accounts on different servers.
-- **The accounts on a computer are the ones signed in on it.** A person
-  is added to the switch by signing in on that computer, and it then
-  shows them as photos in their rings. The passcode is chosen on that
-  computer and kept there as a hash. It is never sent to the server.
+- **The account switch** shows the people as photos in their rings, and
+  then asks for the passcode. Where the accounts on a shared computer
+  come from, and where the passcode is kept, is a question below.
 - A personal device still receives household events, such as a "dinner is
   ready" broadcast.
 - A personal device can be a direct target, such as a call to one person's
@@ -131,9 +130,11 @@ general question, ask for a joke, report a bug.
 
 - **A voice that is not recognised carries on as a guest,** unless
   guests are not allowed. Guests can be switched off for the household
-  or for one device, and either switch is enough. Both are on at first.
-  Where guests are not allowed the assistant says that it cannot help.
-- **A guest changes no setting** and cannot add pictures to a gallery.
+  or for one device, and either switch is enough. Where guests are not
+  allowed the assistant says that it cannot help. Whether guests are
+  allowed at first is a question below.
+- **A guest cannot add pictures to a gallery.** Whether a guest may
+  change a setting is a question in [settings](settings.md).
 - **A wrong match is corrected** by the person, by touch or by voice. See
   [speaker identification](../voice/speaker-identification.md).
 - **Whether any browser may reach the guest assistant** is a household
@@ -216,7 +217,6 @@ On a household device:
 | A person's own page and their own devices | That person |
 | A household tablet's volume, brightness, chat text size and how dark it gets | Anyone at the tablet |
 | The rest of a household tablet's settings | An admin |
-| Anything in settings | Never a guest |
 
 Who may approve what an assistant asks is in
 [approvals](approvals.md).
@@ -232,9 +232,16 @@ The settings model is in [settings](settings.md).
   they show, while they follow only the household log. Recommendation:
   that small public part of a person's profile is kept in the household
   log, and the rest of the person's data stays in theirs.
-- Whether the switch on a computer may also offer the other people of the
-  household who have not signed in on it. Recommendation: no, only
-  accounts signed in on it.
+- Where the list of accounts on a shared computer comes from: the
+  people of the household's server, the computer's own users, or a list
+  made on the computer; whether it may also offer people who have not
+  signed in on it; and where the passcode is kept. Recommendation: the
+  accounts signed in on that computer, from the people of the server so
+  that a photo and an accent are already there; the passcode chosen on
+  that computer and kept there as a hash, never sent to the server.
+- Whether guests are allowed at first, for the household and for a new
+  household device. Recommendation: allowed, since the default assistant
+  starts as a guest assistant.
 - Whether a device's kind can change after it was set up. Recommendation:
   no, it is set up again.
 - What a restricted role for children may do, once it is added.
