@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Logo board, second round</title>
 <!--
-  Two chosen marks, four variants each, for the candidate name "Hearth".
+  Two chosen marks, four variants each, for the name "Heem".
   Nothing here is decided. The name is not checked for existing products,
   trade marks or web addresses.
 -->
@@ -80,7 +80,7 @@
         '<rect x="10" y="10" width="76" height="76" rx="24" fill="' + (ic ? ONA : 'url(#' + id + ')') + '" fill-opacity="' + (ic ? '.28' : '1') + '" stroke="' + (ic ? ONA : W) + '" stroke-opacity="' + (ic ? '.9' : '.85') + '" stroke-width="3"/>' +
         eyes(36, 60, 46, 6, 11, ink);
     }],
-    ['P2. Pane with a glow', 'A clear pane with the hearth fire glowing through its lower half.', function (id, ic) {
+    ['P2. Pane with a glow', 'A clear pane with a fire glowing through its lower half.', function (id, ic) {
       var ink = ic ? ONA : TXT;
       return '<defs>' + rg(id, 'var(--accent-2)', 'var(--accent)', 1, 1) + '</defs>' +
         '<rect x="10" y="10" width="76" height="76" rx="24" fill="' + (ic ? ONA : W) + '" fill-opacity="' + (ic ? '.14' : '.16') + '" stroke="' + (ic ? ONA : TXT) + '" stroke-opacity="' + (ic ? '.9' : '.4') + '" stroke-width="3"/>' +
@@ -136,7 +136,7 @@
     document.getElementById(id).innerHTML = [['light', 'accent-ember'], ['dark', 'accent-tide']].map(function (t) {
       return '<div class="tile backdrop ' + t[0] + ' ' + t[1] + '"><div class="four">' + list.map(function (m) {
         return '<div class="glass mark-card">' + svg(m, 'big') + '<div class="lab">' + m[0] + '</div><div class="idea">' + m[1] + '</div>' +
-          '<div class="row-icons"><div class="lock">' + svg(m, '') + 'Hearth</div>' +
+          '<div class="row-icons"><div class="lock">' + svg(m, '') + 'Heem</div>' +
           '<div class="icon">' + svg(m, '', true) + '</div></div></div>';
       }).join('') + '</div></div>';
     }).join('');
@@ -146,8 +146,8 @@
   var best = [panes[0], drops[2]];
   document.getElementById('lock-tiles').innerHTML = '<div class="tile backdrop light accent-aurora"><div class="scale">' +
     best.map(function (m) {
-      return '<div class="glass"><div><div class="cap">' + m[0] + ', horizontal</div><div class="hlock">' + svg(m, '') + 'Hearth</div></div>' +
-        '<div><div class="cap">stacked</div><div class="slock">' + svg(m, '') + 'Hearth</div></div></div>';
+      return '<div class="glass"><div><div class="cap">' + m[0] + ', horizontal</div><div class="hlock">' + svg(m, '') + 'Heem</div></div>' +
+        '<div><div class="cap">stacked</div><div class="slock">' + svg(m, '') + 'Heem</div></div></div>';
     }).join('') + '</div></div>';
 </script>
 </body>

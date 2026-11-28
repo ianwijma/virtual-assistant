@@ -91,7 +91,7 @@
       '<main class="surface pad"' + at('left:210px;right:10px;top:68px;bottom:10px') + '>' + waitBlock() + devBlock(COLS) + '</main>';
   }
   function B() {
-    var mark = '<span class="logo"></span><span class="t-strong">Hearth</span><span style="width:8px"></span>';
+    var mark = '<span class="logo"></span><span class="t-strong">Heem</span><span style="width:8px"></span>';
     var items = G.map(function (g) { return '<div class="nav' + (g[0] === 'Household' ? ' on' : '') + '" style="height:30px;padding:0 var(--s-3)">' + g[0] + (g[0] !== 'Feedback' ? ' ▾' : '') + '</div>'; }).join('');
     return '<header class="glass bar"' + at('left:10px;right:10px;top:10px;height:46px') + '>' + mark + items + '<div class="grow"></div>' + me().replace(/<div><div class="t-label.*<\/div><\/div><\/div>$/, '').replace('<div class="me">', '<div class="me">') + '</header>' +
       '<div class="tabs2"' + at('left:14px;top:66px') + '><span class="tab">People</span><span class="tab on">Devices</span><span class="tab">Assistants</span></div>' +

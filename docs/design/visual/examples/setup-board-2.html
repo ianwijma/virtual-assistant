@@ -77,7 +77,7 @@
   }
   /* content of each pane: [title, sentence, body, quiet link] */
   var P = {
-    1: ['Mail account', 'Hearth sends sign-in codes from this account.', mail(), 'Why is this needed?'],
+    1: ['Mail account', 'Heem sends sign-in codes from this account.', mail(), 'Why is this needed?'],
     4: ['Who should do the thinking?', 'You can change this later.', choices(), 'Set up later']
   };
   function dots(n) {
@@ -85,7 +85,7 @@
   }
   function hello(fg) {
     return '<div class="t-display-xl" style="font-size:64px;line-height:1">Hello</div>' +
-      '<div class="t-heading t-2" style="font-weight:400">Let&rsquo;s set up Hearth for your household.</div>' + fg;
+      '<div class="t-heading t-2" style="font-weight:400">Let&rsquo;s set up Heem for your household.</div>' + fg;
   }
 
   /* A: Apple pane, dots on top */
@@ -137,7 +137,7 @@
     var wake = ['Juno is asleep until you finish.', 'Juno is starting to wake up.', 'Juno is almost awake.'];
     if (!n) return '<div' + ab('left:0;right:0;top:22px') + dots(0) + '</div>' +
       '<div class="col mid"' + ab('left:121px;width:300px;top:70px;gap:var(--s-3)') + '<div class="t-display-xl" style="font-size:64px;line-height:1">Hello</div>' +
-      '<div class="t-heading t-2" style="font-weight:400">Let&rsquo;s set up Hearth for your household.</div><div class="t-label t-2">' + wake[0] + '</div><div style="margin-top:var(--s-2);height:96px">' + head + '</div></div>' +
+      '<div class="t-heading t-2" style="font-weight:400">Let&rsquo;s set up Heem for your household.</div><div class="t-label t-2">' + wake[0] + '</div><div style="margin-top:var(--s-2);height:96px">' + head + '</div></div>' +
       '<span class="btn btn-primary big"' + ab('left:121px;width:300px;bottom:18px') + 'Get started</span>';
     var p = P[n];
     return '<div' + ab('left:0;right:0;top:22px') + dots(n) + '</div><span class="back"' + ab('left:24px;top:14px') + '&lsaquo;</span>' +

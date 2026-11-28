@@ -222,7 +222,7 @@ The boards in `examples/`:
 | [admin-layout-board-3.html](examples/admin-layout-board-3.html) | The admin panel between the Mac's Settings and three columns | Chosen from |
 | [card-board-3.html](examples/card-board-3.html) | Closed cards as rows or pills, lifting into a sheet | Chosen from |
 | [figure-style-board.html](examples/figure-style-board.html) | The assistant's figure in five drawing styles | Chosen from |
-| [logo-board-2.html](examples/logo-board-2.html) | Four variants each of two logo marks, with the name Hearth and as app icons | Chosen from |
+| [logo-board-2.html](examples/logo-board-2.html) | Four variants each of two logo marks, with the name and as app icons | Chosen from |
 | [voice-page-board.html](examples/voice-page-board.html) | Four designs of the voice page for a guest | Chosen from |
 | [desktop-notification-board.html](examples/desktop-notification-board.html) | Five ways a notification appears on the desktop | Chosen from |
 | [admin-log-board.html](examples/admin-log-board.html) | Four designs of the request timeline in the admin panel | Chosen from |
