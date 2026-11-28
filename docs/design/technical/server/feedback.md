@@ -22,7 +22,9 @@ release.
   an admin's review.
 - **A report goes to the admin panel first.** It is kept on the household
   server and nothing leaves the house yet.
-- **An admin is notified** that a report or a suggestion has arrived.
+- **An admin is notified** that a report or a suggestion has arrived. It
+  is an item in [Notifications](notifications-and-routing.md) of every
+  admin, routed like any household notification.
 - **An admin reviews it** in the
   [admin panel](../clients/web-admin.md), and sees a preview of the
   GitHub issue exactly as it will be created. The repository is public,
