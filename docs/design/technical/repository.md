@@ -75,13 +75,13 @@ before.
 
 ## Open questions
 
-- Where do the design tokens' generator, the bundled assets and the
-  translations live? See [design tokens](design-tokens.md), which holds
-  the question for the first two. For translations: the strings could
-  sit in one folder at the root with a text direction for each language,
-  or in each crate and app that uses them. Recommendation: one folder, so
-  that every client and the server share one set. Which web address the
-  project uses is also open.
+- Where do the translations live? The strings could sit in one folder
+  at the root with a text direction for each language, or in each crate
+  and app that uses them. Recommendation: one folder, so that every
+  client and the server share one set. Where the token generator and the
+  bundled assets live is a question in
+  [design tokens](design-tokens.md#open-questions).
+- Which web address does the project use?
 - How the research threads are run after the merge.
 - Can the development virtual machine run an Android emulator with sound
   and virtual machines inside it? Both need virtualisation inside a
