@@ -6,14 +6,15 @@ follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films.
 The five mockups are redrawn from them, and the owner has agreed to the
-redraw. The composed components are being built, four at a time.
+redraw. Of the 37 composed components, eight are approved; the rest are
+built four at a time.
 
 ## How it is built up
 
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Being built, four at a time |
+| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Eight of 37 approved; the rest are built four at a time |
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
@@ -59,14 +60,18 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-Four so far. The rest follow, four at a time.
+Eight so far. The rest follow, four at a time.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
-| [Card](composed/card.html) | Containers | The glass card that holds one piece of content. | To review |
-| [Sheet](composed/sheet.html) | Containers | A panel that opens over the screen. | To review |
-| [Leave sheet](composed/leave-sheet.html) | Containers | The sheet that asks what to do with unsaved changes. | To review |
-| [Save bar](composed/save-bar.html) | Containers | The bar that saves or discards the changes on a settings page. | To review |
+| [Card](composed/card.html) | Containers | The glass card that holds one piece of content. | Approved |
+| [Sheet](composed/sheet.html) | Containers | A panel that opens over the screen. | Approved |
+| [Leave sheet](composed/leave-sheet.html) | Containers | The sheet that asks what to do with unsaved changes. | Approved |
+| [Save bar](composed/save-bar.html) | Containers | The bar that saves or discards the changes on a settings page. | Approved |
+| [Top bar](composed/top-bar.html) | Navigation | The floating glass pill at the top of a narrow screen, with the title, the back link and the count of waiting changes. | Approved |
+| [Tab bar](composed/tab-bar.html) | Navigation | The floating glass bar at the foot of a narrow screen: four chosen areas and All. | Approved |
+| [Page head](composed/page-head.html) | Settings | The top of a settings page: the path, the title and one sentence. | Approved |
+| [Settings group](composed/settings-group.html) | Settings | A section of setting lines under a heading, on a plain surface. | Approved |
 
 ## How the core components move
 

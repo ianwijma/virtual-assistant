@@ -637,3 +637,11 @@ are 25 November 2026 unless a section says otherwise.
 | 603 | On a narrow screen the title of the top bar is centred and the back link names the level above | [components](design/visual/components.md) |
 | 604 | The composed level of the component library holds 37 components, with the A2UI catalog cards last; the six named whole screens belong to level 3 | [components](design/visual/components.md) |
 | 605 | The composed components are built and shown to the owner four at a time, a batch approved before the next; the first four are the card, the sheet, the leave sheet and the save bar (a reading) | [components](design/visual/components.md) |
+| 606 | The owner approved the first eight composed components as drawn: card, sheet, leave sheet, save bar, top bar, tab bar, page head and settings group | [component library](design/visual/components/README.md) |
+| 607 | The blur behind a sheet is strong enough that text behind it cannot be read (answers the question on the blur) | [components](design/visual/components.md) |
+| 608 | The leave sheet names up to two changes and counts the rest: "Wake word, Night dimming and 2 more have changed." | [components](design/visual/components.md) |
+| 609 | The dot of a change sits after the name of the setting and before its value, on every kind of line; whether a heading carries it stays open | [components](design/visual/components.md) |
+| 610 | The top bar's count of waiting changes is a chip that says "2 waiting" at the root of an area and shows only the icon and the number when drilled in | [components](design/visual/components.md) |
+| 611 | On a narrow screen the page head is the sentence alone, since the title is in the top bar | [components](design/visual/components.md) |
+| 612 | In a settings group the sentence that explains the group sits under its heading, above the box | [components](design/visual/components.md) |
+| 613 | The tab bar's edit mode shows the four places as numbered slots with dashed edges, and the chosen one with an accent edge | [components](design/visual/components.md) |

@@ -37,7 +37,8 @@ composed from them are being built and shown to the owner four at a time.
   "List of rows, sheet in the middle" on
   [the third card board](examples/card-board-3.html).
 - **What is dimmed behind a sheet is the page colour laid over at 55
-  percent, plus a slight blur of what is behind.** This is "C" of question
+  percent, plus a blur of what is behind, strong enough that text behind
+  it cannot be read.** This is "C" of question
   2 on [the first composed board](examples/composed-1-board.html). Where a client cannot blur what is behind a sheet, it
   shows the dim layer without the blur.
 - **Every card sheet and form sheet has an X at its top corner.** The
@@ -165,8 +166,22 @@ composed from them are being built and shown to the owner four at a time.
 | timeline | the day's stream with the Now mark |
 
 - **The composed components are built and shown four at a time.** A batch
-  is approved before the next is shown. The first four are the card, the
-  sheet, the leave sheet and the save bar.
+  is approved before the next is shown. The first eight are approved as
+  drawn: the card, the sheet, the leave sheet, the save bar, the top bar,
+  the tab bar, the page head and the settings group.
+- **The leave sheet names up to two changes and counts the rest:** "Wake
+  word, Night dimming and 2 more have changed."
+- **The dot of a change sits after the name of the setting and before its
+  value, on every kind of line.**
+- **In the top bar the count of waiting changes is a chip.** At the root
+  of an area it says "2 waiting"; drilled in it shows only the icon and
+  the number.
+- **On a narrow screen the page head is the sentence alone,** since the
+  title is in the top bar.
+- **In a settings group the sentence that explains the group sits under
+  its heading, above the box.**
+- **The tab bar's edit mode shows the four places as numbered slots with
+  dashed edges,** and the chosen one with an accent edge.
 - **A notification card at the top right has a header line with an icon,
   its title and the time, then one line of text.** It has no buttons: it
   is answered in Notifications. This is "A" of question 8 on [the first composed board](examples/composed-1-board.html).
@@ -324,6 +339,11 @@ dark, built from [components.css](examples/components.css).
   dropped?
   Suggested answer: Keep the row, make “Clear ticked” quiet, and drop
   the button.
+- How does the tab bar show which area is open? The owner approved the
+  tab bar but said the highlight of the open area looks weird. Drawn
+  now: a soft accent ground behind the button with the icon and word in
+  the accent. Options are on [the tab bar highlight
+  board](examples/tab-bar-on-board.html).
 - In the side bar of a personal device, the four areas a person pins are
   marked with a pencil, but no mockup draws it. How does editing them
   work there?
@@ -366,8 +386,6 @@ dark, built from [components.css](examples/components.css).
   both edges.
 - Does the lower sheet with a grab handle also have an X?
   Suggested answer: Yes, both.
-- How strong is the blur behind a sheet?
-  Suggested answer: 3, which makes the text behind it unreadable.
 - What is a sheet where glass cannot be blurred?
   Suggested answer: Solid, not see-through, because rows showing through
   clash with its text.
@@ -376,9 +394,6 @@ dark, built from [components.css](examples/components.css).
   set by the screen.
 - How high can the lower sheet grow?
   Suggested answer: At most 85% of the screen, then it scrolls inside.
-- How many changes does the leave sheet name?
-  Suggested answer: Up to two, then it counts the rest: “Wake word,
-  Night dimming and 2 more have changed.”
 - Does a touch outside the leave sheet, Esc or a swipe down mean Stay?
   Suggested answer: Yes.
 - How does a page make room for the save bar?
@@ -389,13 +404,56 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: The count, with a second line “Save keeps them on
   this device”. After Save the bar goes, and each changed setting
   carries the “Waiting to send” mark.
-- Where does the dot of a change sit on a row with a value and on a
-  heading? The row today puts the dot before the row.
-  Suggested answer: After the title and before the value on a row. After
-  the text on a heading.
+- Does a heading carry the dot of a change when something under it
+  changed?
+  Suggested answer: Yes, after its text.
 - What happens to Discard while saving?
   Suggested answer: It is dimmed, and the count stays until saving is
   done.
+- What sits at the end of the top bar when a person has drilled in?
+  Suggested answer: One small quiet action such as Edit. When there is
+  also a count of waiting changes, the count wins and the action moves
+  into the page.
+- Where does the wait line sit on a narrow screen?
+  Suggested answer: Under the pill, as wide as the pill less 20 at each
+  side.
+- Does the banner push the content down or lie over it?
+  Suggested answer: It pushes the content down.
+- The avatar and the back link in the top bar are 32 high, under the 44
+  of a touch control. Is that right?
+  Suggested answer: 32 drawn, with the whole end of the bar as the touch
+  area. That last half is the lead's suggestion and was not on the
+  drawing.
+- Is the tab bar thick or thin glass?
+  Suggested answer: Thick, as in the phone mockup. The save bar above it
+  is thin.
+- Is the tab bar bright or dimmed while it is being changed?
+  Suggested answer: Bright, above the dim layer, so the slots can be
+  seen and touched.
+- What if an area has a count and also a dot?
+  Suggested answer: Each button shows its own mark. A count replaces a
+  dot on the same button.
+- How long may the name of an area be on the tab bar?
+  Suggested answer: One line, cut with dots.
+- How far is the tab bar from the edges?
+  Suggested answer: 8 at the sides and 12 under it. The bar is 62 high.
+- Does a narrow screen keep the icon box, avatar or character of the
+  page head?
+  Suggested answer: No.
+- How large is the title of a page?
+  Suggested answer: 34 when roomy, 22 when compact.
+- How large is what stands in front of the title of a page?
+  Suggested answer: 44.
+- How are “Follows the household” and “Later” shown on a setting?
+  Suggested answer: A small chip after the name, the first with a house
+  icon.
+- When does a settings group lay its fields in two columns?
+  Suggested answer: Only a group that asks for it, and only while it is
+  520 wide or more. Toggles, sliders and rows that drill in always take
+  the full width.
+- What ground does a settings group have inside glass?
+  Suggested answer: The ground of a control, with its fields on the
+  solid glass ground.
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.

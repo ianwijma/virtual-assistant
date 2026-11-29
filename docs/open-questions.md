@@ -167,40 +167,81 @@ wait for approval.
    both edges. (from 6. Visual design) [components]
 27. Does the lower sheet with a grab handle also have an X?
    Suggested answer: Yes, both. (from 6. Visual design) [components]
-28. How strong is the blur behind a sheet?
-   Suggested answer: 3, which makes the text behind it unreadable. (from
-   6. Visual design) [components]
-29. What is a sheet where glass cannot be blurred?
+28. What is a sheet where glass cannot be blurred?
    Suggested answer: Solid, not see-through, because rows showing
    through clash with its text. (from 6. Visual design) [components]
-30. How high above the bottom does a sheet sit during a call?
+29. How high above the bottom does a sheet sit during a call?
    Suggested answer: Above the call buttons, about 112 from the bottom,
    set by the screen. (from 6. Visual design) [components]
-31. How high can the lower sheet grow?
+30. How high can the lower sheet grow?
    Suggested answer: At most 85% of the screen, then it scrolls inside.
    (from 6. Visual design) [components]
-32. How many changes does the leave sheet name?
-   Suggested answer: Up to two, then it counts the rest: “Wake word,
-   Night dimming and 2 more have changed.” (from 6. Visual design)
-   [components]
-33. Does a touch outside the leave sheet, Esc or a swipe down mean Stay?
+31. Does a touch outside the leave sheet, Esc or a swipe down mean Stay?
    Suggested answer: Yes. (from 6. Visual design) [components]
-34. How does a page make room for the save bar?
+32. How does a page make room for the save bar?
    Suggested answer: The bar takes no room when hidden. While it is
    shown, the page gets room at its foot as high as the bar, so the last
    setting can scroll clear of it. (from 6. Visual design) [components]
-35. What does the save bar say while home cannot be reached?
+33. What does the save bar say while home cannot be reached?
    Suggested answer: The count, with a second line “Save keeps them on
    this device”. After Save the bar goes, and each changed setting
    carries the “Waiting to send” mark. (from 6. Visual design)
    [components]
-36. Where does the dot of a change sit on a row with a value and on a
-   heading? The row today puts the dot before the row.
-   Suggested answer: After the title and before the value on a row.
-   After the text on a heading. (from 6. Visual design) [components]
-37. What happens to Discard while saving?
+34. Does a heading carry the dot of a change when something under it
+   changed?
+   Suggested answer: Yes, after its text. (from 6. Visual
+   design) [components]
+35. What happens to Discard while saving?
    Suggested answer: It is dimmed, and the count stays until saving is
    done. (from 6. Visual design) [components]
+36. What sits at the end of the top bar when a person has drilled in?
+   Suggested answer: One small quiet action such as Edit. When there is
+   also a count of waiting changes, the count wins and the action moves
+   into the page. (from 6. Visual design) [components]
+37. Where does the wait line sit on a narrow screen?
+   Suggested answer: Under the pill, as wide as the pill less 20 at each
+   side. (from 6. Visual design) [components]
+38. Does the banner push the content down or lie over it?
+   Suggested answer: It pushes the content down. (from 6. Visual design)
+   [components]
+39. The avatar and the back link in the top bar are 32 high, under the 44
+   of a touch control. Is that right?
+   Suggested answer: 32 drawn, with the whole end of the bar as the
+   touch area. That last half is the lead's suggestion and was not on
+   the drawing. (from 6. Visual design) [components]
+40. Is the tab bar thick or thin glass?
+   Suggested answer: Thick, as in the phone mockup. The save bar above
+   it is thin. (from 6. Visual design) [components]
+41. Is the tab bar bright or dimmed while it is being changed?
+   Suggested answer: Bright, above the dim layer, so the slots can be
+   seen and touched. (from 6. Visual design) [components]
+42. What if an area has a count and also a dot?
+   Suggested answer: Each button shows its own mark. A count replaces a
+   dot on the same button. (from 6. Visual design) [components]
+43. How long may the name of an area be on the tab bar?
+   Suggested answer: One line, cut with dots. (from 6. Visual design)
+   [components]
+44. How far is the tab bar from the edges?
+   Suggested answer: 8 at the sides and 12 under it. The bar is 62 high.
+   (from 6. Visual design) [components]
+45. Does a narrow screen keep the icon box, avatar or character of the
+   page head?
+   Suggested answer: No. (from 6. Visual design) [components]
+46. How large is the title of a page?
+   Suggested answer: 34 when roomy, 22 when compact. (from 6. Visual
+   design) [components]
+47. How large is what stands in front of the title of a page?
+   Suggested answer: 44. (from 6. Visual design) [components]
+48. How are “Follows the household” and “Later” shown on a setting?
+   Suggested answer: A small chip after the name, the first with a house
+   icon. (from 6. Visual design) [components]
+49. When does a settings group lay its fields in two columns?
+   Suggested answer: Only a group that asks for it, and only while it is
+   520 wide or more. Toggles, sliders and rows that drill in always take
+   the full width. (from 6. Visual design) [components]
+50. What ground does a settings group have inside glass?
+   Suggested answer: The ground of a control, with its fields on the
+   solid glass ground. (from 6. Visual design) [components]
 
 
 ## 1. Now
@@ -215,39 +256,39 @@ None at the moment.
 
 ### Data and settings
 
-38. Sealed data and a password manager, after the first release: data
+51. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
 
 ### Identity and guests
 
-39. What a restricted role for children may do, once it is added.
+52. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-40. Long-term memory after the first release: what is kept, when it is
+53. Long-term memory after the first release: what is kept, when it is
    forgotten, and how conversations are compacted. [assistants]
 
 ### Clients
 
-41. The App Store's terms conflict with the GPL. How is the project's own
+54. The App Store's terms conflict with the GPL. How is the project's own
    iOS build published? To be worked out before iOS is built. [mobile]
 
 ### Described screens, tokens and the repository
 
-42. Where the translations live, when a second language is added. English
+55. Where the translations live, when a second language is added. English
    is the only language at first, so this is not worked out now: one
    folder at the root with a text direction for each language, or in each
    crate and app that uses them. [repository]
-43. The build order of the parts. There is no roadmap yet; it is decided
+56. The build order of the parts. There is no roadmap yet; it is decided
    after the technical details are clear. [repository]
-44. The layout of the repository as a monorepo of crates and applications,
+57. The layout of the repository as a monorepo of crates and applications,
    with the names of its folders. An agent proposes it when
    implementation starts, since the owner is not a Rust developer and
    wants guidance. [repository]
-45. Which of the listed crates that could be published are published
+58. Which of the listed crates that could be published are published
    after the first release, and how publishing works then: the name, the
    account that owns it on crates.io, who keeps it up, and what it costs
    the project. [repository]
@@ -281,61 +322,61 @@ product, not a complete study.
 
 ### Data and settings
 
-46. Which database the server uses, and how search stays fast over years
+59. Which database the server uses, and how search stays fast over years
    of history. The owner leans towards PostgreSQL, for being open source
    and for its extensions such as time series, unless there is a strong
    case for SQLite. Also whether following several logs is simple enough,
    checked together with the choice. [server], [data], [clipboard]
-47. How the server program replaces itself and restarts safely, and how it
+60. How the server program replaces itself and restarts safely, and how it
    is rolled back when a new version fails to start. [server]
-48. How a vendor's command-line tool is installed and signed in to from
+61. How a vendor's command-line tool is installed and signed in to from
    the admin panel, including inside a container. [ai providers]
-49. How the vault encrypts its secrets, so that control of the running
+62. How the vault encrypts its secrets, so that control of the running
    server does not expose them, and where that key is kept. Kept small;
    if it slows the work, the first release relies on disk encryption.
    [vault]
-50. Whether audio on the device's connection is fast enough, and whether
+63. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
 
 ### Identity and guests
 
-51. Whether finding the server by mDNS works reliably from the Android and
+64. Whether finding the server by mDNS works reliably from the Android and
    iOS apps, and on home networks that separate Wi-Fi clients.
    [pairing]
 
 ### Notifications and approvals
 
-52. How notifications reach a phone when the app is closed. To compare:
+65. How notifications reach a phone when the app is closed. To compare:
    what works on Android without Google's push service, what iOS allows,
    and simply accepting Google's and Apple's push services with a small
    relay if one is needed. Include what happens when the connection is
    lost. [mobile]
-53. Signing in with Google or Microsoft for email, after the first
+66. Signing in with Google or Microsoft for email, after the first
    release: who registers the application with each company, and what
    Google's review of applications that read mail involves. [email]
-54. Whether a notification can open the email in the person's own email
+67. Whether a notification can open the email in the person's own email
    application, on a phone and on a desktop. [email]
 
 ### Voice and the character
 
-55. Which wake word detector to use, and whether a detection is confirmed
+68. Which wake word detector to use, and whether a detection is confirmed
    by transcribing the same audio. Wake words are typed in freely, so the
    detector must accept any word. Finding the wake word in the transcript
    is the fallback, though transcripts can get the word wrong. Also:
    whether training a device per person, from several places in the room,
    improves detection. [wake word]
-56. Which small local speech-to-text model and small local voice are the
+69. Which small local speech-to-text model and small local voice are the
    defaults, which better ones are suggested in set-up, and which of them
    have licences that allow selling hardware. [speech to text],
    [text to speech], [licensing]
-57. Echo: how a device ignores its own voice while it speaks and still
+70. Echo: how a device ignores its own voice while it speaks and still
    hears another voice, so that "stop" works. [voice]
-58. How a desktop that listens always knows that it is being spoken to,
+71. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
-59. How a reply tag is lined up with the moment in the speech where it
+72. How a reply tag is lined up with the moment in the speech where it
    stands. [reply tags]
-60. Whether the nine expression tags are enough to animate the simple
+73. Whether the nine expression tags are enough to animate the simple
    figure, or whether the character needs more, such as a look in a
    direction, a gesture or a walk. Behaviours such as a drum roll or a
    light bulb may instead follow from what happens, and not from a tag.
@@ -343,26 +384,26 @@ product, not a complete study.
 
 ### Clients
 
-61. How notifications, clipboard access, global hotkeys and window control
+74. How notifications, clipboard access, global hotkeys and window control
    work across Linux desktops on X11 and Wayland. The limits on Wayland
    are a known risk. It includes two things that Wayland keeps from an
    ordinary window: placing the stack of notification cards at the top
    right, and knowing which screen holds the pointer. [desktop]
-62. How our own Wayland code reaches the window that Slint makes, to ask
+75. How our own Wayland code reaches the window that Slint makes, to ask
    for the blur behind it, and whether it can be made to work in the
    renderers that have the blur. [desktop]
-63. Whether the desktop of the owner's machine, from before COSMIC,
+76. Whether the desktop of the owner's machine, from before COSMIC,
    supports the blur protocol at all. [desktop]
-64. Whether an iPad can read the light in the room, as the dark setting
+77. Whether an iPad can read the light in the room, as the dark setting
    needs. Without it, an iPad uses the hours. [household tablet]
-65. Whether the shared Rust core can be compiled for the browser, so that
+78. Whether the shared Rust core can be compiled for the browser, so that
    a later voice page reuses the core and the components, as the admin
    panel already does with Rust and Leptos. Nothing has been checked. The
    alternative is a small page that only relays audio. [voice page]
-66. How copied HTML is drawn with its formatting, safely, on each
+79. How copied HTML is drawn with its formatting, safely, on each
    platform: a sandboxed frame in a browser, and whatever the Rust
    desktop client and the phone apps can use. [clipboard]
-67. How the admin panel and the voice page get HTTPS that a browser
+80. How the admin panel and the voice page get HTTPS that a browser
    trusts, for a non-technical person. To compare: certificates through
    Tailscale, a proxy domain per installation that the project provides,
    the person's own certificates, accepting the browser's warning at
@@ -373,24 +414,24 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-68. How each AI provider produces A2UI screens, including through a
+81. How each AI provider produces A2UI screens, including through a
    command-line tool. [ai providers], [a2ui]
-69. Whether any Rust implementation of A2UI exists, and whether the A2UI
+82. Whether any Rust implementation of A2UI exists, and whether the A2UI
    project would accept or list one. [a2ui]
-70. Whether A2UI suits screens our own code defines locally, and what it
+83. Whether A2UI suits screens our own code defines locally, and what it
    costs in latency. [a2ui]
-71. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
+84. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
    that each of the four toolkits can bundle without conversion that
    their licences forbid. [design tokens]
-72. Which licence our own icons, logo and sounds carry, and how the logo,
+85. Which licence our own icons, logo and sounds carry, and how the logo,
    as a mark of the product, sits with the GPLv3. [licensing]
-73. Which of the services the system suggests have a referral programme,
+86. Which of the services the system suggests have a referral programme,
    and on what terms. [licensing]
-74. Can the development virtual machine run an Android emulator with sound
+87. Can the development virtual machine run an Android emulator with sound
    and virtual machines inside it? Both need virtualisation inside a
    virtual machine. The Rust toolchain is not installed on it yet either.
    [repository]
-75. Creating a crate against reusing one: per need, which existing crates
+88. Creating a crate against reusing one: per need, which existing crates
    are used, where a contribution to one is needed, and where our own
    crate is the only way. For each candidate, whether it is abandoned:
    recent commits, and issues or pull requests left open for a long
@@ -406,12 +447,12 @@ detail.
 
 ### The feel and the name
 
-76. Which web address does the project use? heem.com, heem.app, heem.nl
+89. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. [visual identity], [repository]
 
 ### The glass
 
-77. Can the launcher find out how bright the windows behind it are? This
+90. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -428,71 +469,76 @@ detail.
 
 ### Tokens and components
 
-78. In the side bar of a personal device, the four areas a person pins
+91. How does the tab bar show which area is open? The owner approved the
+   tab bar but said the highlight of the open area looks weird. Drawn
+   now: a soft accent ground behind the button with the icon and word in
+   the accent. Options are on [the tab bar highlight
+   board](design/visual/examples/tab-bar-on-board.html). [components]
+92. In the side bar of a personal device, the four areas a person pins
    are marked with a pencil, but no mockup draws it. How does editing
    them work there? [components]
-79. Email, note, device picker, feedback preview and media player cards
+93. Email, note, device picker, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-80. In the image gallery, how is a picture removed or put in another
+94. In the image gallery, how is a picture removed or put in another
    order, how does the progress of an upload show, and what does an
    empty gallery show? [components]
-81. In the accent picker, which words does the link for choosing your
+95. In the accent picker, which words does the link for choosing your
    own colours use: “Make your own” or “Pick the two colours yourself”?
    [components]
-82. Should the tablet's welcome step have the languages and the language
+96. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. [components], [visual
    tablet]
-83. How does the advanced mode of the chat history mark that an
+97. How does the advanced mode of the chat history mark that an
    assistant composed a screen? It is not drawn. [components]
-84. How are these shown in Notifications: a refused change, with the
+98. How are these shown in Notifications: a refused change, with the
    person's own value against the value that stands, and the marks for
    “needs an answer” and “expired” on the card? None is drawn.
    [components]
-85. Should a bar over text be more solid where glass cannot be blurred?
+99. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
 
 ### Assistant visuals
 
-86. Where the character is shown small, such as in a list row or in
+100. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-87. How does the character show that the microphone is muted? The owner
+101. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-88. With reduced motion, how does the character get from one place to
+102. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-89. How much power does a three-dimensional figure use on an old tablet
+103. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-90. In which style are the full figures drawn, when they are redesigned
+104. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-91. Does a figure have a mouth that moves when it talks, and arms? Both
+105. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-92. Is the figure of the first release a rendered three-dimensional one,
+106. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-93. Who draws the figures, and how many are there in the first release?
+107. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-94. How does a person give their own assistant a look: by choosing from
+108. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-95. How playful is the default household assistant: cute, friendly, or
+109. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-96. May a person bring their own figure, such as a character they like
+110. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-97. From the research: which of the three routes above do the first
+111. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-98. How does the character look while home cannot be reached? This is
+112. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-99. How does a person reach the settings of the voice page, which has no
+113. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
-100. What fills the last place of the idle tablet's shelf? The glance bar
+114. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. [visual tablet]
 
 ### The mockups
