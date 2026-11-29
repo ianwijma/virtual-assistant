@@ -30,9 +30,10 @@ Status: agreed.
   the room.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
-- **The audit log offers Undo only where it is safe.** A change that can
-  be put back cleanly has the button. One that cannot has none, and says
-  why.
+- **The audit log offers Undo for every change that can be undone,** also
+  after a later change. Undo sets the field back to the value it had
+  before that change. A change that cannot be undone has no button, and
+  says why.
 - **Only admins can open the request timeline,** which shows the first
   words a person said.
 - **The page of an assistant shows the character beside its settings,**

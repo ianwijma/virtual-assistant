@@ -11,7 +11,7 @@ device. A household can have several, each a distinct character.
 
 | Part | What it holds |
 |---|---|
-| Identity | Name, wake words, voice, visual and personality |
+| Identity | Name, wake words, voice, [character](character.md) and personality |
 | Brain | The [AI provider](../server/ai-providers.md) that answers |
 | Abilities | The [modules](../modules/README.md) it has. A module is a set of tools, and the same module can be given to several assistants |
 | Scope | The whole household, or one person |
@@ -36,11 +36,40 @@ device. A household can have several, each a distinct character.
   speaker's own devices, on household devices and on other people's
   devices. The other person does not have to accept for now; that can be
   added later.
-- **A conversation is remembered for a short time only.** A person can
-  carry on a conversation for a little while. After a pause, two minutes
-  by default, the assistant starts fresh. There is no memory across
-  conversations for now. This is kept simple on purpose and will be
-  reworked, so it must stay easy to change.
+- **A conversation is remembered for a short time only.** Closing a
+  conversation does not end its memory. The assistant remembers the
+  conversation for the person who started it, for two minutes by
+  default, on any device of the household where their voice is
+  recognised. A household device closes the conversation sooner, as set
+  out in [summoning](summoning.md), and the next wake word still carries
+  on from the memory.
+- **The memory belongs to a person.** Another person who speaks next does
+  not get it: the assistant does not know what they mean. For example,
+  one person adds something to a secret Christmas shopping list. Another
+  person who then asks for "the secret list from your memory" is told
+  that the assistant does not know what they mean. The first person,
+  coming back, gets it.
+- **Guests share one memory.** A guest is treated as one user, since
+  one guest cannot be told apart from another: all guests share one
+  memory for the whole household. A recognised person does not get it,
+  and a guest does not get a person's. By default it follows the same
+  setting for how long a conversation is remembered as everyone else:
+  guests have no memory time of their own.
+- **The time can be set, up to one hour at most for now.** It is set for
+  the whole server, for each person, and by a person for each device.
+  The most specific wins: the person's setting for a device, then the
+  person's setting, then the server's. See
+  [settings](../server/settings.md). A longer
+  memory, where things are forgotten after about a week, is for later.
+  It needs a design for compacting conversations. With a few minutes no
+  compacting is needed.
+- **A person can ask for the same data in two forms:** said out loud, or
+  shown on the display.
+- **A household display shows a person's own data when that person
+  asks,** also when others are in the room. Asked for their list, the
+  assistant says something like "Here's your list" and shows it. It may
+  then ask whether to read the items out loud. On Yes it reads at most
+  the first ten, then says there are more and asks whether to continue.
 - **Remembering on request is a tool, not conversation memory.** "Remember
   this for me" is handled by the lists module. See
   [lists](../server/lists.md).
@@ -62,8 +91,39 @@ device. A household can have several, each a distinct character.
   that person.
 - On a device with a screen, an assistant can answer with a screen. On a
   device without one, it answers by voice. See [A2UI](../a2ui.md).
-- The visual side of an assistant belongs to
-  [the visual design](../../visual/README.md).
+- **Every assistant has a character,** with a configuration of its own:
+  a figure, or a sound wave where it has none, and two colours. See
+  [character](character.md). How it looks is in
+  [the visual design](../../visual/assistant-visuals.md).
+- **A tablet with several assistants shows one figure at a time** on its
+  idle screen. The server sends the device the list of the assistants
+  assigned to it. See [household tablet](../clients/household-tablet.md).
+
+## Talking to an assistant is a call
+
+Talking to an assistant, by voice or by typing, is a call: one
+conversation with a start and an end, which the server tracks.
+
+- **A call has three controls:** Mute, Chat and End. A household device
+  shows the same controls as a personal one.
+- **Mute** mutes the microphone for the assistant, and the character
+  looks muted. The device mutes and tells the server, which holds mute as
+  a state of the conversation. Silence while muted does not close a
+  conversation on a household device, and every screen of the call shows
+  that it is muted.
+- **End** ends the conversation.
+- **Chat** changes the view only. The figure folds into a header above the
+  conversation as live text, with a field to type in. The call goes on:
+  changing the view never ends or restarts the conversation, so the
+  server does not need to know which view is shown. Typing in that field
+  is typing to the same conversation. See
+  [summoning](summoning.md).
+- **A line of text can show what is said.** It shows only what the
+  assistant says, never the person's words. The server therefore sends
+  the text the assistant speaks apart from the transcript of the person.
+  The device remembers whether the line is switched on.
+- **A household device closes the conversation** after a time without
+  speech. See [summoning](summoning.md).
 
 ## What is taken from the earlier voice assistant
 
@@ -73,14 +133,15 @@ designed fresh in [summoning](summoning.md).
 
 ## Settings of an assistant
 
-These values are starting points. Each can be changed per assistant, in a
-settings screen, and the defaults themselves can be revised as the system
+These values are starting points. Each, except where a row says
+otherwise, can be changed per assistant, in a settings screen, and the defaults themselves can be revised as the system
 is used.
 
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
-| The pause that ends a conversation | 2 minutes |
+| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set for the server, for a person, and by a person for a device |
+| The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
@@ -88,4 +149,5 @@ is used.
 
 ## Open questions
 
-None at the moment.
+- Long-term memory after the first release: what is kept, when it is
+  forgotten, and how conversations are compacted.

@@ -22,7 +22,9 @@ Status: draft.
   assistant's character is one of its
   [capabilities](../server/protocol.md). When it does not, as on a
   voice-only device or in a plain chat, the model is not told about the
-  character tags. If it sends one anyway, the tag is removed.
+  character tags. If it sends one anyway, the tag is removed. The same
+  holds for an assistant that has no figure and so shows a sound wave.
+  See [character](character.md).
 - **A tag takes effect where it stands.** An expression placed in the
   middle of a reply happens when the speech reaches that point, so the
   character's movement lines up with what it says.
@@ -62,12 +64,18 @@ in normal speech and is easy to cut out of text that is still arriving.
 | `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character |
 
 - A tag the system does not know is removed and logged.
-- The list of expressions is settled together with the visual design of
-  the characters.
+- The expressions are the nine the visual design names. They drive the
+  figure's eyes and head. Whether they are enough for the simple figure
+  is in the questions below. See [character](character.md).
 - **Timing:** speech is produced clause by clause. A tag takes effect
   when the clause after it starts to play on the device.
 
 ## Open questions
 
+- Whether the nine expression tags are enough to animate the simple
+  figure, or whether the character needs more, such as a look in a
+  direction, a gesture or a walk. Behaviours such as a drum roll or a
+  light bulb may instead follow from what happens, and not from a tag.
+  This is for research with the thread on the character.
 - How a tag is lined up with the moment in the speech where it stands.
   This is research still to do.

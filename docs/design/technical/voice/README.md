@@ -22,7 +22,8 @@ Steps 1 to 3 are [summoning](summoning.md).
 
 | Document | Covers |
 |---|---|
-| [assistants.md](assistants.md) | The assistant as a character: identity, brain, abilities, scope |
+| [assistants.md](assistants.md) | The assistant: identity, brain, abilities, scope, and talking to it as a call |
+| [character.md](character.md) | The look and behaviour of an assistant: its configuration, and what drives it |
 | [summoning.md](summoning.md) | The process that decides whether, for whom and where an assistant answers |
 | [wake-word.md](wake-word.md) | Detecting the wake word |
 | [speaker-identification.md](speaker-identification.md) | Working out who is speaking |
@@ -37,11 +38,16 @@ Steps 1 to 3 are [summoning](summoning.md).
   one interface, chosen in settings.
 - **Local must be enough.** The system works fully with on-box models.
 - **English first,** built so that other languages can be added.
-- **Voice devices** are the voice page, tablets in kiosk mode, the phone
-  app and the desktop client. See [clients](../clients/README.md).
+- **Voice devices** are tablets in kiosk mode, the phone app and the
+  desktop client. The voice page, a browser as a voice device, comes
+  after the first release. See [clients](../clients/README.md).
 - **Licences matter.** Every model and voice must allow use in hardware
   that is sold. See
   [licensing and hardware](../licensing-and-hardware.md).
+- **The first release has a gap.** Without the voice page, a tablet too
+  old for the app, and a guest who has only a browser, cannot talk to an
+  assistant by voice. The first release accepts this gap and says so,
+  since the voice page comes after it.
 - **A screen is optional.** A device with a screen can also show the
   answer. A device without one gets it by voice. See [A2UI](../a2ui.md).
 

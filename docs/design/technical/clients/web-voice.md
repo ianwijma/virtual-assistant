@@ -1,26 +1,54 @@
 # Voice page
 
-The light web page for talking to an assistant from any browser. Part of
-[the clients design](README.md).
+The app's talking screen in a browser, for talking to an assistant from
+any device with one. Part of [the clients design](README.md).
 
-Status: draft. Moved to after the first release; see
-[the visual design of the voice page](../../visual/voice-page.md). The
-rest of this file is brought in step with the technical design later.
+Status: draft. The voice page comes after the first release. The app for
+phones and tablets is the first way to talk to an assistant. The look is
+in [the visual design of the voice page](../../visual/voice-page.md).
 
 ## What it is
 
-A small web page, served by the server, that relays voice. It lets any
-device with a browser act as a voice device, including a tablet too old
-for the app. It is one of the first ways to interact with the server.
+A quick way to reach an assistant from a browser. It is not a design of
+its own: it is the talking screen of the [phone and tablet app](mobile.md)
+in a browser, with the same call and stage, the same controls, the same
+set-up screen and the same reset in its settings. On a wide screen the page
+is the stage. See [the clients](README.md).
+
+## Why it comes after the first release
+
+- **A browser cannot keep listening for the wake word.** A page works only
+  while it is visible, and the server detects the wake word from streamed
+  audio. A native app can listen with the screen off.
+- **The native app is the product.** Notifications, kiosk mode, the share
+  sheet and timers while home cannot be reached need the native shell.
+- **The character and the blur are heaviest in a browser,** on the old
+  tablets where it would be used most.
+- **A smaller first release.** The page is nice to have, not needed to
+  start.
+
+## What the first release lacks
+
+Without the voice page, the first release has no way to talk to an
+assistant from a browser. This leaves out two cases:
+
+- **A tablet too old for the app** cannot be a household device.
+- **A guest with only a browser** cannot talk to a guest assistant.
+
+The first release accepts this gap and says so. It offers neither of
+them a way in, such as a typed chat in the browser.
 
 ## Design
 
-- The page streams audio to the server, and the server detects the wake
+- **The page streams audio to the server,** and the server detects the wake
   word. The page stays small. See [wake word](../voice/wake-word.md).
-- It shows the assistant's visual and any screen the assistant presents.
-- It works only while the page is visible.
-- Browsers require HTTPS for the microphone. See
+- **It shows the assistant's figure and any screen the assistant
+  presents,** as the app does.
+- **It works only while the page is visible.**
+- **Browsers require HTTPS** for the microphone. See
   [networking](../server/networking.md).
+- **An old tablet's browser gets the simpler glass and reduced motion.**
+  See [the clients](README.md).
 
 ## Verified and assumed
 
@@ -32,18 +60,23 @@ Assumed, needing a build to confirm:
 ## Personal or household
 
 When the page is opened, the person chooses to use it as a personal
-device or as a household device, as in the
-[phone app](mobile.md). Each choice follows the same flow as there: a
-personal page is signed in with an email address and a code, and a
-household page is added with an admin's invite and then approved.
+device or as a household device, with the same choice screen and the same
+set-up as in the [phone app](mobile.md). A personal page is signed in with
+an email address and a code, and a household page joins as a household
+device does and waits for an admin's approval. See
+[pairing](../server/pairing.md).
 
-Before that, the page is not useless: it can already talk to guest
-assistants, at guest level. See
-[identity and sharing](../server/identity-and-sharing.md).
+- **The page remembers how it was set up,** in that browser. It can be
+  reset from the page.
+- **A page that is not set up shows the choice screen first.** The
+  exception is a household that allows any browser to reach its guest
+  assistant: there a guest can talk at once, and a quiet link on the page
+  leads to the set-up. See
+  [identity and sharing](../server/identity-and-sharing.md).
 
 ## Voice and chat
 
-The page has two views: a voice view, and a typed chat view.
+The page folds as the app does: the call, and the call folded into a chat.
 
 - By default the page is spoken to.
 - **A button opens the conversation as text.** It shows what has been said
@@ -53,4 +86,8 @@ The page has two views: a voice view, and a typed chat view.
 
 ## Open questions
 
-None at the moment.
+- Can the shared Rust core be compiled for the browser, so that a later
+  voice page reuses the core and the components, as the admin panel
+  already does with Rust and Leptos? This is for research, and nothing
+  has been checked. The alternative is a small page that only relays
+  audio.

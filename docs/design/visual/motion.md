@@ -79,8 +79,8 @@ added to its address. The owner has approved them.
   for now, and are replaced later or before the first release.
 - **The sounds of a conversation are off unless switched on,** such as
   the tone when an assistant starts to listen. The screen shows those.
-- **Every other sound is on unless switched off,** such as a timer or an
-  alarm that ends and a notification.
+- **Every other sound is on unless switched off,** such as a
+  notification. An alarm or a timer that a person set always rings.
 - **The phone can vibrate as part of the feel.** In a conversation this
   is off unless switched on.
 

@@ -71,8 +71,11 @@ composed from them come next.
   sent when home is back. An assistant that is opened says in one line
   that it cannot reach home. This is "Usable, sent later" on
   [the offline actions board](examples/offline-actions-board.html).
-- **When two people changed the same thing, the first change stands.**
-  The second person is told that someone else changed it, as an error.
+- **When two people changed the same thing, the first change to reach
+  the server stands.** If the second change was sent at once, that
+  person is told as an error. If it waited, the refusal is an item in
+  Notifications under needs attention, with their own value and the one
+  that stands. The rest of a batch is still applied.
 - **The app stays usable while home cannot be reached.** It works from
   its saved copy. What needs the server does not work, and the rest does.
   This is "As quiet as possible" on
@@ -84,7 +87,7 @@ composed from them come next.
 - **A dangerous action asks and then acts at once.** It does not go
   through the Save bar.
 - **When changes that waited have been sent, their marks and the count go
-  away.** Nothing else is said.
+  away.** A refused change is the one exception: it is in Notifications.
 - **The chat's history shows that a screen was composed, and which tools
   were used, only in an advanced mode.**
 - **A sheet with unsaved input asks before it closes by a touch outside

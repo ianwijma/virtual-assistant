@@ -12,7 +12,8 @@ only if it is tied to that machine or must respond within a frame.
 
 | Data | Lives | Notes |
 |---|---|---|
-| People, roles, shares, routing, credentials, settings | Server | Devices keep a read-only copy |
+| People, roles, shares, routing, credentials, settings | Server | Devices keep a saved, read-only copy |
+| A person's photo and the pictures of wallpaper galleries | Server | A device keeps the pictures it shows. See [wallpapers](wallpapers.md) |
 | Notifications | Server | A desktop is a source and a display |
 | Clipboard | Captured on the device, stored on the server | The device keeps a local index |
 | New email | Server | Kept for a week by default |
@@ -28,6 +29,16 @@ the fast path:
 3. Send the outbox to the server in the background.
 4. If the server cannot be reached, the outbox waits and empties on
    reconnect.
+5. When the server confirms a change, the change loses its "Waiting to
+   send" mark. Nothing else is said.
+
+A change that waits is marked on the device, and the top bar counts the
+changes that wait. A page of settings is saved as one batch from a Save
+bar. See [settings](settings.md).
+
+**Each client keeps a saved copy** of what it follows, and it knows when
+that copy was last brought up to date. The client works from it while
+home cannot be reached.
 
 ## The sync model
 
@@ -35,23 +46,58 @@ the fast path:
 - Each device remembers how far it has read and catches up from there.
 - Most data is only ever added (clipboard items, notifications),
   so there are few conflicts.
-- Settings use last-writer-wins.
+- Settings, names and anything else that can be changed in place follow
+  the rule below.
+
+## Two changes to the same thing
+
+- **The first change stands.** When two people change the same thing,
+  the second person gets an error that says someone else changed it, and
+  what the value is now.
+- **The first change is the first to reach the server.** It is not the
+  first one made, since a device's clock cannot be trusted and a device
+  can be out of reach while a change is made.
+- **A change says what it was based on.** It carries the version of the
+  thing as the device last saw it. If the server holds a newer version
+  when the change arrives, the change is refused. Otherwise it is
+  applied and the thing gets a new version.
+- **A refused change is not applied and is not merged.** The device drops
+  its "Waiting to send" mark and shows the error. When the change had
+  waited and the device reconnects, the refusal is also an item in
+  Notifications under needs attention, with the person's own value and
+  the one that stands. See
+  [notifications and routing](notifications-and-routing.md).
+- **One refused change does not stop the others of a batch.** The rest
+  are applied and the refused one is reported. See
+  [settings](settings.md).
+- **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data
 
 Removing a person is a soft deletion. Their data is marked as removed and
 is never erased. See [identity and sharing](identity-and-sharing.md).
 
-## When the server is down
+## When home cannot be reached
 
-A device keeps working from its cache. Server data is read-only until the
-connection returns.
+- A device keeps working from its saved copy, and says how old the copy
+  is, with a button to try again.
+- **What can wait is kept and sent later.** A change to a setting, and a
+  timer, which runs on the device. Both look as usual, marked "Waiting
+  to send".
+- **What needs the server does not work,** such as asking an assistant
+  or sending something to another device. An assistant that is opened
+  says that it cannot reach home.
+- How a device finds home on each network is in
+  [networking](networking.md).
 
 ## How long history is kept
 
 History is kept forever by default: clipboard items, notifications and
-other events. A person or an admin can set a limit per kind, such as 90
-days for the clipboard.
+other events. Settled things in Notifications are the exception: they
+are kept for a month by default, see
+[notifications and routing](notifications-and-routing.md). A person or an admin can set a limit per kind, such as 90
+days for the clipboard. The household's retention settings are listed in
+[settings](settings.md).
 
 ## Nothing is migrated
 
@@ -63,7 +109,9 @@ assistant.
 - Besides one log per person, there is **one log for the household**.
 - **Every event belongs to exactly one log:** its owner's, or the
   household's. A shopping list lives in the household log. A person's
-  notification lives in theirs.
+  notification lives in theirs. The exception is the small public part
+  of a person's profile, the name, photo and accent: it is kept in the
+  household log, so that a household device can show it.
 - **A share does not copy anything.** When a person shares an item with
   someone, the events stay in the owner's log, and a share record says
   who else may read them.

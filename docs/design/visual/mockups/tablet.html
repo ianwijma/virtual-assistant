@@ -208,7 +208,7 @@ S.push({ h: 'Idle with a wallpaper', p: 'A photo from a gallery, a large clock, 
   f: frame('wallpaper light accent-tide', idleBody()),
   n: ['Wallpaper (a stand-in for a photo here): comes from a gallery that an admin assigns to this tablet, changes by itself every few minutes with a slow fade, and stays clear. Clock: large, top left, on the photo. It shifts a little now and then to protect the screen.',
     'Shelf: slim glass along the bottom. One figure stands on its left end, the assistant last used. Small dots under it show the other assistants; a touch on the dots changes the figure. It does not change by itself unless that is switched on. No written hint says how to call it.',
-    'Glance bars (flat, one fact each, a card in closed form) sit at the right of the shelf. A touch on a bar opens its card as a sheet (7). The shelf holds up to three bars, the most pressing: what is running, the next reminder, and one more. An admin can pin one.'] });
+    'Glance bars (flat, one fact each, a card in closed form) sit at the right of the shelf. A touch on a bar opens its card as a sheet (7). The shelf holds up to three bars, the most pressing: alarms and running timers first, then urgent items such as approvals, then the household lists chosen for this tablet. An admin can pin one.'] });
 
 /* 2 */
 S.push({ h: 'Idle: a notification arrives', p: 'A glass card at the top right, over the photo. More stack downward.',
@@ -285,7 +285,7 @@ S.push({ h: 'An unrecognised voice', p: 'The assistant heard a voice it does not
     person: { name: 'Guest', photo: 1 },
     col: '<div class="t-strong" style="font-size:15px;line-height:20px">I do not recognise your voice, so I will help you as a guest.</div>' })),
   n: ['The household’s accent is used and no personal accent is applied. A Guest chip sits beside the name, and the controls and the field are the normal ones. The assistant will not answer this voice as a person it knows.',
-    'Unless guests are not allowed on this device or in the household; then it says it cannot help.'] });
+    'This holds only for a guest assistant, where guests are allowed on this device and in the household; otherwise it says it cannot help.'] });
 
 /* 12 */
 function dframe(cap, inner) { return '<div class="mini"><span class="cp">' + cap + '</span><div class="box">' + inner + '</div></div>'; }
@@ -346,7 +346,7 @@ S.push({ wide: 1, h: 'The tablet’s settings', p: 'Three levels side by side, b
   n: ['Three levels, as in the admin panel: the side bar (every area, with four pinned on top above a thin line), the plain list of the chosen area’s items with a search field, and the chosen item’s page with its path above. With two columns going into the third turns the first into a rail of icons; with one column each level takes the screen in turn.',
     'An admin sets the four pinned areas in the admin panel, and nothing marks that on the tablet: there is simply no pencil, which a person’s own device has. On a narrow screen this is the bar with four buttons and “All”.',
     'A changed setting carries a small accent dot, and the Save bar at the bottom says how many changes are not saved, with Discard and Save. A tablet’s settings hold the light sensor, the dark hours and what the tablet shows when it is dark.',
-    'The list is in two groups. “For anyone” holds the comfort settings: volume, brightness, the size of the chat’s text and how dark it gets. “For an admin” holds the rest and has a small lock on its heading only.'] });
+    'The list is in two groups. “For anyone” holds the comfort settings: volume, brightness, the size of the chat’s text and how dark it gets. “For an admin” holds the rest and has a small lock on its heading only. The one exception is the choice of lists on the glance bars, which a recognised member of the household may also change.'] });
 
 /* 15 */
 S.push({ h: 'Set-up: welcome', p: 'First run follows Apple’s: a “Hello”, then one centred pane per step.',

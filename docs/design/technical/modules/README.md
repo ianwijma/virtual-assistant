@@ -23,7 +23,14 @@ written.
   them.
 - **The shared, complicated parts stay in the system:** storage, settings
   and their screens, sync, routing, permissions and sign-ins to outside
-  services. A module uses these; it does not build its own.
+  services. A module uses these; it does not build its own. The settings
+  pages are made by hand, and a page generated from a feature's
+  description is allowed where making one by hand is not worth it. See
+  [A2UI](../a2ui.md).
+- **A module added later gets an area** in the list of areas of the
+  clients, where its feature's screens are. The launcher has a
+  preview for the clipboard only for now; other kinds of view are kept for
+  later features.
 - **A tool is written in one module** and belongs to that module only.
 - **Modules belong to assistants, not to devices.** A device gets them
   through the assistants assigned to it.

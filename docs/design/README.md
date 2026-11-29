@@ -48,8 +48,9 @@ Apple ecosystem, but local and self-owned, and installable on any device.
 7. **Build on established technology.** The exceptions are A2UI and young
    Rust libraries for new technologies. Depend on public crates, and
    contribute to an existing one before creating a new one. When
-   something does not exist yet and we build it, we publish it as a crate
-   so that others can use it.
+   something does not exist yet and we build it as a generic crate, it
+   goes on the [list of crates that could be
+   published](technical/repository.md#crates-that-could-be-published).
 8. **A screen for every setting.** No configuration files for users.
 9. **One look.** Every app is recognisable as ours.
 10. **A clean rewrite.** The earlier voice assistant is a

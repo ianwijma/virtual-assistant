@@ -83,8 +83,10 @@ Status: agreed.
   which holds new ones and snoozed ones that are back; what is being
   worked on; and what is settled.
 - **A question from an assistant stays on screen until it is answered or
-  dismissed.**
-- **The order of the actions follows this person's own use.**
+  dismissed.** An approval with a deadline is marked expired when the
+  time passes. See [approvals](../technical/server/approvals.md).
+- **The order of the actions follows this device's own use,** with recent
+  use weighing more. Nothing is sent to the server.
 - **While a person talks to the assistant the launcher widens:** the
   character stands on the left at about a third of the width, and the
   conversation and the field to type are on the right.

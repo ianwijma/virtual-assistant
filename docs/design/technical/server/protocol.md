@@ -50,15 +50,63 @@ Audio travels on the same connection as binary frames.
 | Group | From device to server | From server to device |
 |---|---|---|
 | Session | Hello, with protocol version, device and capabilities | Welcome, or "update needed" |
-| Sync | Events from the outbox; how far it has read | New events; confirmation of received events |
-| Notifications | A local notification; an action on a notification | A notification to show or speak; a change of its state |
+| Sync | Events from the outbox, among them changed settings; how far it has read | New events, among them changed settings; confirmation of received events |
+| Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen; the answer to an approval or a question | A notification to show or speak; a change of its section, snooze or seen state; an approval or a question from an assistant |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking" | The device's new state; speech audio; tag events |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Sign-in | Email address, code, invite | Credential; "waiting for approval" |
+| Glance bars | | The glance bars of a household device with an idle screen, with the time each applies to |
 | Health | Ping | Pong |
 
 Every command carries a number, and its result carries the same number.
+
+## What the messages must carry
+
+The shapes are not designed. What must be carried follows from the
+design. Approvals travel with Notifications and settings through Sync,
+since they are kept in the logs. Glance bars are a small group of their
+own.
+
+- **A notification's state.** Its section, whether it needs an answer,
+  whether it was seen, and when a snooze ends. Every change, made by a
+  person on a device or by the server, reaches every device of that
+  person. See
+  [notifications and routing](notifications-and-routing.md).
+- **An action on a notification,** with its snooze time where there is
+  one. An action for the device that holds the source waits for it, as
+  described there.
+- **Who is speaking.** When an assistant recognises a person, the
+  server tells the device the person's name, photo and accent, so that
+  a household device can show them for as long as the conversation
+  lasts. The device can report that the match is wrong, by touch or by
+  voice, and that report goes up. It does not say who it was. See
+  [speaker identification](../voice/speaker-identification.md).
+- **The state of the assistant,** such as listening, thinking or
+  speaking, so that a device can show its character, and when a
+  conversation is about to close and has closed. The server decides
+  when a conversation closes, after a time without speech, 30 seconds at
+  first. The device shows no countdown. See
+  [character](../voice/character.md).
+- **Mute.** The person mutes the microphone on the device, and the
+  character looks muted. The device tells the server, which holds mute
+  as a state of the conversation. See [assistants](../voice/assistants.md).
+- **The text of the conversation as it happens:** what the person said,
+  as heard, what they typed, and what the assistant says, each marked
+  apart. A client shows the live chat from all of it, and the line of
+  words under the figure from the assistant's words only.
+- **The assistants of a device.** The server tells a device which
+  assistants are assigned to it, with their characters, so that a
+  tablet can show one figure at a time and change between them.
+- **Approvals and questions from an assistant,** and the answer. See
+  [approvals](approvals.md).
+- **A changed setting.** The device receives the settings that apply to
+  it, and a change made elsewhere reaches it, such as a change of
+  accent, density or how dark a tablet gets. See [settings](settings.md).
+  Choosing an accent in the admin panel sends nothing to the real
+  devices: the panel draws the preview itself.
+- **Glance bars** for a household device with an idle screen, chosen by
+  the server. See [glance bars](glance-bars.md).
 
 ## Versions
 
@@ -94,6 +142,7 @@ Every command carries a number, and its result carries the same number.
 | Window control | It can control other applications' windows |
 | Start applications | It can open an application or a link |
 | Always on | It is expected to stay on, such as a tablet in kiosk mode |
+| Idle screen | It shows an idle screen with glance bars while nobody uses it |
 
 The catalog version is one number. The server sends a device only
 components that its version knows.

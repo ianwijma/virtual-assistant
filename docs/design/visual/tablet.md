@@ -17,8 +17,8 @@ Status: agreed.
   is large at the top left, on the photo. The rest of the photo stays
   clear. This is "Shelf with bars, clock above" on
   [the third tablet idle board](examples/tablet-idle-board-3.html).
-- **A glance bar is a small, flat rectangle** with one fact: a running
-  timer, the next reminder, the number of items on the shopping list. It
+- **A glance bar is a small, flat rectangle** with one fact worth a
+  glance: an alarm, a running timer, an urgent item, a chosen list. It
   is a [card](components.md) in its closed form.
 - **A tablet with several assistants shows one figure at a time.** Small
   dots under it show that there are others. This is "One at a time" on
@@ -66,29 +66,36 @@ Status: agreed.
 - **The character shows that the conversation is about to close,** by
   winding down.
 - **The shelf holds up to three glance bars, the most pressing ones:**
-  what is running now, then the next reminder, then one more. An admin can
-  pin a bar that always shows.
+  alarms first, then urgent items such as approvals and notifications
+  that need attention, then one or two household lists chosen for this
+  tablet. An admin can pin a bar for each device, and the household can
+  set a default. The tablet shows its kinds, order and pinned bar as set
+  for it.
 - **The conversation column is empty until something is said,** with one
   quiet line. A muted microphone is slashed, in the danger colour on a solid
   ground, with the word Muted under it. How the character shows it is
   for the thread on the character.
 - **The column shows as many rows as fit and then scrolls.** A card has
   one primary action and at most one other; the rest is in its sheet.
-- **A wrong match of a voice is corrected by touch or by voice.** A touch
-  on the chip with the name offers the other people and Guest, and a
-  person can also say that they are someone else.
+- **A wrong match of a voice is reported by touch or by voice.** A touch
+  on the chip with the name, or saying so, reports the match as wrong. It
+  does not offer other people to choose from. See
+  [speaker identification](../technical/voice/speaker-identification.md).
 - **No countdown is shown before a conversation closes.** The character
   winding down is the sign.
-- **A question to approve that is not answered stays in Notifications,**
-  under what needs attention, when its sheet closes with the conversation.
-  Who may approve what, and after how long it counts as No, is for the
-  technical design.
+- **A question to approve that is not answered** when the conversation
+  stops counts silently as No if it is personal. Any other approval stays
+  in Notifications, under what needs attention, until it is answered.
+  See [approvals](../technical/server/approvals.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
-  chip, unless guests are not allowed on that device or in the household.
-  Then the assistant says that it cannot help.
+  chip, only when the assistant is a guest assistant and guests are
+  allowed on that device and in the household. Otherwise the assistant
+  says that it cannot help.
 - **Anyone at the tablet can change the comfort settings:** volume,
-  brightness, the size of the chat's text and how dark it gets. Everything
-  else is for an admin.
+  brightness, the size of the chat's text and how dark it gets. A
+  recognised household member, not a guest, can also choose which
+  household lists the glance bars show, by voice or in settings.
+  Everything else is for an admin.
 
 ## Open questions
 

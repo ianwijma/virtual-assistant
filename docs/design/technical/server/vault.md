@@ -42,3 +42,6 @@ without sealed data.
 - How the vault encrypts its secrets, so that control of the running
   server does not expose them, and where that key is kept. This is
   research still to do, kept small.
+- Sealed data and a password manager, after the first release: data
+  only a person's own devices can read, with a recovery sheet and a
+  recovery copy.
