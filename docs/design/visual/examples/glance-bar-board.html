@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glance bar board</title>
+<!--
+  Three answers to: what fills the last place of the idle tablet's shelf?
+  Drawn as one tall picture for a phone. Nothing here is decided.
+  See ../tablet.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { margin: 0; width: 900px; }
+  .page { padding: 40px 40px 24px; }
+  h1 { font: 700 40px/48px var(--font-sans); margin: 0 0 16px; }
+  p.lead { font: 400 24px/34px var(--font-sans); color: var(--text-2); margin: 0 0 12px; }
+  .opt { margin-top: 48px; }
+  .opt h2 { display: flex; align-items: center; gap: 18px; font: 700 34px/40px var(--font-sans); margin: 0 0 14px; }
+  .opt h2 .L { display: grid; place-items: center; width: 64px; height: 64px; border-radius: var(--r-full);
+    background: var(--accent); color: var(--on-accent); font-size: 38px; }
+  .opt p.says { font: 500 24px/34px var(--font-sans); color: var(--text-2); margin: 14px 0 0; }
+
+  /* One tablet at 1280 x 800, shown at 64% (820 x 512). */
+  .scale { width: 820px; height: 512px; }
+  .scale.strip { height: 192px; }
+  .frame { position: relative; width: 1280px; height: 800px; border-radius: 32px; overflow: hidden;
+    zoom: .64; }
+  .strip .frame { height: 300px; border-radius: 32px; }
+  .frame > * { position: absolute; }
+  .clock { left: 56px; top: 44px; line-height: 1; }
+  .clock .big { font: 600 190px/1 var(--font-sans); }
+  .clock .date { font: 600 34px/1.2 var(--font-sans); margin-top: 10px; }
+  .shadow { text-shadow: 0 2px 18px var(--bg), 0 0 4px var(--bg); }
+  .shelf { left: 26px; right: 26px; bottom: 26px; height: 124px; border-radius: var(--r-xl); }
+  .fig { left: 60px; bottom: 140px; }
+  .strip .fig { bottom: 140px; }
+  .bars { right: 46px; bottom: 46px; display: flex; gap: 22px; }
+  .bar { position: relative; display: flex; align-items: center; justify-content: center; width: 330px; height: 84px;
+    border-radius: var(--r-full); background: var(--control); box-shadow: inset 0 1px 0 var(--glass-edge);
+    font: 600 29px/34px var(--font-sans); white-space: nowrap; }
+  .bar.last { outline: 5px solid var(--accent); outline-offset: 6px; }
+  .bar.empty { background: transparent; box-shadow: none; }
+  .tag { position: absolute; left: 50%; top: -76px; transform: translateX(-50%); white-space: nowrap;
+    background: var(--accent); color: var(--on-accent); font: 700 28px/1 var(--font-sans);
+    padding: 11px 20px; border-radius: var(--r-full); }
+  .tag::after { content: ""; position: absolute; left: 50%; bottom: -10px; margin-left: -10px;
+    border: 10px solid transparent; border-bottom: 0; border-top-color: var(--accent); }
+  .sub { font: 600 24px/30px var(--font-sans); margin: 16px 0 10px; }
+
+  /* Option C settings row */
+  .set { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 16px 20px;
+    border-radius: var(--r-lg); }
+  .set .lab { font: 600 24px/30px var(--font-sans); margin-right: 4px; }
+  .seg { padding: 10px 18px; border-radius: var(--r-full); background: var(--control); font: 600 24px/30px var(--font-sans); }
+  .seg.on { background: var(--accent); color: var(--on-accent); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+  <h1>What fills the last place of the shelf?</h1>
+  <p class="lead">A glance bar is a small glass pill on the tablet's idle screen that shows one fact to take in at a glance, such as a running timer, a reminder for the household or the next alarm. The shelf shows up to three: the most pressing, then one more.</p>
+  <p class="lead">The question: when there are fewer pressing things than places, what fills the last place? Here the first two bars are the same in every option, so that only the last one differs.</p>
+
+  <section class="opt" id="a">
+    <h2><span class="L">A</span>The next alarm, then a list</h2>
+    <div class="scale"><div class="frame wallpaper">
+      <div class="clock"><div class="big shadow num">9:41</div><div class="date shadow">Saturday 28 November</div></div>
+      <div class="glass shelf"></div>
+      <div class="fig"><span class="figure" style="--size:190px"><span class="character" style="--size:190px"></span></span></div>
+      <div class="bars">
+        <div class="bar">Oven &middot; 12:40 left</div>
+        <div class="bar">Bins out tonight</div>
+        <div class="bar last"><span class="tag">the last place</span>Alarm &middot; 07:00</div>
+      </div>
+    </div></div>
+    <p class="says">The last place shows the next alarm if one is set. With no alarm it shows a count from a list, such as &ldquo;Shopping: 6 items&rdquo;.</p>
+  </section>
+
+  <section class="opt" id="b">
+    <h2><span class="L">B</span>The latest household notification</h2>
+    <div class="scale"><div class="frame wallpaper">
+      <div class="clock"><div class="big shadow num">9:41</div><div class="date shadow">Saturday 28 November</div></div>
+      <div class="glass shelf"></div>
+      <div class="fig"><span class="figure" style="--size:190px"><span class="character" style="--size:190px"></span></span></div>
+      <div class="bars">
+        <div class="bar">Oven &middot; 12:40 left</div>
+        <div class="bar">Bins out tonight</div>
+        <div class="bar last"><span class="tag">the last place</span>Parcel delivered</div>
+      </div>
+    </div></div>
+    <p class="says">The last place shows the most recent household notification that is not yet settled, such as &ldquo;Parcel delivered&rdquo;.</p>
+  </section>
+
+  <section class="opt" id="c">
+    <h2><span class="L">C</span>Chosen per tablet</h2>
+    <div class="sub">Kitchen tablet</div>
+    <div class="scale"><div class="frame wallpaper">
+      <div class="clock"><div class="big shadow num">9:41</div><div class="date shadow">Saturday 28 November</div></div>
+      <div class="glass shelf"></div>
+      <div class="fig"><span class="figure" style="--size:190px"><span class="character" style="--size:190px"></span></span></div>
+      <div class="bars">
+        <div class="bar">Oven &middot; 12:40 left</div>
+        <div class="bar">Bins out tonight</div>
+        <div class="bar last"><span class="tag">the last place</span>Shopping &middot; 6 items</div>
+      </div>
+    </div></div>
+    <div class="glass set">
+      <span class="lab">Last place:</span>
+      <span class="seg">Next alarm</span>
+      <span class="seg on">Shopping list</span>
+      <span class="seg">Nothing</span>
+    </div>
+    <div class="sub">Bedroom tablet, set to the next alarm</div>
+    <div class="scale strip"><div class="frame wallpaper">
+      <div class="glass shelf" style="bottom:26px"></div>
+            <div class="bars">
+        <div class="bar">Oven &middot; 12:40 left</div>
+        <div class="bar">Bins out tonight</div>
+        <div class="bar last"><span class="tag">the last place</span>Alarm &middot; 07:00</div>
+      </div>
+    </div></div>
+    <p class="says">Each tablet has a setting for what fills the last place: the next alarm, a chosen list, or nothing. The kitchen shows the shopping list, the bedroom the alarm.</p>
+  </section>
+</div>
+</body>
+</html>
