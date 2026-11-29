@@ -50,12 +50,13 @@ Audio travels on the same connection as binary frames.
 | Group | From device to server | From server to device |
 |---|---|---|
 | Session | Hello, with protocol version, device and capabilities | Welcome, or "update needed" |
-| Sync | Events from the outbox; how far it has read | New events; confirmation of received events |
-| Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen | A notification to show or speak; a change of its section, snooze or seen state |
+| Sync | Events from the outbox, among them changed settings; how far it has read | New events, among them changed settings; confirmation of received events |
+| Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen; the answer to an approval or a question | A notification to show or speak; a change of its section, snooze or seen state; an approval or a question from an assistant |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a correction of who is speaking; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Sign-in | Email address, code, invite | Credential; "waiting for approval" |
+| Glance bars | | The glance bars of a household device with an idle screen, with the time each applies to |
 | Health | Ping | Pong |
 
 Every command carries a number, and its result carries the same number.
@@ -63,8 +64,9 @@ Every command carries a number, and its result carries the same number.
 ## What the messages must carry
 
 The shapes are not designed. What must be carried follows from the
-design. Which group carries approvals, glance bars and settings is a
-question below.
+design. Approvals travel with Notifications and settings through Sync,
+since they are kept in the logs. Glance bars are a small group of their
+own.
 
 - **A notification's state.** Its section, whether it needs an answer,
   whether it was seen, and when a snooze ends. Every change, made by a
@@ -77,8 +79,8 @@ question below.
 - **Who is speaking.** When an assistant recognises a person, the
   server tells the device the person's name, photo and accent, so that
   a household device can show them for as long as the conversation
-  lasts. The device can correct the match, by touch or by voice, and
-  that correction goes up. See
+  lasts. The device can report that the match is wrong, by touch or by
+  voice, and that report goes up. It does not say who it was. See
   [speaker identification](../voice/speaker-identification.md).
 - **The state of the assistant,** such as listening, thinking or
   speaking, so that a device can show its character, and when a
@@ -87,8 +89,8 @@ question below.
   first. The device shows no countdown. See
   [character](../voice/character.md).
 - **Mute.** The person mutes the microphone on the device, and the
-  character looks muted. Where the state of mute is held is a question
-  in [assistants](../voice/assistants.md#open-questions).
+  character looks muted. The device tells the server, which holds mute
+  as a state of the conversation. See [assistants](../voice/assistants.md).
 - **The text of the conversation as it happens:** what the person said,
   as heard, what they typed, and what the assistant says, each marked
   apart. A client shows the live chat from all of it, and the line of
@@ -101,8 +103,10 @@ question below.
 - **A changed setting.** The device receives the settings that apply to
   it, and a change made elsewhere reaches it, such as a change of
   accent, density or how dark a tablet gets. See [settings](settings.md).
-- **Glance bars** for a household device with an idle screen. See
-  [glance bars](glance-bars.md).
+  Choosing an accent in the admin panel sends nothing to the real
+  devices: the panel draws the preview itself.
+- **Glance bars** for a household device with an idle screen, chosen by
+  the server. See [glance bars](glance-bars.md).
 
 ## Versions
 
@@ -145,14 +149,6 @@ components that its version knows.
 
 ## Open questions
 
-- Whether approvals, glance bars and settings travel in the agreed
-  groups or in groups of their own. Options: approvals with
-  Notifications, since they are items there; settings through Sync,
-  since they are kept in the logs; glance bars as a group of their own.
-  Recommendation: those three choices.
-- Whether choosing an accent in the admin panel sends a preview to the
-  real devices, or the panel only draws how it would look on each.
-  Recommendation: the panel draws it, and no message is needed.
 - Whether audio on the same connection is fast enough, or needs its own.
   To be measured when the first voice device exists.
 - Whether JSON is fast enough for sync of large histories, or a compact
