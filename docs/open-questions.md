@@ -35,21 +35,26 @@ This is how a question moves from open to decided.
 5. **Follow-ups are added here.** If the answer raises a new question, it
    is added to this list and to its design document. If the answer had to
    be interpreted, the reading goes under "To confirm".
-6. **Nothing is asked in conversation.** The owner is not asked to clarify
-   an answer. They find follow-ups in this list the next time they answer.
+6. **Nothing is asked in the thread.** The owner is not asked to clarify
+   an answer in conversation. Follow-ups go into this list first. An
+   agent then puts them to the owner through the question input, as
+   [AGENTS.md](../AGENTS.md#open-questions) describes.
 7. **The change is committed** as one change: the design, this list and
    the decisions log together.
 
 Rules that go with the flow:
 
 - A question is never decided by anyone but the owner.
-- An agent may suggest an answer to a question. The question then moves
-  under "To confirm" with the suggested answer. It is decided only when
-  the owner approves it, and nothing is built on it before that. How
-  questions and suggested answers are put to the owner is in
+- Two kinds of item sit under "To confirm". Each is marked "Reading" or
+  "Suggested answer".
+- A reading is how an earlier answer was understood. It stands as written
+  in the design until the owner corrects it. No reply means it is
+  accepted.
+- A suggested answer is an agent's proposal for an open question. It is
+  not written into the design. It is decided only when the owner approves
+  it, and nothing is built on it before that. No reply does not mean it
+  is accepted. How it is recorded and put to the owner is in
   [AGENTS.md](../AGENTS.md#open-questions).
-- A reading under "To confirm" stands as written in the design until the
-  owner corrects it. No reply means it is accepted.
 - A question that needs investigation, not an opinion, stays in the list
   until the research is done and the owner has agreed to the outcome.
 - Numbers are for answering by number. They change when the list changes,
@@ -60,9 +65,10 @@ comes after that.
 
 ## To confirm
 
-These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. None is
-waiting.
+These are readings of earlier answers and answers an agent suggests. A
+reading stands as written in the design unless corrected. A suggested
+answer waits for the owner's approval. Earlier readings are confirmed by
+the owner. None is waiting.
 
 ## 1. Now
 

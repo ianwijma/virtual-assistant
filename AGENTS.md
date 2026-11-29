@@ -11,12 +11,12 @@ This project is in planning. There is no code yet.
   copy its summoning rules.
 - Do not decide open questions on your own. `docs/open-questions.md` is
   the full list the owner answers from, and each question also sits at the
-  end of its design file. Keep the two in step. You may suggest an answer.
-  It is decided only when the owner approves it. See
-  [Open questions](#open-questions).
+  end of its design file. Keep the two in step. You may suggest answers.
+  See [Open questions](#open-questions).
 - When an answer raises a new question, or you had to interpret it, add
   the question to `docs/open-questions.md` and its design file. Do not ask
-  the owner to clarify in conversation.
+  the owner to clarify in the thread. Register the question, then ask it
+  through the question input.
 - Keep one subject per file. Split a file that grows past one subject, and
   add new files to their folder's `README.md`.
 - What a design file states is decided. When the owner decides something,
@@ -30,8 +30,9 @@ This project is in planning. There is no code yet.
   extra validation passes or polish that slows the path to a working
   product.
 - Review during implementation: the few tests run in CI and must pass,
-  and an agent reviews each pull request in at most two rounds. File what
-  remains as a GitHub issue and merge.
+  and an agent reviews each pull request in at most two rounds. A finding
+  that needs a decision the pull request depends on waits for the owner's
+  answer. File what remains and can wait as a GitHub issue and merge.
 - `docs/sources/` is never edited.
 - Work goes through pull requests into `develop`. `main` receives releases.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
@@ -45,19 +46,33 @@ Follow them without being asked.
 ### Open questions
 
 Every new module, feature or design raises decisions. They go through
-this cycle. Run it until the list is empty or the owner says stop.
+this cycle. Run it for the subject of the thread, until none of its
+questions is left open or the owner says stop. Leave the questions of
+other subjects for their own threads. A question under "To research" is
+researched first. Its finding is then put to the owner.
+
+Only the lead asks the owner. A subagent registers new questions, may
+write suggested answers, and reports them to the lead.
 
 1. **Register.** Write every new question into `docs/open-questions.md`
    and its design file as soon as it comes up. Do this first, before
    asking anything.
 2. **Suggest answers.** Try to answer each question yourself. Where you
-   are fairly sure, write the suggested answer with the question and move
-   it under "To confirm". Where you are not sure, leave the question open.
+   are not sure, leave the question open. Where you are fairly sure:
+   - In `docs/open-questions.md`, move the question under "To confirm".
+     Add a line "Suggested answer: ..." and note the part it came from,
+     for example "(from 2. Next)". Renumber the list.
+   - In the design file, the question stays under "Open questions" with
+     the same "Suggested answer" line. Nothing goes into the design
+     itself yet.
 3. **Ask the open questions.** Put the questions you could not answer to
    the owner, in the list's order.
 4. **Have the suggested answers approved.** Then put the suggested answers
    to the owner. A suggested answer is not a decision until the owner
-   approves it. Do not build on it before that.
+   approves it. Do not build on it before that. When the owner does not
+   approve one, use their feedback. If it settles the question, record it
+   as the answer. If not, move the question back to its part with the
+   feedback noted, and take it through the cycle again.
 5. **Record.** Write each answer into its design file, remove the
    question, and add a line to `docs/decisions.md`. Commit and push.
 6. **Repeat.** Answers raise new questions. Take them through the same
@@ -65,18 +80,23 @@ this cycle. Run it until the list is empty or the owner says stop.
 
 How to ask:
 
-- Ask in the question input, not in the thread. The owner often reads on
-  a phone, where long thread messages are hard to follow.
+- Ask in the question input, not in a thread message. This is the tool
+  that shows the owner choices to pick from, for example
+  `AskUserQuestion`. The owner often reads on a phone, where long thread
+  messages are hard to follow.
 - Show three or four items at a time. Put the full text of each item in
   the input, so it can be answered without reading the thread.
 - For suggested answers, make it a multiple choice. The owner ticks every
-  answer they approve and writes feedback on the ones they do not.
+  answer they approve and writes feedback on the ones they do not. If
+  the input allows only one choice, give each suggested answer its own
+  question with "Approve" and "Change" as the choices.
 - For open questions, give two or three concrete options. The owner can
   always type their own answer.
-- A question about design comes with a preview. See
-  [Previews](#previews).
-- The owner often dictates. An answer can be loose or mis-heard. Record an
-  unclear answer as a reading under "To confirm". Do not stop to ask.
+- A question about what a person sees, or how it moves, comes with a
+  preview. See [Previews](#previews).
+- The owner often dictates. An answer can be loose or misheard. Record an
+  unclear answer as a reading, not a suggested answer, under "To
+  confirm". Do not stop to ask.
 
 ### Previews
 
@@ -117,7 +137,10 @@ or approval about how something looks or moves comes with a preview.
   research.
 - Follow the `/delegate` skill. It says which model and effort to give
   each kind of work, how to write a brief, and how many subagents may run
-  at once. Load it before handing work to a subagent.
+  at once. Load it before handing work to a subagent. It is the owner's
+  own skill and is not in this repository. Where it is not available, use
+  the cheapest model that can do the job and set the model for every
+  subagent.
 
 ### Commits and pull requests
 
@@ -128,9 +151,11 @@ or approval about how something looks or moves comes with a preview.
   Every decision and every answered question is written into its design
   file. No open question or suggested answer that the pull request
   depends on is still waiting.
-- Have a different model review the pull request before the merge. Fix
-  the small findings yourself. A finding that needs a decision becomes a
-  suggested answer for the owner.
+- Have a different model review the pull request before the merge, within
+  the two rounds named above. Fix the small findings yourself. A finding
+  that needs a decision becomes an open question, with a suggested answer
+  where you are fairly sure. If the pull request depends on it, wait for
+  the owner's answer before the merge. File the rest as GitHub issues.
 
 ## Keeping this file current
 
