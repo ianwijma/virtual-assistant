@@ -265,6 +265,7 @@ The boards in `examples/`:
 | [call-controls-board.html](examples/call-controls-board.html) | Muting and a line of text on the call screen, in four designs | Chosen from |
 | [idle-figures-board.html](examples/idle-figures-board.html) | Several assistants on the idle screen of a tablet, and the screen at night | Chosen from |
 | [welcome-board.html](examples/welcome-board.html) | Four designs of the welcome of the first-run setup | Chosen from |
+| [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |
 | [validate-1-board.html](examples/validate-1-board.html) to [validate-4-board.html](examples/validate-4-board.html) | A small drawing of each of the fifty decisions the agent made, in four groups | Approved, with five changes |
 | [pink-red-board.html](examples/pink-red-board.html) | Three pinks and three reds for the built-in accents | Chosen from |
 

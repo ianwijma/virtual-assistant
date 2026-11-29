@@ -69,7 +69,7 @@
 
 <section class="spec">
   <h2>With an icon, a button, a unit</h2>
-  <p>An icon before the value says what the field is for. A small quiet button at the end acts on the value: <b>Show</b> for a password, a cross to clear. A number is aligned to the right and its unit sits after it, so the unit is never typed. A <b>multi-line</b> field is the same field grown taller, with its text starting at the top.</p>
+  <p>An icon before the value says what the field is for. A small quiet button at the end acts on the value: <b>Show</b> for a password, a cross to clear. A number is aligned to the right and its unit sits after it, so the unit is never typed. A <b>multi-line</b> field is the same field grown taller, with its text starting at the top. It grows taller as more is typed, up to a limit, and then scrolls. This is the allowed exception to the rule that a growing part pushes nothing: the field is meant to grow with what it holds, so it may push what is below it.</p>
   <div class="demo">
     <div class="cells top">
       <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Wi-Fi network</span><div class="field"><i data-i="globe"></i><span class="field-text">Home</span></div></div><figcaption>Icon before</figcaption></figure>
@@ -80,7 +80,8 @@
     <div class="cells top">
       <figure class="cell" style="width:100px"><div class="field-wrap"><span class="field-label">Quiet after</span><div class="field field-num"><span class="field-text">5</span><span class="field-unit">min</span></div></div><figcaption>Number with a unit</figcaption></figure>
       <figure class="cell" style="width:100px"><div class="field-wrap is-changed"><span class="field-label">Volume</span><div class="field field-num is-focus"><span class="field-text">70<span class="field-caret"></span></span><span class="field-unit">%</span></div></div><figcaption>Number in focus</figcaption></figure>
-      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi"><span class="field-text">Bins go out on Thursday.<br>Sam has the spare key.</span></div><span class="field-hint">Shown on the kitchen tablet.</span></div><figcaption>Multi-line</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi"><span class="field-text">Bins go out on Thursday.<br>Sam has the spare key.</span></div><span class="field-hint">Shown on the kitchen tablet.</span></div><figcaption>Multi-line, two lines</figcaption></figure>
+      <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi"><span class="field-text">Bins go out on Thursday.<br>Sam has the spare key.<br>Jo is away until Monday.<br>Kit needs a lift at four.<br>Ask Alex about the boiler.</span></div><span class="field-hint">Shown on the kitchen tablet.</span></div><figcaption>The same field, five lines: taller</figcaption></figure>
       <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Note</span><div class="field field-multi is-focus"><span class="field-text ph">Write a note</span></div></div><figcaption>Multi-line, empty</figcaption></figure>
     </div>
   </div>

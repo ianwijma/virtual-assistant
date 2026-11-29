@@ -27,7 +27,7 @@
 
 <section class="spec">
   <h2>States</h2>
-  <p>Pointing at a swatch makes it a little larger; pressing makes it a little smaller. The chosen swatch has a small tick badge on its top right corner, in the accent of the swatch with the tick in the colour that goes on an accent, and a ring of the ground round the badge so that it is cut out of the swatch. The badge takes no room, and says "chosen" without colour. When it also has focus, the focus ring stands further out so that it clears the badge. A swatch pointed at grows by a tenth, over the gap of 16 around it, so it never touches or moves a neighbour. A disabled swatch is faded, for an accent that the household has fixed.</p>
+  <p>Pointing at a swatch makes it a little larger; pressing makes it a little smaller. The chosen swatch has a small tick badge on its top right corner, in the accent of the swatch with the tick in the colour that goes on an accent, and a ring of the ground round the badge so that it is cut out of the swatch. The badge takes no room, and says "chosen" without colour. When it also has focus, the focus ring stands at the usual gap, the same as on every other control, and runs behind the badge. A swatch pointed at grows by a tenth, over the gap of 16 around it, so it never touches or moves a neighbour. A disabled swatch is faded, for an accent that the household has fixed.</p>
   <div class="demo">
     <div class="cells center"><figure class="cell "><span class="sw accent-ember  "></span><figcaption>Rest</figcaption></figure><figure class="cell "><span class="sw accent-ember is-hover "></span><figcaption>Pointed at</figcaption></figure><figure class="cell "><span class="sw accent-ember is-pressed "></span><figcaption>Pressed</figcaption></figure><figure class="cell "><span class="sw accent-ember is-focus "></span><figcaption>Focus</figcaption></figure><figure class="cell "><span class="sw accent-ember is-selected "></span><figcaption>Chosen</figcaption></figure><figure class="cell "><span class="sw accent-ember is-selected is-focus "></span><figcaption>Chosen, in focus</figcaption></figure><figure class="cell "><span class="sw accent-ember is-disabled "></span><figcaption>Disabled</figcaption></figure></div>
   </div>
@@ -69,7 +69,7 @@
     <tr><td>Half circle</td><td colspan="3">The accent and <code>accent-2</code>, split at 135 degrees</td></tr>
     <tr><td>Chosen tick badge</td><td>local <code>--tk</code> (needs a token): half the swatch, least <code>s-3</code>; <code>accent</code> with an <code>on-accent</code> tick</td><td>16 (small 12)</td><td>12 (small 12)</td></tr>
     <tr><td>Ring round the badge</td><td><code>focus-gap</code> of <code>glass-solid</code> (<code>bg</code> on plain)</td><td>2</td><td>2</td></tr>
-    <tr><td>Focus ring</td><td><code>focus-ring</code> in <code>accent</code>; further out when chosen, to clear the badge</td><td>2</td><td>2</td></tr>
+    <tr><td>Focus ring</td><td><code>focus-ring</code> in <code>accent</code>; at the usual gap also when chosen, and it runs behind the badge</td><td>2</td><td>2</td></tr>
     <tr><td>Gap in a row</td><td><code>s-4</code></td><td>16</td><td>16</td></tr>
     <tr><td>Name</td><td colspan="3"><code>type-label</code>, <code>text-2</code>; chosen <code>text</code> at 600</td></tr>
     <tr><td>Own colour: ring of hues with a plus</td><td colspan="3">local <code>--rainbow</code> (needs a token): every hue, so not made from the accents; ring <code>s-1</code> wide</td></tr>

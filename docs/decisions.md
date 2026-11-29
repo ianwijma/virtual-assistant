@@ -514,3 +514,10 @@ are 25 November 2026 unless a section says otherwise.
 | 487 | A count that changes pops a little | [motion](design/visual/motion.md) |
 | 488 | The small movements get no tokens of their own yet | [motion](design/visual/motion.md) |
 | 489 | A menu unfolds out of its control, and grows from its edge where a toolkit cannot do that | [motion](design/visual/motion.md) |
+| 490 | A slider is clearly slimmer when compact | [components](design/visual/components.md) |
+| 491 | A component that is meant to grow with what it holds may grow, such as a text field | [components](design/visual/components.md) |
+| 492 | A small swatch carries the same tick as a regular one, and the focus ring of a chosen swatch runs behind the tick | [components](design/visual/components.md) |
+| 493 | A group in a menu may have a small heading, only where it needs explaining | [components](design/visual/components.md) |
+| 494 | After copying, the copy button shows a tick in the text colour | [components](design/visual/components.md) |
+| 495 | The Talk pill is as high as a control | [components](design/visual/components.md) |
+| 496 | The soft ground of a radio slides with the light overshoot | [motion](design/visual/motion.md) |

@@ -105,31 +105,37 @@ What is decided about each is drawn on its page in
 
 - **A part that grows in a state moves nothing around it.** The room for
   its largest state is always kept. The knob of a toggle widens while it
-  is pressed, inside its track.
+  is pressed, inside its track. A component that is meant to grow with
+  what it holds is the exception: a text field gets taller as more is
+  typed.
 - **A slider is a thick track that fills with the accent,** with no
-  separate knob, on every client.
+  separate knob, on every client. It is clearly slimmer when compact,
+  where it is used with a mouse.
 - **There is no square checkbox.** Where several things can be chosen in
   settings, each has a toggle. The round tick marks an item of a list as
   done.
 - **A choice drawn as a card is shown as chosen by its outline alone.**
-- **The chosen accent swatch carries a small tick on its corner.** The
-  swatch for an own colour is a ring of hues.
+- **The chosen accent swatch carries a small tick on its corner,** the
+  same on a small swatch. Its focus ring sits at the usual distance and
+  runs behind the tick. The swatch for an own colour is a ring of hues.
 - **A link is underlined, in the text colour.** The back link is plain
   text with an arrow before it.
 - **A menu has no lines between its items.** Its groups are set apart by
   a divider, such as the actions every clipboard item has and the
-  actions of one kind of item.
+  actions of one kind of item. A group may have a small heading, only
+  where it needs explaining.
 - **A select opens as a menu under its field on every client.** A long
   list scrolls inside the menu.
 - **A value that cannot be changed has a dashed outline and no ground.**
-  When it can be copied, a copy button sits at its end.
+  When it can be copied, a copy button sits at its end, and shows a tick
+  in the text colour for a moment after a press.
 - **A password is shown and hidden with the words Show and Hide.**
 - **A muted microphone is slashed, in the danger colour on a solid
   ground,** and the word under it says Muted.
 - **The word under a round button always sits on a small glass ground,**
   over our backdrop as well as over a photo.
 - **The Talk button of the voice page is a pill with the word.** It is
-  the round button's one wide form.
+  the round button's one wide form, and as high as a control.
 - **The dots of a set-up show three things:** a step that is done is
   filled, the step now is longer, and a step to come is an open ring.
 - **A banner has a line in the colour of its kind under it.**
@@ -166,19 +172,3 @@ light and dark, built from [components.css](examples/components.css).
 | Densities | The same list, roomy and compact |
 
 ## Open questions
-
-- On a small swatch the tick of the chosen one is as large as on a
-  regular one, and looks heavy. Does a small swatch get a smaller tick,
-  or another mark? See [the swatch page](components/core/swatch.html).
-- A swatch that is chosen and in focus has its focus ring further out,
-  so that the ring clears the tick. Is that right? See [the swatch
-  page](components/core/swatch.html).
-- May a group in a menu have a small heading, or are groups set apart by
-  a divider only? Both are drawn on [the menu
-  page](components/core/menu.html).
-- After copying, the copy button shows a tick for a moment. Is the tick
-  in the text colour, as drawn, or in the success colour? See [the text
-  field page](components/core/field.html).
-- Is the Talk pill as high as a control, 44, as drawn, or as high as a
-  large control, 52? See [the round button
-  page](components/core/round-button.html).

@@ -44,7 +44,7 @@ Status: agreed. What each toolkit can do is found out during the build.
   else shakes: a field with an error only turns to the danger colour.
 - **What is chosen from a group moves to its new place as one thing.**
   The lifted part of a segmented control and the soft ground of a radio
-  slide to what is chosen.
+  slide to what is chosen, with the light overshoot.
 - **A new row grows in place.** A new notification grows from its top
   edge at the top of its list, and the rows under it slide down.
 - **A menu unfolds out of its control.** It starts as the size and
@@ -54,7 +54,8 @@ Status: agreed. What each toolkit can do is found out during the build.
   cannot do this, the menu grows from the edge of its control. This is
   "C" in [the menu opening film](components/motion/menu-opening.html).
 - **A part that grows in a state moves nothing around it.** The room for
-  its largest state is always kept.
+  its largest state is always kept. What is meant to grow with its
+  content, such as a text field, may push what is below it.
 - **The small movements have no tokens of their own yet.** The time
   between things that arrive one after another, and the distance of a
   nudge or a shake, are worked out from the timing and spacing tokens
@@ -95,8 +96,3 @@ added to its address. They wait for the owner's review.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
-
-- Does the soft ground of a radio slide with the light overshoot, as the
-  chosen part of a segmented control does, or settle without it? It is
-  drawn with the overshoot in [the controls
-  film](components/motion/controls.html).

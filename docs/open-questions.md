@@ -58,25 +58,10 @@ comes after that.
 These are readings of earlier answers. Each stands as written in the design
 unless corrected.
 
-- The slider is the thick track on every client, the compact desktop and
-  the admin panel included. The answer was "B, thick track".
-  [components]
-- "A toggle each" means that there is no square checkbox anywhere, not
-  only in settings. [components]
-- "Lines between groups of items" in a menu is read as the divider that
-  was already drawn between groups, with no lines between the items of
-  one group. [components]
-- On the toggle's knob: the answer is read as a rule for every
-  component. A part that grows in a state takes its room from space that
-  is always kept for it, so that nothing around it moves. The toggle's
-  knob widens inside its track. [components]
-- On sizes without a token: sizes are shared between components where
-  that works, and a component that needs its own size has it as a token
-  named after it. No component is held back for having its own. [tokens]
-- "Let's redraw the mockups" is read as: each of the five mockups is
-  drawn again with the library's components, to check that everything
-  still fits, before the screens are designed in detail. It is done
-  after the core components are approved. [components]
+- "Thinner when compact" for the slider is drawn as a track of 12 at
+  rest, 16 when pointed at and 20 while dragged, inside a bar of 32. The
+  roomy slider is unchanged at 36, 40 and 44. See [the slider
+  page](design/visual/components/core/slider.html). [components]
 
 ## 1. Now
 
@@ -225,63 +210,43 @@ detail.
 
 ### Motion and sound
 
-30. Does the soft ground of a radio slide with the light overshoot, as
-   the chosen part of a segmented control does, or settle without it? It
-   is drawn with the overshoot in [the controls
-   film](design/visual/components/motion/controls.html). [motion]
 
 ### Tokens and components
 
-31. On a small swatch the tick of the chosen one is as large as on a
-   regular one, and looks heavy. Does a small swatch get a smaller tick,
-   or another mark? See [the swatch
-   page](design/visual/components/core/swatch.html). [components]
-32. A swatch that is chosen and in focus has its focus ring further out,
-   so that the ring clears the tick. Is that right? See [the swatch
-   page](design/visual/components/core/swatch.html). [components]
-33. May a group in a menu have a small heading, or are groups set apart
-   by a divider only? Both are drawn on [the menu
-   page](design/visual/components/core/menu.html). [components]
-34. After copying, the copy button shows a tick for a moment. Is the tick
-   in the text colour, as drawn, or in the success colour? See [the text
-   field page](design/visual/components/core/field.html). [components]
-35. Is the Talk pill as high as a control, 44, as drawn, or as high as a
-   large control, 52? See [the round button
-   page](design/visual/components/core/round-button.html). [components]
 
 ### Assistant visuals
 
-36. Where the character is shown as a small head today, such as in a
+30. Where the character is shown as a small head today, such as in a
    list row or in the header of the folded call, is that the character
    far away, or a picture of it apart from the room? [assistant visuals]
-37. With reduced motion, how does the character get from one place to
+31. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-38. How much power does a three-dimensional figure use on an old tablet
+32. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-39. In which style are the full figures drawn, when they are redesigned
+33. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-40. Does a figure have a mouth that moves when it talks, and arms? Both
+34. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-41. Is the figure of the first release a rendered three-dimensional one,
+35. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-42. Who draws the figures, and how many are there in the first release?
+36. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-43. How does a person give their own assistant a look: by choosing from
+37. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-44. How playful is the default household assistant: cute, friendly, or
+38. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-45. May a person bring their own figure, such as a character they like
+39. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-46. From the research: which of the three routes above do the first
+40. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-47. How does the character look while home cannot be reached? This is
+41. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-48. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -291,7 +256,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-49. Before the name is used in public: a search of the trade mark
+43. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the
