@@ -35,8 +35,8 @@ Status: draft. Only the outline is decided.
   [Notifications](notifications-and-routing.md)** under needs attention.
   It can be acknowledged or snoozed there, like any other item. Snoozing
   returns it at the time the person chose.
-- **Timers and reminders feed the glance bars** of an idle household
-  tablet: a running timer and the next reminder. See
+- **Alarms and timers feed the glance bars** of an idle household
+  tablet: an alarm or a running timer. See
   [glance bars](glance-bars.md).
 - Timers and alarms are household things: everyone can see them and stop
   them. See [identity and sharing](identity-and-sharing.md).
