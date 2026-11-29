@@ -73,15 +73,15 @@ Status: agreed.
   button, and the character looks muted.
 - **The column shows as many rows as fit and then scrolls.** A card has
   one primary action and at most one other; the rest is in its sheet.
-- **A wrong match of a voice is corrected by touch or by voice.** A touch
-  on the chip with the name offers the other people and Guest, and a
-  person can also say that they are someone else.
+- **A wrong match of a voice is reported by touch or by voice.** A touch
+  on the chip with the name, or saying so, reports the match as wrong. It
+  does not offer other people to choose from. See
+  [speaker identification](../technical/voice/speaker-identification.md).
 - **No countdown is shown before a conversation closes.** The character
   winding down is the sign.
 - **A question to approve that is not answered stays in Notifications,**
   under what needs attention, when its sheet closes with the conversation.
-  Who may approve what, and after how long it counts as No, is for the
-  technical design.
+  See [approvals](../technical/server/approvals.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, unless guests are not allowed on that device or in the household.
   Then the assistant says that it cannot help.
