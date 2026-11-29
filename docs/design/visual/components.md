@@ -173,3 +173,24 @@ light and dark, built from [components.css](examples/components.css).
 | Densities | The same list, roomy and compact |
 
 ## Open questions
+
+These came up when the mockups were redrawn from the library.
+
+- The round button has three sizes. The mockups used others: 34 and 38
+  for the folded call, 56 and 60 for the call and the stage. Do the
+  mockups follow the library's sizes, as drawn now, or does the round
+  button get more sizes?
+- A banner is at least as high as a control and wraps to two or three
+  lines on a phone and in the launcher. The old mockups had a slim one-
+  line bar for "home cannot be reached". Does the banner get a slim
+  form?
+- The six boxes of a code are 40 wide each and do not fit a narrow
+  phone. May they shrink to share the width?
+- A chip writes its word in capitals, which makes it wide: it cuts off
+  the titles beside it in the admin panel's lists and on the phone. Does
+  a chip in a row keep capitals?
+- The whole character at its smallest is taller than a compact row of
+  the launcher, and wider than the icons above and below it. Is that
+  right, or does a row with the character get more room?
+- An avatar has four sizes (24, 32, 44, 64). The admin panel used 30, 34
+  and 52. Do the mockups follow the four sizes, or are sizes added?

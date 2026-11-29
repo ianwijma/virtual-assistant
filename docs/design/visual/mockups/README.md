@@ -3,8 +3,10 @@
 The low-fidelity mockups of each client. Part of
 [the visual design](../README.md).
 
-Status: redrawn on 28 November 2026 from the decisions of that day, and
-agreed by the owner. What is not decided is drawn as plainly as
+Status: the layouts were agreed by the owner on 28 November 2026. On
+29 November 2026 the five mockups were drawn again from the approved
+[component library](../components/README.md); the owner has not looked
+at that redraw yet. What is not decided is drawn as plainly as
 possible, and its note says "Not decided".
 
 ## What a mockup is
@@ -12,9 +14,11 @@ possible, and its note says "Not decided".
 - **A mockup shows layout and content:** which regions a screen has, what
   is in them, and what matters most. It does not show polish.
 - **The look comes from the design language.** Every mockup is drawn with
-  the [tokens](../tokens.md) and the
-  [example components](../components.md), so a change to a token changes
-  every mockup.
+  the [tokens](../tokens.md) and the core components of the
+  [component library](../components/README.md), so a change to a token
+  or a component changes every mockup. The parts the library does not
+  have yet (the card, the bar, the tab bar) are in [parts.css](parts.css)
+  until they become composed components.
 - **Each screen has notes** under it that say what each region is and how
   it behaves. They are written for whoever builds the screen, person or
   agent.

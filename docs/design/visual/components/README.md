@@ -5,9 +5,9 @@ Part of [the visual design](../README.md). The rules the components
 follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films.
-The mockups are redrawn from them next. The pull request that adds this
-library is merged once the mockups are redrawn and the questions on the
-core components are answered.
+The five mockups are redrawn from them and wait for the owner's look.
+The pull request that adds this library is merged once the owner has
+seen the mockups and the questions on the core components are answered.
 
 ## How it is built up
 
