@@ -6,9 +6,10 @@
   Message under a wrong code: .field-msg, from field.css.
   Roomy is the tablet size, compact is smaller.
 */
-.code { display: flex; gap: var(--s-2); }
+.code { display: flex; gap: var(--s-2); max-width: 100%; }
 .code-box {
-  width: var(--control-h); height: calc(var(--control-h-lg) + var(--s-1)); display: grid; place-items: center;
+  /* A box is as wide as a control where there is room. In a narrow place the boxes shrink evenly to share the width. */
+  width: var(--control-h); flex: 0 1 auto; min-width: 0; height: calc(var(--control-h-lg) + var(--s-1)); display: grid; place-items: center;
   border-radius: var(--r-md); background: var(--control); border: 1px solid var(--line);
   font: var(--type-title); font-variant-numeric: tabular-nums; color: var(--text); caret-color: var(--accent);
   outline: var(--focus-ring) solid transparent; outline-offset: var(--focus-gap);

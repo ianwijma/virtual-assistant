@@ -108,6 +108,18 @@ What is decided about each is drawn on its page in
   is pressed, inside its track. A component that is meant to grow with
   what it holds is the exception: a text field gets taller as more is
   typed, up to eight lines, and then scrolls inside.
+- **The boxes of a code share the width.** Each is as wide as a control
+  where there is room, and they shrink evenly where there is not, as on
+  a narrow phone.
+- **A round button has three sizes and no more:** small, regular and
+  large. A screen uses one of them.
+- **An avatar has four sizes and no more:** 24, 32, 44 and 64. A screen
+  uses one of them.
+- **A banner has one form.** It wraps where it is narrow, so its words
+  are kept short.
+- **A chip keeps its capitals in a row.** The title beside it gives way.
+- **The whole character may stand out in a row.** It is taller and wider
+  than the icons of the rows around it.
 - **A slider is a thick track that fills with the accent,** with no
   separate knob, on every client. It is clearly slimmer when compact,
   where it is used with a mouse: 12 at rest, 16 when pointed at and 20
@@ -174,23 +186,4 @@ light and dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-These came up when the mockups were redrawn from the library.
-
-- The round button has three sizes. The mockups used others: 34 and 38
-  for the folded call, 56 and 60 for the call and the stage. Do the
-  mockups follow the library's sizes, as drawn now, or does the round
-  button get more sizes?
-- A banner is at least as high as a control and wraps to two or three
-  lines on a phone and in the launcher. The old mockups had a slim one-
-  line bar for "home cannot be reached". Does the banner get a slim
-  form?
-- The six boxes of a code are 40 wide each and do not fit a narrow
-  phone. May they shrink to share the width?
-- A chip writes its word in capitals, which makes it wide: it cuts off
-  the titles beside it in the admin panel's lists and on the phone. Does
-  a chip in a row keep capitals?
-- The whole character at its smallest is taller than a compact row of
-  the launcher, and wider than the icons above and below it. Is that
-  right, or does a row with the character get more room?
-- An avatar has four sizes (24, 32, 44, 64). The admin panel used 30, 34
-  and 52. Do the mockups follow the four sizes, or are sizes added?
+None at the moment.

@@ -125,7 +125,8 @@ body { background: var(--bg); }
            ['Feedback', [['Feedback', 'chat-circle-text']]]];
   function at(s) { return ' style="' + s + '"'; }
   function fig(size, cls) { return '<span class="figure' + (cls ? ' ' + cls : '') + '" style="--size:' + size + 'px"><span class="character" style="--size:' + size + 'px"></span></span>'; }
-  function pav(l, acc, d, photo) { return '<span class="avatar' + (d >= 44 ? ' lg' : (d <= 26 ? ' sm' : '')) + (photo ? ' photo' : '') + ' accent-' + acc + '" style="--d:' + d + 'px">' + (photo ? '' : l) + '</span>'; }
+  /* An avatar in one of the library's four sizes: 24 (sm), 32, 44 (lg), 64 (xl). */
+  function pav(l, acc, d, photo) { var z = d >= 64 ? ' xl' : (d >= 44 ? ' lg' : (d <= 26 ? ' sm' : '')); return '<span class="avatar' + z + (photo ? ' photo' : '') + ' accent-' + acc + '">' + (photo ? '' : l) + '</span>'; }
   function ib(icon) { return '<span class="icon-box accent l">' + I(icon, 16) + '</span>'; }
   function chev() { return '<span class="row-chev">' + I('caret-right', 14) + '</span>'; }
   function nav(n, ic, on) { return '<div class="nav' + (on ? ' on' : '') + '">' + I(ic, 16) + n + '</div>'; }

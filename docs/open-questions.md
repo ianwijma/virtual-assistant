@@ -210,65 +210,44 @@ detail.
 
 ### Tokens and components
 
-These came up when the mockups were redrawn from the library.
-
-30. The round button has three sizes. The mockups used others: 34 and 38
-   for the folded call, 56 and 60 for the call and the stage. Do the
-   mockups follow the library's sizes, as drawn now, or does the round
-   button get more sizes? [components]
-31. A banner is at least as high as a control and wraps to two or three
-   lines on a phone and in the launcher. The old mockups had a slim one-
-   line bar for "home cannot be reached". Does the banner get a slim
-   form? [components]
-32. The six boxes of a code are 40 wide each and do not fit a narrow
-   phone. May they shrink to share the width? [components]
-33. A chip writes its word in capitals, which makes it wide: it cuts off
-   the titles beside it in the admin panel's lists and on the phone.
-   Does a chip in a row keep capitals? [components]
-34. The whole character at its smallest is taller than a compact row of
-   the launcher, and wider than the icons above and below it. Is that
-   right, or does a row with the character get more room? [components]
-35. An avatar has four sizes (24, 32, 44, 64). The admin panel used 30,
-   34 and 52. Do the mockups follow the four sizes, or are sizes added?
-   [components]
 
 ### Assistant visuals
 
-36. Where the character is shown small, such as in a list row or in
+30. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-37. How does the character show that the microphone is muted? The owner
+31. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-38. With reduced motion, how does the character get from one place to
+32. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-39. How much power does a three-dimensional figure use on an old tablet
+33. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-40. In which style are the full figures drawn, when they are redesigned
+34. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-41. Does a figure have a mouth that moves when it talks, and arms? Both
+35. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-42. Is the figure of the first release a rendered three-dimensional one,
+36. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-43. Who draws the figures, and how many are there in the first release?
+37. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-44. How does a person give their own assistant a look: by choosing from
+38. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-45. How playful is the default household assistant: cute, friendly, or
+39. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-46. May a person bring their own figure, such as a character they like
+40. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-47. From the research: which of the three routes above do the first
+41. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-48. How does the character look while home cannot be reached? This is
+42. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-49. How does a person reach the settings of the voice page, which has no
+43. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -278,7 +257,7 @@ These came up when the mockups were redrawn from the library.
 
 An agent does this work and the owner agrees to the outcome.
 
-50. Before the name is used in public: a search of the trade mark
+44. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

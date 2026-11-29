@@ -5,8 +5,8 @@ The low-fidelity mockups of each client. Part of
 
 Status: the layouts were agreed by the owner on 28 November 2026. On
 29 November 2026 the five mockups were drawn again from the approved
-[component library](../components/README.md); the owner has not looked
-at that redraw yet. What is not decided is drawn as plainly as
+[component library](../components/README.md), and the owner agreed to
+that redraw. What is not decided is drawn as plainly as
 possible, and its note says "Not decided".
 
 ## What a mockup is

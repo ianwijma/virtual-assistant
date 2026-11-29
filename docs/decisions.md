@@ -526,3 +526,10 @@ are 25 November 2026 unless a section says otherwise.
 | 499 | The core components pull request is merged once the components are approved, the mockups are redrawn and the questions on the core components are answered | [components](design/visual/components/README.md) |
 | 500 | The character is always shown as its whole body, never as a head alone | [assistant visuals](design/visual/assistant-visuals.md) |
 | 501 | The 25 core components and their films are approved | [component library](design/visual/components/README.md) |
+| 502 | The round button keeps three sizes; the mockups follow them | [components](design/visual/components.md) |
+| 503 | The banner has one form and wraps where it is narrow | [components](design/visual/components.md) |
+| 504 | The boxes of a code shrink evenly to share a narrow width | [components](design/visual/components.md) |
+| 505 | A chip keeps its capitals in a row | [components](design/visual/components.md) |
+| 506 | The whole character may stand out in a row | [components](design/visual/components.md) |
+| 507 | An avatar keeps four sizes; the mockups follow them | [components](design/visual/components.md) |
+| 508 | The five mockups redrawn from the component library are agreed | [mockups](design/visual/mockups/README.md) |
