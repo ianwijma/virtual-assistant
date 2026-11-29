@@ -17,8 +17,8 @@ redraw. The composed components are next.
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
-Once the core components are approved, the five mockups are drawn again
-from them, to check that everything still fits.
+The five mockups were drawn again from the approved core components,
+to check that everything still fits.
 
 ## The core components
 
@@ -111,8 +111,8 @@ approved, its state in the table above and on the page becomes
 
 [examples/components.css](../examples/components.css) and
 [examples/components.html](../examples/components.html) are the first
-example components. The mockups are drawn with them, so they stay until
-the mockups are drawn again from this library.
+example components, from before this library. The mockups no longer
+use them. They are kept as they were.
 
 ## Open questions
 

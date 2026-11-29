@@ -53,7 +53,7 @@ composed from them come next.
 |---|---|
 | Waiting for the server | A thin line in the accent under the top bar, shown only once the wait has lasted about half a second. What was last known stays on screen |
 | Nothing in it | One sentence in secondary text where the content would be |
-| Home cannot be reached | A slim plain bar under the top bar that says so, with the time of the saved copy and a button to try again |
+| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy and a button to try again. It wraps where it is narrow |
 
 - **A changed setting is saved with a Save button.** A changed field
   carries a small dot in the accent. A bar at the bottom of the page
@@ -91,9 +91,10 @@ composed from them come next.
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
   set for the household, and a device can differ. Its large form is the sheet that a touch opens.
-- **The next components are the ones the mockups need:** the launcher's
-  search and results, a sheet, a menu, the tab bar and the side bar, a
-  table for logs, the chat, and each card of the A2UI catalog.
+- **The next components are the composed ones:** a card, a sheet, the
+  launcher's results, the tab bar and the side bar, the bar that saves
+  settings, the chat bar, a table for logs, an image gallery, the accent
+  picker, and each card of the A2UI catalog.
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.

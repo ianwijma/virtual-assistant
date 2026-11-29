@@ -69,8 +69,9 @@ Status: agreed.
   what is running now, then the next reminder, then one more. An admin can
   pin a bar that always shows.
 - **The conversation column is empty until something is said,** with one
-  quiet line. A muted microphone is a microphone with a slash on a pressed
-  button, and the character looks muted.
+  quiet line. A muted microphone is slashed, in the danger colour on a solid
+  ground, with the word Muted under it. How the character shows it is
+  for the thread on the character.
 - **The column shows as many rows as fit and then scrolls.** A card has
   one primary action and at most one other; the rest is in its sheet.
 - **A wrong match of a voice is corrected by touch or by voice.** A touch
