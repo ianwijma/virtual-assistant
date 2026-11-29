@@ -102,8 +102,7 @@ One look for every screen the system has:
   catalog components use the same tokens.
 - **Assistants have a visual.** Each assistant is a character with its own
   look. See [assistants](../technical/voice/assistants.md).
-- **The product name is "Heem".** It is the accepted name. The trade
-  mark search still comes before the name is used in public.
+- **The product name is "Heem".** It is the accepted name.
 - **On a narrow screen a new notification puts a dot on the Overview's
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
