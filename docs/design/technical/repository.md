@@ -25,8 +25,9 @@ apps/
 docs/
 ```
 
-Crates and binaries use the neutral prefix `va-` until the product has a
-name.
+Crates and binaries are prefixed with the product's name. The name is
+not final, so until it is they use the neutral prefix `va-`, which is
+replaced once.
 
 The token source is the single source of every theme. Our own generator
 turns it into the themes for Slint, SwiftUI, Jetpack Compose and CSS as
