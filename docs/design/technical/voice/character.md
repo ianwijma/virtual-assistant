@@ -60,11 +60,11 @@ when a notification comes in. These are its inputs.
 | Input | Comes from |
 |---|---|
 | The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state" |
-| Muted | The person, with the Mute button. The character looks muted. Where the state is held is a question in [assistants](assistants.md#open-questions) |
+| Muted | The person, with the Mute button. The character looks muted. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
 | An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent when the clause it stands in starts to play |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |
-| The level of the sound | See the questions below |
+| The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
 
 - **The character walks into view and never jumps.** When something
@@ -110,13 +110,6 @@ Assumed, needing a build to confirm:
   send the state of the device and a few flags (muted, winding down, a
   notification arrived), and add events only when a behaviour needs
   them.
-- Where the level of the sound comes from, for the sound wave, the
-  mouth, the backdrop and the sign of the sound in a folded call. The
-  options are that the device measures what it plays and what its
-  microphone hears, or that the server measures the speech it makes and
-  sends the level along with the audio. Recommendation: the device
-  measures, which costs no traffic and stays in step with what is
-  heard.
 - Where a character's assets are stored, how they reach a device and
   are kept there, how a device draws the character while home cannot be
   reached, and the size limit of a figure. This depends on the route
