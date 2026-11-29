@@ -120,8 +120,9 @@ Mute, Chat, End and the field to type. See
   admin has switched snippets off. See
   [speaker identification](../voice/speaker-identification.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
-  chip, unless guests are not allowed on this device or in the household.
-  Then the assistant says that it cannot help. See
+  chip, only when the assistant is a guest assistant and guests are
+  allowed on this device and in the household. Otherwise the assistant
+  says that it cannot help. See
   [identity and sharing](../server/identity-and-sharing.md).
 
 ## Areas and settings
@@ -134,7 +135,9 @@ Mute, Chat, End and the field to type. See
   dark it gets. They are saved for the device.
 - **Everything else is for an admin,** and is changed in the admin panel
   only, except the lists on the glance bars, which a recognised
-  household member may also change by voice. The tablet's own settings hold the comfort settings and nothing
+  household member may also change, by voice or in the tablet's
+  settings. Beyond that, the tablet's own settings hold the comfort
+  settings and nothing
   else, and the tablet has no sign-in of its own. A voice match is a
   convenience, not security.
 - **When home cannot be reached,** a bar across the top says so. See
