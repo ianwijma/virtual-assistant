@@ -43,12 +43,15 @@ device uses the roomy density.
   [wallpapers](../server/wallpapers.md).
 - **The clock shifts a little now and then,** to protect the screen. This
   is a timer on the client.
-- **The glance bars** are small flat cards with one fact each, such as a
-  running timer, the next reminder or the number of items on the shopping
-  list. The shelf holds up to three of the most pressing: what is running
-  now, then the next reminder, then one more. An admin can pin a bar that
-  always shows, for this device, or as a default for all household
-  devices, and it takes one of the three places. See
+- **The glance bars** are small flat cards with one fact each, worth a
+  glance: an alarm or a running timer, an urgent item such as an
+  approval, or a list chosen for this tablet, such as the shopping list.
+  The shelf holds up to three of the most pressing: alarms first, then
+  urgent items, then the chosen lists. By default a tablet shows the
+  alarm bar and the bar of urgent items. An admin sets for each tablet
+  which kinds it shows, their order and the pinned bar, and can pin a bar
+  that always shows, for this device, or as a default for all household
+  devices. A pinned bar takes one of the three places. See
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **Several assistants.** A tablet shows one figure at a time. Only the
@@ -99,19 +102,20 @@ Mute, Chat, End and the field to type. See
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,
   under what needs attention, when its sheet closes with the conversation.
-  An approval that only one person can give counts silently as No once
-  the conversation stops. See [approvals](../server/approvals.md).
+  A personal approval asked in the conversation counts silently as No
+  once the conversation stops. An admin approval is never asked on a
+  household device. See [approvals](../server/approvals.md).
 - **Closing does not end the memory.** The assistant remembers the
   conversation for the person who started it, for two minutes by default.
-  See [assistants](../voice/assistants.md).
+  Guests share one memory. See [assistants](../voice/assistants.md).
 - **A recognised person** is named in a chip beside the assistant's name,
   and the accent changes to the person's own until the conversation ends.
   See [speaker identification](../voice/speaker-identification.md).
 - **A wrong match is reported** by a touch on the chip, or by saying that
   the match is wrong. The touch does not offer other people: it only
-  reports. The conversation carries on as a guest, and the person the
-  voice was matched to and the admins are told that the voice needs
-  training. See [speaker identification](../voice/speaker-identification.md).
+  reports. The conversation carries on as a guest, and the admins are
+  told, with a short snippet of the wake word to listen to. See
+  [speaker identification](../voice/speaker-identification.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, unless guests are not allowed on this device or in the household.
   Then the assistant says that it cannot help. See
