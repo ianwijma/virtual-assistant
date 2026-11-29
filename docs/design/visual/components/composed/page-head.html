@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page head</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .slice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; background: var(--bg); }
+  .slice-in { padding: var(--s-3) var(--s-4) 0; display: flex; flex-direction: column; gap: var(--s-2); }
+  .topbar-stand { display: flex; align-items: center; justify-content: center; height: var(--control-h); border-radius: var(--r-full); font: var(--type-body-strong); color: var(--text); margin: 0 var(--s-1); }
+  .cell > .pghead { width: 100%; }
+  .mark-box { display: flex; flex-direction: column; gap: var(--s-1); }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
+  @media (max-width: 760px) { .opts { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Page head <span class="state">To review</span></h1>
+  <p>The top of a settings page: the path above, the title, and one sentence that says what the page is for. It can have a small icon box, a person or the whole character in front, a status chip beside the title and, on a medium or wide screen, the count of changes waiting to be sent. It sits on the plain page, not on glass. On a narrow screen the title is in the top bar, so the head is the sentence only.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Plain</h2>
+  <p>The path, with the page you are on in bold at its end; the title; the sentence. The path is the core <a href="../core/label.html">path</a>. Nothing here can be pressed.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full"><figure class="cell w-full" style="max-width:720px"><div class="pghead"><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Path, title and sentence</figcaption></figure><figure class="cell w-full" style="max-width:720px"><div class="pghead"><div class="pghead-main"><span class="path">Assistants<span class="sep"><i data-i="caret-right"></i></span><b>Juno</b></span><div class="pghead-row"><h2 class="pghead-t">Juno</h2></div><p class="pghead-s">Its voice, its wake word and what it may do.</p></div></div><figcaption>One level down from another area</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>With something in front</h2>
+  <p>One leading mark, never two: an <b>icon box</b> for a device or an area, an <b>avatar</b> for a person, or the <b>whole small character</b> for an assistant. The character is always shown whole, with its body. The mark sits level with the path and the title.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full">
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Icon box</figcaption></figure>
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="avatar lg accent-ember">M</span><div class="pghead-main"><span class="path">People<span class="sep"><i data-i="caret-right"></i></span><b>Maya</b></span><div class="pghead-row"><h2 class="pghead-t">Maya</h2></div><p class="pghead-s">Her name, her accent and the devices she uses.</p></div></div><figcaption>Avatar</figcaption></figure>
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="figure pghead-fig accent-aurora"><span class="character"></span></span><div class="pghead-main"><span class="path">Assistants<span class="sep"><i data-i="caret-right"></i></span><b>Juno</b></span><div class="pghead-row"><h2 class="pghead-t">Juno</h2></div><p class="pghead-s">Its voice, its wake word and what it may do.</p></div></div><figcaption>The character, whole</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>With a status</h2>
+  <p>A status chip sits right after the title and stays on the title's line while there is room. It uses the core <a href="../core/chip.html">chip</a>: success, warning, danger or neutral, with its dot.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full">
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip success"><i class="dot"></i>Online</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Online</figcaption></figure>
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip warning"><i class="dot"></i>Update ready</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Needs a look</figcaption></figure>
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip"><i class="dot"></i>Offline</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Not reachable</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>With the waiting count</h2>
+  <p>While changes wait to be sent, a chip with a clock and the count sits <b>beside the title, at the far end of its line</b>. It is shown on medium and wide screens only; the top bar has it on a narrow screen. It goes when the changes are sent. It can sit next to a status chip.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full">
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip pghead-wait"><i data-i="clock"></i>2 changes waiting</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Two changes waiting</figcaption></figure>
+    <figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip success"><i class="dot"></i>Online</span><span class="chip pghead-wait"><i data-i="clock"></i>1 change waiting</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>With a status, one change</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Long words</h2>
+  <p>A long path is cut at the edge of the head, and the last part, the page you are on, shrinks first. A long title wraps and the chips move under it. A long sentence wraps at 64 characters wide.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full">
+    <figure class="cell w-full" style="max-width:560px"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span>Living room and hallway<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet by the window, second floor</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet by the window on the second floor of the house</h2><span class="chip success"><i class="dot"></i>Online</span><span class="chip pghead-wait"><i data-i="clock"></i>2 changes waiting</span></div><p class="pghead-s">How this tablet listens, what it shows while nobody is near it, which people may use it, when it dims at night and how it follows the settings of the household. Anything you change here is kept on this device until you save.</p></div></div><figcaption>A long path, title and sentence</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>On a narrow screen</h2>
+  <p>The title is in the top bar, so the head is <b>the sentence alone</b>, with the same sides as the settings under it. The path is gone too: the top bar's back link says where you are. <b>Drawn:</b> sentence only, 16 at the sides, 12 under it. The top bar here is a stand-in for its own component.</p>
+  <div class="demo" data-ground="bare"><div class="stack">
+    <div class="slice" style="width:320px;height:300px"><div class="slice-in"><div class="glass topbar-stand">Kitchen tablet</div><div class="pghead is-narrow"><div class="pghead-main"><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div></div></div></div>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>Whether a narrow screen keeps the leading mark</h2>
+  <p>With only the sentence there is nowhere for the icon box, the avatar or the character. <b>Drawn:</b> they are not shown on a narrow screen; the top bar can carry the person's avatar as it does today.</p>
+</section>
+
+<section class="spec">
+  <h2>Roomy and compact</h2>
+  <p>Roomy is the app and the tablet; compact is the desktop and the admin panel. The title is 34 high when roomy and 22 when compact; the character is 44 and 40.</p>
+  <div class="demo" data-ground="plain" data-density="roomy"><div class="stack w-full"><figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="figure pghead-fig accent-aurora"><span class="character"></span></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip success"><i class="dot"></i>Online</span><span class="chip pghead-wait"><i data-i="clock"></i>2 changes waiting</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Roomy</figcaption></figure></div></div>
+  <div class="demo" data-ground="plain" data-density="compact"><div class="stack w-full"><figure class="cell w-full" style="max-width:720px"><div class="pghead"><span class="figure pghead-fig accent-aurora"><span class="character"></span></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip success"><i class="dot"></i>Online</span><span class="chip pghead-wait"><i data-i="clock"></i>2 changes waiting</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><figcaption>Compact</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>On a page</h2>
+  <p>The head, then the first group, on the plain page. The groups are their own component.</p>
+  <div class="demo" data-ground="bare"><div class="stack"><div class="slice" style="width:680px;height:330px"><div class="slice-in"><div class="pghead"><span class="icon-box l"><i data-i="device-tablet"></i></span><div class="pghead-main"><span class="path">Devices<span class="sep"><i data-i="caret-right"></i></span><b>Kitchen tablet</b></span><div class="pghead-row"><h2 class="pghead-t">Kitchen tablet</h2><span class="chip success"><i class="dot"></i>Online</span><span class="chip pghead-wait"><i data-i="clock"></i>2 changes waiting</span></div><p class="pghead-s">How this tablet listens, what it shows when idle and who can use it.</p></div></div><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div></div></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Title</td><td><code>type-display</code> / <code>type-title</code>, −0.02em / −0.01em</td><td>34/40</td><td>22/28</td></tr>
+    <tr><td>Sentence</td><td><code>type-body</code>, <code>text-2</code>, at most 64 characters wide</td><td>15/22</td><td>13/18</td></tr>
+    <tr><td>Path</td><td>core path, <code>type-label</code></td><td>13/18</td><td>12/16</td></tr>
+    <tr><td>Leading mark</td><td>icon box large, avatar large, character <code>s-10</code> + <code>s-1</code> / <code>s-10</code></td><td>44 / 44 / 44</td><td>32 / 44 / 40</td></tr>
+    <tr><td>Gap, mark to text</td><td><code>s-4</code></td><td>16</td><td>16</td></tr>
+    <tr><td>Gap between path, title and sentence</td><td><code>s-1</code></td><td>4</td><td>4</td></tr>
+    <tr><td>Gap between title and chips</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Space above, below</td><td><code>s-2</code>, <code>s-3</code></td><td>8, 12</td><td>8, 12</td></tr>
+    <tr><td>Narrow form</td><td>sides <code>pad</code>, below <code>s-3</code></td><td>16, 12</td><td>12, 12</td></tr>
+    <tr><td>Ground</td><td colspan="2">None: it sits on the plain page</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel:</b> at the top of the third column, with the path of the chosen item, compact.</li>
+    <li><b>The desktop settings:</b> at the top of the page column, compact.</li>
+    <li><b>The tablet settings:</b> at the top of the page column, roomy.</li>
+    <li><b>The app, on a narrow screen:</b> the sentence only, under the top bar.</li>
+    <li><b>Not on the chat or the voice page:</b> they have no path.</li>
+  </ul>
+</section>
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

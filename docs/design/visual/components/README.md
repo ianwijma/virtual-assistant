@@ -6,14 +6,14 @@ follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films.
 The five mockups are redrawn from them, and the owner has agreed to the
-redraw. The composed components are next.
+redraw. The composed components are being built, four at a time.
 
 ## How it is built up
 
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components: a card, a sheet, the tab bar, the side bar, the bar that saves settings, the chat bar, the launcher's results, a table for logs, an image gallery, the accent picker | Not started |
+| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Being built, four at a time |
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
@@ -57,6 +57,17 @@ The points that were drawn with their options are decided and written
 into [components.md](../components.md). What is still open is in
 [the open questions](../../../open-questions.md).
 
+## The composed components
+
+Four so far. The rest follow, four at a time.
+
+| Component | Group | What it is | State |
+|---|---|---|---|
+| [Card](composed/card.html) | Containers | The glass card that holds one piece of content. | To review |
+| [Sheet](composed/sheet.html) | Containers | A panel that opens over the screen. | To review |
+| [Leave sheet](composed/leave-sheet.html) | Containers | The sheet that asks what to do with unsaved changes. | To review |
+| [Save bar](composed/save-bar.html) | Containers | The bar that saves or discards the changes on a settings page. | To review |
+
 ## How the core components move
 
 Three films show the components being used: what a press, a choice, a
@@ -84,6 +95,9 @@ composed component of its own. [lib/film.js](lib/film.js) and
 - **`core/<name>.html`** is its example page: its kinds, its states, its
   sizes in both densities, on glass and on a plain surface, in use, its
   measures as a table of tokens, and where it is used.
+- **Composed components** live in `composed/<name>.css` and
+  `composed/<name>.html`, built from the core components.
+  `composed/composed.css` links them all and brings the core with it.
 - **A state has a class** as well as its real form, so that a page can
   show it as a still: `is-hover`, `is-pressed`, `is-focus`,
   `is-disabled`, `is-on`, `is-selected`, `is-changed`, `is-error` and

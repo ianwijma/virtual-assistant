@@ -10,3 +10,11 @@
 @import url("sheet.css");
 @import url("leave-sheet.css");
 @import url("save-bar.css");
+
+/* Navigation */
+@import url("top-bar.css");
+@import url("tab-bar.css");
+
+/* Settings */
+@import url("page-head.css");
+@import url("settings-group.css");

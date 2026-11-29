@@ -343,3 +343,59 @@ dark, built from [components.css](examples/components.css).
 - How are these shown in Notifications: a refused change, with the
   person's own value against the value that stands, and the marks for
   “needs an answer” and “expired” on the card? None is drawn.
+- How large is the character in a card?
+  Suggested answer: The whole figure is about 36 high, and about 29 when
+  the card is compact.
+- What ground does a card have inside a glass column?
+  Suggested answer: The ground of a control with a hairline, not glass
+  on glass.
+- How does a card sit inline in a chat?
+  Suggested answer: On a plain surface, at most 80% of the width, like a
+  bubble.
+- Does the large card carry a soft tint of the accent?
+  Suggested answer: Yes, over the backdrop. In a glass column it has the
+  column's plain ground.
+- How large is the number of a large timer?
+  Suggested answer: The display size, 34.
+- How strong is the outline a lifted card leaves?
+  Suggested answer: A little stronger than a hairline, since the dim
+  layer lies over it. Still faint, especially in dark.
+- How wide is a sheet?
+  Suggested answer: A card sheet at most 384, a form sheet at most 448,
+  and the leave sheet at most 320. On a narrow screen it keeps 12 from
+  both edges.
+- Does the lower sheet with a grab handle also have an X?
+  Suggested answer: Yes, both.
+- How strong is the blur behind a sheet?
+  Suggested answer: 3, which makes the text behind it unreadable.
+- What is a sheet where glass cannot be blurred?
+  Suggested answer: Solid, not see-through, because rows showing through
+  clash with its text.
+- How high above the bottom does a sheet sit during a call?
+  Suggested answer: Above the call buttons, about 112 from the bottom,
+  set by the screen.
+- How high can the lower sheet grow?
+  Suggested answer: At most 85% of the screen, then it scrolls inside.
+- How many changes does the leave sheet name?
+  Suggested answer: Up to two, then it counts the rest: “Wake word,
+  Night dimming and 2 more have changed.”
+- Does a touch outside the leave sheet, Esc or a swipe down mean Stay?
+  Suggested answer: Yes.
+- How does a page make room for the save bar?
+  Suggested answer: The bar takes no room when hidden. While it is
+  shown, the page gets room at its foot as high as the bar, so the last
+  setting can scroll clear of it.
+- What does the save bar say while home cannot be reached?
+  Suggested answer: The count, with a second line “Save keeps them on
+  this device”. After Save the bar goes, and each changed setting
+  carries the “Waiting to send” mark.
+- Where does the dot of a change sit on a row with a value and on a
+  heading? The row today puts the dot before the row.
+  Suggested answer: After the title and before the value on a row. After
+  the text on a heading.
+- What happens to Discard while saving?
+  Suggested answer: It is dimmed, and the count stays until saving is
+  done.
+- Should a bar over text be more solid where glass cannot be blurred?
+  Drawn: the usual flat glass, through which the settings under the bar
+  show faintly.

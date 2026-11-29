@@ -1,0 +1,61 @@
+/*
+  Tab bar: the floating glass bar at the foot of a narrow screen. See tab-bar.html.
+  On medium and wide screens there is no tab bar: the side bar lists the areas.
+  Parts:  .tab-dock (the client sets its place: floating over the foot of the screen; the screen carries .has-tab-bar)
+          .tab-bar (thick glass, large round corners; put .glass-thick on it)
+          .tab (a button: icon over a word)  .tab.is-on (the area that is open)
+          .tab-div (the thin divider)  .tab.tab-all (the fixed button: the grid icon and the word All)
+          the icon sits in .tab-ic; a badge goes on it: add .has-badge and put .dot.accent or .count inside (core badge)
+  Edit:   .tab-bar.is-edit: the four become .tab.is-slot with a .count.neutral.tab-n (the number); the one to replace is
+          .is-chosen (the accent ring and ground, its number in the accent). The All button stays and shows .is-on.
+  Dim:    the tab bar lies under the sheet's .sheet-layer (z-index 5), so a sheet dims it with the screen.
+          In edit mode the client puts .is-above-dim on the dock, so the slots stay bright over the dim layer.
+  Mirror: dir="rtl" on the screen turns the bar around; the badge and the number move to the other corner.
+  States: .tab takes .is-hover  .is-pressed  .is-focus beside the real pseudo-classes
+  Local custom properties (set on .has-tab-bar and inherited):
+          --tab-inset     the space under the bar and at its sides (s-3 under, s-2 at the sides)
+          --tab-bar-h     the height of the bar: button (s-12 + s-1), the bar's padding twice (s-1) and its edge (2) = 62
+          --tab-bar-space the bar and its inset under it: the room other floating things keep above it = 74
+          --save-tabs     set from --tab-bar-space, as the save bar expects
+*/
+.has-tab-bar {
+  --tab-inset: var(--s-3);
+  --tab-bar-h: calc(var(--s-12) + var(--s-1) + var(--s-1) * 2 + 2px);
+  --tab-bar-space: calc(var(--tab-bar-h) + var(--tab-inset));
+  --save-tabs: var(--tab-bar-space);
+}
+.tab-dock { position: absolute; left: var(--s-2); right: var(--s-2); bottom: var(--tab-inset, var(--s-3)); z-index: 3; }
+.tab-dock.is-above-dim { z-index: 6; }
+
+.tab-bar { display: flex; align-items: stretch; padding: var(--s-1); border-radius: var(--r-xl); }
+.tab {
+  flex: 1; min-width: 0; height: calc(var(--s-12) + var(--s-1)); position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1);
+  border: 1px solid transparent; border-radius: var(--r-md);
+  font: var(--type-caption); letter-spacing: -.01em; text-transform: none; color: var(--text-2); cursor: pointer; user-select: none;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-ic { display: inline-flex; }
+.tab-ic svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.tab:hover, .tab.is-hover { background: var(--control-hover); color: var(--text); }
+.tab:active, .tab.is-pressed { background: var(--control-hover); color: var(--text); opacity: .7; }
+.tab.is-on { background: var(--accent-soft); color: var(--accent); }
+.tab.is-on:hover, .tab.is-on.is-hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.tab:focus-visible, .tab.is-focus { outline-offset: calc(var(--focus-ring) * -1); }
+.tab-div { width: 1px; flex: none; background: var(--line); margin: var(--s-2) var(--s-1); }
+
+/* Edit: numbered slots, one chosen to be replaced. */
+.tab.is-slot { border-style: dashed; border-color: var(--text-3); }
+.tab.is-slot.is-chosen { border-style: solid; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--text); }
+.tab-n { position: absolute; top: calc(var(--s-1) / 2); inset-inline-start: calc(var(--s-1) / 2); }
+
+/* A count sits further out than a dot, so it covers less of the icon. */
+.tab-ic.has-badge > .count { left: calc(100% - var(--s-2)); }
+
+/* Right to left: the badge sits on the other corner of its icon. */
+[dir="rtl"] .tab-ic.has-badge > .dot { left: auto; right: calc(100% - var(--s-1)); }
+[dir="rtl"] .tab-ic.has-badge > .count { left: auto; right: calc(100% - var(--s-2)); }
+
+/* Without blur the bar is solid, as a sheet is: it lies over rows with words, and flat glass would let them show through. */
+.no-blur .tab-bar { background: var(--glass-solid); }
