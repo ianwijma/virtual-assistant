@@ -5,7 +5,7 @@
           line sits under the word. The line is a single element of the bar, .tab-line, put as the last child of .tab-bar. It is not
           a part of a button, so it can travel from one button to the next. Its place is the custom property --tab-line-x on the bar
           (the left edge of the line, in px, from the bar's padding edge); the client measures the open button and sets it. Without
-          .tab-line nothing is drawn. How the line travels is in motion/tab-bar-line.html.
+          .tab-line nothing is drawn. How the line travels is in motion/tab-bar-line.html: the client animates it as in option B, the stretch (plain CSS cannot stretch it, so this file sets no transition on .tab-line).
   Parts:  .tab-dock (the client sets its place: floating over the foot of the screen; the screen carries .has-tab-bar)
           .tab-bar (thick glass, large round corners; put .glass-thick on it)
           .tab (a button: icon over a word)  .tab.is-on (the area that is open)

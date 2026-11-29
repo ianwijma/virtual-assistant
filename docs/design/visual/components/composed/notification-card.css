@@ -1,0 +1,72 @@
+/*
+  Notification card: the card at the top right of a screen 600 wide and up, and the stack of them. See notification-card.html.
+  Below 600 wide there is no floating card: the notification enters the top of the Overview's list as the core card row
+  (.row-float.glass.card.is-new, see card.css) with a New chip at its end, and a dot goes on the Overview's tab (core badge,
+  .has-badge on the tab's icon, see tab-bar.css) while another area is open.
+  Parts:  .ncard (a glass card: put .glass on it)
+          .ncard-hd (the header line: an icon, .t-strong.ell.grow for the title, .row-time)  .ncard-text (one line of text, cut with dots)
+          .ncard has no buttons: it is answered in Notifications.
+  Stack:  .nstack (the place of the stack, top right; its width and height come from the cards)
+          .nc (a card in the stack: put it on the .ncard too; it is placed from --rank, 0 the newest)
+          .is-deck-1  .is-deck-2 (a card behind the third: narrower and fainter, shown by its edge alone; its header and text are hidden)
+          .is-deck-gone (a card further back: not shown)
+          .nstack.is-open (all cards as one long list, anchored at the top; set --ncard-count to the number of cards;
+             nothing carries .is-deck-* then)  .nstack.is-open.has-pill (room above the first card for the pill)
+          .nless-w (the pill's place, first child of .nstack)  .nless (the "Show less" pill: put .glass-thick on it, a caret and the words)
+  Needs an answer / expired (not decided, a proposal): .ncard.is-asking (a .chip.warning with a .dot at the header's end in place of the
+          time; the card stays until answered)  .ncard.is-expired (a neutral .chip "Expired"; the whole card at 55%, as a dimmed row)
+  States: .ncard.is-new is not needed: every card in the stack is new. .nless takes .is-hover  .is-pressed  .is-focus beside the real ones.
+  Local custom properties (set on .nstack and inherited):
+          --ncard-w     the width of a card: s-16 five times and s-5 = 340
+          --ncard-h     the height of a card: two padding of s-3, the header line and the text line (set from the lines' heights)
+          --ncard-step  the distance from one card to the next: --ncard-h and s-2
+          --ncard-peek  the distance between the deck's edges: s-3 = 12
+          --ncard-pill  the room kept above the first card for the pill: s-8 and s-1 = 36
+          --rank        on a .nc: its place in the stack, 0 the newest   --ncard-count  on .nstack.is-open: how many cards there are
+          --y --sx      on a .nc: where it stands, worked out here from --rank and the deck classes (the client does not set them)
+  Motion is not on the page. The film components/motion/notification-stack.html moves it: t-base with the spring to arrive, t-slow with
+  the spring to open (cards past the third follow t-fast / 4 apart), t-base with ease to fold or leave, 8 s before a card leaves.
+*/
+.nstack, .ncard {
+  --ncard-w: calc(var(--s-16) * 5 + var(--s-5));
+  --ncard-h: calc(var(--s-12) + var(--s-6));
+  --ncard-step: calc(var(--ncard-h) + var(--s-2));
+  --ncard-peek: var(--s-3);
+  --ncard-pill: calc(var(--s-8) + var(--s-1));
+}
+.nstack { position: relative; width: var(--ncard-w); max-width: 100%;
+  height: calc(var(--ncard-h) + var(--ncard-step) * 2 + var(--ncard-peek) * 2); }
+.compact .nstack, .compact .ncard { --ncard-h: calc(var(--s-12) + var(--s-5)); }
+
+.ncard { padding: var(--s-3); display: flex; flex-direction: column; justify-content: center; gap: 2px; box-sizing: border-box;
+  border-radius: var(--r-lg); min-width: 0; height: var(--ncard-h); }
+.ncard-hd { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.ncard-text { font: var(--type-label); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ncard-hd .chip { height: var(--s-5); padding: 0 var(--s-2); gap: var(--s-1); margin: calc(var(--s-1) * -1) 0; }
+
+/* A card in the stack. */
+.nc {
+  --y: calc(var(--ncard-top, 0px) + var(--rank, 0) * var(--ncard-step)); --sx: 1;
+  position: absolute; left: 0; top: 0; width: 100%; transform-origin: 50% 0;
+  transform: translateY(var(--y)) scale(var(--sx), 1); z-index: calc(100 - var(--rank, 0));
+}
+/* The deck: edges alone, 12 apart, each narrower and fainter. No count. */
+.nc.is-deck-1, .nc.is-deck-2, .nc.is-deck-gone { opacity: .85; --sx: .93; --y: calc(var(--ncard-step) * 2 + var(--ncard-peek)); }
+.nc.is-deck-2 { opacity: .6; --sx: .86; --y: calc(var(--ncard-step) * 2 + var(--ncard-peek) * 2); }
+.nc.is-deck-gone { opacity: 0; --sx: .86; --y: calc(var(--ncard-step) * 2 + var(--ncard-peek) * 2); }
+.nc.is-deck-1 > *, .nc.is-deck-2 > *, .nc.is-deck-gone > * { opacity: 0; }
+
+/* Opened: one long list anchored at the top; it runs off the foot of the screen. */
+.nstack.is-open { height: calc(var(--ncard-top, 0px) + var(--ncard-count, 3) * var(--ncard-step)); }
+.nstack.is-open.has-pill { --ncard-top: var(--ncard-pill); }
+
+/* "Show less": a quiet glass pill above the first card; it stays in view while the list scrolls. */
+.nless-w { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; z-index: 150; }
+.nless { height: calc(var(--s-6) + var(--s-1)); padding: 0 var(--s-3) 0 var(--s-2); display: inline-flex; align-items: center; gap: var(--s-1);
+  border-radius: var(--r-full); font: var(--type-label); color: var(--text-2); cursor: pointer; }
+.nless svg.ic { width: var(--icon-sm); height: var(--icon-sm); transform: rotate(180deg); }
+.nless:hover, .nless.is-hover { color: var(--text); }
+.nless:active, .nless.is-pressed { color: var(--text); background: var(--glass-thick); }
+
+/* Needs an answer stays on the screen: the mark is a warning chip; expired is the same card, dimmed. */
+.ncard.is-expired { opacity: .55; }

@@ -1,0 +1,72 @@
+/*
+  Danger section: the end of a settings page, "Dangerous actions". See danger-section.html.
+  At rest it is quiet: a settings group whose rows have danger-coloured titles and icons, no box in the danger colour.
+  A touch on a row makes it grow in place into a section of its own: it says what will happen, asks for the name of the action to be
+  typed, and has Keep and the danger button, which stays off until the word is typed. Then it acts at once. It never goes through the
+  save bar. There is no sheet. Only one row is open at a time; the other rows stay in place around it.
+  Parts:  .danger-section (also .sgroup: it takes the settings group's heading, .sgroup-head with .label and .sgroup-note)
+          .danger-stack (the column of boxes: runs of rows, and the open section, in the order of the rows)
+          .sgroup-box (a run of closed rows; core .row.tap.is-danger with .row-main, .row-title, .row-sub and .row-chev at the end)
+          .danger-open (the open section: a .surface) with:
+            .danger-open-head (icon and title)  .danger-what (what will happen, in words)
+            .field-wrap (core: .field-label "Type <b>Reset</b> to confirm", .field, .field-msg)
+            .actions.end (core: Keep as .btn, and the danger button .btn.btn-danger)
+            .danger-state (one line under the buttons while it works)
+          .danger-note (what followed, in words, after it has acted; it takes the place of the open section)
+  States: the danger button is .is-disabled until the word is typed; once it is live it takes the danger fill. .is-waiting while it works
+          (then Keep and the field are .is-disabled). .field.is-error when a whole word is typed that does not match.
+  Forms:  .danger-section.is-boxed (the alternative: one box in a danger-coloured outline; not decided)
+  Inside glass: the open section and the note take a solid ground; the rows are the core danger rows.
+  Local custom property: --danger-edge on .danger-open and .is-boxed, the edge of the open section: danger at 40% over the hairline.
+*/
+.danger-stack { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.danger-stack > .sgroup-box { width: 100%; }
+
+/* The open section. */
+.danger-open {
+  --danger-edge: color-mix(in srgb, var(--danger) 40%, var(--line));
+  display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4) var(--pad) var(--pad); min-width: 0;
+  border-color: var(--danger-edge);
+}
+.danger-open-head { display: flex; align-items: center; gap: var(--s-3); color: var(--danger); }
+.danger-open-head svg.ic { color: var(--danger); }
+.danger-open-t { font: var(--type-body-strong); min-width: 0; overflow-wrap: anywhere; }
+.danger-what { margin: 0; font: var(--type-body); color: var(--text); max-width: 56ch; }
+.danger-open .field-wrap { max-width: 360px; }
+.danger-open .field-label b { color: var(--text); font-weight: 600; }
+.danger-open .actions.end { justify-content: flex-end; }
+@container (max-width: 420px) { .danger-open .actions.end { flex-wrap: wrap; } .danger-open .actions.end > .btn { flex: 1 1 auto; } .danger-open .field-wrap { max-width: none; } }
+.danger-open .field-label { display: block; }
+/* A long action name wraps rather than being cut. */
+.danger-section .row-title, .danger-section .row-sub { white-space: normal; overflow: visible; }
+
+/* The danger button: off until the word is typed, then the danger fill. */
+.danger-open .btn-danger:not([disabled]):not(.is-disabled) { background: var(--danger); color: var(--on-accent); border-color: transparent; }
+.danger-open .btn-danger:not([disabled]):not(.is-disabled):hover,
+.danger-open .btn-danger.is-hover:not(.is-disabled) { background: color-mix(in srgb, var(--danger) 88%, var(--text)); }
+.danger-open .btn-danger:not([disabled]):not(.is-disabled):active,
+.danger-open .btn-danger.is-pressed:not(.is-disabled) { background: color-mix(in srgb, var(--danger) 78%, var(--text)); }
+.danger-open .btn-danger.is-waiting:not([disabled]):not(.is-disabled) { color: transparent; }
+.danger-open .btn-danger.is-waiting::after { border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
+.danger-open .btn-danger.is-disabled { background: var(--control); }
+
+.danger-state { display: flex; align-items: center; gap: var(--s-2); margin: 0; font: var(--type-label); color: var(--text-2); }
+.danger-state svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* What followed, in words. */
+.danger-note { display: flex; align-items: flex-start; gap: var(--s-3); padding: var(--s-3) var(--pad); font: var(--type-body); color: var(--text); }
+.danger-note svg.ic { color: var(--success); margin-top: 2px; }
+.danger-note p { margin: 0; flex: 1; min-width: 0; }
+.danger-note b { font-weight: 600; }
+
+/* The alternative: one box in the danger colour (the admin mockup). */
+.danger-section.is-boxed .sgroup-box {
+  --danger-edge: color-mix(in srgb, var(--danger) 40%, var(--line));
+  border-color: var(--danger-edge); background: linear-gradient(color-mix(in srgb, var(--danger) 5%, transparent), color-mix(in srgb, var(--danger) 5%, transparent)), var(--surface); }
+
+/* Inside glass: solid grounds, so a coloured word never sits straight on glass. */
+.glass .danger-open, .glass-thick .danger-open, .danger-section.glass-in .danger-open,
+.glass .danger-note, .glass-thick .danger-note, .danger-section.glass-in .danger-note { background: var(--glass-solid); }
+.glass .danger-note, .glass-thick .danger-note, .danger-section.glass-in .danger-note { border-radius: var(--r-lg); }
+.glass .danger-open .field, .glass-thick .danger-open .field, .danger-section.glass-in .danger-open .field { background: var(--control); }
+.glass .danger-open .btn:not(.btn-danger), .glass-thick .danger-open .btn:not(.btn-danger) { background: var(--control); }

@@ -211,7 +211,9 @@ composed from them are being built and shown to the owner four at a time.
 - **The tab bar marks the open area without a ground.** Its icon and word
   are in the accent, with a short accent line under the word. The line
   moves to the newly opened area. This is "E" of [the tab bar highlight
-  board](examples/tab-bar-on-board.html). How the line moves is in
+  board](examples/tab-bar-on-board.html). The line stretches
+  toward the new place, as in "B" of the film [Tab bar
+  line](components/motion/tab-bar-line.html); the tokens are in
   [motion](motion.md).
 - **At the top right three notification cards show.** Further ones lie
   behind the third as a deck, shown by their edges alone, with no count. A
@@ -370,9 +372,6 @@ dark, built from [components.css](examples/components.css).
 - Are the account switch, the “Not Alex?” menu and the person and device
   pickers of A2UI one component, the person picker?
   Suggested answer: Yes, in two forms: a row of photos, and a menu.
-- In the side bar of a personal device, the four areas a person pins are
-  marked with a pencil, but no mockup draws it. How does editing them
-  work there?
 - Email, note, device picker, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?
@@ -480,3 +479,73 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+- Does the all-areas sheet have both Edit and an X?
+  Suggested answer: Edit beside the X while browsing; Done and no X
+  while changing the bar. A touch on the dimmed area closes the sheet
+  while browsing and does nothing while changing.
+- How are the four areas that are on the bar marked in the sheet?
+  Suggested answer: The soft accent ground on their icon box, nothing
+  more.
+- How many columns of tiles does the all-areas sheet have?
+  Suggested answer: Three on a narrow screen.
+- What happens when an area is put in a slot of the tab bar?
+  Suggested answer: The old area loses its accent ground at once and the
+  new one gains it.
+- Is there one wording for the banner when home cannot be reached?
+  Suggested answer: “Home cannot be reached. Showing the copy from
+  14:02.” with the button Try again.
+- Is the wait line shown while home cannot be reached?
+  Suggested answer: No, the banner replaces it. The line shows again
+  while the waiting changes are sent.
+- When does the banner go?
+  Suggested answer: The moment home is back. The marks stay until each
+  change is sent.
+- Does a chat say that home cannot be reached when the banner already
+  does?
+  Suggested answer: Yes, one line under the last bubble: “Juno cannot
+  reach home right now.”
+- Does the household tablet show the count of waiting changes?
+  Suggested answer: No, only the banner.
+- What do empty places say?
+  Suggested answer: One short sentence each, such as “No timers yet.”
+- How is the chosen item of the side bar shown?
+  Suggested answer: A soft accent ground, with the icon and the word in
+  the accent. In the list column the chosen row keeps its word in the
+  text colour.
+- Are the four pinned areas listed again under “All areas” in the side
+  bar?
+  Suggested answer: No, every area appears once.
+- Is the side bar glass?
+  Suggested answer: Yes, glass. The list column and the page are plain.
+- How wide is the side bar?
+  Suggested answer: 240 when roomy and 216 when compact. The rail of
+  icons is 64 and 56. An item is as high as a control.
+- What does the search do in the rail of icons?
+  Suggested answer: It is an icon. A touch opens the full side bar with
+  the search field in focus.
+- Who is at the foot of the side bar?
+  Suggested answer: The avatar, name and role in the admin panel. In the
+  app only the avatar and name.
+- How does an item of the list column show its status?
+  Suggested answer: A coloured dot at its end, and the word first in the
+  second line (“Online · Household tablet”), because a chip leaves too
+  little room for the name.
+- Does a locked item of the list column open?
+  Suggested answer: Yes, with a small lock at its end. Its page can be
+  read but not changed.
+- Which group comes first in the list column?
+  Suggested answer: The group waiting for approval.
+- Is the add button of the list column primary?
+  Suggested answer: No, a plain full-width button with a plus, fixed at
+  the foot while the list scrolls.
+- What does the third column show before an item is chosen?
+  Suggested answer: The destination’s icon, its name and one sentence,
+  such as “3 devices. 1 is waiting for approval.”
+- How wide is the list column?
+  Suggested answer: 272 when roomy and 248 when compact.
+- In the side bar of a personal device, the four areas a person pins are
+  marked with a pencil, but no mockup draws it. How does editing them
+  work there?
+  Suggested answer: The pencil turns into Done and each of the four gets
+  a number, like the slots of the tab bar. A touch on one chooses it,
+  and a touch on an area under All areas puts it there.

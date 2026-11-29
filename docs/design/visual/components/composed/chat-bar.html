@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat bar</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .slice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; background: var(--bg); }
+  .slice-in { padding: var(--s-3) var(--s-4) 0; display: flex; flex-direction: column; gap: var(--s-2); }
+  .slice-in.chat-room { padding-bottom: calc(var(--control-h) + var(--s-2) + var(--s-1) * 2 + 2px + var(--s-3) + var(--chat-tabs, 0px)); }
+  .glass-col { padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-3); border-radius: var(--r-xl); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Chat bar <span class="state">To review</span></h1>
+  <p>The message field with its send button, in a floating glass pill at the foot of a chat. Send is the screen's one primary button. The field grows with the words up to eight lines and the pill grows upward. Above the tab bar on a narrow screen; on the control ground inside a glass column.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Empty, focus, typing</h2>
+  <p>A floating pill of glass with the message field in it. The field has round ends and no label; the placeholder says who is listening. At its end sits the <b>send button</b>: round, in the accent, with one icon (an arrow pointing up). It is the screen's <b>one primary button</b>. While nothing is typed it is <b>off</b>: dimmed and not pressable. As soon as there is a word it is on.</p>
+  <div class="demo" data-ground="bare"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Empty: send is off</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text"><span class="field-caret"></span><span class="ph" style="margin-left:var(--s-1)">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Focus, nothing typed yet</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add milk to the list<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>Typing: send is on</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text">Add milk to the list</span><span class="field-send is-pressed"><i data-i="send"></i></span></div></div><figcaption>Send pressed</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>It grows with the words</h2>
+  <p>With more than one line the field grows, up to <b>eight lines</b>; past that it scrolls inside. The pill grows <b>upward</b>: its foot stays where it was, so nothing else moves, and the conversation behind it is only covered, not pushed. The corners go from a full round to the large round of the other bars, and the send button stays at the foot, beside the last line.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="slice" style="width:300px;height:400px"><div class="slice-in chat-room" style="--chat-tabs:0px;justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar is-grown"><div class="field field-round is-grown is-focus"><span class="field-text">Milk, eggs and bread.<br>And remind me at five.<br>Thanks!<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>Three lines</figcaption></figure>
+    <figure class="cell"><div class="slice" style="width:300px;height:400px"><div class="slice-in chat-room" style="--chat-tabs:0px;justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar is-grown"><div class="field field-round is-grown is-focus"><span class="field-text">I need to pick up a few things on the way home.<br>Milk, two litres, and the oat one for Sam.<br>Eggs, a dozen, the big ones.<br>Bread from the baker, not the shop.<br>Tomatoes, about six.<br>Basil, one pot.<br>Pasta, the short kind.<br>Parmesan, a small piece.<br>And remind me at five to leave.<br>Oh, and lemons.<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>More than eight lines: it scrolls inside</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="slice" style="width:300px;height:400px"><div class="slice-in chat-room" style="--chat-tabs:0px;justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar is-grown"><div class="field field-round is-grown is-focus"><span class="field-text">Milk, eggs and bread.<br>And remind me at five.<br>Thanks!<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>Three lines</figcaption></figure>
+    <figure class="cell"><div class="slice" style="width:300px;height:400px"><div class="slice-in chat-room" style="--chat-tabs:0px;justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar is-grown"><div class="field field-round is-grown is-focus"><span class="field-text">I need to pick up a few things on the way home.<br>Milk, two litres, and the oat one for Sam.<br>Eggs, a dozen, the big ones.<br>Bread from the baker, not the shop.<br>Tomatoes, about six.<br>Basil, one pot.<br>Pasta, the short kind.<br>Parmesan, a small piece.<br>And remind me at five to leave.<br>Oh, and lemons.<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>More than eight lines: it scrolls inside</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>When home cannot be reached</h2>
+  <p>An opened assistant says in one line that it cannot reach home. Should the bar still take text? Drawn: <b>the field is off</b>, with that line as its placeholder, and send is off. It does not queue words that nobody will answer. The other choice is a field that still takes text and sends when home is back.</p>
+  <div class="demo" data-ground="bare"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-disabled"><span class="field-text"><span class="ph">Cannot reach home right now</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Out of reach: field and send are off</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>In use, above the tab bar</h2>
+  <p>On a narrow screen where the tab bar shows, the pill floats <b>above the tab bar</b>, inset from the edges, with the conversation (the core bubbles) scrolling under it. The conversation keeps room at its foot for one line of the bar.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="slice has-tab-bar" style="width:320px;height:520px"><div class="slice-in chat-room" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="chat-dock above-tabs"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add lemons too<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>One line, typing</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="slice has-tab-bar" style="width:320px;height:520px"><div class="slice-in chat-room" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end;height:100%"><div class="chat"><div class="bubble">Do you need anything else from the shop?</div><div class="bubble me">Add eggs and bread to the list.</div><div class="bubble">Done. Eggs and bread are on the list.</div><div class="bubble me">Thanks. Remind me at five.</div><div class="bubble">I will remind you at five.</div></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="chat-dock above-tabs"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add lemons too<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div></div><figcaption>One line, typing</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>In a glass column</h2>
+  <p>On the stage and in other glass columns the bar is <b>not glass on glass</b>. It sits at the column's foot on the control ground, with a hairline and no shadow, and the field is a solid ground inside it. The send button is the same.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top"><figure class="cell"><div class="glass-thick glass-col" style="width:320px;height:330px;justify-content:flex-end"><div class="chat" style="margin-bottom:auto"><div class="bubble">What should I put on the list?</div><div class="bubble me">Milk and eggs.</div><div class="bubble">Milk and eggs are on the list.</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round is-focus"><span class="field-text">And bread<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div><figcaption>In a column</figcaption></figure><figure class="cell"><div class="glass-thick glass-col" style="width:320px;height:330px;justify-content:flex-end"><div class="chat" style="margin-bottom:auto"><div class="bubble">What should I put on the list?</div><div class="bubble me">Milk and eggs.</div><div class="bubble">Milk and eggs are on the list.</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div><figcaption>Empty</figcaption></figure></div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top"><figure class="cell"><div class="glass-thick glass-col" style="width:320px;height:330px;justify-content:flex-end"><div class="chat" style="margin-bottom:auto"><div class="bubble">What should I put on the list?</div><div class="bubble me">Milk and eggs.</div><div class="bubble">Milk and eggs are on the list.</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round is-focus"><span class="field-text">And bread<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div></div><figcaption>In a column</figcaption></figure><figure class="cell"><div class="glass-thick glass-col" style="width:320px;height:330px;justify-content:flex-end"><div class="chat" style="margin-bottom:auto"><div class="bubble">What should I put on the list?</div><div class="bubble me">Milk and eggs.</div><div class="bubble">Milk and eggs are on the list.</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div><figcaption>Empty</figcaption></figure></div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>A microphone to start a call</h2>
+  <p>On the voice page and in the app, should a round <b>microphone button at the start of the pill</b> start a call? Drawn: yes, a control-ground circle (the core round button, small) before the field; it is not the primary button. The call's own controls are another component. Without it the pill is as above.</p>
+  <div class="demo" data-ground="bare"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><span class="rb rb-sm"><i data-i="mic"></i></span><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Empty</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><span class="rb rb-sm"><i data-i="mic"></i></span><div class="field field-round is-focus"><span class="field-text">Add milk to the list<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>Typing</figcaption></figure></div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>The send icon</h2>
+  <p>One icon on send, the same everywhere: the arrow pointing up with a stem (library name <b>send</b>, as the core field draws it) or a plain chevron (<b>up</b>)? Drawn: the arrow with a stem, which is the common mark for send and reads as an action, not as "scroll up". A paper plane is a third choice, but the library has no such icon yet.</p>
+  <div class="demo" data-ground="bare"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add milk<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>A. Arrow with a stem (drawn)</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add milk<span class="field-caret"></span></span><span class="field-send"><i data-i="up"></i></span></div></div><figcaption>B. Chevron</figcaption></figure></div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>In the desktop launcher</h2>
+  <p>Should the launcher's chat use the same bar, <b>compact</b>? Drawn: yes, the same pill and the same send button, in the compact sizes (field 32). The suggested answer is not approved yet.</p>
+  <div class="demo" data-ground="thick" data-density="compact"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">What is on my list?<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>Compact, typing</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>Compact, empty</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>Where glass cannot blur</h2>
+  <p>Without blur the pill takes the flat glass ground, as every glass part does; nothing else changes.</p>
+  <div class="demo" data-ground="bare" data-fallback="no-blur"><div class="cells top"><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round is-focus"><span class="field-text">Add milk to the list<span class="field-caret"></span></span><span class="field-send"><i data-i="send"></i></span></div></div><figcaption>No blur</figcaption></figure><figure class="cell" style="width:300px"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div><figcaption>No blur, empty</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Pill</td><td>glass, <code>r-full</code> (one line), <code>r-xl</code> (grown), padding <code>s-1</code></td><td>full / 28</td><td>full / 20</td></tr>
+    <tr><td>Field</td><td><code>control-h</code> least, round ends, <code>s-4</code> before the words</td><td>44</td><td>32</td></tr>
+    <tr><td>Send button</td><td><code>control-h-sm</code>, centred in the field's height</td><td>32</td><td>24</td></tr>
+    <tr><td>Most lines</td><td>eight lines of body text, then it scrolls</td><td>176</td><td>8 x line</td></tr>
+    <tr><td>Microphone</td><td>core round button small, <code>control-h</code>, <code>s-1</code> before the field</td><td>44</td><td>32</td></tr>
+    <tr><td>Gap to the edges</td><td><code>--chat-inset</code> = <code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Above the tab bar</td><td><code>--chat-tabs</code> (the tab bar and its inset) + <code>s-2</code></td><td>74 + 8</td><td>74 + 8</td></tr>
+    <tr><td>In a column</td><td>pill: <code>control</code>, hairline; field: <code>glass-solid</code></td><td colspan="2"></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The app chat:</b> floating above the tab bar.</li>
+    <li><b>The tablet chat:</b> at the foot of the chat column, roomy.</li>
+    <li><b>The voice page's chat:</b> in the stage's glass column, on the control ground.</li>
+    <li><b>The desktop launcher's chat:</b> compact (not decided).</li>
+    <li><b>The send button is the one primary button of these screens.</b> The call's own buttons are a different component.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

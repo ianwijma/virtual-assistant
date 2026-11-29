@@ -56,8 +56,13 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **A part that grows in a state moves nothing around it.** The room for
   its largest state is always kept. What is meant to grow with its
   content, such as a text field, may push what is below it.
-- **The line under the open area of the tab bar moves to the newly opened
-  area.** How it moves is an open question; the options are on
+- **The line under the open area of the tab bar stretches to the newly
+  opened area.** Its head leaves first and travels for Base (240 ms) with
+  the standard easing, passing the new place by 4 (one step of the
+  spacing scale, s-1); its tail starts after Fast (140 ms), travels for
+  Base with the same easing and catches up, and the line settles at its
+  own width with the light overshoot. With reduced motion the line does
+  not travel: it fades out and in again at its new place. This is "B" of
   [the film](components/motion/tab-bar-line.html).
 - **The notification stack opens and folds as in the film.** The deck of
   cards fans out into the long list and folds back; see
@@ -104,6 +109,4 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-- How does the line under the open area of the tab bar move to the next
-  one? Options are on the film [Tab bar
-  line](components/motion/tab-bar-line.html).
+None at the moment.

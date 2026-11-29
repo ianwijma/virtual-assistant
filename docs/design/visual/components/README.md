@@ -60,7 +60,7 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-Eight so far. The rest follow, four at a time.
+Twelve so far. The rest follow, four at a time.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
@@ -70,8 +70,12 @@ Eight so far. The rest follow, four at a time.
 | [Save bar](composed/save-bar.html) | Containers | The bar that saves or discards the changes on a settings page. | Approved |
 | [Top bar](composed/top-bar.html) | Navigation | The floating glass pill at the top of a narrow screen, with the title, the back link and the count of waiting changes. | Approved |
 | [Tab bar](composed/tab-bar.html) | Navigation | The floating glass bar at the foot of a narrow screen: four chosen areas and All. | Approved |
+| [All-areas sheet](composed/all-areas-sheet.html) | Navigation | The sheet that the All button of the tab bar opens on a narrow screen: every area as a tile, the four on the bar marked, and an Edit button for the bar's four places. | To review |
+| [Side bar](composed/side-bar.html) | Navigation | The first column on medium and wide screens: a search field, the destinations or the areas, and the person who is signed in. | To review |
+| [List column](composed/list-column.html) | Navigation | The second column: a heading, a plain list of what the chosen destination holds, and an add button at its foot. | To review |
 | [Page head](composed/page-head.html) | Settings | The top of a settings page: the path, the title and one sentence. | Approved |
 | [Settings group](composed/settings-group.html) | Settings | A section of setting lines under a heading, on a plain surface. | Approved |
+| [Quiet states](composed/quiet-states.html) | States | The one pattern for waiting, nothing in it and home cannot be reached, built from the approved wait line, banner, count chip and empty sentence. | To review |
 
 ## How the core components move
 
@@ -87,7 +91,7 @@ follow are in [motion.md](../motion.md).
 | [Fields and menus](motion/fields-and-menus.html) | Text field, message field, search, code, select and menu, swatch, link | Approved |
 | [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, chosen from | Chosen from |
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | Approved |
-| [Tab bar line](motion/tab-bar-line.html) | Four ways the line under the open area of the tab bar moves | To choose from |
+| [Tab bar line](motion/tab-bar-line.html) | Four ways the line under the open area of the tab bar moves, each also three times slower, chosen from | Chosen from |
 | [Notification stack](motion/notification-stack.html) | The deck of cards, its opening into a list and four ways to close it | Chosen from |
 
 The sheet in the film Lists and feedback is drawn for the film only. It becomes a

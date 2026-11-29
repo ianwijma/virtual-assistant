@@ -34,7 +34,7 @@ html, body { margin: 0; }
 .tab { transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
 </style></head>
 <body class="va"><div class="film backdrop accent-tide" id="film">
-<div class="head"><span class="t">The line of the tab bar <span class="badge-slow">· one third speed</span><span class="badge-red">· reduced motion</span></span><span class="s">Four ways to travel to the new area, one run of taps in all four</span></div>
+<div class="head"><span class="t">The line of the tab bar <span class="badge-slow">· one third speed</span><span class="badge-red">· reduced motion</span></span><span class="s">Four ways to travel to the new area, one run of taps in all four · B was chosen</span></div>
 <div class="step" id="step">&nbsp;</div>
 <div id="cards"></div>
 </div>
@@ -55,7 +55,7 @@ function readTokens() { T.fast = tok('--t-fast'); T.base = tok('--t-base'); T.sl
 var AREAS = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat'], ['all', 'All']];
 var V = {
   A: ['Slide', 'The line glides straight to the new place.', 'move: t-base · ease'],
-  B: ['Stretch', 'The head leaves first, the tail catches up like a drop; the head passes by s-1 and settles.', 'head: t-base · ease  ·  tail: t-base · ease, starts after t-fast'],
+  B: ['Stretch (chosen)', 'B was chosen. The head leaves first, the tail catches up like a drop; the head passes by s-1 and settles.', 'head: t-base · ease  ·  tail: t-base · ease, starts after t-fast'],
   C: ['Jump with a fade', 'Fades out under the old word, fades in and grows under the new one; nothing travels.', 'out: t-fast · ease  ·  in: t-base · spring'],
   D: ['Slide with the word and icon', 'As A; the old word and icon lose the accent, the new gain it as the line arrives.', 'move: t-base · ease  ·  colour: t-fast · ease, ends at arrival']
 };

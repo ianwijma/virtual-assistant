@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notification card</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .slice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .slice-n { width: 320px; }
+  .slice-in { padding: var(--s-3) var(--s-3) 0; }
+  .slice-in.top-room { padding-top: calc(var(--s-3) + var(--control-h-sm) + var(--s-4) + 2px + var(--s-2)); }
+  .opts { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: flex-start; }
+  .ncol { display: flex; flex-direction: column; gap: var(--s-2); width: calc(var(--s-16) * 5 + var(--s-5)); max-width: 100%; }
+  .scr { position: relative; overflow: hidden; width: 560px; height: 400px; max-width: 100%; border-radius: var(--r-lg); border: 1px solid var(--glass-edge); flex: none; }
+  .scr .win { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 150px; padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); border-radius: var(--r-lg); }
+  .scr .win i { display: block; height: 8px; border-radius: 4px; background: var(--control); }
+  .scr .win i:nth-child(1) { width: 55%; height: 12px; } .scr .win i:nth-child(3) { width: 80%; } .scr .win i:nth-child(5) { width: 65%; }
+  .scr .at-tr { position: absolute; right: 12px; top: 12px; }
+  .note-s { font: var(--type-label); color: var(--text-2); max-width: 340px; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Notification card <span class="state">To review</span></h1>
+  <p>The card that appears at the top right of a screen 600 wide and up, and the stack of them. It is a glass card with a header line (icon, title, time) and one line of text. It has no buttons: it is answered in Notifications. Below 600 wide there is no floating card; the notification enters the top of the Overview as a card row marked New.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>One card</h2>
+  <p>A header line with the <b>icon</b>, the <b>title</b> and the <b>time</b>, then <b>one line of text</b> in the secondary colour. It leaves by itself after about <b>8 seconds</b>. It is 340 wide, over the screen, with the glass of any card.</p>
+  <div class="demo" data-ground="bare"><div class="ncol"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Kinds</h2>
+  <p>The kind shows in the icon and in the title, which is the name of the source. Every kind has the same card: a timer that rang, a reminder, an email, a question from an assistant, a change made to a list.</p>
+  <div class="demo" data-ground="bare"><div class="ncol"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="alarm"></i><span class="t-strong grow ell">Reminder</span><span class="row-time">now</span></div><span class="ncard-text">Water the plants.</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">2 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="sparkle"></i><span class="t-strong grow ell">Juno asks</span><span class="row-time">3 m</span></div><span class="ncard-text">Add milk to the shopping list?</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">5 m</span></div><span class="ncard-text">Sam added milk.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Long words</h2>
+  <p>The title and the text are each cut with dots at the width of the card, on one line. The time keeps its place and its width. The whole text is in Notifications.</p>
+  <div class="demo" data-ground="bare"><div class="ncol"><div class="glass ncard"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">A very long name of a source that does not fit on the line</span><span class="row-time">now</span></div><span class="ncard-text">From Jo: Saturday plans, the barbecue at the lake and who brings the chairs and the salad</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>The stack of three</h2>
+  <p>Up to <b>three cards</b> show, the newest on top, <b>8 px</b> apart. Each new card pushes the others down; the oldest leaves first.</p>
+  <div class="demo" data-ground="bare"><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>The deck behind the third</h2>
+  <p>Further cards lie behind the third as a deck, shown by their <b>edges alone</b>, 12 apart, each narrower and fainter, with <b>no count</b>. Past two edges nothing more shows. This is the approved film <a href="motion/notification-stack.html">Notification stack</a>.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack"><span class="cap-under">Four waiting: one edge</span><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div><div class="glass ncard nc is-deck-1" style="--rank:3"><div class="ncard-hd"><i data-i="bell"></i><span class="t-strong grow ell">Front door</span><span class="row-time">4 m</span></div><span class="ncard-text">Someone rang the bell.</span></div></div></div><div class="stack"><span class="cap-under">Seven waiting: two edges, the rest hidden</span><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div><div class="glass ncard nc is-deck-1" style="--rank:3"><div class="ncard-hd"><i data-i="bell"></i><span class="t-strong grow ell">Front door</span><span class="row-time">4 m</span></div><span class="ncard-text">Someone rang the bell.</span></div><div class="glass ncard nc is-deck-2" style="--rank:4"><div class="ncard-hd"><i data-i="clock"></i><span class="t-strong grow ell">Calendar</span><span class="row-time">6 m</span></div><span class="ncard-text">Dentist at 15:30.</span></div><div class="glass ncard nc is-deck-gone" style="--rank:5"><div class="ncard-hd"><i data-i="chat"></i><span class="t-strong grow ell">Message</span><span class="row-time">9 m</span></div><span class="ncard-text">Mia: Running late.</span></div><div class="glass ncard nc is-deck-gone" style="--rank:6"><div class="ncard-hd"><i data-i="alarm"></i><span class="t-strong grow ell">Reminder</span><span class="row-time">12 m</span></div><span class="ncard-text">Water the plants.</span></div></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Opened as one long list</h2>
+  <p>A touch on the third card opens them all as one long list, <b>anchored at the top</b>. It runs off the foot of the screen and scrolls. While it is open nothing leaves by itself; the 8 seconds start again when it folds. A small <b>Show less</b> pill above the first card stays in view while the list scrolls. It also folds with a touch outside and with Esc, and has no timeout.</p>
+  <div class="demo" data-ground="bare" data-density="compact" data-modes="light"><div class="stack"><div class="scr compact wallpaper "><div class="surface win"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="at-tr"><div class="nstack is-open has-pill" style="--ncard-count:8"><div class="nless-w"><span class="glass-thick nless"><i data-i="caret-down"></i>Show less</span></div><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div><div class="glass ncard nc" style="--rank:3"><div class="ncard-hd"><i data-i="bell"></i><span class="t-strong grow ell">Front door</span><span class="row-time">4 m</span></div><span class="ncard-text">Someone rang the bell.</span></div><div class="glass ncard nc" style="--rank:4"><div class="ncard-hd"><i data-i="clock"></i><span class="t-strong grow ell">Calendar</span><span class="row-time">6 m</span></div><span class="ncard-text">Dentist at 15:30.</span></div><div class="glass ncard nc" style="--rank:5"><div class="ncard-hd"><i data-i="chat"></i><span class="t-strong grow ell">Message</span><span class="row-time">9 m</span></div><span class="ncard-text">Mia: Running late.</span></div><div class="glass ncard nc" style="--rank:6"><div class="ncard-hd"><i data-i="alarm"></i><span class="t-strong grow ell">Reminder</span><span class="row-time">12 m</span></div><span class="ncard-text">Water the plants.</span></div><div class="glass ncard nc" style="--rank:7"><div class="ncard-hd"><i data-i="shield-check"></i><span class="t-strong grow ell">Backup</span><span class="row-time">15 m</span></div><span class="ncard-text">Finished without errors.</span></div></div></div></div><span class="cap-under">Eight cards; the screen's foot cuts the list</span></div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>A card that needs an answer, and an expired one</h2>
+  <p>Proposal. A question that needs an answer <b>stays</b> until it is answered or its deadline passes. The header's time gives way to a small <b>warning chip</b> that says “Needs an answer”, with a dot, so colour is never alone. When the deadline has passed the chip says <b>Expired</b>, in the neutral colour, and the whole card is dimmed to 55%, as a settled row is. Neither has a button: the answer is in Notifications.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack"><span class="cap-under">Needs an answer</span><div class="ncol"><div class="glass ncard is-asking"><div class="ncard-hd"><i data-i="sparkle"></i><span class="t-strong grow ell">Add milk to the list?</span><span class="chip warning"><i class="dot"></i>Needs an answer</span></div><span class="ncard-text">Juno asks. Answer it in Notifications.</span></div></div></div><div class="stack"><span class="cap-under">Expired</span><div class="ncol"><div class="glass ncard is-expired"><div class="ncard-hd"><i data-i="sparkle"></i><span class="t-strong grow ell">Add milk to the list?</span><span class="chip"><i class="dot"></i>Expired</span></div><span class="ncard-text">Juno asked. It was not answered in time.</span></div></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Narrow form: a row in the Overview</h2>
+  <p>Below 600 wide there is no floating card. The notification enters the top of the Overview's list as a card row marked <b>New</b>, in the soft accent, and it stays at the top until it has been seen. While another area is open, a <b>dot</b> sits on the Overview's tab. The top bar and the tab bar are the real ones.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack"><span class="cap-under">In the Overview</span><div class="slice slice-n has-tab-bar" style="height:470px"><div class="slice-in top-room"><div class="list float"><div class="row row-float glass card tap is-new"><i data-i="mail"></i><span class="row-main"><span class="row-title">New email</span><span class="row-sub">From Jo: Saturday plans.</span></span><span class="row-end"><span class="row-time">now</span><span class="chip accent">New</span></span></div><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Stop</span></span></div><div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">Sam added milk</span></span><span class="row-end"><span class="row-time">1 h</span></span></div><div class="row row-float glass card tap is-dimmed"><i data-i="shield-check"></i><span class="row-main"><span class="row-title">Backup</span><span class="row-sub">Finished without errors</span></span><span class="row-end"><span class="row-time">9 h</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div><div class="stack"><span class="cap-under">In Chat: a dot on the Overview tab</span><div class="slice slice-n has-tab-bar" style="height:470px"><div class="slice-in top-room"><div class="chat"><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Thanks</div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Chat</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic has-badge"><i data-i="home"></i><span class="dot accent"></span></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>On a wallpaper and on the backdrop</h2>
+  <p>The card is glass, so it reads over a photograph and over the plain backdrop alike.</p>
+  <div class="demo" data-ground="bare" data-wall="wallpaper"><div class="ncol"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div></div></div>
+  <div class="demo" data-ground="bare"><div class="ncol"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Without blur</h2>
+  <p>Where the screen cannot blur, or the person asked for less transparency, the card has a solid ground and the same edge. The stack and the deck keep their places.</p>
+  <div class="demo" data-ground="bare" data-fallback="no-blur"><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div><div class="glass ncard nc is-deck-1" style="--rank:3"><div class="ncard-hd"><i data-i="bell"></i><span class="t-strong grow ell">Front door</span><span class="row-time">4 m</span></div><span class="ncard-text">Someone rang the bell.</span></div><div class="glass ncard nc is-deck-2" style="--rank:4"><div class="ncard-hd"><i data-i="clock"></i><span class="t-strong grow ell">Calendar</span><span class="row-time">6 m</span></div><span class="ncard-text">Dentist at 15:30.</span></div></div></div>
+  <div class="demo" data-ground="bare" data-fallback="solid"><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div><div class="glass ncard nc is-deck-1" style="--rank:3"><div class="ncard-hd"><i data-i="bell"></i><span class="t-strong grow ell">Front door</span><span class="row-time">4 m</span></div><span class="ncard-text">Someone rang the bell.</span></div><div class="glass ncard nc is-deck-2" style="--rank:4"><div class="ncard-hd"><i data-i="clock"></i><span class="t-strong grow ell">Calendar</span><span class="row-time">6 m</span></div><span class="ncard-text">Dentist at 15:30.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Roomy and compact</h2>
+  <p>The card is the same at both; compact is for the desktop and is a little lower. The tablet is roomy.</p>
+  <div class="demo" data-ground="bare" data-density="roomy" data-modes="light"><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div></div></div>
+  <div class="demo" data-ground="bare" data-density="compact" data-modes="light"><div class="nstack"><div class="glass ncard nc" style="--rank:0"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div><div class="glass ncard nc" style="--rank:1"><div class="ncard-hd"><i data-i="mail"></i><span class="t-strong grow ell">New email</span><span class="row-time">1 m</span></div><span class="ncard-text">From Jo: Saturday plans.</span></div><div class="glass ncard nc" style="--rank:2"><div class="ncard-hd"><i data-i="lists"></i><span class="t-strong grow ell">Shopping list</span><span class="row-time">2 m</span></div><span class="ncard-text">Sam added milk.</span></div></div></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Card: width; corner</td><td><code>s-16</code> five times and <code>s-5</code>; <code>r-lg</code></td><td>340 / 20</td><td>340 / 14</td></tr>
+    <tr><td>Card: height</td><td><code>s-12</code> and <code>s-6</code>; compact <code>s-12</code> and <code>s-5</code></td><td>72</td><td>68</td></tr>
+    <tr><td>Card: padding; gap between header and text</td><td><code>s-3</code>; 2</td><td>12 / 2</td><td>12 / 2</td></tr>
+    <tr><td>Header: gap between icon, title and time</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Distance from card to card</td><td>height and <code>s-2</code></td><td>80</td><td>76</td></tr>
+    <tr><td>Deck: distance between edges; widths</td><td><code>s-3</code>; 93% and 86%</td><td>12</td><td>12</td></tr>
+    <tr><td>Deck: opacity</td><td>first edge, second edge</td><td>85% / 60%</td><td>85% / 60%</td></tr>
+    <tr><td>Show less pill: height; room above the first card</td><td><code>s-6</code> and <code>s-1</code>; <code>s-8</code> and <code>s-1</code></td><td>28 / 36</td><td>28 / 36</td></tr>
+    <tr><td>Needs an answer chip: height</td><td><code>s-5</code></td><td>20</td><td>20</td></tr>
+    <tr><td>Ground</td><td colspan="3">Glass <code>glass</code>; the pill thick glass <code>glass-thick</code>; expired 55% opacity; the narrow form is the card row of the card component</td></tr>
+    <tr><td>Time on screen</td><td colspan="3">About 8 seconds; a question stays until answered or its deadline</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The desktop and the tablet:</b> at the top right, over everything, from 600 wide.</li>
+    <li><b>The phone, below 600 wide:</b> not floating; the card row marked New at the top of the Overview, and the dot on its tab.</li>
+    <li><b>The notification list:</b> every card that left the screen is a row there, in its section.</li>
+    <li><b>Described screens:</b> an assistant's notification is the same card as any other.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>
