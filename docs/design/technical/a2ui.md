@@ -66,7 +66,9 @@ form the device can present.
 | Desktop | A Rust renderer for Slint, which we expect to write or contribute to |
 
 The Rust renderer is the likely first library we contribute to or create.
-It is kept separate from the application so that others can use it.
+It is kept separate from the application so that others can use it. It
+is on the [list of crates that could be
+published](repository.md#crates-that-could-be-published).
 
 ## Requirements from the desktop brief
 
