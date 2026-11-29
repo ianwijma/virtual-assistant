@@ -12,7 +12,8 @@ Status: draft. How a wallpaper looks is in
 - **A gallery is a named set of pictures.** An admin makes it in the
   [admin panel](../clients/web-admin.md).
 - **An admin assigns a gallery** to one household device or to all of
-  them.
+  them. A device shows one gallery. A gallery assigned to that device
+  wins over one assigned to all household devices.
 - **Only household devices show a wallpaper.** Every other screen shows
   the system's own backdrop, and so does a household device that has no
   gallery.
@@ -24,33 +25,24 @@ Status: draft. How a wallpaper looks is in
 
 ## Pictures
 
-- **Photos in the common formats can be added.** They are scaled down,
-  and shown cropped to fill the screen with the centre kept.
+- **Photos in the common formats can be added.** The server keeps one
+  scaled-down copy, and each device crops it to its own screen, with the
+  centre kept, since tablets differ in shape.
 - **A device keeps the pictures of its gallery on the device,** so the
   idle screen shows them while home cannot be reached. Removing a picture
   or a gallery tells the devices to drop it.
-- **The pictures change by themselves, with a slow fade.** The time
+- **The pictures change by themselves, in order, with a slow fade.**
+  None is skipped. The time
   between them is a setting of each gallery, from one minute to a day,
   and starts at 5 minutes. With reduced motion the fade is at most a
   short one.
 - **Members will be able to add pictures** to a gallery when an admin
-  allows it. Guests cannot. This comes close to the first release; the
+  allows it, for each gallery, so that a household can keep one gallery
+  closed. The member who added a picture, and any admin, may remove it.
+  Guests cannot add pictures. This comes close to the first release; the
   first release has galleries made by an admin.
 
 ## Open questions
 
-- How an admin allows members to add pictures: for the whole household,
-  or for each gallery. Recommendation: for each gallery.
-- Whether a device can have more than one gallery, and which one wins
-  when a device is assigned a gallery and all household devices are
-  assigned another. Recommendation: one gallery per device, and the one
-  assigned to the device wins, as with other settings.
-- Whether pictures change in order or at random. Recommendation: in
-  order, so that none is skipped.
-- Who may remove a picture a member added. Recommendation: the member
-  and any admin.
 - The limits on pictures: their size, how many a gallery holds, and the
   storage they may take. This can be settled while building.
-- Whether the server cuts a picture to a fixed shape or each device
-  crops it to its own screen. Recommendation: the server keeps one
-  scaled-down copy and each device crops it, since tablets differ.
