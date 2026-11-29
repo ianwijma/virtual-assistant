@@ -46,6 +46,20 @@ into when a second language is added.
 - A language other than Rust is allowed only in the UI and platform-glue
   layer. See principle 4 in [the overarching design](../README.md).
 
+## Dependencies
+
+- **Existing crates come first.** A need is met with a publicly
+  available crate where one exists.
+- **A missing feature is contributed** to the existing crate, in place
+  of writing our own.
+- **Our own crate is the last resort.** It is written only when no crate
+  exists, or the existing ones are badly out of date or lack whole
+  pieces we need.
+- **A generic crate of ours is published for others to use.** It gets a
+  strong, unique name of its own, without the `heem-` prefix. Publishing
+  one adds upkeep, so each needs the owner's approval first.
+- Every dependency must fit [the licence](licensing-and-hardware.md).
+
 ## Git
 
 - Pull requests go into `develop`. `main` receives releases.
@@ -79,6 +93,11 @@ before.
 
 ## Open questions
 
+- Creating a crate against reusing one: per need, which existing crates
+  are used, where a contribution to one is needed, and where our own
+  crate is the only way. Also how publishing our own generic crate
+  works: the name, the account that owns it on crates.io, who keeps it
+  up, and what it costs the project. This is research still to do.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
