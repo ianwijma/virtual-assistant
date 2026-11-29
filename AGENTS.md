@@ -11,7 +11,9 @@ This project is in planning. There is no code yet.
   copy its summoning rules.
 - Do not decide open questions on your own. `docs/open-questions.md` is
   the full list the owner answers from, and each question also sits at the
-  end of its design file. Keep the two in step.
+  end of its design file. Keep the two in step. You may suggest an answer.
+  It is decided only when the owner approves it. See
+  [Open questions](#open-questions).
 - When an answer raises a new question, or you had to interpret it, add
   the question to `docs/open-questions.md` and its design file. Do not ask
   the owner to clarify in conversation.
@@ -34,3 +36,98 @@ This project is in planning. There is no code yet.
 - Work goes through pull requests into `develop`. `main` receives releases.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
   hardware that is sold.
+
+## How the owner works
+
+These are the ways of working the owner has asked for more than once.
+Follow them without being asked.
+
+### Open questions
+
+Every new module, feature or design raises decisions. They go through
+this cycle. Run it until the list is empty or the owner says stop.
+
+1. **Register.** Write every new question into `docs/open-questions.md`
+   and its design file as soon as it comes up. Do this first, before
+   asking anything.
+2. **Suggest answers.** Try to answer each question yourself. Where you
+   are fairly sure, write the suggested answer with the question and move
+   it under "To confirm". Where you are not sure, leave the question open.
+3. **Ask the open questions.** Put the questions you could not answer to
+   the owner, in the list's order.
+4. **Have the suggested answers approved.** Then put the suggested answers
+   to the owner. A suggested answer is not a decision until the owner
+   approves it. Do not build on it before that.
+5. **Record.** Write each answer into its design file, remove the
+   question, and add a line to `docs/decisions.md`. Commit and push.
+6. **Repeat.** Answers raise new questions. Take them through the same
+   cycle, starting at step 1.
+
+How to ask:
+
+- Ask in the question input, not in the thread. The owner often reads on
+  a phone, where long thread messages are hard to follow.
+- Show three or four items at a time. Put the full text of each item in
+  the input, so it can be answered without reading the thread.
+- For suggested answers, make it a multiple choice. The owner ticks every
+  answer they approve and writes feedback on the ones they do not.
+- For open questions, give two or three concrete options. The owner can
+  always type their own answer.
+- A question about how something looks comes with a rendered picture of
+  the options, shown in the thread before the question. Never draw a user
+  interface with text characters.
+- The owner often dictates. An answer can be loose or mis-heard. Record an
+  unclear answer as a reading under "To confirm". Do not stop to ask.
+
+### Design work
+
+- Go from narrow to wide. Agree on the style first, then on one example,
+  then build the rest. Do the same in levels: core parts, then the parts
+  built from them, then whole screens. Do not produce many things at once.
+- Show several clearly different designs of one thing and let the owner
+  choose, before drawing many screens.
+- Show the pictures first, each one whole. Ask after that.
+- Present research as a report that is mostly visual, with little text,
+  and end it with a recommendation.
+- Each subject has its own thread and its own pull request. When a
+  decision in one area changes another, for example a visual decision
+  that changes the technical design, carry it into the other area's
+  documents, or name it as work for that area's thread.
+
+### Delegation
+
+- The agent the owner talks to is the lead. It plans, briefs, decides what
+  to suggest and checks the result. Subagents do the writing, reading and
+  research.
+- Use the cheapest model that can do the job, and set the model for every
+  subagent.
+
+### Commits and pull requests
+
+- Commit and push every change to a document as the work is done, so
+  there is a trace. Do not wait to be asked. Large files such as videos
+  stay out of the repository.
+- Before you call a pull request ready, check two things and report them.
+  Every decision and every answered question is written into its design
+  file. No open question or suggested answer that the pull request
+  depends on is still waiting.
+- Have a different model review the pull request before the merge. Fix
+  the small findings yourself. A finding that needs a decision becomes a
+  suggested answer for the owner.
+
+## Keeping this file current
+
+This file is improved all the time. The owner should not have to ask for
+the same thing again and again.
+
+- Watch for repetition. When the owner asks for the same thing, or
+  corrects the same thing, two or more times, in one thread or across
+  threads, it is a pattern.
+- Suggest adding the pattern to this file. Give the wording you would
+  add. Do it at a natural pause, not in the middle of other work, and do
+  not wait for the owner to bring it up.
+- When the owner agrees, add it to "How the owner works" in a pull
+  request. Keep each entry short and general. Leave out anything that
+  only held for one task.
+- When the owner changes how they work, change the entry. Do not keep a
+  rule that is no longer followed.

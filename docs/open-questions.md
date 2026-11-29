@@ -10,7 +10,7 @@ once here.
 
 | Part | What is in it | Who moves it forward |
 |---|---|---|
-| [To confirm](#to-confirm) | Readings of earlier answers | The owner, only if a reading is wrong |
+| [To confirm](#to-confirm) | Readings of earlier answers, and answers an agent suggests | The owner. A reading stands unless it is wrong. A suggested answer needs approval |
 | [1. Now](#1-now) | Questions that shape the data, the protocol, who may do what, or what the first release contains. A late answer means rework | The owner |
 | [2. Next](#2-next) | Questions that shape one part. Each is needed before that part is designed in detail | The owner |
 | [3. Later](#3-later) | Details and numbers that can be settled while building | The owner |
@@ -43,6 +43,11 @@ This is how a question moves from open to decided.
 Rules that go with the flow:
 
 - A question is never decided by anyone but the owner.
+- An agent may suggest an answer to a question. The question then moves
+  under "To confirm" with the suggested answer. It is decided only when
+  the owner approves it, and nothing is built on it before that. How
+  questions and suggested answers are put to the owner is in
+  [AGENTS.md](../AGENTS.md#open-questions).
 - A reading under "To confirm" stands as written in the design until the
   owner corrects it. No reply means it is accepted.
 - A question that needs investigation, not an opinion, stays in the list
