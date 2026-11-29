@@ -35,8 +35,8 @@ assistant from a browser. This leaves out two cases:
 - **A tablet too old for the app** cannot be a household device.
 - **A guest with only a browser** cannot talk to a guest assistant.
 
-Whether the first release accepts this gap is a question in
-[voice](../voice/README.md#open-questions).
+The first release accepts this gap and says so. It offers neither of
+them a way in, such as a typed chat in the browser.
 
 ## Design
 
