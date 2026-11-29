@@ -18,24 +18,19 @@ crates/
   ai/         # provider layer
   tailnet/    # remote access backends
   ui/         # shared screens, A2UI renderer
-  tokens/     # generator of the themes, and the working out of a token from the accent
 apps/
   server/  desktop/  mobile/  web-admin/  web-voice/
-design/
-  tokens/     # single source for all themes
-  assets/     # bundled fonts, icons, sounds and logo
 docs/
 ```
 
 Crates and binaries use the neutral prefix `va-` until the product has a
 name.
 
-The tokens in `design/tokens/` are the single source of every theme.
-Our own generator turns them into the themes for Slint, SwiftUI, Jetpack
-Compose and CSS as a build step. The token source and the bundled
-fonts, icons, sounds and logo live under `design/`. The generator is a
-crate under `crates/`, since it is Rust code. See
-[design tokens](design-tokens.md). English is the only language at
+The token source is the single source of every theme. Our own generator
+turns it into the themes for Slint, SwiftUI, Jetpack Compose and CSS as
+a build step. The token source and the bundled fonts, icons, sounds and
+logo are kept together, apart from the code. The generator is a crate,
+since it is Rust code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
 
@@ -81,6 +76,10 @@ before.
 
 ## Open questions
 
+- The layout of the repository as a monorepo of crates and applications,
+  with the names of its folders. An agent proposes it when
+  implementation starts, since the owner is not a Rust developer and
+  wants guidance.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
