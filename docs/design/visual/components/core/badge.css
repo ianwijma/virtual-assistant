@@ -2,7 +2,8 @@
   Badge. See badge.html.
   Dot:    .dot (8, takes the colour of its text)  .dot.neutral  .dot.accent  .dot.success  .dot.warning  .dot.danger
   Count:  .count (accent)  .count.neutral
-  Placed: .has-badge on the host (an icon, an icon box), the badge inside it; it sits on the corner,
+  Placed: .has-badge on the host (an icon, an icon box), the badge inside it; it sits on the corner and grows
+          away from it, never pushing a neighbour,
           with a ring of the ground behind it. The ring is --badge-ground, which is
           glass-solid and is set again on a plain surface.
   A changed field: .dot.accent beside its label.
@@ -24,9 +25,13 @@
 .has-badge { --badge-ground: var(--glass-solid); position: relative; display: inline-flex; }
 .surface .has-badge { --badge-ground: var(--bg); }
 .has-badge > .dot, .has-badge > .count {
-  position: absolute; right: calc(var(--s-1) * -1); top: calc(var(--s-1) * -1);
+  position: absolute; top: calc(var(--s-1) * -1);
   box-shadow: 0 0 0 calc(var(--s-1) / 2) var(--badge-ground);
 }
+/* The badge is fixed by its left edge, so a wider count (9 to 12) grows away from the icon's corner, to the right.
+   It is out of the flow, so it never pushes its neighbours or the icon. */
+.has-badge > .dot { left: calc(100% - var(--s-1)); }
+.has-badge > .count { left: calc(100% - var(--s-3)); }
 
 /* Motion. A mark that arrives pops onto its host with the light overshoot (t-base, spring); a count that
    changes pops a little (.is-bump). Add the class when it happens. */

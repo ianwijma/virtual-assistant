@@ -3,7 +3,9 @@
   Parts:   .radio  (the round mark: a ring, and a ring that fills in when chosen)
            .choices  (a group)  .choice  (a row: radio, title, second line)
            .choice-t  .choice-s
-           .opt  (a choice as a card)  .opt-h  (its head: title and radio)
+           .opt  (a choice as a card, no radio: the chosen one is the accent outline)  .opt-h  (its head: the title)
+           .choices.slide  (optional: one ground slides to the chosen row; give .choices --choice-y and --choice-h,
+           the top and the height of the chosen row. Without .slide each row has its own ground.)
   States:  :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus
            [disabled]/.is-disabled  .is-on or .is-selected (or aria-checked="true")
   Local custom property: none. The radio is --icon-sm wide; its chosen ring is 28% of that.
@@ -14,15 +16,14 @@
   transition: border-width var(--t-base) var(--spring), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--spring);
 }
 .radio.is-on, .radio.is-selected, .radio[aria-checked="true"],
-.is-selected > .radio, .is-on > .radio, [aria-checked="true"] > .radio,
-.is-selected > .opt-h > .radio { border-color: var(--accent); border-width: calc(var(--icon-sm) * .28); }
+.is-selected > .radio, .is-on > .radio, [aria-checked="true"] > .radio { border-color: var(--accent); border-width: calc(var(--icon-sm) * .28); }
 .radio:hover, .radio.is-hover, .choice:hover .radio, .choice.is-hover .radio { border-color: var(--text-2); }
 .radio.is-on:hover, .radio.is-selected:hover, .radio.is-on.is-hover, .radio.is-selected.is-hover,
 .choice.is-selected:hover .radio, .choice.is-selected.is-hover .radio { border-color: var(--accent); }
-.radio:active, .radio.is-pressed, .choice:active .radio, .choice.is-pressed .radio, .opt:active .radio { transform: scale(.88); }
+.radio:active, .radio.is-pressed, .choice:active .radio, .choice.is-pressed .radio { transform: scale(.88); }
 .radio.is-focus, .radio:focus-visible { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
-.radio[disabled], .radio.is-disabled, .is-disabled > .radio, .is-disabled > .opt-h > .radio { pointer-events: none; border-color: var(--line); }
-.radio.is-disabled.is-on, .radio.is-disabled.is-selected, .is-disabled.is-selected > .radio, .is-disabled.is-selected > .opt-h > .radio {
+.radio[disabled], .radio.is-disabled, .is-disabled > .radio { pointer-events: none; border-color: var(--line); }
+.radio.is-disabled.is-on, .radio.is-disabled.is-selected, .is-disabled.is-selected > .radio  {
   border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 
 /* A choice: a row that carries one of several answers. */
@@ -43,17 +44,48 @@
 .choice[disabled], .choice.is-disabled { pointer-events: none; background: none; }
 .choice.is-disabled .choice-t, .choice.is-disabled .choice-s { color: var(--text-3); }
 
-/* The card form: the same choice with more room, for a few big answers. */
-.opt {
-  display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; cursor: pointer; user-select: none;
-  padding: var(--pad); border-radius: var(--r-lg); text-align: left; color: var(--text);
-  background: var(--surface-tint), var(--surface); border: 1px solid var(--line);
-  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+/* The sliding ground (optional). With .slide the soft accent ground is one piece that slides from the old row to the
+   new one with the spring, like the thumb of the segmented control. A chosen row keeps no ground of its own then.
+   The page works out --choice-y (the top of the chosen row) and --choice-h (its height). With reduced motion nothing
+   slides: the ground goes back to each row, and the change of place is a fade of 100 ms. */
+.choices.slide { position: relative; }
+.choices.slide::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--choice-h, 0); z-index: 0;
+  transform: translateY(var(--choice-y, 0)); border-radius: var(--r-md); background: var(--accent-soft);
+  transition: transform var(--t-base) var(--spring), height var(--t-base) var(--spring);
 }
-.opt-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); font: var(--type-body-strong); }
+.choices.slide > .choice { position: relative; z-index: 1; }
+.choices.slide > .choice.is-selected, .choices.slide > .choice.is-on, .choices.slide > .choice[aria-checked="true"],
+.choices.slide > .choice.is-selected:active, .choices.slide > .choice.is-selected.is-pressed { background: transparent; }
+.reduced-motion .choices.slide::before { display: none; }
+.reduced-motion .choices.slide > .choice.is-selected, .reduced-motion .choices.slide > .choice.is-on,
+.reduced-motion .choices.slide > .choice[aria-checked="true"] { background: var(--accent-soft); }
+.reduced-motion .choice { transition: background var(--t-base) var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .choices.slide::before { display: none; }
+  .choices.slide > .choice.is-selected, .choices.slide > .choice.is-on, .choices.slide > .choice[aria-checked="true"] { background: var(--accent-soft); }
+}
+
+/* The card form: the same choice with more room, for a few big answers. It has no radio. The chosen card has an
+   outline of 2 in the accent; the others have a hairline of 1. The outline is drawn by ::after on top of a box that
+   keeps the same size, so nothing shifts when the choice changes. */
+.opt {
+  position: relative; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; cursor: pointer; user-select: none;
+  padding: var(--pad); border-radius: var(--r-lg); text-align: left; color: var(--text);
+  background: var(--surface-tint), var(--surface);
+  transition: background var(--t-fast) var(--ease);
+}
+.opt::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  border: 1px solid var(--line);
+  transition: border-color var(--t-fast) var(--ease), border-width var(--t-fast) var(--ease);
+}
+.opt-h { display: flex; align-items: center; gap: var(--s-3); font: var(--type-body-strong); }
 .opt-s { font: var(--type-label); color: var(--text-2); }
-.opt:hover, .opt.is-hover { border-color: var(--text-3); }
+.opt:hover::after, .opt.is-hover::after { border-color: var(--text-3); }
 .opt:active, .opt.is-pressed { background: var(--control-hover); }
-.opt.is-selected, .opt.is-on, .opt[aria-checked="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.opt.is-selected::after, .opt.is-on::after, .opt[aria-checked="true"]::after { border-color: var(--accent); border-width: var(--focus-ring); }
+.opt.is-focus, .opt:focus-visible { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
 .opt[disabled], .opt.is-disabled { pointer-events: none; }
 .opt.is-disabled .opt-h, .opt.is-disabled .opt-s { color: var(--text-3); }
+.opt.is-disabled.is-selected::after { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }

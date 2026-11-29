@@ -52,7 +52,7 @@
 
 <section class="spec">
   <h2>Placed on a corner</h2>
-  <p>On an icon or an icon box the badge sits on the top right corner, with a ring of the ground around it so that it is cut out of what is behind. A dot says something is new. A count says how many.</p>
+  <p>On an icon or an icon box the badge sits on the top right corner, with a ring of the ground around it so that it is cut out of what is behind. A dot says something is new. A count says how many. A count that changes pops a little. A count that gets wider, from 9 to 12, grows away from the icon's corner, to the right, and never pushes its neighbours: the badge is fixed by its inner edge and takes no room in the line.</p>
   <div class="demo">
     <div class="cells">
       <figure class="cell"><span class="has-badge"><i data-i="bell"></i><i class="dot accent"></i></span><figcaption>Dot on an icon</figcaption></figure>
@@ -93,7 +93,7 @@
     <tr><td>Count, height and least width</td><td><code>s-4</code></td><td>16</td><td>16</td></tr>
     <tr><td>Count, number</td><td><code>type-caption</code> at weight 700</td><td>11</td><td>11</td></tr>
     <tr><td>Count, space at the sides</td><td><code>s-1</code></td><td>4</td><td>4</td></tr>
-    <tr><td>Place on the corner</td><td><code>s-1</code> outside the top and right edges</td><td>4</td><td>4</td></tr>
+    <tr><td>Place on the corner</td><td><code>s-1</code> above the top edge; fixed by its left edge, so a wider count grows outward</td><td>4</td><td>4</td></tr>
     <tr><td>Ring of the ground</td><td><code>s-1</code> halved, in <code>glass-solid</code> (<code>bg</code> on plain)</td><td>2</td><td>2</td></tr>
     <tr><td>Colour</td><td colspan="3">Accent <code>accent</code> with <code>on-accent</code>; neutral <code>text-2</code> with <code>bg</code>; status <code>success</code> <code>warning</code> <code>danger</code></td></tr>
   </table>

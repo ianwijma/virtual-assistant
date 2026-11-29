@@ -16,42 +16,44 @@ None is approved yet.
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
+Once the core components are approved, the five mockups are drawn again
+from them, to check that everything still fits.
 
 ## The core components
 
 Open [index.html](index.html) in a browser for the whole set. A page
 needs the internet once, to load the typeface.
 
-| Component | Group | What it is | Not decided | State |
-|---|---|---|---|---|
-| [Surface](core/surface.html) | Ground | What everything else sits on. |  | To review |
-| [Button](core/button.html) | Actions | Starts an action. |  | To review |
-| [Round button](core/round-button.html) | Actions | The buttons of a call | 1 | To review |
-| [Link](core/link.html) | Actions | Words that take you somewhere else. | 2 | To review |
-| [Text field](core/field.html) | Input | Where a person types a word, a name or a number. | 1 | To review |
-| [Search](core/search.html) | Input | Two forms. |  | To review |
-| [Code](core/code.html) | Input | Six boxes for the code that signs in a device. |  | To review |
-| [Select](core/select.html) | Input | A closed list of choices, for a setting with a few fixed answers, such as a model, a language or a wake word. | 1 | To review |
-| [Toggle](core/toggle.html) | Input | Turns one setting on or off. |  | To review |
-| [Checkbox](core/checkbox.html) | Input | The round tick of a list item | 1 | To review |
-| [Radio](core/radio.html) | Input | Chooses one of several answers. |  | To review |
-| [Segmented control](core/segmented.html) | Input | Chooses one of two to four short options, all in sight. |  | To review |
-| [Slider](core/slider.html) | Input | Sets a number between two ends | 1 | To review |
-| [Swatch](core/swatch.html) | Input | Chooses an accent. | 2 | To review |
-| [Icon](core/icon.html) | Display | A small picture that says what a control does. |  | To review |
-| [Chip](core/chip.html) | Display | A small round label. | 1 | To review |
-| [Badge](core/badge.html) | Display | The dot and the count |  | To review |
-| [Key](core/key.html) | Display | The hint of a keyboard key. |  | To review |
-| [Avatar](core/avatar.html) | Display | A person is a round photo, or their initial, inside a ring in their own accent. | 1 | To review |
-| [Label](core/label.html) | Display | The small pieces of text that give a screen its structure |  | To review |
-| [Progress](core/progress.html) | Feedback | Everything that shows waiting or how far | 1 | To review |
-| [Banner](core/banner.html) | Feedback | A message across the top of a screen or of a part | 1 | To review |
-| [Row](core/row.html) | Parts of a list, a menu and a chat | The list row, the part used most. |  | To review |
-| [Menu](core/menu.html) | Parts of a list, a menu and a chat | A short list of actions that opens over the screen, from a tray icon, a more button or a name. | 1 | To review |
-| [Bubble](core/bubble.html) | Parts of a list, a menu and a chat | The chat bubble. |  | To review |
+| Component | Group | What it is | State |
+|---|---|---|---|
+| [Surface](core/surface.html) | Ground | What everything else sits on. | To review |
+| [Button](core/button.html) | Actions | Starts an action. | To review |
+| [Round button](core/round-button.html) | Actions | The buttons of a call | To review |
+| [Link](core/link.html) | Actions | Words that take you somewhere else. | To review |
+| [Text field](core/field.html) | Input | Where a person types a word, a name or a number. | To review |
+| [Search](core/search.html) | Input | Two forms. | To review |
+| [Code](core/code.html) | Input | Six boxes for the code that signs in a device. | To review |
+| [Select](core/select.html) | Input | A closed list of choices, for a setting with a few fixed answers, such as a model, a language or a wake word. | To review |
+| [Toggle](core/toggle.html) | Input | Turns one setting on or off. | To review |
+| [Checkbox](core/checkbox.html) | Input | The round tick of a list item | To review |
+| [Radio](core/radio.html) | Input | Chooses one of several answers. | To review |
+| [Segmented control](core/segmented.html) | Input | Chooses one of two to four short options, all in sight. | To review |
+| [Slider](core/slider.html) | Input | Sets a number between two ends | To review |
+| [Swatch](core/swatch.html) | Input | Chooses an accent. | To review |
+| [Icon](core/icon.html) | Display | A small picture that says what a control does. | To review |
+| [Chip](core/chip.html) | Display | A small round label. | To review |
+| [Badge](core/badge.html) | Display | The dot and the count | To review |
+| [Key](core/key.html) | Display | The hint of a keyboard key. | To review |
+| [Avatar](core/avatar.html) | Display | A person is a round photo, or their initial, inside a ring in their own accent. | To review |
+| [Label](core/label.html) | Display | The small pieces of text that give a screen its structure | To review |
+| [Progress](core/progress.html) | Feedback | Everything that shows waiting or how far | To review |
+| [Banner](core/banner.html) | Feedback | A message across the top of a screen or of a part | To review |
+| [Row](core/row.html) | Parts of a list, a menu and a chat | The list row, the part used most. | To review |
+| [Menu](core/menu.html) | Parts of a list, a menu and a chat | A short list of actions that opens over the screen, from a tray icon, a more button or a name. | To review |
+| [Bubble](core/bubble.html) | Parts of a list, a menu and a chat | The chat bubble. | To review |
 
-"Not decided" counts the points on a page that are drawn with their
-options for the owner to choose from. They are also in
+The points that were drawn with their options are decided and written
+into [components.md](../components.md). What is still open is in
 [the open questions](../../../open-questions.md).
 
 ## How the core components move
@@ -66,6 +68,7 @@ follow are in [motion.md](../motion.md).
 |---|---|---|
 | [Controls](motion/controls.html) | Button, round button, toggle, checkbox, radio, segmented control, slider, chip | To review |
 | [Fields and menus](motion/fields-and-menus.html) | Text field, message field, search, code, select and menu, swatch, link | To review |
+| [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, for the owner to choose from | To choose from |
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | To review |
 
 The sheet in the third film is drawn for the film only. It becomes a
@@ -101,15 +104,14 @@ their own source.
 
 The owner reviews a page and says what to change. When a page is
 approved, its state in the table above and on the page becomes
-"Approved", and its "not decided" points are answered through
-[the open questions](../../../open-questions.md).
+"Approved".
 
 ## What stays as it is for now
 
 [examples/components.css](../examples/components.css) and
 [examples/components.html](../examples/components.html) are the first
 example components. The mockups are drawn with them, so they stay until
-the mockups are drawn from this library.
+the mockups are drawn again from this library.
 
 ## Open questions
 

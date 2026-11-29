@@ -47,7 +47,9 @@ input.field-text::placeholder { color: var(--text-3); opacity: 1; }
 .field.is-disabled, .field[disabled] { color: var(--text-3); background: var(--control); pointer-events: none; }
 .field.is-disabled > svg.ic { color: var(--text-3); }
 /* Read-only: full-strength text on no ground, so it reads as a value and not as a thing to fill in. */
-.field.is-readonly { background: transparent; border-style: dashed; }
+.field.is-readonly, .field.is-readonly:hover { background: transparent; border-style: dashed; }
+/* A value that can be copied has a quiet icon button (icon copy) at its right end, inside the outline. For a moment
+   after a touch its icon is check: swap the icon and put .is-copied on the button (a still on the example page). */
 
 /* Hint and message: one line under the field. */
 .field-hint { font: var(--type-caption); color: var(--text-2); }

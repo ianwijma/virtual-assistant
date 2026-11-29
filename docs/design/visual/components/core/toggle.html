@@ -19,7 +19,7 @@
 
 <section class="spec">
   <h2>States</h2>
-  <p>A toggle turns one thing on or off, and the change takes hold at once. Pointing at it darkens the track. Pressing it widens the knob a little, as on Apple's toggle; this is a small extra and easy to drop. Focus is a ring in the accent. A disabled toggle looks the same whatever its use, with a dimmer knob.</p>
+  <p>A toggle turns one thing on or off, and the change takes hold at once. Pointing at it darkens the track. Pressing it widens the knob a little, as on Apple's toggle. A part that grows in a state never moves anything around it: the track and the outer size of the toggle stay the same, because the room for the widest knob is always there. Focus is a ring in the accent. A disabled toggle looks the same whatever its use, with a dimmer knob.</p>
   <div class="demo">
     <div class="cells "><figure class="cell "><span class="toggle "></span><figcaption>Off</figcaption></figure><figure class="cell "><span class="toggle is-on"></span><figcaption>On</figcaption></figure><figure class="cell "><span class="toggle is-hover"></span><figcaption>Pointed at, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-hover"></span><figcaption>Pointed at, on</figcaption></figure><figure class="cell "><span class="toggle is-pressed"></span><figcaption>Pressed, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-pressed"></span><figcaption>Pressed, on</figcaption></figure><figure class="cell "><span class="toggle is-focus"></span><figcaption>Focus, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-focus"></span><figcaption>Focus, on</figcaption></figure><figure class="cell "><span class="toggle is-disabled"></span><figcaption>Disabled, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-disabled"></span><figcaption>Disabled, on</figcaption></figure></div>
   </div>
@@ -66,7 +66,8 @@
     <tr><td>Corner</td><td><code>r-full</code></td><td>round</td><td>round</td></tr>
     <tr><td>Knob</td><td>local <code>--toggle-knob</code> (needs a token)</td><td>20</td><td>14</td></tr>
     <tr><td>Space round the knob</td><td>local <code>--toggle-gap</code></td><td>3</td><td>3</td></tr>
-    <tr><td>Knob when pressed</td><td><code>s-1</code> wider</td><td>24</td><td>18</td></tr>
+    <tr><td>Knob when pressed</td><td><code>s-1</code> wider, inside the track; its far edge stays put</td><td>24</td><td>18</td></tr>
+    <tr><td>Room reserved</td><td colspan="3">The track and the outer size never change when the knob widens: the widest knob fits inside the gap of 3 at each end</td></tr>
     <tr><td>Setting line height</td><td><code>row-h</code></td><td>52</td><td>36</td></tr>
     <tr><td>Space between the line and the toggle</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
     <tr><td>Ground</td><td colspan="3">Off <code>control-hover</code>; on <code>accent</code>; knob <code>glass-solid</code>, on <code>on-accent</code></td></tr>
@@ -80,7 +81,7 @@
   <ul class="rules">
     <li><b>Settings:</b> every on or off setting of the admin panel, the desktop settings and the app, such as wake word listening, read notifications aloud or show timers on the idle screen.</li>
     <li><b>The voice page:</b> the few on or off choices of a browser that is set up.</li>
-    <li><b>Not here:</b> choosing one of several is a <a href="radio.html">radio</a> or a <a href="segmented.html">segmented control</a>; choosing several is the <a href="checkbox.html">checkbox</a>.</li>
+    <li><b>Not here:</b> choosing one of several is a <a href="radio.html">radio</a> or a <a href="segmented.html">segmented control</a>; choosing several things in settings is a toggle for each.</li>
   </ul>
 </section>
 

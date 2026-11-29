@@ -1,21 +1,16 @@
 /*
   Link. See link.html. Words that go somewhere else, in a sentence or on their own.
-  Link:  .link (the text colour, underlined)  .link.accent (the accent, weight 600)
+  Link:  .link (the text colour, underlined, on glass and plain alike)
          states .is-hover  .is-pressed  .is-focus ; a visited link looks like any other
-  Back:  .back (plain, secondary)  .back.pill (on a ground)  .back.arrow (an accent arrow alone)
+  Back:  .back (plain text with an arrow)
 */
 .link {
   color: var(--text-2); font: var(--type-label); text-decoration: underline; text-underline-offset: var(--s-1);
   cursor: pointer; border-radius: var(--r-xs); white-space: nowrap;
-  transition: color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), text-decoration-color var(--t-fast) var(--ease);
+  transition: color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), text-decoration-color var(--t-fast) var(--ease), text-decoration-thickness var(--t-fast) var(--ease);
 }
-.link:hover, .link.is-hover { color: var(--text); }
+.link:hover, .link.is-hover { color: var(--text); text-decoration-thickness: var(--focus-ring); }
 .link:active, .link.is-pressed { color: var(--text); opacity: .7; }
-.link.accent { color: var(--accent); font-weight: 600; text-decoration: underline; text-decoration-color: transparent; }
-.link.accent:hover, .link.accent.is-hover { text-decoration-color: currentColor; }
-.link.accent:active, .link.accent.is-pressed { text-decoration-color: currentColor; opacity: .7; }
-/* An accent word never sits straight on glass: it gets a solid ground. */
-.glass .link.accent, .glass-thick .link.accent { background: var(--glass-solid); padding: 0 var(--s-1); }
 
 .back {
   display: inline-flex; align-items: center; gap: var(--s-1); color: var(--text-2);
@@ -25,12 +20,6 @@
 .back svg.ic { width: var(--icon-sm); height: var(--icon-sm); transition: translate var(--t-fast) var(--spring); }
 .back:hover, .back.is-hover { color: var(--text); }
 .back:active, .back.is-pressed { color: var(--text); opacity: .7; }
-.back.pill { height: var(--control-h-sm); padding: 0 var(--s-3) 0 var(--s-2); border-radius: var(--r-full); background: var(--control); color: var(--text); }
-.back.pill:hover, .back.pill.is-hover, .back.pill:active, .back.pill.is-pressed { background: var(--control-hover); }
-.back.arrow { color: var(--accent); }
-.back.arrow svg.ic { width: var(--icon); height: var(--icon); }
-.back.arrow:hover, .back.arrow.is-hover { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
-.glass .back.arrow, .glass-thick .back.arrow { background: var(--glass-solid); border-radius: var(--r-full); padding: var(--s-1); }
 
 /* Motion. See ../motion/fields-and-menus.html. On a press the arrow of a back link nudges left and returns. */
 .back:active svg.ic, .back.is-pressed svg.ic { translate: calc(var(--s-1) * -1) 0; }

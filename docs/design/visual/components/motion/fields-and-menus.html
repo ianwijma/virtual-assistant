@@ -72,7 +72,7 @@ var builders = {
   s6: function () { var n = ['tide', 'Tide', 'ember', 'Ember', 'blossom', 'Blossom', 'cherry', 'Cherry', 'aurora', 'Aurora', 'moss', 'Moss', 'graphite', 'Graphite'], h = '';
     for (var i = 0; i < n.length; i += 2) h += '<div class="swi' + (i === 0 ? ' is-selected' : '') + '" data-a="' + n[i] + '"><span class="sw accent-' + n[i] + (i === 0 ? ' is-selected' : '') + '" id="sw-' + n[i] + '"></span><span>' + n[i + 1] + '</span></div>';
     return '<div class="z2"><div class="glass card" style="gap:var(--s-4)"><span class="t-heading">Accent colour</span><div class="swrow" style="padding:var(--s-2) 0 var(--s-1)">' + h + '</div><div class="actions" style="display:flex"><span class="btn btn-primary btn-block">Save</span></div></div></div>'; },
-  s7: function () { return '<div class="z2"><div class="glass link-stack"><span class="link" id="l1">Forgot the code?</span><span class="link accent" id="l2">See all timers</span><span class="back" id="l3">' + ic('caret-left') + 'Devices</span></div></div>'; }
+  s7: function () { return '<div class="z2"><div class="glass link-stack"><span class="link" id="l1">Forgot the code?</span><span class="link" id="l2">See all timers</span><span class="back" id="l3">' + ic('caret-left') + 'Devices</span></div></div>'; }
 };
 
 var accent = 'tide';
@@ -209,7 +209,7 @@ f.play(async function (f) {
   await f.say('A swatch pointed at grows a little; pressing shrinks it', 't-fast · spring');
   var ember = $('#sw-ember'), aurora = $('#sw-aurora');
   await f.move(ember); f.hover(ember); await f.wait(600); await f.press(ember, 300);
-  await f.say('Choosing: the ring appears on the new swatch and the whole stage changes accent', 't-base · t-slow · spring · ease');
+  await f.say('Choosing: the tick badge pops onto the new swatch and leaves the old one, and the stage changes accent', 't-base · spring, t-fast · ease, t-slow · ease');
   choose('ember'); f.hover(ember, false); await f.wait(1500);
   await f.move(aurora); f.hover(aurora); await f.wait(350); await f.press(aurora, 240);
   choose('aurora'); f.hover(aurora, false); await f.wait(1500);
@@ -217,9 +217,9 @@ f.play(async function (f) {
   /* 7. Link */
   await show('s7', 'Link');
   var l1 = $('#l1'), l2 = $('#l2'), l3 = $('#l3');
-  await f.say('Pointing at a link changes its colour; pressing dims it', 't-fast · ease');
+  await f.say('Pointing at a link: it goes to the full text colour and the underline thickens; pressing dims it', 't-fast · ease');
   await f.move(l1); f.hover(l1); await f.wait(600); await f.press(l1, 500); f.hover(l1, false); await f.wait(400);
-  await f.say('An accent link draws its underline when pointed at', 't-fast · ease');
+  await f.say('Every link is the same, on glass or on a plain page', 't-fast · ease');
   await f.move(l2); f.hover(l2); await f.wait(700); await f.press(l2, 400); f.hover(l2, false); await f.wait(400);
   await f.say('On the back link the arrow nudges a little to the left and returns', 't-fast · spring');
   await f.move(l3); f.hover(l3); await f.wait(500); await f.press(l3, 420); f.hover(l3, false); await f.wait(1100);

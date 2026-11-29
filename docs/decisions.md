@@ -487,3 +487,29 @@ are 25 November 2026 unless a section says otherwise.
 | 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
 | 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |
 | 462 | Every shared element gets its own drawn example, in a thread of its own after the visual design is merged | [components](design/visual/components.md) |
+| 463 | A slider is a thick track that fills, with no knob, on every client | [components](design/visual/components.md) |
+| 464 | There is no square checkbox: several things in settings are a toggle each, and the round tick marks a list item as done | [components](design/visual/components.md) |
+| 465 | The chosen accent swatch carries a small tick, and the swatch for an own colour is a ring of hues | [components](design/visual/components.md) |
+| 466 | A link is underlined in the text colour, and the back link is plain text with an arrow | [components](design/visual/components.md) |
+| 467 | A menu has no lines between its items, its groups are set apart by a divider, and its items arrive together | [components](design/visual/components.md) |
+| 468 | A select opens as a menu under its field on every client | [components](design/visual/components.md) |
+| 469 | A value that cannot be changed has a dashed outline, with a copy button at its end when it can be copied | [components](design/visual/components.md) |
+| 470 | A password is shown and hidden with the words Show and Hide | [components](design/visual/components.md) |
+| 471 | A muted microphone is slashed, in the danger colour on a solid ground, with the word Muted | [components](design/visual/components.md) |
+| 472 | The Talk button of the voice page is a pill with the word | [components](design/visual/components.md) |
+| 473 | The word under a round button always sits on a small glass ground | [components](design/visual/components.md) |
+| 474 | The dots of a set-up show what is done, the step now and what is to come | [components](design/visual/components.md) |
+| 475 | A banner has a line in the colour of its kind under it | [components](design/visual/components.md) |
+| 476 | A choice drawn as a card is shown as chosen by its outline alone | [components](design/visual/components.md) |
+| 477 | A part that grows in a state moves nothing around it, and the toggle's knob widens while pressed | [components](design/visual/components.md) |
+| 478 | A person's chip draws its own ring, and a photo in an avatar has a gap to its ring | [components](design/visual/components.md) |
+| 479 | The text of the chat is 13, 15 or 17 (12, 13 or 15 when compact) | [components](design/visual/components.md) |
+| 480 | The mockups are drawn again from the component library | [components](design/visual/components.md) |
+| 481 | There is a small control of 32 (24), a large control of 52 (40) and a small icon of 18 (14) | [tokens](design/visual/tokens.md) |
+| 482 | A size is shared between components where it can be, and a component may have a size of its own | [tokens](design/visual/tokens.md) |
+| 483 | A wrong sign-in code shakes its boxes once | [motion](design/visual/motion.md) |
+| 484 | The soft ground of a chosen radio slides to the row that is chosen | [motion](design/visual/motion.md) |
+| 485 | A loader keeps turning with reduced motion | [motion](design/visual/motion.md) |
+| 486 | A new notification row grows in place at the top of its list | [motion](design/visual/motion.md) |
+| 487 | A count that changes pops a little | [motion](design/visual/motion.md) |
+| 488 | The small movements get no tokens of their own yet | [motion](design/visual/motion.md) |

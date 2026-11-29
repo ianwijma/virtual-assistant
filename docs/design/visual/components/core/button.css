@@ -52,9 +52,7 @@
 .btn.is-waiting { pointer-events: none; color: transparent; }
 .btn.is-waiting::after { opacity: 1; }
 @keyframes btn-spin { to { transform: rotate(360deg); } }
-/* Reduced motion: no turning; the loader shows as a still ring. */
-.reduced-motion .btn::after { animation: none; }
-@media (prefers-reduced-motion: reduce) { .btn::after { animation: none; } }
+/* Reduced motion: the loader keeps turning, as a sign of waiting. Only the fade of the word is shortened (the tokens do that). */
 
 /* Sizes */
 .btn-sm { height: var(--control-h-sm); min-width: var(--control-h-sm); padding: 0 var(--s-3); border-radius: calc(var(--r-sm) - 2px); }

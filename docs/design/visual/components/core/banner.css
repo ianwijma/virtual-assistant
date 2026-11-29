@@ -5,8 +5,8 @@
            .banner.inset (with round corners, for a narrow screen)
            .banner.two (two lines: .msg with b and span)
            .banner-warn (out of reach)  .banner-error  (neutral without a kind class)
-           .banner.no-line (no coloured line under it: option B of the undecided question)
-  The end button is .btn .btn-sm. The colour of the dot and the line is the local custom property --kind.
+  Every banner has the line in the colour of its kind under it. The end button is .btn .btn-sm.
+  The colour of the dot and the line is the local custom property --kind.
 */
 .banner {
   --kind: var(--text-3);
@@ -22,11 +22,9 @@
 .banner .btn { flex: none; }
 .banner-warn { --kind: var(--warning); }
 .banner-error { --kind: var(--danger); }
-.banner.no-line { border-bottom: 1px solid var(--line); }
 
 /* Inset: round corners, for a narrow screen. */
 .banner.inset { border: 1px solid var(--line); border-bottom: 2px solid var(--kind); border-radius: var(--r-md); }
-.banner.inset.no-line { border-bottom: 1px solid var(--line); }
 
 /* Two lines: the dot sits by the first line, the button stays in the middle. */
 .banner.two { padding-top: var(--s-2); padding-bottom: var(--s-2); }

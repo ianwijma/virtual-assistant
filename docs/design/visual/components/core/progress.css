@@ -1,7 +1,7 @@
 /*
   Progress: everything that shows waiting or how far. See progress.html.
   Classes: .wait-line   the thin line under the top bar while the server is waited for
-           .loader      a spinner  (.lg for the large one)
+           .loader      a spinner  (.lg for the large one); it keeps turning with reduced motion too
            .steps       the dots of a set-up: i, i.done, i.now (the rest are to come)
            .bar-track + .bar-fill   a bar with a known amount (--v), .thin for a thinner one
            .level       the level bars of a voice: i with --h, .is-speaking moves them
@@ -37,7 +37,7 @@
 /* Steps: done, now and to come. */
 .steps { display: flex; align-items: center; justify-content: center; gap: var(--s-2); }
 .steps i { display: block; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); box-sizing: border-box;
-  border: 1.5px solid var(--text-3); transition: width var(--t-base) var(--ease), background var(--t-base) var(--ease), border-color var(--t-base) var(--ease); }
+  border: 1.5px solid var(--text-3); transition: background var(--t-base) var(--ease), border-color var(--t-base) var(--ease); }
 .steps i.done { background: var(--accent); border-color: var(--accent); }
 .steps i.now { width: var(--s-6); background: var(--accent); border-color: var(--accent); }
 
@@ -64,14 +64,14 @@
 .strip i.p2 { background: color-mix(in srgb, var(--text) 28%, transparent); }
 .strip i.p3 { background: var(--accent); }
 
-/* Reduced motion: nothing moves. The line stands still and the level bars rest at their height. */
+/* Reduced motion: the line stands still and the level bars rest at their height. The loader keeps turning: it is how a wait is told. */
 @media (prefers-reduced-motion: reduce) {
   .wait-line::after, .level.is-speaking i { animation: none; }
-  .loader { animation-duration: 2400ms; }
 }
 .reduced-motion .wait-line::after, .reduced-motion .level.is-speaking i { animation: none; }
 
 /* Motion. The line shows only after a wait of half a second (--wait-delay) and fades out when the wait ends.
-   The step dots move on one step at a time: the long "now" dot shortens as the next one lengthens, and the
-   done one fills (t-base, ease, set above). The bar fills smoothly (set above). The level bars settle to rest. */
+   The step dots move on one step at a time: the long "now" dot shortens and the next one lengthens at once
+   (the width never animates), and the done one fills (t-base, ease, set above). The row keeps one long dot,
+   so its width, and the centre it sits on, never change. The bar fills smoothly (set above). The level bars settle to rest. */
 .wait-line.is-leaving { opacity: 0; transition: opacity var(--t-fast) var(--ease); }

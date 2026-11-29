@@ -4,7 +4,8 @@
   States:  :hover/.is-hover  :focus-within/.is-focus  .is-open  .is-disabled
            (.is-changed goes on the .field-wrap, as for a text field)
   The open list: .select-list, which is a .menu under the field, the chosen item ticked.
-  On a phone: .select-sheet, a sheet from the foot (one of the undecided options).
+  A long list (and on a phone, the same): .menu-scroll inside the list, which scrolls inside the menu,
+  with a faint fade at the cut-off edge. The list never becomes a sheet.
 */
 .field-select { cursor: pointer; user-select: none; }
 .field-pick { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -16,11 +17,12 @@
 /* The list: the width of the field, a small space under it. A real list is placed by the screen. */
 .select-list { width: 100%; min-width: 0; margin-top: 0; }
 
-/* A sheet from the foot, for a phone. */
-.select-sheet { display: flex; flex-direction: column; width: 100%; padding: var(--s-2) var(--s-3) var(--s-4);
-  border-radius: var(--r-xl) var(--r-xl) 0 0; }
-.select-sheet .menu-item { height: var(--row-h); border-radius: var(--r-md); }
-.select-grab { align-self: center; width: var(--s-10); height: var(--s-1); border-radius: var(--r-full); background: var(--line); margin-bottom: var(--s-2); }
+/* A long list scrolls inside the menu and is cut off at five and a half items, so that the half item shows there is more. A faint fade softens the cut. */
+.menu-scroll { max-height: calc(var(--control-h) * 5.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent); }
+.menu-scroll::-webkit-scrollbar { display: none; }
+.menu-scroll.is-end { -webkit-mask-image: none; mask-image: none; }
 
 /*
   Motion. See ../motion/fields-and-menus.html.

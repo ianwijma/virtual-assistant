@@ -17,72 +17,41 @@
   <div class="page-tools"></div>
 </header>
 
-<section class="spec undecided">
-  <h2>The look of a link: underlined text colour, or accent</h2>
-  <p>The mockups disagree: the desktop and the admin panel use the accent, the phone and the voice page use underlined secondary text. An accent word cannot sit straight on glass, so on glass it needs a solid ground, which argues for the underlined text colour everywhere.</p>
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a link makes it the full text colour and thickens its underline. Pressing dims it. Focus is a ring in the accent. A visited link looks like any other. A link never looks disabled: if it cannot be followed, it is not shown.</p>
   <div class="demo">
-    <div class="stack">
-      <div class="hrow"><span class="link">Set it up later</span><span class="cap-under">A (recommended): underlined text colour, the same on glass and plain</span></div>
-      <div class="hrow"><span class="link accent">Set it up later</span><span class="cap-under">B: accent at weight 600, on a solid ground on glass</span></div>
+    <div class="cells">
+      <figure class="cell"><span class="link">Try again</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="link is-hover">Try again</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="link is-pressed">Try again</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="link is-focus">Try again</span><figcaption>Focus</figcaption></figure>
     </div>
   </div>
-  <div class="demo" data-ground="plain">
-    <div class="stack">
-      <div class="hrow"><span class="link">Set it up later</span><span class="cap-under">A (recommended)</span></div>
-      <div class="hrow"><span class="link accent">Set it up later</span><span class="cap-under">B: accent, no ground needed on plain</span></div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells">
+      <figure class="cell"><span class="link">Try again</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="link is-hover">Try again</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="link is-pressed">Try again</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="link is-focus">Try again</span><figcaption>Focus</figcaption></figure>
     </div>
   </div>
 </section>
 
 <section class="spec">
-  <h2>States</h2>
-  <p>Pointing at a link makes it the full text colour (an accent link gains an underline). Pressing dims it. Focus is a ring in the accent. A visited link looks like any other. A link never looks disabled: if it cannot be followed, it is not shown.</p>
+  <h2>The back link</h2>
+  <p>Plain secondary text with an arrow pointing left. It has no ground and no pill. Pointed at, it goes to the full text colour; pressed, the arrow nudges left and returns.</p>
   <div class="demo">
     <div class="cells">
-      <figure class="cell"><span class="link">Try again</span><figcaption>Rest</figcaption></figure>
-      <figure class="cell"><span class="link is-hover">Try again</span><figcaption>Pointed at</figcaption></figure>
-      <figure class="cell"><span class="link is-pressed">Try again</span><figcaption>Pressed</figcaption></figure>
-      <figure class="cell"><span class="link is-focus">Try again</span><figcaption>Focus</figcaption></figure>
-      <figure class="cell"><span class="link accent">Try again</span><figcaption>Accent, rest</figcaption></figure>
-      <figure class="cell"><span class="link accent is-hover">Try again</span><figcaption>Accent, pointed at</figcaption></figure>
-      <figure class="cell"><span class="link accent is-pressed">Try again</span><figcaption>Accent, pressed</figcaption></figure>
-      <figure class="cell"><span class="link accent is-focus">Try again</span><figcaption>Accent, focus</figcaption></figure>
+      <figure class="cell"><span class="back"><i data-i="caret-left"></i>Devices</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="back is-hover"><i data-i="caret-left"></i>Devices</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="back is-pressed"><i data-i="caret-left"></i>Devices</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="back is-focus"><i data-i="caret-left"></i>Devices</span><figcaption>Focus</figcaption></figure>
     </div>
   </div>
   <div class="demo" data-ground="plain" data-density="compact">
     <div class="cells">
-      <figure class="cell"><span class="link">Try again</span><figcaption>Rest</figcaption></figure>
-      <figure class="cell"><span class="link is-hover">Try again</span><figcaption>Pointed at</figcaption></figure>
-      <figure class="cell"><span class="link is-pressed">Try again</span><figcaption>Pressed</figcaption></figure>
-      <figure class="cell"><span class="link is-focus">Try again</span><figcaption>Focus</figcaption></figure>
-      <figure class="cell"><span class="link accent">Try again</span><figcaption>Accent, rest</figcaption></figure>
-      <figure class="cell"><span class="link accent is-hover">Try again</span><figcaption>Accent, pointed at</figcaption></figure>
-    </div>
-  </div>
-</section>
-
-<section class="spec undecided">
-  <h2>The back link: plain, a pill, or an accent arrow</h2>
-  <p>Three drawings exist. The desktop draws a small pill with a ground, the phone plain secondary text, the admin panel an accent arrow alone.</p>
-  <div class="demo">
-    <div class="cells">
-      <figure class="cell"><span class="back"><i data-i="caret-left"></i>Devices</span><figcaption>A (recommended): plain, as the phone</figcaption></figure>
-      <figure class="cell"><span class="back pill"><i data-i="caret-left"></i>Devices</span><figcaption>B: a pill with a ground, as the desktop</figcaption></figure>
-      <figure class="cell"><span class="back arrow" aria-label="Back"><i data-i="arrow-right" style="transform:scaleX(-1)"></i></span><figcaption>C: an accent arrow alone, as the admin panel</figcaption></figure>
-    </div>
-    <div class="cells">
-      <figure class="cell"><span class="back is-hover"><i data-i="caret-left"></i>Devices</span><figcaption>A, pointed at</figcaption></figure>
-      <figure class="cell"><span class="back is-focus"><i data-i="caret-left"></i>Devices</span><figcaption>A, focus</figcaption></figure>
-      <figure class="cell"><span class="back pill is-hover"><i data-i="caret-left"></i>Devices</span><figcaption>B, pointed at</figcaption></figure>
-      <figure class="cell"><span class="back pill is-focus"><i data-i="caret-left"></i>Devices</span><figcaption>B, focus</figcaption></figure>
-      <figure class="cell"><span class="back arrow is-pressed" aria-label="Back"><i data-i="arrow-right" style="transform:scaleX(-1)"></i></span><figcaption>C, pressed</figcaption></figure>
-    </div>
-  </div>
-  <div class="demo" data-ground="plain" data-density="compact">
-    <div class="cells">
-      <figure class="cell"><span class="back"><i data-i="caret-left"></i>Devices</span><figcaption>A</figcaption></figure>
-      <figure class="cell"><span class="back pill"><i data-i="caret-left"></i>Devices</span><figcaption>B</figcaption></figure>
-      <figure class="cell"><span class="back arrow" aria-label="Back"><i data-i="arrow-right" style="transform:scaleX(-1)"></i></span><figcaption>C</figcaption></figure>
+      <figure class="cell"><span class="back"><i data-i="caret-left"></i>Devices</span><figcaption>Compact</figcaption></figure>
     </div>
   </div>
 </section>
@@ -110,12 +79,11 @@
   <h2>Measures</h2>
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
-    <tr><td>Word</td><td><code>type-label</code>; accent at weight 600</td><td>13</td><td>12</td></tr>
+    <tr><td>Word</td><td><code>type-label</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Underline, rest / pointed at</td><td>thickness 1 / <code>focus-ring</code></td><td>1 / 2</td><td>1 / 2</td></tr>
     <tr><td>Underline offset</td><td><code>s-1</code></td><td>4</td><td>4</td></tr>
-    <tr><td>Colour</td><td colspan="3">Text <code>text-2</code>, pointed at <code>text</code>; accent <code>accent</code>; on glass the accent word sits on <code>glass-solid</code></td></tr>
-    <tr><td>Back, icon and gap</td><td><code>icon-sm</code> (proposed); <code>s-1</code></td><td>18 / 4</td><td>14 / 4</td></tr>
-    <tr><td>Back pill, height</td><td><code>control-h-sm</code> (proposed)</td><td>32</td><td>24</td></tr>
-    <tr><td>Back arrow, icon</td><td><code>icon</code></td><td>22</td><td>16</td></tr>
+    <tr><td>Colour</td><td colspan="3"><code>text-2</code>, pointed at <code>text</code>; the same on glass and plain</td></tr>
+    <tr><td>Back, icon and gap</td><td><code>icon-sm</code>; <code>s-1</code></td><td>18 / 4</td><td>14 / 4</td></tr>
   </table>
 </section>
 

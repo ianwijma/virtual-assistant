@@ -37,12 +37,12 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>How does the open list look on a phone?</h2>
-  <p>Not in the mockups. The tablet and the desktop open a menu under the field.</p>
+<section class="spec">
+  <h2>A long list, and on a phone</h2>
+  <p>On a phone the list is the same menu under the field as everywhere else: there is no sheet. A long list scrolls inside the menu. It is cut off at half an item, so that the half item shows there is more, and a faint fade softens the cut. When the list is scrolled to its end the fade goes.</p>
   <div class="demo" data-ground="bare">
     <div class="cells top">
-<figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-item is-chosen">English (UK)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">English (US)</div><div class="menu-item ">Dutch</div></div></div><figcaption><b>A (recommended)</b> The same menu under the field, as everywhere else</figcaption></figure><figure class="cell"><div class="select-sheet glass-thick" style="width:300px"><span class="select-grab"></span><div class="menu-head">Language</div><div class="menu-item is-chosen">English (UK)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">English (US)</div><div class="menu-item ">Dutch</div></div><figcaption><b>B</b> A sheet from the foot of the screen, with larger rows</figcaption></figure>
+<figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-scroll"><div class="menu-item is-chosen">English (UK)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">English (US)</div><div class="menu-item ">Dutch</div><div class="menu-item ">German</div><div class="menu-item ">French</div><div class="menu-item ">Spanish</div><div class="menu-item ">Italian</div><div class="menu-item ">Polish</div></div></div></div><figcaption>Eight languages: the list scrolls inside the menu</figcaption></figure><figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">Polish</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-scroll is-end"><div class="menu-item ">German</div><div class="menu-item ">French</div><div class="menu-item ">Spanish</div><div class="menu-item ">Italian</div><div class="menu-item is-chosen">Polish<span class="menu-tick"><i data-i="check"></i></span></div></div></div></div><figcaption>Scrolled to the end: no fade</figcaption></figure>
     </div>
   </div>
 </section>
@@ -67,9 +67,10 @@
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
     <tr><td>Closed field</td><td>As the text field: <code>control-h</code>, <code>r-md</code>, <code>control</code> ground</td><td>44</td><td>32</td></tr>
-    <tr><td>Caret down</td><td><code>icon-sm</code> (proposed), <code>text-2</code></td><td>18</td><td>14</td></tr>
+    <tr><td>Caret down</td><td><code>icon-sm</code>, <code>text-2</code></td><td>18</td><td>14</td></tr>
     <tr><td>Open</td><td colspan="3">Border <code>accent</code>; caret turned up over <code>t-fast</code></td></tr>
     <tr><td>List</td><td colspan="3">The menu, as wide as the field, <code>s-1</code> under it</td></tr>
+    <tr><td>Long list</td><td colspan="3">Scrolls inside the menu, cut off at 5.5 items (<code>control-h</code> times 5.5); fade over the last 0.6 item</td></tr>
     <tr><td>Chosen item</td><td colspan="3">Weight 600 with a tick in <code>text</code></td></tr>
   </table>
 </section>

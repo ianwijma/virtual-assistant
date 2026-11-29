@@ -13,7 +13,7 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Core</span>
   <h1>Checkbox <span class="state">To review</span></h1>
-  <p>The round tick of a list item: ticking it marks the item as done and strikes its words through. It is the only checkbox drawn so far; a square one for settings is still to be decided.</p>
+  <p>The round tick of a list item: ticking it marks the item as done and strikes its words through. It is the only checkbox: choosing several things in settings is a toggle for each.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -39,11 +39,14 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>Is there also a square checkbox for choosing several things in settings, or is the round tick the only one?</h2>
-  <p>The mockups draw only the round tick, for done items. Choosing several of many in settings is not drawn anywhere. Three ways to draw it, each in a short setting: which things Juno tells you about.</p>
+<section class="spec">
+  <h2>Several things in settings</h2>
+  <p>There is no square checkbox. Choosing several things in settings is a toggle for each option, one setting line each, and each takes hold at once. The round tick above is only for marking a list item as done.</p>
   <div class="demo">
-    <div class="stack" style="gap:20px"><div class="stack" style="gap:8px;flex:1;min-width:200px"><span class="t-strong">A. A square tick for several, round for done</span><span class="t-label t-2">Tell me about</span><span class="check  "><span class="tick sq is-on"><i data-i="check"></i></span><span class="check-t">Timers</span></span><span class="check  "><span class="tick sq is-on"><i data-i="check"></i></span><span class="check-t">Messages</span></span><span class="check  "><span class="tick sq"><i data-i="check"></i></span><span class="check-t">Lists</span></span><span class="cap-under">Recommended. Round means one thing, square means several, as the radio and the checkbox are told apart on most screens. The round tick stays for done items.</span></div><div class="stack" style="gap:8px;flex:1;min-width:200px"><span class="t-strong">B. The round tick is the only one</span><span class="t-label t-2">Tell me about</span><span class="check  "><span class="tick is-on"><i data-i="check"></i></span><span class="check-t">Timers</span></span><span class="check  "><span class="tick is-on"><i data-i="check"></i></span><span class="check-t">Messages</span></span><span class="check  "><span class="tick "><i data-i="check"></i></span><span class="check-t">Lists</span></span><span class="cap-under">One part fewer. But a round tick and a round radio sit close, and a ticked setting would not be struck through.</span></div><div class="stack" style="gap:8px;flex:1;min-width:200px"><span class="t-strong">C. No checkbox: a toggle for each</span><span class="t-label t-2">Tell me about</span><div class="hrow" style="justify-content:space-between;min-height:var(--control-h)"><span>Timers</span><span class="toggle is-on"></span></div><div class="hrow" style="justify-content:space-between;min-height:var(--control-h)"><span>Messages</span><span class="toggle is-on"></span></div><div class="hrow" style="justify-content:space-between;min-height:var(--control-h)"><span>Lists</span><span class="toggle "></span></div><span class="cap-under">Each choice saves on its own look, and no new part is needed. Longer than a list of ticks when there are many choices.</span></div></div>
+    <div class="stack" style="gap:0;width:380px"><span class="t-label t-2" style="padding:0 var(--pad)">Tell me about</span><div class="setting"><div class="grow"><span class="setting-t">Timers</span><span class="setting-s">When one ends.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Messages</span><span class="setting-s">From Alex, Sam, Jo and Kit.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Lists</span><span class="setting-s">When something is added.</span></div><span class="toggle "></span></div></div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="stack" style="gap:0;width:380px"><span class="t-label t-2" style="padding:0 var(--pad)">Tell me about</span><div class="setting"><div class="grow"><span class="setting-t">Timers</span><span class="setting-s">When one ends.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Messages</span><span class="setting-s">From Alex, Sam, Jo and Kit.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Lists</span><span class="setting-s">When something is added.</span></div><span class="toggle "></span></div></div>
   </div>
 </section>
 
@@ -56,7 +59,6 @@
     <tr><td>Mark</td><td>64% of the tick</td><td>14</td><td>10</td></tr>
     <tr><td>Line height</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
     <tr><td>Space between tick and words</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
-    <tr><td>Square form (option A)</td><td><code>r-xs</code> corner</td><td>6</td><td>6</td></tr>
     <tr><td>Done words</td><td colspan="3"><code>text-3</code> with a line through them</td></tr>
     <tr><td>Press</td><td colspan="3">Scale to 88% over <code>t-fast</code> with <code>spring</code></td></tr>
     <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code> round the tick, 2 away</td></tr>
@@ -69,7 +71,7 @@
     <li><b>The shopping list and every list of the phone and the tablet:</b> the tick of each item, on the list card and in its sheet.</li>
     <li><b>To-do lists:</b> the same tick, with the words struck through when done.</li>
     <li><b>Items that wait to send:</b> a ticked item offline shows its tick at once and the small "Waiting to send" note under it.</li>
-    <li><b>Not here:</b> on or off is the <a href="toggle.html">toggle</a>; one of several is the <a href="radio.html">radio</a>.</li>
+    <li><b>Not here:</b> on or off, and choosing several things in settings, is the <a href="toggle.html">toggle</a>; one of several is the <a href="radio.html">radio</a>.</li>
   </ul>
 </section>
 

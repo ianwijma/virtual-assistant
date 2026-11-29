@@ -84,7 +84,7 @@
 
 <section class="spec">
   <h2>A person</h2>
-  <p>A person's chip has their ring, in their own accent, and their name. The ring holds an initial or a photo. A chip that was touched has a ring around it. It sits on a solid ground on glass and on plain.</p>
+  <p>A person's chip draws its own small ring, in their own accent (24 roomy, 20 compact), and their name; it does not hold the avatar, which would not fit the chip's height. The ring holds an initial or a photo. A chip that was touched has a ring around it. It sits on a solid ground on glass and on plain.</p>
   <div class="demo">
     <div class="cells">
       <figure class="cell"><span class="chip person accent-tide"><span class="chip-ring">A</span>Alex</span><figcaption>Initial</figcaption></figure>
@@ -99,17 +99,6 @@
       <figure class="cell"><span class="chip person accent-ember"><span class="chip-ring photo"></span>Sam</span><figcaption>Photo</figcaption></figure>
       <figure class="cell"><span class="chip person accent-aurora"><span class="chip-ring">J</span>Jo</span><figcaption>Initial</figcaption></figure>
       <figure class="cell"><span class="chip person accent-moss is-touched"><span class="chip-ring">K</span>Kit</span><figcaption>Touched</figcaption></figure>
-    </div>
-  </div>
-</section>
-
-<section class="spec undecided">
-  <h2>The ring of a person's chip: its own, or the avatar</h2>
-  <p>The smallest avatar is 24. A chip is 24 high on a compact screen, so the avatar does not fit inside it there.</p>
-  <div class="demo" data-density="compact">
-    <div class="cells">
-      <figure class="cell"><span class="chip person accent-tide"><span class="chip-ring">A</span>Alex</span><figcaption>A (recommended): the chip draws its own ring, 20 compact and 24 roomy</figcaption></figure>
-      <figure class="cell"><span class="chip person accent-tide" style="height:var(--s-8);padding-left:var(--s-1)"><span class="avatar sm">A</span>Alex</span><figcaption>B: the chip holds the 24 avatar, so the chip grows to 32</figcaption></figure>
     </div>
   </div>
 </section>
@@ -130,7 +119,7 @@
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
     <tr><td>Height, label</td><td><code>s-6</code></td><td>24</td><td>24</td></tr>
-    <tr><td>Height, chosen</td><td><code>control-h-sm</code> (proposed)</td><td>32</td><td>24</td></tr>
+    <tr><td>Height, chosen</td><td><code>control-h-sm</code></td><td>32</td><td>24</td></tr>
     <tr><td>Height, person</td><td><code>control-h-sm</code> and <code>s-1</code></td><td>36</td><td>28</td></tr>
     <tr><td>Ring in a person chip</td><td><code>control-h-sm</code> less <code>s-1</code>, border <code>s-1</code> halved</td><td>28</td><td>20</td></tr>
     <tr><td>Padding at the sides</td><td><code>s-3</code>; chosen row <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>

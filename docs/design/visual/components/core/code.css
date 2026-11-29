@@ -1,6 +1,7 @@
 /*
   Code, the six boxes for signing in a device. See code.html.
-  Parts:   .code (the row)  .code-box (one digit)  .code-wait (the line while it is checked)
+  Parts:   .code (the row)  .code-box (one digit)  .code-wait (the line while it is checked, with a loader that keeps turning)
+           .code-under (wraps the message or the checking line; its one line of room is always kept)
   States:  .code-box :focus-within/.is-focus (the current box)  .code.is-error  .code.is-waiting
   Message under a wrong code: .field-msg, from field.css.
   Roomy is the tablet size, compact is smaller.
@@ -27,7 +28,9 @@
 .code-wait { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
 .code-wait::before { content: ""; width: var(--icon-sm); height: var(--icon-sm); border-radius: 50%; flex: none;
   border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--text);
-  animation: btn-spin calc(var(--t-slow) * 2) linear infinite; }
+  animation: btn-spin 800ms linear infinite; }  /* keeps turning with reduced motion, like the loader */
+/* The line under the boxes (the message, or the checking line) has its room reserved, so it never pushes what is below. */
+.code-under { min-height: calc(var(--icon-sm) + var(--s-1)); display: flex; align-items: center; }
 
 /*
   Motion. See ../motion/fields-and-menus.html.

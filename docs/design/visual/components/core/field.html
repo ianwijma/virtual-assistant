@@ -29,7 +29,7 @@
 
 <section class="spec">
   <h2>States</h2>
-  <p>Pointing at a field lifts its ground a little. Focus is a ring in the accent with a caret in the accent, always shown. A <b>changed</b> setting gets a small dot in the accent beside its label, until it is saved. An <b>error</b> turns the border to the danger colour and says in one line what is wrong. A <b>disabled</b> field is dimmed. A <b>read-only</b> value is full strength with no ground, so it reads as a value, and its words can still be copied.</p>
+  <p>Pointing at a field lifts its ground a little. Focus is a ring in the accent with a caret in the accent, always shown. A <b>changed</b> setting gets a small dot in the accent beside its label, until it is saved. An <b>error</b> turns the border to the danger colour and says in one line what is wrong. A <b>disabled</b> field is dimmed. A <b>read-only</b> value is full strength with a dashed outline and no ground, and its words can still be copied (see below).</p>
   <div class="demo">
     <div class="cells top">
       <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Name</span><div class="field"><span class="field-text">Alex</span></div></div><figcaption>Rest</figcaption></figure>
@@ -55,15 +55,15 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>How does a read-only value look?</h2>
-  <p>The mockups never draw one. A read-only value is shown to be copied, such as the address of home or the code of a device.</p>
+<section class="spec">
+  <h2>A read-only value</h2>
+  <p>A value that is shown to be read or copied, such as the address of home or the code of a device. It has a <b>dashed outline and no ground</b>, so it reads as a value and not as a thing to fill in. When the value can be copied, a small quiet icon button sits at its right end inside the outline. Pointed at it darkens, pressed it gives a little. After a touch, the icon becomes a tick for a moment and then goes back: this is the <b>Copied</b> state, drawn here as a still. The tick is in the text colour, never a coloured icon straight on glass.</p>
   <div class="demo">
-    <div class="cells top">
-      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div><figcaption><b>A (recommended)</b> Dashed outline</figcaption></figure>
-      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="t-body" style="height:var(--control-h);display:flex;align-items:center">juno.home.local</div></div><figcaption><b>B</b> Plain text</figcaption></figure>
-      <figure class="cell" style="width:140px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field" style="background:var(--surface-2)"><span class="field-text t-2">juno.home.local</span></div></div><figcaption><b>C</b> Solid ground</figcaption></figure>
-    </div>
+    <div class="cells top"><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div><figcaption>No copy button</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm " title="Copy"><i data-i="copy"></i></span></div></div><figcaption>With copy, at rest</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm is-hover" title="Copy"><i data-i="copy"></i></span></div></div><figcaption>Copy, pointed at</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm is-pressed" title="Copy"><i data-i="copy"></i></span></div></div><figcaption>Copy, pressed</figcaption></figure></div>
+    <div class="cells top"><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm is-focus" title="Copy"><i data-i="copy"></i></span></div></div><figcaption>Copy, focus</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm is-copied" title="Copy"><i data-i="check"></i></span></div></div><figcaption>Copied: the icon is a tick for a moment</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Device code</span><div class="field is-readonly"><span class="field-text">K7M2-9QX4</span><span class="btn btn-quiet btn-icon btn-sm " title="Copy"><i data-i="copy"></i></span></div></div><figcaption>A code with copy</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Owner</span><div class="field is-readonly"><span class="field-text">Alex</span></div></div><figcaption>A value with no copy</figcaption></figure></div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells top"><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span></div></div><figcaption>No copy button</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm " title="Copy"><i data-i="copy"></i></span></div></div><figcaption>With copy</figcaption></figure><figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Home address</span><div class="field is-readonly"><span class="field-text">juno.home.local</span><span class="btn btn-quiet btn-icon btn-sm is-copied" title="Copy"><i data-i="check"></i></span></div></div><figcaption>Copied</figcaption></figure></div>
   </div>
 </section>
 
@@ -135,19 +135,20 @@
   <h2>Measures</h2>
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
-    <tr><td>Height</td><td><code>control-h</code>; small <code>control-h-sm</code> (proposed)</td><td>44 / 32</td><td>32 / 24</td></tr>
+    <tr><td>Height</td><td><code>control-h</code>; small <code>control-h-sm</code></td><td>44 / 32</td><td>32 / 24</td></tr>
     <tr><td>Padding at the sides</td><td><code>s-3</code>; small <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>
     <tr><td>Corner</td><td><code>r-md</code>; small <code>r-sm</code>; chat bar <code>r-full</code></td><td>14 / 10</td><td>10 / 8</td></tr>
     <tr><td>Value</td><td><code>type-body</code></td><td>15</td><td>13</td></tr>
     <tr><td>Label</td><td><code>type-label</code>, <code>text-2</code></td><td>13</td><td>12</td></tr>
     <tr><td>Hint</td><td><code>type-caption</code>, <code>text-2</code></td><td>11</td><td>11</td></tr>
     <tr><td>Message</td><td><code>type-label</code> at weight 600, <code>danger</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Copy button</td><td><code>btn-icon btn-sm</code>, quiet; icon <code>icon-sm</code></td><td>32</td><td>24</td></tr>
     <tr><td>Space: label, field, hint; icon and value</td><td><code>s-1</code>; <code>s-2</code></td><td>4 / 8</td><td>4 / 8</td></tr>
-    <tr><td>Icon in the field</td><td><code>icon-sm</code> (proposed)</td><td>18</td><td>14</td></tr>
+    <tr><td>Icon in the field</td><td><code>icon-sm</code></td><td>18</td><td>14</td></tr>
     <tr><td>Changed dot</td><td><code>s-2</code> in <code>accent</code></td><td>8</td><td>8</td></tr>
     <tr><td>Multi-line</td><td>Twice <code>control-h</code> at least; padding <code>s-3</code></td><td>88</td><td>64</td></tr>
     <tr><td>Send button</td><td><code>control-h-sm</code>, a round <code>accent</code> ground</td><td>32</td><td>24</td></tr>
-    <tr><td>Ground</td><td colspan="3"><code>control</code> with <code>line</code>; pointed at <code>control-hover</code>; read-only none, dashed</td></tr>
+    <tr><td>Ground</td><td colspan="3"><code>control</code> with <code>line</code>; pointed at <code>control-hover</code>; read-only none, dashed outline</td></tr>
     <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away; the caret is the accent, 2 wide</td></tr>
   </table>
 </section>

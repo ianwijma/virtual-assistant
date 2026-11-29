@@ -356,10 +356,10 @@ Film.play(async function (f) {
   $('#wl5').classList.remove('gone'); await f.wait(2000);
   $('#wl5').classList.add('is-leaving'); await f.wait(300); $('#wl5').classList.add('gone'); $('#wl5').classList.remove('is-leaving');
   setActive('c2');
-  await f.say('The loader turns', '800 ms · linear');
+  await f.say('The loader turns, and keeps turning with reduced motion', '800 ms · linear');
   await f.wait(1100);
   setActive('c3');
-  await f.say('The set-up moves on one step at a time: the long dot travels, the done one fills', 't-base · ease');
+  await f.say('The set-up moves on one step at a time: the long dot moves on at once and the done one fills', 't-base · ease (colour only)');
   var d = [].slice.call(document.querySelectorAll('#steps i'));
   for (var k = 0; k < 2; k++) { d[k].className = 'done'; d[k + 1].className = 'now'; await f.wait(1000); }
   setActive('c4');

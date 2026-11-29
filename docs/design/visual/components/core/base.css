@@ -11,18 +11,9 @@
 */
 * { box-sizing: border-box; }
 
-/* Proposed tokens. They are not in tokens.md yet; see "Open questions" in ../../components.md. */
 :root {
-  --control-h-sm: 32px;   /* a small control, inside a row or a card */
-  --control-h-lg: 52px;   /* the one large action of a sheet or a set-up step */
-  --icon-sm: 18px;        /* an icon beside a label, inside a control */
   --focus-ring: 2px;      /* the width of the focus ring */
   --focus-gap: 2px;       /* the space between a control and its ring */
-}
-.compact {
-  --control-h-sm: 24px;
-  --control-h-lg: 40px;
-  --icon-sm: 14px;
 }
 /* tokens.css sets the roomy values on :root only; set them again so a roomy part can sit inside a compact one. */
 .roomy {

@@ -1,0 +1,160 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Menu opening</title>
+<link rel="stylesheet" href="../core/core.css"><link rel="stylesheet" href="../lib/film.css">
+<style>
+/*
+  Four ways for a menu to open and close, compared. Every duration is a token; the slow runs
+  multiply them with --slow (4) on the stage, so real speed stays the true token speed.
+  A  grows from the control (as built)        B  slides down with a bounce
+  C  unfolds from the control (a morph)       D  no movement, a fade only
+  Needs a token: B uses its own keyframes for a visible bounce (the spring token overshoots by a
+  pixel on a 10 px slide). C uses t-slow for the shape and a delay made from tokens.
+*/
+.film { --slow: 1; --o: calc(var(--t-base) * var(--slow)); --c: calc(var(--t-fast) * var(--slow)); --oo: calc(var(--t-slow) * var(--slow)); }
+.film.slow { --slow: 4; }
+.reduced-motion .film.slow { --slow: 1; }
+
+.scene { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; visibility: hidden;
+  transition: opacity var(--t-base) var(--ease), visibility 0s linear var(--t-base); }
+.scene.on { opacity: 1; visibility: visible; transition: opacity var(--t-base) var(--ease), visibility 0s; }
+.scene.top { place-items: start center; padding-top: 8px; }
+.z2 { zoom: 2; }
+.card { padding: var(--s-6); display: flex; flex-direction: column; gap: var(--s-3); }
+.anchor { position: relative; }
+.pop { position: absolute; z-index: 3; top: calc(100% + var(--s-1)); }
+.row-card { width: 260px; padding: var(--s-3) var(--s-4); display: flex; align-items: center; gap: var(--s-3); }
+.row-ic { width: 40px; height: 40px; border-radius: var(--r-sm); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); flex: none; }
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.pair { display: flex; gap: 16px; align-items: flex-start; }
+
+/* Closed: every variant starts hidden and takes no touches. */
+.mp { opacity: 0; pointer-events: none; }
+.mp-end { --menu-origin: top right; }
+.mp:not(.mp-end) { --menu-origin: 50% 0; }
+
+/* A. Grows from the control: scale from .92 at the edge, fade, t-base with the spring; leaves t-fast. */
+.vA .mp { transform-origin: var(--menu-origin); transform: scale(.92);
+  transition: transform var(--c) var(--ease), opacity var(--c) var(--ease); }
+.vA .mp.is-open { opacity: 1; transform: none; transition: transform var(--o) var(--spring), opacity var(--o) var(--ease); }
+
+/* B. Slides down with a bounce: drops 12 px from under the control, passes its place by 3 px, settles.
+   Leaves by sliding back up 6 px while fading. */
+.vB .mp { transform: translateY(-6px); transition: transform var(--c) var(--ease), opacity var(--c) var(--ease); }
+.vB .mp.is-open { opacity: 1; transform: none; transition: opacity var(--o) var(--ease); animation: mp-drop var(--o) var(--ease); }
+@keyframes mp-drop { 0% { transform: translateY(-12px); } 60% { transform: translateY(3px); } 100% { transform: translateY(0); } }
+
+/* C. Unfolds from the control: starts as the control (its size and place, via --ch and --cw) and opens
+   downward to full size. The items fade in with it, all together. Closes back into the control, quicker. */
+.vC .mp { transform: translateY(calc(-1 * (var(--ch) + var(--s-1))));
+  clip-path: inset(0 0 calc(100% - var(--ch)) calc(100% - var(--cw)) round var(--r-md));
+  transition: transform var(--o) var(--ease), clip-path var(--o) var(--ease),
+              opacity var(--c) var(--ease) calc(var(--o) - var(--c)); }
+.vC .mp .menu-item, .vC .mp .menu-sep { opacity: 0; transition: opacity var(--c) var(--ease); }
+.vC .mp.is-open { opacity: 1; transform: none; clip-path: inset(-50px -50px -60px -50px round var(--r-md));
+  transition: transform var(--oo) var(--spring), clip-path var(--oo) var(--spring), opacity var(--c) var(--ease); }
+.vC .mp.is-open .menu-item, .vC .mp.is-open .menu-sep { opacity: 1; transition: opacity var(--o) var(--ease) calc(var(--o) * .25); }
+
+/* D. No movement: only a t-fast fade, both ways. */
+.vD .mp { transition: opacity var(--c) var(--ease); }
+.vD .mp.is-open { opacity: 1; }
+
+/* Reduced motion: every variant is a 100 ms fade and nothing else. */
+.reduced-motion .mp, .reduced-motion .mp .menu-item, .reduced-motion .mp .menu-sep { transform: none !important; clip-path: none !important; animation: none !important; transition: opacity 100ms linear !important; }
+.reduced-motion .mp .menu-item, .reduced-motion .mp .menu-sep { opacity: 1 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .mp, .mp .menu-item, .mp .menu-sep { transform: none !important; clip-path: none !important; animation: none !important; transition: opacity 100ms linear !important; }
+  .mp .menu-item, .mp .menu-sep { opacity: 1 !important; }
+}
+
+/* The last scene: four columns at real size. */
+.cols { display: flex; gap: 20px; align-items: flex-start; }
+.col { width: 270px; display: flex; flex-direction: column; gap: 10px; }
+.col .lab { font: var(--type-body-strong); }
+.col .lab span { color: var(--text-2); font: var(--type-label); display: block; }
+.col .card { padding: var(--s-4); width: 100%; box-sizing: border-box; }
+.col .row-card { width: 100%; box-sizing: border-box; margin-top: 150px; }
+</style></head>
+<body class="va"><div class="film backdrop accent-tide" id="film">
+<div class="film-head"><span class="t">A · Grows from the control</span><span class="s">Menu opening</span></div>
+<div class="film-stage">
+  <div class="scene top on" id="solo"></div>
+  <div class="scene" id="all"></div>
+</div>
+<div class="film-foot"><span class="film-cap"></span><span class="film-tok"></span></div></div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/film.js"></script>
+<script>
+window.ICONS['dots-three'] = '<path d="M140,128a12,12,0,1,1-12-12A12,12,0,0,1,140,128ZM60,116a12,12,0,1,0,12,12A12,12,0,0,0,60,116Zm136,0a12,12,0,1,0,12,12A12,12,0,0,0,196,116Z"/>';
+function ic(n) { return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+var $ = function (s) { return document.querySelector(s); }, $$ = function (s) { return [].slice.call(document.querySelectorAll(s)); };
+var film = $('#film'), f = Film;
+
+/* One select and one more-actions button, with their menus. id is a suffix so ids stay unique. */
+function select(id) { return '<div class="field-wrap"><span class="field-label">Language</span><div class="anchor"><div class="field field-select" id="sel' + id + '"><span class="field-pick">English (UK)</span>' + ic('caret-down') + '</div>' +
+  '<div class="menu glass-thick select-list mp pop" id="m1' + id + '" style="left:0;right:0"><div class="menu-item is-chosen">English (UK)<span class="menu-tick">' + ic('check') + '</span></div><div class="menu-item">English (US)<span class="menu-tick">' + ic('check') + '</span></div><div class="menu-item">Dutch<span class="menu-tick">' + ic('check') + '</span></div></div></div></div>'; }
+function more(id) { return '<span class="row-ic">' + ic('timer') + '</span><div class="stack" style="flex:1"><span class="t-strong">Pasta timer</span><span class="t-label t-2">8 minutes left</span></div>' +
+  '<div class="anchor"><span class="btn btn-quiet btn-icon btn-sm" id="more' + id + '">' + ic('dots-three') + '</span>' +
+  '<div class="menu glass-thick mp mp-end pop" id="m2' + id + '" style="right:0;width:200px"><div class="menu-item">' + ic('pencil-simple') + 'Rename</div><div class="menu-item">' + ic('snooze') + 'Snooze</div><hr class="menu-sep"><div class="menu-item menu-danger">' + ic('trash') + 'Remove</div></div></div>'; }
+
+var V = { A: ['Grows from the control', 'scale from .92 at the control · fade · t-base · spring', 'leaves in t-fast'],
+          B: ['Slides down with a bounce', 'drops 12 px from under the control · fade · t-base · bounce', 'leaves sliding up 6 px · t-fast'],
+          C: ['Unfolds from the control', 'starts as the control, opens downward · items fade in · t-slow · spring', 'closes back in · t-base'],
+          D: ['No movement', 'fade only · t-fast', 'leaves the same way'] };
+var solo = $('#solo'), all = $('#all');
+solo.innerHTML = '<div class="z2"><div class="pair"><div class="glass card" style="width:280px">' + select('s') + '</div><div class="glass row-card">' + more('s') + '</div></div></div>';
+var cols = ''; ['A', 'B', 'C', 'D'].forEach(function (L) {
+  cols += '<div class="col v' + L + '"><div class="lab">' + L + ' · ' + V[L][0] + '<span>' + V[L][2] + '</span></div><div class="glass card">' + select(L) + '</div><div class="glass row-card">' + more(L) + '</div></div>'; });
+all.innerHTML = '<div class="cols">' + cols + '</div>';
+all.className = 'scene top';
+
+/* The size of each control, so the unfolding menu can start as the control. Read when shown. */
+function measure() { $$('.anchor').forEach(function (a) { var c = a.firstElementChild, s = getComputedStyle(c);
+  a.style.setProperty('--ch', s.height); a.style.setProperty('--cw', s.width); [].forEach.call(a.querySelectorAll('.mp'), function (m) { m.style.setProperty('--ch', s.height); m.style.setProperty('--cw', s.width); }); }); }
+function closeAll() { $$('.mp').forEach(function (m) { m.classList.remove('is-open'); }); $$('.field-select').forEach(function (s) { s.classList.remove('is-open', 'is-focus'); }); }
+function setVariant(L) { film.classList.remove('vA', 'vB', 'vC', 'vD', 'slow'); film.classList.add('v' + L); $('.film-head .t').textContent = L + ' · ' + V[L][0]; }
+function init() { closeAll(); film.classList.remove('slow'); setVariant('A'); solo.classList.add('on'); all.classList.remove('on'); film.classList.remove('all'); measure(); }
+window.reset = init; init();
+
+async function swap(to) { var old = $('.scene.on'); if (old) { old.classList.remove('on'); await f.wait(300); } to.classList.add('on'); await f.wait(300); }
+function toggle(ctl, menu, on) { menu.classList.toggle('is-open', on); if (ctl.classList.contains('field-select')) { ctl.classList.toggle('is-open', on); ctl.classList.toggle('is-focus', on); } }
+
+/* One run: the select opens, rests, closes; then the more button does the same. */
+async function run(slow) {
+  var pairs = [[$('#sels'), $('#m1s')], [$('#mores'), $('#m2s')]];
+  for (var i = 0; i < 2; i++) {
+    var ctl = pairs[i][0], menu = pairs[i][1];
+    await f.move(ctl); await f.wait(150); await f.press(ctl, 150); toggle(ctl, menu, true);
+    await f.wait(slow ? 1500 : 1000);
+    await f.move(ctl, .5, .5, 200); await f.press(ctl, 150); toggle(ctl, menu, false);
+    await f.wait(slow ? 900 : 650);
+  }
+}
+
+f.play(async function (f) {
+  init(); f.touch(); f.show(); measure();
+  var L, tag = { A: 't-base · spring', B: 't-base · bounce', C: 't-slow · spring', D: 't-fast' };
+  for (var k = 0; k < 4; k++) {
+    L = 'ABCD'[k];
+    if (k > 0) { await swap(solo); }
+    setVariant(L); measure();
+    await f.say(L + ': ' + V[L][0] + '. ' + V[L][1] + '; ' + V[L][2], 'real speed · ' + tag[L]);
+    await f.wait(500); await run(false);
+    await f.say(L + ': the same, four times slower', 'slow ×4 · ' + tag[L]);
+    film.classList.add('slow'); await f.wait(400); await run(true);
+    film.classList.remove('slow'); await f.wait(400);
+  }
+  /* All four together, at real speed, twice. */
+  f.hide(); film.classList.remove('vA', 'vB', 'vC', 'vD', 'slow'); $('.film-head .t').textContent = 'A to D together';
+  await swap(all); measure();
+  await f.say('All four at once, real speed: A grows, B drops, C unfolds, D fades', 'real speed');
+  await f.wait(500);
+  for (var r = 0; r < 2; r++) {
+    $$('.mp.mp-end').forEach(function () {});
+    $$('.col').forEach(function (c) { toggle(c.querySelector('.field-select'), c.querySelector('.select-list'), true); toggle(null || document.createElement('i'), c.querySelectorAll('.mp')[1], true); });
+    await f.wait(1700);
+    $$('.col').forEach(function (c) { toggle(c.querySelector('.field-select'), c.querySelector('.select-list'), false); toggle(document.createElement('i'), c.querySelectorAll('.mp')[1], false); });
+    await f.wait(900);
+  }
+  await f.wait(300);
+});
+</script>
+</body></html>

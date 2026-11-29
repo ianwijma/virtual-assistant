@@ -19,7 +19,7 @@
 
 <section class="spec">
   <h2>A person</h2>
-  <p>Every person has a photo and an accent. The ring is always in their accent, whether it holds a photo or an initial. There are four sizes: <b>24</b> in a chip or a dense row, <b>32</b> in a row or a message, <b>44</b> in the account switch, <b>64</b> on a profile or a lock screen. Put the person's accent class on the avatar.</p>
+  <p>Every person has a photo and an accent. The ring is always in their accent, whether it holds a photo or an initial, and there is a small gap of the ground between the ring and the photo. There are four sizes: <b>24</b> in a chip or a dense row, <b>32</b> in a row or a message, <b>44</b> in the account switch, <b>64</b> on a profile or a lock screen. Put the person's accent class on the avatar.</p>
   <div class="demo">
     <div class="cells">
       <figure class="cell"><span class="avatar sm accent-tide">A</span><figcaption>Alex</figcaption></figure>
@@ -43,7 +43,7 @@
 
 <section class="spec">
   <h2>The account switch, a stack and a line</h2>
-  <p>In the account switch each person is an avatar over a name. A person who is pointed at has a ground, the chosen one has the soft accent ground, and focus is a ring. A <b>stack</b> overlaps avatars, each cut out from the next, for who a list is shared with. A <b>line</b> is an avatar with a name and a role.</p>
+  <p>In the account switch each person is an avatar over a name. A person who is pointed at has a ground, the chosen one has the soft accent ground, and focus is a ring. When a person is chosen, the ring grows and the avatar swells a little; both are drawn inside the space of the avatar and its padding, so nothing around it moves. A <b>stack</b> overlaps avatars, each cut out from the next, for who a list is shared with. A <b>line</b> is an avatar with a name and a role.</p>
   <div class="demo">
     <div class="cells top">
       <figure class="cell"><span class="acct accent-tide"><span class="avatar lg accent-tide">A</span>Alex</span><figcaption>Rest</figcaption></figure>
@@ -80,23 +80,12 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>The photo behind a ring: a gap, or none</h2>
-  <p>The phone draws a gap of the ground between the ring and the photo. The account switch draws the ring straight on the photo.</p>
-  <div class="demo">
-    <div class="cells">
-      <figure class="cell"><span class="avatar lg photo accent-tide"></span><figcaption>A (recommended): a gap, as the phone</figcaption></figure>
-      <figure class="cell"><span class="avatar lg photo accent-tide" style="--rg:0px"></span><figcaption>B: no gap, as the account switch</figcaption></figure>
-    </div>
-  </div>
-</section>
-
 <section class="spec">
   <h2>Measures</h2>
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
     <tr><td>Size</td><td><code>s-6</code>; <code>s-8</code>; <code>s-10</code> and <code>s-1</code>; <code>s-16</code></td><td>24 / 32 / 44 / 64</td><td>the same</td></tr>
-    <tr><td>Ring and gap</td><td>needs a token: <code>s-1</code> halved at 24 and 32; three quarters at 44 and 64</td><td>2 / 2 / 3 / 3</td><td>the same</td></tr>
+    <tr><td>Ring, and the gap between ring and photo</td><td>needs a token: <code>s-1</code> halved at 24 and 32; three quarters at 44 and 64</td><td>2 / 2 / 3 / 3</td><td>the same</td></tr>
     <tr><td>Initial</td><td><code>type-caption</code>; <code>type-label</code>; <code>type-heading</code>; <code>type-title</code>, all at 600</td><td>11 / 13 / 17 / 22</td><td>11 / 12 / 15 / 22</td></tr>
     <tr><td>Overlap in a stack</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
     <tr><td>Space in a line; in the account switch</td><td><code>s-3</code>; <code>s-2</code> and padding <code>s-3</code></td><td>12 / 8</td><td>12 / 8</td></tr>

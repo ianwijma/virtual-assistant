@@ -4,7 +4,7 @@
            .menu-sep (a divider, an <hr>)  .menu-key (the key hint)  .menu-tick (the chosen one)
   States:  :hover/.is-hover and .is-selected (accent-soft ground)  .is-chosen  .is-disabled
   Kinds:   .menu-danger (an item in the danger colour, on a solid ground)
-  Undecided: .menu-lines (hairlines between items, as the phone mockup draws it)
+  Lines: none between items. Groups are set apart by .menu-sep, and may carry a .menu-head.
 */
 .menu { display: flex; flex-direction: column; min-width: 200px; padding: var(--s-1); border-radius: var(--r-md); }
 .menu-item {
@@ -33,13 +33,6 @@
 
 .menu-head { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
 .menu-sep { border: 0; height: 1px; background: var(--line); margin: var(--s-1) var(--s-2); }
-
-/* Hairlines between items. Not decided: see the undecided section of menu.html. */
-.menu-lines .menu-item + .menu-item::before {
-  content: ""; position: absolute; top: 0; left: var(--s-3); right: var(--s-3); height: 1px; background: var(--line); }
-.menu-lines .menu-item:hover::before, .menu-lines .menu-item.is-hover::before, .menu-lines .menu-item.is-selected::before,
-.menu-lines .menu-item:hover + .menu-item::before, .menu-lines .menu-item.is-hover + .menu-item::before,
-.menu-lines .menu-item.is-selected + .menu-item::before { opacity: 0; }
 
 /*
   Motion. See ../motion/fields-and-menus.html.

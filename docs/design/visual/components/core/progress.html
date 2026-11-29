@@ -9,9 +9,6 @@
 <style>
   /* This page only. */
   .topbar { padding: var(--s-2) var(--s-4); border-radius: var(--r-lg); min-height: var(--control-h); }
-  /* Option B and C of the steps, drawn for the question only. */
-  .steps-b i { background: var(--text-3); border: 0; } .steps-b i.now { background: var(--accent); }
-  .steps-c i { width: var(--s-2); background: var(--text-3); border: 0; } .steps-c i.now { width: var(--s-2); background: var(--accent); }
 </style>
 </head>
 <body class="va">
@@ -41,7 +38,7 @@
 
 <section class="spec">
   <h2>Loader</h2>
-  <p>A small ring that turns, for a part that waits: a button, a row, a list that loads. It comes in two sizes. The large one is for the middle of an empty area.</p>
+  <p>A small ring that turns, for a part that waits: a button, a row, a list that loads. It comes in two sizes. The large one is for the middle of an empty area. It keeps turning when reduced motion is asked for: a turning ring is how a wait is told, and it moves in place and takes nothing with it.</p>
   <div class="demo">
     <div class="cells">
       <figure class="cell"><span class="loader"></span><figcaption>Regular</figcaption></figure>
@@ -59,24 +56,12 @@
 
 <section class="spec">
   <h2>Steps</h2>
-  <p>The dots of a set-up. A step that is done is a filled dot, the step now is a longer one, and the steps to come are open rings.</p>
+  <p>The dots of a set-up. A step that is done is a filled dot, the step now is a longer one, and the steps to come are open rings. The dots change at once, and the row always holds one longer dot, so it never changes width.</p>
   <div class="demo">
     <div class="cells">
       <figure class="cell"><span class="steps"><i class="now"></i><i></i><i></i><i></i><i></i></span><figcaption>First step</figcaption></figure>
       <figure class="cell"><span class="steps"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></span><figcaption>Third step</figcaption></figure>
       <figure class="cell"><span class="steps"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i></span><figcaption>Last step</figcaption></figure>
-    </div>
-  </div>
-</section>
-
-<section class="spec undecided">
-  <h2>How the dots of a set-up are drawn</h2>
-  <p>The mockups draw them three ways.</p>
-  <div class="demo" data-ground="plain">
-    <div class="cells">
-      <figure class="cell"><span class="steps"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></span><figcaption>A (recommended): done, now, to come. The admin panel</figcaption></figure>
-      <figure class="cell"><span class="steps steps-b"><i></i><i></i><i class="now"></i><i></i><i></i></span><figcaption>B: only the step now is long; the rest are grey. The phone and the voice page</figcaption></figure>
-      <figure class="cell"><span class="steps steps-c"><i></i><i></i><i class="now"></i><i></i><i></i></span><figcaption>C: only the step now is in the accent, all the same size. The tablet</figcaption></figure>
     </div>
   </div>
 </section>

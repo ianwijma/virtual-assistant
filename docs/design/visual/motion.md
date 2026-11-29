@@ -21,6 +21,8 @@ Status: agreed. What each toolkit can do is found out during the build.
   drawn again. It moves to its new place while the rest changes.
 - **There are two modes: full motion and reduced motion.** Reduced motion
   switches the springs and movements off and keeps at most a short fade.
+  A loader is the exception: it keeps turning, since it shows that the
+  app has not stopped.
 - **Reduced motion is used in two cases:** when the device's own setting
   asks for it, and when a person switches it on for a device in our
   settings. A device is not measured; on an old tablet it is switched on
@@ -35,14 +37,30 @@ Status: agreed. What each toolkit can do is found out during the build.
   while each client is built.**
 - **Where a toolkit cannot grow one thing out of another,** a sheet rises
   from below and a page fades in.
-- **Only sheets and things that are pressed end with the light
-  overshoot.** A page settles without it.
+- **Sheets, things that are pressed and small marks that appear or
+  change end with the light overshoot.** A dot that arrives and a count
+  that changes pop a little. A page settles without it.
+- **A wrong sign-in code shakes its boxes once,** a short way. Nothing
+  else shakes: a field with an error only turns to the danger colour.
+- **What is chosen from a group moves to its new place as one thing.**
+  The lifted part of a segmented control and the soft ground of a radio
+  slide to what is chosen.
+- **A new row grows in place.** A new notification grows from its top
+  edge at the top of its list, and the rows under it slide down.
+- **The items of a menu arrive together with the menu,** not one after
+  another.
+- **A part that grows in a state moves nothing around it.** The room for
+  its largest state is always kept.
+- **The small movements have no tokens of their own yet.** The time
+  between things that arrive one after another, and the distance of a
+  nudge or a shake, are worked out from the timing and spacing tokens
+  until real screens show which values are needed.
 
 ## The motion of the core components
 
 How each core component moves is shown in three films in
 [the component library](components/README.md): the controls, the fields
-and menus, and the lists and feedback. Each is a page that plays by
+and menus, and the lists and feedback. A fourth compares four ways a menu can open. Each is a page that plays by
 itself in a browser, and plays with reduced motion when `?reduced` is
 added to its address. They wait for the owner's review.
 
@@ -74,49 +92,13 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-Each proposal below is an agent's and waits for the owner's approval.
-
-- When the code for signing in is wrong, do the six boxes shake once
-  sideways, or only turn to the danger outline? The shake is shown in
-  [the fields and menus film](components/motion/fields-and-menus.html).
-  A text field with an error does not shake. **Proposed, needs
-  approval:** Yes, one short shake, and none with reduced motion. A
-  wrong code is the one place where a shake is understood at once, and
-  it is small and happens once.
-- Do the items of a menu arrive together with the menu, or one after
-  another? They arrive together in [the fields and menus
-  film](components/motion/fields-and-menus.html). **Proposed, needs
-  approval:** Together. Motion never makes a person wait, and a menu is
-  used at once.
-- When another radio is chosen, does the soft ground fade from one row
-  to the other, or slide as one ground, the way the chosen part of a
-  segmented control does? It fades in [the controls
-  film](components/motion/controls.html). **Proposed, needs approval:**
-  It fades. The rows of a list stay still; one ground sliding over them
-  would draw more attention than a choice needs.
-- With reduced motion, does a loader stand still as a ring, or keep
-  turning because it shows that something is happening? It stands still
-  in [the controls film](components/motion/controls.html). **Proposed,
-  needs approval:** It stands still. Reduced motion keeps at most a
-  short fade, and a turning ring is movement. The words beside it say
-  that something is happening.
-- Does a new notification row grow in place at the top of the list, or
-  slide in from the top edge? It grows in place in [the lists and
-  feedback film](components/motion/lists-and-feedback.html). **Proposed,
-  needs approval:** It grows in place. That follows "what opens grows
-  from what was touched" as closely as an arrival can, and the rows
-  under it stay on screen and slide down.
-- When a count changes, does the number pop a little or only change? It
-  pops in [the lists and feedback
-  film](components/motion/lists-and-feedback.html). **Proposed, needs
-  approval:** It only changes, with the short fade. Only sheets and
-  things that are pressed end with the overshoot, and a count is
-  neither. The film shows the pop, so the film changes when this is
-  approved.
-- Do the small movements get tokens of their own: the time between
-  things that arrive one after another, the distance of a nudge or a
-  shake, and the hold before a sheet's content fades in? They are worked
-  out from the timing and spacing tokens for now. **Proposed, needs
-  approval:** Not yet. They stay worked out from the timing and spacing
-  tokens until real screens show which values are needed, as the tokens
-  document says of every first value.
+- How does a menu open: it grows from its control as built now, it
+  slides down with a small bounce, it unfolds out of its control as
+  Apple's newest menus do, or it only fades in? The four are in [the
+  menu opening film](components/motion/menu-opening.html), each also
+  four times slower. The agent that made it recommends the unfolding
+  one.
+- Does the soft ground of a radio slide with the light overshoot, as the
+  chosen part of a segmented control does, or settle without it? It is
+  drawn with the overshoot in [the controls
+  film](components/motion/controls.html).

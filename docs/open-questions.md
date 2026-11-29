@@ -56,7 +56,27 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. All readings so far are confirmed by the owner.
+unless corrected.
+
+- The slider is the thick track on every client, the compact desktop and
+  the admin panel included. The answer was "B, thick track".
+  [components]
+- "A toggle each" means that there is no square checkbox anywhere, not
+  only in settings. [components]
+- "Lines between groups of items" in a menu is read as the divider that
+  was already drawn between groups, with no lines between the items of
+  one group. [components]
+- On the toggle's knob: the answer is read as a rule for every
+  component. A part that grows in a state takes its room from space that
+  is always kept for it, so that nothing around it moves. The toggle's
+  knob widens inside its track. [components]
+- On sizes without a token: sizes are shared between components where
+  that works, and a component that needs its own size has it as a token
+  named after it. No component is held back for having its own. [tokens]
+- "Let's redraw the mockups" is read as: each of the five mockups is
+  drawn again with the library's components, to check that everything
+  still fits, before the screens are designed in detail. It is done
+  after the core components are approved. [components]
 
 ## 1. Now
 
@@ -177,10 +197,6 @@ product, not a complete study.
 
 ## 6. Visual design
 
-An agent has proposed an answer to questions 30 to 59. Each proposal is
-marked "Proposed, needs approval" and is not decided: it is written into
-the design only when the owner approves it.
-
 These are answered in the visual design thread. The candidates that
 several of them refer to are on
 [the direction board](design/visual/examples/direction-board.html), a page
@@ -209,239 +225,70 @@ detail.
 
 ### Motion and sound
 
-30. When the code for signing in is wrong, do the six boxes shake once
-   sideways, or only turn to the danger outline? The shake is shown in
-   [the fields and menus
-   film](design/visual/components/motion/fields-and-menus.html). A text
-   field with an error does not shake. **Proposed, needs approval:**
-   Yes, one short shake, and none with reduced motion. A wrong code is
-   the one place where a shake is understood at once, and it is small
-   and happens once. [motion]
-31. Do the items of a menu arrive together with the menu, or one after
-   another? They arrive together in [the fields and menus
-   film](design/visual/components/motion/fields-and-menus.html).
-   **Proposed, needs approval:** Together. Motion never makes a person
-   wait, and a menu is used at once. [motion]
-32. When another radio is chosen, does the soft ground fade from one row
-   to the other, or slide as one ground, the way the chosen part of a
-   segmented control does? It fades in [the controls
-   film](design/visual/components/motion/controls.html). **Proposed,
-   needs approval:** It fades. The rows of a list stay still; one ground
-   sliding over them would draw more attention than a choice needs.
-   [motion]
-33. With reduced motion, does a loader stand still as a ring, or keep
-   turning because it shows that something is happening? It stands still
-   in [the controls
-   film](design/visual/components/motion/controls.html). **Proposed,
-   needs approval:** It stands still. Reduced motion keeps at most a
-   short fade, and a turning ring is movement. The words beside it say
-   that something is happening. [motion]
-34. Does a new notification row grow in place at the top of the list, or
-   slide in from the top edge? It grows in place in [the lists and
-   feedback
-   film](design/visual/components/motion/lists-and-feedback.html).
-   **Proposed, needs approval:** It grows in place. That follows "what
-   opens grows from what was touched" as closely as an arrival can, and
-   the rows under it stay on screen and slide down. [motion]
-35. When a count changes, does the number pop a little or only change?
-   It pops in [the lists and feedback
-   film](design/visual/components/motion/lists-and-feedback.html).
-   **Proposed, needs approval:** It only changes, with the short fade.
-   Only sheets and things that are pressed end with the overshoot, and a
-   count is neither. The film shows the pop, so the film changes when
-   this is approved. [motion]
-36. Do the small movements get tokens of their own: the time between
-   things that arrive one after another, the distance of a nudge or a
-   shake, and the hold before a sheet's content fades in? They are
-   worked out from the timing and spacing tokens for now. **Proposed,
-   needs approval:** Not yet. They stay worked out from the timing and
-   spacing tokens until real screens show which values are needed, as
-   the tokens document says of every first value. [motion]
+30. How does a menu open: it grows from its control as built now, it
+   slides down with a small bounce, it unfolds out of its control as
+   Apple's newest menus do, or it only fades in? The four are in [the
+   menu opening
+   film](design/visual/components/motion/menu-opening.html), each also
+   four times slower. The agent that made it recommends the unfolding
+   one. [motion]
+31. Does the soft ground of a radio slide with the light overshoot, as
+   the chosen part of a segmented control does, or settle without it? It
+   is drawn with the overshoot in [the controls
+   film](design/visual/components/motion/controls.html). [motion]
 
 ### Tokens and components
 
-37. What does a slider look like: a thin track with a round knob, a
-   thick track that fills, or a thin track with its steps marked? The
-   three are on [the slider
-   page](design/visual/components/core/slider.html); the page uses the
-   first. **Proposed, needs approval:** The thin track with a round
-   knob. It matches the toggle's knob and the thin tracks already drawn,
-   and it is exact at both densities. Where a setting has a few fixed
-   levels, such as wake word sensitivity, its steps are marked on the
-   same track. This one is a matter of taste more than of rules.
-   [components]
-38. Is there also a square checkbox for choosing several things in
-   settings, or is the round tick the only one, or does each option get
-   a toggle? See [the checkbox
-   page](design/visual/components/core/checkbox.html). **Proposed, needs
-   approval:** Yes, a square tick for choosing several things in
-   settings, and the round tick stays for marking an item as done. A
-   round tick beside a round radio cannot be told apart, and the shape
-   says whether one or several can be chosen. [components]
-39. How is the chosen accent swatch marked: a ring in the text colour, a
-   ring in its own accent, or a small tick? See [the swatch
-   page](design/visual/components/core/swatch.html). **Proposed, needs
-   approval:** A ring in the text colour. It shows on every swatch; a
-   ring in the swatch's own accent hardly shows on its own colour, and
-   would look like the focus ring. [components]
-40. How is the swatch for an own colour drawn: a plus, or a ring of
-   hues? See [the swatch
-   page](design/visual/components/core/swatch.html). **Proposed, needs
-   approval:** A plus. It is quiet beside the seven swatches, and a ring
-   of hues would be the loudest thing in the row. [components]
-41. Is a link underlined in the text colour, or in the accent at a
-   heavier weight? The mockups draw both. See [the link
-   page](design/visual/components/core/link.html). **Proposed, needs
-   approval:** Underlined, in the text colour. A coloured word never
-   sits straight on glass, so an accent link would need a solid ground
-   wherever it is on glass, and one look for every link is simpler.
-   [components]
-42. Is the back link plain text with an arrow, a small pill with a
-   ground, or an arrow alone in the accent? The mockups draw all three.
-   See [the link page](design/visual/components/core/link.html).
-   **Proposed, needs approval:** Plain text with an arrow. Controls are
-   not pill-shaped, and an arrow alone has no name and is a small target
-   for a finger. [components]
-43. Does a menu have thin lines between its items, as on the phone's
-   mockup, or none, as on the desktop's? See [the menu
-   page](design/visual/components/core/menu.html). **Proposed, needs
-   approval:** None. Groups are set apart by a divider. A menu is short,
-   and lines between every item make it busier without making it
-   clearer. [components]
-44. On a phone, does a select open as a menu under its field, or as a
-   sheet from the foot of the screen? See [the select
-   page](design/visual/components/core/select.html). **Proposed, needs
-   approval:** A menu under its field, as everywhere else. A design
-   choice is made for every client at once, and nothing in a phone
-   prevents it. A long list scrolls inside the menu. [components]
-45. How does a value that can be read and copied but not changed look: a
-   dashed outline, plain text, or a solid ground? See [the text field
-   page](design/visual/components/core/field.html). **Proposed, needs
-   approval:** Plain text, with no ground and no outline, and a small
-   copy button where copying helps. A ground or an outline says that
-   something can be typed. The page uses the dashed outline, so the page
-   changes when this is approved. [components]
-46. How does a muted microphone look: a pressed button with a slash and
-   the word Muted, an accent fill with the word Unmute, or a slash in
-   the danger colour? See [the round button
-   page](design/visual/components/core/round-button.html). **Proposed,
-   needs approval:** A pressed button with the slashed microphone and
-   the word Muted. An accent fill means that something good is switched
-   on, and the danger colour is kept for End. [components]
-47. How are the dots of a set-up drawn: done, now and to come; only the
-   step now drawn long; or only the step now in the accent? The mockups
-   draw all three. See [the progress
-   page](design/visual/components/core/progress.html). **Proposed, needs
-   approval:** Done, now and to come. It says the most: how far the
-   set-up is and how much is left. [components]
-48. Does a banner have a line in the colour of its kind under it, as on
-   the phone's mockup, or only its dot, as on the tablet's and the
-   desktop's? See [the banner
-   page](design/visual/components/core/banner.html). **Proposed, needs
-   approval:** With the line. The dot alone is small, and the line lets
-   the kind of a banner be seen from across a room. [components]
-49. Does a person's chip draw its own small ring, or hold the smallest
-   avatar and grow to fit it? See [the chip
-   page](design/visual/components/core/chip.html). **Proposed, needs
-   approval:** The chip draws its own ring. The smallest avatar does not
-   fit a compact chip without making the chip taller than its
-   neighbours. [components]
-50. Does a photo in an avatar have a gap between it and the ring, as on
-   the phone's mockup, or none, as in the account switch? See [the
-   avatar page](design/visual/components/core/avatar.html). **Proposed,
-   needs approval:** With a gap. It keeps the ring apart from a photo of
-   a similar colour, and it matches the initial, which already sits on a
-   ground inside the ring. [components]
-51. Are these new tokens agreed: a small control of 32 (24 when
-   compact), a large control of 52 (40), and a small icon of 18 (14)?
-   They are used on [the button
-   page](design/visual/components/core/button.html) and by most
-   components. **Proposed, needs approval:** Yes. They follow the steps
-   of the existing scale and are already used by most components.
-   [components]
-52. Do the sizes that the components had to work out become tokens as
-   drawn: the toggle, the slider's track and knob, the swatch, the
-   avatars of 24, 32, 44 and 64, the large round button of 76 (64 when
-   compact), the least width of a menu of 200, and the half second
-   before the waiting line shows? Each page lists its own under
-   Measures. **Proposed, needs approval:** Yes, as tokens named after
-   their component, with the values as drawn, to be tuned on real
-   screens. A component may not hold a size of its own. [components]
-53. Are the three sizes of the chat's text 13, 15 and 17 (12, 13 and 15
-   when compact)? See [the bubble
-   page](design/visual/components/core/bubble.html). **Proposed, needs
-   approval:** Yes. They are the sizes the type scale already has for a
-   label, for body text and for a heading, so no new size is added.
-   [components]
-54. Is the Talk button of the voice page a pill with a word, as in its
-   mockup, or a round button with a microphone, as on [the round button
-   page](design/visual/components/core/round-button.html)? **Proposed,
-   needs approval:** A pill with the word, as in the agreed mockup. It
-   is the one large action a guest sees, and a word is clearer than a
-   microphone alone. It is added to the round button page as its one
-   wide form. [components]
-55. Over a photo, does the word under a round button get a small glass
-   ground so that it can be read? It is drawn that way on [the round
-   button page](design/visual/components/core/round-button.html).
-   **Proposed, needs approval:** Yes. A bare word on a photo cannot be
-   relied on to be readable, and this is the same rule that keeps a
-   coloured word off glass. [components]
-56. Does a choice drawn as a card show a radio as well as its outline,
-   so that the choice is not shown by colour alone? It is drawn that way
-   on [the radio page](design/visual/components/core/radio.html).
-   **Proposed, needs approval:** Yes. A choice must not be shown by
-   colour alone. [components]
-57. Does a password field show and hide its value with the words Show
-   and Hide, or with an eye icon? It is drawn with the words on [the
-   text field page](design/visual/components/core/field.html).
-   **Proposed, needs approval:** With an eye icon that has a spoken
-   name. An icon keeps its width in every language. The page uses the
-   words, and the icon set has no eye yet, so both change when this is
-   approved. [components]
-58. Does the knob of a toggle widen a little while it is pressed? It is
-   drawn that way on [the toggle
-   page](design/visual/components/core/toggle.html). **Proposed, needs
-   approval:** Yes. It is the toggle's form of a button that gives under
-   a press. [components]
-59. Are the mockups drawn again from the component library once it is
-   approved, so that the first example components can go? **Proposed,
-   needs approval:** No. The mockups stay as the agreed layouts. The
-   screens of the third level are drawn from the library and take their
-   place, and the first example components go then. [components]
+32. On a small swatch the tick of the chosen one is as large as on a
+   regular one, and looks heavy. Does a small swatch get a smaller tick,
+   or another mark? See [the swatch
+   page](design/visual/components/core/swatch.html). [components]
+33. A swatch that is chosen and in focus has its focus ring further out,
+   so that the ring clears the tick. Is that right? See [the swatch
+   page](design/visual/components/core/swatch.html). [components]
+34. May a group in a menu have a small heading, or are groups set apart
+   by a divider only? Both are drawn on [the menu
+   page](design/visual/components/core/menu.html). [components]
+35. After copying, the copy button shows a tick for a moment. Is the tick
+   in the text colour, as drawn, or in the success colour? See [the text
+   field page](design/visual/components/core/field.html). [components]
+36. Is the Talk pill as high as a control, 44, as drawn, or as high as a
+   large control, 52? See [the round button
+   page](design/visual/components/core/round-button.html). [components]
 
 ### Assistant visuals
 
-60. Where the character is shown as a small head today, such as in a
+37. Where the character is shown as a small head today, such as in a
    list row or in the header of the folded call, is that the character
    far away, or a picture of it apart from the room? [assistant visuals]
-61. With reduced motion, how does the character get from one place to
+38. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-62. How much power does a three-dimensional figure use on an old tablet
+39. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-63. In which style are the full figures drawn, when they are redesigned
+40. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-64. Does a figure have a mouth that moves when it talks, and arms? Both
+41. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-65. Is the figure of the first release a rendered three-dimensional one,
+42. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-66. Who draws the figures, and how many are there in the first release?
+43. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-67. How does a person give their own assistant a look: by choosing from
+44. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-68. How playful is the default household assistant: cute, friendly, or
+45. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-69. May a person bring their own figure, such as a character they like
+46. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-70. From the research: which of the three routes above do the first
+47. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-71. How does the character look while home cannot be reached? This is
+48. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-72. How does a person reach the settings of the voice page, which has no
+49. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -451,7 +298,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-73. Before the name is used in public: a search of the trade mark
+50. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

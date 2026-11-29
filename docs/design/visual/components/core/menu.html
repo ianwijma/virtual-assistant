@@ -37,19 +37,19 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>Lines between items?</h2>
-  <p>The desktop mockup has none; the phone mockup has a hairline between every item. A divider between groups is decided and stays either way.</p>
+<section class="spec">
+  <h2>Groups</h2>
+  <p>There are no lines between items. A <b>divider</b> sets a group of items apart, and that is the only line a menu has. The case that matters most is the menu of a clipboard item: the actions every item has are one group, the actions particular to that kind of item are another, and the one that destroys is last on its own. A small <b>group header</b> line may name a group when the groups are not obvious; it is optional.</p>
   <div class="demo" data-ground="bare">
     <div class="cells top">
-<figure class="cell"><div class="menu glass-thick " style="width:210px"><div class="menu-item "><i data-i="copy"></i>Copy</div><div class="menu-item "><i data-i="pencil-simple"></i>Rename</div><div class="menu-item "><i data-i="snooze"></i>Snooze</div></div><figcaption><b>A (recommended)</b> No lines; the groups are set apart by dividers</figcaption></figure><figure class="cell"><div class="menu glass-thick menu-lines" style="width:210px"><div class="menu-item "><i data-i="copy"></i>Copy</div><div class="menu-item "><i data-i="pencil-simple"></i>Rename</div><div class="menu-item "><i data-i="snooze"></i>Snooze</div></div><figcaption><b>B</b> A hairline between items, as on the phone</figcaption></figure>
+<figure class="cell"><div class="menu glass-thick" style="width:260px"><div class="menu-item"><i data-i="copy"></i>Copy</div><div class="menu-item"><i data-i="textaa"></i>Paste as plain text</div><div class="menu-item"><i data-i="pin"></i>Pin</div><hr class="menu-sep"><div class="menu-item"><i data-i="link"></i>Open link</div><div class="menu-item"><i data-i="image"></i>Show QR code</div><hr class="menu-sep"><div class="menu-item menu-danger"><i data-i="trash"></i>Remove</div></div><figcaption>A clipboard item that is a link: its own actions, then the ones every item has, then remove</figcaption></figure><figure class="cell"><div class="menu glass-thick" style="width:260px"><div class="menu-head">Every item</div><div class="menu-item"><i data-i="copy"></i>Copy</div><div class="menu-item"><i data-i="pin"></i>Pin</div><hr class="menu-sep"><div class="menu-head">A picture</div><div class="menu-item"><i data-i="image"></i>Save to Pictures</div><div class="menu-item"><i data-i="devices"></i>Send to Living room tablet</div><hr class="menu-sep"><div class="menu-item menu-danger"><i data-i="trash"></i>Remove</div></div><figcaption>With the optional group headers, on a picture</figcaption></figure><figure class="cell"><div class="menu glass-thick" style="width:210px"><div class="menu-item"><i data-i="copy"></i>Copy</div><div class="menu-item"><i data-i="pencil-simple"></i>Rename</div><div class="menu-item"><i data-i="snooze"></i>Snooze</div></div><figcaption>One group: no divider and no lines</figcaption></figure>
     </div>
   </div>
 </section>
 
 <section class="spec">
   <h2>Sizes and density</h2>
-  <p>An item is as tall as a control, so a touch lands on it. Compact is for the desktop, where the same menu is smaller with a tighter corner.</p>
+  <p>The items arrive together with the menu, not one by one. An item is as tall as a control, so a touch lands on it. Compact is for the desktop, where the same menu is smaller with a tighter corner.</p>
   <div class="demo" data-ground="bare">
     <div class="cells top">
 <figure class="cell"><div class="menu glass-thick " style="width:230px"><div class="menu-item "><i data-i="home"></i>Open Juno<span class="menu-key">Ctrl J</span></div><div class="menu-item "><i data-i="mute"></i>Mute the microphone</div><div class="menu-item "><i data-i="bell"></i>Quiet for one hour</div><hr class="menu-sep"><div class="menu-item "><i data-i="gear"></i>Settings<span class="menu-key">Ctrl ,</span></div><div class="menu-item menu-danger"><i data-i="power"></i>Quit Juno</div></div><figcaption>Roomy</figcaption></figure>
@@ -83,10 +83,10 @@
     <tr><td>Item height</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
     <tr><td>Item padding at the sides; icon and word</td><td><code>s-3</code>; <code>s-2</code></td><td>12 / 8</td><td>12 / 8</td></tr>
     <tr><td>Word</td><td><code>type-body</code>; chosen at weight 600</td><td>15</td><td>13</td></tr>
-    <tr><td>Icon</td><td><code>icon-sm</code> (proposed), <code>text-2</code></td><td>18</td><td>14</td></tr>
+    <tr><td>Icon</td><td><code>icon-sm</code>, <code>text-2</code></td><td>18</td><td>14</td></tr>
     <tr><td>Key hint</td><td><code>type-label</code>, <code>text-2</code></td><td>13</td><td>12</td></tr>
     <tr><td>Header</td><td><code>type-caption</code>, <code>text-2</code></td><td>11</td><td>11</td></tr>
-    <tr><td>Divider</td><td>1 in <code>line</code>, <code>s-1</code> above and below</td><td>1</td><td>1</td></tr>
+    <tr><td>Divider between groups (no lines between items)</td><td>1 in <code>line</code>, <code>s-1</code> above and below</td><td>1</td><td>1</td></tr>
     <tr><td>Least width</td><td>200 (own value)</td><td>200</td><td>200</td></tr>
     <tr><td>Glass</td><td colspan="3"><code>glass-thick</code>, with <code>shadow-3</code>; reduced transparency <code>glass-solid</code></td></tr>
     <tr><td>Pointed at, selected</td><td colspan="3"><code>accent-soft</code> ground</td></tr>
