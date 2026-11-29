@@ -62,20 +62,32 @@ into when a second language is added.
   last release. What counts is whether it is abandoned: whether issues
   and pull requests have sat open for a long time without an answer. A
   maintainer who still replies to issues is still there.
-- **A generic crate of ours is published for others to use.** It gets a
-  strong, unique name of its own, without the `heem-` prefix. Publishing
-  one adds upkeep, so the owner approves the new crate, reviews its
-  code, and decides whether it is published at all.
+- **No crate of ours is published before the first release.** A crate
+  that could serve others is written as a generic crate, with a strong,
+  unique name of its own and without the `heem-` prefix, and is put on
+  the list below. After the first release the owner decides whether a
+  listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
+
+### Crates that could be published
+
+These are the crates the design describes as useful to others. The list
+grows as such crates are found.
+
+- **The A2UI renderer for Slint.** A Rust renderer of A2UI, kept
+  separate from the application. It is the likely first library we
+  contribute to or create. See [A2UI](a2ui.md).
+- **The token generator.** It turns the token source into the themes for
+  Slint, SwiftUI, Jetpack Compose and CSS. No existing tool writes
+  Slint. See [design tokens](design-tokens.md).
 
 ## Git
 
 - Pull requests go into `develop`. `main` receives releases.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - "Virtual Assistant" is a working title. The product name is "Heem",
-  and crates and binaries carry it. Its trade mark search is done
-  before the name is used in public, so app identifiers and the web
-  address are provisional until then.
+  and crates and binaries carry it. App identifiers and the web
+  address are provisional until the web address is chosen.
 
 ## Review and testing
 
@@ -105,9 +117,10 @@ before.
   are used, where a contribution to one is needed, and where our own
   crate is the only way. For each candidate, whether it is abandoned:
   recent commits, and issues or pull requests left open for a long time
-  without a reply from a maintainer. Also how publishing our own generic crate
-  works: the name, the account that owns it on crates.io, who keeps it
-  up, and what it costs the project. This is research still to do.
+  without a reply from a maintainer. This is research still to do.
+- Which of the listed crates are published after the first release, and
+  how publishing works then: the name, the account that owns it on
+  crates.io, who keeps it up, and what it costs the project.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
