@@ -42,6 +42,9 @@ The clipboard is a feature of the system. A
   [desktop](../clients/desktop.md) and [mobile](../clients/mobile.md).
 - **Send to a device** carries an item to another of the person's
   devices on request, besides the automatic sharing of the newest item.
+  The item is put in the clipboard history of the other device, with a
+  short notice. Whether a phone may write its clipboard this way is for
+  research.
 - **On the desktop the launcher shows a preview of the highlighted item.**
   The clipboard is the only view with a preview for now.
 - **On a phone a touch on an item copies it to the phone's clipboard,**
@@ -60,11 +63,6 @@ The clipboard is a feature of the system. A
 
 ## Open questions
 
-- What "send to a device" does on the other device: puts the item on its
-  clipboard, or shows it as an item in Notifications for the person to
-  take. Recommendation: put it on the clipboard history of that device
-  and show a short notice. Whether a phone may write its clipboard
-  this way is for research.
 - How copied HTML is drawn with its formatting, safely, on each platform.
   A browser can isolate it in a sandboxed frame; what the Rust desktop
   client and the phone apps can use has to be found out. This is research
