@@ -158,3 +158,7 @@ timer set on the tablet runs on it and is sent when home is back.
   household tablet is at most about four years old? Android 12 came out
   in 2021. With it as the lowest, the blur works on every tablet and the
   system web view is still updated.
+- Is the voice service on Android designed as its own piece in Kotlin
+  over the Rust core, apart from the screens that Tauri draws? Listening
+  with the screen off and kiosk mode are Kotlin of our own. See
+  [phone and tablet app](mobile.md).

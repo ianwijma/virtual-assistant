@@ -129,29 +129,48 @@ the strongest part of our own backdrop for every accent:
 - In the launcher over a desktop that is not ours, main text falls to
   2.6 in dark over a white window, and to 4.6 in light over a black one.
 
-Verified on 28 November 2026, from the toolkits' own documentation:
+Verified on 28 and 29 November 2026, from documentation, source code and
+issue trackers:
 
-- Slint draws a blur behind a rectangle from version 1.19, with two of
-  its renderers only. It blurs and does not raise the colour.
-- Jetpack Compose draws it with the Haze library, under the Apache 2.0
-  licence, on Android 12 and later. On Android 11 and earlier the library
-  draws a flat tint in its place.
-- CSS draws it with `backdrop-filter`.
+- The glass is CSS `backdrop-filter` in every client. Our demos already
+  write it with the `-webkit-` prefix that WebKitGTK needs.
+- In WebKitGTK, on Linux, the blur runs on the processor (WebKit bug
+  240865). Its cost is not measured.
+- On a transparent window with an NVIDIA card, WebKitGTK is unreliable:
+  crashes, black corners and stale pixels (Tauri issue 14924). The
+  workaround for the blank window switches the blur off (WebKit bug
+  303811), so the glass becomes the flat tint.
 - A window can ask for the desktop behind it to be blurred on Wayland
   through the `ext-background-effect-v1` protocol, which KDE, GNOME,
-  Hyprland, COSMIC and niri support, and Sway does not. Slint's window
-  library does not use this protocol yet.
-- On Windows 11 and macOS the `window-vibrancy` library, under the MIT
-  and Apache 2.0 licences, asks the system for the effect.
+  Hyprland, COSMIC and niri support, and Sway does not. Tauri does not
+  offer it. One Tauri app does it from Rust, through GTK's own Wayland
+  surface (Waypoint pull request 181, October 2026), and it is not
+  confirmed as tested on KDE.
+- On Android the screens are drawn by the system web view, which blurs
+  with `backdrop-filter`.
 
 Assumed:
 
-- SwiftUI draws the material with its own materials.
-- The blur is fast enough on an old tablet and within the 100 ms of the
+- Glass over the figure, drawn in a canvas, looks right in Chromium and
+  Safari. No source was found.
+- The blur is fast enough on a tablet and within the 100 ms of the
   launcher. Nobody has measured this.
 - X11 can blur behind a window only under KDE.
+
+Not looked into: how the blur is drawn on macOS, Windows 11 and iOS.
 
 ## Open questions
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
+- Is it accepted that the glass has a weaker form on Linux, switched by a
+  setting? The blur runs on the processor, and a transparent window with
+  blur is unreliable on NVIDIA cards and becomes the flat tint. The first
+  build task (decision 597) shows it. See
+  [desktop](../technical/clients/desktop.md).
+- Whether glass drawn with CSS looks right over the figure, which is
+  drawn in a canvas, in the Android web view and in WebKitGTK.
+- Which is the lowest version of Android the app supports? With Android
+  12 as the lowest, the blur works on every tablet and the flat tint for
+  Android 11 and earlier is no longer needed. See
+  [household tablet](../technical/clients/household-tablet.md).

@@ -145,22 +145,26 @@ there and then.
 
 ## How it is built
 
-Rust compiled to WebAssembly, using Leptos.
+A TypeScript front end, drawn with the shared component library, served
+by the server. How it reaches the server is a question below.
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Is the admin panel a TypeScript front end that talks straight to
-  the server, with no Rust in the browser? The owner leans to this if
-  the other clients move to a TypeScript UI. The admin panel is served
-  by the server and is only used while the server is reachable, so it
-  does not need the core's local storage and sync. The other ways are
-  Leptos, as decided now, and a TypeScript front end over the Rust
-  core compiled to WebAssembly, which a browser client that works
-  without the server would need. It needs the message types generated
-  from Rust into TypeScript. See
-  [UI toolkits for each client](../../../reference/ui-toolkits.md) and
-  [a JavaScript front end](../../../reference/javascript-front-end.md).
-- Whether the official A2UI web components work inside a
-  Leptos page.
+- How does the admin panel reach the server? It is a TypeScript front
+  end with the shared component library, and that part is decided. The
+  owner asked whether it should also go through Rust, as every other
+  client does, so that the interfaces are shared. Two ways: (a) the same
+  TypeScript interface as the other clients, with a WebSocket to the
+  server behind it and no Rust in the browser; (b) a Rust data layer
+  compiled to WebAssembly in the page, which speaks to the server over a
+  WebSocket. Way (a) shares the interface and the message types,
+  generated from Rust, without shipping a core to the browser. Way (b)
+  shares the code too, and makes the browser build of the core part of
+  the first release. The owner's answer of 30 November 2026 could be read
+  either way. See
+  [a JavaScript front end](../../../reference/javascript-front-end.md) and
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+- Whether the official A2UI web renderers work in the framework chosen
+  for the component library.

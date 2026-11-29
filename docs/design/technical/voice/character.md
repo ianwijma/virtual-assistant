@@ -41,7 +41,7 @@ the same on every device that shows it.
 ## Which technique draws the figure
 
 This is not chosen. Three routes fit the licence: drawn parts in layers
-moved by our own code in the shared core, a three-dimensional model in
+moved by our own code, a three-dimensional model in
 the VRM format drawn by a renderer of our own, and dotLottie animations.
 Live2D and Spine are ruled out, because their licences do not fit GPLv3
 and hardware that is sold. The routes are compared in
@@ -104,8 +104,7 @@ Verified in the visual design's research, on 28 November 2026:
 Assumed, needing a build to confirm:
 
 - That a renderer of our own for a model with blend shapes is a few
-  thousand lines, and that Slint can show its output. Slint's interface
-  for this is marked unstable.
+  thousand lines.
 - That the simple figure can be driven by the nine expression tags and
   the state of the device alone.
 

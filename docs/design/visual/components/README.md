@@ -88,9 +88,9 @@ composed component of its own. [lib/film.js](lib/film.js) and
   show it as a still: `is-hover`, `is-pressed`, `is-focus`,
   `is-disabled`, `is-on`, `is-selected`, `is-changed`, `is-error` and
   `is-waiting`. See [base.css](core/base.css).
-- **The pages are examples, not the implementation.** Each client builds
-  the component in its own toolkit from the same tokens, and the page is
-  what it is checked against.
+- **The pages are examples, not the implementation.** The shared
+  component library is built in TypeScript from the same tokens, and the
+  page is what each component is checked against.
 
 ## The frame of a page
 

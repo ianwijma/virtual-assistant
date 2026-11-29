@@ -10,8 +10,8 @@ composed from them come next.
 ## Design
 
 - **Every component is built from the [tokens](tokens.md) only.**
-- **A component looks and behaves the same in every client.** Each client
-  builds it in its own toolkit. The
+- **A component looks and behaves the same in every client.** One shared
+  component library builds it for every client. The
   [A2UI catalog](../technical/a2ui.md) components are built from the same
   parts.
 - **Glass is for components that float:** cards over a backdrop, bars,

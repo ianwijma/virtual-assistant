@@ -20,8 +20,8 @@ is the stage. See [the clients](README.md).
 - **A browser cannot keep listening for the wake word.** A page works only
   while it is visible, and the server detects the wake word from streamed
   audio. A native app can listen with the screen off.
-- **The native app is the product.** Notifications, kiosk mode, the share
-  sheet and timers while home cannot be reached need the native shell.
+- **The app is the product.** Notifications, kiosk mode, the share
+  sheet and timers while home cannot be reached need the app.
 - **The character and the blur are heaviest in a browser,** on the old
   tablets where it would be used most.
 - **A smaller first release.** The page is nice to have, not needed to
@@ -40,6 +40,8 @@ them a way in, such as a typed chat in the browser.
 
 ## Design
 
+- **It is a web page in TypeScript,** drawn with the same component
+  library as the app and the admin panel. See [the clients](README.md).
 - **The page streams audio to the server,** and the server detects the wake
   word. The page stays small. See [wake word](../voice/wake-word.md).
 - **It shows the assistant's figure and any screen the assistant
@@ -86,8 +88,8 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 ## Open questions
 
-- Can the shared Rust core be compiled for the browser, so that a later
-  voice page reuses the core and the components, as the admin panel
-  already does with Rust and Leptos? This is for research, and nothing
-  has been checked. The alternative is a small page that only relays
-  audio.
+- Does the voice page run the shared Rust core compiled for the browser,
+  so that it reuses the core and the components? The core can run in a
+  browser, and the research found what a page cannot do. It was not
+  built. The alternative is a small page that only relays audio. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).

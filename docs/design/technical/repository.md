@@ -7,21 +7,26 @@ until the technical details are clear.
 
 ## Layout
 
-One monorepo, with one shared Rust core used by every binary. The tree
-below shows the parts and how they are split; the folders and their
-names are not fixed, see the open questions:
+One monorepo with two workspaces side by side: a Cargo workspace for
+the Rust parts and a pnpm workspace for the TypeScript parts. One shared
+Rust core is used by every binary. The tree below shows the parts and how
+they are split; the folders and their names are not fixed, see the open
+questions:
 
 ```text
-crates/
-  protocol/   # events, device messages, shared types
-  core/       # users, shares, routing, event log, system features
-  modules/    # sets of tools given to assistants
-  voice/      # wake word, speaker identification, speech, voices
-  ai/         # provider layer
-  tailnet/    # remote access backends
-  ui/         # shared screens, A2UI renderer
+crates/        # Rust (Cargo workspace)
+  protocol/  core/  modules/  voice/  ai/  tailnet/
+  bridge/      # the one message interface the UI talks to
+packages/      # TypeScript (pnpm workspace)
+  ui/          # the component library
+  screens/     # the shared screens
+  bridge/      # the TypeScript side of the bridge, types generated from Rust
+  tokens/      # CSS generated from the token source
 apps/
-  server/  desktop/  mobile/  web-admin/  web-voice/
+  server/      # Rust
+  client/      # one Tauri 2 project: Linux desktop and Android
+  web-admin/   # TypeScript
+  web-voice/   # TypeScript, later
 docs/
 ```
 
@@ -30,10 +35,9 @@ in `heem-core` and `heem-server`. The crates are parts of this
 workspace and are not published to crates.io on their own.
 
 The token source is the single source of every theme. Our own generator
-turns it into the themes for Slint, SwiftUI, Jetpack Compose and CSS as
-a build step. The token source and the bundled fonts, icons, sounds and
-logo are kept together, apart from the code. The generator is a crate,
-since it is Rust code. See [design tokens](design-tokens.md). English is the only language at
+turns it into CSS as a build step. The token source and the bundled
+fonts, icons, sounds and logo are kept together, apart from the code. See
+[design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
 
@@ -41,8 +45,9 @@ into when a second language is added.
 
 - Message types live in the `protocol` crate, which every Rust binary
   imports. There is no code generation between Rust parts.
-- Native shells on phones reach the Rust core through generated bindings
-  (UniFFI).
+- The message types are generated from Rust into TypeScript.
+- Native Kotlin parts on Android reach the core through bindings. Which
+  kind of bindings is not chosen.
 - A language other than Rust is allowed only in the UI and platform-glue
   layer. See principle 4 in [the overarching design](../README.md).
 
@@ -74,12 +79,8 @@ into when a second language is added.
 These are the crates the design describes as useful to others. The list
 grows as such crates are found.
 
-- **The A2UI renderer for Slint.** A Rust renderer of A2UI, kept
-  separate from the application. It is the likely first library we
-  contribute to or create. See [A2UI](a2ui.md).
-- **The token generator.** It turns the token source into the themes for
-  Slint, SwiftUI, Jetpack Compose and CSS. No existing tool writes
-  Slint. See [design tokens](design-tokens.md).
+None for now. The token generator writes CSS only, which is little to
+publish.
 
 ## Git
 
@@ -118,18 +119,19 @@ before.
   crate is the only way. For each candidate, whether it is abandoned:
   recent commits, and issues or pull requests left open for a long time
   without a reply from a maintainer. This is research still to do.
+- Is the core written from the first commit so that it can also run in
+  a browser? That means it does no input or output itself: storage,
+  network, clock and sound are interfaces that each platform fills in,
+  there is one message interface for every UI, and CI builds the core for
+  the browser. See
+  [the Rust core in a browser](../../reference/core-in-the-browser.md).
 - Which of the listed crates are published after the first release, and
   how publishing works then: the name, the account that owns it on
   crates.io, who keeps it up, and what it costs the project.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
-  wants guidance. With a TypeScript UI it becomes two workspaces side by
-  side: Cargo for `crates/` and the Rust apps, and pnpm for `packages/`
-  (components, screens, the TypeScript side of the bridge, tokens as
-  CSS) and the TypeScript apps. `crates/ui` then goes away, the desktop
-  and phone apps can be one Tauri project, and the message types are
-  generated from Rust into TypeScript.
+  wants guidance.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

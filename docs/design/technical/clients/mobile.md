@@ -76,11 +76,26 @@ which screen it opens on, in the settings of the app on that device.
 
 ## How it is built
 
-Native shells (Jetpack Compose on Android, SwiftUI on iOS) over the shared
-Rust core, joined by generated bindings (UniFFI). Official A2UI renderers
-exist for both. The blur on Android is drawn with the Haze library on
-Android 12 and later, with a flat tint on Android 11 and earlier. See
-[the clients](README.md).
+The UI is TypeScript, drawn with the shared component library in the
+system web view of Android. It is the Tauri 2 project that also builds
+the desktop client: one project for Linux and Android, and for iOS later.
+The Rust core runs natively inside it. See [the clients](README.md).
+
+Some parts stay native Kotlin on Android, whatever draws the screens:
+
+- the voice service, which listens for the wake word with the screen off
+  and runs the core without the screens;
+- kiosk mode;
+- push without Google's service, sound focus and Bluetooth routing, the
+  light in the room and sync in the background.
+
+Tauri offers none of these, and its team does not plan kiosk mode
+(Tauri issue 12634). See
+[Tauri 2 as the shell](../../../reference/tauri.md).
+
+The blur is CSS `backdrop-filter` in the system web view. On Android 11
+and earlier the client shows a flat tint. How iOS is drawn is not yet
+looked into.
 
 ## Settings
 
@@ -106,22 +121,19 @@ builds their own version publishes it themselves.
   what works on Android without Google's push service, what iOS allows,
   and accepting Google's and Apple's push services with a small relay if
   one is needed. This is research still to do.
-- Do the phone and tablet app stay on native screens over the Rust
-  core? No Rust toolkit can draw the phone app within the design today.
-  Slint is the nearest, and has no screen reader on a phone yet. Flutter
-  is the proven other way, with its UI in Dart. See
-  [UI toolkits for each client](../../../reference/ui-toolkits.md).
-- Is the state of each screen kept in the Rust core, so that the
-  native side of the phone app only draws? This is the architecture of
-  Crux. It makes more of the app Rust, and one core then serves the phones
-  and the browser.
-- How glass is drawn over the character on Android. The blur
-  library for Compose cannot blur one kind of GPU surface, and the other
-  kind is not confirmed.
-- Is the voice service on Android designed as its own piece in
-  Kotlin over the Rust core, apart from the shell that draws the
-  screens? Listening with the screen off, kiosk mode, push without
-  Google, sound routing and the light sensor are Kotlin of our own in
-  Tauri and in Capacitor alike, and the core needs an entry point that
-  works without the screens. See
+- Is the state of each screen kept in the Rust core? The UI is a
+  presentation layer, and the open part is how far that goes: whether
+  the state of each screen is also kept in the Rust core, which is the
+  architecture of Crux, or in TypeScript. In the core it makes more of
+  the app Rust, and one core then serves the phones and the browser.
+- Is the voice service on Android designed as its own piece in Kotlin
+  over the Rust core, apart from the screens that Tauri draws? Listening
+  with the screen off, kiosk mode, push without Google, sound routing
+  and the light sensor are Kotlin of our own, and the core needs an
+  entry point that works without the screens. See
   [Tauri 2 as the shell](../../../reference/tauri.md).
+- Whether glass drawn with CSS looks right over the figure, which is
+  drawn in a canvas, in the Android web view. It is assumed to look right
+  in Chromium and Safari; no source was found.
+- Which is the lowest version of Android the app supports? See
+  [household tablet](household-tablet.md).

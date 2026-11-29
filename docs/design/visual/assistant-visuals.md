@@ -82,13 +82,20 @@ Research found three routes that fit the licence. None is chosen.
 
 | Route | Gains | Costs |
 |---|---|---|
-| Drawn parts in layers, moved by our own code in the shared core | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
-| A three-dimensional model in the VRM format, drawn by a small renderer of our own in the core | Ready-made expressions and mouth shapes, a free tool to make figures, one file | Graphics work in four clients, more power used on a tablet that is always on, each model's licence must be checked |
+| Drawn parts in layers, moved by our own code | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
+| A three-dimensional model in the VRM format, drawn by a renderer of our own | Ready-made expressions and mouth shapes, a free tool to make figures, one file | Graphics work in every client, more power used on a tablet that is always on, each model's licence must be checked |
 | dotLottie animations with their state machines | A free runtime on every platform, one file | The tools to make them are not open, and moving the mouth with speech is clumsy |
 
 Live2D and Spine are ruled out: their licences do not fit GPLv3 and
 hardware that is sold. Rive's runtimes fit, but its editor is closed
 and paid, so a person could not make their own figure freely.
+
+In the web UI, a browser route exists for each: a VRM model is drawn with
+three.js and `@pixiv/three-vrm` 3.6 (MIT), layered parts with PixiJS 8
+(MIT) or a plain canvas, and dotLottie with `dotlottie-web` (MIT). This
+is verified from documentation in
+[a JavaScript front end](../../reference/javascript-front-end.md), and
+none was built. The route is still not chosen.
 
 ## Verified and assumed
 
@@ -106,8 +113,7 @@ Verified on 28 November 2026, from each project's own pages:
 Assumed:
 
 - A renderer of our own for a model with blend shapes is a few thousand
-  lines, and Slint can show its output. Slint's interface for this is
-  marked unstable.
+  lines.
 
 ## Open questions
 

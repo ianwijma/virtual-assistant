@@ -175,21 +175,25 @@ open the launcher, the settings, the state of the connection, and quit.
 ## Glass over the desktop
 
 The launcher is clear glass over whatever is behind it. How it blurs the
-real desktop depends on the toolkit and the desktop. See
-[glass](../../visual/glass.md).
+real desktop depends on the desktop. See [glass](../../visual/glass.md).
 
-- **Blur behind a surface** is drawn by Slint from version 1.19, in two of
-  its renderers only. Which two is to be confirmed in the build.
+- **Blur inside the window** is CSS `backdrop-filter`, drawn by the
+  system's web engine, WebKitGTK, on the processor. On a transparent
+  window with an NVIDIA card it is unreliable, and the flat tint shows.
+  The glass and the figure have weaker forms for this, switched by a
+  setting.
 - **On Linux the real desktop behind the window** is blurred where the
   desktop supports the Wayland protocol `ext-background-effect-v1`. KDE,
-  GNOME, Hyprland, COSMIC and niri support it, and Sway does not. Slint's
-  window library does not use the protocol yet, so the client needs a
-  small piece of Wayland code of its own.
+  GNOME, Hyprland, COSMIC and niri support it, and Sway does not. Tauri
+  does not offer it, so the client needs a small piece of Wayland code of
+  its own. One Tauri app does this from Rust: it takes GTK's own Wayland
+  surface and asks through the protocol, KDE's own protocol and the KDE
+  X11 property. We have not built it.
 - **Where the desktop cannot blur,** such as under Sway and on most of X11,
   the launcher shows our own backdrop at first. A person can switch on
   see-through without blur.
-- **On macOS and Windows 11** the `window-vibrancy` library asks the
-  system for the effect. These come after the first release.
+- **On macOS and Windows 11,** which come after the first release, how
+  the desktop behind the window is blurred is not yet looked into.
 - **The glass stays as designed over any desktop.** Text can be hard to
   read over some windows, and that is accepted for now. Thickening the
   glass by what is behind it comes after the first release, if the client
@@ -227,28 +231,45 @@ waiting.
 With the server down, it keeps working from its cache, read-only for
 server data.
 
-## Toolkit
+## The UI
 
-Slint, under GPLv3. The first build task is a list of 100,000 items,
-limited to two days, with a written pass or fail threshold. If it fails,
-the fallback is iced, which lacks accessibility for now.
+The UI is TypeScript, drawn with the shared component library, in a
+Tauri 2 window. The Rust core runs natively inside the Tauri project,
+which is also the phone and tablet app. See [the clients](README.md).
+On Linux Tauri draws with the system's web engine, WebKitGTK. Electron
+is a possible fallback on the Linux desktop; it can still run the Rust
+core.
+
+## The first build task
+
+The first build task is the launcher, with the glass and the figure, in
+Tauri 2 on the owner's own Linux machine. Its aim is to see the weaker
+forms of the glass and the figure before more is built on it. The owner's
+machine has the oldest WebKitGTK of the distributions checked, 2.50.4,
+which looks frozen.
+How much else the task holds is a question below.
 
 ## Verified and assumed
 
-Verified on 28 November 2026, from the toolkits' own documentation and
-the protocol's:
+Verified on 28 and 29 November 2026, from documentation, source code and
+issue trackers:
 
-- Slint draws a blur behind a rectangle from version 1.19, in two of its
-  renderers.
 - The Wayland protocol `ext-background-effect-v1` is supported by KDE,
-  GNOME, Hyprland, COSMIC and niri, and not by Sway. Slint's window
-  library does not use it yet.
-- `window-vibrancy` serves Windows 11 and macOS, under the MIT and
-  Apache 2.0 licences.
+  GNOME, Hyprland, COSMIC and niri, and not by Sway.
+- WebKitGTK blurs on the processor (WebKit bug 240865). On a transparent
+  window with an NVIDIA card it is unreliable, and the workaround for the
+  blank window switches the blur off (WebKit bug 303811).
+- WebGL 2 can fall back to software drawing with no error, and the page
+  cannot read which card it has.
+- One Tauri app, Waypoint, blurs the desktop behind its window from Rust
+  (pull request 181, October 2026). It is not confirmed as tested on KDE.
+- An empty Tauri app on Linux starts in 0.7 s and uses about 250 MB at its
+  peak, by Tauri's own benchmark.
 
 Assumed, needing a build to confirm:
 
-- Slint meets the speed target with 100,000 items.
+- The launcher appears within 100 ms and its results update within 50 ms
+  over 100,000 items.
 - The blur is fast enough within the 100 ms of the launcher.
 - X11 can blur behind a window only under KDE.
 
@@ -271,29 +292,21 @@ are not gates.
   two things that Wayland keeps from an ordinary window: placing the
   stack of notification cards at the top right, and knowing which screen
   holds the pointer.
-- How does our own Wayland code reach the window that Slint makes, to ask
-  for the blur behind it, and can it be made to work in the renderers that
-  have the blur? This is for research.
+- How does our own Wayland code reach the GTK window that Tauri makes, to
+  ask for the blur behind it? One Tauri app, Waypoint, does this from
+  Rust. It is not confirmed as tested on KDE. This is for research.
 - Does the desktop of the owner's machine, from before COSMIC, support
   the protocol at all? This is for research.
-- Which toolkit draws the desktop client: Slint, GPUI, or whichever
-  does better when the first build task is made on both? GPUI through its
-  community fork gpui-ce now has the blur inside a window and our own
-  GPU-drawn content, and it blurs the real desktop and suits described
-  screens. It is a fork kept up by about two people, before version 1.0.
-  Slint is stable and under GPLv3, and needs our own code for the blur of
-  the desktop, for placing the launcher and for global shortcuts. See
-  [UI toolkits for each client](../../../reference/ui-toolkits.md).
-- Does the toolkit that is not chosen replace iced as the fallback
-  for the desktop? iced has no blur and no screen reader.
-- Is a nested described screen added to the first build task, beside the
-  list of 100,000 items? Slint has no component that can contain itself,
-  and the one A2UI renderer for Slint that exists cuts a screen off at
-  seven levels.
-- If Tauri is the shell on Linux, is it accepted that the glass and
-  the figure have weaker forms there, switched by a setting? The blur
-  runs on the processor, a transparent window with blur is unreliable
-  on NVIDIA cards and becomes the flat tint, and the figure can be
-  drawn slowly without the app knowing. The owner's own machine has an
-  older WebKitGTK that looks frozen. See
+- How is the desktop behind the launcher blurred on macOS and Windows 11
+  in Tauri 2? This is for before those builds, after the first release.
+- Is it accepted that the glass and the figure have weaker forms on
+  Linux, switched by a setting? The blur runs on the processor, a
+  transparent window with blur is unreliable on NVIDIA cards and becomes
+  the flat tint, and the figure can be drawn slowly without the app
+  knowing. The owner's own machine has an older WebKitGTK that looks
+  frozen. The first build task shows them. See
   [Tauri 2 as the shell](../../../reference/tauri.md).
+- Is a list of 100,000 items part of the first build task, beside the
+  launcher with the glass and the figure? The speed target of 50 ms over
+  100,000 items stands. A virtual list draws only the visible rows, and
+  TanStack Virtual mounts 100,000 items in 4.5 ms by its own figures.

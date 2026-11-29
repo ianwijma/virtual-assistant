@@ -11,8 +11,6 @@ Status: draft.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
-- Slint is used under its GPLv3 option, at no cost on any platform,
-  including hardware.
 - Buyers of hardware must be able to install modified software on it. This
   fits "own your own assistant".
 - Apple's App Store terms conflict with the GPL. Publishing there needs a
@@ -58,8 +56,6 @@ link is not marked as one.
 
 Verified:
 
-- Slint offers three licences: GPLv3, royalty-free with attribution (not
-  for embedded devices), and commercial.
 - Live2D and Spine do not fit GPLv3 and hardware that is sold, as checked
   on 28 November 2026 from each project's own pages.
 

@@ -96,8 +96,8 @@ One look for every screen the system has:
 - **Frosted glass is the design language.** Apple's Liquid Glass is the
   main inspiration. See [glass](glass.md).
 - **One set of design tokens** is the single source: colour, type, spacing,
-  motion and assistant visuals. The theme for each platform is generated
-  from it (Slint, SwiftUI, Jetpack Compose and CSS).
+  motion and assistant visuals. The theme is generated
+  from it as CSS.
 - **Described screens follow it too.** [A2UI](../technical/a2ui.md)
   catalog components use the same tokens.
 - **Assistants have a visual.** Each assistant is a character with its own
@@ -291,7 +291,7 @@ this work is merged. These decisions reach into it:
 | Only admins open the request timeline; the audit log offers Undo for every change that can be undone | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
-| The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
+| The tokens in the W3C format with our own generator; the blur in each client and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
 | Settings pages made by hand, a generated page allowed | [A2UI](../technical/a2ui.md) |
 | The character as a system of its own, with the whole screen as its room | [assistants](../technical/voice/assistants.md) |
 

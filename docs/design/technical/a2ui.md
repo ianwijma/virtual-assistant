@@ -8,11 +8,11 @@ Status: draft.
 ## What it is for
 
 A2UI (<https://a2ui.org/>) lets an agent, or our own code, describe a
-screen that a device then draws with its native components. It is a core
+screen that a device then draws with the components of the shared library. It is a core
 part of the system, for two purposes:
 
 - **Building screens quickly.** New screens and features do not each need
-  hand-written UI on every platform.
+  hand-written UI.
 - **Screens made by AI.** An assistant can create a screen on the fly,
   such as a view that answers a request.
 
@@ -43,8 +43,8 @@ form the device can present.
 
 | Tier | What is sent | Example |
 |---|---|---|
-| 1. Command | A plain protocol message; the device uses its own native screen | "Play this URL" opens the native video player |
-| 2. Catalog component | The name of a component built natively once per platform | A timer card, a list, a media player |
+| 1. Command | A plain protocol message; the device uses its own screen | "Play this URL" opens the video player |
+| 2. Catalog component | The name of a component built once in the component library | A timer card, a list, a media player |
 | 3. Generated surface | A screen an agent composes from catalog components | A one-off view that answers a request |
 
 - A common screen, such as a video player, is a command or a catalog
@@ -59,16 +59,10 @@ form the device can present.
 
 ## Renderers
 
-| Platform | Renderer |
-|---|---|
-| Android | The official Jetpack Compose renderer |
-| iOS | The official SwiftUI renderer |
-| Desktop | A Rust renderer for Slint, which we expect to write or contribute to |
-
-The Rust renderer is the likely first library we contribute to or create.
-It is kept separate from the application so that others can use it. It
-is on the [list of crates that could be
-published](repository.md#crates-that-could-be-published).
+The UI of every client is TypeScript, so every client draws described
+screens with an official A2UI web renderer. Official renderers exist for
+React, Lit and Angular. Which one is used follows the framework of the
+component library, which is not chosen. See [clients](clients/README.md).
 
 ## Requirements from the desktop brief
 
@@ -84,15 +78,12 @@ published](repository.md#crates-that-could-be-published).
 Verified on 25 November 2026:
 
 - A2UI's basic catalog includes `Video` and `AudioPlayer`.
-- Official SwiftUI and Compose renderers exist.
+- Official A2UI web renderers exist for React, Lit and Angular.
 
 Verified on 29 November 2026, in
 [GPUI, and A2UI on it](../../reference/gpui.md):
 
 - Version 1.0 of A2UI is the stable specification.
-- The Compose renderer is an alpha and draws version 0.9.1 only. The
-  SwiftUI renderer draws version 1.0.
-- Community Rust libraries for A2UI exist. None is official.
 
 Assumed, needing a build to confirm:
 
@@ -178,22 +169,12 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Whether we build our Rust renderer on an existing A2UI core library,
-  and whether the A2UI project would list a renderer under GPLv3.
-  Researched: community Rust libraries exist, none official, and the
-  project lists renderers "typically" under Apache 2.0 or MIT. See
-  [GPUI, and A2UI on it](../../reference/gpui.md).
 - Which version of A2UI do we build against? Version 1.0 is the stable
-  one. The official Android renderer is an alpha that draws version
-  0.9.1 only, with 1.0 "coming soon". The official iOS renderer draws
-  1.0.
-- Is a nested described screen added to the first build task of the
-  desktop client? Slint has no component that can contain itself, and
-  the one A2UI renderer for Slint that exists cuts a screen off at seven
-  levels.
+  one. Which version the official web renderers (React, Lit and Angular)
+  draw is still to be checked.
 - Whether A2UI suits screens our own code defines locally, and what it
   costs in latency.
 - How each AI provider produces A2UI, including through a command-line
   tool.
-- Whether the official A2UI web components work inside a
-  Leptos page.
+- Whether the official A2UI web renderers work in the framework chosen
+  for the component library.

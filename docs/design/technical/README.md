@@ -25,8 +25,8 @@ Status: draft. Nothing here is built yet.
   themselves.
 - A **module** is a set of tools an AI agent can call. The features
   behind the tools are part of the system. Assistants are given modules.
-- Everything is written in Rust in one repository, with native shells only
-  where a platform needs them.
+- The core, the server and all logic are written in Rust. The UI is
+  TypeScript. It is one repository.
 
 ## Map of the documents
 
@@ -55,7 +55,7 @@ What some of these documents hold:
   a household tablet, such as the idle screen, glance bars, dark by light
   or by hours, and comfort settings.
 - [design tokens](design-tokens.md): the tokens source format, the
-  generator, the outputs per toolkit, and the bundled fonts, icons and
+  generator, the CSS output, and the bundled fonts, icons and
   sounds.
 
 How the system looks is in [the visual design](../visual/README.md).
