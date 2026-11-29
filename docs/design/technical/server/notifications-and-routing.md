@@ -58,7 +58,8 @@ approvals and questions from an assistant. How it looks is in
 - **An approval that expired** stays in the settled section, marked
   expired. See [approvals](approvals.md).
 - **A report of a wrong voice match** gives an item to the admins only,
-  with a short snippet of the wake word to listen to. An admin can
+  with a short snippet of the wake word to listen to, unless an admin
+  has switched the keeping of snippets off. An admin can
   forward it to a person as a request to train their voice. See
   [speaker identification](../voice/speaker-identification.md).
 
