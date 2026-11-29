@@ -65,9 +65,10 @@ Status: agreed. What each toolkit can do is found out during the build.
 
 How each core component moves is shown in three films in
 [the component library](components/README.md): the controls, the fields
-and menus, and the lists and feedback. A fourth shows the four ways of opening a menu that were chosen from. Each is a page that plays by
+and menus, and the lists and feedback. A fourth shows the four ways of
+opening a menu that were chosen from. Each is a page that plays by
 itself in a browser, and plays with reduced motion when `?reduced` is
-added to its address. They wait for the owner's review.
+added to its address. The owner has approved them.
 
 ## Sound and vibration
 

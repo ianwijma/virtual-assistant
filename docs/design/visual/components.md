@@ -3,9 +3,9 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: started. The example components are agreed as the base for the
-rest. The core components are drawn in
-[the component library](components/README.md) and wait for review.
+Status: the core components are approved by the owner. They are drawn
+in [the component library](components/README.md). The components
+composed from them come next.
 
 ## Design
 
@@ -156,8 +156,9 @@ What is decided about each is drawn on its page in
   a gap between it and the ring.
 - **The text of the chat is 13, 15 or 17,** and 12, 13 or 15 when
   compact.
-- **The mockups are drawn again from the component library,** to check
-  that everything still fits, once the core components are approved.
+- **The mockups are drawn from the component library.** They were drawn
+  again from it once the core components were approved, and the owner
+  agreed to the redraw.
 
 ## A page for every shared element
 
@@ -166,12 +167,15 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core components are drawn and wait for review.
+and the screens. The core components are approved.
 
 ## The examples
 
-They are on [the example components page](examples/components.html), in
-light and dark, built from [components.css](examples/components.css).
+These are the first examples, from before the component library. They
+showed the language in use and are kept as they were; the mockups no
+longer use them. They are on
+[the example components page](examples/components.html), in light and
+dark, built from [components.css](examples/components.css).
 
 | Example | Shows |
 |---|---|
