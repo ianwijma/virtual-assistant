@@ -17,7 +17,8 @@ questions:
 crates/        # Rust (Cargo workspace)
   protocol/  core/  modules/  voice/  ai/  tailnet/
   bridge/      # the one message interface the UI talks to
-packages/      # TypeScript (pnpm workspace)
+  bridge-wasm/ # the same interface built for the browser (WebAssembly)
+packages/      # TypeScript (pnpm workspace, React)
   ui/          # the component library
   screens/     # the shared screens
   bridge/      # the TypeScript side of the bridge, types generated from Rust
@@ -25,10 +26,12 @@ packages/      # TypeScript (pnpm workspace)
 apps/
   server/      # Rust
   client/      # one Tauri 2 project: Linux desktop and Android
-  web-admin/   # TypeScript
+  web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript, later
 docs/
 ```
+
+The component library and the shared screens are written in React.
 
 Crates and binaries are prefixed with the product's name: `heem-`, as
 in `heem-core` and `heem-server`. The crates are parts of this
@@ -46,6 +49,13 @@ into when a second language is added.
 - Message types live in the `protocol` crate, which every Rust binary
   imports. There is no code generation between Rust parts.
 - The message types are generated from Rust into TypeScript.
+- The core does all the logic and does no input or output itself.
+  Storage, network, clock and sound are interfaces that each platform
+  fills in. There are no files, sockets, threads or system clock in the
+  core's crates, and nothing in it blocks. See
+  [the Rust core in a browser](../../reference/core-in-the-browser.md).
+- There is one message interface for every UI. CI builds the core for the
+  browser from the first commit.
 - Native Kotlin parts on Android reach the core through bindings. Which
   kind of bindings is not chosen.
 - A language other than Rust is allowed only in the UI and platform-glue
@@ -119,12 +129,6 @@ before.
   crate is the only way. For each candidate, whether it is abandoned:
   recent commits, and issues or pull requests left open for a long time
   without a reply from a maintainer. This is research still to do.
-- Is the core written from the first commit so that it can also run in
-  a browser? That means it does no input or output itself: storage,
-  network, clock and sound are interfaces that each platform fills in,
-  there is one message interface for every UI, and CI builds the core for
-  the browser. See
-  [the Rust core in a browser](../../reference/core-in-the-browser.md).
 - Which of the listed crates are published after the first release, and
   how publishing works then: the name, the account that owns it on
   crates.io, who keeps it up, and what it costs the project.

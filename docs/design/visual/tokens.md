@@ -12,8 +12,9 @@ screens are built.
 - **The source is kept in the Design Tokens format** of the W3C
   community group. A small build step of our own generates the CSS
   from it.
-- **A token made from the accent is worked out wherever the accent
-  changes,** so that a part of a screen in another accent, such as the
+- **A token made from the accent is worked out in the UI with CSS,
+  wherever the accent changes,** from the accent that the Rust core
+  gives, so that a part of a screen in another accent, such as the
   ring around a person's photo, gets the right soft colour.
 - **A component uses tokens only.** It never holds a colour or a size of
   its own.

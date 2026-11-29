@@ -29,10 +29,20 @@ Status: draft.
   to the server and shows a loader or a similar sign until the answer
   arrives. The rest of the client stays usable meanwhile.
 - **It shares one Rust core** with the other clients: protocol, sync,
-  storage, system features and voice.
+  storage, system features and voice. The core does all the logic and
+  does no input or output itself: storage, network, clock and sound are
+  interfaces that each platform fills in, for example Kotlin for the
+  microphone and the wake word on Android, and the browser's own features
+  in a page. There is one message interface for every UI, and CI builds
+  the core for the browser.
 - **The UI is one web UI in TypeScript,** drawn with one shared component
-  library, the same in every client. It is a presentation layer: data and
-  logic stay in the Rust core. See [the UI](#the-ui).
+  library written in React, the same in every client. It is a
+  presentation layer. See [the UI](#the-ui).
+- **What a screen shows is kept in the Rust core:** the data, what is
+  selected, what is loading, and where the person is in the app. Only
+  what is purely of the moment stays in TypeScript: scroll position,
+  hover, an open menu, an animation, and text not yet sent. As much as
+  possible lives in the core.
 - **It has our own look,** the same on every client. No client imitates
   the look of the desktop or the phone it runs on, and there are no
   themes. See [the visual design](../../visual/README.md).
@@ -80,7 +90,7 @@ is stored, is in [settings](../server/settings.md).
   below.
 - **Reduced motion:** a setting only, switched on by a person for the
   device or by the device's own accessibility setting. The client does
-  not measure the speed of the device. On an old tablet it is switched
+  not measure the speed of the device. On a slow device it is switched
   on by hand.
 - **Sounds and vibration:** switched on per device. The sounds of a
   conversation start off, every other sound starts on, and vibration in
@@ -107,14 +117,14 @@ The blur is CSS `backdrop-filter` in every client.
 |---|---|---|
 | Desktop launcher on Linux | Drawn by the system's web engine (WebKitGTK), on the processor. On a transparent window with an NVIDIA card it is unreliable, and the flat tint shows. The desktop behind the launcher is blurred through our own Wayland code; one Tauri app does this, and we have not built it | Verified from documentation; not built. See [desktop](desktop.md) |
 | Desktop on macOS and Windows | Not yet looked into | After the first release |
-| Android | The system web view | Verified from documentation; not built. On Android 11 and earlier a flat tint |
+| Android | The system web view | Verified from documentation; not built |
 | iOS | Not yet looked into | After the first release |
 | Browser | The browser | Verified from documentation |
 
 There are three glass levels per device: clear, thicker and solid. The
 speed of the blur is not measured ahead. On a device where it is slow, a
 person chooses a thicker or solid level. Whether the blur is fast enough
-on an old tablet is assumed.
+on a tablet is assumed.
 
 ## States every client shows
 
@@ -172,16 +182,21 @@ until it is answered.
 
 ## The UI
 
-Every client's UI is TypeScript, drawn with the shared component library.
-What differs is the shell that holds it.
+Every client's UI is TypeScript, drawn with the shared component library,
+which is written in React. What differs is what holds it.
 
 | Client | Shell |
 |---|---|
 | Desktop | Tauri 2. The Rust core runs natively inside it |
 | Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS, Windows and iOS later. On Android the screens are drawn by the system web view |
-| Admin panel | A web application, served by the server |
+| Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
 | Voice page (later) | A web page. See [voice page](web-voice.md) |
 
+- **Every client shares the same Rust data layer.** In the apps it runs
+  inside Tauri. In the admin panel it runs as WebAssembly in the page, so
+  the browser build of the core is part of the first release. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+- **The lowest version of Android the app supports is 12.**
 - **Electron is a possible fallback on the Linux desktop.** It can still
   run the Rust core.
 - **Some parts of the Android app stay native Kotlin,** whatever draws
@@ -197,48 +212,9 @@ component library are untouched.
 
 ## Open questions
 
-- Is the state of each screen kept in the Rust core? The UI is a
-  presentation layer, and the open part is how far that goes: whether
-  the state of each screen is also kept in the Rust core, which is the
-  architecture of Crux, or in TypeScript. In the core it makes more of
-  the app Rust, and one core then serves the phones and the browser.
-- Does the admin panel have Rust in the browser? It speaks the same
-  message interface as every other client, and that part is decided.
-  Two ways: (a) TypeScript speaks it over a WebSocket to the server,
-  with the message types generated from Rust and no Rust in the page;
-  (b) a Rust data layer compiled to WebAssembly in the page speaks it.
-  Way (b) shares the code too, and makes the browser build of the core
-  part of the first release. The owner's answer of 30 November 2026
-  could be read either way.
-- Which is the lowest version of Android the app supports, now that
-  a household tablet is at most about four years old? Android 12 came
-  out in 2021. With it as the lowest, the blur works on every tablet,
-  the flat tint for Android 11 and earlier is no longer needed, and
-  the system web view is still updated. It also decides whether the
-  voice page still has to serve a tablet too old for the app.
-- In which framework is the one component library written: React, Solid,
-  Svelte, or web components with Lit? One library then serves every
-  product, and every product must use the same framework. Official A2UI
-  renderers exist for React, Lit and Angular. React has the most
-  ready-made parts; Solid and Svelte redraw a row faster; web components
-  work inside any framework.
-- Is the core written from the first commit so that it can also run
-  in a browser? That means it does no input or output itself: storage,
-  network, clock and sound are interfaces that each platform fills in,
-  there is one message interface for every UI, and CI builds the core
-  for the browser. It costs some care now and keeps a browser client
-  on the same core possible after the first release. See
+- What does the admin panel's data layer hold in the browser: only the
+  protocol and the message interface, or also local storage and sync as
+  in the apps? The admin panel is used only while the server is
+  reachable. Safari deletes a page's stored data after seven days without
+  use, so anything kept in the browser is a cache. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
-- Is the voice service on Android designed as its own piece in Kotlin
-  over the Rust core, apart from the screens that Tauri draws? Listening
-  with the screen off, kiosk mode, push without Google, sound routing
-  and the light sensor are Kotlin of our own, and the core needs an
-  entry point that works without the screens. See
-  [Tauri 2 as the shell](../../../reference/tauri.md).
-- Is it accepted that the glass and the figure have weaker forms on
-  Linux, switched by a setting? The blur runs on the processor, a
-  transparent window with blur is unreliable on NVIDIA cards and becomes
-  the flat tint, and the figure can be drawn slowly without the app
-  knowing. The owner's own machine has an older WebKitGTK that looks
-  frozen. The first build task (decision 597) shows them. See
-  [Tauri 2 as the shell](../../../reference/tauri.md).

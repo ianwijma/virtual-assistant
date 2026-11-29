@@ -65,9 +65,11 @@ person it recognises, and an accent is previewed before it is saved. So
 the working out is not only a build step. The same rule gives the same
 colour on every device.
 
-The working out is one rule in one place, so that every device agrees,
-and it works without the server. Where it lives now that the UI is
-TypeScript is a question below.
+The Rust core gives the accent, and pushes a change of the accent to the
+UI. Every colour made from the accent is worked out in the UI with CSS,
+since that is presentation. Relative colours and `color-mix` work in
+WebKitGTK, which is verified from documentation in
+[Tauri 2 as the shell](../../reference/tauri.md).
 
 ## Bundled assets
 
@@ -106,16 +108,10 @@ Verified on 28 November 2026:
 Assumed:
 
 - That the format's alias and extension rules carry what the generator
-  needs, such as a colour made from the accent.
+  needs.
 
 ## Open questions
 
 - Do Inter and JetBrains Mono, and the Phosphor set, come in a form that
   the web UI can bundle without conversion that their licences forbid?
   This is for research.
-- Where are the tokens made from the accent worked out, now that the UI
-  is TypeScript and the theme is CSS: by the Rust function through the
-  bridge to the core, or in the browser with CSS colour functions? The
-  same rule must give the same colour on every device, and an accent can
-  change at run time. Relative colours and `color-mix` work in
-  WebKitGTK.

@@ -145,25 +145,27 @@ there and then.
 
 ## How it is built
 
-A TypeScript front end, drawn with the shared component library, served
-by the server. It speaks the same message interface as every other
-client, with the same message types, and the server checks each message
-against what the signed-in person may do. A person who is not an admin
-can open it and sees their own part. See
-[protocol](../server/protocol.md). Whether Rust sits between the page and
-the server is a question below.
+A TypeScript front end, drawn with the shared component library, written
+in React, and served by the server. It has the Rust data layer in the
+browser, compiled to WebAssembly, so that every client and the admin
+panel share the same Rust data layer. In the apps the layer lives inside
+Tauri. In the admin panel it lives in the page and speaks the shared
+message interface to the server over a WebSocket. The server checks each
+message against what the signed-in person may do. A person who is not an
+admin can open it and sees their own part. See
+[protocol](../server/protocol.md).
+
+The browser build of the core is therefore part of the first release.
+What a page can and cannot do is in
+[the Rust core in a browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Does the admin panel have Rust in the browser? It speaks the same
-  message interface as every other client, and that part is decided.
-  Two ways: (a) TypeScript speaks it over a WebSocket to the server,
-  with the message types generated from Rust and no Rust in the page;
-  (b) a Rust data layer compiled to WebAssembly in the page speaks it.
-  Way (b) shares the code too, and makes the browser build of the core
-  part of the first release. The owner's answer of 30 November 2026
-  could be read either way.
-- Whether the official A2UI web renderers work in the framework chosen
-  for the component library.
+- What does the admin panel's data layer hold in the browser: only the
+  protocol and the message interface, or also local storage and sync as
+  in the apps? The admin panel is used only while the server is
+  reachable. Safari deletes a page's stored data after seven days without
+  use, so anything kept in the browser is a cache. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).

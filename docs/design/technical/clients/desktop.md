@@ -205,7 +205,8 @@ real desktop depends on the desktop. See [glass](../../visual/glass.md).
 - **Speed is the key property.** It starts fast, and everything we control
   feels instant. Only AI, background work and outside services may take
   longer. See the speed targets below.
-- **Scale.** Lists of hundreds of thousands of items, with fast search.
+- **Scale.** Long lists, such as hundreds of thousands of items, with
+  fast search. The numbers are examples.
 - **Setup.** A light first-run setup that infers as much as possible from
   the machine. It uses the same panes as every new device. See
   [pairing](../server/pairing.md).
@@ -244,10 +245,15 @@ core.
 
 The first build task is the launcher, with the glass and the figure, in
 Tauri 2 on the owner's own Linux machine. Its aim is to see the weaker
-forms of the glass and the figure before more is built on it. The owner's
+forms of the glass and the figure before more is built on it. A long
+list is part of the task too. The weaker forms are accepted for now: the
+flat tint where the blur fails, and a simpler figure as a setting. They
+are looked at again after the first builds. The owner's
 machine has the oldest WebKitGTK of the distributions checked, 2.50.4,
 which looks frozen.
-How much else the task holds is a question below.
+
+The list's size, 100,000 items, is an example and not a requirement. It
+may be lowered now that the UI is a web UI.
 
 ## Verified and assumed
 
@@ -269,7 +275,7 @@ issue trackers:
 Assumed, needing a build to confirm:
 
 - The launcher appears within 100 ms and its results update within 50 ms
-  over 100,000 items.
+  over a long list, such as 100,000 items.
 - The blur is fast enough within the 100 ms of the launcher.
 - X11 can blur behind a window only under KDE.
 
@@ -281,7 +287,7 @@ are not gates.
 | Moment | Target |
 |---|---|
 | The launcher appears after its shortcut | 100 ms |
-| Results update after a key press, over 100,000 items | 50 ms |
+| Results update after a key press, over a long list, such as 100,000 items | 50 ms |
 | Cold start of the client | 1 second |
 
 ## Open questions
@@ -299,14 +305,12 @@ are not gates.
   the protocol at all? This is for research.
 - How is the desktop behind the launcher blurred on macOS and Windows 11
   in Tauri 2? This is for before those builds, after the first release.
-- Is it accepted that the glass and the figure have weaker forms on
-  Linux, switched by a setting? The blur runs on the processor, a
-  transparent window with blur is unreliable on NVIDIA cards and becomes
-  the flat tint, and the figure can be drawn slowly without the app
-  knowing. The owner's own machine has an older WebKitGTK that looks
-  frozen. The first build task shows them. See
-  [Tauri 2 as the shell](../../../reference/tauri.md).
-- Is a list of 100,000 items part of the first build task, beside the
-  launcher with the glass and the figure? The speed target of 50 ms over
-  100,000 items stands. A virtual list draws only the visible rows, and
-  TanStack Virtual mounts 100,000 items in 4.5 ms by its own figures.
+- Can the glass be blurred on the graphics card in another way than CSS
+  on Linux? The owner asked whether a canvas under or inside a glass
+  component could draw the blur itself. That can only blur what we draw
+  into the canvas ourselves, such as our own backdrop and the figure; a
+  canvas cannot read the page's other content. WebGL on WebKitGTK can
+  itself fall back to software drawing. Neither was researched. The other
+  way is a shell with its own Chromium: the Tauri runtime with Chromium
+  is in alpha and runs through XWayland only, and Electron is the
+  fallback already named.

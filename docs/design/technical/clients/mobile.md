@@ -76,26 +76,33 @@ which screen it opens on, in the settings of the app on that device.
 
 ## How it is built
 
-The UI is TypeScript, drawn with the shared component library in the
-system web view of Android. It is the Tauri 2 project that also builds
+The UI is TypeScript, drawn with the shared component library, written
+in React, in the system web view of Android. The lowest version of
+Android the app supports is 12. What a screen shows is kept in the Rust
+core, and the UI only presents it. It is the Tauri 2 project that also builds
 the desktop client: one project for Linux and Android, and for iOS later.
 The Rust core runs natively inside it. See [the clients](README.md).
 
-Some parts stay native Kotlin on Android, whatever draws the screens:
+Some parts stay native Kotlin on Android, whatever draws the screens.
+The voice service is its own piece in Kotlin over the Rust core, apart
+from the screens that Tauri draws. It covers:
 
-- the voice service, which listens for the wake word with the screen off
-  and runs the core without the screens;
+- listening with the screen off;
 - kiosk mode;
-- push without Google's service, sound focus and Bluetooth routing, the
-  light in the room and sync in the background.
+- push without Google's service;
+- sound routing, and the light sensor.
+
+The core has an entry point that works without the screens. Sound focus
+and sync in the background are Kotlin of our own too. The link between
+TypeScript and the Rust core is built and tested once and used in every
+client.
 
 Tauri offers none of these, and its team does not plan kiosk mode
 (Tauri issue 12634). See
 [Tauri 2 as the shell](../../../reference/tauri.md).
 
-The blur is CSS `backdrop-filter` in the system web view. On Android 11
-and earlier the client shows a flat tint. How iOS is drawn is not yet
-looked into.
+The blur is CSS `backdrop-filter` in the system web view. How iOS is
+drawn is not yet looked into.
 
 ## Settings
 
@@ -121,19 +128,9 @@ builds their own version publishes it themselves.
   what works on Android without Google's push service, what iOS allows,
   and accepting Google's and Apple's push services with a small relay if
   one is needed. This is research still to do.
-- Is the state of each screen kept in the Rust core? The UI is a
-  presentation layer, and the open part is how far that goes: whether
-  the state of each screen is also kept in the Rust core, which is the
-  architecture of Crux, or in TypeScript. In the core it makes more of
-  the app Rust, and one core then serves the phones and the browser.
-- Is the voice service on Android designed as its own piece in Kotlin
-  over the Rust core, apart from the screens that Tauri draws? Listening
-  with the screen off, kiosk mode, push without Google, sound routing
-  and the light sensor are Kotlin of our own, and the core needs an
-  entry point that works without the screens. See
-  [Tauri 2 as the shell](../../../reference/tauri.md).
 - Whether glass drawn with CSS looks right over the figure, which is
   drawn in a canvas, in the Android web view. It is assumed to look right
   in Chromium and Safari; no source was found.
-- Which is the lowest version of Android the app supports? See
-  [household tablet](household-tablet.md).
+- Can the lowest version of Android be 13 or later? It depends on which
+  tablets sold in the last four years stay on Android 12. Fewer versions
+  mean less to look after.

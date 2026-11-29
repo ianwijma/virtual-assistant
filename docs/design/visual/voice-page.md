@@ -31,8 +31,6 @@ folded into that of the app.
   shows the choice screen first. The exception is a household that
   allows any browser to reach its guest assistant: there a guest can
   talk at once.
-- **An old tablet's browser gets the simpler glass and reduced motion.**
-  See [glass](glass.md) and [motion](motion.md).
 - **Where a guest can talk at once, a quiet link on the page leads to the
   set-up.**
 - **On a wide screen the page is the stage,** as the one folding design

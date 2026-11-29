@@ -37,8 +37,9 @@ Status: agreed.
   our own code. Where the desktop cannot blur, such as under Sway and on
   most of X11, the launcher shows our own backdrop. There is also an
   option to make it see-through without blur.
-- **An Android tablet on Android 11 or earlier shows the flat tint,**
-  not the blur.
+- **Where the blur fails on Linux, the glass shows the flat tint,** and
+  the figure has a simpler form, as a setting. This is accepted for now
+  and looked at again after the first builds.
 - **The launcher's glass stays as designed over any desktop.** Its text
   can be hard to read over some windows, and that is accepted for now.
   Thickening the glass by what is behind it is an idea for after the
@@ -103,15 +104,13 @@ panel over a plain white page looks like a plain white panel.
 ## What it costs
 
 Blurring what is behind a surface is work for the device, on every frame
-in which that content moves. Three places are at risk:
+in which that content moves. Two places are at risk:
 
 - The desktop client must appear within 100 ms and stay fast over long
   lists. See [desktop](../technical/clients/desktop.md).
 - A household tablet is a reasonably modern one, at most about four
   years old, and is on all day. See
   [phone and tablet app](../technical/clients/mobile.md).
-- The voice page runs in the browser of a tablet too old for the app. See
-  [voice page](../technical/clients/web-voice.md).
 
 A client that cannot afford the blur shows the simpler form of the
 material.
@@ -163,14 +162,14 @@ Not looked into: how the blur is drawn on macOS, Windows 11 and iOS.
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-- Is it accepted that the glass has a weaker form on Linux, switched by a
-  setting? The blur runs on the processor, and a transparent window with
-  blur is unreliable on NVIDIA cards and becomes the flat tint. The first
-  build task (decision 597) shows it. See
-  [desktop](../technical/clients/desktop.md).
 - Whether glass drawn with CSS looks right over the figure, which is
   drawn in a canvas, in the Android web view and in WebKitGTK.
-- Which is the lowest version of Android the app supports? With Android
-  12 as the lowest, the blur works on every tablet and the flat tint for
-  Android 11 and earlier is no longer needed. See
-  [household tablet](../technical/clients/household-tablet.md).
+- Can the glass be blurred on the graphics card in another way than CSS
+  on Linux? The owner asked whether a canvas under or inside a glass
+  component could draw the blur itself. That can only blur what we draw
+  into the canvas ourselves, such as our own backdrop and the figure; a
+  canvas cannot read the page's other content. WebGL on WebKitGTK can
+  itself fall back to software drawing. Neither was researched. The other
+  way is a shell with its own Chromium: the Tauri runtime with Chromium
+  is in alpha and runs through XWayland only, and Electron is the
+  fallback already named.

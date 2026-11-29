@@ -25,7 +25,7 @@ Status: agreed. What the web engine of each platform can do is found out during 
   app has not stopped.
 - **Reduced motion is used in two cases:** when the device's own setting
   asks for it, and when a person switches it on for a device in our
-  settings. A device is not measured; on an old tablet it is switched on
+  settings. A device is not measured; on a slow device it is switched on
   by hand.
 - **Motion never makes a person wait.** An animation does not block
   input: a person can act while it runs.

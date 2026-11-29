@@ -9,7 +9,7 @@ Status: draft. Android is in the first release. iOS follows after it.
 ## What it is
 
 A reasonably modern tablet, at most about four years old, an iPad or an
-Android tablet, set up once and left running. An older tablet is not a
+Android tablet on Android 12 or later, set up once and left running. An older tablet is not a
 device the app is built for. It is a voice device for everyone in the household, with a
 screen. It is the same app as the [phone app](mobile.md), chosen as a
 household device at set-up. It announces itself to the server or uses an
@@ -17,7 +17,9 @@ admin's invite, and waits for an admin's approval. See
 [pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the
-  screen off.
+  screen off. The voice service is its own piece in Kotlin over the Rust
+  core, apart from the screens, and so is kiosk mode. See
+  [phone and tablet app](mobile.md).
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
@@ -154,11 +156,6 @@ timer set on the tablet runs on it and is sent when home is back.
 
 - Can an iPad read the light in the room, as the dark setting needs? This
   is for research. Without it, an iPad uses the hours.
-- Which is the lowest version of Android the app supports, now that a
-  household tablet is at most about four years old? Android 12 came out
-  in 2021. With it as the lowest, the blur works on every tablet and the
-  system web view is still updated.
-- Is the voice service on Android designed as its own piece in Kotlin
-  over the Rust core, apart from the screens that Tauri draws? Listening
-  with the screen off and kiosk mode are Kotlin of our own. See
-  [phone and tablet app](mobile.md).
+- Can the lowest version of Android be 13 or later? It depends on which
+  tablets sold in the last four years stay on Android 12. Fewer versions
+  mean less to look after.

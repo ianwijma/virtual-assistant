@@ -59,10 +59,9 @@ form the device can present.
 
 ## Renderers
 
-The UI of every client is TypeScript, so every client draws described
-screens with an official A2UI web renderer. Official renderers exist for
-React, Lit and Angular. Which one is used follows the framework of the
-component library, which is not chosen. See [clients](clients/README.md).
+The UI of every client is TypeScript, written in React, so every client
+draws described screens with the official A2UI renderer for React. We
+build against A2UI version 1.0. See [clients](clients/README.md).
 
 ## Requirements from the desktop brief
 
@@ -169,12 +168,9 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Which version of A2UI do we build against? Version 1.0 is the stable
-  one. Which version the official web renderers (React, Lit and Angular)
-  draw is still to be checked.
+- Does the official A2UI renderer for React draw version 1.0? This is for
+  research, and it includes whether it works in our component library.
 - Whether A2UI suits screens our own code defines locally, and what it
   costs in latency.
 - How each AI provider produces A2UI, including through a command-line
   tool.
-- Whether the official A2UI web renderers work in the framework chosen
-  for the component library.

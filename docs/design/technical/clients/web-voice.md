@@ -22,21 +22,18 @@ is the stage. See [the clients](README.md).
   audio. A native app can listen with the screen off.
 - **The app is the product.** Notifications, kiosk mode, the share
   sheet and timers while home cannot be reached need the app.
-- **The character and the blur are heaviest in a browser,** on the old
-  tablets where it would be used most.
+- **The character and the blur are heaviest in a browser.**
 - **A smaller first release.** The page is nice to have, not needed to
   start.
 
 ## What the first release lacks
 
 Without the voice page, the first release has no way to talk to an
-assistant from a browser. This leaves out two cases:
+assistant from a browser. A guest with only a browser cannot talk to a
+guest assistant.
 
-- **A tablet too old for the app** cannot be a household device.
-- **A guest with only a browser** cannot talk to a guest assistant.
-
-The first release accepts this gap and says so. It offers neither of
-them a way in, such as a typed chat in the browser.
+The first release accepts this gap and says so. It offers no way in, such
+as a typed chat in the browser.
 
 ## Design
 
@@ -49,8 +46,6 @@ them a way in, such as a typed chat in the browser.
 - **It works only while the page is visible.**
 - **Browsers require HTTPS** for the microphone. See
   [networking](../server/networking.md).
-- **An old tablet's browser gets the simpler glass and reduced motion.**
-  See [the clients](README.md).
 
 ## Verified and assumed
 
