@@ -74,7 +74,8 @@ are a plain list under the search field.
 
 - **A person's page** holds their name, photo, email address, role,
   accent, devices and assistants. Inviting a person asks for an email
-  address and a role.
+  address and a role. An admin may change everything on another person's
+  page.
 - **A device's page** holds its name, room and kind, vibration on a phone,
   the size of the chat's text, and what it is signed in as. For a
   household tablet it also holds the settings in
@@ -108,7 +109,8 @@ of change and by date. Each entry is classified as one that can be undone
 or not, and carries the reason when it cannot.
 
 - **Undo is offered** for a changed setting, an accent, pinned areas and a
-  renamed thing.
+  renamed thing, also when it has been changed again since. It sets the
+  field back to the value it had before that change, as the log holds it.
 - **Undo is not offered** for removing a person or a device, for an
   approval, for anything that was sent, or for deleted data. The entry
   says why.
@@ -122,7 +124,10 @@ sets the mail account for sign-in codes, the AI provider and speech.
 The setup opens with a welcome, in which the figure of the default
 household assistant says "Hello". Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
-is offered in. The language is chosen on the welcome. Each step is then
+is offered in. The language is chosen on the welcome. On the first-run
+setup it sets the household's language: the start for the interface on
+every device, and the language of the default assistant. On a later
+device's setup it sets that device's interface language only. Each step is then
 one pane, with the steps shown on top. The same panes set up every new
 phone, tablet or desktop that joins the household, in five short steps: a
 welcome, finding the home server, personal or household, signing in with
@@ -146,6 +151,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment. What the language chosen on the welcome sets is a
-question in [settings](../server/settings.md#open-questions), and Undo
-after a later change is one in [the server](../server/README.md#open-questions).
+None at the moment.
