@@ -126,9 +126,10 @@ the owner to agree to or correct. None of those is waiting.
 
 ## 5. To research
 
-These need investigation. An agent does the work
-and writes the outcome into the design; the owner then agrees or
-corrects it. They are grouped by area.
+These need investigation. An agent researches the question and records
+what it finds. Where the findings point to a choice, the choice is put to
+the owner as a suggested answer. It goes into the design when the owner
+agrees. They are grouped by area.
 
 This work is done in separate threads, after the planning pull request is
 merged. It is not started from the planning thread.

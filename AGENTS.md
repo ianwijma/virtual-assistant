@@ -13,10 +13,12 @@ This project is in planning. There is no code yet.
   the full list the owner answers from, and each question also sits at the
   end of its design file. Keep the two in step. You may suggest answers.
   See [Open questions](#open-questions).
-- When an answer raises a new question, or you had to interpret it, add
-  the question to `docs/open-questions.md` and its design file. Do not ask
-  the owner to clarify in the thread. Register the question, then ask it
-  through the question input.
+- When an answer raises a new question, add it to
+  `docs/open-questions.md` and its design file. When you had to interpret
+  an answer, write your reading into the design and under "To confirm",
+  and carry on. Do not ask the owner to clarify in the thread. The lead
+  puts new questions to the owner through the question input. See
+  [Open questions](#open-questions).
 - Keep one subject per file. Split a file that grows past one subject, and
   add new files to their folder's `README.md`.
 - What a design file states is decided. When the owner decides something,
@@ -151,11 +153,14 @@ or approval about how something looks or moves comes with a preview.
   Every decision and every answered question is written into its design
   file. No open question or suggested answer that the pull request
   depends on is still waiting.
-- Have a different model review the pull request before the merge, within
-  the two rounds named above. Fix the small findings yourself. A finding
-  that needs a decision becomes an open question, with a suggested answer
-  where you are fairly sure. If the pull request depends on it, wait for
-  the owner's answer before the merge. File the rest as GitHub issues.
+- Have a different model review every pull request before the merge, in
+  at most two rounds unless the owner asks for more. Fix the small
+  findings yourself. A finding that needs a decision becomes an open
+  question, with a suggested answer where you are fairly sure. If the
+  pull request depends on it, wait for the owner's answer before the
+  merge. What remains and can wait goes into `docs/open-questions.md`
+  when it is a planning question, and into a GitHub issue when it is
+  about code.
 
 ## Keeping this file current
 
