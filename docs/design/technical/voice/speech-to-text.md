@@ -11,7 +11,9 @@ assistant, where this part works. It is to be confirmed in Rust.
 - Providers are modular and configurable: local models and cloud ones
   behind one interface, chosen on the Speech page of the
   [admin panel](../clients/web-admin.md), which also holds the language,
-  the voice, the wake word sensitivity and a test of each.
+  the voice, the wake word sensitivity and a test of each. The Speech
+  page sets the provider and the household's default language and
+  voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
 - **The default is a small local model.** A small footprint makes the
   system easy to adopt, even if accuracy is modest. Set-up then suggests
@@ -90,10 +92,5 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- How the language and voice on the Speech page relate to the language
-  and the voice each assistant has. Options: the page sets the household
-  default and each assistant can differ, or the page edits the default
-  assistant only. Recommendation: the page sets the household default
-  and the provider, and an assistant's own language and voice win.
 - Which local model is the default, given accuracy, speed on low-power
   hardware and licence.
