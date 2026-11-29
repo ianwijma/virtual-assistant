@@ -570,3 +570,4 @@ are 25 November 2026 unless a section says otherwise.
 | 536 | The readings a to p, under To confirm in the open questions, were confirmed by the owner as written in the design | [technical](design/technical/README.md) |
 | 537 | Crates and binaries are prefixed with the product's name; until the name is final they use the neutral prefix `va-`, which is then replaced | [repository](design/technical/repository.md) |
 | 538 | Crates and binaries use the prefix `heem-`, after the name of the product; this replaces the placeholder `va-` of 537 | [repository](design/technical/repository.md) |
+| 539 | Existing crates come first, then a contribution to one; our own crate is the last resort. A generic crate of ours gets its own unique name without the `heem-` prefix and is published only with the owner's approval | [repository](design/technical/repository.md) |
