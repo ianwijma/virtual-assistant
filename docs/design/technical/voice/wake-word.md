@@ -27,7 +27,9 @@ Status: draft. The detector is not chosen.
   this itself. A device without one, such as a tablet in kiosk mode, is set
   in the [admin panel](../clients/web-admin.md).
 - **How sensitive detection is, is set on the Speech page** of the admin
-  panel, with the provider, language and voice and a test of each. See
+  panel, with the provider, language and voice and a test of each. It is
+  set for each device, since rooms differ, with a household default.
+  See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle
@@ -74,10 +76,6 @@ wake words. This helps where a device does not pick a person up well.
 
 ## Open questions
 
-- Whether the wake word sensitivity is one setting for the household, one
-  per assistant, or one per device, since the Speech page holds it.
-  Recommendation: one per device, because rooms differ, with a household
-  default.
 - Which detector to use, and whether a detection is confirmed by
   transcribing the same audio. It must accept any typed word. Finding the
   wake word in the transcript is the fallback. Also whether training a
