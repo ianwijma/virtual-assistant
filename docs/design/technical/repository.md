@@ -25,9 +25,9 @@ apps/
 docs/
 ```
 
-Crates and binaries are prefixed with the product's name. The name is
-not final, so until it is they use the neutral prefix `va-`, which is
-replaced once.
+Crates and binaries are prefixed with the product's name: `heem-`, as
+in `heem-core` and `heem-server`. The crates are parts of this
+workspace and are not published to crates.io on their own.
 
 The token source is the single source of every theme. Our own generator
 turns it into the themes for Slint, SwiftUI, Jetpack Compose and CSS as
