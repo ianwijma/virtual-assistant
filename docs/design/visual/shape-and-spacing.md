@@ -27,8 +27,8 @@ Status: agreed. The exact values are in the design tokens.
   accent and the highlight behind it, not by a filled icon. Apple's symbols cannot be used. The sets it was chosen from
   are on [the icon board](examples/icon-board.html).
 - **The density is changed on the device itself and in the admin panel.**
-  It is one setting for the whole device, and a household tablet has it
-  like any other device.
+  It is one setting for the whole device. A household tablet has it too,
+  but there it is changed in the admin panel only.
 
 ## Open questions
 
