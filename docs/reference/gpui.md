@@ -215,7 +215,8 @@ There is no official Rust library. Community work exists. Verified:
 - Three core libraries without a UI exist for version 1.0, under MIT or
   Apache 2.0, all changed in the last week of November 2026. One of
   them, <https://github.com/oku-theory/a2ui-rs>, passes part of the
-  official conformance tests and has a Leptos renderer.
+  official conformance tests. Its Leptos renderer is planned and not
+  started.
 
 In that project the shared core is about three times the size of one
 toolkit's renderer. Most of the work is the protocol, not the drawing.

@@ -179,10 +179,16 @@ Notes:
 - **A2UI on the web.** The official renderers are for Lit, React and
   Angular, and draw version 1.0. Their basic components are plain web
   components, so they can sit in a page built with any framework.
-  Assumed: that includes a Leptos page. A Rust library with a Leptos
-  renderer also exists (<https://github.com/oku-theory/a2ui-rs>).
+  Assumed: that includes a Leptos page. No A2UI renderer for Leptos
+  exists. One is planned in <https://github.com/oku-theory/a2ui-rs>,
+  and not started.
 - **The voice page** has to start fast on an old tablet and to capture
   sound. Sound capture from Rust needs some hand-written JavaScript.
+- **Old tablets.** A Rust page needs Chrome 96 or Safari 15 at least; a
+  Svelte page runs on Chrome 87 and Safari 14. Android 8 and 9 stay on
+  Chrome 138, which has the blur. The character needs WebGL 2, because
+  WebGPU is missing on most old tablets. Start-up time on a tablet was
+  not measured for either.
 
 ## One toolkit everywhere
 
@@ -211,5 +217,6 @@ This is the researcher's reading. The owner decides.
   the character. Look at Slint again once its screen reader work on
   Android is released.
 - **Web:** Leptos for the admin panel, with A2UI drawn by the official
-  web components if that works in a test. The voice page can be decided
-  later, with start-up time on an old tablet as the measure.
+  web components if that works in a test. For the voice page the
+  findings favour a small JavaScript page over the Rust core, for its
+  start-up time and its reach on old tablets. It can be decided later.
