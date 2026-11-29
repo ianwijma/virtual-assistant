@@ -290,13 +290,18 @@ def contact_sheet(frames, out, size=240, cols=6, count=SHEET_FRAMES):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, quick=False):
+def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False):
     from . import pipeline
     t0 = time.time()
     vd = os.path.join(out, "video")
     fd = os.path.join(vd, "frames")
-    shutil.rmtree(fd, ignore_errors=True)
-    os.makedirs(fd)
+    if resume and os.path.isdir(fd):          # carry on after a crash: keep the frames already rendered
+        old = sorted(glob.glob(os.path.join(fd, "*.png")))
+        if old:
+            os.remove(old[-1])                # it may be cut short
+    else:
+        shutil.rmtree(fd, ignore_errors=True)
+    os.makedirs(fd, exist_ok=True)
     size = max(64, round(SIZE * scale))
     k, _ = pipeline.apply_option(fig, kind, "none")
     kid = k["id"]
@@ -368,6 +373,7 @@ def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, quick=False):
     r.resolution_percentage = 100
     r.image_settings.file_format = "PNG"
     r.filepath = os.path.join(fd, "#####")
+    r.use_overwrite = not resume
     sc.frame_start, sc.frame_end = 0, count - 1
     bpy.app.handlers.frame_change_pre.append(pose_frame)
     tr = time.time()
