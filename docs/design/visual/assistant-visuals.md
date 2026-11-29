@@ -116,6 +116,9 @@ These are for the thread on the character.
 - Where the character is shown small, such as in a list row or in the
   header of the folded call, is that the character far away, or a
   picture of it apart from the room?
+- How does the character show that the microphone is muted? The owner
+  does not want it to change colour. Ideas: a pose, such as looking
+  around, or the figure going darker as if the lights went off.
 - With reduced motion, how does the character get from one place to
   another without walking?
 - How much power does a three-dimensional figure use on an old tablet
