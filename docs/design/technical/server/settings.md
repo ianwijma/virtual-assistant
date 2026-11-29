@@ -70,7 +70,8 @@ stored, at which scope and what it starts as.
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
 | The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
-| The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. See [glance bars](glance-bars.md) |
+| The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
+| Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Not decided | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
@@ -115,6 +116,9 @@ exist so far:
   the chat's text, and how dark it gets.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
+- **One exception, by voice:** any recognised household member may
+  change which lists a tablet shows on its glance bars. See
+  [glance bars](glance-bars.md).
 
 ## Saving a change
 
