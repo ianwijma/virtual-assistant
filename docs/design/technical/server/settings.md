@@ -61,20 +61,23 @@ stored, at which scope and what it starts as.
 | The screen the app opens on | Device | | Chosen in the app's settings on the phone |
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
-| How long until a conversation closes | Household | 30 seconds | Between 20 and 30 seconds in the design. Whether a device can differ is a question below |
+| How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
+| How long a conversation is remembered | Not decided | 2 minutes | Up to one hour for now. Where it is set is a question in [assistants](../voice/assistants.md#open-questions). See [assistants](../voice/assistants.md) |
+| A reminder that an approval is waiting, at the end of an answer | Not decided | | An option that can be switched off. Where it is set is a question in [approvals](approvals.md#open-questions) |
+| A reminder that an approval is waiting, after silence | Not decided | | An option that can be switched off. Where it is set is a question in [approvals](approvals.md#open-questions) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
-| Guests allowed | Household, device | Not decided | Either switch refuses guests. The default is a question in [identity and sharing](identity-and-sharing.md#open-questions) |
-| Any browser may reach the guest assistant | Household | Not decided | The default is a question in [pairing](pairing.md#open-questions) |
-| A household device's wallpaper gallery | One household device, or all of them | None | Which wins when both are set is a question in [wallpapers](wallpapers.md#open-questions) |
-| The pinned glance bar | Not decided | None | Set by an admin. The scope is a question in [glance bars](glance-bars.md#open-questions) |
-| The main action of a notification | Not decided | Open | Open or acknowledge. The scope is a question in [notifications and routing](notifications-and-routing.md#open-questions) |
+| Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
+| Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
+| A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
+| The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
+| The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Not decided | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
-| Wake word sensitivity | Not decided | | On the Speech page of the admin panel. The scope is a question in [wake word](../voice/wake-word.md#open-questions) |
-| Interface language | Not decided | | Chosen on the welcome of the setup. See the questions below |
+| Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
+| Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 
-The language of speech is set on the Speech page of the admin panel.
-How it relates to each assistant's language is a question in
-[speech to text](../voice/speech-to-text.md#open-questions).
+The Speech page of the admin panel sets the provider and the household's
+default language and voice for speech. An assistant's own language and
+voice win. See [speech to text](../voice/speech-to-text.md).
 
 Household-level retention is a household setting too. The kinds that
 exist so far:
@@ -88,7 +91,8 @@ exist so far:
 
 - **They are kept per device.** A phone, a desktop and a tablet each
   have their own four. The server stores them for the device, so that an
-  admin can set them for a household device.
+  admin can set them for a household device. A person's second device
+  starts with the default four, not with those of the first.
 - **On a personal device the person chooses them,** on that device.
 - **On a household tablet an admin sets them,** from the admin panel. The
   tablet shows no sign that they were set by an admin and no pencil to
@@ -104,11 +108,12 @@ exist so far:
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to |
 | A household device: its comfort settings | Anyone at the tablet |
-| A household device: everything else | An admin. How an admin does so at the tablet is a question in [household tablet](../clients/household-tablet.md#open-questions) |
+| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and nothing else. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
   the chat's text, and how dark it gets.
-- **Whether a guest may change a setting** is a question below.
+- **A guest changes no setting by voice.** Only the comfort settings at a
+  tablet, by touch, are open to anyone.
 
 ## Saving a change
 
@@ -125,7 +130,9 @@ exist so far:
 - **Each change says what it was based on.** See
   [data and sync](data-and-sync.md#two-changes-to-the-same-thing): when
   someone else changed the same setting first, the server refuses the
-  change with an error that says so, and what the value is now.
+  change with an error that says so, and what the value is now. The
+  other changes of the batch are applied and the refused one is
+  reported, since settings are separate.
 - **A change that cannot be sent yet waits.** It is kept on the device,
   marked "Waiting to send", and counted in the top bar. When the server
   confirms it, the mark and the count go away and nothing is said.
@@ -140,14 +147,18 @@ exist so far:
 Resetting an app or a device is in its settings, in the dangerous
 section, on every client including the voice page. It clears what the
 device holds and returns it to its first-run screen. On a household
-device it is for an admin.
+device it is for an admin. A reset asks the server to remove the device,
+and a device that is reset is set up again as new. If home cannot be
+reached, the record stays until an admin removes it.
 
 ## The audit log
 
 - **Every change to a setting is in the audit log,** with who made it,
   when, and from what to what. See [the server](README.md).
 - **Each entry says whether it can be undone.** A changed setting, an
-  accent, pinned areas and a renamed thing can be. Removing a person or a
+  accent, pinned areas and a renamed thing can be, also when the thing
+  has been changed again since: Undo sets the field back to the value it
+  had before that change, as the log holds it. Removing a person or a
   device, an approval, anything that was sent and deleted data cannot,
   and the entry says why.
 - **The log is filtered** by person, by kind of change and by date.
@@ -160,25 +171,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- What the language chosen on the welcome of a setup sets, and where it
-  is kept: the language of the interface for the household, for a person
-  or for a device, and whether it also sets the language of the default
-  assistant, which selects its speech models and wake words.
-  Recommendation: it sets the interface language for the device, with
-  the household's as the start, and on the first-run setup also the
-  default assistant's language, since English is the only one at first.
-- Whether the time before a conversation closes can also be set per
-  device, as the design leaves possible. Recommendation: yes. It is the
-  same household-with-a-device-override rule as the card time.
-- Whether a guest may change any setting by voice, apart from the
-  comfort settings that anyone at a tablet may change by touch.
-  Recommendation: no.
-- Whether a person's second device starts with the four areas of their
-  first, or with the defaults. Recommendation: the defaults.
-- What happens to the rest of a batch when one change in it is refused
-  because someone else changed that setting first. Options: the others
-  are applied and the refused one is reported; or none is applied.
-  Recommendation: the others are applied, since settings are separate.
-- Whether resetting a device also removes it from the server, or leaves
-  its record so that it can be set up again. Recommendation: the reset
-  asks the server to remove it.
+None at the moment.
