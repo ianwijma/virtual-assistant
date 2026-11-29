@@ -6,7 +6,7 @@ follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films.
 The five mockups are redrawn from them, and the owner has agreed to the
-redraw. Of the 37 composed components, eight are approved; the rest are
+redraw. Of the 37 composed components, twelve are approved; the rest are
 built four at a time.
 
 ## How it is built up
@@ -14,7 +14,7 @@ built four at a time.
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Eight of 37 approved; the rest are built four at a time |
+| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Twelve of 37 approved; the rest are built four at a time |
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
@@ -60,7 +60,7 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-Twelve so far. The rest follow, four at a time.
+Twelve of 37 are approved, and four more are to review. The rest follow, four at a time.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
@@ -70,12 +70,16 @@ Twelve so far. The rest follow, four at a time.
 | [Save bar](composed/save-bar.html) | Containers | The bar that saves or discards the changes on a settings page. | Approved |
 | [Top bar](composed/top-bar.html) | Navigation | The floating glass pill at the top of a narrow screen, with the title, the back link and the count of waiting changes. | Approved |
 | [Tab bar](composed/tab-bar.html) | Navigation | The floating glass bar at the foot of a narrow screen: four chosen areas and All. | Approved |
-| [All-areas sheet](composed/all-areas-sheet.html) | Navigation | The sheet that the All button of the tab bar opens on a narrow screen: every area as a tile, the four on the bar marked, and an Edit button for the bar's four places. | To review |
-| [Side bar](composed/side-bar.html) | Navigation | The first column on medium and wide screens: a search field, the destinations or the areas, and the person who is signed in. | To review |
-| [List column](composed/list-column.html) | Navigation | The second column: a heading, a plain list of what the chosen destination holds, and an add button at its foot. | To review |
+| [All-areas sheet](composed/all-areas-sheet.html) | Navigation | The sheet that the All button of the tab bar opens on a narrow screen: every area as a tile, the four on the bar marked, and an Edit button for the bar's four places. | Approved |
+| [Side bar](composed/side-bar.html) | Navigation | The first column on medium and wide screens: a search field, the destinations or the areas, and the person who is signed in. | Approved |
+| [List column](composed/list-column.html) | Navigation | The second column: a heading, a plain list of what the chosen destination holds, and an add button at its foot. | Approved |
 | [Page head](composed/page-head.html) | Settings | The top of a settings page: the path, the title and one sentence. | Approved |
 | [Settings group](composed/settings-group.html) | Settings | A section of setting lines under a heading, on a plain surface. | Approved |
-| [Quiet states](composed/quiet-states.html) | States | The one pattern for waiting, nothing in it and home cannot be reached, built from the approved wait line, banner, count chip and empty sentence. | To review |
+| [Quiet states](composed/quiet-states.html) | States | The one pattern for waiting, nothing in it and home cannot be reached, built from the approved wait line, banner, count chip and empty sentence. | Approved |
+| [Notification card](composed/notification-card.html) | Notifications | The card that appears at the top right of a screen 600 wide and up, and the stack of them: a header line and one line of text, no buttons. | To review |
+| [Notification list](composed/notification-list.html) | Notifications | The hub "Notifications", with three sections: Needs attention, Being worked on and Settled. Every item is a card. | To review |
+| [Danger section](composed/danger-section.html) | Settings | The end of a settings page, "Dangerous actions": quiet danger-coloured rows that grow in place into a section asking for the action's word to be typed. | To review |
+| [Chat bar](composed/chat-bar.html) | Talking | The message field with its send button, in a floating glass pill at the foot of a chat. | To review |
 
 ## How the core components move
 

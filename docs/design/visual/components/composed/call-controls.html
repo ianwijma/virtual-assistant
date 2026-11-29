@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call controls</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only: stand-ins for the screen and for the whole figure, and the level held still. */
+  .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .vp-p { width: 300px; height: 540px; }
+  .vp-f { width: 300px; height: 330px; }
+  .vp-t { width: 860px; height: 540px; }
+  .fig { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; }
+  .vp-top { position: absolute; left: 0; right: 0; top: var(--s-5); display: flex; justify-content: center; }
+  .vp-wide-head { position: absolute; left: var(--s-5); top: var(--s-5); }
+  .vp-half { position: absolute; left: 0; top: 0; bottom: 0; width: 62%; }
+  .vp-half.is-full { width: 100%; }
+  .vp-half .fig { left: 0; right: 0; }
+  .vp-col { position: absolute; right: var(--s-3); top: var(--s-3); bottom: var(--s-3); width: 34%; padding: var(--s-3); display: flex; flex-direction: column; justify-content: flex-end; }
+  .vp-in { position: absolute; inset: 0; padding-inline: var(--s-4); display: flex; flex-direction: column; justify-content: flex-end; }
+  .level.is-speaking i { animation: none; }
+  .tight { gap: var(--s-8); }
+  .talk-box { padding: var(--s-6) var(--s-8); width: 300px; align-items: center; gap: var(--s-3); text-align: center; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Call controls <span class="state">To review</span></h1>
+  <p>The round buttons at the foot of a call: Mute, Chat and End, each with its word under it. The captions button sits at the top right of the call and switches on a line of the words being said. The folded call, which shows the call above a chat, is drawn below on this page too. Everything here is made of the core round button.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>The three buttons</h2>
+  <p><b>Mute</b>, <b>Chat</b> and <b>End</b>, each with its word on a small glass ground. When the microphone is muted the first one is the slashed microphone in the danger colour on a solid ground, and the word says <b>Muted</b>. When the conversation or the column is shown, Chat is on, in the accent. End is always the danger fill. The row keeps its place and its size in every state: nothing grows.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Rest</figcaption></figure>
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Muted</figcaption></figure>
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Chat shown</figcaption></figure>
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Muted, with Chat shown</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>On a phone</h2>
+  <p>The figure has the whole screen. The header is centred at the top, the three buttons are at the foot, and the <b>captions button</b> is at the top right. With captions on, the button is in the accent and a <b>line of words</b> sits between the figure and the buttons: the words of the moment in full strength, the words already said in the secondary colour. It shows what the assistant says, not what the person says. It is off unless switched on, and the app remembers it. Chat shows the call folded, below.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Captions off</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Captions on, speaking</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Muted, captions on</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Captions off</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Captions on, speaking</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Muted, captions on</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>On the tablet stage</h2>
+  <p>The tablet has <b>the same controls</b>, large, since it is read from across a room, and the captions button too (a pending suggestion: yes). On a wide screen the column is shown at first, so Chat is on; pressing it hides the column and the figure takes the whole stage. The captions button sits at the top right of the <b>figure's half</b>, not of the whole screen, since the column holds the right. Drawn: the line of words only with the column hidden, since the column already shows them. Not decided: the captions button on the tablet stage, and where it sits.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-t backdrop"><div class="vp-half"><div class="vp-wide-head"><div class="call-head is-wide is-far"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who accent-ember"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:84px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-lg"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><div class="glass-thick vp-col"><div class="chat is-large"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div></div><figcaption>Column shown (the first state): Chat is on</figcaption></figure>
+    <figure class="cell"><div class="vp vp-t backdrop"><div class="vp-half is-full"><div class="vp-wide-head"><div class="call-head is-wide is-far"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who accent-ember"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:84px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-lg is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line is-far"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div></div><figcaption>Column hidden, captions on</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="vp vp-t backdrop"><div class="vp-half"><div class="vp-wide-head"><div class="call-head is-wide is-far"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div><span class="call-who-wrap"><span class="chip person call-who accent-ember"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:84px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-lg"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb rb-lg is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><div class="glass-thick vp-col"><div class="chat is-large"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div></div><figcaption>Column shown, muted</figcaption></figure>
+    <figure class="cell"><div class="vp vp-t backdrop"><div class="vp-half is-full"><div class="vp-wide-head"><div class="call-head is-wide is-far"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who accent-ember"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:84px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-lg"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div></div><figcaption>Column hidden</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Under a sheet</h2>
+  <p>What the assistant shows pops up as a sheet low on the screen, above the buttons. Everything behind it is dimmed, the figure and the buttons included, and the dim layer has a slight blur. The buttons stay where they are; the sheet leaves them clear, about 112 from the bottom edge on a phone.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--s-16) + var(--s-12))"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="timer"></i><span class="t-strong">Pasta</span></div><div class="t-display num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div></div><figcaption>Phone: the sheet above the buttons</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--s-16) + var(--s-12))"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="timer"></i><span class="t-strong">Pasta</span></div><div class="t-display num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div></div><figcaption>Muted, captions on</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--s-16) + var(--s-12))"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="timer"></i><span class="t-strong">Pasta</span></div><div class="t-display num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div></div><figcaption>Phone: the sheet above the buttons</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--s-16) + var(--s-12))"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="timer"></i><span class="t-strong">Pasta</span></div><div class="t-display num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div></div><figcaption>Muted, captions on</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>When home cannot be reached</h2>
+  <p>Without home there is nothing to talk to, but there is still the chat's history to read. Drawn: <b>only Chat works</b>. Mute, End and the captions button are at half strength and cannot be pressed, with their words. Is End meant to be off? The call has already stopped, so nothing is left to end; the other choice is End working, so the call screen can always be left. Not decided.</p>
+  <div class="demo" data-ground="bare"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Thinking</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-disabled"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-disabled"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end is-disabled"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>Out of reach: only Chat works</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>One size on a screen</h2>
+  <p>A screen uses one size of round button, so the captions button is the size of the three. Drawn: <b>regular</b> on a phone call (as the round button page draws it) and on the voice page, <b>large</b> on the tablet, <b>small</b> in the fold. A first draft had large on the phone too (the second row); it has not been chosen. On the voice page, before a call starts, the one control is the wide <b>Talk</b> pill of the core round button.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Phone and voice page: regular (drawn)</figcaption></figure>
+    <figure class="cell"><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Tablet: large; the phone too, if chosen</figcaption></figure>
+    <figure class="cell"><div class="rb-row"><span class="rb-item"><span class="rb rb-sm"><i data-i="mic"></i></span></span><span class="rb-item"><span class="rb rb-sm rb-end"><i data-i="end"></i></span></span></div><figcaption>Fold: small, no words</figcaption></figure>
+    <figure class="cell"><div class="glass stack talk-box"><span class="t-strong">Tap and say what you need.</span><span class="rb rb-wide"><i data-i="mic"></i>Talk</span></div><figcaption>Voice page before a call: the core Talk pill</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-density="compact"><div class="cells top tight">
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Compact: regular</figcaption></figure>
+    <figure class="cell"><div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div><figcaption>Compact: large</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Pressed and focus</h2>
+  <p>The states are the core round button's: a press shrinks the circle a little, and focus is a ring in the accent two away from it. The word under it does not move or change. The captions button has them too.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-pressed"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb is-focus"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end is-pressed"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+        <span class="rb-item"><span class="rb is-on is-focus"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span>
+      </div><figcaption>Mute and End pressed; Chat and Captions in focus</figcaption></figure>
+    <figure class="cell"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted is-pressed"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb is-muted is-focus"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+      </div><figcaption>Muted, pressed and in focus</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Where blur is not possible</h2>
+  <p>Without blur the glass circles, the small ground under each word and the line of words take the flat glass ground, as every glass part does. Muted and End are solid already. Nothing else changes.</p>
+  <div class="demo" data-ground="bare" data-fallback="no-blur" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb is-on"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">Your pasta timer has</span> seven minutes left.</div><div class="rb-row">
+        <span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>No blur, captions on</figcaption></figure>
+    <figure class="cell"><div class="vp vp-p backdrop "><div class="vp-top"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div></div></div><span class="figure accent-aurora fig" style="--size:104px;top:92px"><span class="character" style="--size:104px"></span></span><div class="call-cc-dock"><span class="rb-item"><span class="rb"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row">
+        <span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div></div></div></div><figcaption>No blur, muted</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>The folded call</h2>
+  <p>Pressing Chat on a narrow screen does not leave the call. The figure folds into a <b>glass header above the chat</b>, in the place of the top bar. It holds the <b>whole small figure</b> (the stand-in is drawn here as a placeholder; this page only), the assistant's <b>name</b> and the <b>state line</b>, a small <b>sound level</b>, and a small <b>Mute</b> and a small <b>End</b> without words. The chat is below, live as text, with the chat bar at its foot. A touch on the header unfolds the call to the full figure. While the assistant speaks the level moves; while it listens the level rests; while muted it rests and Mute is the slashed microphone on its solid ground.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>
+      <span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Speaking</figcaption></figure>
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Listening</figcaption></figure>
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm is-muted" title="Mute"><i data-i="micoff"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Muted</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>
+      <span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Speaking</figcaption></figure>
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Listening</figcaption></figure>
+    <figure class="cell"><div class="vp vp-f backdrop "><div class="call-fold-dock"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm is-muted" title="Mute"><i data-i="micoff"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><div class="vp-in call-fold-room chat-room"><div class="chat"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div><figcaption>Muted</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>The fold's height and sizes</h2>
+  <p>The two mockups drew the fold at different sizes. Drawn: <b>one design, 62 high</b>. The figure is 24 for its head, so its whole body is about 44; the buttons are the small round buttons, 44; the padding is <b>s-2</b> above and below. The name is body-strong, the state line label, the level five bars. A compact client keeps the same height, since it is the figure that sets it. Not decided: is a figure of 44 whole enough to read as the assistant at that size, and is 62 too much of a small screen?</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>The fold on its own, roomy</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-density="compact"><div class="cells top tight">
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>
+      <span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>Compact</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>The fold: pressed, focus, no blur</h2>
+  <p>The whole header is one touch target. Pointing at it or pressing it thickens its glass; focus is a ring in the accent. Without blur it takes the flat glass ground. Mute and End inside it have their own states and do not unfold the call.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold is-hover" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>Pointed at</figcaption></figure>
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold is-pressed" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>Pressed</figcaption></figure>
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold is-focus" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>
+      <span class="level"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>Focus</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-fallback="no-blur" data-modes="light"><div class="cells top tight">
+    <figure class="cell"><div style="width:300px"><div class="glass call-fold" tabindex="0">
+      <span class="figure accent-aurora"><span class="character"></span></span>
+      <div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>
+      <span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div></div><figcaption>No blur</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Buttons, phone and voice page</td><td>core round button, regular: <code>control-h-lg</code></td><td>52</td><td>40</td></tr>
+    <tr><td>Buttons, tablet</td><td>core round button, large: <code>control-h-lg</code> + <code>s-6</code> (needs a token)</td><td>76</td><td>64</td></tr>
+    <tr><td>Captions button</td><td>the same size as the three on its screen</td><td>52 / 76</td><td>40 / 64</td></tr>
+    <tr><td>Between the buttons</td><td><code>s-6</code>; large <code>s-8</code>; the word <code>s-1</code> under the circle</td><td>24 / 32</td><td>24 / 32</td></tr>
+    <tr><td>Foot of the call</td><td><code>--call-foot-bottom</code> = <code>s-5</code> under the words</td><td>20</td><td>20</td></tr>
+    <tr><td>Captions button place</td><td><code>--call-inset</code> = <code>s-3</code> from the top and right edges of the call (of the figure's half on a wide stage)</td><td>12</td><td>12</td></tr>
+    <tr><td>Line of words</td><td><code>type-body</code>; across a room <code>type-heading</code>; <code>glass</code> ground, <code>r-lg</code>, padding <code>s-2</code> by <code>s-4</code>; at most 320 wide (448 across a room); <code>s-4</code> above the buttons</td><td>15 / 17</td><td>13 / 15</td></tr>
+    <tr><td>Space under a sheet</td><td><code>--sheet-bottom</code> = <code>s-16</code> + <code>s-12</code>, set by the screen</td><td>112</td><td>112</td></tr>
+    <tr><td>Fold</td><td>glass, <code>r-xl</code>, padding <code>s-2</code> by <code>s-3</code>, <code>s-3</code> between parts; as high as its figure, about 62</td><td>62</td><td>62</td></tr>
+    <tr><td>Fold figure</td><td>whole body, head <code>s-6</code>; body is 0.9 of it</td><td>24 / 44</td><td>24 / 44</td></tr>
+    <tr><td>Fold buttons</td><td>core round button, small: <code>control-h</code>, no words</td><td>44</td><td>32</td></tr>
+    <tr><td>Fold level</td><td>core <code>level</code>, five bars, <code>icon</code> high</td><td>22</td><td>16</td></tr>
+    <tr><td>Fold place</td><td><code>--fold-inset</code> = <code>s-3</code> from the top and the sides</td><td>12</td><td>12</td></tr>
+    <tr><td>Room under the fold</td><td><code>--fold-inset</code> + <code>s-12</code> + <code>s-4</code> + 2 + <code>s-2</code></td><td>86</td><td>86</td></tr>
+    <tr><td>Room reserved</td><td colspan="2">No state makes a button grow; the words change but the buttons keep their size, so nothing round them moves</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The phone call:</b> the three buttons at the foot, the captions button at the top right, regular size.</li>
+    <li><b>The tablet stage:</b> the same, large, at the foot and the top right of the figure's half; Chat hides and shows the column.</li>
+    <li><b>The voice page:</b> the same as the phone, regular; before a call, the Talk pill.</li>
+    <li><b>Under a sheet:</b> the buttons keep their place and are dimmed with the rest.</li>
+    <li><b>The folded call:</b> on a narrow screen, above the chat, with small Mute and End; a touch unfolds it. It is shown where the top bar would be.</li>
+    <li><b>Not here:</b> the name, state line and person chip, which are the <a href="call-header.html">call header</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

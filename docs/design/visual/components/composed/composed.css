@@ -36,3 +36,16 @@
 @import url("stage-column.css");
 @import url("call-header.css");
 @import url("call-controls.css");
+
+/* Tablet idle, set-up, accent */
+@import url("idle-shelf.css");
+@import url("setup-pane.css");
+@import url("accent-picker.css");
+@import url("colour-wheel.css");
+@import url("device-preview.css");
+
+/* Admin */
+@import url("request-timeline.css");
+@import url("audit-log.css");
+@import url("image-gallery.css");
+@import url("character-card.css");

@@ -229,90 +229,132 @@ wait for approval.
 45. What ground does a settings group have inside glass?
    Suggested answer: The ground of a control, with its fields on the
    solid glass ground. (from 6. Visual design) [components]
-46. Does the all-areas sheet have both Edit and an X?
-   Suggested answer: Edit beside the X while browsing; Done and no X
-   while changing the bar. A touch on the dimmed area closes the sheet
-   while browsing and does nothing while changing. (from 6. Visual
-   design) [components]
-47. How are the four areas that are on the bar marked in the sheet?
-   Suggested answer: The soft accent ground on their icon box, nothing
-   more. (from 6. Visual design) [components]
-48. How many columns of tiles does the all-areas sheet have?
-   Suggested answer: Three on a narrow screen. (from 6. Visual design)
-   [components]
-49. What happens when an area is put in a slot of the tab bar?
+46. What does the all-areas sheet do while the tab bar is being changed?
+   Suggested answer: Done and no X while changing the bar. A touch on
+   the dimmed area closes the sheet while browsing and does nothing
+   while changing. (from 6. Visual design) [components]
+47. What happens when an area is put in a slot of the tab bar?
    Suggested answer: The old area loses its accent ground at once and
    the new one gains it. (from 6. Visual design) [components]
-50. Is there one wording for the banner when home cannot be reached?
-   Suggested answer: “Home cannot be reached. Showing the copy from
-   14:02.” with the button Try again. (from 6. Visual design)
+48. Is the wait line shown while home cannot be reached?
+   Suggested answer: No, the banner replaces it. (from 6. Visual design)
    [components]
-51. Is the wait line shown while home cannot be reached?
-   Suggested answer: No, the banner replaces it. The line shows again
-   while the waiting changes are sent. (from 6. Visual design)
-   [components]
-52. When does the banner go?
-   Suggested answer: The moment home is back. The marks stay until each
-   change is sent. (from 6. Visual design) [components]
-53. Does a chat say that home cannot be reached when the banner already
+49. Does a chat say that home cannot be reached when the banner already
    does?
    Suggested answer: Yes, one line under the last bubble: “Juno cannot
    reach home right now.” (from 6. Visual design) [components]
-54. Does the household tablet show the count of waiting changes?
+50. Does the household tablet show the count of waiting changes?
    Suggested answer: No, only the banner. (from 6. Visual design)
    [components]
-55. What do empty places say?
+51. What do empty places say?
    Suggested answer: One short sentence each, such as “No timers yet.”
    (from 6. Visual design) [components]
-56. How is the chosen item of the side bar shown?
-   Suggested answer: A soft accent ground, with the icon and the word in
-   the accent. In the list column the chosen row keeps its word in the
-   text colour. (from 6. Visual design) [components]
-57. Are the four pinned areas listed again under “All areas” in the side
-   bar?
-   Suggested answer: No, every area appears once. (from 6. Visual
-   design) [components]
-58. Is the side bar glass?
-   Suggested answer: Yes, glass. The list column and the page are plain.
+52. How is the chosen row of the list column shown?
+   Suggested answer: The chosen row keeps its word in the text colour.
    (from 6. Visual design) [components]
-59. How wide is the side bar?
+53. Are the list column and the page plain, not glass?
+   Suggested answer: Yes, plain. (from 6. Visual design) [components]
+54. How wide is the side bar?
    Suggested answer: 240 when roomy and 216 when compact. The rail of
    icons is 64 and 56. An item is as high as a control. (from 6. Visual
    design) [components]
-60. What does the search do in the rail of icons?
+55. What does the search do in the rail of icons?
    Suggested answer: It is an icon. A touch opens the full side bar with
    the search field in focus. (from 6. Visual design) [components]
-61. Who is at the foot of the side bar?
+56. What is shown of the person at the foot of the side bar?
    Suggested answer: The avatar, name and role in the admin panel. In
    the app only the avatar and name. (from 6. Visual design)
    [components]
-62. How does an item of the list column show its status?
-   Suggested answer: A coloured dot at its end, and the word first in
-   the second line (“Online · Household tablet”), because a chip leaves
-   too little room for the name. (from 6. Visual design) [components]
-63. Does a locked item of the list column open?
+57. Does a locked item of the list column open?
    Suggested answer: Yes, with a small lock at its end. Its page can be
    read but not changed. (from 6. Visual design) [components]
-64. Which group comes first in the list column?
-   Suggested answer: The group waiting for approval. (from 6. Visual
-   design) [components]
-65. Is the add button of the list column primary?
-   Suggested answer: No, a plain full-width button with a plus, fixed at
-   the foot while the list scrolls. (from 6. Visual design) [components]
-66. What does the third column show before an item is chosen?
-   Suggested answer: The destination’s icon, its name and one sentence,
-   such as “3 devices. 1 is waiting for approval.” (from 6. Visual
-   design) [components]
-67. How wide is the list column?
+58. How wide is the list column?
    Suggested answer: 272 when roomy and 248 when compact. (from 6.
    Visual design) [components]
-68. In the side bar of a personal device, the four areas a person pins
+59. In the side bar of a personal device, the four areas a person pins
    are marked with a pencil, but no mockup draws it. How does editing
    them work there?
    Suggested answer: The pencil turns into Done and each of the four
    gets a number, like the slots of the tab bar. A touch on one chooses
    it, and a touch on an area under All areas puts it there. (from 6.
    Visual design) [components]
+
+
+60. How does a card at the top right show that it needs an answer?
+   Suggested answer: A small warning-coloured chip “Needs an answer”
+   where the time would be. The card stays on screen. (from 6. Visual
+   design) [components]
+61. What does an expired notification look like?
+   Suggested answer: A chip “Expired” and the whole card dimmed. (from
+   6. Visual design) [components]
+62. How large is a notification card?
+   Suggested answer: 340 wide and 72 high, 68 when compact, 8 apart. The
+   edges of the deck are 12 apart. (from 6. Visual design) [components]
+63. How is a new notification marked in the Overview on a narrow screen?
+   Suggested answer: A chip “New” at the end of its row, on a soft
+   accent ground. (from 6. Visual design) [components]
+64. Where does a snoozed item sit in Notifications?
+   Suggested answer: In Being worked on, dimmed, and back in Needs
+   attention at its time. (from 6. Visual design) [components]
+65. Where does a change that waits to be sent sit in Notifications?
+   Suggested answer: In Being worked on. (from 6. Visual design)
+   [components]
+66. What ground do the items of Notifications have?
+   Suggested answer: Plain cards on the page on a wide screen, glass
+   cards over the backdrop on a narrow one. (from 6. Visual design)
+   [components]
+67. How wide is the list of Notifications on a wide screen?
+   Suggested answer: At most 640, at the left of the page. (from 6.
+   Visual design) [components]
+68. What does Notifications say when it is empty?
+   Suggested answer: “You are all caught up, and nothing is running.” An
+   empty section says “Nothing needs you right now.” (from 6. Visual
+   design) [components]
+69. How are the days of Settled named?
+   Suggested answer: Today, Yesterday, then the date, such as “Friday 27
+   November”. (from 6. Visual design) [components]
+70. How does a person move a notification by hand?
+   Suggested answer: A menu on the row (held, or right-clicked): Snooze
+   until later, Mark as settled, Move to..., which lists the three
+   sections. (from 6. Visual design) [components]
+71. How is a refused change shown in Notifications?
+   Suggested answer: A large card in Needs attention: “Milk was not
+   changed. Sam changed it first, so Sam's value stands.”, with the two
+   values “Yours” and “Stands” side by side and the buttons “Keep Sam's”
+   and “Use mine”. (from 6. Visual design) [components]
+72. What is the head of Notifications on a wide screen?
+   Suggested answer: The page head with a bell, the title, the sentence
+   “Questions, reminders and what is running.” and a chip “3 need you”.
+   (from 6. Visual design) [components]
+73. How do dangerous actions look at rest?
+   Suggested answer: Quiet rows with their titles in the danger colour
+   and a sentence each, with no box in the danger colour. The heading
+   says “These cannot be undone.” (from 6. Visual design) [components]
+74. Does the word typed to confirm a dangerous action have to match in capitals?
+   Suggested answer: No, “reset” works. (from 6. Visual design)
+   [components]
+75. When does the field of a dangerous action say the word is wrong?
+   Suggested answer: Only once a whole wrong word is typed. (from 6.
+   Visual design) [components]
+76. What does the danger button look like when it works?
+   Suggested answer: Filled in the danger colour, and grey while it does
+   not work yet. (The core danger button is coloured words only.) (from
+   6. Visual design) [components]
+77. May only one dangerous action be open at a time?
+   Suggested answer: Yes. Opening another closes the first. (from 6.
+   Visual design) [components]
+78. What does the chat bar do while home cannot be reached?
+   Suggested answer: The field and send are off, and the field says
+   “Cannot reach home right now”. (from 6. Visual design) [components]
+79. Does the chat bar have a microphone button that starts a call?
+   Suggested answer: Yes, a small round button at the start of the bar,
+   not in the accent. (from 6. Visual design) [components]
+80. Which icon is on the send button of the chat bar?
+   Suggested answer: An arrow pointing up. (from 6. Visual design)
+   [components]
+81. What shape does the chat bar take with more than one line?
+   Suggested answer: Its fully round ends become large round corners,
+   and send stays at the foot. (from 6. Visual design) [components]
 
 
 ## 1. Now
@@ -555,53 +597,49 @@ detail.
    tablet]
 113. How does the advanced mode of the chat history mark that an
    assistant composed a screen? It is not drawn. [components]
-114. How are these shown in Notifications: a refused change, with the
-   person's own value against the value that stands, and the marks for
-   “needs an answer” and “expired” on the card? None is drawn.
-   [components]
-115. Should a bar over text be more solid where glass cannot be blurred?
+114. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
 
 ### Assistant visuals
 
-116. Where the character is shown small, such as in a list row or in
+115. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-117. How does the character show that the microphone is muted? The owner
+116. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-118. With reduced motion, how does the character get from one place to
+117. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-119. How much power does a three-dimensional figure use on an old tablet
+118. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-120. In which style are the full figures drawn, when they are redesigned
+119. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-121. Does a figure have a mouth that moves when it talks, and arms? Both
+120. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-122. Is the figure of the first release a rendered three-dimensional one,
+121. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-123. Who draws the figures, and how many are there in the first release?
+122. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-124. How does a person give their own assistant a look: by choosing from
+123. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-125. How playful is the default household assistant: cute, friendly, or
+124. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-126. May a person bring their own figure, such as a character they like
+125. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-127. From the research: which of the three routes above do the first
+126. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-128. How does the character look while home cannot be reached? This is
+127. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-129. How does a person reach the settings of the voice page, which has no
+128. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
-130. What fills the last place of the idle tablet's shelf? The glance bar
+129. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. [visual tablet]
 
 ### The mockups

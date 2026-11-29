@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversation</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .slice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; background: var(--bg); }
+  .slice-in { padding: var(--s-3) var(--s-4) 0; display: flex; flex-direction: column; gap: var(--s-2); box-sizing: border-box; }
+  .slice-in.chat-room { padding-bottom: calc(var(--control-h) + var(--s-2) + var(--s-1) * 2 + 2px + var(--s-3) + var(--chat-tabs, 0px)); }
+  .slice-in.top-room.chat-room { padding-top: calc(var(--s-3) + var(--control-h-sm) + var(--s-4) + 2px + var(--s-2)); }
+  .glass-col { padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-3); border-radius: var(--r-xl); box-sizing: border-box; }
+  .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .pad { padding: var(--s-3); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Conversation <span class="state">To review</span></h1>
+  <p>The chat thread: the person's and the assistant's bubbles, cards in line between them, a line while the assistant listens or thinks, a bubble that was not sent, and one sentence when nothing has been said. The text has three sizes. It scrolls, newest at the foot, in a full screen, in the stage's glass column and in the desktop launcher.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>A short thread</h2>
+  <p>The assistant's bubbles sit on the left on the control ground and the person's on the right in the accent, as the core bubble draws them. Medium text. The thread is a column of bubbles with a small gap, a little more at a change of side. Newest at the foot.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:380px"><span class="cap-under">On a plain surface</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list. It has 5 items now.</div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>With a card in line</h2>
+  <p>When an answer brings a card, the card follows the bubble that asked for it, in line with the bubbles and never wider than they are. A card that was asked for shows <b>large</b> in its place for ten seconds, across the width of the thread, and then folds into a row. Nothing is dimmed.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:380px"><span class="cap-under">The card as a row</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="row row-float surface card card-inline tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Stop</span></span></div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the list.</div></div></div></div><div class="stack" style="width:380px"><span class="cap-under">Large in place, for ten seconds</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="card card-big surface-card is-new"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">now</span></div><div class="card-num">08:00</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>Listening, waiting, not sent, empty</h2>
+  <p><b>Listening:</b> a quiet line with the ear icon and one word, under the last bubble, while the assistant hears the person. <b>Waiting:</b> the core waiting bubble, three dots, while it thinks. <b>Not sent:</b> the person's bubble with the danger edge, the note "Not sent. Try again" and a small Try again button. <b>Empty:</b> one sentence in the middle, until something is said.</p>
+  <div class="demo" data-ground="bare"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="width:215px"><span class="cap-under">Listening</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Is the pasta timer still running?</div><div class="conv-line"><i data-i="ear"></i>Listening…</div></div></div></div><div class="stack" style="width:215px"><span class="cap-under">Waiting for the assistant</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Is the pasta timer still running?</div><div class="bubble is-waiting"><i></i><i></i><i></i></div></div></div></div><div class="stack" style="width:215px"><span class="cap-under">Not sent</span><div class="surface pad"><div class="chat conv "><div class="bubble me is-error">Remind Alex about the bin</div><span class="bubble-time is-error">Not sent. Try again</span><div style="align-self:flex-end"><span class="btn btn-sm">Try again</span></div></div></div></div><div class="stack" style="width:215px"><span class="cap-under">Empty</span><div class="surface" style="height:200px;display:flex"><div class="chat conv grow "><div class="conv-empty">Say something, or type below.</div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>Three text sizes</h2>
+  <p>Small, medium and large, set in settings; medium at first. The size changes the bubbles and the empty line; the cards do not change. Small fits most (13), large can be read without glasses (17, with more padding).</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="width:300px"><span class="cap-under">Small</span><div class="surface pad"><div class="chat conv is-small"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Medium</span><div class="surface pad"><div class="chat conv "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Large</span><div class="surface pad"><div class="chat conv is-large"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div></div></div><div class="demo" data-ground="bare" data-modes="dark"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="width:300px"><span class="cap-under">Small</span><div class="surface pad"><div class="chat conv is-small"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Medium</span><div class="surface pad"><div class="chat conv "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Large</span><div class="surface pad"><div class="chat conv is-large"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>On a narrow screen</h2>
+  <p>The whole screen: the top bar above, the thread scrolling between, the chat bar floating above the tab bar. The thread keeps room at its foot for one line of the bar, so the last bubble can scroll clear.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="slice has-tab-bar" style="width:340px;height:580px"><div class="slice-in top-room chat-room" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end;height:100%"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="row row-float surface card card-inline tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Stop</span></span></div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list. It has 5 items now.</div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Juno</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="chat-dock above-tabs"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>Inside the glass column</h2>
+  <p>On the stage the thread is small and sits straight on the column's glass, with no ground of its own. A card here takes its plain form and does not sit in the thread: the stage column keeps the cards in a place of their own.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:340px"><span class="cap-under">Small, in a glass column</span><div class="glass-thick glass-col" style="width:340px"><div class="chat conv is-small"><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list. It has 5 items now.</div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>Compact</h2>
+  <p>The desktop launcher's chat uses the compact sizes: 12, 13 and 15 for small, medium and large, and the same bubbles. The padding is the same.</p>
+  <div class="demo" data-ground="bare" data-density="compact" data-modes="light"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="width:300px"><span class="cap-under">Small</span><div class="surface pad"><div class="chat conv is-small"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Medium</span><div class="surface pad"><div class="chat conv "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Large</span><div class="surface pad"><div class="chat conv is-large"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div></div></div><div class="demo" data-ground="bare" data-density="compact" data-modes="dark"><div class="cells top" style="gap:var(--s-4)"><div class="stack" style="width:300px"><span class="cap-under">Small</span><div class="surface pad"><div class="chat conv is-small"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Medium</span><div class="surface pad"><div class="chat conv "><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div><div class="stack" style="width:300px"><span class="cap-under">Large</span><div class="surface pad"><div class="chat conv is-large"><div class="bubble">Your pasta timer has 7 minutes left.</div><div class="bubble me">Add milk to the list, please</div><div class="bubble">Done. Milk is on the list.</div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>A long message</h2>
+  <p>A bubble is at most 80% of the thread. A long one wraps inside that, breaking even a long word, and grows downward; the others keep their places.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:340px"><span class="cap-under">Medium</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Remind me to call the plumber about the kitchen tap, and ask whether they can come on Thursday morning before ten, or else Friday afternoon, and say that the gate code has changed since the last visit.</div><div class="bubble">I will remind you at 09:00 tomorrow to call the plumber. I will also add a note: Thursday before ten, or Friday afternoon, and that the gate code has changed.</div><div class="bubble me">Thanks</div></div></div></div><div class="stack" style="width:340px"><span class="cap-under">Small, in a glass column</span><div class="glass-thick glass-col" style="width:340px"><div class="chat conv is-small"><div class="bubble me">Remind me to call the plumber about the kitchen tap, and ask whether they can come on Thursday morning before ten, or else Friday afternoon, and say that the gate code has changed since the last visit.</div><div class="bubble">I will remind you at 09:00 tomorrow to call the plumber. I will also add a note: Thursday before ten, or Friday afternoon, and that the gate code has changed.</div><div class="bubble me">Thanks</div></div></div></div></div></div>
+</section>
+<section class="spec undecided">
+  <h2>Days</h2>
+  <p>Between two days a small word line: Today, Yesterday, or the date. It uses the core divider with a word, and it shows only where the thread holds more than one day. A thread that starts today shows no line. Drawn: a word for every day, Today included. The other choice is a plain hairline between days, with no word.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:360px"><span class="cap-under">Drawn: the word on every day</span><div class="surface pad"><div class="chat conv "><div class="divider word">Yesterday</div><div class="bubble me">Is there bread left?</div><div class="bubble">You have one loaf, until Thursday.</div><div class="divider word">Today</div><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div></div></div></div><div class="stack" style="width:360px"><span class="cap-under">Other: a plain line, no word</span><div class="surface pad"><div class="chat conv "><div class="divider word">Yesterday</div><div class="bubble me">Is there bread left?</div><div class="bubble">You have one loaf, until Thursday.</div><div class="divider"></div><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div></div></div></div></div></div>
+</section>
+<section class="spec undecided">
+  <h2>Advanced mode: what was composed</h2>
+  <p>Advanced mode is off at first. When it is on, a quiet line under an assistant's bubble tells that a screen was composed and which tools were used. Drawn: one line in the caption size and the secondary colour, with the sparkle icon, under the bubble it belongs to. A touch on it is not drawn. The other choice is a line that names only the tools, with nothing about the screen.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:380px"><span class="cap-under">Drawn: advanced mode on</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="conv-trace"><i data-i="sparkle"></i>Screen composed. Tools: timers, clock</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list.</div><div class="conv-trace"><i data-i="sparkle"></i>Tools: lists</div></div></div></div><div class="stack" style="width:380px"><span class="cap-under">Other: tools only</span><div class="surface pad"><div class="chat conv "><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="conv-trace">Used: timers, clock</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list.</div><div class="conv-trace">Used: lists</div></div></div></div></div></div>
+</section>
+<section class="spec undecided">
+  <h2>Home cannot be reached</h2>
+  <p>The thread stays, and one line says so, in the danger colour on a solid ground, at the foot of the thread, above the chat bar, which is off. Drawn: the line is part of the thread, after the last bubble. The other choice is the banner at the top of the screen, as the top bar draws it.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:340px"><span class="cap-under">Drawn: a line at the foot of the thread</span><div class="glass-thick glass-col" style="width:340px;height:300px"><div style="margin-bottom:auto" class="chat conv is-small"><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Add milk to the list</div><div class="conv-line is-danger"><i data-i="cloudoff"></i>Cannot reach home right now</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round is-disabled"><span class="field-text"><span class="ph">Cannot reach home right now</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div></div></div></div>
+</section>
+<section class="spec undecided">
+  <h2>Scrolling</h2>
+  <p>The thread scrolls and keeps its newest words at the foot. Drawn: the oldest bubbles are cut off at the top edge with a short fade (20), so a cut bubble does not look like an error. The other choice is a hard cut with no fade.</p>
+  <div class="demo" data-ground="bare"><div class="opts"><div class="stack" style="width:340px"><span class="cap-under">Drawn: a fade at the top</span><div class="glass-thick glass-col" style="width:340px;height:225px"><div class="conv-scroll is-fade" style="flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end"><div class="chat conv is-small"><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list.</div><div class="bubble me">Is the pasta timer still running?</div><div class="bubble">Yes. It has seven minutes left.</div><div class="bubble me">Thanks</div></div></div></div></div><div class="stack" style="width:340px"><span class="cap-under">Other: a hard cut</span><div class="glass-thick glass-col" style="width:340px;height:225px"><div class="conv-scroll" style="flex:1;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end"><div class="chat conv is-small"><div class="bubble me">Set a timer for pasta, 8 minutes</div><div class="bubble">Done. Eight minutes, ending at 18:40.</div><div class="bubble me">Add milk to the list</div><div class="bubble">Milk is on the shopping list.</div><div class="bubble me">Is the pasta timer still running?</div><div class="bubble">Yes. It has seven minutes left.</div><div class="bubble me">Thanks</div></div></div></div></div></div></div>
+</section>
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Bubbles: widest; gap; corner</td><td>80%; <code>s-1</code>; <code>r-md</code> (core bubble)</td><td>80% / 4 / 14</td><td>80% / 4 / 10</td></tr>
+    <tr><td>Text: small, medium, large</td><td><code>type-label</code>, <code>type-body</code>, <code>type-heading</code></td><td>13 / 15 / 17</td><td>12 / 13 / 15</td></tr>
+    <tr><td>Card in line: widest</td><td>80% of the thread</td><td>80%</td><td>80%</td></tr>
+    <tr><td>Large card: width; margin above and below</td><td>the thread; <code>s-1</code></td><td>100% / 4</td><td>100% / 4</td></tr>
+    <tr><td>Line (listening, out of reach)</td><td><code>type-label</code>, icon <code>icon-sm</code>, gap <code>s-2</code></td><td>13</td><td>12</td></tr>
+    <tr><td>Advanced line</td><td><code>type-caption</code>, icon <code>s-3</code>, <code>text-2</code></td><td>11 / 12</td><td>11 / 12</td></tr>
+    <tr><td>Empty sentence</td><td>the chat size, <code>text-2</code>, centred, <code>s-4</code> round</td><td>15</td><td>13</td></tr>
+    <tr><td>Day line</td><td>core divider with a word, <code>s-2</code> above and below</td><td>8</td><td>8</td></tr>
+    <tr><td>Fade at the top</td><td><code>--conv-fade</code> = <code>s-5</code></td><td>20</td><td>20</td></tr>
+    <tr><td>Room at the foot (narrow)</td><td><code>chat-room</code>: the bar, <code>s-3</code> and the tab bar</td><td colspan="2">as the chat bar</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The phone and the app chat:</b> the whole screen, between the top bar and the chat bar above the tab bar.</li>
+    <li><b>The stage column</b> of the tablet, the voice page and a wide app: small, on glass, newest at the foot.</li>
+    <li><b>The call folded into the chat:</b> under the glass header of the call.</li>
+    <li><b>The desktop launcher's chat:</b> compact.</li>
+    <li><b>The admin panel's history:</b> the same bubbles on a plain surface, without the bar.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

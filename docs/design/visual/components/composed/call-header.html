@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call header</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only: a stand-in for the screen and for the whole figure. */
+  .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .vp-n { width: 300px; height: 400px; }
+  .vp-w { width: 100%; max-width: 760px; height: 340px; }
+  .fig { position: absolute; left: 0; right: 0; margin: 0 auto; width: max-content; }
+  .vp-top { position: absolute; left: 0; right: 0; top: var(--s-5); display: flex; justify-content: center; }
+  .vp-wide-head { position: absolute; left: var(--s-5); top: var(--s-5); }
+  .vp-col { position: absolute; right: var(--s-3); top: var(--s-3); bottom: var(--s-3); width: 36%; padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); justify-content: flex-end; }
+  .vp-fig-w { position: absolute; left: 0; width: 60%; top: 0; bottom: 0; }
+  .menu-room { min-height: 320px; width: 300px; }
+  .tight { gap: var(--s-6); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Call header <span class="state">To review</span></h1>
+  <p>At the top of a call and of the stage: the assistant's name, a state line under it, and the chip of the person it is talking to. One design for the phone, the tablet and the voice page. A touch on the chip opens a small menu to put right a wrong match of a voice.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>The state line</h2>
+  <p>The <b>name</b> is in heading type. Under it the <b>state line</b> is in label type: a small dot, then the words. The dot is the accent for Listening, Speaking, Thinking and Asking, <b>neutral for Closing</b> and <b>in the danger colour for Muted</b>. Listening carries the length of the call after a dot of its own, in figures of one width so the line does not shift as the time runs. The other states say only their word. The dot does not move.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight"><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Listening</figcaption></figure><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Speaking</figcaption></figure><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Thinking</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Thinking</figcaption></figure><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Asking</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Asking</figcaption></figure><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot neutral"></span><span>Closing…</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Closing…</figcaption></figure><figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Muted</figcaption></figure></div></div>
+</section>
+
+<section class="spec">
+  <h2>Who it is talking to</h2>
+  <p>A <b>recognised person</b> is a chip with their own small ring in their own accent, then their name, then a small caret that says it opens something. The ring holds their photo or, without one, their first letter. The device takes their accent while the call lasts, so the dot and the ring match. With <b>nobody to name</b> there is no chip: a personal device, or a voice not matched yet. A voice that is <b>not recognised</b> carries on as a guest: a <b>Guest</b> chip with a neutral ring and the user icon.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Recognised, with a photo</figcaption></figure>
+    <figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring">A</span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Recognised, a letter</figcaption></figure>
+    <figure class="cell"><div class="call-head accent-moss"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring">S</span>Sam<i data-i="caretdown"></i></span></span></div><figcaption>Another person, another accent</figcaption></figure>
+    <figure class="cell"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div><figcaption>Nobody to name</figcaption></figure>
+    <figure class="cell"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-guest " tabindex="0"><span class="chip-ring"><i data-i="user"></i></span>Guest<i data-i="caretdown"></i></span></span></div><figcaption>Guest</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span><figcaption>Rest</figcaption></figure>
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who is-hover" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span><figcaption>Pointed at</figcaption></figure>
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who is-pressed" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span><figcaption>Pressed</figcaption></figure>
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who is-focus" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span><figcaption>Focus</figcaption></figure>
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who is-touched" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span><figcaption>Touched</figcaption></figure>
+    <figure class="cell"><span class="call-who-wrap"><span class="chip person call-who is-guest is-focus" tabindex="0"><span class="chip-ring"><i data-i="user"></i></span>Guest<i data-i="caretdown"></i></span></span><figcaption>Guest, focus</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>The menu "Not Alex?"</h2>
+  <p>A touch on the chip opens a small thick-glass menu under it, headed <b>Not Alex?</b>. Drawn first (A): it lists the other people of the household, then a divider and a <b>guest</b>, so a wrong match can be put right by choosing. Another reading (B) follows the tablet design and the speaker identification design as written: a touch only <b>reports</b> the match as wrong, <b>does not offer other people</b>, and the call carries on as a guest. Drawn: one item, Carry on as a guest. Which one is right? Choosing someone else gives them that person's permissions by a touch, which the speaker design rules out.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="menu-room"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span><div class="menu glass-thick call-menu"><div class="menu-head">Not Alex?</div>
+      <span class="menu-item"><span class="avatar sm accent-moss">S</span><span class="grow">Sam</span></span>
+      <span class="menu-item"><span class="avatar sm accent-tide">R</span><span class="grow">Robin</span></span>
+      <hr class="menu-sep">
+      <span class="menu-item"><span class="avatar sm is-guest"><i data-i="user"></i></span><span class="grow">A guest</span></span></div></span></div></div><figcaption>A. A list of people and a guest</figcaption></figure>
+    <figure class="cell"><div class="menu-room" style="min-height:200px"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span><div class="menu glass-thick call-menu"><div class="menu-head">Not Alex?</div>
+      <span class="menu-item"><span class="avatar sm is-guest"><i data-i="user"></i></span><span class="grow">Carry on as a guest</span></span></div></span></div></div><figcaption>B. A report only</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>Narrow, and wide</h2>
+  <p>Narrow (phone, and a tablet held upright): the header is <b>centred over the figure</b>, the chip under the state line. Wide (the tablet stage and the voice page): the header sits <b>at the top left of the stage</b>, left aligned, the chip beside the name, so the figure and the column keep the middle of the screen. The mockups drew the wide one centred above the figure too. Drawn: top left on a wide stage. Not decided.</p>
+  <div class="demo" data-ground="bare" data-modes="light"><div class="cells top">
+    <figure class="cell"><div class="vp vp-n backdrop"><div class="vp-top"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:128px"><span class="character" style="--size:104px"></span></span></div><figcaption>Narrow: centred over the figure</figcaption></figure>
+    <figure class="cell" style="flex:1"><div class="vp vp-w backdrop"><div class="vp-wide-head"><div class="call-head is-wide accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div></div><div class="vp-fig-w"><span class="figure accent-aurora fig" style="--size:120px;top:96px"><span class="character" style="--size:120px"></span></span></div><div class="glass-thick vp-col"><div class="chat is-small"><div class="bubble me">How long is left on the pasta?</div><div class="bubble">Seven minutes.</div></div></div></div><figcaption>Wide: top left of the stage</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-modes="dark"><div class="cells top">
+    <figure class="cell"><div class="vp vp-n backdrop"><div class="vp-top"><div class="call-head accent-moss"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring">S</span>Sam<i data-i="caretdown"></i></span></span></div></div><span class="figure accent-aurora fig" style="--size:104px;top:128px"><span class="character" style="--size:104px"></span></span></div><figcaption>Narrow, Sam speaking</figcaption></figure>
+    <figure class="cell" style="flex:1"><div class="vp vp-w backdrop"><div class="vp-wide-head"><div class="call-head is-wide"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div><span class="call-who-wrap"><span class="chip person call-who is-guest " tabindex="0"><span class="chip-ring"><i data-i="user"></i></span>Guest<i data-i="caretdown"></i></span></span></div></div><div class="vp-fig-w"><span class="figure accent-aurora fig" style="--size:120px;top:96px"><span class="character" style="--size:120px"></span></span></div><div class="glass-thick vp-col"><div class="chat is-small"><div class="bubble me">What is on my list?</div><div class="bubble">Milk and eggs.</div></div></div></div><figcaption>Wide, a guest</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec undecided">
+  <h2>Over a photo</h2>
+  <p>On our own backdrop the words need no ground. Over a household <b>wallpaper</b>, such as a family photo, the colours under them are not calm, so the name and the state line sit together on <b>one small glass ground</b>, the same ground as the word under a round button. Drawn: the ground only where the stage shows a photo (the class <code>is-on-photo</code>), not on our backdrop. The other choice is the ground everywhere, so the header never changes between the two.</p>
+  <div class="demo" data-ground="bare" data-wall="wallpaper" data-modes="light"><div class="cells top tight">
+    <figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>No ground: the words fight the photo</figcaption></figure>
+    <figure class="cell"><div class="call-head is-on-photo accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>On a small glass ground (drawn)</figcaption></figure>
+    <figure class="cell"><div class="call-head is-on-photo"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div><span class="call-who-wrap"><span class="chip person call-who is-guest " tabindex="0"><span class="chip-ring"><i data-i="user"></i></span>Guest<i data-i="caretdown"></i></span></span></div><figcaption>Muted, a guest</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-wall="wallpaper" data-modes="dark"><div class="cells top tight">
+    <figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>No ground</figcaption></figure>
+    <figure class="cell"><div class="call-head is-on-photo accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>On a small glass ground</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Read across a room, and compact</h2>
+  <p>On the tablet, read from across a room, the name goes up to title type and the state line to body type; the chip stays the same size, since it is something to touch, not to read from afar. A compact client (the desktop) takes the compact tokens and nothing else changes.</p>
+  <div class="demo" data-ground="bare"><div class="cells top tight">
+    <figure class="cell"><div class="call-head is-far accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Across a room (tablet)</figcaption></figure>
+    <figure class="cell"><div class="call-head is-far accent-moss"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Asking</span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring">S</span>Sam<i data-i="caretdown"></i></span></span></div><figcaption>Across a room, Sam asking</figcaption></figure>
+  </div></div>
+  <div class="demo" data-ground="bare" data-density="compact"><div class="cells top tight">
+    <figure class="cell"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>Compact</figcaption></figure>
+    <figure class="cell"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot danger"></span><span>Muted</span></span></div><span class="call-who-wrap"><span class="chip person call-who is-guest " tabindex="0"><span class="chip-ring"><i data-i="user"></i></span>Guest<i data-i="caretdown"></i></span></span></div><figcaption>Compact, Guest, muted</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Where blur is not possible</h2>
+  <p>Without blur the small ground over a photo takes the flat glass ground, as every glass part does. On our backdrop nothing changes, since the header has no ground there.</p>
+  <div class="demo" data-ground="bare" data-wall="wallpaper" data-fallback="no-blur" data-modes="light"><div class="cells top tight">
+    <figure class="cell"><div class="call-head is-on-photo accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who " tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span></span></div><figcaption>No blur, over a photo</figcaption></figure>
+  </div></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Name</td><td><code>type-heading</code>; across a room <code>type-title</code>; one line, cut with dots</td><td>17 / 22</td><td>15</td></tr>
+    <tr><td>State line</td><td><code>type-label</code>, <code>text-2</code>; across a room <code>type-body</code>; the time in figures of one width</td><td>13</td><td>12</td></tr>
+    <tr><td>Dot</td><td>core <code>dot</code>, <code>s-2</code>; <code>accent</code>, <code>text-2</code> (Closing) or <code>danger</code> (Muted); <code>s-2</code> before the words</td><td>8</td><td>8</td></tr>
+    <tr><td>Name to state line</td><td><code>s-1</code> / 2</td><td>2</td><td>2</td></tr>
+    <tr><td>Chip</td><td>core person chip: <code>control-h-sm</code> + <code>s-1</code> high; ring <code>control-h-sm</code> - <code>s-1</code>; caret <code>icon-sm</code>, <code>text-2</code></td><td>36 / 28</td><td>28 / 20</td></tr>
+    <tr><td>Space to the chip</td><td><code>s-2</code> under the state line (narrow); <code>s-4</code> beside the name (wide)</td><td>8 / 16</td><td>8 / 16</td></tr>
+    <tr><td>Ground over a photo</td><td><code>glass</code> with <code>glass-blur</code>, <code>glass-edge</code>, <code>r-lg</code>, padding <code>s-1</code> by <code>s-4</code>; without blur <code>glass-flat</code></td><td colspan="2">only over a photo</td></tr>
+    <tr><td>Menu</td><td>core menu: <code>menu-head</code>, items <code>control-h</code> high, avatar small (24), <code>s-3</code> between avatar and name; <code>s-1</code> under the chip; at least 220 wide</td><td>44</td><td>32</td></tr>
+    <tr><td>Place, narrow</td><td>centred over the figure, <code>s-5</code> from the top edge</td><td>20</td><td>20</td></tr>
+    <tr><td>Place, wide</td><td>top left of the stage, <code>s-5</code> from the edges</td><td>20</td><td>20</td></tr>
+    <tr><td>Room reserved</td><td colspan="2">The state line changes its words, never its height; the chip and the menu are out of the flow, so nothing round them moves</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The phone call:</b> centred at the top, over the figure.</li>
+    <li><b>The tablet stage:</b> at the top left, read from across a room; the chip names who is talking, or Guest.</li>
+    <li><b>The voice page:</b> the same as the tablet stage on a wide screen, the same as the phone on a narrow one.</li>
+    <li><b>A personal device</b> shows no chip unless it was asked to name a person; a household device always does.</li>
+    <li><b>Not in the folded call:</b> the fold has its own, smaller name and state. See <a href="call-controls.html">call controls</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

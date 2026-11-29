@@ -180,9 +180,10 @@ composed from them are being built and shown to the owner four at a time.
 | timeline | the day's stream with the Now mark |
 
 - **The composed components are built and shown four at a time.** A batch
-  is approved before the next is shown. The first eight are approved as
+  is approved before the next is shown. The first twelve are approved as
   drawn: the card, the sheet, the leave sheet, the save bar, the top bar,
-  the tab bar, the page head and the settings group.
+  the tab bar, the page head, the settings group, the all-areas sheet,
+  the quiet states, the side bar and the list column.
 - **The leave sheet names up to two changes and counts the rest:** "Wake
   word, Night dimming and 2 more have changed."
 - **The dot of a change sits after the name of the setting and before its
@@ -235,6 +236,23 @@ composed from them are being built and shown to the owner four at a time.
 - **The Settled section of Notifications is open at every width,** with a
   label for each day. This is "C" of question 3 on
   [the second composed board](examples/composed-2-board.html).
+- **The all-areas sheet shows every area as a tile, in three columns on a
+  narrow screen.** The four areas on the tab bar are marked by a soft
+  accent ground on their icon box. The header has Edit and an X while the
+  person is browsing.
+- **The banner for home out of reach says "Home cannot be reached. Showing
+  the copy from 14:02." with the button Try again.** The banner goes at
+  once when home is back. The thin wait line shows while the waiting
+  changes are sent, and each "Waiting to send" mark goes when its change
+  is sent.
+- **The side bar is glass.** The chosen item has a soft ground, with its
+  icon and word in the accent. The four pinned areas are not listed again
+  under "All areas". The person is at its foot.
+- **In the list column the group waiting for approval comes first.** An
+  item shows its status as a coloured dot at its end, with the word first
+  in its second line. The add button is a plain full-width button fixed at
+  the foot. Before an item is chosen the page beside the list shows the
+  destination's icon, its name and one sentence.
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.
@@ -385,9 +403,6 @@ dark, built from [components.css](examples/components.css).
   welcome step, but the tablet mockup has none.
 - How does the advanced mode of the chat history mark that an assistant
   composed a screen? It is not drawn.
-- How are these shown in Notifications: a refused change, with the
-  person's own value against the value that stands, and the marks for
-  “needs an answer” and “expired” on the card? None is drawn.
 - How large is the character in a card?
   Suggested answer: The whole figure is about 36 high, and about 29 when
   the card is compact.
@@ -479,27 +494,15 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- Does the all-areas sheet have both Edit and an X?
-  Suggested answer: Edit beside the X while browsing; Done and no X
-  while changing the bar. A touch on the dimmed area closes the sheet
-  while browsing and does nothing while changing.
-- How are the four areas that are on the bar marked in the sheet?
-  Suggested answer: The soft accent ground on their icon box, nothing
-  more.
-- How many columns of tiles does the all-areas sheet have?
-  Suggested answer: Three on a narrow screen.
+- What does the all-areas sheet do while the tab bar is being changed?
+  Suggested answer: Done and no X while changing the bar. A touch on the
+  dimmed area closes the sheet while browsing and does nothing while
+  changing.
 - What happens when an area is put in a slot of the tab bar?
   Suggested answer: The old area loses its accent ground at once and the
   new one gains it.
-- Is there one wording for the banner when home cannot be reached?
-  Suggested answer: “Home cannot be reached. Showing the copy from
-  14:02.” with the button Try again.
 - Is the wait line shown while home cannot be reached?
-  Suggested answer: No, the banner replaces it. The line shows again
-  while the waiting changes are sent.
-- When does the banner go?
-  Suggested answer: The moment home is back. The marks stay until each
-  change is sent.
+  Suggested answer: No, the banner replaces it.
 - Does a chat say that home cannot be reached when the banner already
   does?
   Suggested answer: Yes, one line under the last bubble: “Juno cannot
@@ -508,39 +511,22 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: No, only the banner.
 - What do empty places say?
   Suggested answer: One short sentence each, such as “No timers yet.”
-- How is the chosen item of the side bar shown?
-  Suggested answer: A soft accent ground, with the icon and the word in
-  the accent. In the list column the chosen row keeps its word in the
-  text colour.
-- Are the four pinned areas listed again under “All areas” in the side
-  bar?
-  Suggested answer: No, every area appears once.
-- Is the side bar glass?
-  Suggested answer: Yes, glass. The list column and the page are plain.
+- How is the chosen row of the list column shown?
+  Suggested answer: The chosen row keeps its word in the text colour.
+- Are the list column and the page plain, not glass?
+  Suggested answer: Yes, plain.
 - How wide is the side bar?
   Suggested answer: 240 when roomy and 216 when compact. The rail of
   icons is 64 and 56. An item is as high as a control.
 - What does the search do in the rail of icons?
   Suggested answer: It is an icon. A touch opens the full side bar with
   the search field in focus.
-- Who is at the foot of the side bar?
+- What is shown of the person at the foot of the side bar?
   Suggested answer: The avatar, name and role in the admin panel. In the
   app only the avatar and name.
-- How does an item of the list column show its status?
-  Suggested answer: A coloured dot at its end, and the word first in the
-  second line (“Online · Household tablet”), because a chip leaves too
-  little room for the name.
 - Does a locked item of the list column open?
   Suggested answer: Yes, with a small lock at its end. Its page can be
   read but not changed.
-- Which group comes first in the list column?
-  Suggested answer: The group waiting for approval.
-- Is the add button of the list column primary?
-  Suggested answer: No, a plain full-width button with a plus, fixed at
-  the foot while the list scrolls.
-- What does the third column show before an item is chosen?
-  Suggested answer: The destination’s icon, its name and one sentence,
-  such as “3 devices. 1 is waiting for approval.”
 - How wide is the list column?
   Suggested answer: 272 when roomy and 248 when compact.
 - In the side bar of a personal device, the four areas a person pins are
@@ -549,3 +535,67 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: The pencil turns into Done and each of the four gets
   a number, like the slots of the tab bar. A touch on one chooses it,
   and a touch on an area under All areas puts it there.
+- How does a card at the top right show that it needs an answer?
+  Suggested answer: A small warning-coloured chip “Needs an answer”
+  where the time would be. The card stays on screen.
+- What does an expired notification look like?
+  Suggested answer: A chip “Expired” and the whole card dimmed.
+- How large is a notification card?
+  Suggested answer: 340 wide and 72 high, 68 when compact, 8 apart. The
+  edges of the deck are 12 apart.
+- How is a new notification marked in the Overview on a narrow screen?
+  Suggested answer: A chip “New” at the end of its row, on a soft accent
+  ground.
+- Where does a snoozed item sit in Notifications?
+  Suggested answer: In Being worked on, dimmed, and back in Needs
+  attention at its time.
+- Where does a change that waits to be sent sit in Notifications?
+  Suggested answer: In Being worked on.
+- What ground do the items of Notifications have?
+  Suggested answer: Plain cards on the page on a wide screen, glass
+  cards over the backdrop on a narrow one.
+- How wide is the list of Notifications on a wide screen?
+  Suggested answer: At most 640, at the left of the page.
+- What does Notifications say when it is empty?
+  Suggested answer: “You are all caught up, and nothing is running.” An
+  empty section says “Nothing needs you right now.”
+- How are the days of Settled named?
+  Suggested answer: Today, Yesterday, then the date, such as “Friday 27
+  November”.
+- How does a person move a notification by hand?
+  Suggested answer: A menu on the row (held, or right-clicked): Snooze
+  until later, Mark as settled, Move to..., which lists the three
+  sections.
+- How is a refused change shown in Notifications?
+  Suggested answer: A large card in Needs attention: “Milk was not
+  changed. Sam changed it first, so Sam's value stands.”, with the two
+  values “Yours” and “Stands” side by side and the buttons “Keep Sam's”
+  and “Use mine”.
+- What is the head of Notifications on a wide screen?
+  Suggested answer: The page head with a bell, the title, the sentence
+  “Questions, reminders and what is running.” and a chip “3 need you”.
+- How do dangerous actions look at rest?
+  Suggested answer: Quiet rows with their titles in the danger colour
+  and a sentence each, with no box in the danger colour. The heading
+  says “These cannot be undone.”
+- Does the word typed to confirm a dangerous action have to match in
+  capitals?
+  Suggested answer: No, “reset” works.
+- When does the field of a dangerous action say the word is wrong?
+  Suggested answer: Only once a whole wrong word is typed.
+- What does the danger button look like when it works?
+  Suggested answer: Filled in the danger colour, and grey while it does
+  not work yet. (The core danger button is coloured words only.)
+- May only one dangerous action be open at a time?
+  Suggested answer: Yes. Opening another closes the first.
+- What does the chat bar do while home cannot be reached?
+  Suggested answer: The field and send are off, and the field says
+  “Cannot reach home right now”.
+- Does the chat bar have a microphone button that starts a call?
+  Suggested answer: Yes, a small round button at the start of the bar,
+  not in the accent.
+- Which icon is on the send button of the chat bar?
+  Suggested answer: An arrow pointing up.
+- What shape does the chat bar take with more than one line?
+  Suggested answer: Its fully round ends become large round corners, and
+  send stays at the foot.
