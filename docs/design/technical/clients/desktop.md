@@ -64,11 +64,14 @@ in that area.
 
 Before anything is typed, the launcher lists every action. What is running
 now, such as a timer, is on top. Under it are all the actions, ordered by
-how often this person uses them. The device counts the use and orders
-its actions by its own count, which is kept on the device, like the
-shortcuts, since each computer is used differently. The counts are also
-sent to the server and kept as statistics. Suggestions that follow what
-the person is doing may come later.
+how often this person uses them. The device tracks how often its own
+actions are used and orders them by that, with recent use weighing more:
+for example, the last month counts more than the two or three months
+before. What it tracks is kept on the device, like the shortcuts, since
+each computer is used differently. Nothing is sent to the server, and
+the use of the launcher is not gathered as statistics anywhere. How much
+recent use weighs is settled while building. Suggestions that follow
+what the person is doing may come later.
 
 Talking to an assistant is an action like any other, chosen from the
 list. It has no shortcut at first. Tab is not its key, since Tab moves
@@ -262,8 +265,6 @@ are not gates.
 
 ## Open questions
 
-- Who may see the statistics of launcher use that the server keeps: the
-  person only, or an admin too.
 - How do notifications, clipboard access, global hotkeys and window
   control work across Linux desktops on X11 and Wayland? This is research
   still to do, and the limits on Wayland are a known risk. It includes
