@@ -56,8 +56,12 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. None is
-waiting.
+unless corrected. Earlier readings are confirmed by the owner. This one
+is new:
+
+a. Publishing our own generic crate needs the owner's approval. A
+   contribution to someone else's crate is for that crate's maintainers
+   to accept, and needs no approval from the owner. [repository]
 
 ## 1. Now
 
@@ -238,6 +242,11 @@ product, not a complete study.
    and virtual machines inside it? Both need virtualisation inside a
    virtual machine. The Rust toolchain is not installed on it yet either.
    [repository]
+37. Creating a crate against reusing one: per need, which existing crates
+   are used, where a contribution to one is needed, and where our own
+   crate is the only way. Also how publishing our own generic crate
+   works: the name, the account that owns it on crates.io, who keeps it
+   up, and what it costs the project. [repository]
 
 ## 6. Visual design
 
@@ -249,13 +258,13 @@ detail.
 
 ### The feel and the name
 
-37. Which web address does the project use? heem.com, heem.app, heem.nl
+38. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. This
    is decided after the trade mark search. [visual identity], [repository]
 
 ### The glass
 
-38. Can the launcher find out how bright the windows behind it are? This
+39. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -275,37 +284,37 @@ detail.
 
 ### Assistant visuals
 
-39. Where the character is shown as a small head today, such as in a
+40. Where the character is shown as a small head today, such as in a
    list row or in the header of the folded call, is that the character
    far away, or a picture of it apart from the room? [assistant visuals]
-40. With reduced motion, how does the character get from one place to
+41. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-41. How much power does a three-dimensional figure use on an old tablet
+42. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-42. In which style are the full figures drawn, when they are redesigned
+43. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-43. Does a figure have a mouth that moves when it talks, and arms? Both
+44. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-44. Is the figure of the first release a rendered three-dimensional one,
+45. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-45. Who draws the figures, and how many are there in the first release?
+46. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-46. How does a person give their own assistant a look: by choosing from
+47. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-47. How playful is the default household assistant: cute, friendly, or
+48. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-48. May a person bring their own figure, such as a character they like
+49. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-49. From the research: which of the three routes above do the first
+50. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-50. How does the character look while home cannot be reached? This is
+51. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-51. How does a person reach the settings of the voice page, which has no
+52. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -315,7 +324,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-52. Before the name is used in public: a search of the trade mark
+53. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the
