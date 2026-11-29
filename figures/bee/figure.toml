@@ -20,12 +20,11 @@ optional = ["stripes-two", "stripes-three", "stripes-four", "stripes-band", "str
             "ruff", "face-patch", "stinger", "wings-clear", "wings-long", "wings-short",
             "acc-flower", "acc-crown", "acc-scarf", "acc-pollen"]
 
-[mouth]
-shapes = ["aa", "ih", "ou", "ee", "oh"]   # the VRM vowels; loudness drives "aa"
+# The mouth shapes are the VRM vowel presets in bee.vrm; loudness drives "aa".
+# Gaze is VRM look-at by expression; its range and origin are in bee.vrm.
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
-range = { horizontal = 25, up = 20, down = 20 }   # degrees for a full shape
 
 # ---------------------------------------------------------------- tags
 
@@ -148,39 +147,44 @@ fallback = "smile"
 [states]
 idle = "clips/idle.vrma"
 listening = "clips/listen.vrma"
-thinking = "clips/think.vrma"  # with lookUp on the face
-winding-down = "clips/wind-down.vrma"   # with aa (a yawn) then relaxed on the face
+thinking = "clips/think.vrma"  # the clip looks up (its gaze track)
+winding-down = "clips/wind-down.vrma"   # the clip yawns (aa) then grows sleepy (relaxed)
 speaking = "clips/idle.vrma"
 muted = "clips/stand.vrma"
 asleep = "clips/asleep.vrma"
 walking = "clips/walk.vrma"
 flying = "clips/hover.vrma"
 
-# addition: what each clip is, so the framework knows which loop
+# addition: what each clip is, so the framework knows which loop. A clip's
+# humanoid bones and face are in clips/<name>.vrma; its part tracks (wings,
+# feelers, stinger) are the glTF animation of the same name in bee.vrm. Both
+# start at 0 and have the same length, which the files give.
 [clips]
-stand = { frames = 1, loops = false }
-idle = { frames = 91, loops = true, parts = { wings-open = 0.5, wing-flutter = 0.15 } }
-think = { frames = 91, loops = true, channels = ["right-arm", "head"] }
-wind-down = { frames = 96, loops = false, parts = { wings-open = 0.8 } }
-wave = { frames = 72, loops = false, channels = ["right-arm", "head"] }
-nod = { frames = 36, loops = false, channels = ["head"] }
-shake = { frames = 42, loops = false, channels = ["head"] }
-walk = { frames = 33, loops = true }
-buzz = { frames = 17, loops = true, parts = { wing-beat = 1.0 } }   # parts only: in bee.glb, not in .vrma
-hover = { frames = 61, loops = true, parts = { wing-beat = 1.0 } }
-listen = { frames = 1, loops = false }
-asleep = { frames = 91, loops = true, parts = { wings-open = 0.1 } }
+stand = { loops = false }
+idle = { loops = true, parts = { wings-open = 0.5, wing-flutter = 0.15 } }
+think = { loops = true, channels = ["right-arm", "head"] }
+wind-down = { loops = false, parts = { wings-open = 0.8 } }
+wave = { loops = false, channels = ["right-arm", "head"] }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+walk = { loops = true }
+buzz = { loops = true, parts = { wing-beat = 1.0 } }   # parts only: the .vrma holds the standing pose
+hover = { loops = true, parts = { wing-beat = 1.0 } }
+listen = { loops = false }
+asleep = { loops = true, parts = { wings-open = 0.1 } }
 
 # ---------------------------------------------------------------- drivers
-# Axes are the bone's own (Blender) axes. For a wing bone the local z runs
-# along the wing's chord, so turning about z sweeps the wing back (+) or
-# forward (-); .R bones are mirrored. Degrees from the rest pose.
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in bee.vrm, given per bone (the
+# .L bone; the .R twin uses the same vector with y and z negated). The wing
+# axes sweep a wing back (+) or forward (-). Degrees from the rest pose.
+# The vectors are export.json's manifest_axes; regenerate them if bones move.
 
 [[driver]]
 name = "wings-open"
 kind = "between"
 bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
-axis = "z"
+axis = { "wing-fore.L.1" = [0.717, 0.0, 0.697], "wing-hind.L.1" = [-0.315, 0.0, 0.949] }
 from = 30                      # folded back over the body (the joint limit)
 to = -30                       # spread wide (the joint limit)
 rest = 0.5                     # the modelled rest pose
@@ -189,7 +193,7 @@ rest = 0.5                     # the modelled rest pose
 name = "wing-beat"
 kind = "beat"
 bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
-axis = "z"
+axis = { "wing-fore.L.1" = [0.717, 0.0, 0.697], "wing-hind.L.1" = [-0.315, 0.0, 0.949] }
 amplitude = 22
 rate = 7.5                     # beats a second at 30 frames; at most a third of the frame rate
 
@@ -197,7 +201,7 @@ rate = 7.5                     # beats a second at 30 frames; at most a third of
 name = "wing-flutter"
 kind = "beat"
 bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
-axis = "z"
+axis = { "wing-fore.L.1" = [0.717, 0.0, 0.697], "wing-hind.L.1" = [-0.315, 0.0, 0.949] }
 amplitude = 3
 rate = 0.7
 
@@ -205,26 +209,29 @@ rate = 0.7
 name = "feeler-twitch"
 kind = "beat"
 bones = ["feeler.L.2", "feeler.R.2", "feeler.L.3", "feeler.R.3"]
-axis = "x"
+axis = { "feeler.L.2" = [0.834, 0.548, -0.061], "feeler.L.3" = [0.104, 0.922, -0.374] }
 amplitude = 8
 rate = 3.0
 
 # ---------------------------------------------------------------- limits
 # addition: joint limits in degrees, found with figures/common/validate.py so
 # that nothing passes through the head or the body in any kind. Axes as in
-# figures/README.md: x pitches forwards, y tilts or lowers, z turns or
-# swings forwards (-). Values are for the left side; the right mirrors.
+# figures/README.md, "Axes in the manifest": humanoid bones in VRM's
+# normalised frame (x to the figure's left, y up, z forward): x pitches
+# forwards, y turns to the left or swings an arm back (+), z tilts the head to
+# the right (+) or raises an arm (+). Extra bones: [{ axis, range }] in the
+# node's own axes. Values are for the left side; the right mirrors.
 
 [limits]
-head = { x = [-10, 20], z = [-35, 35], y = [-15, 15] }
-neck = { x = [-4, 10], z = [-15, 15], y = [-5, 5] }
-shoulder = { y = [0, 10], z = [-30, 15] }
-upperArm = { y = [-50, 56], z = [-90, 25] }   # y 56: resting at the side; -50: raised; z -90: pointing forward
-lowerArm = { z = [-120, 0], y = [-40, 0] }
+head = { x = [-10, 20], y = [-35, 35], z = [-15, 15] }
+neck = { x = [-4, 10], y = [-15, 15], z = [-5, 5] }
+shoulder = { z = [-10, 0], y = [-30, 15] }
+upperArm = { z = [-56, 50], y = [-90, 25] }   # z -56: resting at the side; 50: raised; y -90: pointing forward
+lowerArm = { y = [-120, 0], z = [0, 40] }
 upperLeg = { x = [-40, 30] }
 lowerLeg = { x = [0, 75] }
-wing-fore = { z = [-30, 30] }
-wing-hind = { z = [-30, 30] }
+wing-fore = [{ axis = [0.717, 0.0, 0.697], range = [-30, 30] }]
+wing-hind = [{ axis = [-0.315, 0.0, 0.949], range = [-30, 30] }]
 
 # ---------------------------------------------------------------- options
 
@@ -235,8 +242,9 @@ label = "Kind of bee"
 # the stinger), tail, limb (hands, legs, feet, feelers), face-patch, wing,
 # wing-vein. Fixed: face-dark, face-light, tongue, blush, accessory-pink,
 # accessory-gold.
-# addition: "show" lists optional meshes, "shapes" sets body shape keys
-# (body-slim, body-round). Shapes are not in character-control.md, which
+# addition: "show" lists optional meshes, "expressions" sets the custom VRM
+# expressions bodySlim and bodyRound in bee.vrm (each binds every mesh the
+# body shape moves). Body shapes are not in character-control.md, which
 # allows only colours, textures and shown parts; see figures/README.md.
 
 [[option.choice]]
@@ -251,21 +259,21 @@ name = "honey"
 label = "Honey bee"
 show = ["stripes-three", "wings-long", "stinger"]
 colours = { body = "#F2B33D", stripe = "#3B2A20", tail = "#3B2A20", limb = "#3B2A20", face-patch = "#F2B33D", wing = "#FFF1D6", wing-vein = "#727681" }
-shapes = { body-slim = 1.0 }
+expressions = { bodySlim = 1.0 }
 
 [[option.choice]]
 name = "bumble"
 label = "Bumblebee"
 show = ["stripes-band", "stripes-tail", "ruff", "wings-short"]
 colours = { body = "#FFD23F", stripe = "#24242C", tail = "#F4F1EA", limb = "#24242C", face-patch = "#FFD23F", wing = "#D4EBFF", wing-vein = "#687386" }
-shapes = { body-round = 1.0 }
+expressions = { bodyRound = 1.0 }
 
 [[option.choice]]
 name = "redtail"
 label = "Red-tailed bumblebee"
 show = ["stripes-tail", "ruff", "face-patch", "wings-short"]
 colours = { body = "#2E2D38", stripe = "#F0602E", tail = "#F0602E", limb = "#2E2D38", face-patch = "#F3D8C4", wing = "#D4EBFF", wing-vein = "#8A93A8" }
-shapes = { body-round = 1.0 }
+expressions = { bodyRound = 1.0 }
 
 [[option.choice]]
 name = "carpenter"
@@ -273,21 +281,21 @@ label = "Carpenter bee"
 show = ["face-patch", "wings-clear", "stinger"]
 colours = { body = "#2A2A34", stripe = "#6E5BE8", tail = "#6E5BE8", limb = "#2A2A34", face-patch = "#D6D0EE", wing = "#6E5BE8", wing-vein = "#4B3DB8" }
 alpha = { wing = 0.62 }        # addition: a material's opacity
-shapes = { body-slim = 0.43 }
+expressions = { bodySlim = 0.43 }
 
 [[option.choice]]
 name = "orchid"
 label = "Orchid bee"
 show = ["stripes-three", "wings-clear", "stinger"]
 colours = { body = "#2CC98C", stripe = "#147C8C", tail = "#147C8C", limb = "#147C8C", face-patch = "#2CC98C", wing = "#E8FFF2", wing-vein = "#609BB1" }
-shapes = { body-slim = 0.71 }
+expressions = { bodySlim = 0.71 }
 
 [[option.choice]]
 name = "blueband"
 label = "Blue-banded bee"
 show = ["stripes-four", "face-patch", "wings-clear", "stinger"]
 colours = { body = "#34343F", stripe = "#56C8F5", tail = "#56C8F5", limb = "#34343F", face-patch = "#D2E8F2", wing = "#D4EBFF", wing-vein = "#8A93A8" }
-shapes = { body-slim = 0.57 }
+expressions = { bodySlim = 0.57 }
 
 [[option]]
 name = "accessory"

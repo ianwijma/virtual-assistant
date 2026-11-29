@@ -51,7 +51,9 @@ ADDON_NAME = {
     "rightUpperLeg": "right_upper_leg", "rightLowerLeg": "right_lower_leg", "rightFoot": "right_foot",
 }
 
-EXTRA_NAME = re.compile(r"^(?P<kind>[a-z]+(?:-[a-z]+)*)(?:\.(?P<side>[LR]))?(?:\.(?P<n>[1-9][0-9]*))?$")
+# the place may also be "end": the end node a spring chain gets at its tip
+# at export (feeler.L.end, tail.end), which deforms nothing
+EXTRA_NAME = re.compile(r"^(?P<kind>[a-z]+(?:-[a-z]+)*)(?:\.(?P<side>[LR]))?(?:\.(?P<n>[1-9][0-9]*|end))?$")
 # kinds the framework knows, and the humanoid bone each hangs from
 KNOWN_KINDS = {"wing-fore": "chest", "wing-hind": "chest", "feeler": "head", "gill-top": "head",
                "gill-mid": "head", "gill-low": "head", "tail": "hips", "abdomen": "hips",

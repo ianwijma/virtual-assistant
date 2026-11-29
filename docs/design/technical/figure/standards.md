@@ -7,7 +7,9 @@ them, and whether Rust can draw the figure in every client. Part of
 
 Status: draft. Every section headed "Proposal" is written for the owner
 to review and is not decided. The checks below were run on 29 November
-2026, on the bee, the axolotl and the butterfly as exported that day.
+2026, on the bee, the axolotl and the butterfly as exported that day, and
+run again the same day after the export was fixed (the axolotl from a
+scratch export of its model as it then stood).
 
 ## Design
 
@@ -50,40 +52,47 @@ a convention of Blender and three.js, not part of glTF itself.
 | three.js with three-vrm and three-vrm-animation | three r187, three-vrm 3.6.0 | Reads the VRM and VRMA files under Node, without WebGL; plays the clips; sets expressions and gaze |
 | gltf-transform | 4.5.1 | `inspect` on every file |
 
-**The validator, per file:**
+**The validator, per file, after the fixes:**
 
 | Files | Errors | Warnings | Infos |
 |---|---|---|---|
-| `bee.vrm`, `axolotl.vrm` | 0 | 0 | 2: `VRMC_vrm` and `VRMC_springBone` cannot be validated |
-| `butterfly.vrm` | 0 | 0 | 11: the two extensions, and 9 primitives with UVs that no texture uses |
-| `bee.glb` | 0 | 16: a skinned mesh is not at the root | 0 |
-| `axolotl.glb` | 0 | 1: the same | 0 |
-| `butterfly.glb` | 0 | 1: the same | 9: unused UVs |
-| 38 `.vrma` files (12 bee, 12 axolotl, 14 butterfly) | 0 | 0 | 6 each: `VRMC_vrm_animation` cannot be validated, and 5 end nodes are empty |
+| `bee.vrm`, `axolotl.vrm`, `butterfly.vrm` | 0 | 0 | 2: `VRMC_vrm` and `VRMC_springBone` cannot be validated |
+| `butterfly.glb`, written with `--debug-glb` | 0 | 0 | 2: the two end nodes are empty |
+| 38 `.vrma` files (12 bee, 12 axolotl, 14 butterfly) | 0 | 0 | 6 to 9: `VRMC_vrm_animation` cannot be validated, and the empty end and expression nodes |
 
-No file has an error. The warning is harmless: the skin ignores the
-meshes' parent anyway. The infos need no change, except the unused UVs.
-No Khronos tool checks VRM's extensions; three-vrm and the VRM Add-on's
-own check (no errors, no warnings) did that.
+Before the fixes the `.glb` files warned that a skinned mesh was not at
+the root, and the butterfly's files had 9 primitives with UVs no texture
+used. No Khronos tool checks VRM's extensions; three-vrm and the VRM
+Add-on's own check (no errors, no warnings) did that.
 
 **The readers:**
 
-- **Rust, `gltf` 1.4.1: all 44 files open.** It reads the VRM data as raw
-  JSON: 19 humanoid bones, 18 preset expressions, look-at by expression,
-  and 2, 7 and 2 spring chains.
+- **Rust, `gltf` 1.4.1: all 41 files open** (3 models, 38 clips). It reads
+  the VRM data as raw JSON: 19 humanoid bones, 18 preset expressions,
+  look-at by expression, 2, 7 and 2 spring chains, each with the hips as
+  centre and both collider groups, and the two colliders, a sphere and a
+  capsule; in the clips, the lookAt node.
 - **three-vrm under Node: every file loads and plays.** Each figure has
-  19 humanoid bones, 18 expressions and look-at by expression. Setting
-  `happy` and `aa` moves the morph weights. A target to the left gives
-  `lookLeft` 1. Every `.vrma` becomes a clip on its own figure, and also
-  on the other two: the bee's wave plays on the axolotl. It needed one
-  line of shim for the browser's `self`, and textures do not decode
+  19 humanoid bones, 18 preset expressions (the bee also `bodySlim` and
+  `bodyRound`) and look-at by expression. The look-at origin lies between
+  the painted eyes' centres, to the millimetre: 0.575, 0.570 and 0.603 m
+  up. Setting `happy` and `aa` moves the morph weights. A target to the
+  left gives `lookLeft` 1. Every `.vrma` becomes a clip on its own figure,
+  and also on the other two: the bee's wave plays on the axolotl. Each
+  clip's part animation from the `.vrm` plays with it on the same mixer,
+  has the same length, and has no track on a humanoid bone. The faces
+  play from the clips: `think` gives `lookUp` 0.6 or 0.7, `asleep`
+  `blink` 1, `wind-down` `aa` 1 and `blink` 0.85 at its middle. The
+  springs turn 6, 15 and 6 joints; shaking the head for two seconds, no
+  swinging joint came nearer than 68 mm to the head's collider. It needed
+  one line of shim for the browser's `self`, and textures do not decode
   without a browser.
 - **gltf-transform reads every file** and reports VRM's extensions as
   unknown and optional.
-- **The same clip played two ways,** the `.glb` animation on its own nodes
-  and the `.vrma` through three-vrm, gives the same bones at the first
-  frame. Later they drift, by up to 30 mm in a fast wave: the `.glb`
-  clips start at 1/30 s, Blender's frame 1, and the `.vrma` clips at 0.
+- **The same clip played two ways,** before the fixes: the `.glb`
+  animation on its own nodes and the `.vrma` through three-vrm gave the
+  same bones at the first frame, then drifted by up to 30 mm in a fast
+  wave, as the `.glb` clips started at 1/30 s. All clips now start at 0.
 - **Not tried:** Filament, Godot, Bevy with bevy_vrm1, UniVRM.
 
 **What the files hold:**
@@ -92,17 +101,18 @@ own check (no errors, no warnings) did that.
 |---|---|---|---|
 | Humanoid bones | 19: VRM's 15 required, chest, neck and both shoulders | 19 | 19 |
 | Extra bones | 11: four wings of one bone, two feelers of three, a stinger of one | 16: six gills of two, a tail of four | 14: four wings of two, two feelers of three |
-| Joints in the skin | 30 | 35 | 33 |
+| End nodes of spring chains | 2 | 7 | 2 |
+| Joints in the skin | 32: the bones and the end nodes | 42 | 35 |
 | Meshes, primitives | 16 meshes (the figure and one per option group), 26 primitives | 1, 11 | 1, 10 |
 | Triangles in the file | 22,344, of which about 10,200 are drawn for one kind | 9,948 | 9,476 |
 | Materials, textures | 13, none | 11, none | 10, one (the default pattern) |
-| Expressions | 18 presets on 16 face shapes; `neutral` binds none | The same | The same |
-| Other morph targets | `body-slim`, `body-round`, on 9 meshes, not bound to any expression | None | None |
-| Springs | 2 chains (feelers), 4 joints turn | 7 chains (gills, tail), 8 joints turn | 2 chains (feelers), 4 joints turn |
-| Colliders, constraints, spring limits | None | None | None |
+| Expressions | 18 presets on 16 face shapes; `neutral` binds none; custom `bodySlim` and `bodyRound`, each on the 8 meshes it moves | 18 presets | 18 presets |
+| Springs | 2 chains (feelers), 6 joints turn | 7 chains (gills, tail), 15 joints turn | 2 chains (feelers), 6 joints turn |
+| Colliders | A sphere in the head, a capsule along the body | The same | The same |
+| Constraints, spring limits | None | None | None |
 | Material type | Plain glTF PBR; no MToon yet | The same | The same, the wings cut out (`MASK`) |
-| Size of the `.vrm` | 2.8 MB | 2.4 MB | 3.0 MB |
-| Clips | 12 `.vrma`, 12 in the `.glb` | 12, 12 | 14, 14 |
+| Size of the `.vrm` | 1.4 MB, was 2.8 MB, with sparse morph targets and the part tracks | 0.9 MB, was 2.4 MB | 1.5 MB, was 3.0 MB |
+| Clips | 12 `.vrma`, 12 part animations in the `.vrm` | 12, 12 | 14, 14 |
 
 - **Coordinates and rest pose are right.** The eyes lie at +Z, about 0.25
   m in front of the head bone. The hands lie on ±X at shoulder height and
@@ -111,32 +121,33 @@ own check (no errors, no warnings) did that.
   commercial use by companies, changes and passing on allowed, credit
   required, and CC BY-SA 4.0 as the other licence.
 - **The `.vrma` files** hold the 19 humanoid bones, rotations, and the
-  hips' movement, at 30 frames a second. They hold no expressions and no
-  gaze. A pose, such as `listen` or `stand`, is a clip of one frame.
-- **The `.glb` clips** hold every bone, the wings, feelers, gills and
-  tail too, with rotation, translation and scale. They hold no morph
-  weights.
+  hips' movement, at 30 frames a second, and the clip's face: expression
+  tracks, and the gaze as the lookAt node's rotation. A pose, such as
+  `listen` or `stand`, is a clip of one frame.
+- **The part animations in the `.vrm`** hold the extra bones only, a
+  rotation track each, from 0 and as long as the `.vrma`. The `.glb` is
+  no longer written unless asked for.
 
-**Problems found:**
+**Problems found,** and what became of them:
 
-1. **The look-at origin is at the feet.** VRM's `offsetFromHeadBone` is
-   in the head bone's space, +Y up. All three files have its height
-   negative, so the origin lies about 0.1 m above the floor instead of
-   between the eyes, about 0.55 m. Gaze by expression still works, but a
-   target's angle is measured from the wrong place.
-2. **The `.glb` clips are one frame late** against the `.vrma` clips, as
-   above. Played together, the wings would lag the body.
-3. **A chain's last bone never swings.** VRM turns every joint of a
-   spring chain but the last. The feelers' third bone, the gills' second
-   and the tail's fourth only follow.
-4. **No colliders,** so a swinging feeler or gill can pass through the
-   head.
-5. **The `.vrm` stores morph targets in full,** about 2 MB of each file.
-   The `.glb`, written with sparse accessors, needs about 0.5 MB for the
-   same shapes.
-6. **The butterfly's wing material carries the build machine's path** to
-   its texture in `extras`.
-7. **The `.vrma` bones have other local axes than the `.vrm` bones.** In
+1. **The look-at origin was at the feet:** `offsetFromHeadBone` had its
+   height negative. Fixed: it is now worked out from the eyes.
+2. **The `.glb` clips were one frame late** against the `.vrma` clips.
+   Fixed: every clip starts at 0.
+3. **A chain's last bone never swung.** Fixed: each chain ends in an end
+   node.
+4. **No colliders.** Fixed: a sphere in the head and a capsule along the
+   body, in every spring's collider groups.
+5. **The `.vrm` stored morph targets in full.** Fixed: sparse.
+6. **The butterfly's wing material carried the build machine's path.**
+   Fixed; no file holds `/home/` now.
+7. **The VRM Add-on 4.10.5 writes a VRMA's gaze as a moving target's
+   translation,** where VRM Animation 1.0 defines the lookAt node's
+   rotation; three-vrm rejects the file. Worked round: the export writes
+   the rotation itself. Its option to write glTF animations into the
+   `.vrm` writes every bone, humanoid ones too, from 1/30 s; the export
+   copies in the extra bones' tracks instead.
+8. **The `.vrma` bones have other local axes than the `.vrm` bones.** In
    the clip files the hips are turned 90 degrees about x and the spine
    runs along -z. VRM allows this. A reader must carry a clip over
    through the rest poses in world space, as three-vrm does; copying
@@ -313,9 +324,11 @@ exported files:
   its `extensions` feature. three-vrm loads every model and plays every
   clip without WebGL, also on the other figures. gltf-transform reads
   every file.
-- The problems listed above: the look-at origin, the one-frame offset,
-  the tips of spring chains, no colliders, full morph targets, the path
-  in `extras`, the other axes of the clip files.
+- The problems listed above, and that the fixes hold: the look-at origin
+  between the eyes, clips from 0 of one length, swinging chain tips,
+  colliders, sparse morph targets, no machine path, the gaze and faces in
+  the clips, the part tracks in the `.vrm` on extra bones only. Not fixed,
+  as VRM allows it: the other axes of the clip files.
 
 Verified on 29 November 2026, from specifications and source:
 
@@ -353,8 +366,6 @@ Assumed:
 
 - That Filament's glTF loader and UniVRM read our files. Neither was
   run.
-- That the VRM Add-on's glTF animations in the `.vrm` keep the extra
-  bones' tracks as Blender's exporter writes them. Not tried yet.
 - That the development virtual machine can run Vulkan in software for
   the Slint experiment. Not checked.
 - That a web view on an old tablet is too slow or too heavy for the
@@ -367,6 +378,11 @@ Assumed:
   end. This is read as: if another engine draws, the pose still comes
   from the Rust core, which hands it bones and weights each frame. Is
   that the intent?
+- On feelers, gills and a tail, a clip moves the same bones that a
+  spring swings, and a reader such as three-vrm lets the spring win. Which
+  owns those bones: the spring, with clips and drivers moving only the
+  root bone of each chain, or the clip, with the spring switched off while
+  it plays?
 - Agree to the proposal in this file: way 3 for poses and clips, with
   the parts inside the `.vrm` and the face of each state in its clip;
   the moves to standards in the table (springs and gaze range from the

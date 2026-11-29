@@ -693,6 +693,21 @@ CLIPS = {
     "buzz": (buzz, 16, True),
 }
 
+
+def _yawn(t):
+    """The wind-down's face: a yawn while the arms stretch, then sleepy."""
+    up = ease_in_out(t, 0.05, 0.3) * (1 - ease_in_out(t, 0.62, 0.85))
+    return {"aa": up, "blink": 0.85 * up, "relaxed": ease_in_out(t, 0.7, 1.0)}
+
+
+# The face that belongs to a clip: written into its .vrma as expression
+# tracks and a look-at target (lookUp etc.), and drawn on its contact sheet.
+CLIP_FACE = {
+    "think": lambda t: {"lookUp": 0.6},
+    "asleep": lambda t: {"blink": 1.0},
+    "wind-down": _yawn,
+}
+
 # Stress poses for the clipping check: the gestures and the joint limits at their ends.
 STRESS = {
     "arms-rest": dict(STAND),

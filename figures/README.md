@@ -26,7 +26,8 @@ figures/
     anim.py          clips baked from pose functions into actions
     validate.py      skeleton, weights and clipping checks
     render.py        review sheets (EEVEE, montage with numpy)
-    export.py        VRM 1.0, VRM Animation and glTF export with the VRM Add-on
+    export.py        VRM 1.0 and VRM Animation export with the VRM Add-on (springs, colliders, faces of clips)
+    gltfpost.py      fixes to the exported files, standard library only: part tracks into the .vrm, unused UVs, repacking
     pipeline.py      the steps: build, validate, render, export
   bee/
     build.py         the bee: proportions, parts, kinds, accessories, poses, clips, limits
@@ -40,9 +41,9 @@ figures/
     figure.toml      the butterfly's manifest (draft)
   out/               generated, not in git (see .gitignore)
     bee/bee.blend    the built model, every part and clip
-    bee/bee.vrm      the model, VRM 1.0
-    bee/bee.glb      the model with every clip on every bone (extra bones too)
-    bee/clips/*.vrma each clip as VRM Animation (humanoid bones only)
+    bee/bee.vrm      the model, VRM 1.0, with the part tracks of every clip as glTF animations
+    bee/clips/*.vrma each clip as VRM Animation: humanoid bones and the clip's face
+    bee/bee.glb      only with --debug-glb: every clip on every bone, plain glTF, for review
     bee/review/*.png review sheets
     bee/validation.txt, validation.json, export.json, summary.json
 ```
@@ -67,6 +68,7 @@ a step without `build` opens `out/bee/bee.blend` instead. Other options:
 | `--only turnaround,kinds` | Render only these sheets: turnaround, kinds, accessories, expressions, stress, clips, wire |
 | `--quick` | Fewer stress views |
 | `--scale 0.6` | Render tiles smaller, for quick looks while iterating |
+| `--debug-glb` | Also write `<id>.glb`, every clip on every bone as plain glTF, for review. Nothing reads it |
 
 Times on the development machine: build 1 s, validation of all seven kinds
 about 85 s (2,394 poses), all renders about 15 minutes, export a few seconds.
@@ -126,18 +128,89 @@ No style is baked in. Options change these colours by name.
 `blinkLeft`, `blinkRight`, `lookUp`, `lookDown`, `lookLeft`, `lookRight`;
 VRM's `blink` binds both blink keys, `neutral` binds none. Closed-eye
 expressions (happy, relaxed) block blinking; mood expressions blend the
-speaking mouth.
+speaking mouth. Each `body-*` shape key becomes a custom VRM expression
+named in camelCase (`bodySlim`, `bodyRound`) that binds every mesh the
+shape moves, so a choice sets it by name.
 
 **Gaze** is VRM look-at by expression, not by eye bones. The eyes are
 painted on the head: a bone would turn them about a point inside the head
 and lift them off its surface, or sink them in. The look shapes move each
 eye over the surface instead, re-projected onto it, so they stay painted
-on. `face.py` builds every face shape the same way.
+on. `face.py` builds every face shape the same way. The look-at origin
+(`offsetFromHeadBone`, in the head's glTF axes) is the point between the
+eyes' centres on the head, worked out from `FACE` at export.
 
 **Body shapes.** The kinds differ in body proportions by two shape keys on
 the body and everything lying on it: `body-slim` (honey bee, and partly
 the carpenter, orchid and blue-banded bees) and `body-round` (the two
 bumblebees, fatter in front than behind). The skeleton never changes.
+
+## The exported files
+
+What a figure's files hold, and how a reader uses them. All of it is
+standard; nothing needs Python or Blender to read.
+
+- **`<id>.vrm`** (VRM 1.0): the model, humanoid map, expressions, look-at
+  and meta in `VRMC_vrm`; the springs in `VRMC_springBone`; morph targets as
+  sparse accessors (about half the size; UniVRM 0.115 and older cannot read
+  them). The **part tracks** of every clip are glTF animations named after
+  the clip, with channels on the extra bones only (wings, feelers, gills,
+  tail, stinger): a rotation for each, and a translation or scale only if
+  it moves. No humanoid bone is animated there. They start at 0 and last
+  as long as the `.vrma` of the same name. (The VRM Add-on's own option to
+  write animations writes every bone and starts at 1/30 s, so
+  `gltfpost.copy_part_tracks` copies the extra bones' channels in from a
+  plain glTF export instead.)
+- **`clips/<clip>.vrma`** (VRM Animation 1.0): the humanoid bones and the
+  hips' movement, and the **face** that belongs to the clip, from the
+  figure's `CLIP_FACE`: expressions such as `blink`, `aa` or `happy` as
+  expression tracks, and the gaze (`lookUp` and the rest) as the lookAt
+  node's rotation, as the specification defines it (+Z ahead, yaw about Y,
+  pitch about X). The VRM Add-on 4.10.5 writes a moving target instead,
+  which three-vrm rejects; `gltfpost.add_look_at_track` writes the rotation.
+- **Springs.** Each chain in `SPRINGS` (default: the feelers) gets an end
+  node at its tip, a bone named `<kind>.<side>.end` (`feeler.L.end`,
+  `tail.end`) a quarter of the last bone's length beyond it, added at
+  export. VRM never turns a chain's last joint, so with the end node the
+  last real bone swings too. Every spring's centre is `hips`. Two colliders,
+  each in its own collider group used by every spring: a sphere in the head
+  (the head's smallest radius) on `head`, and a capsule on `spine` from the
+  hips to the neck (radius `BODY_COLLIDER_RADIUS`, 0.45 kit units); a
+  figure may give its own `COLLIDERS`. Each is shrunk, if needed, so that no
+  spring joint lies inside it at rest (`export.json` reports the radii).
+- **Bone and node counts.** The `.blend` and the validator see the bones
+  that `bones()` makes. The `.vrm` adds the end nodes: the bee has 30
+  bones and 2 end nodes, the axolotl 35 and 7, the butterfly 33 and 2. The
+  end nodes deform nothing, but the VRM Add-on makes every bone a spring
+  names a skin joint, so the skin lists them too (32, 42 and 35 joints).
+- **Nothing of the build machine** is in the files: the export removes the
+  texture path from material extras and reports any absolute path it still
+  finds (`absolute_paths` in `export.json`). UV sets that no texture uses
+  are dropped, and unused data repacked.
+
+## Axes in the manifest
+
+Drivers and joint limits in `figure.toml` name their axes in the files'
+terms, so a reader needs no Blender:
+
+- **Extra bones** turn about an axis in the node's own local axes, as the
+  node's rest rotation in the `.vrm` gives them, multiplied after that rest
+  rotation. An axis is a letter (`"z"`: the node's own z), a vector
+  `[x, y, z]` in those axes, or a table of vectors by bone when the bones of
+  one driver differ (`{ "wing-fore.L.1" = [...], "wing-hind.L.1" = [...] }`).
+  The poses in `build.py` turn extra bones about the figure's rest-space
+  axes, so most of these are vectors; `export.json` lists them for every
+  extra bone (`manifest_axes`: the rest-space `x`, `y`, `z` and the bone's
+  own `lx`, `ly`, `lz`, each in node axes). Regenerate them when bones move.
+- **Humanoid bones** use VRM's normalised frame: each bone at rest has no
+  rotation, x points to the figure's left, y up, z forward. `x` pitches a
+  bone forward (a nod), `y` turns the face to the figure's left or swings a
+  left arm back, `z` tilts the head to the figure's right or raises a left
+  arm. (From the poses' Blender axes: x stays x, z becomes y, y becomes -z.)
+- **Degrees from the rest pose; values for the left side.** The `.R` twin
+  turns by the same degrees about the axis with its y and z negated (for a
+  letter: `x` keeps its sign, `y` and `z` change it).
+- Limits on extra bones are lists of `{ axis, range }`.
 
 ## The clipping check
 
@@ -197,10 +270,12 @@ Useful pieces:
 - Optional figure attributes read by the pipeline: `VALIDATE_KINDS` (kinds
   that differ only in colour need one pass), `KINDS_SHEET` and
   `KINDS_COLUMNS` (the name and width of the kinds sheet), `CLIP_FACE`
-  (the face drawn on each clip's contact sheet), `RENDER_FULL` and
+  (the face that belongs to a clip: written into its `.vrma` and drawn on
+  its contact sheet), `RENDER_FULL` and
   `RENDER_HEAD` (camera framing), `RENDER_SHADOW_JITTER` (smoother soft
-  shadows, slower), and `SPRINGS` (the VRM spring chains; the default is
-  the bee's feelers). The accessories sheet is skipped when there is only
+  shadows, slower), `SPRINGS` (the VRM spring chains; the default is
+  the bee's feelers), and `COLLIDERS` or `BODY_COLLIDER_RADIUS` (the
+  springs' colliders). The accessories sheet is skipped when there is only
   one accessory.
 
 Expected extensions: a tail or gill chain is a `tube` weighted with
@@ -243,7 +318,7 @@ seven kinds and with no clipping:
   the body and the wings change.
 - **Budgets.** One kind with no accessory is about 10,200 triangles (the
   proposed budget in rendering.md is 10,000); the file with every option
-  holds about 22,000, of which only one kind's parts are drawn. 30 bones.
+  holds about 22,000, of which only one kind's parts are drawn. 30 bones (and 2 end nodes in the `.vrm`).
   13 materials and 16 meshes (the figure and one per option group),
   against rendering.md's three materials. A mask version, as
   figure-data.md proposes, would get to three (body, face, wings); see
@@ -277,10 +352,11 @@ About a day for the bee in Blender, plus the mask shader in the renderer.
 
 - **Body shapes are an addition.** character-control.md lets an option
   change colours, textures and shown parts only. The bee's kinds also set
-  the `body-slim` / `body-round` shape keys; figure.toml marks this.
-- **VRM Animation carries humanoid bones only.** Wing, feeler and stinger
-  motion of each clip is in `bee.glb` (part tracks) and described as
-  drivers in figure.toml; `buzz.vrma` holds only the standing pose.
+  the custom expressions `bodySlim` / `bodyRound`; figure.toml marks this.
+- **VRM Animation carries humanoid bones and the face only.** Wing, feeler
+  and stinger motion of each clip is the clip's glTF animation in
+  `bee.vrm` (part tracks), and described as drivers in figure.toml;
+  `buzz.vrma` holds only the standing pose.
 
 ## The axolotl
 
@@ -294,13 +370,19 @@ lavender, mint, albino, melanoid); presets change colours only, so the
 validator checks one of them (`VALIDATE_KINDS`). The kinds sheet is
 `review/colours.png`.
 
-**Shape.** The head is a superquadric (`superquadric_gauge`, radii 1.16,
-0.80, 0.92, squarer seen from above) with the face on a `GaugeHead`.
-Three gill stalks a side, each a tube with five filaments above and below
-and a soft tip, two bones each. The tail is a swept, slightly flattened
-body with a fin above and below that runs past its tip; it curls to the
-figure's right and rises, so it shows from the front three-quarter view.
-9,950 triangles, 35 bones (19 humanoid, 12 gill, 4 tail), 11 materials.
+**Shape.** Like the bee after its second pass: the head (a superquadric,
+`superquadric_gauge`, radii 1.10, 0.78, 0.88, squarer seen from above,
+the face on a `GaugeHead`) sits a little high on a short neck; the body
+tapers above a low belly (`BODY_TAPER`); the shoulders sit just outside
+the narrow chest; the arms are thick and short (0.30 + 0.23 kit, radius
+0.135) with soft mitten hands. Large dot eyes with two highlights, wide
+set, and a short wide smile set low enough that it does not line up with
+the far eye from three-quarter. Three gill stalks a side, each a tube with
+five filaments above and below and a soft tip, two bones each. The tail is
+a swept, slightly flattened body with a fin above and below that runs past
+its tip; it rises off the floor in an upward curve and bends to the
+figure's right, so it shows from the front three-quarter view. 9,950
+triangles, 35 bones (19 humanoid, 12 gill, 4 tail; and 7 end nodes in the `.vrm`), 11 materials.
 
 **Materials** are one per colour region, each a clean set of faces:
 `body` (head, body, arms, hands, legs, feet, tail), `belly` (a patch on
@@ -308,25 +390,29 @@ the body), `gills` (stalks), `fringe` (filaments and tips), `fin`, `eye`,
 `eye-rim` (a ring round each eye, pale on dark presets, body-coloured on
 light ones), `mouth`, and fixed `eye-light`, `tongue`, `blush`. The five
 tinted regions (body, belly, gills, fringe, fin) are what a colour mask
-would hold; that is one more than a mask's four channels.
+would hold; that is one more than a mask's four channels. The skin is
+matte (`MATERIAL_INPUTS`: roughness 0.78, specular 0.25) and the pastel
+presets are chosen so no channel clips under the review lights: a belly
+one step lighter than its body, not near white.
 
-**Arm range**, with no clipping (left side terms):
+**Arm range**, with no clipping (left side terms; `review/gestures.png`):
 
 | Gesture | Pose |
 |---|---|
-| Arms resting at the sides | upper arm 60 below level (68 at the limit) |
-| A raised hand waving | upper arm 28 up and 25 forward, forearm 26 further up; the hand beside the lower cheek |
-| Hand at the chin (`think`) | upper arm 100 forward, elbow bent up 80; head turned and tilted a little away |
+| Arms resting at the sides | upper arm 60 below level (66 at the limit) |
+| A raised hand waving | upper arm 34 up and 15 forward, forearm 19 further up; forearm wags 7 and the hand 18 each way, the forearm sways 8 front to back; the hand beside the lower cheek |
+| Hand at the chin (`think`) | upper arm 100 forward, elbow bent up 75, hand against the jaw; head turned and tilted a little away |
 | Pointing forward / to the side | upper arm 84 forward / 8 below level to the side |
-| Both hands together in front | upper arms 90 forward and 15 up, elbows 60 inwards: hands meet before the chest |
-| Arms up | 34 above level (a straight arm meets the head's rim beyond that) |
+| Both hands together in front | upper arms 100 forward and 10 up, elbows 45 inwards: hands meet before the chest |
+| Arms up | 40 above level (a straight arm meets the head's rim beyond that) |
 | Head | turn 40 (plus neck 15), tilt 12 (plus neck 4), down 18, up 12 |
+| Gills | flare 30 forward and spread 22, lie back 24 |
 
 **Limits of this figure.** The hand cannot rise above the head's lower
 rim: the head is wide and flat, so a raised hand stays beside the cheek.
-Hands meet in front of the chest, not low over the belly. Gill tips swing
-by VRM springs only as the last joint of a two-bone chain; a leaf node per
-tip would let the tip bone swing too.
+Hands meet in front of the chest, not low over the belly. Each gill and the
+tail end in an end node, so with VRM springs both gill bones and the tail's
+last bone swing.
 
 ## The butterfly
 
@@ -373,6 +459,37 @@ the arm's turns that keeps clear of the posed head and the body):
 **Limits of this figure.** A hand cannot rise above the head's middle: the
 arms are long for a chibi (0.66 kit from shoulder to wrist) but the head
 is wider than their reach. The VRM Animation files carry the humanoid
-part only; wing and feeler motion is in `butterfly.glb` and declared as
-drivers in `figure.toml`. 9,476 triangles, 33 bones (19 humanoid, 8 wing,
-6 feeler), 10 materials, one texture per pattern.
+part and the face; wing and feeler motion is each clip's glTF animation in
+`butterfly.vrm` and declared as drivers in `figure.toml`. 9,476 triangles, 33 bones (19 humanoid, 8 wing,
+6 feeler; and 2 end nodes in the `.vrm`), 10 materials, one texture per pattern.
+
+## The review video
+
+```sh
+blender --background --factory-startup --python figures/bee/build.py -- \
+    --steps build,video            # add --kind NAME for another colour, --keep-frames to keep the PNGs
+```
+
+The `video` step films the live rig for one kind (the first, unless `--kind`
+says otherwise) and writes `out/<id>/video/<id>-animations.mp4`, 720 by 720
+at 30 a second, H.264. It is one continuous shot, not stills: a title over
+the idling figure, then every clip in turn (stand, idle, listen, think,
+wave, nod, shake, walk, the figure's own clips, wind-down, asleep), each
+eased into the next over about 0.7 s while the previous one keeps moving.
+One-frame poses (stand, listen) hold with the idle's breathing and sway on
+top, and the figure blinks now and then. Faces are shape-key weights
+animated frame by frame: happy with the wave, eyes up with think, a yawn
+with wind-down, surprise with the buzz, gill flare or spread wings. Then the
+camera pushes in to the head and the expressions run (happy, sad, angry,
+surprised, relaxed, blink, winks, the mouth shapes, the four looks). The clip
+or expression is named in the lower left of every frame.
+
+Next to the film: `<id>-animations-sheet.png` (24 frames spread over the
+film) and `<id>-transitions-sheet.png` (consecutive frames across wave to
+nod and happy to sad, to check that in-between frames are in-between).
+Rendering uses 4 EEVEE samples a frame (`VIDEO_SAMPLES` in `common/video.py`),
+a few seconds a frame on a busy machine, so a film takes under an hour.
+`--scale 0.4 --video-step 12` renders a small, sparse test. Frames go to
+`video/frames/` and are deleted after encoding. The encoder is `ffmpeg` if it
+is on the path, otherwise Blender's own FFMPEG output (which does not move the
+index to the front of the file, so the MP4 is not `+faststart`).

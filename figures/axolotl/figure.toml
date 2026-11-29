@@ -14,12 +14,11 @@ parts = ["arms", "legs", "gills", "tail"]
 moves = "walk"
 depth = [0.6, 1.0]
 
-[mouth]
-shapes = ["aa", "ih", "ou", "ee", "oh"]   # the VRM vowels; loudness drives "aa"
+# The mouth shapes are the VRM vowel presets in axolotl.vrm; loudness drives "aa".
+# Gaze is VRM look-at by expression; its range and origin are in axolotl.vrm.
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
-range = { horizontal = 25, up = 20, down = 20 }   # degrees for a full shape
 
 # ---------------------------------------------------------------- tags
 # The nine common tags, wave, and two of the axolotl's own.
@@ -143,67 +142,70 @@ asleep = "clips/asleep.vrma"
 walking = "clips/walk.vrma"
 winding-down = "clips/wind-down.vrma"
 
-# addition: the face each state holds, from animation.md (clips carry bones only)
-[state-faces]
-listening = { lookUp = 0.0 }
-thinking = { lookUp = 0.7 }
-asleep = { blink = 1.0 }
-winding-down = { aa = 1.0, blink = 0.85, relaxed = 1.0 }   # the yawn, then sleepy
+# The face each state holds is in its clip: clips/think.vrma looks up (its
+# gaze track), asleep.vrma closes the eyes, wind-down.vrma yawns then grows
+# sleepy, wave.vrma smiles (expression tracks).
 
 # addition: what each clip is, so the framework knows which loop and which
-# drivers it sets; part motion of every clip is also in axolotl.glb
+# drivers it sets. A clip's humanoid bones and face are in clips/<name>.vrma;
+# its part tracks (gills, tail) are the glTF animation of the same name in
+# axolotl.vrm. Both start at 0 and have the same length, which the files give.
 [clips]
-stand = { frames = 1, loops = false }
-idle = { frames = 91, loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }
-listen = { frames = 1, loops = false, parts = { gills-flare = 0.75 } }
-think = { frames = 91, loops = true, channels = ["right-arm", "head"], parts = { gill-sway = 0.6 } }
-asleep = { frames = 91, loops = true, parts = { gills-flare = 0.1 } }   # crouched, tail curled to its right
-walk = { frames = 33, loops = true, parts = { tail-swish = 0.6, gill-sway = 0.9 } }
-wave = { frames = 66, loops = false, channels = ["right-arm", "head"], parts = { gills-flare = 0.7 } }
-wind-down = { frames = 90, loops = false }
-nod = { frames = 36, loops = false, channels = ["head"] }
-shake = { frames = 42, loops = false, channels = ["head"] }
-gill-flare = { frames = 40, loops = false, parts = { gills-flare = 1.0 } }   # parts only: in axolotl.glb, not in .vrma
-tail-swish = { frames = 31, loops = true, parts = { tail-swish = 1.0 } }   # parts only
+stand = { loops = false }
+idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }
+listen = { loops = false, parts = { gills-flare = 0.75 } }
+think = { loops = true, channels = ["right-arm", "head"], parts = { gill-sway = 0.6 } }
+asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, tail curled to its right
+walk = { loops = true, parts = { tail-swish = 0.6, gill-sway = 0.9 } }
+wave = { loops = false, channels = ["right-arm", "head"], parts = { gills-flare = 0.7 } }
+wind-down = { loops = false }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+gill-flare = { loops = false, parts = { gills-flare = 1.0 } }   # parts only: the .vrma holds the standing pose
+tail-swish = { loops = true, parts = { tail-swish = 1.0 } }   # parts only
 
 # ---------------------------------------------------------------- drivers
-# Axes are the figure's rest-space axes, as the poses in figures/README.md:
-# for a gill (pointing out to its side) z swings it forward (-) or back (+)
-# and y raises (-) or lowers (+) it; for the tail z turns it to the figure's
-# left (+) or right (-) and x lifts it (-). .R bones are mirrored. Degrees
-# from the rest pose.
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in axolotl.vrm, given per bone
+# (the .L bone; the .R twin uses the same vector with y and z negated). The
+# gill axes named "swing" turn a gill forward (-) or back (+), "raise" raises
+# (-) or lowers (+) it; the tail's "turn" axes turn it to the figure's right
+# (+) or left (-), its "lift" axes lift it (+) (the tail points backwards).
+# Degrees from the rest pose.
+# The vectors are export.json's manifest_axes; regenerate them if bones move.
 
 [[driver]]
 name = "gills-flare"
 kind = "between"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = "z"
-from = 20                      # laid back along the head (the joint limit)
+axis = { "gill-top.L.1" = [0.0, 0.722, 0.692], "gill-mid.L.1" = [0.0, 0.271, 0.963], "gill-low.L.1" = [0.0, -0.225, 0.974] }   # swing
+from = 24                      # laid back along the head (the joint limit)
 middle = 0                     # addition: the value at 0.5, the modelled rest pose
-to = -18                       # fanned forward (the joint limit)
+to = -30                       # fanned forward (the joint limit)
 rest = 0.5
 # addition: further bones and axes the same number moves: the top and low
 # gills spread apart as they flare and close up as they lie back
 also = [
-  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = "y", from = 7.7, middle = 0, to = -14 },
-  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = "y", from = -7.7, middle = 0, to = 14 },
+  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = [-0.929, 0.257, -0.268], from = 11, middle = 0, to = -22 },
+  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = [-0.929, 0.361, 0.083], from = -11, middle = 0, to = 22 },
+  { bones = ["gill-top.L.2", "gill-mid.L.2", "gill-low.L.2", "gill-top.R.2", "gill-mid.R.2", "gill-low.R.2"], axis = { "gill-top.L.2" = [0.0, 0.606, 0.795], "gill-mid.L.2" = [0.0, 0.131, 0.991], "gill-low.L.2" = [0.0, -0.391, 0.92] }, from = 0, middle = 0, to = -12 },
 ]
 
 [[driver]]
 name = "gill-sway"
 kind = "beat"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = "z"
+axis = { "gill-top.L.1" = [0.0, 0.722, 0.692], "gill-mid.L.1" = [0.0, 0.271, 0.963], "gill-low.L.1" = [0.0, -0.225, 0.974] }
 amplitude = 4
 rate = 0.33
 lag = 0.9                      # addition: phase in radians between top, mid and low
-tips = { axis = "z", amplitude = 5.2, lag = -0.7 }   # addition: the .2 bones follow
+tips = { axis = { "gill-top.L.2" = [0.0, 0.606, 0.795], "gill-mid.L.2" = [0.0, 0.131, 0.991], "gill-low.L.2" = [0.0, -0.391, 0.92] }, amplitude = 5.2, lag = -0.7 }   # addition: the .2 bones follow
 
 [[driver]]
 name = "tail-swish"
 kind = "beat"
 bones = ["tail.1", "tail.2", "tail.3", "tail.4"]
-axis = "z"
+axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }   # turn
 amplitude = [11, 16, 21, 26]   # addition: one per bone, growing to the tip
 rate = 1.0
 lag = 0.7                      # addition: phase in radians down the tail, a wave
@@ -212,47 +214,41 @@ lag = 0.7                      # addition: phase in radians down the tail, a wav
 name = "tail-sway"
 kind = "beat"
 bones = ["tail.1", "tail.2", "tail.3", "tail.4"]
-axis = "z"
+axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }   # turn
 amplitude = [3.3, 4.8, 6.3, 7.8]
 rate = 0.33
 lag = 0.6
 
-# addition: VRM springs, as written into axolotl.vrm (figures/common/export.py)
-# VRM rotates every joint of a chain but the last (the tip), so each gill's
-# chain is both its bones; a leaf node at each tip would let the last bone
-# swing too (not added: it would change the bone count in figure-data.md)
-[[spring]]
-chains = [["gill-top.L.1", "gill-top.L.2"], ["gill-mid.L.1", "gill-mid.L.2"], ["gill-low.L.1", "gill-low.L.2"],
-          ["gill-top.R.1", "gill-top.R.2"], ["gill-mid.R.1", "gill-mid.R.2"], ["gill-low.R.1", "gill-low.R.2"]]
-stiffness = 1.2
-drag = 0.5
-
-[[spring]]
-bones = ["tail.2", "tail.3", "tail.4"]
-stiffness = 2.0
-drag = 0.6
+# The springs (gills, tail) are in axolotl.vrm, VRMC_springBone.
 
 # ---------------------------------------------------------------- limits
 # addition: joint limits in degrees, found with figures/common/validate.py so
 # that nothing passes through the head or the body. Axes as in
-# figures/README.md: x pitches forwards, y tilts or lowers, z turns or
-# swings forwards (-). Values are for the left side; the right mirrors.
+# figures/README.md, "Axes in the manifest": humanoid bones in VRM's
+# normalised frame (x to the figure's left, y up, z forward): x pitches
+# forwards, y turns to the left or swings an arm back (+), z tilts the head to
+# the right (+) or raises an arm (+). Extra bones: [{ axis, range }] in the
+# node's own axes, per .L bone as for the drivers. Values are for the left
+# side; the right mirrors.
 # Tested gestures at these limits: arms resting down, a wave with the hand
 # raised beside the cheek, a hand at the chin, pointing forward and to each
 # side, both hands together in front of the chest.
 
 [limits]
-head = { x = [-12, 18], z = [-40, 40], y = [-12, 12] }
-neck = { x = [-4, 8], z = [-15, 15], y = [-4, 4] }
-shoulder = { y = [-10, 8], z = [-20, 12] }
-upperArm = { y = [-34, 68], z = [-90, 35] }
-lowerArm = { z = [-130, 0], y = [-80, 0] }
+head = { x = [-12, 18], y = [-40, 40], z = [-12, 12] }
+neck = { x = [-4, 8], y = [-15, 15], z = [-4, 4] }
+shoulder = { z = [-8, 10], y = [-20, 12] }
+upperArm = { z = [-66, 40], y = [-100, 35] }
+lowerArm = { y = [-130, 0], z = [0, 75] }
 upperLeg = { x = [-45, 30] }
 lowerLeg = { x = [0, 80] }
-gill-top = { z = [-18, 20], y = [-14, 14] }
-gill-mid = { z = [-18, 20], y = [-14, 14] }
-gill-low = { z = [-18, 20], y = [-14, 14] }
-tail = { z = [-22, 18], x = [-18, 12] }   # per bone when all four bend together; the swish wave reaches 26 at tail.4
+# the .1 bone of each gill: swing, then raise
+gill-top = [{ axis = [0.0, 0.722, 0.692], range = [-30, 24] }, { axis = [-0.929, 0.257, -0.268], range = [-22, 22] }]
+gill-mid = [{ axis = [0.0, 0.271, 0.963], range = [-30, 24] }, { axis = [-0.929, 0.357, -0.1], range = [-22, 22] }]
+gill-low = [{ axis = [0.0, -0.225, 0.974], range = [-30, 24] }, { axis = [-0.929, 0.361, 0.083], range = [-22, 22] }]
+# per bone when all four bend together (turn, then lift); the swish wave reaches 26 at tail.4
+tail = [{ axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }, range = [-22, 18] },
+        { axis = { "tail.1" = [0.995, -0.1, 0.0], "tail.2" = [0.939, -0.336, 0.074], "tail.3" = [0.725, -0.596, 0.346], "tail.4" = [0.333, -0.598, 0.729] }, range = [-18, 12] }]
 
 # ---------------------------------------------------------------- colour mask
 # Proposed in figure-data.md. Not built yet: the model has one material per
@@ -276,7 +272,7 @@ label = "Colour"
 name = "pink"
 label = "Pink"
 note = "Leucistic: soft pink with deeper pink gills."
-colours = { body = "#F598B4", belly = "#FBC0D0", gills = "#E8457A", fringe = "#F27399", fin = "#F49CB8", eye = "#2A2230", eye-rim = "#F598B4", mouth = "#3A2232" }
+colours = { body = "#E87C9F", belly = "#EE9AB6", gills = "#E03A72", fringe = "#EE6890", fin = "#E98BAD", eye = "#2A2230", eye-rim = "#E87C9F", mouth = "#3A2232" }
 preview = "previews/colour-pink.png"
 
 [[option.choice]]
@@ -290,14 +286,14 @@ preview = "previews/colour-wild.png"
 name = "gold"
 label = "Gold"
 note = "Yellow-gold with orange gills."
-colours = { body = "#F5BC2C", belly = "#FFE39A", gills = "#F0742A", fringe = "#F59846", fin = "#F5B23A", eye = "#2A2230", eye-rim = "#F5BC2C", mouth = "#3A2232" }
+colours = { body = "#F5BC2C", belly = "#F9CD5E", gills = "#F0742A", fringe = "#F59846", fin = "#F5B23A", eye = "#2A2230", eye-rim = "#F5BC2C", mouth = "#3A2232" }
 preview = "previews/colour-gold.png"
 
 [[option.choice]]
 name = "cyan"
 label = "Cyan"
 note = "Icy pale cyan with cyan gills fringed in pink."
-colours = { body = "#C2E6F0", belly = "#EEF9FC", gills = "#22BED8", fringe = "#F58CB4", fin = "#BFE3EE", eye = "#2A2230", eye-rim = "#C2E6F0", mouth = "#3A2232" }
+colours = { body = "#74C0D8", belly = "#9FD6E6", gills = "#0FA8C8", fringe = "#F27AA8", fin = "#6AB8D0", eye = "#2A2230", eye-rim = "#74C0D8", mouth = "#3A2232" }
 preview = "previews/colour-cyan.png"
 
 [[option.choice]]
@@ -311,21 +307,21 @@ preview = "previews/colour-blue.png"
 name = "lavender"
 label = "Lavender"
 note = "Soft lilac with violet gills."
-colours = { body = "#B89CEE", belly = "#E0D3F9", gills = "#8C56E2", fringe = "#A97BEB", fin = "#B396EC", eye = "#2A2230", eye-rim = "#B89CEE", mouth = "#3A2232" }
+colours = { body = "#A586E6", belly = "#BCA2EE", gills = "#7E46DC", fringe = "#9C6CE6", fin = "#A486E6", eye = "#2A2230", eye-rim = "#A586E6", mouth = "#3A2232" }
 preview = "previews/colour-lavender.png"
 
 [[option.choice]]
 name = "mint"
 label = "Mint"
 note = "Pale mint with coral gills."
-colours = { body = "#94E0BE", belly = "#D4F5E6", gills = "#FF7B6B", fringe = "#FF9C8A", fin = "#91DCBB", eye = "#2A2230", eye-rim = "#94E0BE", mouth = "#3A2232" }
+colours = { body = "#86D4B2", belly = "#A4E2C6", gills = "#FF7563", fringe = "#FF9682", fin = "#86D2B2", eye = "#2A2230", eye-rim = "#86D4B2", mouth = "#3A2232" }
 preview = "previews/colour-mint.png"
 
 [[option.choice]]
 name = "albino"
 label = "Albino"
 note = "White with red gills and rosy eyes."
-colours = { body = "#FFF2EB", belly = "#FFFFFF", gills = "#E33350", fringe = "#EE5F74", fin = "#FAD6DB", eye = "#C42E4C", eye-rim = "#FFF2EB", mouth = "#9C3346" }
+colours = { body = "#F3E2DC", belly = "#FBF3EF", gills = "#DC2442", fringe = "#E84C64", fin = "#F2C9CF", eye = "#D02C4C", eye-rim = "#F3E2DC", mouth = "#9C3346" }
 preview = "previews/colour-albino.png"
 
 [[option.choice]]

@@ -640,7 +640,8 @@ CLIPS = {
 }
 
 
-# the face each state shows with its clip, for the contact sheets (the face layer sets it on the device)
+# the face that belongs to a clip: written into its .vrma (expression and gaze
+# tracks) and drawn on its contact sheet
 CLIP_FACE = {
     "asleep": lambda t: {"blink": 1.0, "relaxed": 0.3},
     "think": lambda t: {"lookUp": 0.6, "lookRight": 0.4},

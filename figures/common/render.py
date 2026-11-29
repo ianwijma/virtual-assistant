@@ -8,6 +8,7 @@ turnaround, kinds, accessories, expressions, stress, clip-<name>, wire.
 
 import math
 import os
+import re
 
 import bpy
 import numpy as np
@@ -267,7 +268,8 @@ def review(fig, out, quick=False, only=None, scale=1.0):
         aim(cam, frame["target"], az, frame["el"] if el is None else el, frame["dist"], frame["lens"])
         w, h = max(16, round(w * scale)), max(16, round(h * scale))
         label(cam, text, w, h)
-        return render_tile(os.path.join(tmp, name + ".png"), w, h)
+        # a name is a file name: a label such as "3/4" must not make a folder
+        return render_tile(os.path.join(tmp, re.sub(r"[^A-Za-z0-9._-]+", "-", name) + ".png"), w, h)
 
     k0 = fig.KINDS[0]["id"]
     if want("turnaround"):

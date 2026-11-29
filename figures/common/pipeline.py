@@ -15,7 +15,8 @@ A figure module (see figures/bee/build.py) provides:
     apply_option_shapes(obj, shapes)
 
 Arguments after `--`: --kind, --accessory, --out, --steps
-(build,validate,render,export), --quick (fewer renders).
+(build,validate,render,export), --quick (fewer renders), --debug-glb (also
+write <id>.glb).
 """
 
 import argparse
@@ -43,6 +44,10 @@ def args():
     ap.add_argument("--only", default=None, help="render only these sheets (comma list)")
     ap.add_argument("--validate-kinds", default=None, help="validate only these kinds (comma list)")
     ap.add_argument("--scale", type=float, default=1.0, help="render tiles at this size (0.5 for quick looks)")
+    ap.add_argument("--debug-glb", action="store_true",
+                    help="also write <id>.glb: every clip on every bone, plain glTF, for review")
+    ap.add_argument("--keep-frames", action="store_true", help="video step: keep the PNG frames")
+    ap.add_argument("--video-step", type=int, default=1, help="video step: render every n-th frame (quick tests)")
     return ap.parse_args(argv)
 
 
@@ -98,6 +103,14 @@ def build(fig):
     for n, path in default.get("textures", {}).items():
         if n in mats:
             materials.set_texture(mats[n], path, default.get("cutout", {}).get(n))
+    # a figure may set Principled inputs by role: MATERIAL_INPUTS = {role or "*": {input: value}}
+    mi = getattr(fig, "MATERIAL_INPUTS", {})
+    for n, m in mats.items():
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        for key in ("*", n):
+            for inp, val in mi.get(key, {}).items():
+                if bsdf and inp in bsdf.inputs:
+                    bsdf.inputs[inp].default_value = val
 
     arm = rig.build_armature(fig.ID + "-rig", fig.bones(), collection(RIG))
     pc = collection(PARTS)
@@ -200,7 +213,10 @@ def main(fig):
         render.review(fig, out, quick=a.quick, only=a.only.split(",") if a.only else None, scale=a.scale)
     if "export" in steps:
         from . import export
-        summary["export"] = export.run(fig, out)
+        summary["export"] = export.run(fig, out, debug_glb=a.debug_glb)
+    if "video" in steps:
+        from . import video
+        summary["video"] = video.run(fig, out, kind=a.kind, keep_frames=a.keep_frames, scale=a.scale, step=a.video_step)
     with open(os.path.join(out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     log("done")

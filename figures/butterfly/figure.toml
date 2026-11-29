@@ -19,12 +19,11 @@ depth = [0.6, 1.0]
 # round wings) is cut out of its texture's alpha (figure-data.md, options).
 optional = []
 
-[mouth]
-shapes = ["aa", "ih", "ou", "ee", "oh"]   # the VRM vowels; loudness drives "aa"
+# The mouth shapes are the VRM vowel presets in butterfly.vrm; loudness drives "aa".
+# Gaze is VRM look-at by expression; its range and origin are in butterfly.vrm.
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
-range = { horizontal = 25, up = 20, down = 20 }   # degrees for a full shape
 
 # ---------------------------------------------------------------- tags
 # The nine common tags, then the butterfly's own.
@@ -161,36 +160,41 @@ listening = "clips/listen.vrma"
 thinking = "clips/think.vrma"
 speaking = "clips/idle.vrma"
 muted = "clips/stand.vrma"
-asleep = "clips/asleep.vrma"   # with the face layer's closed eyes (blink)
+asleep = "clips/asleep.vrma"   # the clip closes the eyes (blink)
 walking = "clips/walk.vrma"
 flying = "clips/fly.vrma"
-winding-down = "clips/wind-down.vrma"   # yawn: the face layer opens "aa" and half-closes the eyes
+winding-down = "clips/wind-down.vrma"   # the clip yawns: "aa", the eyes half closed
 
 # addition: what each clip is, so the framework knows which loop. "parts" are
-# the driver values the clip's part tracks amount to; the part tracks
-# themselves are in butterfly.glb (VRM Animation carries humanoid bones only).
+# the driver values the clip's part tracks amount to. A clip's humanoid bones
+# and face are in clips/<name>.vrma; its part tracks (wings, feelers) are the
+# glTF animation of the same name in butterfly.vrm. Both start at 0 and have
+# the same length, which the files give.
 [clips]
-stand = { frames = 1, loops = false }
-idle = { frames = 121, loops = true, parts = { wings-open = 0.75, wing-flutter = 0.2 } }
-listen = { frames = 1, loops = false, parts = { wings-open = 0.84 } }
-think = { frames = 91, loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.7 } }
-asleep = { frames = 121, loops = true, parts = { wings-open = 0.02 } }
-fly = { frames = 61, loops = true, parts = { wing-beat = 1.0 } }
-walk = { frames = 33, loops = true }
-wave = { frames = 66, loops = false, channels = ["right-arm", "head"] }
-wind-down = { frames = 90, loops = false, parts = { wings-open = 1.0 } }
-nod = { frames = 36, loops = false, channels = ["head"] }
-shake = { frames = 42, loops = false, channels = ["head"] }
-spread-wings = { frames = 30, loops = false, parts = { wings-open = 1.0 } }   # parts only: in butterfly.glb
-fold-wings = { frames = 30, loops = false, parts = { wings-open = 0.0 } }
-flutter = { frames = 25, loops = true, parts = { wing-flutter = 1.0 } }
+stand = { loops = false }
+idle = { loops = true, parts = { wings-open = 0.75, wing-flutter = 0.2 } }
+listen = { loops = false, parts = { wings-open = 0.84 } }
+think = { loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.7 } }
+asleep = { loops = true, parts = { wings-open = 0.02 } }
+fly = { loops = true, parts = { wing-beat = 1.0 } }
+walk = { loops = true }
+wave = { loops = false, channels = ["right-arm", "head"] }
+wind-down = { loops = false, parts = { wings-open = 1.0 } }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+spread-wings = { loops = false, parts = { wings-open = 1.0 } }   # parts only: the .vrma holds the standing pose
+fold-wings = { loops = false, parts = { wings-open = 0.0 } }
+flutter = { loops = true, parts = { wing-flutter = 1.0 } }
 
 # ---------------------------------------------------------------- drivers
-# Axes are the bone's own (Blender) axes. Each wing bone's local z is the
-# wing's fold hinge, which lies in the wing's plane and leans back with it:
-# turning about z folds the wing back (+) or spreads it (-), and both sides
-# fold flat and parallel at the "from" end. .R bones are mirrored. Degrees
-# from the rest pose (wings swept 18 degrees back).
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in butterfly.vrm, a letter or a
+# vector per bone (the .L bone; the .R twin uses the same vector with y and z
+# negated). Each wing bone's own z is the wing's fold hinge, which lies in the
+# wing's plane and leans back with it: turning about z folds the wing back (+)
+# or spreads it (-), and both sides fold flat and parallel at the "from" end.
+# Degrees from the rest pose (wings swept 18 degrees back). The feeler
+# vectors are export.json's manifest_axes; regenerate them if bones move.
 
 [[driver]]
 name = "wings-open"
@@ -229,26 +233,28 @@ follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hin
 name = "feeler-twitch"
 kind = "beat"
 bones = ["feeler.L.2", "feeler.R.2", "feeler.L.3", "feeler.R.3"]
-axis = "x"
+axis = { "feeler.L.2" = [0.03, 0.896, -0.442], "feeler.L.3" = [-0.976, 0.219, 0.017] }
 amplitude = 8
 rate = 3.0
 
 # ---------------------------------------------------------------- limits
 # addition: joint limits in degrees, found with figures/common/validate.py so
 # that nothing passes through the head, the body or another wing. Axes as in
-# figures/README.md: x pitches forwards, y tilts or lowers, z turns or swings
-# forwards (-); wing bones by their own axes as above. Values are for the
-# left side; the right mirrors. The arm reaches all five gestures checked in
+# figures/README.md, "Axes in the manifest": humanoid bones in VRM's
+# normalised frame (x to the figure's left, y up, z forward): x pitches
+# forwards, y turns to the left or swings an arm back (+), z tilts the head to
+# the right (+) or raises an arm (+); wing bones by their own axes as above.
+# Values are for the left side; the right mirrors. The arm reaches all five gestures checked in
 # the stress poses: arms resting down, a wave with the hand beside the
 # cheek, the hand under the chin, pointing forward and to the side, both
 # hands together in front.
 
 [limits]
-head = { x = [-10, 20], z = [-40, 40], y = [-10, 10] }
-neck = { x = [-4, 10], z = [-15, 15], y = [-4, 4] }
-shoulder = { y = [-12, 0], z = [-23, 0] }
-upperArm = { y = [-21, 70], z = [-80, 5] }
-lowerArm = { z = [-95, 0], y = [-30, 4] }
+head = { x = [-10, 20], y = [-40, 40], z = [-10, 10] }
+neck = { x = [-4, 10], y = [-15, 15], z = [-4, 4] }
+shoulder = { z = [0, 12], y = [-23, 0] }
+upperArm = { z = [-70, 21], y = [-80, 5] }
+lowerArm = { y = [-95, 0], z = [-4, 30] }
 upperLeg = { x = [-40, 30] }
 lowerLeg = { x = [0, 75] }
 wing-fore-1 = { z = [-23, 70], x = [0, 12] }
