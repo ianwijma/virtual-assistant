@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character proportion board</title>
+<!--
+  Eight builds of the same figure: how large the head is against the body,
+  and how long the arms and legs are. All are drawn at the same scale.
+  Built by chibi-kit.js. Nothing here is decided. See ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="character-board.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va">
+<div class="page">
+  <h1>Character proportions</h1>
+  <p class="lead">Eight builds of the same figure, at the same scale. Longer arms and legs can gesture and walk more clearly; a larger head is cuter and shows the face better when the figure is small.</p>
+  <div class="pick" id="pick"><i>Design</i></div>
+  <div class="grid g4" id="grid"></div>
+</div>
+<script>
+  var BUILDS = [
+    ['Classic chibi', 'The head is about half of the height. Used on the other boards.', {}],
+    ['Mostly head', 'A tiny body under a large head. The cutest; small gestures.', { body: { h: .7, wb: .52, wt: .4 }, leg: { len: .14, r: .13, gap: .2 }, arm: { len: .3, r: .11 }, neck: .86 }],
+    ['Chubby', 'A wide, round body. Soft and huggable.', { body: { h: 1.0, wb: .92, wt: .58 }, leg: { gap: .34, r: .17 }, arm: { r: .15 } }],
+    ['Bean', 'Head and body nearly one shape. Simple to animate.', { head: { r: [.9, .86, .86] }, body: { h: 1.1, wb: .8, wt: .74 }, neck: .72, leg: { gap: .3 }, arm: { len: .4 } }],
+    ['Long legs', 'Short body on longer legs. Walks and dances clearly.', { body: { h: .8, wb: .56, wt: .42 }, leg: { len: .7, r: .12, gap: .2 }, arm: { len: .55, r: .1 } }],
+    ['Three heads tall', 'A longer body, arms and legs. Gestures best; less cute.', { head: { r: [.86, .82, .82] }, body: { h: 1.35, wb: .6, wt: .44 }, leg: { len: .62, r: .14 }, arm: { len: .74, r: .11 } }],
+    ['Big hands and feet', 'Small body with large hands and feet. Gestures read from far away.', { body: { h: .9, wb: .56, wt: .42 }, leg: { len: .3, r: .2, gap: .3 }, arm: { len: .44, r: .17 } }],
+    ['Thin limbs', 'Thin arms and legs under a big head, like a doodle.', { body: { h: .9, wb: .56, wt: .4 }, leg: { len: .5, r: .065, gap: .2 }, arm: { len: .56, r: .06 } }]
+  ];
+  var grid = document.getElementById('grid'), pick = document.getElementById('pick');
+  var start = (location.hash || '#cat').slice(1);
+  ['cat', 'drop', 'robot', 'kid', 'bear', 'ghost'].forEach(function (id) {
+    var b = document.createElement('button');
+    b.textContent = Chibi.designs.filter(function (d) { return d.id == id; })[0].name;
+    b.className = id == start ? 'on' : '';
+    b.onclick = function () { [].forEach.call(pick.querySelectorAll('button'), function (c) { c.className = ''; }); b.className = 'on'; Chibi.setAll('design', id); };
+    pick.appendChild(b);
+  });
+  BUILDS.forEach(function (p, i) {
+    var el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = '<canvas class="one"></canvas><div class="cap"><b>P' + (i + 1) + ' · ' + p[0] + '</b><span>' + p[1] + '</span></div>';
+    grid.appendChild(el);
+    Chibi.mount(el.querySelector('canvas'), { design: start, style: 'soft', frame: 5.2, over: p[2] });
+  });
+</script>
+</body>
+</html>

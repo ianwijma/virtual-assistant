@@ -234,6 +234,13 @@ The boards in `examples/`:
 | [admin-layout-board-3.html](examples/admin-layout-board-3.html) | The admin panel between the Mac's Settings and three columns | Chosen from |
 | [card-board-3.html](examples/card-board-3.html) | Closed cards as rows or pills, lifting into a sheet | Chosen from |
 | [figure-style-board.html](examples/figure-style-board.html) | The assistant's figure in five drawing styles | Chosen from |
+| [character-style-board.html](examples/character-style-board.html) | The character in twenty-three art styles | To choose from |
+| [character-design-board.html](examples/character-design-board.html) | Fifty-five designs of the character, cute and not, in any of the art styles | To choose from |
+| [character-face-board.html](examples/character-face-board.html) | Twelve faces on the same head | To choose from |
+| [character-proportion-board.html](examples/character-proportion-board.html) | Eight builds of the same figure, at one scale | To choose from |
+| [character-first-figures-board.html](examples/character-first-figures-board.html) | The three figures of the first release, the bee, the axolotl and the butterfly, with every option of each | To choose from |
+| [character-viewer.html](examples/character-viewer.html) | One character at a time on the whole screen, in any art style, light or dark, to turn round and look at closely | A sketching tool |
+| [chibi-kit.js](examples/chibi-kit.js) | With `chibi-designs-2.js` to `-4.js`, which hold the later designs: the kit that draws the character boards from simple three-dimensional parts, with [character-board.css](examples/character-board.css). It loads three.js from the network | A sketching tool |
 | [logo-board-2.html](examples/logo-board-2.html) | Four variants each of two logo marks, with the name and as app icons | Chosen from |
 | [voice-page-board.html](examples/voice-page-board.html) | Four designs of the voice page for a guest | Chosen from |
 | [desktop-notification-board.html](examples/desktop-notification-board.html) | Five ways a notification appears on the desktop | Chosen from |

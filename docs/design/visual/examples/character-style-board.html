@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character style board</title>
+<!--
+  Twenty-three rendering styles for the same chibi figure. Every figure is a
+  real three-dimensional model built by chibi-kit.js, so the styles differ only
+  in material, light, outline and a flat effect drawn over the picture (pixels,
+  dots, grain, glow). Nothing here is decided.
+  See ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="character-board.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va">
+<div class="page">
+  <h1>Character styles</h1>
+  <p class="lead">The same figure in twenty-three styles. The style is how it is rendered; the design (which creature it is) is on the design board.</p>
+  <div class="pick" id="pick"></div>
+  <div class="grid g4" id="grid"></div>
+</div>
+<script>
+  var grid = document.getElementById('grid'), pick = document.getElementById('pick');
+  var shown = ['drop', 'cat', 'robot', 'kid', 'bear'];
+  shown.forEach(function (id, i) {
+    var b = document.createElement('button');
+    b.textContent = Chibi.designs.filter(function (d) { return d.id == id; })[0].name;
+    b.className = i ? '' : 'on';
+    b.onclick = function () { [].forEach.call(pick.children, function (c) { c.className = ''; }); b.className = 'on'; Chibi.setAll('design', id); };
+    pick.appendChild(b);
+  });
+  Chibi.styles.forEach(function (s, i) {
+    var el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = '<div class="views"><canvas class="full"></canvas><canvas class="close"></canvas></div>' +
+      '<div class="cap"><b>S' + (i + 1) + ' · ' + s.name + '</b><span>' + s.note + '</span></div>';
+    grid.appendChild(el);
+    var cs = el.querySelectorAll('canvas');
+    Chibi.mount(cs[0], { design: 'drop', style: s.id });
+    Chibi.mount(cs[1], { design: 'drop', style: s.id, focus: 'head', yaw: -.2 });
+  });
+</script>
+</body>
+</html>

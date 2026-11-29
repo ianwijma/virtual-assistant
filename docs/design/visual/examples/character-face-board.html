@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character face board</title>
+<!--
+  Twelve faces on the same head: the shape and size of the eyes, where they
+  sit, and the mouth. Built by chibi-kit.js. Nothing here is decided.
+  See ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="character-board.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va">
+<div class="page">
+  <h1>Character faces</h1>
+  <p class="lead">Twelve faces on the same head. The face decides most of how cute, calm or lively the character feels. The buttons put the faces on another design.</p>
+  <div class="pick" id="pick"><i>Design</i></div>
+  <div class="grid g4" id="grid"></div>
+</div>
+<script>
+  var FACES = [
+    ['Oval eyes, small smile', 'The middle of the road. Friendly and clear.', { eye: 'oval', mouth: 'smile' }],
+    ['Dots, tiny mouth', 'As little as possible. Calm, and reads well when small.', { eye: 'dot', mouth: 'tiny', mouthY: -17 }],
+    ['Sparkling eyes, open mouth', 'Large eyes with colour, as in anime. The liveliest.', { eye: 'sparkle', mouth: 'open', eyeS: .95, eyeX: 24 }],
+    ['Tall eyes, small smile', 'Narrow upright eyes. A little cheeky.', { eye: 'tall', mouth: 'smile' }],
+    ['Smiling eyes, open mouth', 'Eyes closed in a laugh as its normal look.', { eye: 'happy', mouth: 'open' }],
+    ['Sparkling eyes, cat mouth', 'Large eyes and a "w" mouth. Very cute.', { eye: 'sparkle', mouth: 'cat', eyeS: .9, eyeX: 24, mouthY: -20 }],
+    ['Low and wide apart', 'Small features low on the head, far apart. The "kawaii" face.', { eye: 'dot', mouth: 'tiny', eyeX: 30, eyeY: -16, mouthY: -19, eyeS: .9 }],
+    ['Large and close together', 'Big eyes near each other. Baby-like.', { eye: 'oval', mouth: 'tiny', eyeX: 17, eyeY: -8, eyeS: 1.45, mouthY: -30, mouthS: .7 }],
+    ['Ringed eyes, round mouth', 'White around the eyes, so it can look in a direction.', { eye: 'ring', mouth: 'o', eyeX: 23 }],
+    ['Eyes only', 'No mouth at all. Quiet, a little mysterious.', { eye: 'oval', mouth: 'none', eyeS: 1.1 }],
+    ['Oval eyes, wide smile', 'A grin across the face. Cheerful, less sweet.', { eye: 'oval', mouth: 'wide', mouthY: -12, blush: false }],
+    ['Sleepy', 'Closed, resting eyes as its normal look. The calmest.', { eye: 'closed', mouth: 'tiny', mouthY: -22 }]
+  ];
+  var grid = document.getElementById('grid'), pick = document.getElementById('pick');
+  var start = (location.hash || '#ghost').slice(1);
+  ['ghost', 'drop', 'cat', 'bunny', 'kid', 'sprout'].forEach(function (id) {
+    var b = document.createElement('button');
+    b.textContent = Chibi.designs.filter(function (d) { return d.id == id; })[0].name;
+    b.className = id == start ? 'on' : '';
+    b.onclick = function () { [].forEach.call(pick.querySelectorAll('button'), function (c) { c.className = ''; }); b.className = 'on'; Chibi.setAll('design', id); };
+    pick.appendChild(b);
+  });
+  FACES.forEach(function (f, i) {
+    var el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = '<canvas class="head"></canvas><div class="cap"><b>F' + (i + 1) + ' · ' + f[0] + '</b><span>' + f[1] + '</span></div>';
+    grid.appendChild(el);
+    Chibi.mount(el.querySelector('canvas'), { design: start, style: 'soft', focus: 'head', yaw: -.18, over: { face: f[2] } });
+  });
+</script>
+</body>
+</html>
