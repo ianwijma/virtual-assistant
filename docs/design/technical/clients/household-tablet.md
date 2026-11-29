@@ -47,7 +47,8 @@ device uses the roomy density.
   running timer, the next reminder or the number of items on the shopping
   list. The shelf holds up to three of the most pressing: what is running
   now, then the next reminder, then one more. An admin can pin a bar that
-  always shows, and it takes one of the three places. See
+  always shows, for this device, or as a default for all household
+  devices, and it takes one of the three places. See
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **Several assistants.** A tablet shows one figure at a time. Only the
@@ -98,11 +99,19 @@ Mute, Chat, End and the field to type. See
 - **The column is empty until something is said,** with one quiet line.
 - **A question to approve that is not answered** stays in Notifications,
   under what needs attention, when its sheet closes with the conversation.
+  An approval that only one person can give counts silently as No once
+  the conversation stops. See [approvals](../server/approvals.md).
+- **Closing does not end the memory.** The assistant remembers the
+  conversation for the person who started it, for two minutes by default.
+  See [assistants](../voice/assistants.md).
 - **A recognised person** is named in a chip beside the assistant's name,
   and the accent changes to the person's own until the conversation ends.
   See [speaker identification](../voice/speaker-identification.md).
-- **A wrong match is corrected** by a touch on the chip, which offers the
-  other people and Guest, or by saying that it is someone else.
+- **A wrong match is reported** by a touch on the chip, or by saying that
+  the match is wrong. The touch does not offer other people: it only
+  reports. The conversation carries on as a guest, and the person the
+  voice was matched to and the admins are told that the voice needs
+  training. See [speaker identification](../voice/speaker-identification.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, unless guests are not allowed on this device or in the household.
   Then the assistant says that it cannot help. See
@@ -116,7 +125,10 @@ Mute, Chat, End and the field to type. See
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
   dark it gets. They are saved for the device.
-- **Everything else is for an admin.**
+- **Everything else is for an admin,** and is changed in the admin panel
+  only. The tablet's own settings hold the comfort settings and nothing
+  else, and the tablet has no sign-in of its own. A voice match is a
+  convenience, not security.
 - **When home cannot be reached,** a bar across the top says so. See
   [the clients](README.md).
 
@@ -128,12 +140,5 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-- Where an admin changes the settings of a household tablet that are not
-  comfort settings, and how they show at the tablet that they are an
-  admin. A voice match is a convenience, not security. Options: the
-  admin signs in on the tablet; or the rest is changed only in the admin
-  panel and the tablet's own settings hold the comfort settings only.
-  Recommendation: the admin panel only, since the tablet has no sign-in
-  of its own.
 - Can an iPad read the light in the room, as the dark setting needs? This
   is for research. Without it, an iPad uses the hours.
