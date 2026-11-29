@@ -861,3 +861,8 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
+- On a wide stage, where is the chip of the recognised person: beside the
+  assistant's name in the call header at the top left, or under the
+  figure? Two approved pages draw it differently. Suggested answer: beside
+  the assistant's name in the call header, in one place only; the stage
+  column page drops its chip under the figure. (from 6. Visual design)
