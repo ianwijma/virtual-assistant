@@ -51,6 +51,11 @@ is a question for the thread on the character.
 The server sends what is happening, and the device draws it. The server
 does not send positions or frames.
 
+- **The server stores a character's assets with the assistant.** A
+  device fetches them and keeps a copy, so it draws the character while
+  home cannot be reached. The size limit of a figure is set once the
+  route for the figures is known.
+
 ## What drives the character
 
 The character is not a fixed list of states. What it does follows from
@@ -59,7 +64,7 @@ when a notification comes in. These are its inputs.
 
 | Input | Comes from |
 |---|---|
-| The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state" |
+| The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted, winding down and a notification arrived |
 | Muted | The person, with the Mute button. The character looks muted. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
 | An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent when the clause it stands in starts to play |
@@ -82,6 +87,9 @@ when a notification comes in. These are its inputs.
   state of the assistant and reacts to the sound of the voice. It is
   still with reduced motion and in low-power mode, so the client reads
   both settings. See [glass](../../visual/glass.md).
+- **Events are added only when a behaviour needs them.** Until then the
+  server sends the state of the device and the flags above, and nothing
+  more.
 - **A device that does not show a character** is not offered character
   tags. Showing a character is a capability of the device. See
   [protocol](../server/protocol.md).
@@ -103,16 +111,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Which states and events the server sends to drive a character, beyond
-  the state of the device, such as a tool running, a notification
-  arriving, or a clause starting. The character thread names the
-  behaviours it needs, and the answer follows from them. Recommendation:
-  send the state of the device and a few flags (muted, winding down, a
-  notification arrived), and add events only when a behaviour needs
-  them.
-- Where a character's assets are stored, how they reach a device and
-  are kept there, how a device draws the character while home cannot be
-  reached, and the size limit of a figure. This depends on the route
-  chosen above, and on whether a person may bring their own figure.
-  Recommendation: the server stores them with the assistant, a device
-  fetches and keeps them, and the limit is set once the route is known.
+None at the moment.
