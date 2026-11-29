@@ -51,7 +51,8 @@ device uses the roomy density.
   alarm bar and the bar of urgent items. An admin sets for each tablet
   which kinds it shows, their order and the pinned bar, and can pin a bar
   that always shows, for this device, or as a default for all household
-  devices. A pinned bar takes one of the three places. See
+  devices. Any recognised household member may also change the chosen
+  lists by voice. A pinned bar takes one of the three places. See
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **Several assistants.** A tablet shows one figure at a time. Only the
@@ -114,7 +115,8 @@ Mute, Chat, End and the field to type. See
 - **A wrong match is reported** by a touch on the chip, or by saying that
   the match is wrong. The touch does not offer other people: it only
   reports. The conversation carries on as a guest, and the admins are
-  told, with a short snippet of the wake word to listen to. See
+  told, with a short snippet of the wake word to listen to, unless an
+  admin has switched snippets off. See
   [speaker identification](../voice/speaker-identification.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, unless guests are not allowed on this device or in the household.
