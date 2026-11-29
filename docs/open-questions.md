@@ -439,66 +439,54 @@ action panel, the clipboard item, the person picker and the timeline.
 101. How large are the drawings of the device preview?
    Suggested answer: One size everywhere: the phone 72 by 128 and the
    other three 128 by 92. (from 6. Visual design) [components]
-102. Is a request in the log of requests an item of the list column?
-   Suggested answer: Yes, an item of the list column with a third line,
-   the strip of its steps, so it keeps the column's width, hover and
-   chosen ground. (from 6. Visual design) [visual admin panel]
-   [components]
-103. Does the list of requests mark a request that composed a screen?
+102. Does the list of requests mark a request that composed a screen?
    Suggested answer: Yes, a small sparkle in the accent after the name
    on the row, and a line with a link on the page of the request. (from
    6. Visual design) [visual admin panel] [components]
-104. How does a failed request show in the log of requests?
+103. How does a failed request show in the log of requests?
    Suggested answer: The word Failed in the danger colour. (from 6.
    Visual design) [visual admin panel] [components]
-105. What does a change that was undone look like in the audit log?
+104. What does a change that was undone look like in the audit log?
    Suggested answer: It stays in the list, dimmed, with the word Undone,
    and a new entry says “Alex undid: …”. (from 6. Visual design) [visual
    admin panel] [components]
-106. Can an undo in the audit log itself be undone?
+105. Can an undo in the audit log itself be undone?
    Suggested answer: No. The entry of the undo has no button. To go
    back, the person makes the change again, as a new change with its own
    Undo. (from 6. Visual design) [visual admin panel] [components]
-107. Which filters does the audit log have?
-   Suggested answer: Three chips: Person, Kind of thing and Any time.
-   (from 6. Visual design) [visual admin panel] [components]
-108. In the image gallery, how is a picture removed or put first?
+106. In the image gallery, how is a picture removed or put first?
    Suggested answer: With a pointer, pointing at a picture or giving it
    focus shows a small round remove button on its corner. On touch,
    holding a picture opens a small menu: Move first, Remove. Removing
    asks no question: the picture goes at once and a line under the grid
    offers Undo. There is no drag to reorder, since the pictures change
    by themselves. (from 6. Visual design) [components]
-109. In the image gallery, how does the progress of an upload show?
+107. In the image gallery, how does the progress of an upload show?
    Suggested answer: A tile of its own after the pictures and before the
    add tile, with the picture dimmed, the word “Adding” and the thin
    line filling as it goes. A picture that fails stays as a tile that
    says “Could not add it” with Try again. (from 6. Visual design)
    [components]
-110. What does an empty image gallery show?
+108. What does an empty image gallery show?
    Suggested answer: The add tile alone with one sentence beside it
    (under it on a narrow page): “No pictures yet. Add some, and the
    devices that use this gallery will show them.” A device that uses an
    empty gallery shows the plain backdrop until a picture is added.
    (from 6. Visual design) [components]
-111. What does the character card show while its assistant talks?
+109. What does the character card show while its assistant talks?
    Suggested answer: The idle figure always, and while the assistant
    talks somewhere one extra line, “Talking now on Kitchen tablet”, with
    a green dot. The line goes when the talk ends. (from 6. Visual
    design) [components]
-112. Where does the character card sit beside the settings?
+110. How large is the character card beside the settings?
    Suggested answer: 280 wide (248 compact), top-aligned with the first
-   group, and it stays in view 16 from the top while the settings
+   group, and 16 from the top while it stays in view as the settings
    scroll. (from 6. Visual design) [components]
-113. Where does the character card sit on a narrow page?
+111. Where does the character card sit on a narrow page?
    Suggested answer: Above the settings, full width and lying across:
    the figure at the start (40 wide), and the name, phrase and chip
    beside it, about 100 high. (from 6. Visual design) [components]
-114. What do the chips of the character card read?
-   Suggested answer: “Household assistant” and “Personal assistant”.
-   (from 6. Visual design) [components]
-
-115. How does the keyboard travel between the search line, the area
+112. How does the keyboard travel between the search line, the area
    chips and the list of the launcher? Drawn on [the launcher head
    page](design/visual/components/composed/launcher-head.html).
    Suggested answer: The keyboard stays in the line while Up and Down
@@ -509,7 +497,7 @@ action panel, the clipboard item, the person picker and the timeline.
    goes back to the line. Esc steps back one level at a time: it clears
    the words, then leaves the area, then closes the launcher. (from 6.
    Visual design) [visual desktop] [components]
-116. What does the launcher show when a typed word matches nothing?
+113. What does the launcher show when a typed word matches nothing?
    Drawn on [the launcher results
    page](design/visual/components/composed/launcher-results.html).
    Suggested answer: One sentence, “Nothing matches “zxq”.”, and under
@@ -518,13 +506,7 @@ action panel, the clipboard item, the person picker and the timeline.
    saying that Enter asks the assistant. When home cannot be reached the
    row is off and says it needs home. (from 6. Visual design) [visual
    desktop] [components]
-117. Does the highlighted row of the launcher keep its own key
-   combination beside Enter? Drawn on [the launcher results
-   page](design/visual/components/composed/launcher-results.html).
-   Suggested answer: No. It shows Enter only, so the hint is one key and
-   never moves. The other choice shows both: the combination, then
-   Enter. (from 6. Visual design) [visual desktop] [components]
-118. Which hints does the foot of the launcher show in the settings and
+114. Which hints does the foot of the launcher show in the settings and
    in talking, and does Esc in talking go back to the search or close
    the launcher? Drawn on [the launcher foot
    page](design/visual/components/composed/launcher-foot.html).
@@ -533,7 +515,7 @@ action panel, the clipboard item, the person picker and the timeline.
    the search, as the earlier mockup says. A new line in the field
    (Shift with Enter) gets no hint. (from 6. Visual design) [visual
    desktop] [components]
-119. Where does the count of changes waiting to be sent go in the
+115. Where does the count of changes waiting to be sent go in the
    launcher while home cannot be reached? Drawn on [the launcher foot
    page](design/visual/components/composed/launcher-foot.html).
    Suggested answer: In the foot, right after the person's name, as a
@@ -543,34 +525,28 @@ action panel, the clipboard item, the person picker and the timeline.
    cannot be pressed and has no hint of its own; the words of a single
    waiting change stay on its row. (from 6. Visual design) [visual
    desktop] [components]
-120. What happens to the hints of the launcher's foot when the window is
+116. What happens to the hints of the launcher's foot when the window is
    too narrow for all of them? Drawn on [the launcher foot
    page](design/visual/components/composed/launcher-foot.html).
    Suggested answer: They drop from the end, the least important first:
    Esc, then Ctrl K, and Enter stays last. The name is cut with dots
    before any hint drops. The other choice is to shorten a hint to its
    key alone. (from 6. Visual design) [visual desktop] [components]
-121. Where does the signed-in person sit in the foot of the launcher?
-   Drawn on [the launcher foot
-   page](design/visual/components/composed/launcher-foot.html).
-   Suggested answer: At the left of the foot in every view: the
-   settings, talking and the lists alike. (from 6. Visual design)
-   [visual desktop] [components]
-122. Does a search inside an area of the launcher, such as the
+117. Does a search inside an area of the launcher, such as the
    clipboard, fall back to asking the assistant when nothing matches?
    Drawn on [the launcher results
    page](design/visual/components/composed/launcher-results.html).
    Suggested answer: No. It says “Nothing on the clipboard matches
    “zxq”.” and offers no row. Only the main search falls back to the
    assistant. (from 6. Visual design) [visual desktop] [components]
-123. What does the banner for home out of reach say in the launcher?
+118. What does the banner for home out of reach say in the launcher?
    Drawn on [the launcher head
    page](design/visual/components/composed/launcher-head.html).
    Suggested answer: The shortened “Home cannot be reached. Copy from
    14:02.” with Try again, since the launcher is narrow. The other
    clients say “Showing the copy from 14:02.” (from 6. Visual design)
    [visual desktop] [components]
-124. Does the action panel have a search line? Drawn on [the action
+119. Does the action panel have a search line? Drawn on [the action
    panel page](design/visual/components/composed/action-panel.html).
    Suggested answer: Only where it holds more than eight actions, such
    as a text with the actions that modules add: a line at the top, where
@@ -578,7 +554,7 @@ action panel, the clipboard item, the person picker and the timeline.
    eight or fewer there is no line. By touch the line is left out. The
    other choice is a search line always. (from 6. Visual design) [visual
    desktop] [components]
-125. How does the action panel show an action that cannot work now, such
+120. How does the action panel show an action that cannot work now, such
    as while home cannot be reached? Drawn on [the action panel
    page](design/visual/components/composed/action-panel.html).
    Suggested answer: The action is dimmed, cannot be reached with the
@@ -586,38 +562,32 @@ action panel, the clipboard item, the person picker and the timeline.
    says why, with a crossed cloud: “Home cannot be reached”. The other
    choice is the dimmed action alone, with no reason. (from 6. Visual
    design) [visual desktop] [components]
-126. Which keys do the timer's own actions have in the action panel?
+121. Which keys do the timer's own actions have in the action panel?
    Drawn on [the action panel
    page](design/visual/components/composed/action-panel.html).
    Suggested answer: Ctrl and Space for Pause, which also resumes; Ctrl
    and the plus sign for Add 1 minute; and Cancel the timer takes Ctrl
    and Backspace, as Delete does. The wording of Cancel follows the
    timer card. (from 6. Visual design) [visual desktop] [components]
-127. How wide is the action panel? Drawn on [the action panel
+122. How wide is the action panel? Drawn on [the action panel
    page](design/visual/components/composed/action-panel.html).
    Suggested answer: 320 wide, and the menu of the tray icon, which is
    the same menu, 256. (from 6. Visual design) [visual desktop]
    [components]
-128. In which order are the groups of the action panel? Drawn on [the
-   action panel
-   page](design/visual/components/composed/action-panel.html).
-   Suggested answer: First the actions every item has, then the actions
-   of that kind of item, and Delete last, with a divider between the
-   groups. (from 6. Visual design) [visual desktop] [components]
-129. What happens to a long action name in the action panel? Drawn on
+123. What happens to a long action name in the action panel? Drawn on
    [the action panel
    page](design/visual/components/composed/action-panel.html).
    Suggested answer: By touch a long name wraps onto a second line. With
    a keyboard it is cut with dots on one line. (from 6. Visual design)
    [visual desktop] [components]
-130. How does the sheet of a clipboard item look while home cannot be
+124. How does the sheet of a clipboard item look while home cannot be
    reached? Drawn on [the clipboard item
    page](design/visual/components/composed/clipboard-item.html).
    Suggested answer: Send to a device is dimmed, since it needs home.
    The reason is given in the action panel; the sheet only dims the
    button. Everything else works on this phone. (from 6. Visual design)
    [components]
-131. Is an item copied from a password manager hidden? Drawn on [the
+125. Is an item copied from a password manager hidden? Drawn on [the
    clipboard item
    page](design/visual/components/composed/clipboard-item.html).
    Suggested answer: Yes. Its row shows a lock and the word “Hidden”,
@@ -625,25 +595,25 @@ action panel, the clipboard item, the person picker and the timeline.
    of the field. Show lasts while the item is open. The item says it is
    kept on that computer only and is not synced. The other choice is to
    show every item as it is. (from 6. Visual design) [components]
-132. Where do pinned clipboard items sit in the list? Drawn on [the
+126. Where do pinned clipboard items sit in the list? Drawn on [the
    clipboard item
    page](design/visual/components/composed/clipboard-item.html).
    Suggested answer: They stay in time order and carry the pin mark. The
    other choice is a Pinned group above the newest. (from 6. Visual
    design) [components]
-133. Which actions does the sheet of a clipboard item hold? Drawn on
+127. Which actions does the sheet of a clipboard item hold? Drawn on
    [the clipboard item
    page](design/visual/components/composed/clipboard-item.html).
    Suggested answer: Six, in this order: Copy (the primary button),
    Open, Save to a file, Pin, Send to a device and Delete. (from 6.
    Visual design) [components]
-134. How many lines does the row of a clipboard item have? Drawn on [the
+128. How many lines does the row of a clipboard item have? Drawn on [the
    clipboard item
    page](design/visual/components/composed/clipboard-item.html).
    Suggested answer: Two on a phone: the text, and under it where and
    when it came from. In the launcher one. (from 6. Visual design)
    [components]
-135. How does the person picker hold many people and long names? Drawn
+129. How does the person picker hold many people and long names? Drawn
    on [the person picker
    page](design/visual/components/composed/person-picker.html).
    Suggested answer: The row wraps, three to a line, in the window and
@@ -651,7 +621,7 @@ action panel, the clipboard item, the person picker and the timeline.
    with a fade at the cut. A name that is too long is cut with dots on
    one line. A search field for a very long list is left out for now.
    (from 6. Visual design) [components]
-136. How does a card that asks for a person or a device take its answer?
+130. How does a card that asks for a person or a device take its answer?
    Drawn on [the person picker
    page](design/visual/components/composed/person-picker.html).
    Suggested answer: Always with a Done button (Send for a device),
@@ -664,7 +634,7 @@ action panel, the clipboard item, the person picker and the timeline.
    no passcode is used, as on a tablet or in a call, the row alone is
    the choice. The “Signed in” line is only in the account switch. (from
    6. Visual design) [components]
-137. How wide is the person picker on a narrow and on a wide screen?
+131. How wide is the person picker on a narrow and on a wide screen?
    Drawn on [the person picker
    page](design/visual/components/composed/person-picker.html).
    Suggested answer: The account switch is a window 320 wide everywhere,
@@ -673,7 +643,7 @@ action panel, the clipboard item, the person picker and the timeline.
    the centred card sheet, with the row centred. A wide sheet does not
    grow to hold five people on a line. (from 6. Visual design)
    [components]
-138. What does the Timeline show on an empty day? Drawn on [the timeline
+132. What does the Timeline show on an empty day? Drawn on [the timeline
    page](design/visual/components/composed/timeline.html).
    Suggested answer: The Now mark stays, with one sentence under it:
    “Nothing has happened today, and nothing is coming.” With only the
@@ -681,21 +651,19 @@ action panel, the clipboard item, the person picker and the timeline.
    today.” With only what is coming empty, nothing is said. The other
    choice drops the Now mark and shows the sentence in the middle of the
    screen. (from 6. Visual design) [components]
-139. How does the Timeline sit on a wide screen? Drawn on [the timeline
+133. How does the Timeline sit on a wide screen? Drawn on [the timeline
    page](design/visual/components/composed/timeline.html).
    Suggested answer: As one column of at most 640 on a plain page beside
    the side bar, with the cards plain and a page head above; the rail
    and the times stay the same. Two days side by side are left out.
    (from 6. Visual design) [components]
-140. In what order does the Timeline run, where does it open, and where
-   do the times and the day labels go? Drawn on [the timeline
+134. Where does the Timeline open, in which order does it run within each
+   side of the Now mark, and how is a day marked? Drawn on [the timeline
    page](design/visual/components/composed/timeline.html).
-   Suggested answer: What is coming is above the Now mark and what
-   happened below it, newest first. It opens at Now. The times stand in
-   a column at the left of the rail. A day is marked by a label in the
-   card column, and the rail runs on. The other choices are oldest
-   first, opening at the top, the time at the end of the card, and a
-   label across the whole width. (from 6. Visual design) [components]
+   Suggested answer: It opens at Now. Each side runs newest first. A day
+   is marked by a label in the card column, and the rail runs on. The
+   other choices are oldest first, opening at the top, and a label across
+   the whole width. (from 6. Visual design) [components]
 
 
 ## 1. Now

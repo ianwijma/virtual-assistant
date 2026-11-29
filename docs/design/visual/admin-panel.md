@@ -81,6 +81,20 @@ Status: agreed.
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
   log is filtered by person, by kind of change and by date.
+- **A request in the log is an item of the list with a small strip of its
+  steps under it, the slowest step in the accent.** The page of one
+  request shows every step as a bar on a line of time, with its name and
+  how long it took.
+- **The audit log has one entry per change:** the person's avatar, what
+  changed in plain words, the old value struck through and the new one,
+  who and when, and Undo at its end or the reason where it cannot be
+  undone. Filter chips above are for the person, the kind of thing and
+  the time, and a label marks each day.
+- **The gallery of pictures is a grid with an add tile at its end;** the
+  devices that use it show as chips, and removing a gallery is among the
+  dangerous actions at the end of its page.
+- **The page of an assistant has the character card beside its
+  settings,** which stays in view while they scroll.
 - **At the width of a phone the destinations are a plain list under the
   search field.**
 - **A new device is set up in five short steps:** a welcome; finding the
@@ -96,10 +110,6 @@ Status: agreed.
   [the request timeline page](components/composed/request-timeline.html)
   and [the audit log page](components/composed/audit-log.html).
   Suggested answer: No table for now.
-- Is a request in the log of requests an item of the list column?
-  Suggested answer: Yes, an item of the list column with a third line, the
-  strip of its steps, so it keeps the column's width, hover and chosen
-  ground.
 - Does the list of requests mark a request that composed a screen?
   Suggested answer: Yes, a small sparkle in the accent after the name on
   the row, and a line with a link on the page of the request.
@@ -111,5 +121,3 @@ Status: agreed.
 - Can an undo in the audit log itself be undone?
   Suggested answer: No. The entry of the undo has no button. To go back,
   the person makes the change again, as a new change with its own Undo.
-- Which filters does the audit log have?
-  Suggested answer: Three chips: Person, Kind of thing and Any time.

@@ -93,6 +93,13 @@ Status: agreed.
 - **While a person talks to the assistant the launcher widens:** the
   character stands on the left at about a third of the width, and the
   conversation and the field to type are on the right.
+- **The search line has a row of chips under it,** the person's four areas
+  and All. The list shows "Running now" first, then every action with its
+  keys at the end, and the highlighted row shows Enter. The foot has the
+  person at its left and the keys of the view at its right.
+- **The panel of more actions is a menu in groups:** what every item can
+  do, what this kind can do, and Delete last, in the danger colour. Each
+  action shows its Ctrl key.
 - **The tray icon is the solid small form of the logo,** in one colour
   that follows the system tray.
 - **The account switch shows the people as photos in their rings, and then
@@ -162,11 +169,6 @@ tried out in use.
   keys do not change. The other choice is the sentence alone, saying
   that Enter asks the assistant. When home cannot be reached the row is
   off and says it needs home.
-- Does the highlighted row of the launcher keep its own key combination
-  beside Enter? Drawn on [the launcher results
-  page](components/composed/launcher-results.html).
-  Suggested answer: No. It shows Enter only, so the hint is one key and
-  never moves. The other choice shows both: the combination, then Enter.
 - Which hints does the foot of the launcher show in the settings and in
   talking, and does Esc in talking go back to the search or close the
   launcher? Drawn on [the launcher foot
@@ -191,10 +193,6 @@ tried out in use.
   Esc, then Ctrl K, and Enter stays last. The name is cut with dots
   before any hint drops. The other choice is to shorten a hint to its
   key alone.
-- Where does the signed-in person sit in the foot of the launcher? Drawn
-  on [the launcher foot page](components/composed/launcher-foot.html).
-  Suggested answer: At the left of the foot in every view: the settings,
-  talking and the lists alike.
 - Does a search inside an area of the launcher, such as the clipboard,
   fall back to asking the assistant when nothing matches? Drawn on [the
   launcher results page](components/composed/launcher-results.html).
@@ -230,11 +228,6 @@ tried out in use.
   page](components/composed/action-panel.html).
   Suggested answer: 320 wide, and the menu of the tray icon, which is
   the same menu, 256.
-- In which order are the groups of the action panel? Drawn on [the
-  action panel page](components/composed/action-panel.html).
-  Suggested answer: First the actions every item has, then the actions
-  of that kind of item, and Delete last, with a divider between the
-  groups.
 - What happens to a long action name in the action panel? Drawn on [the
   action panel page](components/composed/action-panel.html).
   Suggested answer: By touch a long name wraps onto a second line. With

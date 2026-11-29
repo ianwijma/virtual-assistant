@@ -3,9 +3,9 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: the core components are approved by the owner. They are drawn
-in [the component library](components/README.md). The components
-composed from them are being built and shown to the owner four at a time.
+Status: the core components and the 37 composed components are approved
+by the owner. They are drawn in
+[the component library](components/README.md).
 
 ## Design
 
@@ -302,6 +302,39 @@ composed from them are being built and shown to the owner four at a time.
 - **The colour wheel is one ring with two handles.** The two colours are
   shown under it with their names and no colour codes, and a switch "One
   colour only" gives a character a single colour.
+- **The image gallery is a grid of pictures with an add tile at its
+  end.** The devices that use the gallery show as chips. Removing a
+  gallery is among the dangerous actions at the end of its page.
+- **The character card is a glass card with the whole figure, the
+  assistant's name, its wake phrase and a chip,** "Household assistant" or
+  "Personal assistant". It stands beside the settings of the assistant and
+  stays in view while they scroll.
+- **The launcher's search line has a row of chips under it,** the person's
+  four areas and All. The list shows "Running now" first, then every
+  action with its keys at the end, and the highlighted row shows Enter.
+  The foot has the person at its left and the keys of the view at its
+  right.
+- **The action panel is a menu of more actions in groups:** what every
+  item can do, what this kind can do, and Delete last, in the danger
+  colour. With a keyboard each action shows its Ctrl key; by touch it is
+  the menu of a held row, without keys.
+- **A clipboard item is a row with the icon of its kind, its first words
+  and when it was copied,** and a pin on a pinned one. In the launcher a
+  preview beside the list shows the whole content and where it came from.
+- **The person picker shows people as large avatars in their rings.**
+  Choosing one in the account switch asks for their passcode, with Show
+  and Hide.
+- **The Timeline is a rail with the times at its left.** What is coming is
+  above a "Now" mark and what happened is below it, dimmed.
+- **A request in the admin panel's log is an item of the list with a small
+  strip of its steps under it, the slowest step in the accent.** The page
+  of one request shows every step as a bar on a line of time, with its
+  name and how long it took.
+- **The audit log has one entry per change:** the person's avatar, what
+  changed in plain words, the old value struck through and the new one,
+  who and when, and Undo at its end or the reason where it cannot be
+  undone. Filter chips above are for the person, the kind of thing and
+  the time, and a label marks each day.
 
 ## The core components
 
@@ -702,10 +735,6 @@ dark, built from [components.css](examples/components.css).
 - How large are the drawings of the device preview?
   Suggested answer: One size everywhere: the phone 72 by 128 and the other
   three 128 by 92.
-- Is a request in the log of requests an item of the list column?
-  Suggested answer: Yes, an item of the list column with a third line, the
-  strip of its steps, so it keeps the column's width, hover and chosen
-  ground.
 - Does the list of requests mark a request that composed a screen?
   Suggested answer: Yes, a small sparkle in the accent after the name on
   the row, and a line with a link on the page of the request.
@@ -717,8 +746,6 @@ dark, built from [components.css](examples/components.css).
 - Can an undo in the audit log itself be undone?
   Suggested answer: No. The entry of the undo has no button. To go back,
   the person makes the change again, as a new change with its own Undo.
-- Which filters does the audit log have?
-  Suggested answer: Three chips: Person, Kind of thing and Any time.
 - In the image gallery, how is a picture removed or put first?
   Suggested answer: With a pointer, pointing at a picture or giving it
   focus shows a small round remove button on its corner. On touch, holding
@@ -740,15 +767,14 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: The idle figure always, and while the assistant talks
   somewhere one extra line, “Talking now on Kitchen tablet”, with a green
   dot. The line goes when the talk ends.
-- Where does the character card sit beside the settings?
+- How large is the character card beside the settings?
   Suggested answer: 280 wide (248 compact), top-aligned with the first
-  group, and it stays in view 16 from the top while the settings scroll.
+  group, and 16 from the top while it stays in view as the settings
+  scroll.
 - Where does the character card sit on a narrow page?
   Suggested answer: Above the settings, full width and lying across: the
   figure at the start (40 wide), and the name, phrase and chip beside it,
   about 100 high.
-- What do the chips of the character card read?
-  Suggested answer: “Household assistant” and “Personal assistant”.
 - How does the keyboard travel between the search line, the area chips
   and the list of the launcher? Drawn on [the launcher head
   page](components/composed/launcher-head.html).
@@ -767,11 +793,6 @@ dark, built from [components.css](examples/components.css).
   keys do not change. The other choice is the sentence alone, saying
   that Enter asks the assistant. When home cannot be reached the row is
   off and says it needs home.
-- Does the highlighted row of the launcher keep its own key combination
-  beside Enter? Drawn on [the launcher results
-  page](components/composed/launcher-results.html).
-  Suggested answer: No. It shows Enter only, so the hint is one key and
-  never moves. The other choice shows both: the combination, then Enter.
 - Which hints does the foot of the launcher show in the settings and in
   talking, and does Esc in talking go back to the search or close the
   launcher? Drawn on [the launcher foot
@@ -796,10 +817,6 @@ dark, built from [components.css](examples/components.css).
   Esc, then Ctrl K, and Enter stays last. The name is cut with dots
   before any hint drops. The other choice is to shorten a hint to its
   key alone.
-- Where does the signed-in person sit in the foot of the launcher? Drawn
-  on [the launcher foot page](components/composed/launcher-foot.html).
-  Suggested answer: At the left of the foot in every view: the settings,
-  talking and the lists alike.
 - Does a search inside an area of the launcher, such as the clipboard,
   fall back to asking the assistant when nothing matches? Drawn on [the
   launcher results page](components/composed/launcher-results.html).
@@ -835,11 +852,6 @@ dark, built from [components.css](examples/components.css).
   page](components/composed/action-panel.html).
   Suggested answer: 320 wide, and the menu of the tray icon, which is
   the same menu, 256.
-- In which order are the groups of the action panel? Drawn on [the
-  action panel page](components/composed/action-panel.html).
-  Suggested answer: First the actions every item has, then the actions
-  of that kind of item, and Delete last, with a divider between the
-  groups.
 - What happens to a long action name in the action panel? Drawn on [the
   action panel page](components/composed/action-panel.html).
   Suggested answer: By touch a long name wraps onto a second line. With
@@ -907,12 +919,10 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: As one column of at most 640 on a plain page beside
   the side bar, with the cards plain and a page head above; the rail and
   the times stay the same. Two days side by side are left out.
-- In what order does the Timeline run, where does it open, and where do
-  the times and the day labels go? Drawn on [the timeline
+- Where does the Timeline open, in which order does it run within each
+  side of the Now mark, and how is a day marked? Drawn on [the timeline
   page](components/composed/timeline.html).
-  Suggested answer: What is coming is above the Now mark and what
-  happened below it, newest first. It opens at Now. The times stand in a
-  column at the left of the rail. A day is marked by a label in the card
-  column, and the rail runs on. The other choices are oldest first,
-  opening at the top, the time at the end of the card, and a label
-  across the whole width.
+  Suggested answer: It opens at Now. Each side runs newest first. A day
+  is marked by a label in the card column, and the rail runs on. The
+  other choices are oldest first, opening at the top, and a label across
+  the whole width.

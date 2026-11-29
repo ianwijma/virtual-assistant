@@ -7,15 +7,16 @@ follow are in [components.md](../components.md).
 Status: the owner has approved the 25 core components and the films.
 The five mockups are redrawn from them, and the owner has agreed to the
 redraw. All 37 composed components are drawn (the folded call counts as its
-own, drawn on the Call controls page); twenty-six of them are approved and
-eleven are to review.
+own, drawn on the Call controls page) and approved. The cards of the A2UI
+catalog that have no page yet, and the films of the composed components
+beyond the two made, are still to come.
 
 ## How it is built up
 
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | All 37 drawn; twenty-six approved, eleven to review |
+| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
@@ -61,7 +62,7 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-All 37 are drawn (the folded call counts as its own component, drawn on the Call controls page). Twenty-six are approved and eleven are to review.
+All 37 are drawn (the folded call counts as its own component, drawn on the Call controls page) and approved.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
@@ -90,17 +91,17 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Accent picker](composed/accent-picker.html) | Accent | Chooses the accent of the household, of a device or of a person, and the two colours of a character: seven swatches with names, pairs that go together, a link to make your own, a line on readability and a small preview. | Approved |
 | [Colour wheel](composed/colour-wheel.html) | Accent | Makes your own accent: one ring of hues with two handles, for the main and the second colour, and the two colours as wells with their names. It works by touch, mouse and the arrow keys; there is no field to type a value in. | Approved |
 | [Device preview](composed/device-preview.html) | Accent | Small drawings of the phone, the tablet, the desktop launcher and the admin panel in the chosen accent, in light and dark, so that a person sees the accent at work before saving. | Approved |
-| [Request timeline](composed/request-timeline.html) | Admin | The admin panel's log of requests: each request is a row with a small strip of its steps, and the page of one request shows each step as a bar on a shared time axis. Only admins open it. | To review |
-| [Audit log](composed/audit-log.html) | Admin | The admin panel's list of every change of a setting: who changed what, from which value to which, and when, with Undo at the end or a short reason where it cannot be undone, and filter chips above. | To review |
-| [Image gallery](composed/image-gallery.html) | Admin | The pictures of a wallpaper gallery: a grid of 4:3 pictures with an add tile, the small strip of them on a device's page, and a gallery as an item of a list. | To review |
-| [Character card](composed/character-card.html) | Admin | A glass card that presents an assistant's character: the whole figure, its name, the phrase that wakes it and a chip for its role. It sits beside the settings on an assistant's page and is the "Character" of the A2UI catalog. | To review |
-| [Launcher head](composed/launcher-head.html) | Desktop launcher | The top of the desktop launcher: the search line, and under it the row of area chips (the person's four and All). It has no ground of its own, since the window is clear thick glass. It is used with the keyboard, in the compact density. It also has the wait line under it, and the banner for home out of reach. | To review |
-| [Launcher results](composed/launcher-results.html) | Desktop launcher | The list under the head of the desktop launcher. Before anything is typed it shows what is running now, then every action. While typing it shows the results in small groups, with the typed words marked. Each row has an icon, a title, a quiet second part on the same line, and at its end the key of its main action. Compact, used with the keyboard. | To review |
-| [Launcher foot](composed/launcher-foot.html) | Desktop launcher | The bottom bar of the desktop launcher. At its start the signed-in person, a small avatar and the name, which opens the account switch. At its end the key hints of the view that is open, such as Enter, Ctrl K and Esc. Compact, used with the keyboard. | To review |
-| [Action panel](composed/action-panel.html) | Desktop launcher | The more actions of the highlighted thing, as one menu. With a keyboard it opens with Ctrl and K and every action ends in its key. By touch or right click it is the same actions as the menu of a held row, with no keys. The tray icon's menu is this same menu. It also serves the phone, as the menu of a held row. | To review |
-| [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | To review |
-| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; whether it is one is not decided. | To review |
-| [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | To review |
+| [Request timeline](composed/request-timeline.html) | Admin | The admin panel's log of requests: each request is a row with a small strip of its steps, and the page of one request shows each step as a bar on a shared time axis. Only admins open it. | Approved |
+| [Audit log](composed/audit-log.html) | Admin | The admin panel's list of every change of a setting: who changed what, from which value to which, and when, with Undo at the end or a short reason where it cannot be undone, and filter chips above. | Approved |
+| [Image gallery](composed/image-gallery.html) | Admin | The pictures of a wallpaper gallery: a grid of 4:3 pictures with an add tile, the small strip of them on a device's page, and a gallery as an item of a list. | Approved |
+| [Character card](composed/character-card.html) | Admin | A glass card that presents an assistant's character: the whole figure, its name, the phrase that wakes it and a chip for its role. It sits beside the settings on an assistant's page and is the "Character" of the A2UI catalog. | Approved |
+| [Launcher head](composed/launcher-head.html) | Desktop launcher | The top of the desktop launcher: the search line, and under it the row of area chips (the person's four and All). It has no ground of its own, since the window is clear thick glass. It is used with the keyboard, in the compact density. It also has the wait line under it, and the banner for home out of reach. | Approved |
+| [Launcher results](composed/launcher-results.html) | Desktop launcher | The list under the head of the desktop launcher. Before anything is typed it shows what is running now, then every action. While typing it shows the results in small groups, with the typed words marked. Each row has an icon, a title, a quiet second part on the same line, and at its end the key of its main action. Compact, used with the keyboard. | Approved |
+| [Launcher foot](composed/launcher-foot.html) | Desktop launcher | The bottom bar of the desktop launcher. At its start the signed-in person, a small avatar and the name, which opens the account switch. At its end the key hints of the view that is open, such as Enter, Ctrl K and Esc. Compact, used with the keyboard. | Approved |
+| [Action panel](composed/action-panel.html) | Desktop launcher | The more actions of the highlighted thing, as one menu. With a keyboard it opens with Ctrl and K and every action ends in its key. By touch or right click it is the same actions as the menu of a held row, with no keys. The tray icon's menu is this same menu. It also serves the phone, as the menu of a held row. | Approved |
+| [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | Approved |
+| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; whether it is one is not decided. | Approved |
+| [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
 
 ## How the core components move
 

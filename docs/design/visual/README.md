@@ -4,7 +4,8 @@ How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
 Status: agreed for the first release, apart from the character, which
-has a thread of its own. The mockups of each client are agreed.
+has a thread of its own. The mockups of each client are agreed. The core
+components and the 37 composed components are approved.
 
 ## What is being designed
 
@@ -175,7 +176,8 @@ everywhere is written in the file of its subject, such as
    written as [tokens](tokens.md). The first values are agreed.
 3. **Components:** every shared element drawn on a page of its own, in
    [the component library](components/README.md). The core components
-   are approved. See [components](components.md).
+   and the 37 composed components are approved. See
+   [components](components.md).
 4. **Low-fidelity mockups** of each client. They show layout and content,
    not polish, so that an agent can combine them with the design language.
    The five are agreed, and are drawn from the component library. See
@@ -206,7 +208,7 @@ everywhere is written in the file of its subject, such as
 | [assistant-visuals.md](assistant-visuals.md) | How an assistant appears and reacts to speech | Started |
 | [tokens.md](tokens.md) | The full set of tokens | A first set |
 | [components.md](components.md) | The shared components and how they behave | Started |
-| [components/](components/README.md) | The component library: every shared element on a page of its own | Core components approved |
+| [components/](components/README.md) | The component library: every shared element on a page of its own | Core and composed components approved |
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |

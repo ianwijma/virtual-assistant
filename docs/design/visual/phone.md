@@ -83,6 +83,11 @@ Status: agreed.
 - **The sheet of a clipboard item shows its whole content, and where and
   when it was copied.** Its buttons are the actions of the desktop: Copy,
   Open, Save to a file, Pin, Send to a device and Delete.
+- **The Timeline is a rail with the times at its left.** What is coming is
+  above a "Now" mark and what happened is below it, dimmed.
+- **The phone's menu of a held row is the panel of more actions, without
+  keys.** A clipboard item is a row with the icon of its kind, its first
+  words and when it was copied, and a pin on a pinned one.
 
 ## Open questions
 
