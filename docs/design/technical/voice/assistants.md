@@ -53,7 +53,8 @@ device. A household can have several, each a distinct character.
   one guest cannot be told apart from another: all guests share one
   memory for the whole household. A recognised person does not get it,
   and a guest does not get a person's. By default it follows the same
-  setting for how long a conversation is remembered as everyone else.
+  setting for how long a conversation is remembered as everyone else:
+  guests have no memory time of their own.
 - **The time can be set, up to one hour at most for now.** It is set for
   the whole server, for each person, and by a person for each device.
   The most specific wins: the person's setting for a device, then the
@@ -148,7 +149,5 @@ is used.
 
 ## Open questions
 
-- Whether guests get a shorter memory time of their own, or none after
-  the conversation closes.
 - Long-term memory after the first release: what is kept, when it is
   forgotten, and how conversations are compacted.
