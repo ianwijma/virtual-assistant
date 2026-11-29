@@ -110,6 +110,7 @@ exist so far:
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to |
 | A household device: its comfort settings | Anyone at the tablet |
+| A household device: the lists on its glance bars | An admin, and any recognised household member, by voice or in the tablet's settings |
 | A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
