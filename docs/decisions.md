@@ -524,3 +524,4 @@ are 25 November 2026 unless a section says otherwise.
 | 497 | A multi-line field grows to eight lines and then scrolls inside | [components](design/visual/components.md) |
 | 498 | The compact slider is 12 at rest, 16 when pointed at and 20 while dragged | [components](design/visual/components.md) |
 | 499 | The core components pull request is merged once the components are approved, the mockups are redrawn and the questions on the core components are answered | [components](design/visual/components/README.md) |
+| 500 | The character is always shown as its whole body, never as a head alone | [assistant visuals](design/visual/assistant-visuals.md) |

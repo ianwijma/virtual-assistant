@@ -54,9 +54,10 @@
 .character::before { left: 30%; } .character::after { right: 30%; }
 .character.listening { animation: va-breathe 1.6s var(--ease) infinite alternate; }
 .character.muted { filter: grayscale(1); opacity: .6; }
+.figure:has(> .character.muted)::after { filter: grayscale(1); opacity: .6; }
 @keyframes va-breathe { to { transform: scale(1.06); } }
 
-/* A whole figure: the same placeholder with a body, for where the character has the screen. */
+/* A whole figure: the placeholder with its body. The character is always shown like this, at every size, never as a head alone. */
 .figure { display: inline-flex; flex-direction: column; align-items: center; flex: none; }
 .figure::after { content: ""; width: calc(var(--size, 64px) * .78); height: calc(var(--size, 64px) * .9); margin-top: calc(var(--size, 64px) * -.08);
   border-radius: 40% 40% 28% 28% / 34% 34% 20% 20%;

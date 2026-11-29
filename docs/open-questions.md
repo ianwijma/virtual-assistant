@@ -213,9 +213,9 @@ detail.
 
 ### Assistant visuals
 
-30. Where the character is shown as a small head today, such as in a
-   list row or in the header of the folded call, is that the character
-   far away, or a picture of it apart from the room? [assistant visuals]
+30. Where the character is shown small, such as in a list row or in
+   the header of the folded call, is that the character far away, or a
+   picture of it apart from the room? [assistant visuals]
 31. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
 32. How much power does a three-dimensional figure use on an old tablet

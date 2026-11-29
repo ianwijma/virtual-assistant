@@ -33,9 +33,13 @@ is how the rest of the design makes room for it.
   final. A simple three-dimensional figure is the form the owner has in
   mind, if research shows it can be drawn in every client. The figures
   are redesigned in full later.
-- **A figure can grow over time.** It may start as a head only. Later it
-  can be a whole figure that moves across the screen. A plain form, such
-  as a sound wave, is possible for an assistant without a figure.
+- **A figure is always shown as its whole body,** never as a head
+  alone. A head without a body can upset children. Where a small picture
+  of the character is needed, such as in a list row, the whole figure is
+  drawn small.
+- **A figure can grow over time.** Later it can move across the
+  screen. A plain form, such as a sound wave, is possible for an
+  assistant without a figure.
 - **The figure in the examples and mockups is the figure for now:** a
   simple shape with two eyes, drawn flat with a little depth, that can
   look around. It stays until the figures are designed.
@@ -109,9 +113,9 @@ Assumed:
 
 These are for the thread on the character.
 
-- Where the character is shown as a small head today, such as in a list
-  row or in the header of the folded call, is that the character far
-  away, or a picture of it apart from the room?
+- Where the character is shown small, such as in a list row or in the
+  header of the folded call, is that the character far away, or a
+  picture of it apart from the room?
 - With reduced motion, how does the character get from one place to
   another without walking?
 - How much power does a three-dimensional figure use on an old tablet
