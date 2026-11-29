@@ -304,6 +304,7 @@ this work is merged. These decisions reach into it:
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
 | The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
 | Settings pages made by hand, a generated page allowed | [A2UI](../technical/a2ui.md) |
+| The catalog of described screens also holds base components, the core components, so an assistant can ask a person for input inside a card | [A2UI](../technical/a2ui.md) |
 | The character as a system of its own, with the whole screen as its room | [assistants](../technical/voice/assistants.md) |
 
 ## Open questions

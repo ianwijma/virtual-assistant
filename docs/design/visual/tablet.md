@@ -99,13 +99,19 @@ Status: agreed.
 - **The shelf has the dots that switch between the figures at its left and
   up to three glance bars at its right.** A glance bar is a small flat
   card with an icon and two lines. What fills the last place stays open.
+- **The stage has the captions button,** at the top right of the figure's
+  side. The household tablet shows no count of waiting changes, only the
+  banner.
+- **The title of a glance bar is 17 and its second line 13.** The bar of a
+  ringing timer carries a small Stop button. An urgent glance bar takes the
+  accent, not the danger colour.
+- **A tablet with one assistant shows no dots under the figure.** At night
+  the shelf fades in steps as the room darkens and is gone at the darkest.
+  These and the other details are in
+  [components](components.md#the-composed-components).
 
 ## Open questions
 
-- Does the stage of the household tablet have the captions button, and
-  where is it?
-  Suggested answer: Yes, since the household has the same controls, at
-  the top right of the figure's side.
 - Should the tablet's welcome step have the languages and the language
   chip? The admin panel design says the language is chosen on the welcome
   step, but the tablet mockup has none. Drawn on [the set-up pane
@@ -113,14 +119,3 @@ Status: agreed.
 - What fills the last place of the idle tablet's shelf? The glance bar
   board shows three ways. Drawn on [the idle shelf
   page](components/composed/idle-shelf.html).
-- How large is the text of a glance bar?
-  Suggested answer: The title is 17 and the second line 13.
-- What does the bar of a ringing timer carry?
-  Suggested answer: A small Stop button.
-- How does an urgent glance bar look?
-  Suggested answer: It takes the accent, not the danger colour.
-- Does a tablet with one assistant show the dots under the figure?
-  Suggested answer: No. One assistant shows no dots.
-- How does the idle shelf behave at night?
-  Suggested answer: It fades in steps as the room darkens and is gone at
-  the darkest.

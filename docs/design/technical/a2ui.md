@@ -167,6 +167,15 @@ first release. Each has a spoken form.
   compose a screen from where no larger component fits. They come from
   A2UI's basic catalog where it has them, and are added by us where it
   does not. They are added as the need shows.
+- **The catalog also holds base components,** so that an assistant can ask
+  a person for anything inside a card: a text field, a select, a toggle, a
+  slider, a segmented control, radio choices, a button and a label. They
+  are the core components of the component library, with the same look and
+  tokens. An assistant composes them into a card or a sheet when no
+  ready-made card fits. They are the smaller parts above, and they fall
+  under the same limit as any composed screen: an assistant composes only
+  from the catalog, and content from an untrusted source stays plain text
+  inside them. See [components](../visual/components.md).
 
 ## Open questions
 
@@ -179,3 +188,16 @@ first release. Each has a spoken form.
 - Email, note, device picker, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?
+- Reading: the catalog of described screens holds base components as well
+  as ready-made cards: text field, select, toggle, slider, segmented
+  control, radio choices, button and label, drawn as the core components.
+  Which base components, and what limits apply, is settled in the
+  technical design.
+- Reading: the cards of the catalog that are not drawn yet (note, email,
+  feedback preview, media player) and the base components inside a card
+  are designed in a thread of their own, after this pull request, starting
+  with several designs of each.
+- Which base components does the catalog hold at the first release, and
+  may an assistant lay them out freely or only in set arrangements?
+- How is what a person enters in a composed card checked and sent back to
+  the assistant?

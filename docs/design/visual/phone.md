@@ -89,6 +89,13 @@ Status: agreed.
   keys.** A clipboard item is a row with the icon of its kind, its first
   words and when it was copied, and a pin on a pinned one.
 
+- **The row of a clipboard item has two lines on a phone:** the text, and
+  under it where and when it came from. While home cannot be reached Send
+  to a device in its sheet is dimmed. An item copied from a password
+  manager is hidden, and pinned items stay in time order with the pin mark.
+- **On an empty day the Timeline keeps the Now mark** with one sentence under
+  it, opens at Now, and runs newest first on each side.
+
 ## Open questions
 
 - How does the character look while home cannot be reached? This is for
