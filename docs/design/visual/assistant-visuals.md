@@ -75,6 +75,11 @@ is how the rest of the design makes room for it.
   character. The earlier list of seven states (idle, listening,
   thinking, speaking, muted, waiting and not recognised) is a starting
   point for that thread.
+- **The character has a behaviour of its own,** which runs on the device.
+  It walks about, looks around and does its own thing. After a long time
+  with nothing happening it may sleep for a few minutes and wake again.
+  When someone starts to talk to it, it turns, looks at them, may smile,
+  and listens. See [character](../technical/voice/character.md).
 
 ## The routes for the first figures
 

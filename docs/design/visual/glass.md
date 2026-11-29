@@ -33,10 +33,16 @@ Status: agreed.
   of the blur is not measured ahead; on a device where it is slow, a
   thicker or solid level is chosen.
 - **On Linux the launcher blurs the real desktop where the desktop can
-  do it,** through the Wayland protocol for it, with a small piece of
-  our own code. Where the desktop cannot blur, such as under Sway and on
-  most of X11, the launcher shows our own backdrop. There is also an
-  option to make it see-through without blur.
+  do it,** through the Wayland protocol for it, with a small crate of
+  our own. Where the desktop cannot blur, such as under Sway, on most of
+  X11 and on Pop!_OS 22.04 (GNOME 42 on X11), the launcher shows our own
+  backdrop. There is also an option to make it see-through without blur.
+- **The first build task draws the glass two ways on Linux,** CSS
+  `backdrop-filter` and one canvas that draws the blur on the graphics
+  card, and the owner chooses. In the canvas way, glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK.
+  See [desktop](../technical/clients/desktop.md).
 - **Where the blur fails on Linux, the glass shows the flat tint,** and
   the figure has a simpler form, as a setting. This is accepted for now
   and looked at again after the first builds.
@@ -140,36 +146,34 @@ issue trackers:
   workaround for the blank window switches the blur off (WebKit bug
   303811), so the glass becomes the flat tint.
 - A window can ask for the desktop behind it to be blurred on Wayland
-  through the `ext-background-effect-v1` protocol, which KDE, GNOME,
-  Hyprland, COSMIC and niri support, and Sway does not. Tauri does not
-  offer it. One Tauri app does it from Rust, through GTK's own Wayland
-  surface (Waypoint pull request 181, October 2026), and it is not
-  confirmed as tested on KDE.
+  through the `ext-background-effect-v1` protocol, which GNOME 51, KWin
+  6.7, COSMIC 1.11, Hyprland 0.57 and niri 26.04 offer, and Sway does
+  not. Tauri does not offer it. One Tauri app, Waypoint (Apache-2.0),
+  does it from Rust, through GTK's own Wayland surface (pull request 181,
+  October 2026), and it is not confirmed as tested on KDE.
 - On Android the screens are drawn by the system web view, which blurs
   with `backdrop-filter`.
 
 Assumed:
 
 - Glass over the figure, drawn in a canvas, looks right in Chromium and
-  Safari. No source was found.
+  Safari. No source was found. The first build task holds a test page for
+  it.
 - The blur is fast enough on a tablet and within the 100 ms of the
   launcher. Nobody has measured this.
 - X11 can blur behind a window only under KDE.
+- A blur of the desktop behind the launcher works through the crate that
+  follows Waypoint. Nobody has confirmed it, so the first build shows it.
 
-Not looked into: how the blur is drawn on macOS, Windows 11 and iOS.
+On macOS and Windows 11 the blur is Tauri's built-in window effects, after
+the first release. Acrylic on Windows 11 redraws badly while a window
+changes size. iOS was not looked into.
 
 ## Open questions
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-- Whether glass drawn with CSS looks right over the figure, which is
-  drawn in a canvas, in the Android web view and in WebKitGTK.
-- Can the glass be blurred on the graphics card in another way than CSS
-  on Linux? The owner asked whether a canvas under or inside a glass
-  component could draw the blur itself. That can only blur what we draw
-  into the canvas ourselves, such as our own backdrop and the figure; a
-  canvas cannot read the page's other content. WebGL on WebKitGTK can
-  itself fall back to software drawing. Neither was researched. The other
-  way is a shell with its own Chromium: the Tauri runtime with Chromium
-  is in alpha and runs through XWayland only, and Electron is the
-  fallback already named.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card. The owner
+  chooses after the first build task. See
+  [desktop](../technical/clients/desktop.md).

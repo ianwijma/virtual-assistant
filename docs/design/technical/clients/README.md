@@ -111,12 +111,14 @@ behind it. Where it cannot, the client shows a flat tint in the same
 colour and shape, which is the same look with less effect. See
 [glass](../../visual/glass.md) for the look and for what is verified.
 
-The blur is CSS `backdrop-filter` in every client.
+The blur is CSS `backdrop-filter`. On Linux the first build task also
+draws the glass a second way, in one canvas, and the owner chooses. See
+[desktop](desktop.md).
 
 | Client | Blur | State |
 |---|---|---|
-| Desktop launcher on Linux | Drawn by the system's web engine (WebKitGTK), on the processor. On a transparent window with an NVIDIA card it is unreliable, and the flat tint shows. The desktop behind the launcher is blurred through our own Wayland code; one Tauri app does this, and we have not built it | Verified from documentation; not built. See [desktop](desktop.md) |
-| Desktop on macOS and Windows | Not yet looked into | After the first release |
+| Desktop launcher on Linux | Drawn by the system's web engine (WebKitGTK), on the processor. On a transparent window with an NVIDIA card it is unreliable, and the flat tint shows. The desktop behind the launcher is blurred by a crate of our own that asks the desktop for it; one Tauri app does this, and we have not built it | Verified from documentation; not built. See [desktop](desktop.md) |
+| Desktop on macOS and Windows | Tauri's built-in window effects: a blurred material on macOS, Acrylic on Windows 11 | After the first release |
 | Android | The system web view | Verified from documentation; not built |
 | iOS | Not yet looked into | After the first release |
 | Browser | The browser | Verified from documentation |
@@ -196,7 +198,7 @@ which is written in React. What differs is what holds it.
   inside Tauri. In the admin panel it runs as WebAssembly in the page, so
   the browser build of the core is part of the first release. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
-- **The lowest version of Android the app supports is 12.**
+- **The lowest version of Android the app supports is 13.**
 - **Electron is a possible fallback on the Linux desktop.** It can still
   run the Rust core.
 - **Some parts of the Android app stay native Kotlin,** whatever draws
@@ -218,3 +220,9 @@ component library are untouched.
   reachable. Safari deletes a page's stored data after seven days without
   use, so anything kept in the browser is a cache. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+- Does the voice page move into the first release, now that the browser
+  build of the core is part of it? The owner's answer on 30 November 2026
+  could be read that way.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card. The owner
+  chooses after the first build task. See [desktop](desktop.md).

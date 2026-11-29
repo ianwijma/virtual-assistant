@@ -84,6 +84,50 @@ into when a second language is added.
   listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
 
+### The starting list of crates
+
+These are existing crates, adopted as a start and adjusted while
+building.
+
+| Need | Crate | Licence |
+|---|---|---|
+| Async runtime | `tokio` | MIT |
+| WebSocket | `axum` on the server, `tokio-tungstenite` in the native client, `gloo-net` in the browser | MIT or Apache-2.0 |
+| HTTP | `axum` and `tower-http` | MIT |
+| Types to TypeScript | `serde` and `ts-rs` | MIT |
+| SQLite | `rusqlite`, with `sqlite-wasm-rs` in the browser | MIT |
+| Migrations | `rusqlite_migration` | Apache-2.0 |
+| mDNS | `mdns-sd` | Apache-2.0 or MIT |
+| TLS | `rustls`, `rcgen` | Apache-2.0, ISC or MIT |
+| Passwords and passkeys | `argon2`, `webauthn-rs` | MIT or Apache-2.0; MPL-2.0 |
+| Device keys | `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305` | |
+| Audio | `cpal`, `rodio` | |
+| Opus | `opus` | |
+| Resampling | `rubato` | |
+| Speech models | `sherpa-onnx` | Apache-2.0 |
+| Echo cancellation | `sonora` | BSD-3-Clause |
+| Time and schedules | `croner`, `jiff` | MIT |
+| Email | `async-imap`, `mail-parser`, `lettre` | |
+| Tailscale | the official `tailscale` crate (unfinished: no Android yet) | BSD-3-Clause |
+| AI provider clients | `genai` | MIT or Apache-2.0 |
+| MCP | `rmcp` | Apache-2.0 |
+| Logging | `tracing`, with `tracing-web` in the browser | MIT |
+| Configuration | `toml` and `serde` | |
+| Self-update | `self-replace`, `minisign-verify` | |
+| HTML cleaning | `ammonia` | |
+| A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
+
+PostgreSQL clients are not needed.
+
+Our own code, where no crate fits:
+
+- the event log and sync;
+- checking and compiling A2UI;
+- driving AI command-line tools;
+- a certificate-pinning verifier;
+- a thin WebSocket wrapper over native and browser;
+- the server's update flow.
+
 ### Crates that could be published
 
 These are the crates the design describes as useful to others. The list
@@ -98,7 +142,8 @@ publish.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - "Virtual Assistant" is a working title. The product name is "Heem",
   and crates and binaries carry it. App identifiers and the web
-  address are provisional until the web address is chosen.
+  address are provisional until the web address is chosen. An Android
+  app's identifier cannot be changed once the app is published.
 
 ## Review and testing
 
@@ -113,9 +158,27 @@ Speed to a first working product comes before thorough testing.
 
 ## Test machines
 
-Testing happens on the development virtual machine only, for now. It
-should run an Android emulator, to test the app including sound, and
-virtual machines of its own, to test other things such as Linux desktops.
+Testing happens on the development virtual machine only, for now. It can
+run an Android emulator, to test the app including sound, and virtual
+machines inside it, to test other things such as Linux desktops. `/dev/kvm`
+exists and nested virtualisation is passed through (checked on the
+machine on 30 November 2026; 16 CPUs, 46 GB).
+
+The Rust toolchain, `adb`, the emulator and QEMU are not installed yet.
+Sound is PipeWire with a null sink (assumed until built).
+
+## Build order
+
+1. The first build task on the owner's machine.
+2. The core, the bridge and the message types.
+3. The server, with pairing.
+4. The component library and the admin panel.
+5. The desktop app.
+6. Voice.
+7. The Android app.
+8. The features.
+
+It can change as we learn.
 
 ## No code before planning is finished
 
@@ -124,14 +187,6 @@ before.
 
 ## Open questions
 
-- Creating a crate against reusing one: per need, which existing crates
-  are used, where a contribution to one is needed, and where our own
-  crate is the only way. For each candidate, whether it is abandoned:
-  recent commits, and issues or pull requests left open for a long time
-  without a reply from a maintainer. This is research still to do.
-- Which of the listed crates are published after the first release, and
-  how publishing works then: the name, the account that owns it on
-  crates.io, who keeps it up, and what it costs the project.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
@@ -140,10 +195,7 @@ before.
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
   each language, or in each crate and app that uses them.
-- Which web address does the project use?
-- Can the development virtual machine run an Android emulator with sound
-  and virtual machines inside it? Both need virtualisation inside a
-  virtual machine. The Rust toolchain is not installed on it yet either.
-  This is research still to do.
-- The build order of the parts. There is no roadmap yet; it is decided
-  after the technical details are clear.
+- Which web address does the project use? This is postponed, since
+  nothing in the first release needs one.
+- Do passkeys work with the server's own certificate? They need a secure
+  page and a domain name in the browser. This is for research.

@@ -127,9 +127,24 @@ assistant.
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 
+## The database
+
+- **The server uses SQLite,** built into the server program (the
+  `rusqlite` crate, bundled), as one database file in write-ahead mode.
+  Nothing extra is installed, updating stays "replace one program", it is
+  light on a small box, and the core in the apps already uses SQLite.
+- **Search uses SQLite's full-text index (FTS5),** with a trigram index
+  for clipboard text. Semantic search is left until after the first
+  release.
+- **Following several logs is one events table,** keyed by log and
+  sequence, and one position per device per log.
+
+## Verified and assumed
+
+Assumed, needing a build to confirm:
+
+- Full-text search stays fast over years of history on a small box.
+
 ## Open questions
 
-- Whether following several logs is simple enough. This is checked
-  together with the choice of database.
-- How search stays fast over years of history. This is research still to
-  do.
+None at the moment.

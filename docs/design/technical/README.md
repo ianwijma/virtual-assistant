@@ -72,8 +72,9 @@ How the system looks is in [the visual design](../visual/README.md).
 | System features | Notifications, feedback, lists, timers and reminders, clipboard, new-email notifications, device control | Smart-home control, sealed data and a password manager, a children's role |
 | Speech | Local by default; Deepgram, ElevenLabs and Cartesia as cloud options; English | Other languages, speech on devices |
 
-There is no roadmap yet. The technical details are made clear first, and
-the build order is decided after that.
+There is no dated roadmap. The build order is in
+[the repository layout](repository.md#build-order), and it can change as
+we learn.
 
 ## Open questions
 

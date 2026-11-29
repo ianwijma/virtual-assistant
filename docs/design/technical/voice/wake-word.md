@@ -3,7 +3,7 @@
 Detecting the word that summons an assistant. Part of
 [the voice design](README.md).
 
-Status: draft. The detector is not chosen.
+Status: draft. There is no wake word model for now: the wake word is looked for in a transcript.
 
 ## Design
 
@@ -17,6 +17,12 @@ Status: draft. The detector is not chosen.
   are used to recognise who is speaking. They are not needed to make a
   wake word work. See
   [speaker identification](speaker-identification.md).
+- **For now there is no wake word model.** A small, fast speech-to-text
+  model runs on the audio, and the wake word is looked for in its text.
+  This model may be a different one from the model that transcribes
+  requests, chosen for speed over accuracy.
+- **The wake word part is modular,** so that a detector can replace it
+  later: one trained by us, or another project's method.
 - **A device can override it.** A device can use a different wake word for
   an assistant. This is expected to be rare, so the setting sits in an
   advanced section.
@@ -47,6 +53,12 @@ Status: draft. The detector is not chosen.
 
 ## Verified and assumed
 
+Verified from documentation on 29 and 30 November 2026: the best open
+detector that takes any typed word, sherpa-onnx keyword spotting, has an
+English model trained on GigaSpeech, whose terms are for non-commercial
+research. The ready-made models of openWakeWord are non-commercial too.
+So neither can ship in hardware that is sold.
+
 From the earlier voice assistant:
 
 - It has no wake-word detector. It transcribes all audio and matches the
@@ -57,6 +69,8 @@ From the earlier voice assistant:
 
 Assumed, needing a build to confirm:
 
+- A small, fast model finds the wake word often enough, and the
+  transcript route stays under one false wake per device per day.
 - Detection on the server scales to several devices on a low-power ARM
   box.
 
@@ -76,10 +90,5 @@ wake words. This helps where a device does not pick a person up well.
 
 ## Open questions
 
-- Which detector to use, and whether a detection is confirmed by
-  transcribing the same audio. It must accept any typed word. Finding the
-  wake word in the transcript is the fallback. Also whether training a
-  device per person improves detection. This is research still to do.
-  Found on 29 November 2026: the ready-made models of openWakeWord are
-  under a non-commercial licence, so they cannot ship in hardware that
-  is sold.
+- Which detector replaces the transcript route, and whether training per
+  person or per room helps. This is for after the first release.

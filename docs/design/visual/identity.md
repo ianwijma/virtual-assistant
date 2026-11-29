@@ -39,6 +39,8 @@ Status: agreed. "Heem" is the accepted name.
   [the second name board](examples/name-board-2.html). The boards and
   mockups drawn before it still show the earlier name or the working
   title.
+- **The name and the logo are the owner's trademark,** not under a free
+  licence. See [licensing and hardware](../technical/licensing-and-hardware.md).
 - **"Hearth" is not the name.** It was chosen from
   [the name and logo board](examples/name-and-logo-board.html) and then
   dropped: Hearth Display sells a family display for the wall under that
@@ -81,4 +83,7 @@ of four web addresses each:
 ## Open questions
 
 - Which web address does the project use? heem.com, heem.app, heem.nl
-  and heem.dev are taken. A prefix is likely, such as getheem.com.
+  and heem.dev are taken. A prefix is likely, such as getheem.com. This
+  is postponed, since nothing in the first release needs one. App
+  identifiers are provisional until it is chosen, and an Android app's
+  identifier cannot be changed once the app is published.

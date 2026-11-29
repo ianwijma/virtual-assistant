@@ -154,12 +154,21 @@ A desktop offers several ways, and a person uses whichever suits:
 |---|---|
 | Wake word | As on any device |
 | A shortcut or a launcher action | Wakes the assistant and makes it listen, with no wake word |
-| Listening always | The desktop listens while the person works, and the assistant answers when it is spoken to |
+| Listening always | The desktop listens while the person works, and the assistant answers when it is spoken to. A person switches it on |
 | Typing | In the launcher |
 
 A shortcut also mutes the microphone for the assistant.
 
+- **Push-to-talk with the global shortcut is the default way to start on
+  a desktop.** Always listening is switched on by the person.
+- **A desktop that listens always still needs the wake word,** and
+  accepts only its owner's voice, by
+  [speaker identification](speaker-identification.md).
+- **It pauses while another application records from the microphone,**
+  such as a call. On Linux the client watches PipeWire for capture
+  streams. It is assumed that call applications mark themselves as
+  recording.
+
 ## Open questions
 
-- How a desktop that listens always knows that it is being spoken to,
-  and not a colleague or a call. This is research still to do.
+None at the moment.

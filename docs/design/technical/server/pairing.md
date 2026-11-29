@@ -8,10 +8,14 @@ Status: draft. The rules it builds on are in
 
 ## Finding the server
 
-1. The server announces itself on the home network (mDNS). An app lists
-   the servers it finds, by household name.
+1. The server announces itself on the home network (mDNS, with the
+   `mdns-sd` crate; the desktop uses the same crate, and Android and iOS
+   use the system's own API). An app lists the servers it finds, by
+   household name. On Android 17 the app asks once for access to the
+   local network.
 2. If none is found, the person types the server's address, or scans a QR
    code that holds it.
+   On a guest network the app says that the Wi-Fi keeps devices apart.
 3. A browser cannot search the network. The voice page and the admin panel
    are opened by their address.
 
@@ -105,8 +109,11 @@ screen in a browser, and it is set up like any other device.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
 
+## Verified and assumed
+
+Assumed, needing a build to confirm: how often finding the server fails in
+real homes.
+
 ## Open questions
 
-- Whether finding the server by mDNS works reliably from an Android app
-  and an iOS app, and on home networks that separate Wi-Fi clients. This
-  is research still to do.
+None at the moment.

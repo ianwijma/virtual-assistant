@@ -60,8 +60,26 @@ form the device can present.
 ## Renderers
 
 The UI of every client is TypeScript, written in React, so every client
-draws described screens with the official A2UI renderer for React. We
-build against A2UI version 1.0. See [clients](clients/README.md).
+draws described screens with the official renderer for React,
+`@a2ui/react` (Apache-2.0). It is pinned to an exact version, because
+recent versions each changed something incompatibly. We map it onto our
+own components through a catalog. We build against A2UI version 1.0. See
+[clients](clients/README.md).
+
+## How screens are produced
+
+- **The model writes a screen in A2UI's compact text format, "Express".**
+  The server compiles it into A2UI JSON, checks it against our catalog,
+  and sends it back to the model to fix when it is wrong. This is one path
+  for every provider, command-line tools included. See
+  [AI providers](server/ai-providers.md).
+- **Our own feature screens, such as lists and timers, are A2UI screens**
+  sent by the server and built from our catalog components. The app's
+  frame, navigation, shortcuts and core screens are plain React. A changed
+  layout then needs only a server update.
+- **A very long list is its own catalog component** that takes a data
+  source and loads rows as needed, because A2UI's basic list draws every
+  child.
 
 ## Requirements from the desktop brief
 
@@ -78,6 +96,14 @@ Verified on 25 November 2026:
 
 - A2UI's basic catalog includes `Video` and `AudioPlayer`.
 - Official A2UI web renderers exist for React, Lit and Angular.
+
+Verified on 30 November 2026:
+
+- `@a2ui/react` is under the Apache-2.0 licence, is at version 0.16.1,
+  and draws A2UI version 1.0.
+- A2UI's basic list draws every child.
+- Express used about 63% fewer output tokens than A2UI JSON in Google's
+  own test. That is Google's figure.
 
 Verified on 29 November 2026, in
 [GPUI, and A2UI on it](../../reference/gpui.md):
@@ -168,9 +194,9 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Does the official A2UI renderer for React draw version 1.0? This is for
-  research, and it includes whether it works in our component library.
-- Whether A2UI suits screens our own code defines locally, and what it
-  costs in latency.
-- How each AI provider produces A2UI, including through a command-line
-  tool.
+- Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+  published 26 November 2026) good enough to build the Express compiler
+  on, or do we write the compiler and the checking ourselves? This is for
+  research.
+- What does the renderer cost in time against plain React? This is
+  measured when it is built.

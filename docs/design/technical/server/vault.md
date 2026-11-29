@@ -19,12 +19,15 @@ Status: draft. Only the outline is decided.
 - **Data on disk is protected by the operating system's disk
   encryption.** The server does not encrypt its data itself. Hardware
   that is sold ships with disk encryption switched on.
-- **Secrets deserve more than that.** Disk encryption does not help when
-  someone gains control of the running server, and the API keys should
-  not then lie open. Whether the vault encrypts its secrets itself is
-  being researched. If that would slow the work down, the first release
-  relies on disk encryption alone. Either way the vault is built so that
-  encryption can be added later without a painful migration.
+- **In the first release the secrets are kept unencrypted.** The API keys
+  and sign-ins sit in a plain file that only the server's user can read,
+  like an environment file, and the server relies on the operating
+  system's disk encryption. A key tied to the machine would be lost when
+  the machine dies, and anyone with access to the server has access to
+  everything else anyway.
+- **Encrypting the secrets comes later,** together with the vault for
+  sealed data and the password manager. The vault is built so that
+  encryption can be added without a painful migration.
 
 ## Not in the first release
 
@@ -39,9 +42,6 @@ without sealed data.
 
 ## Open questions
 
-- How the vault encrypts its secrets, so that control of the running
-  server does not expose them, and where that key is kept. This is
-  research still to do, kept small.
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy.

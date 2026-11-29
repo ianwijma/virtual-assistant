@@ -78,7 +78,9 @@ which screen it opens on, in the settings of the app on that device.
 
 The UI is TypeScript, drawn with the shared component library, written
 in React, in the system web view of Android. The lowest version of
-Android the app supports is 12. What a screen shows is kept in the Rust
+Android the app supports is 13. Mainstream tablets sold since late 2022
+reached Android 13 or later (verified for Samsung and Xiaomi; assumed for
+Lenovo's promised updates). Amazon Fire tablets are not supported. What a screen shows is kept in the Rust
 core, and the UI only presents it. It is the Tauri 2 project that also builds
 the desktop client: one project for Linux and Android, and for iOS later.
 The Rust core runs natively inside it. See [the clients](README.md).
@@ -124,13 +126,6 @@ builds their own version publishes it themselves.
 
 - The App Store's terms conflict with the GPL. How the project's own iOS
   build is published is still to be worked out, before iOS is built.
-- How notifications reach a phone when the app is closed. To compare:
-  what works on Android without Google's push service, what iOS allows,
-  and accepting Google's and Apple's push services with a small relay if
-  one is needed. This is research still to do.
-- Whether glass drawn with CSS looks right over the figure, which is
-  drawn in a canvas, in the Android web view. It is assumed to look right
-  in Chromium and Safari; no source was found.
-- Can the lowest version of Android be 13 or later? It depends on which
-  tablets sold in the last four years stay on Android 12. Fewer versions
-  mean less to look after.
+- How notifications reach an iPhone. Apple's push needs a relay run by
+  the project; Apple's Local Push Connectivity works at home only and
+  needs an entitlement.

@@ -30,7 +30,9 @@ The clipboard is a feature of the system. A
   such as 50 MB, stays on the device it was copied on.
 - **History is kept forever by default.** A limit can be set.
 - **History is stored on the server.** The device keeps a local index for
-  search, and the server can search it too.
+  search, and the server can search it too. Search uses SQLite's
+  full-text index with a trigram index for clipboard text. See
+  [data and sync](data-and-sync.md).
 - **Password-manager copies are not synced** by default.
 - **Each item records where it was copied and when,** so that a client
   can show its source and time.
@@ -61,9 +63,19 @@ The clipboard is a feature of the system. A
 - Restoring an item to the clipboard never blocks the application the
   person is in, and the person is told when it is done.
 
+## Copied HTML
+
+- **Copied HTML is shown in a sandboxed frame,** which is the main
+  protection: nothing inside it can reach the app, run scripts or load
+  from the internet. Remote images show as placeholders.
+- **The Rust core also strips scripts and other dangerous parts first,**
+  as a second layer.
+- **In Tauri the frame is served from its own address with its own
+  content policy.** An inline frame would inherit the app's policy and
+  lose the copied styles. This is verified from documentation, not built.
+
+Assumed, needing a build to confirm: the same holds in every engine.
+
 ## Open questions
 
-- How copied HTML is drawn with its formatting, safely, in the web UI:
-  a sandboxed frame, and whether it works the same in the web view of
-  each platform. This is research still to do.
-- How search stays fast over years of history.
+None at the moment.

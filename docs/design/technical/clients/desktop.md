@@ -180,25 +180,55 @@ real desktop depends on the desktop. See [glass](../../visual/glass.md).
 - **Blur inside the window** is CSS `backdrop-filter`, drawn by the
   system's web engine, WebKitGTK, on the processor. On a transparent
   window with an NVIDIA card it is unreliable, and the flat tint shows.
-  The glass and the figure have weaker forms for this, switched by a
-  setting.
-- **On Linux the real desktop behind the window** is blurred where the
-  desktop supports the Wayland protocol `ext-background-effect-v1`. KDE,
-  GNOME, Hyprland, COSMIC and niri support it, and Sway does not. Tauri
-  does not offer it, so the client needs a small piece of Wayland code of
-  its own. One Tauri app does this from Rust: it takes GTK's own Wayland
-  surface and asks through the protocol, KDE's own protocol and the KDE
-  X11 property. We have not built it.
-- **Where the desktop cannot blur,** such as under Sway and on most of X11,
-  the launcher shows our own backdrop at first. A person can switch on
-  see-through without blur.
-- **On macOS and Windows 11,** which come after the first release, how
-  the desktop behind the window is blurred is not yet looked into.
+  The weaker forms of the glass and the figure are accepted for now: the
+  flat tint where the blur fails, and a simpler figure as a setting. They
+  are looked at again after the first builds. The first build task also
+  draws the glass a second way, in a canvas. See
+  [the first build task](#the-first-build-task).
+- **On Linux the real desktop behind the window** is blurred by a small
+  crate of our own that asks the desktop for it, following the Tauri app
+  Waypoint (Apache-2.0). It takes GTK's own Wayland surface and asks
+  through `ext-background-effect-v1`, then through KDE's blur protocol,
+  and on X11 under KDE through the KDE window property. Tauri does not
+  offer it. The protocol is offered by GNOME 51, KWin 6.7, COSMIC 1.11,
+  Hyprland 0.57 and niri 26.04, and not by Sway (verified from
+  documentation). Nobody has confirmed a working blur this way, so the
+  first build shows it (assumed).
+- **Where the desktop cannot blur,** such as under Sway and on most of
+  X11, the launcher shows our own backdrop. On Pop!_OS 22.04, the owner's
+  machine (GNOME 42 on X11), no blur exists, so the launcher shows our own
+  backdrop there. A person can switch on see-through without blur.
+- **On macOS and Windows 11,** which come after the first release, the
+  blur is Tauri's built-in window effects: macOS's standard blurred
+  window material, and Acrylic on Windows 11. Acrylic redraws badly while
+  a window changes size.
 - **The glass stays as designed over any desktop.** Text can be hard to
   read over some windows, and that is accepted for now. Thickening the
   glass by what is behind it comes after the first release, if the client
   can find out how bright the windows are. That is a question in
   [glass](../../visual/glass.md#open-questions).
+
+## Linux desktops
+
+The desktop client does these things itself on X11, which the owner's
+Pop!_OS 22.04 uses: the global shortcut, watching the clipboard, its own
+notification windows at the top right, window control, and finding the
+screen that holds the pointer. On Wayland each is different:
+
+| Thing | On Wayland |
+|---|---|
+| Global shortcut | The GlobalShortcuts portal, on KDE, GNOME 48 and later, and Hyprland. Elsewhere (COSMIC, Sway, older GNOME) a command that the person binds in the desktop's own settings |
+| Watching the clipboard | The data-control protocol, on KDE, Hyprland, Sway and niri; on COSMIC only when switched on |
+| The stack of notification cards | Layer-shell, on KDE, Hyprland, Sway, niri and COSMIC |
+| Window control | Each desktop's own protocol or scripts |
+| The screen that holds the pointer | Asking the desktop which screen has focus |
+
+- **On GNOME with Wayland,** none of clipboard watching, window control or
+  placement is open to an app. So we ship our own GNOME Shell extension
+  for them, with a good way to install it from the app. A desktop client
+  without clipboard history is broken.
+- **Until the extension is there,** GNOME shows the system's own
+  notifications.
 
 ## Requirements
 
@@ -246,11 +276,20 @@ core.
 The first build task is the launcher, with the glass and the figure, in
 Tauri 2 on the owner's own Linux machine. Its aim is to see the weaker
 forms of the glass and the figure before more is built on it. A long
-list is part of the task too. The weaker forms are accepted for now: the
-flat tint where the blur fails, and a simpler figure as a setting. They
-are looked at again after the first builds. The owner's
+list is part of the task too. The owner's
 machine has the oldest WebKitGTK of the distributions checked, 2.50.4,
 which looks frozen.
+
+The task draws the glass in two ways on the owner's machine, and the
+owner chooses after seeing them:
+
+- **(a) CSS `backdrop-filter`.**
+- **(b) One canvas** that draws our backdrop, the figure, and the blurred
+  area under each glass panel, on the graphics card. Glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK.
+
+The task also holds a test page for CSS glass over the figure's canvas.
 
 The list's size, 100,000 items, is an example and not a requirement. It
 may be lowered now that the UI is a web UI.
@@ -265,6 +304,8 @@ issue trackers:
 - WebKitGTK blurs on the processor (WebKit bug 240865). On a transparent
   window with an NVIDIA card it is unreliable, and the workaround for the
   blank window switches the blur off (WebKit bug 303811).
+- Tauri's own global-shortcut plugin is X11 only. The portal works on
+  GNOME 48, KDE and Hyprland.
 - WebGL 2 can fall back to software drawing with no error, and the page
   cannot read which card it has.
 - One Tauri app, Waypoint, blurs the desktop behind its window from Rust
@@ -278,6 +319,8 @@ Assumed, needing a build to confirm:
   over a long list, such as 100,000 items.
 - The blur is fast enough within the 100 ms of the launcher.
 - X11 can blur behind a window only under KDE.
+- The crate that asks the desktop for the blur works. Nobody has confirmed
+  it.
 
 ## Speed targets
 
@@ -292,25 +335,9 @@ are not gates.
 
 ## Open questions
 
-- How do notifications, clipboard access, global hotkeys and window
-  control work across Linux desktops on X11 and Wayland? This is research
-  still to do, and the limits on Wayland are a known risk. It includes
-  two things that Wayland keeps from an ordinary window: placing the
-  stack of notification cards at the top right, and knowing which screen
-  holds the pointer.
-- How does our own Wayland code reach the GTK window that Tauri makes, to
-  ask for the blur behind it? One Tauri app, Waypoint, does this from
-  Rust. It is not confirmed as tested on KDE. This is for research.
-- Does the desktop of the owner's machine, from before COSMIC, support
-  the protocol at all? This is for research.
-- How is the desktop behind the launcher blurred on macOS and Windows 11
-  in Tauri 2? This is for before those builds, after the first release.
-- Can the glass be blurred on the graphics card in another way than CSS
-  on Linux? The owner asked whether a canvas under or inside a glass
-  component could draw the blur itself. That can only blur what we draw
-  into the canvas ourselves, such as our own backdrop and the figure; a
-  canvas cannot read the page's other content. WebGL on WebKitGTK can
-  itself fall back to software drawing. Neither was researched. The other
-  way is a shell with its own Chromium: the Tauri runtime with Chromium
-  is in alpha and runs through XWayland only, and Electron is the
-  fallback already named.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card. The owner
+  chooses after the first build task.
+- How is the GNOME Shell extension built, and installed from the app, and
+  for which GNOME versions? The extension format changed in GNOME 45, from
+  memory, which was not checked. This is for research.

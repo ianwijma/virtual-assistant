@@ -33,16 +33,38 @@ The fonts, icons, sounds and logo shipped in every client must allow use
 in hardware that is sold. The list, and what is checked of each licence,
 is in [design tokens](design-tokens.md).
 
-- Inter and JetBrains Mono are under the SIL Open Font License, and the
-  Phosphor icons are under the MIT licence, which the visual design
-  states.
-- Our own icons, logo and sounds are ours, and the licence we give them
-  is not chosen.
+- Inter and JetBrains Mono are under the SIL Open Font License 1.1 with
+  no Reserved Font Name, and the Phosphor icons are under the MIT
+  licence. They are bundled as they are, and every app has a "Licences"
+  screen under About with each copyright line and licence text.
+- Our own icons and sounds are under CC BY-SA 4.0.
+- The name "Heem" and the logo are not under a free licence. They are the
+  owner's trademark, with a notice under GPLv3 section 7(e) in the
+  licence file and a short trademarks file. A fork may say "based on
+  Heem", but must rename itself and replace the logo. Registering the
+  mark is a later step.
 - Live2D and Spine are ruled out for the characters' figures: Live2D
   needs a signed release licence, and Spine needs every user of the
   product to hold an editor licence. See
   [assistant visuals](../visual/assistant-visuals.md).
 - The product name is "Heem".
+
+## Speech models and voices
+
+The defaults and the suggestions are chosen to allow hardware that is
+sold. See [speech to text](voice/speech-to-text.md) and
+[text to speech](voice/text-to-speech.md).
+
+| Model or voice | Licence | Use |
+|---|---|---|
+| Moonshine | MIT | Default speech to text |
+| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
+| Whisper | MIT | Allowed; it does not stream |
+| Piper voice "ljspeech" | Trained on public-domain data | Default voice |
+| Kokoro-82M | Apache-2.0 | Suggested voice |
+| Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
+| Piper voice "lessac" | Trained on restricted data | Not used |
+| sherpa-onnx | Apache-2.0 | The library that runs the models |
 
 ## Referral links
 
@@ -50,7 +72,9 @@ Where the system suggests a paid service, such as a cloud speech provider
 or an AI provider, it uses a referral link when that service has a
 referral programme. The small return helps keep the project running.
 This applies throughout the project, not only in set-up. A referral
-link is not marked as one.
+link is marked as a referral link, next to the link. Only ElevenLabs has
+a programme that the project can use today (verified from documentation
+on 30 November 2026).
 
 ## Verified and assumed
 
@@ -67,10 +91,4 @@ Known traps, from the earlier voice assistant:
 
 ## Open questions
 
-- Which of the services the system suggests have a referral programme,
-  and on what terms. This is research still to do.
-- Which licence our own icons, logo and sounds carry, and how the logo,
-  as a mark of the product, sits with the GPLv3. This is for research.
-  See [design tokens](design-tokens.md).
-- Which speech models and voices have licences that allow selling
-  hardware. See [voice](voice/README.md).
+None at the moment.

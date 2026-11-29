@@ -39,6 +39,10 @@ as a typed chat in the browser.
 
 - **It is a web page in TypeScript,** drawn with the same component
   library as the app and the admin panel. See [the clients](README.md).
+- **It runs the same Rust core as the admin panel,** compiled for the
+  browser. Permissions are part of the one message interface, so the same
+  core serves both. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
 - **The page streams audio to the server,** and the server detects the wake
   word. The page stays small. See [wake word](../voice/wake-word.md).
 - **It shows the assistant's figure and any screen the assistant
@@ -83,8 +87,6 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 ## Open questions
 
-- Does the voice page run the shared Rust core compiled for the browser,
-  so that it reuses the core and the components? The core can run in a
-  browser, and the research found what a page cannot do. It was not
-  built. The alternative is a small page that only relays audio. See
-  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+- Does the voice page move into the first release, now that the browser
+  build of the core is part of it? The owner's answer on 30 November 2026
+  could be read that way.

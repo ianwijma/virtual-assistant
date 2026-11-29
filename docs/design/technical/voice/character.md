@@ -60,7 +60,9 @@ does not send positions or frames.
 
 The character is not a fixed list of states. What it does follows from
 what happens. It may walk about while it talks, or show a light bulb
-when a notification comes in. These are its inputs.
+when a notification comes in. It is driven by a mixture of three things:
+the tags of the model, events, and a behaviour model of its own that runs
+on the device. These are its inputs.
 
 | Input | Comes from |
 |---|---|
@@ -72,6 +74,11 @@ when a notification comes in. These are its inputs.
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
 
+- **The character has a behaviour of its own.** The behaviour model runs
+  on the device. The character walks about, looks around and does its own
+  thing. After a long time with nothing happening, such as half an hour,
+  it may sleep for a few minutes and wake again. When someone starts to
+  talk to it, it turns, looks at them, may smile, and listens.
 - **The character walks into view and never jumps.** When something
   appears on the screen, the character walks to where it is in view
   again. The client moves it from the changes of state; the server does

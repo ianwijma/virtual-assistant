@@ -78,22 +78,31 @@ is sold. See [licensing and hardware](licensing-and-hardware.md).
 
 | Asset | Used for | Licence, as far as it is checked |
 |---|---|---|
-| Inter | All interface text, in every client | SIL Open Font License |
-| JetBrains Mono | Logs and timelines | SIL Open Font License |
+| Inter | All interface text, in every client | SIL Open Font License 1.1, no Reserved Font Name |
+| JetBrains Mono | Logs and timelines | SIL Open Font License 1.1, no Reserved Font Name |
 | Phosphor icons, outlined | Every icon | MIT |
-| Our own icons, in Phosphor's style | Where the set lacks an icon | Ours; the licence to give them is not chosen |
-| The logo, and its solid small form | The apps, the tray icon, the web pages | Ours; the mark is a candidate |
-| Our own sounds, plain tones | Feedback, timers, notifications | Ours; the tones are replaced later |
+| Our own icons, in Phosphor's style | Where the set lacks an icon | CC BY-SA 4.0 |
+| The logo, and its solid small form | The apps, the tray icon, the web pages | The owner's trademark. See [licensing and hardware](licensing-and-hardware.md) |
+| Our own sounds, plain tones | Feedback, timers, notifications | CC BY-SA 4.0; the tones are replaced later |
+
+- **The fonts and the icons are bundled as they are,** through the
+  packages `@fontsource-variable/inter`,
+  `@fontsource-variable/jetbrains-mono` and `@phosphor-icons/react`.
+  Because the fonts have no Reserved Font Name, a subset may keep the
+  names.
+- **Every app has a "Licences" screen under About,** generated at build
+  time, with each copyright line and licence text.
 
 - **No client uses the font of its platform.** Text looks the same on
   every device. Text still follows the text size set on the device.
 - **The tray icon is the solid small form of the logo,** in one colour.
 - **The sounds are plain tones for now,** made by us, and are replaced
   later or before the first release.
-- **The licence of our own icons, logo and sounds** is a question in
-  [licensing and hardware](licensing-and-hardware.md#open-questions).
 
 ## Verified and assumed
+
+Verified on 30 November 2026: Inter and JetBrains Mono are under the SIL
+Open Font License 1.1 with no Reserved Font Name.
 
 Verified on 28 November 2026:
 
@@ -112,6 +121,4 @@ Assumed:
 
 ## Open questions
 
-- Do Inter and JetBrains Mono, and the Phosphor set, come in a form that
-  the web UI can bundle without conversion that their licences forbid?
-  This is for research.
+None at the moment.

@@ -168,6 +168,17 @@ follow-up. See [reply tags](../voice/reply-tags.md).
 Household notifications, such as a broadcast, go to household devices and
 to personal devices.
 
+## A phone with the app closed
+
+- **On Android the app's own background service holds one connection to
+  the server,** at home or over Tailscale, and the server queues what the
+  phone missed.
+- **There is no Google push and no relay in the first release.** Away from
+  home without Tailscale a phone gets nothing until it reconnects, and the
+  app says so. UnifiedPush can come later.
+- **How notifications reach an iPhone** is a question in
+  [the phone and tablet app](../clients/mobile.md#open-questions).
+
 ## When the server is down
 
 - Local notifications still appear on the desktop and queue for upload.

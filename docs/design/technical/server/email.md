@@ -34,9 +34,19 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
+- **A notification opens the person's own mail application.** In
+  Thunderbird on Linux it opens the exact message, through a `mid:` link;
+  for Gmail on the web it opens the exact message through a search link;
+  elsewhere it opens the application's inbox. This is assumed until
+  tested on devices.
 - **An account is connected through IMAP in the first release.** Gmail
   and Outlook work that way with an app password. "Sign in with Google"
   and "Sign in with Microsoft" are added later.
+- **Signing in with Google or Microsoft: each household registers its
+  own app** with each company, with guided steps, as Home Assistant and
+  Paperless-ngx do. A project-wide app is not planned for now: for Gmail
+  it needs Google's verification and a yearly security assessment
+  (verified from documentation).
 - **The credential is kept on the server, in the
   [vault](vault.md).** Devices never hold it.
 - The server watches the account. It is always on, so an arriving email
@@ -62,8 +72,4 @@ reader, and it does not mirror a mailbox.
 
 ## Open questions
 
-- Whether a notification can open the email in the person's own email
-  application, on a phone and on a desktop. This is research still to do.
-- Signing in with Google or Microsoft, after the first release: who
-  registers the application with each company, and what Google's review
-  of applications that read mail involves. This is research still to do.
+None at the moment.

@@ -77,17 +77,28 @@ as a service, and the same thing as a container image.
 
 - **The server finds new versions** on the project's GitHub releases
   page, and tells the admins.
-- **The admin decides.** They choose when to update and to which version;
-  the newest is suggested. Nothing is installed unasked. This leaves room
-  to make a backup first.
-- **An admin can silence the notice for one release.** The next release
-  is announced again.
+- **The server never updates itself unasked.** An admin gets a
+  notification that an update exists and accepts it. This leaves room to
+  make a backup first.
+- **An admin can ignore one version.** The next release is announced
+  again.
 - **How the update is carried out depends on how the server runs:**
 
   | Form | How it updates |
   |---|---|
-  | The program | It can replace itself with the chosen version and restart |
+  | The program | It replaces itself with the accepted version and restarts, as below |
   | A container | It does not update itself. The container is updated with the admin's own container tools |
+
+- **Versions sit side by side,** with a "current" and a "previous" link.
+- **On an accepted update the server** checks the signature of the
+  download, makes a copy of the database, switches the link and restarts
+  (through systemd).
+- **The new version reports ready only after its migrations have run.**
+  If it fails to start three times, the previous version and the database
+  copy are put back, and the admins are told.
+- **The database copies made before updates are kept,** so that a fault
+  found days later can still be rolled back to a known working state. A
+  broken database with no way back must never happen.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back
@@ -121,11 +132,13 @@ as a service, and the same thing as a container image.
   step by step, with the first words a person said. It also records a
   screen that an assistant composed.
 
+## Verified and assumed
+
+Verified from documentation, not built: the `self_update` and
+`self-replace` crates replace a running program, and systemd can be told
+when a service is ready (`sd_notify`).
+
 ## Open questions
 
-- How the program replaces itself and restarts safely, and how it is
-  rolled back when a new version fails to start. This is research still
-  to do.
-- Which database the server uses. The owner leans towards PostgreSQL,
-  for being open source and for its extensions, unless there is a strong
-  case for SQLite. This is research still to do.
+- How many update copies of the database are kept and for how long, and
+  how this sits with the admin's own backups.

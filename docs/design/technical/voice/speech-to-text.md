@@ -15,15 +15,20 @@ assistant, where this part works. It is to be confirmed in Rust.
   page sets the provider and the household's default language and
   voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
-- **The default is a small local model.** A small footprint makes the
-  system easy to adopt, even if accuracy is modest. Set-up then suggests
-  something better: a larger local model, or a cloud provider.
+- **The default is Moonshine** (MIT), a small, streaming local model,
+  run through the sherpa-onnx library (Apache-2.0), which has a Rust
+  crate. A small footprint makes the system easy to adopt, even if
+  accuracy is modest.
+- **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs
+  attribution) for bigger machines, then the cloud options. Whisper is
+  allowed (MIT) but does not stream.
 - The first cloud provider is Deepgram.
 - English first, built so that other languages can be added.
 - **It runs on the server only, for now.** Devices send audio to the
   server. Running it on capable devices can be added later, and the design
   must not rule that out.
-- Speech to text is not used to detect the wake word. See
+- A small, fast model also looks for the wake word in a transcript, for
+  now. It may differ from the model that transcribes requests. See
   [wake-word.md](wake-word.md).
 
 ## Starting point from the earlier voice assistant
@@ -58,7 +63,9 @@ the time from end of turn to first sound from about 510 ms to about
 
 | Model | Licence | Notes |
 |---|---|---|
-| Parakeet-TDT 0.6B v2 | CC-BY-4.0, needs attribution | The default |
+| Moonshine | MIT | The default |
+| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
+| Parakeet-TDT 0.6B v2 | CC-BY-4.0, needs attribution | Used in the earlier project |
 | Whisper turbo | MIT | |
 | Zipformer | Apache-2.0 | |
 | Nemotron | NVIDIA's open model licence | Not checked; its archive carries no licence file |
@@ -82,6 +89,8 @@ From its documents only:
 
 Assumed, needing a build to confirm:
 
+- The default model is fast enough on a small ARM box. It can change when
+  measured.
 - The same models run fast enough through sherpa-onnx's Rust interface on
   a low-power ARM box.
 
@@ -92,5 +101,4 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which local model is the default, given accuracy, speed on low-power
-  hardware and licence.
+None at the moment.

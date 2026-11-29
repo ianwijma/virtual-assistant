@@ -9,7 +9,7 @@ Status: draft. Android is in the first release. iOS follows after it.
 ## What it is
 
 A reasonably modern tablet, at most about four years old, an iPad or an
-Android tablet on Android 12 or later, set up once and left running. An older tablet is not a
+Android tablet on Android 13 or later, set up once and left running. An older tablet is not a
 device the app is built for. It is a voice device for everyone in the household, with a
 screen. It is the same app as the [phone app](mobile.md), chosen as a
 household device at set-up. It announces itself to the server or uses an
@@ -80,7 +80,16 @@ A device's settings hold:
 
 - **What drives the darkening:** the light in the room, or hours. A new
   tablet follows the light in the room. A tablet that cannot measure the
-  light uses the time of day, with hours that can be set.
+  light uses the time of day, with hours that can be set. By the hours
+  stays a setting.
+- **An Android tablet reads its light sensor** without a permission
+  (verified from documentation).
+- **An iPad cannot read its light sensor** (verified from Apple's
+  documentation). It may use the camera as a light meter: it takes a
+  photo now and then, and is calibrated by photos through the day so it
+  knows what bright and dark look like there. It also looks at the time.
+  This needs the camera permission and shows the camera indicator while a
+  photo is taken.
 - **Which of two night screens it uses:** one that goes black except for
   the clock, or one that stops with the figure asleep and never goes fully
   black, such as in a living room.
@@ -154,8 +163,4 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-- Can an iPad read the light in the room, as the dark setting needs? This
-  is for research. Without it, an iPad uses the hours.
-- Can the lowest version of Android be 13 or later? It depends on which
-  tablets sold in the last four years stay on Android 12. Fewer versions
-  mean less to look after.
+None at the moment.

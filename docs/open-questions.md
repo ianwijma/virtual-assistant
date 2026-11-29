@@ -75,47 +75,64 @@ The research behind this is in
    in the apps? The admin panel is used only while the server is
    reachable. Safari deletes a page's stored data after seven days without
    use, so anything kept in the browser is a cache. [admin panel], [clients]
+2. Does the voice page move into the first release, now that the browser
+   build of the core is part of it? The owner's answer on 30 November 2026
+   could be read that way. [voice page]
+3. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+   or one canvas that draws the blur on the graphics card? The owner
+   chooses after the first build task. [desktop], [glass]
 
 ## 3. Later
 
 ### Data and settings
 
-2. Sealed data and a password manager, after the first release: data
+4. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
+5. How many update copies of the database are kept and for how long, and
+   how this sits with the admin's own backups. [server]
+6. A name per household with a public certificate, for browsers, so that
+   nobody has to trust the server's own certificate authority. It needs
+   the project's web address and a small DNS service run by the project.
+   [networking]
 
 ### Identity and guests
 
-3. What a restricted role for children may do, once it is added.
+7. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-4. Long-term memory after the first release: what is kept, when it is
+8. Long-term memory after the first release: what is kept, when it is
    forgotten, and how conversations are compacted. [assistants]
+9. Which detector replaces the transcript route for the wake word, and
+   whether training per person or per room helps. [wake word]
 
 ### Clients
 
-5. The App Store's terms conflict with the GPL. How is the project's own
+10. The App Store's terms conflict with the GPL. How is the project's own
    iOS build published? To be worked out before iOS is built. [mobile]
+11. How notifications reach an iPhone. Apple's push needs a relay run by
+   the project; Apple's Local Push Connectivity works at home only and
+   needs an entitlement. [mobile]
 
 ### Described screens, tokens and the repository
 
-6. Where the translations live, when a second language is added. English
+12. Where the translations live, when a second language is added. English
    is the only language at first, so this is not worked out now: one
    folder at the root with a text direction for each language, or in each
    crate and app that uses them. [repository]
-7. The build order of the parts. There is no roadmap yet; it is decided
-   after the technical details are clear. [repository]
-8. The layout of the repository as a monorepo of crates and applications,
+13. The layout of the repository as a monorepo of crates and applications,
    with the names of its folders. An agent proposes it when
    implementation starts, since the owner is not a Rust developer and
    wants guidance. [repository]
-9. Which of the listed crates that could be published are published
-   after the first release, and how publishing works then: the name, the
-   account that owns it on crates.io, who keeps it up, and what it costs
-   the project. [repository]
+14. Which web address does the project use? heem.com, heem.app, heem.nl
+   and heem.dev are taken. A prefix is likely, such as getheem.com. This
+   is postponed, since nothing in the first release needs one. App
+   identifiers are provisional until it is chosen, and an Android app's
+   identifier cannot be changed once the app is published.
+   [visual identity], [repository]
 
 ## 4. Proposals to review
 
@@ -142,147 +159,42 @@ product, not a complete study.
 
 ### Data and settings
 
-10. Which database the server uses, and how search stays fast over years
-   of history. The owner leans towards PostgreSQL, for being open source
-   and for its extensions such as time series, unless there is a strong
-   case for SQLite. Also whether following several logs is simple enough,
-   checked together with the choice. [server], [data], [clipboard]
-11. How the server program replaces itself and restarts safely, and how it
-   is rolled back when a new version fails to start. [server]
-12. How a vendor's command-line tool is installed and signed in to from
-   the admin panel, including inside a container. [ai providers]
-13. How the vault encrypts its secrets, so that control of the running
-   server does not expose them, and where that key is kept. Kept small;
-   if it slows the work, the first release relies on disk encryption.
-   [vault]
-14. Whether audio on the device's connection is fast enough, and whether
+15. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
 
 ### Identity and guests
 
-15. Whether finding the server by mDNS works reliably from the Android and
-   iOS apps, and on home networks that separate Wi-Fi clients.
-   [pairing]
 
 ### Notifications and approvals
 
-16. How notifications reach a phone when the app is closed. To compare:
-   what works on Android without Google's push service, what iOS allows,
-   and simply accepting Google's and Apple's push services with a small
-   relay if one is needed. Include what happens when the connection is
-   lost. [mobile]
-17. Signing in with Google or Microsoft for email, after the first
-   release: who registers the application with each company, and what
-   Google's review of applications that read mail involves. [email]
-18. Whether a notification can open the email in the person's own email
-   application, on a phone and on a desktop. [email]
 
 ### Voice and the character
 
-19. Which wake word detector to use, and whether a detection is confirmed
-   by transcribing the same audio. Wake words are typed in freely, so the
-   detector must accept any word. Finding the wake word in the transcript
-   is the fallback, though transcripts can get the word wrong. Also:
-   whether training a device per person, from several places in the room,
-   improves detection. Found on 29 November 2026: the ready-made models
-   of openWakeWord are under a non-commercial licence, so they cannot
-   ship in hardware that is sold. [wake word]
-20. Which small local speech-to-text model and small local voice are the
-   defaults, which better ones are suggested in set-up, and which of them
-   have licences that allow selling hardware. [speech to text],
-   [text to speech], [licensing]
-21. Echo: how a device ignores its own voice while it speaks and still
-   hears another voice, so that "stop" works. [voice]
-22. How a desktop that listens always knows that it is being spoken to,
-   and not a colleague or a call. [summoning]
-23. How a reply tag is lined up with the moment in the speech where it
-   stands. [reply tags]
-24. Whether the nine expression tags are enough to animate the simple
+16. Whether the nine expression tags are enough to animate the simple
    figure, or whether the character needs more, such as a look in a
-   direction, a gesture or a walk. Behaviours such as a drum roll or a
+   direction or a gesture. Behaviours such as a drum roll or a
    light bulb may instead follow from what happens, and not from a tag.
-   Done with the thread on the character. [reply tags]
+   Walking about, looking around and sleeping come from the character's
+   own behaviour model, so the question is about what the model itself
+   should be able to ask for. Done with the thread on the character.
+   [reply tags]
 
 ### Clients
 
-25. How notifications, clipboard access, global hotkeys and window control
-   work across Linux desktops on X11 and Wayland. The limits on Wayland
-   are a known risk. It includes two things that Wayland keeps from an
-   ordinary window: placing the stack of notification cards at the top
-   right, and knowing which screen holds the pointer. [desktop]
-26. How our own Wayland code reaches the GTK window that Tauri makes, to
-   ask for the blur behind it. One Tauri app, Waypoint, does this from
-   Rust: it takes GTK's own Wayland surface and asks through
-   `ext-background-effect-v1`, KDE's protocol and the KDE X11 property
-   (its pull request 181, October 2026). It is not confirmed as tested on
-   KDE. [desktop]
-27. Whether the desktop of the owner's machine, from before COSMIC,
-   supports the blur protocol at all. [desktop]
-28. How the desktop behind the launcher is blurred on macOS and Windows
-   11 in Tauri 2. This is for before those builds, after the first
-   release. [desktop]
-29. Whether an iPad can read the light in the room, as the dark setting
-   needs. Without it, an iPad uses the hours. [household tablet]
-30. Whether a later voice page runs the shared Rust core in the browser,
-   as the admin panel does, so that it reuses the core and the
-   components. Researched on
-   29 November 2026: the core can run in a browser and storage works
-   through SQLite in the browser; it was not built. See
-   [the Rust core in a browser](reference/core-in-the-browser.md). The
-   alternative is a small page that only relays audio. [voice page]
-31. How copied HTML is drawn with its formatting, safely, in the web UI:
-   a sandboxed frame, and whether it works the same in the web view of
-   each platform. [clipboard]
-32. How the admin panel and the voice page get HTTPS that a browser
-   trusts, for a non-technical person. To compare: certificates through
-   Tailscale, a proxy domain per installation that the project provides,
-   the person's own certificates, accepting the browser's warning at
-   first, the server's own certificate authority, and any other way
-   found. The proxy domain depends on the project's web address, which is
-   not chosen. An AI assistant could also walk a person through the
-   set-up. [networking]
-33. Whether glass drawn with CSS looks right over the figure, which is
-   drawn in a canvas, in the Android web view and in WebKitGTK. It is
-   assumed to look right in Chromium and Safari; no source was found.
-   [mobile], [glass]
-34. Can the lowest version of Android be 13 or later? It depends on which
-   tablets sold in the last four years stay on Android 12. Fewer versions
-   mean less to look after. [mobile], [household tablet]
-35. Can the glass be blurred on the graphics card in another way than CSS
-   on Linux? The owner asked whether a canvas under or inside a glass
-   component could draw the blur itself. That can only blur what we draw
-   into the canvas ourselves, such as our own backdrop and the figure; a
-   canvas cannot read the page's other content. WebGL on WebKitGTK can
-   itself fall back to software drawing. Neither was researched. The other
-   way is a shell with its own Chromium: the Tauri runtime with Chromium
-   is in alpha and runs through XWayland only, and Electron is the
-   fallback already named. [desktop], [glass]
+17. How is the GNOME Shell extension built, and installed from the app,
+   and for which GNOME versions? The extension format changed in GNOME
+   45, from memory, which was not checked. [desktop]
 
 ### Described screens, tokens and the repository
 
-36. Does the official A2UI renderer for React draw version 1.0? This
-   includes whether it works in our component library. [a2ui]
-37. How each AI provider produces A2UI screens, including through a
-   command-line tool. [ai providers], [a2ui]
-38. Whether A2UI suits screens our own code defines locally, and what it
-   costs in latency. [a2ui]
-39. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
-   that the web UI can bundle without conversion that their licences
-   forbid. [design tokens]
-40. Which licence our own icons, logo and sounds carry, and how the logo,
-   as a mark of the product, sits with the GPLv3. [licensing]
-41. Which of the services the system suggests have a referral programme,
-   and on what terms. [licensing]
-42. Can the development virtual machine run an Android emulator with sound
-   and virtual machines inside it? Both need virtualisation inside a
-   virtual machine. The Rust toolchain is not installed on it yet either.
-   [repository]
-43. Creating a crate against reusing one: per need, which existing crates
-   are used, where a contribution to one is needed, and where our own
-   crate is the only way. For each candidate, whether it is abandoned:
-   recent commits, and issues or pull requests left open for a long
-   time without a reply from a maintainer. [repository]
+18. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+   published 26 November 2026) good enough to build the Express compiler
+   on, or do we write the compiler and the checking ourselves? [a2ui]
+19. What does the renderer cost in time against plain React? This is
+   measured when it is built. [a2ui]
+20. Do passkeys work with the server's own certificate? They need a secure
+   page and a domain name in the browser. [repository]
 
 ## 6. Visual design
 
@@ -294,12 +206,10 @@ detail.
 
 ### The feel and the name
 
-44. Which web address does the project use? heem.com, heem.app, heem.nl
-   and heem.dev are taken. A prefix is likely, such as getheem.com. [visual identity], [repository]
 
 ### The glass
 
-45. Can the launcher find out how bright the windows behind it are? This
+21. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -319,41 +229,41 @@ detail.
 
 ### Assistant visuals
 
-46. Where the character is shown small, such as in a list row or in
+22. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-47. How does the character show that the microphone is muted? The owner
+23. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-48. With reduced motion, how does the character get from one place to
+24. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-49. How much power does a three-dimensional figure use on a tablet
+25. How much power does a three-dimensional figure use on a tablet
    that is on all day? No figures were found. [assistant visuals]
-50. In which style are the full figures drawn, when they are redesigned
+26. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-51. Does a figure have a mouth that moves when it talks, and arms? Both
+27. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-52. Is the figure of the first release a rendered three-dimensional one,
+28. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-53. Who draws the figures, and how many are there in the first release?
+29. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-54. How does a person give their own assistant a look: by choosing from
+30. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-55. How playful is the default household assistant: cute, friendly, or
+31. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-56. May a person bring their own figure, such as a character they like
+32. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-57. From the research: which of the three routes above do the first
+33. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-58. How does the character look while home cannot be reached? This is
+34. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-59. How does a person reach the settings of the voice page, which has no
+35. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups

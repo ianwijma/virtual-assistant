@@ -35,16 +35,16 @@ reach. See [data and sync](data-and-sync.md).
 
 - **Native apps** need no web certificate. They pin the server's key at
   pairing.
-- **Browsers** need HTTPS to use the microphone. The server running its own
-  certificate authority, which each browser device trusts once, needs no
-  internet and is the starting idea. Which way is used is being
-  researched.
+- **Browsers** need HTTPS to use the microphone. For now the browser
+  pages use the server's own certificate authority, which each browser
+  device trusts once and which needs no internet. A name per household
+  with a public certificate, as Plex does, can be added later. It would
+  need the project's web address and a small DNS service run by the
+  project.
 - **A browser that is not set up** can reach the guest assistant when the
   household allows it. It cannot have trusted the server's own
   certificate authority, so that setting needs a certificate that
   browsers already trust. See [pairing](pairing.md).
-- **Alternatives:** a real certificate from the household's own domain, or
-  from Tailscale.
 
 ## Verified and assumed
 
@@ -60,11 +60,7 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- How the admin panel and the voice page get HTTPS that a browser trusts,
-  for a non-technical person. To compare: certificates through
-  Tailscale, a proxy domain per installation that the project provides,
-  the person's own certificates, accepting the browser's warning at
-  first, and the server's own certificate authority. This is research
-  still to do. The project's own web address is not chosen yet (see the
-  open questions of the project), so the proxy domain option depends on
-  it, and no address is written into the design.
+- A name per household with a public certificate, for browsers, so that
+  nobody has to trust the server's own certificate authority. It needs
+  the project's web address and a small DNS service run by the project.
+  This is for after the first release.
