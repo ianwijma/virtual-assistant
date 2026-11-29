@@ -56,94 +56,16 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. These are
-new:
-
-a. The technical design was brought in step with the visual design's
-   decisions (213 to 462). Where a visual decision and an older technical
-   decision disagreed, the visual one was taken as the newer.
-   [technical]
-b. The order inside a section of Notifications follows the latest of
-   three decisions: what needs an answer first, then the newest. The two
-   earlier ones, by importance and by kind then age, are taken as
-   replaced. [notifications]
-c. "The first change stands" is read as the first change to reach the
-   server. [data]
-d. A device says it can show an idle screen, as an added ability beside
-   the agreed ones. [protocol]
-e. A device's settings are kept in the log of the person who owns the
-   device. [settings]
-f. Feedback notifications go to every admin. [feedback]
-g. A report of a wrong voice match is logged. [speaker identification]
-h. After a report of a wrong voice match, the conversation carries on as
-   a guest, under the rules for guests. [speaker identification]
-i. The wake-word snippet of a wrong match is kept only with its notice
-   and is removed with it; only admins can listen to it.
-   [speaker identification]
-j. The launcher's weighting of recent use is settled while building.
-   [desktop]
-k. An approval is one of three kinds by its matter: personal, household
-   (anyone in the household) or admin (admins only, never on a
-   household device). Household and admin approvals stay until
-   answered. [approvals]
-l. Guests share one memory for the whole household, as a person's memory
-   is for the household. [assistants]
-m. A household display shows a person's own data when that person asks,
-   also when others are in the room. [assistants]
-n. For the memory time the most specific setting wins: a person's
-   setting for a device, then the person's setting, then the server's.
-   [settings]
-o. A tablet shows the alarm bar and the bar of urgent items by default,
-   and list bars are added for each tablet. Alarms include running
-   timers, and the earlier bar for the next reminder is not a kind of
-   its own. [glance bars]
-p. An expired background approval stays in Notifications in the settled
-   section, marked expired. [approvals]
-
-Proposed answers, written by an agent. They are not in the design yet;
-each is written into its design file once the owner confirms it:
-
-q. Who says whether an approval is a household or an admin matter: the
-   tool that asks states the kind, and the server always makes it an
-   admin matter when it touches devices, people, roles or server
-   settings. [approvals]
-r. A browser's storage is good enough for a voice page's credential. If
-   it is cleared, the page is paired again with a code. [pairing]
-s. To drive a character the server sends the state of the device and a
-   few flags (muted, winding down, a notification arrived). Events are
-   added only when a behaviour needs them. [character]
-t. The server stores a character's assets with the assistant. A device
-   fetches them and keeps a copy, so it draws the character while home
-   cannot be reached. The size limit is set once the route for the
-   figures is known. [character]
-u. The wake-word snippet of a wrong match is kept by default, removed
-   with its notice or after 30 days at the latest. An admin can switch
-   the keeping of snippets off for the household.
-   [speaker identification]
-v. Wallpaper limits start at 20 MB for a picture and 100 pictures in a
-   gallery, with no limit on total storage, and are tuned while
-   building. [wallpapers]
-w. The work that asks for a background approval may give a time by which
-   it needs the answer. Without one the approval never expires. There is
-   no general time. [approvals]
-x. Guests get no memory time of their own; they follow the same setting
-   as everyone. [assistants]
-y. Any recognised member of the household may change by voice which
-   lists a tablet shows on its glance bars; a guest may not. Only
-   household lists can be chosen. [glance bars]
+unless corrected. Earlier readings are confirmed by the owner. None is
+waiting.
 
 ## 1. Now
 
-### Notifications and approvals
-
+None at the moment.
 
 ## 2. Next
 
-### Identity and guests
-
-
-### Voice and the character
-
+None at the moment.
 
 ## 3. Later
 
@@ -153,9 +75,6 @@ y. Any recognised member of the household may change by voice which
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-
-### Notifications and approvals
-
 
 ### Identity and guests
 
@@ -181,7 +100,7 @@ y. Any recognised member of the household may change by voice which
 6. The build order of the parts. There is no roadmap yet; it is decided
    after the technical details are clear. [repository]
 7. The layout of the repository as a monorepo of crates and applications,
-  with the names of its folders. An agent proposes it when
+   with the names of its folders. An agent proposes it when
    implementation starts, since the owner is not a Rust developer and
    wants guidance. [repository]
 
