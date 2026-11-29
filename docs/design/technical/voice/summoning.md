@@ -16,12 +16,15 @@ Summoning is one explicit state machine on the server:
 3. **Permissions are resolved.** The assistant acts as that person. An
    unrecognised voice carries on as a guest, at guest level, with a
    Guest chip, unless guests are not allowed on that device or in the
-   household. Then the assistant gives a short refusal, such as "Sorry, I
-   don't recognise your voice", and does nothing. The refusal is how it
-   works for now: a voice can go unrecognised for innocent reasons, such
-   as distance or a mask, so this will be looked at again. Whether an
-   assistant that is not a guest assistant carries on is an open
-   question below.
+   household. Both switches count: an unrecognised voice carries on as a
+   guest only when the assistant is a guest assistant and guests are
+   allowed on the device and in the household. Any other assistant gives
+   a short refusal, such as "Sorry, I don't recognise your voice", and
+   does nothing. The refusal is how it works for now: a voice can go
+   unrecognised for innocent reasons, such as distance or a mask, so
+   this will be looked at again. A wrong match is reported, not
+   corrected, and the conversation then carries on as a guest. See
+   [speaker identification](speaker-identification.md).
 4. **One device answers.** If several devices heard the wake word, exactly
    one responds: the one that heard it loudest and clearest, which is
    usually the one the person is nearest to. The choice is one replaceable
@@ -107,7 +110,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The steps are separate parts.** Each can be changed, replaced or
   reordered without rewriting the others, so the pipeline can be tuned.
 - **A conversation** is the chain of turns that follow each other. Its
-  context is kept until the pause that ends a conversation has passed.
+  context is kept as long as the conversation is remembered, see
+  [assistants](assistants.md).
 - **Every change of state is logged,** with the device, the assistant,
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake.
@@ -126,8 +130,11 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
   Notifications. See
   [notifications and routing](../server/notifications-and-routing.md).
-- The pause that ends a conversation's memory is a separate setting. See
-  [assistants](assistants.md).
+- **Closing does not end the memory.** The assistant remembers the
+  conversation for the person who started it, for two minutes by
+  default, so that the next wake word from that person carries on.
+  Another person who speaks next does not get that memory. The time is a
+  separate setting. See [assistants](assistants.md).
 
 ## Sounds of a conversation
 
@@ -154,15 +161,5 @@ A shortcut also mutes the microphone for the assistant.
 
 ## Open questions
 
-- Whether closing a conversation on a household device also ends its
-  memory, or the assistant still remembers it until the pause of two
-  minutes has passed, so that the next wake word carries on.
-  Recommendation: closing ends the conversation, so there is one
-  meaning of "closed".
-- Whether an assistant that is not a guest assistant carries on with an
-  unrecognised voice as a guest when guests are allowed on the device
-  and in the household, or still refuses, since "guest" is a setting of
-  the assistant. Recommendation: carry on only when the assistant is a
-  guest assistant and guests are allowed, so that both switches count.
 - How a desktop that listens always knows that it is being spoken to,
   and not a colleague or a call. This is research still to do.
