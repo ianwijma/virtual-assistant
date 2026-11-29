@@ -31,11 +31,9 @@ This project is in planning. There is no code yet.
   change needs to be trusted, and no more. Do not add broad test suites,
   extra validation passes or polish that slows the path to a working
   product.
-- Review during implementation: the few tests run in CI and must pass,
-  and an agent reviews each pull request in at most two rounds. A finding
-  that needs a decision the pull request depends on waits for the owner's
-  answer. Record what remains and can wait as described under
-  [Commits and pull requests](#commits-and-pull-requests), then merge.
+- Review during implementation: the few tests run in CI and must pass.
+  Follow the review rules under
+  [Commits and pull requests](#commits-and-pull-requests).
 - `docs/sources/` is never edited.
 - Work goes through pull requests into `develop`. `main` receives releases.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
@@ -78,8 +76,10 @@ write suggested answers, and reports them to the lead.
    to the owner. A suggested answer is not a decision until the owner
    approves it. Do not build on it before that. When the owner does not
    approve one, use their feedback. If it settles the question, record it
-   as the answer. If not, move the question back to its part with the
-   feedback noted, and take it through the cycle again.
+   as the answer. If not, move the question back to the part it came
+   from. Remove the rejected suggestion from both files, note the
+   feedback with the question in both, and take it through the cycle
+   again.
 5. **Record.** Write each answer into its design file, remove the
    question, and add a line to `docs/decisions.md`. Commit and push.
 6. **Repeat.** Answers raise new questions. Take them through the same
