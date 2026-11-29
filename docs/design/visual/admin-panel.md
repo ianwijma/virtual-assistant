@@ -91,6 +91,25 @@ Status: agreed.
 
 ## Open questions
 
-- Is a table for logs needed at all? Requests and the audit log are
-  drawn as rows, and the Summoning and Admin access logs are not drawn.
+- Is a table for logs needed at all? Requests and the audit log are drawn
+  as rows, and the Summoning and Admin access logs are not drawn. Drawn on
+  [the request timeline page](components/composed/request-timeline.html)
+  and [the audit log page](components/composed/audit-log.html).
   Suggested answer: No table for now.
+- Is a request in the log of requests an item of the list column?
+  Suggested answer: Yes, an item of the list column with a third line, the
+  strip of its steps, so it keeps the column's width, hover and chosen
+  ground.
+- Does the list of requests mark a request that composed a screen?
+  Suggested answer: Yes, a small sparkle in the accent after the name on
+  the row, and a line with a link on the page of the request.
+- How does a failed request show in the log of requests?
+  Suggested answer: The word Failed in the danger colour.
+- What does a change that was undone look like in the audit log?
+  Suggested answer: It stays in the list, dimmed, with the word Undone,
+  and a new entry says “Alex undid: …”.
+- Can an undo in the audit log itself be undone?
+  Suggested answer: No. The entry of the undo has no button. To go back,
+  the person makes the change again, as a new change with its own Undo.
+- Which filters does the audit log have?
+  Suggested answer: Three chips: Person, Kind of thing and Any time.

@@ -1,0 +1,78 @@
+/*
+  Timeline: the day's stream of what happened and what is coming, on a vertical rail. See timeline.html.
+  The Timeline area of the phone app, and of any client at its width. Times are at the left of the rail, the cards at its right. A Now mark
+  divides what is coming (above, full strength) from what happened (below, dimmed like settled things). Newest first, as the screen table
+  says: so the furthest thing to come is at the top and the oldest thing of the day at the bottom. Every item is a card (card.css): a touch
+  lifts it into its sheet.
+  Parts:  .tl (the whole stream, one column)
+          .tl-item (one row of three columns: the time, the rail, the card)
+            .tl-t (the time: figures of one width, text-2)  .tl-rail (the rail with its dot; the line runs on through the item)  .tl-dot
+            the card: the core card row, .row.row-float.card.tap (.glass on a narrow screen, .card-plain on a plain page); no time of its
+            own at its end: the time is at the side
+          .tl-now (the Now mark: the word, a bigger dot with a halo, a thin line)  .tl-now.has-card (the card of what is running now takes the place
+             of the thin line)
+          .tl-day (a day: the core .label.day in the card column, the rail running on beside it)
+          .tl-empty-row (one sentence, the core .empty-line, in the card column)
+  Kinds:  .tl-item.is-soon (coming: the dot is a ring in the accent, the line beside it dashed, the card full strength)
+          .tl-item.is-past (happened: the dot is solid grey, the card .is-dimmed at 55%)
+  Ends:   .tl-item.is-first and .is-last (the line starts at the dot or stops at it, at the top and the foot of the stream)
+  Wide:   the plain page of the notification list (.nl-page, .nl-body: one column of at most 640 beside the side bar)
+  Not decided: .tl-day.is-wide (the day label across the whole width, the rail starting again under it)
+               .tl.is-inline-time (no time column: the time sits at the end of the card, as in the notification list)
+  States: the card's own: .is-hover  .is-pressed  .is-focus  .is-lifted  .is-waiting
+  Local custom properties (set on .tl):
+          --tl-t     the width of the time column: s-10 and s-1 = 44, wide enough for 18:40 in caption type
+          --tl-rail  the width of the rail column: s-4 = 16
+          --tl-dot   the dot of an item: s-2 = 8; the Now dot is s-3 = 12 with a halo of s-1
+*/
+.tl { --tl-t: calc(var(--s-10) + var(--s-1)); --tl-rail: var(--s-4); --tl-dot: var(--s-2);
+  display: flex; flex-direction: column; min-width: 0; }
+.tl-item, .tl-now, .tl-day, .tl-empty-row { display: grid; grid-template-columns: var(--tl-t) var(--tl-rail) minmax(0, 1fr); column-gap: var(--s-1); align-items: stretch; min-width: 0; }
+.tl-item { padding-bottom: var(--s-2); }
+
+/* The time: centred on the first line of the card. */
+.tl-t { padding-top: calc((var(--row-h) - var(--s-4)) / 2); text-align: right; font: var(--type-caption); letter-spacing: 0; text-transform: none;
+  color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* The rail: one line the whole length of the item, and the dot on it. */
+.tl-rail { position: relative; }
+.tl-rail::before { content: ""; position: absolute; left: calc(50% - 1px); top: 0; bottom: 0; border-left: 2px solid color-mix(in srgb, var(--text-3) 55%, transparent); }
+.tl-item.is-soon > .tl-rail::before { border-left-style: dashed; border-left-color: var(--accent); opacity: .6; }
+.tl-item.is-first > .tl-rail::before { top: calc((var(--row-h) - var(--tl-dot)) / 2); }
+.tl-item.is-last > .tl-rail::before { bottom: auto; height: calc((var(--row-h) + var(--tl-dot)) / 2); }
+.tl-item.is-last { padding-bottom: 0; }
+.tl-dot { position: absolute; left: calc(50% - var(--tl-dot) / 2); top: calc((var(--row-h) - var(--tl-dot)) / 2); width: var(--tl-dot); height: var(--tl-dot);
+  border-radius: var(--r-full); background: var(--text-3); }
+.tl-item.is-soon .tl-dot { background: var(--glass-solid); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Past things are settled things: the card is dimmed, as in the notification list. */
+.tl-item > .row { min-width: 0; }
+
+/* The Now mark. */
+.tl-now { padding: var(--s-1) 0 var(--s-3); }
+.tl-now > .tl-t { padding-top: 0; align-self: center; color: var(--accent); font-weight: 700; }
+.tl-now .tl-rail { align-self: stretch; }
+.tl-now .tl-rail::before { border-left-style: solid; border-left-color: var(--accent); opacity: .6; }
+.tl-now .tl-dot { --tl-dot: var(--s-3); top: calc(50% - var(--s-3) / 2); background: var(--accent); box-shadow: 0 0 0 var(--s-1) var(--accent-soft); }
+.tl-now-line { align-self: center; height: 2px; border-radius: var(--r-full); background: linear-gradient(to right, var(--accent), transparent); opacity: .6; }
+/* Now with a card of what is running: the mark is the card's first line. */
+.tl-now.has-card { align-items: start; padding-bottom: var(--s-2); }
+.tl-now.has-card > .tl-t { align-self: start; padding-top: calc((var(--row-h) - var(--s-4)) / 2); }
+.tl-now.has-card .tl-dot { top: calc((var(--row-h) - var(--s-3)) / 2); }
+.tl-now.has-card .tl-rail { align-self: stretch; }
+.tl-now.has-card .tl-rail::before { top: 0; bottom: 0; }
+
+/* A day label: in the card column, the rail running on beside it. */
+.tl-day > .label { grid-column: 3; padding: var(--s-3) var(--s-1) var(--s-2); }
+.tl-day .tl-rail::before { top: 0; bottom: 0; }
+.tl-day.is-wide { display: block; padding: var(--s-3) var(--s-1) var(--s-2); }
+.tl-day.is-wide > .label { padding: 0; }
+
+.tl-empty-row > .empty-line { grid-column: 3; padding: var(--s-2) var(--s-1); }
+.tl-empty-row .tl-rail::before { top: 0; bottom: 0; opacity: .5; }
+
+.tl-day.is-first .tl-rail::before { display: none; }
+/* Not decided: the time at the end of the card, as the notification list does, and no column for it. */
+.tl.is-inline-time { --tl-t: 0px; }
+.tl.is-inline-time .tl-t { visibility: hidden; overflow: hidden; padding: 0; }
+.tl.is-inline-time .tl-now > .tl-t { visibility: hidden; }

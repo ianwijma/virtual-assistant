@@ -1,0 +1,73 @@
+/*
+  Clipboard item: one thing that was copied, in its three places. See clipboard-item.html.
+  The row is the core row; the preview is a plain pane with the core read-only field; the sheet is the core sheet. This file adds
+  only what they lack.
+  Row:    .row.clip-row (on .tap) holding a kind icon or .clip-thumb, .row-main with .row-title and .row-sub, then .row-end
+            .row-title.clip-mono (code), .row-title.clip-hidden (a secret: the words are not shown)
+            .clip-src (a small device icon before the device's name in the second line)
+            .clip-pin (the pin mark, in the end), .chip.success with the check icon and "Copied" (for a moment after a touch or Enter)
+            .card-wait in the second line: "Waiting to send" (from card.css)
+          .clip-thumb (a small picture, a soft gradient of the accent) with .is-a or .is-b  .clip-thumb.is-sm (inside a one-line row)
+          .row.is-inline for the launcher's one-line row; the time sits in .row-end as .row-time
+  Preview: .clip-prev (the pane beside the list) with .clip-prev-head (the kind, .t-caption, and at its end chips),
+          the content, then .clip-facts (where, when, how big) and optionally .clip-tags (chips) and .clip-note (one line of words)
+          content: .field.field-multi.is-readonly (text, a link, code; .clip-mono-field for the mono face)
+                   .clip-img (an image: a soft gradient the shape of the picture)  .field.field-pass for a hidden secret
+          .clip-prev-empty (the sentence where nothing was copied yet, the core .empty-line in the middle of the pane)
+  Sheet:  .sheet.clip-sheet (the core card sheet) with .sheet-head holding .clip-sheet-t (the kind and, under it, where and when),
+          the content, one line of facts (.t-label), then .clip-acts: the six actions as larger buttons in two columns
+  States: the row's own: .is-hover  .is-pressed  .is-focus  .is-selected (highlighted)
+          copied (the chip), pinned (.clip-pin), waiting to send (.card-wait), from another device (a device icon in .clip-src)
+  Local custom properties:
+          --clip-thumb  the side of a thumbnail: control-h (compact: 32); .is-sm takes control-h-sm
+          --clip-img-h  the tallest the preview image gets: s-16 three times = 192
+*/
+.clip-row { --clip-thumb: var(--control-h); min-height: calc(var(--row-h) + var(--s-2)); }
+.clip-row.is-inline { min-height: var(--row-h); }
+.clip-mono { font: var(--type-mono); }
+.row-main:has(.row-sub) .row-title.clip-mono { font: var(--type-mono); font-weight: 600; }
+.clip-hidden { color: var(--text-2); letter-spacing: .15em; }
+.clip-src { display: inline-flex; align-items: center; gap: var(--s-1); vertical-align: top; }
+.clip-src svg.ic { width: var(--s-3); height: var(--s-3); }
+.clip-pin { display: flex; color: var(--text-2); }
+.clip-pin svg.ic { width: var(--s-4); height: var(--s-4); }
+.clip-row .chip svg.ic { width: var(--s-3); height: var(--s-3); }
+.clip-row.is-inline .card-wait { white-space: nowrap; }
+
+/* A thumbnail: soft token gradients, no file. */
+.clip-thumb { width: var(--clip-thumb); height: var(--clip-thumb); flex: none; border-radius: var(--r-sm); border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--warning) 50%, transparent) 0 14%, transparent 15%),
+    linear-gradient(160deg, color-mix(in srgb, var(--accent-2) 55%, var(--surface-2)), color-mix(in srgb, var(--accent) 40%, var(--surface-2)) 60%, color-mix(in srgb, var(--success) 35%, var(--surface-2))); }
+.clip-thumb.is-b {
+  background:
+    radial-gradient(circle at 70% 28%, color-mix(in srgb, var(--accent-2) 60%, transparent) 0 16%, transparent 17%),
+    linear-gradient(200deg, color-mix(in srgb, var(--accent) 45%, var(--surface-2)), color-mix(in srgb, var(--warning) 28%, var(--surface-2))); }
+.clip-thumb.is-sm { --clip-thumb: var(--control-h-sm); border-radius: var(--r-xs); }
+.compact .clip-row { --clip-thumb: var(--control-h); }
+
+/* The preview pane. */
+.clip-prev { --clip-img-h: calc(var(--s-16) * 3); display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); min-width: 0; min-height: 0; }
+.compact .clip-prev { padding: var(--s-3); }
+.clip-prev-head { display: flex; align-items: center; gap: var(--s-2); min-height: var(--s-6); }
+.clip-prev-head > .t-caption { flex: 1; min-width: 0; }
+.clip-prev .field-multi, .clip-sheet .field-multi { min-height: 0; }
+.clip-mono-field .field-text { font: var(--type-mono); overflow-wrap: anywhere; }
+.clip-img { width: 100%; aspect-ratio: 3 / 2; max-height: var(--clip-img-h); border-radius: var(--r-md); border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 26% 30%, color-mix(in srgb, var(--warning) 50%, transparent) 0 11%, transparent 12%),
+    radial-gradient(ellipse at 70% 112%, color-mix(in srgb, var(--success) 45%, transparent) 0 46%, transparent 47%),
+    linear-gradient(165deg, color-mix(in srgb, var(--accent-2) 55%, var(--surface-2)), color-mix(in srgb, var(--accent) 38%, var(--surface-2))); }
+.clip-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-4); margin: 0; font: var(--type-label); }
+.clip-facts dt { color: var(--text-2); }
+.clip-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.clip-tags { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.clip-note { font: var(--type-caption); letter-spacing: 0; text-transform: none; color: var(--text-2); }
+.clip-prev-empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; }
+.clip-prev-empty .empty-line { max-width: 32ch; }
+
+/* The sheet: where and when under the kind, then the content, then six larger buttons. */
+.clip-sheet-t { display: flex; flex-direction: column; min-width: 0; }
+.clip-sheet-t .t-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.clip-acts .btn { height: auto; min-height: var(--control-h-lg); padding: var(--s-2) var(--s-3); white-space: normal; justify-content: flex-start; text-align: left; line-height: 1.25; }

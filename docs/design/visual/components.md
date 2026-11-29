@@ -270,6 +270,21 @@ composed from them are being built and shown to the owner four at a time.
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.
+- **In a conversation the person's messages are at the right, in the
+  accent, and the assistant's are at the left on a plain ground.** Cards
+  sit in line between them, and a small word marks each day.
+- **The stage column is a glass column at the right of the stage,** about
+  a third of it: 30 percent, at least 320 and at most 400. It holds what
+  was said in the small text size, then the cards as rows, and the field to
+  type at its foot. It has no heading. The recognised person shows as a
+  small chip under the figure.
+- **The call header is the assistant's name, under it a dot and the state,
+  and the chip of the person.** It is centred on a narrow screen and at the
+  top left on a wide one. Muted has its dot in the danger colour.
+- **The call controls are Mute, Chat and End at the foot, with their
+  words.** The Captions button at the top right turns on a line of the
+  assistant's words above the buttons. The folded call is a glass header
+  with the small whole figure, the name and small Mute and End buttons.
 
 ## The core components
 
@@ -381,18 +396,20 @@ dark, built from [components.css](examples/components.css).
   changed setting until it is opened: a folded group, and a row that
   leads to a page with the change inside. Each carries the dot after its
   name.
-- Does the stage column have a heading?
-  Suggested answer: No. “Say something” is shown as a quiet empty line.
-- Does the colour wheel show hex values?
-  Suggested answer: No. It shows swatches with names and no hex values,
-  in line with “no field to type”.
-- Are there names under the swatches of the accent picker?
+- Does the colour wheel show hex values? Drawn on [the colour wheel
+  page](components/composed/colour-wheel.html).
+  Suggested answer: No. It shows swatches with names and no hex values, in
+  line with “no field to type”.
+- Are there names under the swatches of the accent picker? Drawn on [the
+  accent picker page](components/composed/accent-picker.html).
   Suggested answer: Yes.
 - In the accent picker, is “Follow the household” a radio choice or a
-  chip?
+  chip? Drawn on [the accent picker
+  page](components/composed/accent-picker.html).
   Suggested answer: A radio choice.
 - In the set-up, is a step glass or plain, and does Continue sit inside
-  the pane or under it?
+  the pane or under it? Drawn on [the set-up pane
+  page](components/composed/setup-pane.html).
   Suggested answer: A glass pane with Continue inside it, and a compact
   form in the admin panel.
 - Are the account switch, the “Not Alex?” menu and the person and device
@@ -401,14 +418,13 @@ dark, built from [components.css](examples/components.css).
 - Email, note, device picker, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?
-- In the image gallery, how is a picture removed or put in another
-  order, how does the progress of an upload show, and what does an empty
-  gallery show?
 - In the accent picker, which words does the link for choosing your own
-  colours use: “Make your own” or “Pick the two colours yourself”?
+  colours use: “Make your own” or “Pick the two colours yourself”? Drawn
+  on [the accent picker page](components/composed/accent-picker.html).
 - Should the tablet's welcome step have the languages and the language
-  chip? The admin panel design says the language is chosen on the
-  welcome step, but the tablet mockup has none.
+  chip? The admin panel design says the language is chosen on the welcome
+  step, but the tablet mockup has none. Drawn on [the set-up pane
+  page](components/composed/setup-pane.html).
 - How large is the character in a card?
   Suggested answer: The whole figure is about 36 high, and about 29 when
   the card is compact.
@@ -595,9 +611,6 @@ dark, built from [components.css](examples/components.css).
 - How does the chat bar's shape change when it grows past one line?
   Suggested answer: Its fully round ends become large round corners, and
   send stays at the foot.
-- Does a conversation mark the days?
-  Suggested answer: A small word between the bubbles for each day, Today
-  included.
 - How does a conversation show that the assistant listens?
   Suggested answer: A quiet ear icon and “Listening…” under the person's
   last bubble.
@@ -614,19 +627,8 @@ dark, built from [components.css](examples/components.css).
   tools were used?
   Suggested answer: A small line under the assistant's bubble: “Screen
   composed. Tools: timers, clock”.
-- How wide is the stage column?
-  Suggested answer: 30 percent of the stage, at least 320 and at most 400.
-- How large is the text in the stage column on a tablet?
-  Suggested answer: The small size.
 - How much of the column may cards take?
   Suggested answer: At most 45 percent of its height, then they scroll.
-- Where does the name of the recognised person show on the stage?
-  Suggested answer: A small chip under the figure, with the name or
-  “Guest”.
-- Where does the call header sit on a wide screen?
-  Suggested answer: At the top left of the stage, with the chip beside the
-  name. On a narrow screen it is centred, with the chip under the state
-  line.
 - Does the call header have a ground?
   Suggested answer: A small glass ground only over a wallpaper, none over
   our own backdrop.
@@ -659,3 +661,91 @@ dark, built from [components.css](examples/components.css).
   where is it?
   Suggested answer: Yes, since the household has the same controls, at
   the top right of the figure's side.
+- What shape is a glance bar?
+  Suggested answer: The card: a rectangle with the card's corners, an icon
+  and two lines, so a touch on it opens the card it is. The other choice
+  is a pill with one line of words and no icon.
+- How large is the text of a glance bar?
+  Suggested answer: The title is 17 and the second line 13.
+- What does the bar of a ringing timer carry?
+  Suggested answer: A small Stop button.
+- How does an urgent glance bar look?
+  Suggested answer: It takes the accent, not the danger colour.
+- Does a tablet with one assistant show the dots under the figure?
+  Suggested answer: No. One assistant shows no dots.
+- How does the idle shelf behave at night?
+  Suggested answer: It fades in steps as the room darkens and is gone at
+  the darkest.
+- How wide and how thick is the set-up pane?
+  Suggested answer: One pane for every client, 384 wide (320 compact),
+  thick glass, inset 12 from the edges on a phone.
+- Does the welcome count among the dots of the set-up steps?
+  Suggested answer: Yes. The welcome is the first of five dots.
+- When can Continue be pressed on the code step?
+  Suggested answer: Continue is off until all six code boxes are filled.
+- Where does the preview of the accent picker sit?
+  Suggested answer: Beside the picker from 620 wide, and under it when
+  narrower.
+- What does the accent picker do when text may be hard to read in the
+  chosen colours?
+  Suggested answer: It shows a warning the person may keep: “Text may be
+  hard to read in these colours. You can keep them.”
+- Reading: when an own colour is set, the link under the pairs of the
+  accent picker says “Change your own” in place of “Make your own”.
+- How large is the ring of the colour wheel?
+  Suggested answer: 176 across (136 compact), on every screen.
+- How does a character get one colour?
+  Suggested answer: A toggle “One colour only” under the wells. When it is
+  on, the second handle goes.
+- How far do the arrow keys move a handle of the colour wheel?
+  Suggested answer: 5 degrees, or 20 with Shift.
+- How large are the drawings of the device preview?
+  Suggested answer: One size everywhere: the phone 72 by 128 and the other
+  three 128 by 92.
+- Is a request in the log of requests an item of the list column?
+  Suggested answer: Yes, an item of the list column with a third line, the
+  strip of its steps, so it keeps the column's width, hover and chosen
+  ground.
+- Does the list of requests mark a request that composed a screen?
+  Suggested answer: Yes, a small sparkle in the accent after the name on
+  the row, and a line with a link on the page of the request.
+- How does a failed request show in the log of requests?
+  Suggested answer: The word Failed in the danger colour.
+- What does a change that was undone look like in the audit log?
+  Suggested answer: It stays in the list, dimmed, with the word Undone,
+  and a new entry says “Alex undid: …”.
+- Can an undo in the audit log itself be undone?
+  Suggested answer: No. The entry of the undo has no button. To go back,
+  the person makes the change again, as a new change with its own Undo.
+- Which filters does the audit log have?
+  Suggested answer: Three chips: Person, Kind of thing and Any time.
+- In the image gallery, how is a picture removed or put first?
+  Suggested answer: With a pointer, pointing at a picture or giving it
+  focus shows a small round remove button on its corner. On touch, holding
+  a picture opens a small menu: Move first, Remove. Removing asks no
+  question: the picture goes at once and a line under the grid offers
+  Undo. There is no drag to reorder, since the pictures change by
+  themselves.
+- In the image gallery, how does the progress of an upload show?
+  Suggested answer: A tile of its own after the pictures and before the
+  add tile, with the picture dimmed, the word “Adding” and the thin line
+  filling as it goes. A picture that fails stays as a tile that says
+  “Could not add it” with Try again.
+- What does an empty image gallery show?
+  Suggested answer: The add tile alone with one sentence beside it (under
+  it on a narrow page): “No pictures yet. Add some, and the devices that
+  use this gallery will show them.” A device that uses an empty gallery
+  shows the plain backdrop until a picture is added.
+- What does the character card show while its assistant talks?
+  Suggested answer: The idle figure always, and while the assistant talks
+  somewhere one extra line, “Talking now on Kitchen tablet”, with a green
+  dot. The line goes when the talk ends.
+- Where does the character card sit beside the settings?
+  Suggested answer: 280 wide (248 compact), top-aligned with the first
+  group, and it stays in view 16 from the top while the settings scroll.
+- Where does the character card sit on a narrow page?
+  Suggested answer: Above the settings, full width and lying across: the
+  figure at the start (40 wide), and the name, phrase and chip beside it,
+  about 100 high.
+- What do the chips of the character card read?
+  Suggested answer: “Household assistant” and “Personal assistant”.

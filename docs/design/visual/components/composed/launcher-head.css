@@ -1,0 +1,33 @@
+/*
+  Launcher head: the top of the desktop launcher, the search line with the row of area chips under it. See launcher-head.html.
+  It has no ground of its own: the window's thick glass is the ground. The window itself (its widths, growing, where it opens)
+  is a screen, not this component.
+  Parts:  .lhead (the head; a hairline under it, where the list begins) holding
+            .search (the core launcher line: icon, words, caret)
+            .chips.lchips (the person's four area chips and All; core chip.pick)
+            .wait-line (the core thin line, last child: it covers the hairline while the server is waited for)
+          .lhead-banner (the core banner, edge to edge, in the window under the head: home cannot be reached)
+  Forms:  .lhead.is-talking (the line is the chat bar's compact form, in its in-column look; the chips are out)
+  States: line:  empty (a caret and a placeholder), typing (words and a caret)
+                 .search.is-away (the keyboard is on a chip or the list: no caret)
+          chip:  .is-hover  .is-pressed  .is-focus (Tab)  .is-on (its area is open, and the placeholder names it)
+          wait:  .wait-line.is-still for a still     banner: .banner-warn
+  Local custom properties: none. Sizes come from the compact tokens.
+*/
+.lhead { position: relative; flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
+.lhead > .wait-line { position: absolute; left: 0; right: 0; bottom: -1px; }
+
+/* The chips take the width of their words and share what is left; All keeps its own width. Tight padding so five fit the narrow window. */
+.lchips { padding: var(--s-1) var(--s-2) var(--s-2); }
+.lchips > .chip.pick { flex: 1 1 auto; padding: 0 var(--s-1); gap: calc(var(--s-1) / 2); }
+.lchips > .chip.pick.all { padding: 0 var(--s-2); }
+
+/* The keyboard is not in the line: the caret rests. */
+.lhead .search.is-away .caret { visibility: hidden; }
+
+/* Talking: the compact chat bar takes the line's place, in a glass window so it is the in-column look. */
+.lhead.is-talking { padding: var(--s-2) var(--s-3); }
+.lhead.is-talking .chat-bar { width: 100%; }
+
+/* The banner under the head does not shrink in a column. */
+.lhead-banner { flex: none; }

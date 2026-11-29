@@ -1,0 +1,38 @@
+/*
+  Launcher results: the list under the head of the desktop launcher. See launcher-results.html.
+  Before anything is typed it is "Running now", then every action. While typing it is the results, in small groups.
+  Parts:  .list.inset.lr (the list body: grows, scrolls, thin scrollbar) holding
+            .label (the core small group label)
+            .row.is-inline.tap (a core row, the title and a quiet second part on one line) with
+               a leading core icon, or .lr-fig (the whole small figure of the assistant)
+               .row-main with .row-title (the typed words in mark) and .row-sub
+               .row-end with the key hint (.keys of .kbd: the action's own Ctrl key; on the highlighted row one .kbd, Enter),
+                  and before it a .row-num (a running time) or .row-time
+            .lr-note (one sentence at the head of an empty list: the core .empty-line)
+            .lr-quiet (the list is empty: the sentence, centred)
+  Forms:  .lr.is-dense (the dense list: rows of control-h less s-1 instead of row-h)
+  States: row: .is-selected (the highlighted row; one at a time)  .is-hover  .is-pressed  .is-focus  .is-disabled (needs home)
+  Local custom properties (set on .lr):
+          --lr-row-h  the least height of a row: row-h (compact 36); dense: control-h less s-1 (28)
+          --lr-fig    the size of the assistant's head in a row: 42 percent of the row (15; dense 12); its body adds to it
+*/
+.lr { --lr-row-h: var(--row-h); --lr-fig: calc(var(--lr-row-h) * .42);
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.lr.is-dense { --lr-row-h: calc(var(--control-h) - var(--s-1)); }
+
+.lr .row { min-height: var(--lr-row-h); padding-block: 0; cursor: pointer; }
+.lr .row-end { gap: var(--s-2); }
+.lr .label { padding: var(--s-2) var(--s-3) var(--s-1); }
+.lr .label:first-child { padding-top: var(--s-1); }
+.lr.is-dense .label { padding-block: var(--s-1) 0; }
+
+/* The assistant's whole small figure in the place of an icon, in a box as wide as an icon so the titles line up. */
+.lr-fig { width: var(--icon); flex: none; display: flex; justify-content: center; }
+.lr-fig, .lr-fig > .figure, .lr-fig .character { --size: var(--lr-fig); }
+
+/* A row that needs home while home cannot be reached: the same row, dimmed, not pressable. The figure rests grey. */
+.lr .row.is-disabled { cursor: default; }
+
+.lr-note { padding: var(--s-2) var(--s-3); }
+.lr-quiet { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--s-6); }
+.lr-quiet .empty-line { padding: 0; max-width: 32ch; }

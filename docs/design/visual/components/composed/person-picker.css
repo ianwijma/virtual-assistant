@@ -1,0 +1,63 @@
+/*
+  Person picker: people (or devices) to choose from, as avatars in their own accent rings. See person-picker.html.
+  One component in two forms: a row of large avatars (the account switch, the A2UI cards) and a menu (a list with small avatars:
+  "Not Alex?" in the call header, the person at the foot of the side bar). Whether the two are one component, or three, is not decided.
+  Parts:  .pp (a row of choices; wraps; centred)  .pp.is-start (left aligned)  .pp.is-many (a long row: three rows high, then it scrolls)
+          Each choice is the core .acct (avatar.css): avatar.lg over a name. Put the person's accent class on it.
+          .pp-name (the name; one line, cut with dots)  .pp-sub (the second line: a dot and "Signed in", or "Offline")
+          A guest: .avatar.is-guest with the user icon (call-header.css), no accent of their own
+          A device: .pp-dev on the .acct, with a core .icon-box.l in place of the avatar
+  Switch: .pp-switch (the account switch pane: the row, then the passcode)  .pp-pass (the passcode part: label, field, message, button)
+          .pp-hint (the one line under the row before anyone is chosen)
+          The passcode field is the core .field.field-pass with a lock icon and a quiet Show or Hide button; .is-error and the core
+          .field-msg when wrong; the button takes .is-waiting while signing in.
+  Menu:   .menu.glass-thick.pp-menu (core menu: .menu-head, then .menu-item with an avatar.sm, a .grow name, and the .menu-tick on the
+          signed-in person) with .menu-scroll for a long list
+  Card:   .pp-ask (the content of the sheet that a card opens: a .sheet-head, a line, the row, the buttons)  .pp-q (the line under the head)
+  States: .acct  .is-hover  .is-pressed  .is-focus  .is-on (chosen: soft ground, ring a little thicker)  .is-disabled (a device that is offline)
+  Local custom properties (set on .pp):
+          --pp-w   the width of one choice: s-16 and s-6 = 88, so a name of about ten letters fits
+          --pp-ic  the size of a device's icon box: as the large avatar, s-10 and s-1 = 44, at both densities
+          --pp-many  the height of a long row: 4.5 steps of s-16 = 288, three rows and a bit of the next, so it shows that it scrolls
+*/
+.pp { --pp-w: calc(var(--s-16) + var(--s-6)); --pp-ic: calc(var(--s-10) + var(--s-1));
+  --pp-many: calc(var(--s-16) * 4.5);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-1) var(--s-2); min-width: 0; }
+.pp.is-start { justify-content: flex-start; }
+.pp > .acct { width: var(--pp-w); flex: none; padding: var(--s-2) var(--s-1); min-width: 0; }
+.pp.is-many { max-height: var(--pp-many); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent); }
+.pp.is-many::-webkit-scrollbar { display: none; }
+
+.pp-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.pp-sub { display: flex; align-items: center; gap: var(--s-1); max-width: 100%; font: var(--type-label); font-weight: 400; color: var(--text-2); white-space: nowrap; }
+.pp-sub .dot { color: var(--success); }
+
+.acct.is-focus, .acct:focus-visible { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+.acct.is-disabled { pointer-events: none; color: var(--text-3); }
+.acct.is-disabled .avatar, .acct.is-disabled .icon-box { opacity: .5; }
+.acct.is-disabled .pp-sub { color: var(--text-3); }
+
+/* A device: an icon box as big as the large avatar. The chosen one takes the ring and the soft accent, as a person does. */
+.pp-dev .icon-box.l { width: var(--pp-ic); height: var(--pp-ic); border-radius: var(--r-lg); }
+.pp-dev .icon-box.l svg.ic { width: var(--icon); height: var(--icon); }
+.pp-dev.is-on .icon-box.l { color: var(--accent); box-shadow: inset 0 0 0 calc(var(--s-1) * .75) var(--accent);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control); }
+
+/* The account switch. */
+.pp-switch { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); min-width: 0; }
+.pp-pass { display: flex; flex-direction: column; gap: var(--s-3); }
+.pp-hint { text-align: center; font: var(--type-label); color: var(--text-2); }
+
+/* The menu form. */
+.pp-menu { min-width: 220px; max-width: 280px; }
+.pp-menu .menu-item { gap: var(--s-3); }
+.pp-menu .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* What a card opens. */
+.pp-ask { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.pp-q { font: var(--type-label); color: var(--text-2); }
+
+/* A device's name may take two lines ("Kitchen tablet"); a person's stays on one. */
+.pp-dev .pp-name { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }

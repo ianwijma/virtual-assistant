@@ -104,7 +104,24 @@ Status: agreed.
   Suggested answer: Yes, since the household has the same controls, at
   the top right of the figure's side.
 - Should the tablet's welcome step have the languages and the language
-  chip? The admin panel design says the language is chosen on the
-  welcome step, but the tablet mockup has none.
+  chip? The admin panel design says the language is chosen on the welcome
+  step, but the tablet mockup has none. Drawn on [the set-up pane
+  page](components/composed/setup-pane.html).
 - What fills the last place of the idle tablet's shelf? The glance bar
-  board shows three ways.
+  board shows three ways. Drawn on [the idle shelf
+  page](components/composed/idle-shelf.html).
+- What shape is a glance bar?
+  Suggested answer: The card: a rectangle with the card's corners, an icon
+  and two lines, so a touch on it opens the card it is. The other choice
+  is a pill with one line of words and no icon.
+- How large is the text of a glance bar?
+  Suggested answer: The title is 17 and the second line 13.
+- What does the bar of a ringing timer carry?
+  Suggested answer: A small Stop button.
+- How does an urgent glance bar look?
+  Suggested answer: It takes the accent, not the danger colour.
+- Does a tablet with one assistant show the dots under the figure?
+  Suggested answer: No. One assistant shows no dots.
+- How does the idle shelf behave at night?
+  Suggested answer: It fades in steps as the room darkens and is gone at
+  the darkest.
