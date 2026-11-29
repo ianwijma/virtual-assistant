@@ -53,8 +53,13 @@ into when a second language is added.
 - **A missing feature is contributed** to the existing crate, in place
   of writing our own.
 - **Our own crate is the last resort.** It is written only when no crate
-  exists, or the existing ones are badly out of date or lack whole
-  pieces we need.
+  exists, or the existing ones are abandoned or lack whole pieces we
+  need.
+- **Age alone does not rule a crate out.** A crate that is complete,
+  does what it says and needs no new features is fine, however old its
+  last release. What counts is whether it is abandoned: whether issues
+  and pull requests have sat open for a long time without an answer. A
+  maintainer who still replies to issues is still there.
 - **A generic crate of ours is published for others to use.** It gets a
   strong, unique name of its own, without the `heem-` prefix. Publishing
   one adds upkeep, so each needs the owner's approval first.
@@ -95,7 +100,9 @@ before.
 
 - Creating a crate against reusing one: per need, which existing crates
   are used, where a contribution to one is needed, and where our own
-  crate is the only way. Also how publishing our own generic crate
+  crate is the only way. For each candidate, whether it is abandoned:
+  recent commits, and issues or pull requests left open for a long time
+  without a reply from a maintainer. Also how publishing our own generic crate
   works: the name, the account that owns it on crates.io, who keeps it
   up, and what it costs the project. This is research still to do.
 - The layout of the repository as a monorepo of crates and applications,
