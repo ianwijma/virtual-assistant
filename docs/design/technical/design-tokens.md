@@ -27,9 +27,9 @@ timing of its own, and a component uses tokens only. See
   and background must reach a contrast of at least 4.5 to 1. It is one
   of the few tests in CI, a small calculation that guards every later
   change of a colour.
-- **The generator is published as a crate** if others can use it, as
-  [the overarching design](../README.md) says of anything we build that
-  does not exist yet.
+- **The generator can be published as a crate** if others can use it,
+  once the owner has reviewed it and agreed. See the rules for
+  dependencies in [the repository layout](repository.md).
 - **The first token values are agreed** and are tuned when real screens
   are built. They are listed in [the visual tokens](../visual/tokens.md),
   which holds the values until the source file exists. The web form
