@@ -87,7 +87,9 @@ screen in a browser, and it is set up like any other device.
    the same choice screen as other devices: personal or household.
 2. Personal follows steps 2 to 5 of a personal device. The credential is
    kept in the browser's storage, and so is how the page was set up. It
-   can be reset from the page.
+   can be reset from the page. If the browser's data is cleared, the
+   page is set up again with a code, like any device that lost its
+   credential.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
 4. **A household can allow any browser to reach its guest assistant.**
@@ -108,5 +110,3 @@ screen in a browser, and it is set up like any other device.
 - Whether finding the server by mDNS works reliably from an Android app
   and an iOS app, and on home networks that separate Wi-Fi clients. This
   is research still to do.
-- Whether a browser's storage is a good enough place for a voice page's
-  credential, since clearing the browser's data signs the page out.
