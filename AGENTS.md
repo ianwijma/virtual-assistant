@@ -49,10 +49,14 @@ Follow them without being asked.
 ### Open questions
 
 Every new module, feature or design raises decisions. They go through
-this cycle. Run it for the subject of the thread, until none of its
-questions is left open or the owner says stop. Leave the questions of
-other subjects for their own threads. A question under "To research" is
-researched first. Its finding is then put to the owner.
+this cycle. Run it until every question that is due in the thread is
+settled, or the owner says stop. These stay on the list and do not hold
+the thread up:
+
+- questions of other subjects, which have their own threads;
+- questions set aside for a later stage;
+- questions under "To research". The owner starts a research thread for
+  those. In that thread the finding is put to the owner.
 
 Only the lead asks the owner. A subagent registers new questions, may
 write suggested answers, and reports them to the lead.

@@ -128,17 +128,18 @@ the owner to agree to or correct. None of those is waiting.
 
 These need investigation. An agent researches the question and records
 what it finds. Where the findings point to a choice, the choice is put to
-the owner as a suggested answer. It goes into the design when the owner
-agrees. They are grouped by area.
+the owner as a suggested answer. The choice goes into the design when
+the owner agrees. The questions below are grouped by area.
 
 This work is done in separate threads, after the planning pull request is
 merged. It is not started from the planning thread.
 
 The owner starts the research threads, each in a thread of its own, by
 area. Each does its research and raises a pull request. Findings that
-need no choice go into the design. A choice goes into this list as a
-suggested answer, and into the design once the owner approves it, before
-the pull request is merged.
+need no choice go into the design, and the owner agrees to or corrects
+them in that pull request. A choice goes into this list as a suggested
+answer, and into the design once the owner approves it. Both happen
+before the pull request is merged.
 
 Research is kept as small as possible. It is done online, from
 documentation and other projects. A small prototype is made only when a
