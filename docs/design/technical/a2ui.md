@@ -176,3 +176,6 @@ first release. Each has a spoken form.
   costs in latency.
 - How each AI provider produces A2UI, including through a command-line
   tool.
+- Email, note, device picker, feedback preview and media player cards of
+  A2UI have no design. They need previews approved before anyone builds
+  them. What do they look like?

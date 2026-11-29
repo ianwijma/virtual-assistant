@@ -99,3 +99,10 @@ Status: agreed.
 
 ## Open questions
 
+- Does the stage of the household tablet have the captions button?
+  Suggested answer: Yes, since the household has the same controls.
+- Should the tablet's welcome step have the languages and the language
+  chip? The admin panel design says the language is chosen on the
+  welcome step, but the tablet mockup has none.
+- What fills the last place of the idle tablet's shelf? The glance bar
+  board shows three ways.

@@ -195,4 +195,158 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-None at the moment.
+- Does the composed level of the component library hold these
+  components, the parts built from the core ones? There are 37, in this
+  order:
+  - card: the closed row for one thing, in its large and plain forms
+  - sheet: the glass sheet that opens over a screen
+  - leave sheet: the Save, Discard or Stay question
+  - save bar: the count of unsaved changes with Discard and Save
+  - top bar: the glass bar with title, back link and waiting count
+  - tab bar: the floating bar of four chosen areas and All
+  - all-areas sheet: the lower sheet showing every area
+  - side bar: the list of areas or settings destinations
+  - list column: the second settings column, with an add button
+  - page head: path, title and sentence above a page
+  - settings group: a block of setting lines
+  - danger section: the section for Reset and Remove
+  - notification card: the card that appears at the top right
+  - notification list: the hub with three sections of notifications
+  - quiet states: the marks for waiting, empty and out of reach
+  - call header: assistant name, state line and person chip
+  - call controls: Mute, Chat, End and the captions button
+  - call fold: the folded call header inside a chat
+  - conversation: the chat thread with its bubbles
+  - chat bar: the message field with its send button
+  - stage column: the glass column beside the figure
+  - idle shelf: the tablet's shelf of glance bars
+  - set-up pane: one step of the first-run set-up
+  - accent picker: choosing or making the accent colours
+  - colour wheel: one ring with two handles for two colours
+  - device preview: small drawings of the four devices in an accent
+  - request timeline: the steps of a request drawn as bars
+  - audit log: who changed what, with Undo
+  - image gallery: a grid of pictures with an add tile
+  - character card: a card showing the whole figure
+  - launcher head: the search line with the row of area chips
+  - launcher results: the grouped list of actions
+  - launcher foot: the bottom bar with the person and key hints
+  - action panel: more actions, each with its key
+  - clipboard item: the clipboard preview, row and item sheet
+  - person picker: people as photos in their rings
+  - timeline: the day's stream with the Now mark
+  Suggested answer: Yes, this list, built in five batches. First the
+  card, sheet and leave sheet, then the top bar, tab bar and quiet
+  states, then the save bar, settings group and page head. After that
+  the notifications and talking parts, then settings and admin, then the
+  desktop launcher. The A2UI catalog cards come last, as a group built
+  on the card and the sheet: timer and alarm, checklist, note, email,
+  approval prompt, device picker, feedback preview and media player. The
+  others in the A2UI catalog are components above. The launcher window,
+  the three-column settings layout, the stage, the call screen, the
+  Overview and the tablet idle screen are whole screens of the next
+  level, not composed components.
+- In what order are the composed components reviewed?
+  Suggested answer: Narrow to wide. First the card, the sheet, the leave
+  sheet, the save bar, the top bar and the tab bar. Then the rest in
+  batches, each batch shown to the owner before the next starts.
+- Is the bar that shows the count of unsaved changes, with Discard and
+  Save, glass or solid? Does it float inset on wide pages, or sit flush
+  at the foot of the page?
+  Suggested answer: Solid, with rounded corners, floating inset at every
+  width, and above the tab bar on a narrow screen.
+- What dims the screen behind a sheet?
+  Suggested answer: The page colour mixed in at 55 percent with no blur,
+  as the tablet and admin panel mockups do.
+- Does every card sheet and form sheet have a close button (an X)?
+  Suggested answer: Yes. The leave sheet has Stay instead.
+- Where does a sheet open during a call? The phone design says the lower
+  part with the figure above, the components design says the middle, and
+  the voice page mockup draws it low and not dimmed.
+  Suggested answer: Low, with everything dimmed except the figure.
+- Is the large form of a card, shown for 10 seconds, the sheet that a
+  touch opens, or is it drawn inside the column?
+  Suggested answer: The content of the sheet, drawn in place in the
+  column. It is not modal, so nothing is dimmed.
+- On the leave sheet, are the buttons in a row or stacked, and which
+  title does it have?
+  Suggested answer: Stacked, titled “Save your changes?”, and naming the
+  changes.
+- How does a dangerous action ask: with a small “Sure?” mark on the
+  spot, as the admin panel mockup draws it, or with a small confirm
+  sheet?
+  Suggested answer: A confirm sheet with a danger button.
+- What layout does the notification card have on every screen?
+  Suggested answer: The desktop mockup's layout everywhere: icon, title
+  and time on top, one line of text below.
+- Does the floating notification card have buttons on wide screens?
+  Suggested answer: No. It has no buttons, and a question is answered in
+  the notification centre.
+- How many notification cards stack at the top right, and what happens
+  to the rest?
+  Suggested answer: Three at most. The rest go only to the Notifications
+  list.
+- How is a snoozed notification marked: with a chip at the end of the
+  row, or with a line of text under it?
+  Suggested answer: A line of text under it, with an alarm icon.
+- Is the Settled section of Notifications folded at every width, or only
+  on a narrow screen?
+  Suggested answer: At every width.
+- Is there a top bar on medium and wide screens, and where do the wait
+  line, the banner and the count of waiting changes go there?
+  Suggested answer: Yes, at the top of the page column.
+- Is the title of the top bar centred, with a back link that names the
+  level above, as on the phone, or left aligned with “Back”, as in the
+  admin panel?
+  Suggested answer: The phone form: centred title, back link naming the
+  level above.
+- Is Stop the main (primary) button on the timer card in the stage
+  column?
+  Suggested answer: Yes.
+- Which buttons does a timer have in each state?
+  Suggested answer: Running: Pause, Add 1 minute and Cancel. Ringing:
+  Stop as the main button.
+- Does the stage column have a heading?
+  Suggested answer: No. “Say something” is shown as a quiet empty line.
+- Does the colour wheel show hex values?
+  Suggested answer: No. It shows swatches with names and no hex values,
+  in line with “no field to type”.
+- Are there names under the swatches of the accent picker?
+  Suggested answer: Yes.
+- In the accent picker, is “Follow the household” a radio choice or a
+  chip?
+  Suggested answer: A radio choice.
+- In the set-up, is a step glass or plain, and does Continue sit inside
+  the pane or under it?
+  Suggested answer: A glass pane with Continue inside it, and a compact
+  form in the admin panel.
+- Which mark shows that a change is waiting to be sent: a cloud with a
+  line through it or a clock, and is it a chip or a line of text?
+  Suggested answer: A cloud with a line through it, as a line of text,
+  on rows. On a setting page, a warning chip.
+- Are the account switch, the “Not Alex?” menu and the person and device
+  pickers of A2UI one component, the person picker?
+  Suggested answer: Yes, in two forms: a row of photos, and a menu.
+- The checklist sheet has two “Add an item” actions. Should one be
+  dropped?
+  Suggested answer: Keep the row, make “Clear ticked” quiet, and drop
+  the button.
+- In the side bar of a personal device, the four areas a person pins are
+  marked with a pencil, but no mockup draws it. How does editing them
+  work there?
+- Email, note, device picker, feedback preview and media player cards of
+  A2UI have no design. They need previews approved before anyone builds
+  them. What do they look like?
+- In the image gallery, how is a picture removed or put in another
+  order, how does the progress of an upload show, and what does an empty
+  gallery show?
+- In the accent picker, which words does the link for choosing your own
+  colours use: “Make your own” or “Pick the two colours yourself”?
+- Should the tablet's welcome step have the languages and the language
+  chip? The admin panel design says the language is chosen on the
+  welcome step, but the tablet mockup has none.
+- How does the advanced mode of the chat history mark that an assistant
+  composed a screen? It is not drawn.
+- How are these shown in Notifications: a refused change, with the
+  person's own value against the value that stands, and the marks for
+  “needs an answer” and “expired” on the card? None is drawn.

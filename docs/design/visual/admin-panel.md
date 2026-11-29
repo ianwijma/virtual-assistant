@@ -91,3 +91,6 @@ Status: agreed.
 
 ## Open questions
 
+- Is a table for logs needed at all? Requests and the audit log are
+  drawn as rows, and the Summoning and Admin access logs are not drawn.
+  Suggested answer: No table for now.

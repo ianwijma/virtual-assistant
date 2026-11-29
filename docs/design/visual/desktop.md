@@ -133,3 +133,5 @@ tried out in use.
 
 ## Open questions
 
+- Should the desktop launcher use the round chat bar with a send button?
+  Suggested answer: Yes, in its compact form.
