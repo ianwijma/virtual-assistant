@@ -116,8 +116,9 @@ What is decided about each is drawn on its page in
   large. A screen uses one of them.
 - **An avatar has four sizes and no more:** 24, 32, 44 and 64. A screen
   uses one of them.
-- **A banner has one form.** It wraps where it is narrow, so its words
-  are kept short.
+- **A banner has one form.** It runs edge to edge on every client and
+  wraps where it is narrow, so its words are kept short. It has no form
+  with round corners and no form with two set lines.
 - **A chip keeps its capitals in a row.** The title beside it gives way.
 - **The whole character may stand out in a row.** It is taller and wider
   than the icons of the rows around it.
@@ -191,8 +192,4 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- The banner has one form that wraps. The banner's page still shows two
-  forms by width: on a phone it has round corners and two lines, the
-  point in bold and what it means under it, and on a tablet or a desktop
-  it runs edge to edge in one line that is cut with dots. The phone and
-  voice mockups use the first. Which of these stay?
+None at the moment.

@@ -210,51 +210,44 @@ detail.
 
 ### Tokens and components
 
-30. The banner has one form that wraps, by decision 503. The banner's
-   page still shows two forms by width: on a phone it has round corners
-   and two lines, the point in bold and what it means under it, and on a
-   tablet or a desktop it runs edge to edge in one line that is cut with
-   dots. The phone and voice mockups use the first. Which of these stay?
-   [components]
-
 
 ### Assistant visuals
 
-31. Where the character is shown small, such as in a list row or in
+30. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-32. How does the character show that the microphone is muted? The owner
+31. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-33. With reduced motion, how does the character get from one place to
+32. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-34. How much power does a three-dimensional figure use on an old tablet
+33. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-35. In which style are the full figures drawn, when they are redesigned
+34. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-36. Does a figure have a mouth that moves when it talks, and arms? Both
+35. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-37. Is the figure of the first release a rendered three-dimensional one,
+36. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-38. Who draws the figures, and how many are there in the first release?
+37. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-39. How does a person give their own assistant a look: by choosing from
+38. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-40. How playful is the default household assistant: cute, friendly, or
+39. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-41. May a person bring their own figure, such as a character they like
+40. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-42. From the research: which of the three routes above do the first
+41. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-43. How does the character look while home cannot be reached? This is
+42. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-44. How does a person reach the settings of the voice page, which has no
+43. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -264,7 +257,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-45. Before the name is used in public: a search of the trade mark
+44. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

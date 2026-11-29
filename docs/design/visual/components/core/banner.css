@@ -1,9 +1,8 @@
 /*
   Banner: a message across the top of a screen or of a part. See banner.html.
   Plain, never glass. A dot in its colour, the words, and at most one small button at the end.
-  Classes: .banner (edge to edge, one slim line)
-           .banner.inset (with round corners, for a narrow screen)
-           .banner.two (two lines: .msg with b and span)
+  One form: it runs edge to edge, and its words (.grow) wrap where it is narrow, so they are kept short.
+  Classes: .banner
            .banner-warn (out of reach)  .banner-error  (neutral without a kind class)
   Every banner has the line in the colour of its kind under it. The end button is .btn .btn-sm.
   The colour of the dot and the line is the local custom property --kind.
@@ -16,19 +15,10 @@
   border-bottom: 2px solid var(--kind);
 }
 .banner::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--kind); flex: none; }
-.banner > :is(.msg, .grow) { flex: 1; min-width: 0; }
-.banner .msg b { display: block; font-weight: 600; }
-.banner .msg span { display: block; color: var(--text-2); }
+.banner > .grow { flex: 1; min-width: 0; }
 .banner .btn { flex: none; }
 .banner-warn { --kind: var(--warning); }
 .banner-error { --kind: var(--danger); }
-
-/* Inset: round corners, for a narrow screen. */
-.banner.inset { border: 1px solid var(--line); border-bottom: 2px solid var(--kind); border-radius: var(--r-md); }
-
-/* Two lines: the dot sits by the first line, the button stays in the middle. */
-.banner.two { padding-top: var(--s-2); padding-bottom: var(--s-2); }
-.banner.two::before { align-self: flex-start; margin-top: var(--s-1); }
 
 /* Motion. A banner is not a sheet and is not pressed, so it has no overshoot. It grows down and pushes the content
    down (height and fade, t-base, ease) and leaves quicker (t-fast). Put it in .banner-slot, and add .is-open to the slot. */

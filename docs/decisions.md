@@ -533,3 +533,4 @@ are 25 November 2026 unless a section says otherwise.
 | 506 | The whole character may stand out in a row | [components](design/visual/components.md) |
 | 507 | An avatar keeps four sizes; the mockups follow them | [components](design/visual/components.md) |
 | 508 | The five mockups redrawn from the component library are agreed | [mockups](design/visual/mockups/README.md) |
+| 509 | The banner loses its inset form and its two-line form; one form runs edge to edge and wraps | [components](design/visual/components.md) |
