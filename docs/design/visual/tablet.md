@@ -66,8 +66,11 @@ Status: agreed.
 - **The character shows that the conversation is about to close,** by
   winding down.
 - **The shelf holds up to three glance bars, the most pressing ones:**
-  alarms first, then urgent items, then the lists chosen for this tablet.
-  An admin can pin a bar that always shows.
+  alarms first, then urgent items such as approvals and notifications
+  that need attention, then one or two household lists chosen for this
+  tablet. An admin can pin a bar for each device, and the household can
+  set a default. The tablet shows its kinds, order and pinned bar as set
+  for it.
 - **The conversation column is empty until something is said,** with one
   quiet line. A muted microphone is a microphone with a slash on a pressed
   button, and the character looks muted.
@@ -79,15 +82,18 @@ Status: agreed.
   [speaker identification](../technical/voice/speaker-identification.md).
 - **No countdown is shown before a conversation closes.** The character
   winding down is the sign.
-- **A question to approve that is not answered stays in Notifications,**
-  under what needs attention, when its sheet closes with the conversation.
+- **A question to approve that is not answered** when the conversation
+  stops counts silently as No if it is personal. Any other approval stays
+  in Notifications, under what needs attention, until it is answered.
   See [approvals](../technical/server/approvals.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
   chip, unless guests are not allowed on that device or in the household.
   Then the assistant says that it cannot help.
 - **Anyone at the tablet can change the comfort settings:** volume,
-  brightness, the size of the chat's text and how dark it gets. Everything
-  else is for an admin.
+  brightness, the size of the chat's text and how dark it gets. A
+  recognised household member, not a guest, can also choose which
+  household lists the glance bars show, by voice or in settings.
+  Everything else is for an admin.
 
 ## Open questions
 
