@@ -8,8 +8,9 @@ Status: draft. Android is in the first release. iOS follows after it.
 
 ## What it is
 
-A second-hand tablet, an iPad or an Android tablet, set up once and left
-running. It is a voice device for everyone in the household, with a
+A reasonably modern tablet, at most about four years old, an iPad or an
+Android tablet, set up once and left running. An older tablet is not a
+device the app is built for. It is a voice device for everyone in the household, with a
 screen. It is the same app as the [phone app](mobile.md), chosen as a
 household device at set-up. It announces itself to the server or uses an
 admin's invite, and waits for an admin's approval. See
@@ -153,3 +154,7 @@ timer set on the tablet runs on it and is sent when home is back.
 
 - Can an iPad read the light in the room, as the dark setting needs? This
   is for research. Without it, an iPad uses the hours.
+- Which is the lowest version of Android the app supports, now that a
+  household tablet is at most about four years old? Android 12 came out
+  in 2021. With it as the lowest, the blur works on every tablet and the
+  system web view is still updated.

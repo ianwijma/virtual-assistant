@@ -107,7 +107,8 @@ in which that content moves. Three places are at risk:
 
 - The desktop client must appear within 100 ms and stay fast over long
   lists. See [desktop](../technical/clients/desktop.md).
-- A household tablet is second-hand and may be old. See
+- A household tablet is a reasonably modern one, at most about four
+  years old, and is on all day. See
   [phone and tablet app](../technical/clients/mobile.md).
 - The voice page runs in the browser of a tablet too old for the app. See
   [voice page](../technical/clients/web-voice.md).

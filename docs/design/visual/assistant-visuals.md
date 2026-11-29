@@ -121,7 +121,7 @@ These are for the thread on the character.
   around, or the figure going darker as if the lights went off.
 - With reduced motion, how does the character get from one place to
   another without walking?
-- How much power does a three-dimensional figure use on an old tablet
+- How much power does a three-dimensional figure use on a tablet
   that is on all day? No figures were found.
 
 

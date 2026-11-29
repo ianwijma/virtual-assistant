@@ -119,16 +119,17 @@ The research behind these is in
    way to blur the desktop behind the launcher without patching
    Chromium, and we carry its security updates on hardware that is
    sold. [desktop], [clients]
-10. If the phone app is a web UI in the system web view, are
-   household tablets on Android 8 and 9 still supported? Their web view
-   stays on version 138 and gets no more security updates. React Native
-   and native screens do not have this limit. [mobile],
-   [household tablet]
+10. Which is the lowest version of Android the app supports, now that
+   a household tablet is at most about four years old? Android 12 came
+   out in 2021. With it as the lowest, the blur works on every tablet,
+   the flat tint for Android 11 and earlier is no longer needed, and
+   the system web view is still updated. It also decides whether the
+   voice page still has to serve a tablet too old for the app. [mobile],
+   [household tablet], [glass]
 11. Is the first build task also made as a web UI before the choice:
    the launcher in a shell on Linux, and the talking screen with the
-   figure and the glass on an old tablet? No measurement of a list, a
-   blur or a figure on an Android 8 to 11 tablet was found for any
-   JavaScript route. [desktop], [mobile]
+   figure and the glass on a tablet? No measurement of a list, a blur
+   or a figure on a tablet was found for any JavaScript route. [desktop], [mobile]
 
 ### Described screens, tokens and the repository
 
@@ -374,7 +375,7 @@ detail.
    [assistant visuals]
 57. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-58. How much power does a three-dimensional figure use on an old tablet
+58. How much power does a three-dimensional figure use on a tablet
    that is on all day? No figures were found. [assistant visuals]
 59. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
