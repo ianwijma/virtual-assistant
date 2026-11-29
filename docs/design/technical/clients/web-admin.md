@@ -146,25 +146,24 @@ there and then.
 ## How it is built
 
 A TypeScript front end, drawn with the shared component library, served
-by the server. How it reaches the server is a question below.
+by the server. It speaks the same message interface as every other
+client, with the same message types, and the server checks each message
+against what the signed-in person may do. A person who is not an admin
+can open it and sees their own part. See
+[protocol](../server/protocol.md). Whether Rust sits between the page and
+the server is a question below.
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- How does the admin panel reach the server? It is a TypeScript front
-  end with the shared component library, and that part is decided. The
-  owner asked whether it should also go through Rust, as every other
-  client does, so that the interfaces are shared. Two ways: (a) the same
-  TypeScript interface as the other clients, with a WebSocket to the
-  server behind it and no Rust in the browser; (b) a Rust data layer
-  compiled to WebAssembly in the page, which speaks to the server over a
-  WebSocket. Way (a) shares the interface and the message types,
-  generated from Rust, without shipping a core to the browser. Way (b)
-  shares the code too, and makes the browser build of the core part of
-  the first release. The owner's answer of 30 November 2026 could be read
-  either way. See
-  [a JavaScript front end](../../../reference/javascript-front-end.md) and
-  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+- Does the admin panel have Rust in the browser? It speaks the same
+  message interface as every other client, and that part is decided.
+  Two ways: (a) TypeScript speaks it over a WebSocket to the server,
+  with the message types generated from Rust and no Rust in the page;
+  (b) a Rust data layer compiled to WebAssembly in the page speaks it.
+  Way (b) shares the code too, and makes the browser build of the core
+  part of the first release. The owner's answer of 30 November 2026
+  could be read either way.
 - Whether the official A2UI web renderers work in the framework chosen
   for the component library.

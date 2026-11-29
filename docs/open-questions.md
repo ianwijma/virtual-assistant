@@ -78,18 +78,14 @@ The research behind these is in
    architecture of Crux, or in TypeScript. In the core it makes more of
    the app Rust, and one core then serves the phones and the browser.
    [mobile], [clients]
-2. How does the admin panel reach the server? It is a TypeScript front
-   end with the shared component library, and that part is decided. The
-   owner asked whether it should also go through Rust, as every other
-   client does, so that the interfaces are shared. Two ways: (a) the same
-   TypeScript interface as the other clients, with a WebSocket to the
-   server behind it and no Rust in the browser; (b) a Rust data layer
-   compiled to WebAssembly in the page, which speaks to the server over a
-   WebSocket. Way (a) shares the interface and the message types,
-   generated from Rust, without shipping a core to the browser. Way (b)
-   shares the code too, and makes the browser build of the core part of
-   the first release. The owner's answer of 30 November 2026 could be read
-   either way. [admin panel], [clients]
+2. Does the admin panel have Rust in the browser? It speaks the same
+   message interface as every other client, and that part is decided.
+   Two ways: (a) TypeScript speaks it over a WebSocket to the server,
+   with the message types generated from Rust and no Rust in the page;
+   (b) a Rust data layer compiled to WebAssembly in the page speaks it.
+   Way (b) shares the code too, and makes the browser build of the core
+   part of the first release. The owner's answer of 30 November 2026
+   could be read either way. [admin panel], [clients]
 3. Which is the lowest version of Android the app supports, now that
    a household tablet is at most about four years old? Android 12 came
    out in 2021. With it as the lowest, the blur works on every tablet,
