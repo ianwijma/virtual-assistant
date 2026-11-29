@@ -569,3 +569,4 @@ are 25 November 2026 unless a section says otherwise.
 | 535 | Any recognised household member, not a guest, may change by voice which lists a tablet shows on its glance bars, and may also do it in settings; only household lists can be chosen | [glance bars](design/technical/server/glance-bars.md), [settings](design/technical/server/settings.md), [household tablet](design/technical/clients/household-tablet.md) |
 | 536 | The readings a to p, under To confirm in the open questions, were confirmed by the owner as written in the design | [technical](design/technical/README.md) |
 | 537 | Crates and binaries are prefixed with the product's name; until the name is final they use the neutral prefix `va-`, which is then replaced | [repository](design/technical/repository.md) |
+| 538 | Crates and binaries use the prefix `heem-`, after the name of the product; this replaces the placeholder `va-` of 537 | [repository](design/technical/repository.md) |
