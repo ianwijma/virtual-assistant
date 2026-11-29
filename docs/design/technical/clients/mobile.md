@@ -106,3 +106,6 @@ builds their own version publishes it themselves.
   what works on Android without Google's push service, what iOS allows,
   and accepting Google's and Apple's push services with a small relay if
   one is needed. This is research still to do.
+- Do the phone and tablet app stay on native shells? GPUI has no official
+  Android support, and no screen reader works with it on a phone. See
+  [GPUI, and A2UI on it](../../../reference/gpui.md).

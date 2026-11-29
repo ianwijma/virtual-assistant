@@ -8,6 +8,7 @@
 | [decisions.md](decisions.md) | The log of decisions, each with the design document it is written into | Append only |
 | [open-questions.md](open-questions.md) | Every open question in one list, for the owner to answer from | Yes |
 | [reference/existing-voice-assistant.md](reference/existing-voice-assistant.md) | Findings from the earlier voice assistant project | Rarely |
+| [reference/gpui.md](reference/gpui.md) | Research into GPUI as a toolkit, and into A2UI on it | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents

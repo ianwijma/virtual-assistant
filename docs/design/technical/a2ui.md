@@ -86,6 +86,14 @@ Verified on 25 November 2026:
 - A2UI's basic catalog includes `Video` and `AudioPlayer`.
 - Official SwiftUI and Compose renderers exist.
 
+Verified on 29 November 2026, in
+[GPUI, and A2UI on it](../../reference/gpui.md):
+
+- Version 1.0 of A2UI is the stable specification.
+- The Compose renderer is an alpha and draws version 0.9.1 only. The
+  SwiftUI renderer draws version 1.0.
+- Community Rust libraries for A2UI exist. None is official.
+
 Assumed, needing a build to confirm:
 
 - Surface templates can be kept and reused with new data.
@@ -170,8 +178,19 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Whether any Rust implementation of A2UI exists, and whether the A2UI
-  project would accept or list one.
+- Whether we build our Rust renderer on an existing A2UI core library,
+  and whether the A2UI project would list a renderer under GPLv3.
+  Researched: community Rust libraries exist, none official, and the
+  project lists renderers "typically" under Apache 2.0 or MIT. See
+  [GPUI, and A2UI on it](../../reference/gpui.md).
+- Which version of A2UI do we build against? Version 1.0 is the stable
+  one. The official Android renderer is an alpha that draws version
+  0.9.1 only, with 1.0 "coming soon". The official iOS renderer draws
+  1.0.
+- Is a nested described screen added to the first build task of the
+  desktop client? Slint has no component that can contain itself, and
+  the one A2UI renderer for Slint that exists cuts a screen off at seven
+  levels.
 - Whether A2UI suits screens our own code defines locally, and what it
   costs in latency.
 - How each AI provider produces A2UI, including through a command-line

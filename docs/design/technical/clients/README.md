@@ -184,4 +184,12 @@ system features are untouched.
 
 ## Open questions
 
-None at the moment.
+- Does the desktop client stay on Slint, or change to GPUI? GPUI blurs
+  the real desktop behind the launcher and suits described screens. It
+  has no stable release, no blur behind a surface inside a window, no way
+  to show our own GPU-drawn character, and no tray icon. A third way is
+  to wait for GPUI's own repository and next crate, expected within
+  weeks, and decide then. See
+  [GPUI, and A2UI on it](../../../reference/gpui.md).
+- Do the phone and tablet app stay on native shells? GPUI has no official
+  Android support, and no screen reader works with it on a phone.
