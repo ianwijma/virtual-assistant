@@ -60,8 +60,11 @@ against voices enrolled per person.
   their voice again, or to train their voice for that specific device
   when it keeps happening there. Nothing in the report changes the
   voiceprint.
-- **The snippet is kept only with its notice,** and is removed with it.
-  Only admins can listen to it.
+- **The snippet is kept by default, only with its notice.** It is
+  removed with the notice, or after 30 days at the latest. Only admins
+  can listen to it. An admin can switch the keeping of snippets off for
+  the household; the notice is then sent without one. See
+  [settings](../server/settings.md).
 - **A report is not a security check.** Recognition is a convenience, so
   a touch must not open what a sensitive action protects. See
   [identity and sharing](../server/identity-and-sharing.md).
@@ -83,6 +86,4 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- How the wake-word snippet of a wrong match is kept, since a person's
-  own recordings are the only voice data kept otherwise: for how long,
-  and whether the household must switch this on.
+None at the moment.
