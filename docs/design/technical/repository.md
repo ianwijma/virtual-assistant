@@ -51,7 +51,9 @@ into when a second language is added.
 - **Existing crates come first.** A need is met with a publicly
   available crate where one exists.
 - **A missing feature is contributed** to the existing crate, in place
-  of writing our own.
+  of writing our own. The owner approves each contribution first and
+  reviews its code before it is offered, since it goes out under the
+  project's name.
 - **Our own crate is the last resort.** It is written only when no crate
   exists, or the existing ones are abandoned or lack whole pieces we
   need.
@@ -62,7 +64,8 @@ into when a second language is added.
   maintainer who still replies to issues is still there.
 - **A generic crate of ours is published for others to use.** It gets a
   strong, unique name of its own, without the `heem-` prefix. Publishing
-  one adds upkeep, so each needs the owner's approval first.
+  one adds upkeep, so the owner approves the new crate, reviews its
+  code, and decides whether it is published at all.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
 
 ## Git
