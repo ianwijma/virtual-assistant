@@ -256,6 +256,23 @@ def roll_for_x(head, tail, x_axis):
     return tuple(x.cross(y))
 
 
+def flat_chain(points):
+    """A chain's points laid into one plane (through the first, second and
+    last points; the others projected onto it), and that plane's normal
+    (kit, the side +z faces). With the normal as chain()'s bend axis every
+    bone of the chain has exactly the same local X, so the chain's frames
+    differ only by the bend about it, with no roll between bones (R1-23)."""
+    p = [Vector(q) for q in points]
+    n = (p[1] - p[0]).cross(p[-1] - p[0])
+    if n.length < 1e-9:
+        return [tuple(q) for q in points], (0.0, 0.0, 1.0)
+    n.normalize()
+    if n.z < 0:
+        n = -n
+    out = [tuple(q - n * (q - p[0]).dot(n)) for q in p]
+    return out, tuple(n)
+
+
 def chain(name, points, parent, bend_axis, side=None):
     """Bones along points (kit), named name.<side>.1, .2, ..., the first
     hanging from parent, every one with its local X on bend_axis (kit),

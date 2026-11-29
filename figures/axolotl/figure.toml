@@ -55,7 +55,7 @@ fallback = "smile"
 
 [[tag]]
 name = "think"
-does = "Puts a hand to its chin, thinking"
+does = "Puts a hand to its cheek, thinking"
 when = "Working something out before answering"
 kind = "gesture"
 clip = "clips/think.vrma"
@@ -156,7 +156,8 @@ winding-down = "clips/wind-down.vrma"
 # The face each state holds is in its clip (the family's shared clip faces):
 # clips/think.vrma looks up and aside (its gaze track), asleep.vrma closes the
 # eyes, wind-down.vrma yawns then grows sleepy, wave.vrma smiles, nod.vrma
-# smiles a little, gill-flare.vrma looks a little surprised (expression tracks).
+# smiles a little, gill-flare.vrma looks surprised at the pop and then smiles
+# (expression tracks).
 
 # addition: what each clip is, so the framework knows which loop and which
 # drivers it sets. A clip's humanoid bones and face are in clips/<name>.vrma;
@@ -171,14 +172,14 @@ winding-down = "clips/wind-down.vrma"
 stand = { loops = false }
 idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }   # with a gill ripple and a tail flick once a loop (part tracks)
 listen = { loops = false, parts = { gills-flare = 0.75 } }
-think = { loops = true, channels = ["right-arm", "head"], parts = { gill-sway = 0.6 } }
+think = { loops = true, channels = ["right-arm", "head", "spine"], parts = { gill-sway = 0.6 } }   # the mitten on the cheek, leaning into it
 asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, the tail's root swung round to its right
-walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the body rocks, the tail swishes against it
-wave = { loops = false, channels = ["right-arm", "head"], parts = { gills-flare = 0.7 } }
+walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the hips shift and roll over the planted foot, the tail swings against them
+wave = { loops = false, channels = ["right-arm", "left-arm", "head", "spine"], parts = { gills-flare = 0.7 } }   # leaning away from the raised arm
 wind-down = { loops = false }
 nod = { loops = false, channels = ["head"] }
 shake = { loops = false, channels = ["head"] }
-gill-flare = { loops = false, parts = { gills-flare = 1.0 } }   # parts only: the .vrma holds the standing pose
+gill-flare = { loops = false, parts = { gills-flare = 1.0 } }   # a squash back, a pop past full spread, a settle; the .vrma holds the head's small lift
 tail-swish = { loops = true, parts = { tail-swish = 1.0 } }   # parts only
 
 # ---------------------------------------------------------------- drivers
@@ -200,13 +201,15 @@ bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-m
 axis = "x"                     # swing
 from = 24                      # laid back along the head
 middle = 0                     # addition: the value at 0.5, the modelled rest pose
-to = -30                       # fanned forward (the joint limit)
+to = -36                       # fanned forward (the clip overshoots to -40, inside the joint limit -42)
 rest = 0.5
 # addition: further bones and axes the same number moves: the top and low
-# gills spread apart as they flare and close up as they lie back
+# gills spread wide apart as they flare and close up as they lie back, the
+# middle gill lifts a little as they flare
 also = [
-  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = "z", from = 11, middle = 0, to = -22 },
-  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = "z", from = -11, middle = 0, to = 22 },
+  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = "z", from = 11, middle = 0, to = -30 },
+  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = "z", from = -11, middle = 0, to = 30 },
+  { bones = ["gill-mid.L.1", "gill-mid.R.1"], axis = "z", from = 0, middle = 0, to = -8 },
 ]
 
 [[driver]]
@@ -252,8 +255,8 @@ lag = 0.8
 
 # limits: begin
 [limits]                      # joint limits: one axis at a time, every other joint at rest
-spine = [{ axis = "x", range = [-10, 12] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-12, 14] }]
+spine = [{ axis = "x", range = [-10, 10] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }, { axis = "z", range = [-5, 5] }, { axis = "y", range = [-5, 5] }]
 neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-18, 18] }, { axis = "z", range = [-10, 10] }]
 head = [{ axis = "x", range = [-24, 20] }, { axis = "y", range = [-45, 45] }, { axis = "z", range = [-12, 12] }]
 shoulder = [{ axis = "z", range = [0, 30] }, { axis = "y", range = [-16, 0] }]
@@ -261,15 +264,15 @@ upperArm = [{ axis = "z", range = [-46, 46] }, { axis = "y", range = [-62, 50] }
 lowerArm = [{ axis = "y", range = [-52, 0] }, { axis = "z", range = [0, 75] }]
 upperLeg = [{ axis = "x", range = [-24, 24] }]
 lowerLeg = [{ axis = "x", range = [0, 40] }]
-"gill-top.1" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-24, 24] }]
-"gill-mid.1" = [{ axis = "x", range = [-30, 24] }, { axis = "z", range = [-10, 14] }]
-"gill-low.1" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-14, 26] }]
-"tail.1" = [{ axis = "x", range = [-24, 22] }, { axis = "z", range = [-20, 20] }]
-"tail.2" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-30, 30] }]
+"gill-top.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-26, 24] }]
+"gill-mid.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-10, 14] }]
+"gill-low.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-14, 30] }]
+"tail.1" = [{ axis = "x", range = [-20, 20] }, { axis = "z", range = [-8, 20] }]
+"tail.2" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-16, 30] }]
 
 [limits.combined]             # safe together: any mix of these on all joints at once is clear
-spine = [{ axis = "x", range = [-10, 12] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-12, 14] }]
+spine = [{ axis = "x", range = [-10, 10] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }, { axis = "z", range = [-4, 4] }, { axis = "y", range = [-5, 5] }]
 neck = [{ axis = "x", range = [-4, 0] }, { axis = "y", range = [-3, 3] }, { axis = "z", range = [-4, 4] }]
 head = [{ axis = "x", range = [-20, 4] }, { axis = "y", range = [-36, 36] }, { axis = "z", range = [-8, 8] }]
 shoulder = [{ axis = "z", range = [0, 10] }, { axis = "y", range = [-16, 0] }]
@@ -277,6 +280,11 @@ upperArm = [{ axis = "z", range = [-46, 12] }, { axis = "y", range = [-20, 12] }
 lowerArm = [{ axis = "y", range = [-16, 0] }, { axis = "z", range = [0, 12] }]
 upperLeg = [{ axis = "x", range = [-24, 10] }]
 lowerLeg = [{ axis = "x", range = [0, 30] }]
+"gill-top.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-24, 24] }]
+"gill-mid.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-10, 14] }]
+"gill-low.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-14, 26] }]
+"tail.1" = [{ axis = "x", range = [-18, 18] }, { axis = "z", range = [-14, 14] }]
+"tail.2" = [{ axis = "x", range = [-24, 24] }, { axis = "z", range = [-24, 24] }]
 # limits: end
 
 # ---------------------------------------------------------------- options

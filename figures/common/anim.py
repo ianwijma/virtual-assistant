@@ -157,13 +157,27 @@ class Walk:
     further as each arm comes forward; "flap": the arms also lift out to
     the side with each step, arm_out degrees).
 
+    Weight from the front (R3-10), on by default at the bee's and the
+    butterfly's half strength: hip_shift (kit) moves the hips sideways over
+    the planted foot; hip_roll (degrees) tips the pelvis so the planted
+    side's hip rides up (the swing side drops); the spine takes most of that
+    roll back out and chest_counter (degrees) tilts the chest over the
+    planted foot; head_tilt (degrees) tilts the head against the chest so
+    the face stays near level; narrow (0..1) sets each foot that part of
+    the hip's width nearer the midline. The legs reach for the feet in
+    three dimensions (each thigh swings out or in, each foot is turned back
+    flat), so the feet stay planted on the floor and the stride is
+    unchanged. The pelvis rolls about the hips bone's head, taken to be at
+    the hip joints' height (hip_pivot: its height if it differs, kit).
+
     The stride written to the manifest is measured on the baked clip at
     export (export.measure_walk), so it is the clip's, not this number.
     """
 
     def __init__(self, hip, knee, ankle, sole, stride, cycle=18, duty=0.58, lift=0.07, bob=0.05,
                  sway=5.0, twist=4.0, arm=25.0, arms=None, toe=14.0, head_counter=0.6, extra=None,
-                 lean=0.0, bounce=0.0, head_bob=1.5, arm_style="swing", pump=18.0, arm_out=6.0):
+                 lean=0.0, bounce=0.0, head_bob=1.5, arm_style="swing", pump=18.0, arm_out=6.0,
+                 hip_shift=0.03, hip_roll=3.0, chest_counter=1.5, head_tilt=1.5, narrow=0.15, hip_pivot=None):
         self.hip, self.knee, self.ankle = hip, knee, ankle
         self.l1 = hip[1] - knee[1]
         self.l2 = knee[1] - ankle[1]
@@ -177,6 +191,9 @@ class Walk:
         self.extra = extra
         self.lean, self.bounce, self.head_bob = lean, bounce, head_bob
         self.arm_style, self.pump, self.arm_out = arm_style, pump, arm_out
+        self.hip_shift, self.hip_roll = hip_shift, hip_roll
+        self.chest_counter, self.head_tilt, self.narrow = chest_counter, head_tilt, narrow
+        self.hip_pivot = hip[1] if hip_pivot is None else hip_pivot
         # the ankle's height when the sole is flat on the floor
         self.flat = ankle[1]
 
@@ -221,7 +238,30 @@ class Walk:
         up = lift - self._sole_low(pitch)
         return f, max(up, self.flat if lift == 0 else 0.0), pitch
 
-    def hip_height(self, t, feet):
+    def weight(self, t):
+        """(sideways shift of the hips in kit, pelvis roll in degrees, cw):
+        cw is +1 at the middle of the left foot's stance, -1 at the right's."""
+        cw = math.cos(2 * math.pi * (t - self.duty / 2))
+        return self.hip_shift * cw, -self.hip_roll * cw, cw
+
+    def lateral(self, t):
+        """Per leg (L, R): the foot's sideways offset from its hip joint as
+        the hips shift and roll (kit, + to the figure's left), and the hip
+        joint's height change from the roll."""
+        dx, a, _ = self.weight(t)
+        ar = math.radians(a)
+        hx = self.hip[0]
+        dy = self.hip[1] - self.hip_pivot
+        out = []
+        for s in (1, -1):
+            # the hip joint about the pivot, rolled by a about the front-back axis
+            jx = dx + s * hx * math.cos(ar) + dy * math.sin(ar)
+            jz = -s * hx * math.sin(ar) + dy * math.cos(ar) - dy
+            foot_x = s * hx * (1 - self.narrow)
+            out.append((foot_x - jx, jz))
+        return out
+
+    def hip_height(self, t, feet, lat=None):
         rest = self.hip[1]
         # lowest at each contact (t = 0 and 0.5), highest between
         h = rest - self.bob * (0.5 + 0.5 * math.cos(4 * math.pi * t)) - self.bob * 0.15
@@ -230,21 +270,30 @@ class Walk:
             p = (2 * t) % 1.0
             h -= self.bounce * (math.exp(-((p - 0.07) / 0.07) ** 2) + math.exp(-((p - 1.07) / 0.07) ** 2))
             h += 0.6 * self.bounce * math.exp(-((p - 0.32) / 0.10) ** 2)
-        # never further from a foot than the leg reaches
-        for f, up, _ in feet:
+        # never further from a foot than the leg reaches (sideways too)
+        lat = lat or [(0.0, 0.0), (0.0, 0.0)]
+        for (f, up, _), (lx, jz) in zip(feet, lat):
             reach = (self.l1 + self.l2) * 0.985
-            h = min(h, up + math.sqrt(max(0.0, reach * reach - f * f)))
+            h = min(h, up - jz + math.sqrt(max(0.0, reach * reach - f * f - lx * lx)))
         return h
 
     def __call__(self, t):
         feet = [self.foot(t), self.foot(t + 0.5)]
-        h = self.hip_height(t, feet)
+        lat = self.lateral(t)
+        h = self.hip_height(t, feet, lat)
+        dx, a, cw = self.weight(t)
         pose = {}
-        for (f, up, pitch), side in zip(feet, ("L", "R")):
-            th, kn = leg_ik((0.0, h), (f, up), self.l1, self.l2)
-            pose[f"upperLeg.{side}"] = [("x", -th)]
+        for (f, up, pitch), (lx, jz), side in zip(feet, lat, ("L", "R")):
+            vert = h + jz - up
+            # the leg swings out by phi (world) to reach the foot sideways; its
+            # own plane holds the knee, so the IK uses the slanted length
+            phi = math.degrees(math.atan2(lx, vert))
+            th, kn = leg_ik((0.0, up + math.hypot(vert, lx)), (f, up), self.l1, self.l2)
+            b = -phi  # a turn about y moves the foot to -x for b > 0
+            pose[f"upperLeg.{side}"] = [("x", -th), ("y", b - a)]
             pose[f"lowerLeg.{side}"] = [("x", kn)]
-            pose[f"foot.{side}"] = [("x", pitch + th - kn)]
+            # turned back flat: world = Ry(b) Rx(kn - th) F must be Rx(pitch)
+            pose[f"foot.{side}"] = [("x", pitch), ("y", -b), ("x", th - kn)]
         c = math.cos(2 * math.pi * t)
         s2 = math.sin(4 * math.pi * t)
         # roll towards the planted foot, most at the middle of its stance
@@ -269,13 +318,16 @@ class Walk:
             arms_r["upperArm.R"] = arms_r["upperArm.R"] + rig.mirror_turns([("y", -out)])
         pose.update(arms_l)
         pose.update(arms_r)
-        pose["spine"] = [("y", roll * 0.4), ("z", self.twist * c), ("x", self.lean * 0.4)]
-        pose["chest"] = [("y", roll * 0.6), ("x", 3 + 1.5 * s2 + self.lean * 0.6)]
+        pose["hips"] = [("y", a)]
+        # the spine takes most of the pelvis's roll back out, the chest tilts
+        # over the planted foot (R3-10)
+        pose["spine"] = [("y", roll * 0.4 - 0.6 * a), ("z", self.twist * c), ("x", self.lean * 0.4)]
+        pose["chest"] = [("y", roll * 0.6 - 0.4 * a + self.chest_counter * cw), ("x", 3 + 1.5 * s2 + self.lean * 0.6)]
         # the head lags the step by a little (a nod after each contact) and keeps the face level under a lean
         s2l = math.sin(4 * math.pi * t - 0.9)
-        pose["head"] = [("y", -roll * self.head_counter), ("z", -self.twist * c * 0.8),
+        pose["head"] = [("y", -roll * self.head_counter - self.head_tilt * cw), ("z", -self.twist * c * 0.8),
                         ("x", -self.head_bob * s2l - self.lean * 0.7)]
-        pose["loc"] = {"hips": (0.0, h - self.hip[1], 0.0)}
+        pose["loc"] = {"hips": (dx, h - self.hip[1], 0.0)}
         if self.extra:
             pose = _join(pose, self.extra(t, (feet, h)))
         return pose
@@ -376,9 +428,20 @@ def _held(weights, frames, loop):
 
 
 def _yawn(frames):
+    """The wind-down's face (R3-02): the mouth starts to open (aa), then the
+    yawn itself (face `yawn`: eyes squeezed shut, a tall round mouth) comes
+    in over 6 frames, holds through the stretch and goes out over 6; the
+    mouth closes softly, a slow blink, then sleepy (relaxed). Half-closed
+    eyes show only in those 6-frame ramps. The figure's pose should tip the
+    head back during the hold (the bee's wind_down does)."""
+    r = 6 / max(1, frames - 1)
+    a, b = 0.12, 0.54          # the yawn's start and end (fractions of the clip)
+
     def fn(t):
-        up = ease(t, 0.05, 0.3) * (1 - ease(t, 0.62, 0.85))
-        return {"aa": up, "blink": 0.85 * up, "relaxed": ease(t, 0.7, 1.0)}
+        yawn = ease(t, a, a + r) * (1 - ease(t, b, b + r))
+        aa = 0.45 * ease(t, 0.02, a) * (1 - ease(t, a, a + r)) + 0.3 * ease(t, b, b + r) * (1 - ease(t, b + r, 0.68))
+        blink = ease(t, 0.70, 0.77) * (1 - ease(t, 0.77, 0.88))
+        return {"yawn": yawn, "aa": aa, "blink": blink, "relaxed": ease(t, 0.88, 1.0)}
     return fn
 
 

@@ -259,12 +259,17 @@ EXPRESSIONS = ("happy", "angry", "sad", "relaxed", "surprised",
                "aa", "ih", "ou", "ee", "oh",
                "blinkLeft", "blinkRight",
                "lookUp", "lookDown", "lookLeft", "lookRight",
-               "smile")
+               "smile", "yawn")
 # Face shape keys that are not VRM presets: each becomes a custom VRM
 # expression of the same name (export.py). `smile` is the open-eyed smile
 # (eyes pushed up from below, mouth corners up); `happy` stays the
-# closed-eye laugh, meant at full weight.
-CUSTOM = ("smile",)
+# closed-eye laugh, meant at full weight. `yawn` (R3-02) is a real yawn:
+# the eyes squeezed shut and a tall round open mouth; the wind-down clip
+# eases it in and out (anim.SHARED_FACE).
+CUSTOM = ("smile", "yawn")
+# VRM overrides (blink, lookAt, mouth) of the custom expressions; the yawn's
+# eyes are shut in the expression itself, so a blink must not add to them
+CUSTOM_OVERRIDES = {"yawn": ("block", "none", "none")}
 
 # The family face (the bee's): where the eyes and the mouth sit on a round
 # chibi head, in FaceSpec's terms. Figures of the family start from it:
@@ -311,12 +316,12 @@ class FaceSpec:
 # thin stroke never dips into the head between its vertices and breaks into
 # dashes at a slant; the highlights hide just under them (highlight_shapes).
 CLOSED_LIFT = 0.002
-CLOSED_KEYS = ("blinkLeft", "blinkRight", "happy")
+CLOSED_KEYS = ("blinkLeft", "blinkRight", "happy", "yawn")
 # columns of an eye's grid (and its lid and rim): enough that a closed
 # stroke stays a clean arc at three-quarter view (R2-01)
 EYE_NU = 24
 # the mood lid lies this much above the open eye: over the highlights
-# (eye_lift + 0.004) and the closed stroke, as flush as that allows (R2-02)
+# (eye_lift + 0.005) and the closed stroke, as flush as that allows (R2-02)
 LID_LIFT = 0.006
 
 
@@ -327,6 +332,14 @@ def ANGRY_CUT(x, side, s=1.0):
 
 def SAD_CUT(x, side, s=1.0):
     return 0.05 - 0.5 * (x * side)
+
+
+# surprised (R3-15): the eye this much wider and taller, and raised by this
+# part of its half height, so it reads as wide-eyed, not just a little larger
+SURPRISED = (1.2, 1.2, 0.14)
+# the open-eyed smile's eye: width, how far the cheek lifts the lower lid
+# (of h), how flat it makes it, the top's height (of h)
+SMILE_EYE = (1.02, 0.26, 0.45, 1.08)
 
 
 def lid_shapes(spec, side, size):
@@ -357,7 +370,8 @@ def lid_shapes(spec, side, size):
     return {"neutral": make(None),
             "sad": make(lambda x: SAD_CUT(x, side)),
             "angry": make(lambda x: ANGRY_CUT(x, side)),
-            "surprised": make(None, 1.12, 1.1),
+            "surprised": make(None, SURPRISED[0], SURPRISED[1], dy=SURPRISED[2] * h),
+            "smile": make(None, SMILE_EYE[0], SMILE_EYE[3]),
             "lookLeft": make(None, dx=gx), "lookRight": make(None, dx=-gx),
             "lookUp": make(None, dy=gy), "lookDown": make(None, dy=-gy)}
 
@@ -373,72 +387,117 @@ def eye_shapes(spec, side):
     # in the middle and full along its length (R2-01: at 0.18 w it broke up
     # at three-quarter and vanished at 64 px; this is a solid dark 2 px or
     # more with the head 64 px tall).
-    closed = lid_line(w, -0.42 * h, 0.30 * h, 0.44 * w, widen=1.06, full=0.6)
+    closed_y, closed_bend = -0.42 * h, 0.30 * h
+    closed = lid_line(w, closed_y, closed_bend, 0.44 * w, widen=1.06, full=0.6)
     # Laugh: an arch high in the eye; its in-betweens are the eye pushed up
     # from below by the cheek. 0.50 w thick, so it too reads at 64 px.
-    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.50 * w, widen=1.08, full=0.6)
+    happy_y, happy_bend = 0.30 * h, -0.78 * h
+    happy = lid_line(w, happy_y, happy_bend, 0.50 * w, widen=1.08, full=0.6)
+    # The yawn (R3-02): squeezed shut, a flatter arch across the middle of
+    # the eye, as bold as the blink.
+    yawn_y, yawn_bend = -0.10 * h, -0.26 * h
+    yawn = lid_line(w, yawn_y, yawn_bend, 0.46 * w, widen=1.04, full=0.6)
     open_ = ellipse(w, h)
     if getattr(spec, "lids", False):
         angry = sad = open_  # the lid comes down instead (lid_shapes)
     else:
         angry = ellipse(w, h, cut=lambda x: ANGRY_CUT(x, side, s))
         sad = ellipse(w, h, cut=lambda x: SAD_CUT(x, side, s))
-    # content, half-lidded: the upper lid low and level, the lower lid a little up
-    relaxed = ellipse(w, h * 0.92, cy=0.03 * h, cut=lambda x: -0.02 * s - 0.55 * x * x)
-    surprised = ellipse(w * 1.12, h * 1.1)
-    # the open-eyed smile: the lower lid pushed up and straighter by the cheek
-    smile = squashed(w * 1.02, h, lift=0.32, flat=0.4, top_k=0.97)
+    # content (R3-15): the upper lid lowered over the eye's top half but
+    # curved like a smile's cheek-pushed eye (high in the middle, low at
+    # the corners), the lower lid a little up; not a flat, bored half-lid
+    relaxed = ellipse(w, h * 0.92, cy=0.03 * h, cut=lambda x: 0.10 * h - 0.50 * h * (x / w) ** 2)
+    sx, sy, sdy = SURPRISED
+    surprised = ellipse(w * sx, h * sy, cy=sdy * h)
+    # the open-eyed smile: the lower lid pushed up and straighter by the
+    # cheek, the top lifted with it (SMILE_EYE), so a blink added onto the
+    # smile still closes into a stroke 0.42 h thick, not a dash (R3-01)
+    smile = squashed(w * SMILE_EYE[0], h, lift=SMILE_EYE[1], flat=SMILE_EYE[2], top_k=SMILE_EYE[3])
     S = {
         "neutral": open_, "happy": happy, "angry": angry, "sad": sad,
-        "relaxed": relaxed, "surprised": surprised, "smile": smile,
+        "relaxed": relaxed, "surprised": surprised, "smile": smile, "yawn": yawn,
         "lookLeft": shifted(open_, gx, 0), "lookRight": shifted(open_, -gx, 0),
         "lookUp": shifted(open_, 0, gy), "lookDown": shifted(open_, 0, -gy),
     }
     S["blinkLeft" if side > 0 else "blinkRight"] = closed
-    return S, dict(w=w, h=h, closed_y=-0.42 * h, happy_y=0.30 * h)
+
+    def stroke(y0, bend, widen):
+        # the closed stroke's middle line: y at x in the eye's frame
+        return lambda x: y0 + bend * min(1.0, (x / (w * widen)) ** 2)
+    return S, dict(w=w, h=h, closed_y=closed_y, happy_y=happy_y,
+                   lines={"blink": stroke(closed_y, closed_bend, 1.06), "happy": stroke(happy_y, happy_bend, 1.08),
+                          "yawn": stroke(yawn_y, yawn_bend, 1.04)})
+
+
+# R3-01: the highlights of a closing eye keep this much of their size and
+# slide onto the closed stroke's middle line, so every in-between of a
+# blink, the laugh or the yawn is an eye with its highlights; they pass
+# under the dark (it lies CLOSED_LIFT higher) only at about 83 % closed,
+# and the stroke then covers them. The blink keeps less, because a blink
+# added onto the open-eyed smile closes into a thinner stroke.
+HIDE_K = {"happy": (1.0, 1.0), "yawn": (0.8, 0.9), "blink": (0.62, 0.8)}
 
 
 def highlight_shapes(spec, side, size):
     """The two white highlights of one eye per key: (main, small)."""
     w, h = size["w"], size["h"]
     gx, gy = spec.gaze
-    lift_on = spec.eye_lift + 0.004
+    # 0.005 over the open eye (under the mood lid at LID_LIFT 0.006); a
+    # figure whose big eyes' lid patch chords lower between its grid points
+    # may set spec.highlight_lift lower, so the lid still covers them
+    lift_on = spec.eye_lift + getattr(spec, "highlight_lift", 0.005)
     # just under the closed stroke (which lies CLOSED_LIFT higher than the
-    # open eye): a closing highlight shrinks with the lid and only drops
-    # under the dark at about 80 % closed, when it is already small
+    # open eye): a closing highlight slides onto the stroke's middle and
+    # drops under the dark at about 83 % closed
     lift_off = spec.eye_lift + CLOSED_LIFT - 0.001
     main = (-w * 0.3, h * 0.38, w * 0.33)
     small = (w * 0.32, -h * 0.28, w * 0.15)
     closed_y = size.get("closed_y", -0.07 * spec.eye_s)
     happy_y = size.get("happy_y", 0.07 * spec.eye_s)
+    lines = size.get("lines") or {}
 
-    def hide(at):
-        return ((at[0], at[1], 0.0), lift_off)
+    def hide(c, key, is_main, fallback_y):
+        # onto the stroke's middle line, a little towards the eye's middle
+        # (where the stroke is thickest), keeping HIDE_K of the size; a
+        # figure's own eye_fn without `lines` gets the old shrink to nothing
+        x = c[0] * 0.85
+        if key in lines:
+            k = HIDE_K.get(key, (0.0, 0.0))[0 if is_main else 1]
+            return ((x, lines[key](x), c[2] * k), lift_off)
+        return ((c[0] * 0.8, fallback_y, 0.0), lift_off)
 
     def keep(c, dx=0.0, dy=0.0, k=1.0):
         return ((c[0] + dx, c[1] + dy, c[2] * k), None)
 
+    sx, sy, sdy = SURPRISED
     out = []
     for c, is_main in ((main, True), (small, False)):
         S = {
             "neutral": keep(c),
-            # each highlight closes towards the lid line below or above it,
-            # so it stays inside the narrowing lens
-            "happy": hide((c[0] * 0.8, happy_y - (0.25 * h if not is_main else 0.0))),
-            # moods that do not block blinking keep the highlights' size: a
-            # blink shrinks them to nothing, and with a smaller mood size the
-            # sum would turn a disc inside out below the closed eye
+            "happy": hide(c, "happy", is_main, happy_y - (0.25 * h if not is_main else 0.0)),
+            "yawn": hide(c, "yawn", is_main, 0.0),
+            # moods that do not block blinking keep the highlights' size: with
+            # a smaller mood size a blink on top would shrink them past nothing
             "angry": keep(c, dy=-0.115 if is_main else 0.0),
             "sad": keep(c, dy=-0.09 if is_main else 0.0),
             "relaxed": keep(c, dy=-0.12 if is_main else 0.02, k=0.7 if is_main else 0.8),
-            "surprised": keep(c, k=1.2),
+            # bigger highlights in the bigger, higher eye (R3-15)
+            "surprised": keep(c, dx=c[0] * (sx - 1), dy=c[1] * (sy - 1) + sdy * h, k=1.35),
             "smile": keep(c, dy=-0.02 * h if is_main else 0.10 * h, k=0.95),
             "lookLeft": keep(c, dx=gx), "lookRight": keep(c, dx=-gx),
             "lookUp": keep(c, dy=gy), "lookDown": keep(c, dy=-gy),
         }
-        S["blinkLeft" if side > 0 else "blinkRight"] = hide((c[0] * 0.8, closed_y))
+        S["blinkLeft" if side > 0 else "blinkRight"] = hide(c, "blink", is_main, closed_y)
         out.append((S, lift_on))
     return out
+
+
+# The tongue of a mouth that shows none (sad, angry, relaxed) lies this far
+# under the mouth (kit units, relative to it), as a small ellipse inside
+# that mouth: a blend towards it keeps a visible, shrinking tongue until
+# about 80 % of the way, so an open mouth in between is never a plain dark
+# bar (R3-01). (It was 0.004 under, with no size: gone by halfway.)
+TONGUE_OFF_LIFT = -0.0008
 
 
 def mouth_shapes(spec):
@@ -461,8 +520,14 @@ def mouth_shapes(spec):
         # a small pout, flat below and round above: speech opens it downwards
         "sad": ("shout", dict(W=W * 1.0, H=H * 0.34, bottom=-0.035, droop=0.03)),
         "angry": ("shout", dict(W=W * 1.05, H=H * 0.55, bottom=-0.07, droop=0.03)),
-        "surprised": ("o", dict(W=W * 0.62, H=H * 0.75, cy=-0.03)),
-        "relaxed": ("arc", dict(R=0.09, span=math.pi * 0.6, thick=0.02, mid=-0.02, up=False)),
+        # a taller O under the wide eyes (R3-15)
+        "surprised": ("o", dict(W=W * 0.68, H=H * 0.62, cy=-0.05)),
+        # a soft closed smile (R3-15), about the neutral mouth's width
+        "relaxed": ("arc", dict(R=0.17, span=math.pi * 0.46, thick=0.018,
+                                mid=-0.03, up=False)),
+        # the yawn (R3-02): a tall round mouth, about 0.75 times as wide as
+        # aa and 1.5 times as tall (the head tips back during it)
+        "yawn": ("o", dict(W=W * 0.86, H=H * 1.32, cy=-0.125)),
     }
     shapes, tongue = {}, {}
     hide_lift = 0.009
@@ -477,10 +542,11 @@ def mouth_shapes(spec):
             tongue[key] = ((0.0, p["cy"] - p["H"] * 0.55, 1.0), dict(rx=0.5 * p["W"], ry=0.3 * p["H"]))
         elif kind == "shout":
             shapes[key] = mouth_shout(p["W"], p["H"], p["bottom"], p["droop"])
-            tongue[key] = ((0.0, p["bottom"] + 0.01, 0.0), None)
+            # hidden under the mouth, low in it (TONGUE_OFF_LIFT)
+            tongue[key] = ((0.0, p["bottom"] + 0.30 * p["H"], 0.0), dict(rx=0.30 * p["W"], ry=0.16 * p["H"]))
         else:
             shapes[key] = arc(p["R"], p["span"], p["thick"], p["mid"], p["up"])
-            tongue[key] = ((0.0, p["mid"], 0.0), None)
+            tongue[key] = ((0.0, p["mid"], 0.0), dict(rx=0.025, ry=0.35 * p["thick"]))
     return shapes, tongue, hide_lift
 
 
@@ -566,8 +632,10 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
 
     def tongue_shape(spec_):
         (cx, cy, on), d = spec_
-        if not on or d is None:
-            return ((cx, cy, 0.0), mouth_lift - 0.004)
+        if d is None:
+            return ((cx, cy, 0.0), mouth_lift + TONGUE_OFF_LIFT)
+        if not on:  # a small tongue hidden under the mouth (TONGUE_OFF_LIFT)
+            return ((cx, cy, 0.0), mouth_lift + TONGUE_OFF_LIFT, d)
         return ((cx, cy, 1.0), mouth_lift + 0.003, d)
 
     layout_shapes = {}

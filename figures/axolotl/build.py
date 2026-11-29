@@ -27,6 +27,7 @@ from common import anim as A  # noqa: E402
 from common import face as F  # noqa: E402
 from common import family  # noqa: E402
 from common import geom as G  # noqa: E402
+from common import gesture as GS  # noqa: E402
 from common import paint as P  # noqa: E402
 from common import texture as T  # noqa: E402
 from common import uv as U  # noqa: E402
@@ -51,7 +52,7 @@ HEAD_GAUGE = G.superquadric_gauge(HEAD_R, HEAD_E, HEAD_F)
 
 # the body's profile, (radius, height) from the bottom pole to the top pole
 # hidden in the head: widest low, narrowing under the head (a pear)
-BODY_PROFILE = [(0.0, 0.22), (0.34, 0.265), (0.58, 0.37), (0.70, 0.52), (0.68, 0.66), (0.59, 0.83),
+BODY_PROFILE = [(0.0, 0.25), (0.34, 0.29), (0.58, 0.38), (0.70, 0.52), (0.68, 0.66), (0.59, 0.83),
                 (0.49, 1.00), (0.41, 1.14), (0.34, 1.27), (0.24, 1.40), (0.0, 1.47)]
 BODY_Y0, BODY_TOP = BODY_PROFILE[0][1], BODY_PROFILE[-1][1]
 BODY_D = 0.86                     # front to back, a share of the width
@@ -67,12 +68,18 @@ ANKLE = (0.30, 0.11, 0.0)
 LEG_R = 0.125                     # short stubs, the top of family.LIMB_R
 FOOT_C, FOOT_R = (0.30, 0.088, 0.05), (0.15, 0.088, 0.17)
 
-# the tail: a centre line from low on the rump, straight back and curving
-# gently up; the fin starts on the back (TAIL_FIN_BACK) and runs along it
-TAIL_PTS = [(0.0, 0.50, -0.46), (0.0, 0.45, -0.76), (0.0, 0.47, -1.06), (0.0, 0.57, -1.34),
-            (0.0, 0.72, -1.57)]
-TAIL_R = (0.19, 0.05)
-TAIL_FIN_BACK = [(0.0, 0.86, -0.48), (0.0, 0.73, -0.58)]   # where the fin starts, on the back
+# the tail (R3-08): one thick, laterally flattened, tapering form that grows
+# out of the rump, with a soft fin crest fused along its top (a low ridge
+# running onto the lower back, tallest at 70 % of the tail) and a smaller
+# one underneath, ending in a rounded tip that droops toward the floor.
+# TAIL_PTS are its bones' joints: from inside the rump, straight back, the
+# end curving down. The sweep starts deeper in the body (TAIL_ROOT) and runs
+# a little past the last joint into the rounded tip.
+TAIL_PTS = [(0.0, 0.50, -0.50), (0.0, 0.54, -0.77), (0.0, 0.59, -1.02), (0.0, 0.61, -1.24),
+            (0.0, 0.54, -1.44)]
+TAIL_ROOT = (0.0, 0.53, -0.16)
+TAIL_TIP = 0.12                   # how far the rounded tip runs past the last joint
+TAIL_OUT_Z = -0.58                # where the tail leaves the body (the rump's surface at its height)
 
 # the gill stalks: (name, height above the head centre, angle up from level
 # in degrees, length); they leave the head at GILL_Z, swept back GILL_BACK.
@@ -89,13 +96,13 @@ GILL_FILAMENTS = 5                # a side of each stalk
 # scaled to that spacing. The mouth is the axolotl's own (mouth_shapes): a
 # wide gentle grin at rest, the family's mouth shapes drawn wider for the
 # moods and speech. The blush is painted into the body texture.
-FACE = F.FaceSpec.family(eye_x=28, eye_y=-3, eye_s=1.12, mouth_y=-17, mouth_s=0.78, gaze=(0.08, 0.058),
+FACE = F.FaceSpec.family(eye_x=28, eye_y=-3, eye_s=1.12, mouth_y=-20, mouth_s=0.78, gaze=(0.08, 0.058),
                          blush_at=(12, -13), blush_r=0.14)
 FACE.blush_mesh = False
 MOUTH_WIDE = 1.9                 # the family mouth's open shapes, this much wider (not taller)
 # the grin at rest: a stroke of the family's weight along an arc of radius
 # GRIN_R, its half-width GRIN_W, the corners GRIN_UP above the middle
-GRIN_W, GRIN_UP, GRIN_THICK = 0.25, 0.075, 0.021
+GRIN_W, GRIN_UP, GRIN_THICK = 0.23, 0.07, 0.021   # R3-14: lower and a little narrower, clear of the far eye at 3/4
 
 # --------------------------------------------------------------------------
 # Colour presets (the manifest's option is written from these). Each is one
@@ -117,10 +124,10 @@ def preset(id_, name, body, belly, gills, fringe, fin, eye=EYE, top=None, under=
     return dict(id=id_, name=name, note=note, show=[], colours=colours, wing_alpha=1.0, shapes={})
 
 
-BELLY_TINT = 0.2                  # the belly: the body this far towards white
+BELLY_TINT = 0.4                  # the belly: the body this far towards white (lighter, never white)
 
 KINDS = [
-    preset("pink", "Pink", "#EB92AF", None, "#E4406F", "#EE7096", "#E27A99", top="#E07E9C",
+    preset("pink", "Pink", "#F4AEC4", None, "#E4406F", "#EE7096", "#EB8FAA", top="#EC9DB6", under=0.87,
            note="Leucistic: soft pastel pink, a lighter belly, deeper pink gills and fin, a rosier top."),
     preset("wild", "Wild", "#94724F", "#C2A47E", "#5C5A2C", "#857C42", "#7D5E40", eye="#1A1512", under=0.86,
            note="Warm brown with olive gills and a sandy belly."),
@@ -135,8 +142,8 @@ KINDS = [
     preset("mint", "Mint", "#8ED8B7", None, "#FF6450", "#FF8E78", "#62C29C", top="#6CC4A0",
            note="Pale mint with coral gills."),
     # near-white, so its shading is a warm rosy shadow, not grey
-    preset("albino", "Albino", "#F0D8D2", "#F8EAE6", "#DE2848", "#EC5672", "#F2B6C0", eye="#561424",
-           top="#E6B8B0", under="#D49C94", note="White with a warm blush, red gills and deep red eyes."),
+    preset("albino", "Albino", "#F4E2DA", "#FAF0EA", "#DE2848", "#EC5672", "#F2B6C0", eye="#561424",
+           top="#EACABF", under="#D8A99E", note="White with a warm blush, red gills and deep red eyes."),
     # charcoal: a lighter top and a deeper underside, so the form shows
     preset("melanoid", "Melanoid", "#5C546A", "#6A627C", "#7B6E92", "#9286A8", "#4A4358", eye="#110F15",
            top="#6E6682", under=0.74, note="Soft charcoal all over, gills a shade lighter."),
@@ -177,8 +184,8 @@ def body_atlas():
     return U.Atlas((512, 512), {
         "head": (0, 256, 512, 256), "body": (0, 0, 256, 256),
         "arm": (256, 128, 128, 128), "leg": (384, 128, 64, 128), "foot": (448, 128, 64, 64),
-        "hand": (448, 192, 64, 64), "tail": (256, 64, 128, 64), "gill": (384, 64, 64, 64),
-        "fringe": (448, 64, 64, 64), "fin": (256, 0, 128, 64),
+        "hand": (448, 192, 64, 64), "tail": (256, 0, 128, 128), "gill": (384, 64, 64, 64),
+        "fringe": (448, 64, 64, 64),
     }, pad=2)
 
 
@@ -190,24 +197,10 @@ ATLAS = body_atlas()
 BELLY_T, BELLY_U, BELLY_H, BELLY_SOFT = 0.34, 0.15, 0.27, 0.45
 
 
-def fin_path_2d():
-    """The tail's centre line seen from the side, (-z, y): the fin's 2D frame."""
-    return [(-p[2], p[1]) for p in TAIL_FIN_BACK + TAIL_PTS[1:]]
-
-
-FIN_XY = None   # the fin's 2D rectangle in its box, set in build_parts
-
-
-def fin_xy_box(verts2d):
-    xs, ys = [p[0] for p in verts2d], [p[1] for p in verts2d]
-    return ATLAS.square_xy("fin", (min(xs), min(ys), max(xs), max(ys)), margin=0.02)
-
-
 def paint(texdir):
     """One body texture per colour preset, and the face atlas (per preset:
     the albino's eyes are red); each preset's `textures` names them."""
     head = head_surface()
-    fin_box = fin_xy_box(fin_points_2d())
     for k in KINDS:
         c = k["colours"]
         face_png, _ = P.face_atlas({"dark": c["eye"], "light": "#FFFFFF", "tongue": PINK, "blush": PINK,
@@ -217,7 +210,6 @@ def paint(texdir):
             cv.fill(b, c["body"])
         cv.fill("gill", c["gills"])
         cv.fill("fringe", c["fringe"])
-        cv.fill("fin", c["fin"])
         # the head: darker towards the underside, and on pale presets the top
         # fades to a deeper tone, so the key light does not wash it white.
         # Both stay clear of the eyes' band (the lids take the colour there).
@@ -242,10 +234,21 @@ def paint(texdir):
         d = np.hypot((X - 0.5) / BELLY_U, (Yb - BELLY_T) / BELLY_H)
         cv.over("body", c["belly"], 0.9 * T.smoothstep(1.0 + BELLY_SOFT / 2, 1.0 - BELLY_SOFT / 2, d))
         cv.over("body", c["under"], 0.45 * T.smoothstep(0.22, 0.0, Yb))
-        # the fin: its own colour by the tail, deepening towards the edge
-        Xf, Yf = cv.grid("fin", fin_box)
-        dist, _ = T.polyline_dist(Xf, Yf, fin_path_2d())
-        cv.over("fin", P.darker(c["fin"], 0.84), T.smoothstep(0.12, 0.34, dist))
+        # the tail (straightened: u along it, v the height off its centre
+        # line): the body's colour over the tail's own flanks, softly into
+        # the fin's colour on the crests, deepening towards their edges, and
+        # the underside a little darker like the body's
+        Xt, Yt = cv.grid("tail")
+        prof = [tail_profile(s) for s in Xt[0]]
+        hb = np.array([p["hb"] for p in prof])[None, :]
+        top = np.array([p["top"] for p in prof])[None, :]
+        bot = np.array([p["bot"] for p in prof])[None, :]
+        y = TAIL_V[0] + Yt * (TAIL_V[1] - TAIL_V[0])
+        lim = np.where(y >= 0, top, bot)
+        fin = T.smoothstep(0.80, 1.45, np.abs(y) / np.maximum(hb, 1e-4))
+        cv.over("tail", c["fin"], fin)
+        cv.over("tail", P.darker(c["fin"], 0.92), fin * T.smoothstep(0.65, 1.0, np.abs(y) / np.maximum(lim, 1e-4)))
+        cv.over("tail", c["under"], 0.30 * T.smoothstep(-0.2, -1.0, y / np.maximum(hb, 1e-4)) * (1 - fin))
         body_png = cv.finish(os.path.join(texdir, f"body-{k['id']}.png"))
         k["textures"] = {"body": body_png, "face": face_png}
 
@@ -294,8 +297,130 @@ def gill_points(s, gill):
     return [tuple(r + M @ p) for p in gill_curve(s, L)]
 
 
+TAIL_SEG, TAIL_RING = 26, 22       # rows along the tail's sweep, vertices round each
+
+
 def tail_path():
-    return [Vector(p) for p in TAIL_PTS]
+    """The sweep's centre line: from deep in the rump through the bones'
+    joints, a little past the last into the rounded tip."""
+    P = [Vector(TAIL_ROOT)] + [Vector(p) for p in TAIL_PTS]
+    d = (P[-1] - P[-2]).normalized()
+    return P + [P[-1] + d * TAIL_TIP]
+
+
+_TAIL = {}
+
+
+def _tail_out():
+    """The arc fraction along the sweep (as geom.sweep samples it) where the
+    tail's centre line leaves the rump."""
+    if not _TAIL:
+        pts = G.catmull([tuple(p) for p in tail_path()], TAIL_SEG)
+        L = [0.0]
+        for i in range(1, len(pts)):
+            L.append(L[-1] + (pts[i] - pts[i - 1]).length)
+        i = next(i for i in range(1, len(pts)) if pts[i].z <= TAIL_OUT_Z)
+        f = (pts[i - 1].z - TAIL_OUT_Z) / (pts[i - 1].z - pts[i].z)
+        _TAIL["s_out"] = (L[i - 1] + f * (L[i] - L[i - 1])) / L[-1]
+    return _TAIL["s_out"]
+
+
+def tail_profile(s):
+    """The tail's cross-section at arc fraction s of its sweep, kit units:
+    hb the half-height and w the half-width of its round, flattened core;
+    top and bot how far the fin crests reach above and below the centre line
+    (top = hb where there is no crest); wf the crests' half-thickness. q is
+    the share of the tail outside the body (0 where it leaves the rump).
+    The dorsal crest is a low ridge from where the tail meets the rump,
+    rising from about 10 % and tallest at 70 %; the ventral one rises from
+    25 %; the whole section rounds off into the tip and closes inside the
+    body."""
+    s_out = _tail_out()
+    q = (s - s_out) / (1 - s_out)
+    qc = min(1.0, max(0.0, q))
+    hb = 0.24 - 0.17 * qc ** 0.85
+    w = hb * (0.86 - 0.16 * qc)
+    # the crest's low ridge starts where the tail's top meets the rump (the
+    # rump is too steep there for a ridge further up the back to lie on it);
+    # along the tail it keeps the top line level while the core tapers, so
+    # the crest grows out of the root, and then lifts it to its height at 70 %
+    ridge = 0.045 * G.smoothstep((q + 0.22) / 0.2)
+    if q < 0:
+        ft = ridge
+    else:
+        top_t = (0.285 + 0.075 * G.smoothstep((q - 0.1) / 0.6)) * (1 - 0.25 * G.smoothstep((q - 0.7) / 0.3))
+        ft = max(0.045, top_t - hb)
+    fb = 0.11 * G.smoothstep((q - 0.25) / 0.45) * (1 - 0.3 * G.smoothstep((q - 0.7) / 0.3))
+    k = 1.0
+    if q > 0.86:   # the rounded tip
+        k = math.sqrt(max(0.0, 1 - ((q - 0.86) / 0.14) ** 2))
+    k *= math.sqrt(G.smoothstep(s / 0.05))   # closed deep in the rump
+    hb, w, ft, fb = hb * k, w * k, ft * k, fb * k
+    # the crests are a soft plush membrane, thicker where they meet the body
+    wf = 0.040 + 0.015 * (1 - G.smoothstep((q + 0.1) / 0.5))
+    return dict(q=q, hb=hb, w=w, top=hb + ft, bot=hb + fb, wf=min(wf, 0.8 * w))
+
+
+def _tail_contour(p, ring):
+    """ring points (side, up) round one cross-section, clockwise from the
+    side at the centre line's height, spaced evenly along the outline:
+    the round core, the crests above and below fused to it by a soft fillet,
+    their edges rounded."""
+    hb, w, top, bot, wf = p["hb"], p["w"], p["top"], p["bot"], p["wf"]
+    if hb < 1e-5:
+        return [(0.0, 0.0)] * ring
+
+    def half(y):
+        lim = top if y >= 0 else bot
+        if abs(y) >= lim:
+            return 0.0
+        body = w * math.sqrt(max(0.0, 1 - (y / hb) ** 2)) if abs(y) < hb else 0.0
+        if lim <= hb * 1.02:
+            return body
+        fin = wf * math.sqrt(max(0.0, 1 - (y / lim) ** 2)) ** 0.6
+        kk = 0.07 * min(1.0, (lim - abs(y)) / 0.06)
+        h = min(1.0, max(0.0, 0.5 + 0.5 * (body - fin) / kk)) if kk > 0 else float(body > fin)
+        return fin + (body - fin) * h + kk * h * (1 - h)
+
+    def run(y0, y1, cnt, sign):
+        """cnt points from height y0 (included) towards y1 (excluded) along
+        one side, evenly by arc length."""
+        n = 40
+        poly = [(sign * half(y), y) for y in (y0 + (y1 - y0) * j / n for j in range(n + 1))]
+        L = [0.0]
+        for a, b in zip(poly[:-1], poly[1:]):
+            L.append(L[-1] + math.dist(a, b))
+        pts, j = [], 0
+        for i in range(cnt):
+            t = L[-1] * i / cnt
+            while j < len(L) - 2 and L[j + 1] < t:
+                j += 1
+            f = (t - L[j]) / max(1e-12, L[j + 1] - L[j])
+            pts.append((poly[j][0] + (poly[j + 1][0] - poly[j][0]) * f, poly[j][1] + (poly[j + 1][1] - poly[j][1]) * f))
+        return pts
+
+    # four quarters with a fixed number of vertices each, split again at the
+    # fillet between the core and the crest: the crests' edges, the sides at
+    # the centre line and the fillets are always the same vertices, so no
+    # face of the sweep runs diagonally from the core onto a crest
+    split = 0.9
+    n_up = (ring + 2) // 4
+    n_dn = ring // 2 - n_up
+    cu, cd = (n_up + 1) // 2, (n_dn + 1) // 2      # vertices on the core, the rest on the crest
+    ut, dt = max(top, hb * split * 1.001), max(bot, hb * split * 1.001)
+    out = run(0.0, hb * split, cu, 1) + run(hb * split, ut, n_up - cu, 1)
+    out += run(ut, hb * split, n_up - cu, -1) + run(hb * split, 0.0, cu, -1)
+    out += run(0.0, -hb * split, cd, -1) + run(-hb * split, -dt, n_dn - cd, -1)
+    out += run(-dt, -hb * split, n_dn - cd, 1) + run(-hb * split, 0.0, cd, 1)
+    # clockwise in (side, up): with geom.sweep's frame that winds the faces
+    # outwards, so the mesh is not flipped when it is made (a flip reverses
+    # each face's corners and would leave its UVs on the wrong corners)
+    return [out[0]] + out[:0:-1]
+
+
+def _tail_v_range():
+    ps = [tail_profile(i / 200) for i in range(201)]
+    return (-max(p["bot"] for p in ps) - 0.01, max(p["top"] for p in ps) + 0.01)
 
 
 # --------------------------------------------------------------------------
@@ -403,56 +528,28 @@ def gill_part(s, side, gill):
     return p
 
 
-def fin_sweep():
-    """The fin's verts and faces: a thin sweep that starts low on the back
-    as a crest, runs down onto the tail and grows tall along it, with a
-    smaller fin below; both run past the tip into a rounded paddle."""
-    path = tail_path()
-    r0, r1 = TAIL_R
-    d = (path[-1] - path[-2]).normalized()
-    fin_path = [Vector(q) for q in TAIL_FIN_BACK] + path[1:] + [path[-1] + d * 0.2]
-    n_back = len(TAIL_FIN_BACK)
-    L = [0.0]
-    for i in range(1, len(fin_path)):
-        L.append(L[-1] + (fin_path[i] - fin_path[i - 1]).length)
-    s_tail = L[n_back] / L[-1]        # where the fin reaches the tail
-
-    def fin_sec(s, a):
-        u = max(0.0, (s - s_tail) / (1 - s_tail))   # along the tail part
-        crest = 0.07 * math.sin(math.pi / 2 * min(1.0, s / max(1e-6, s_tail)))
-        top = crest + 0.30 * math.sin(math.pi * min(1.0, u ** 0.85)) ** 0.7
-        bot = 0.16 * math.sin(math.pi * u) ** 0.9
-        rt = (r0 + (r1 - r0) * u) * 0.55
-        hi, lo = rt + top, (rt * 0.6 + bot) if u > 0 else rt
-        tip = math.sqrt(max(0.0, 1 - (max(0.0, s - 0.96) / 0.04) ** 2))
-        w = 0.028 * math.sin(math.pi * min(1.0, s / 0.06) / 2) ** 0.5 * tip
-        return (w * math.cos(a), ((hi - lo) / 2 + (hi + lo) / 2 * math.sin(a)) * tip)
-    return G.sweep(fin_path, fin_sec, ring=12, seg=26)
-
-
-def fin_points_2d():
-    v, _ = fin_sweep()
-    return [(-q[2], q[1]) for q in v]
-
-
 def tail_part():
-    """The tail: a soft tapered body, flattened side to side, centred behind
-    the rump, with its fin (fin_sweep)."""
+    """The tail (R3-08): one sweep whose cross-section is the flattened core
+    with both fin crests fused to it (tail_profile, _tail_contour). Its UVs
+    are the tail straightened: u along the sweep, v the height off the centre
+    line (both sides share the texels), so the painter knows core from crest."""
     p = G.Part("tail", group="always")
-    path = tail_path()
-    r0, r1 = TAIL_R
+    cache, rec = {}, []
 
-    def tail_sec(s, a):
-        close = math.sin(math.pi / 2 * min(1.0, s / 0.05)) ** 0.5
-        end = math.sqrt(max(0.0, 1 - (max(0.0, s - 0.93) / 0.07) ** 2))
-        r = (r0 + (r1 - r0) * s ** 0.9) * close * end
-        return (0.78 * r * math.cos(a), r * math.sin(a))
-    v, f = G.sweep(path, tail_sec, ring=12, seg=18)
-    p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("tail"), TAIL_PTS, ref=(0, 1, 0)))
-    v, f = fin_sweep()
-    v2 = [(-q[2], q[1]) for q in v]
-    p.add(v, f, "body", face_uvs=U.planar(v2, f, ATLAS.box("fin"), fin_xy_box(v2)))
+    def sec(s, a):
+        if s not in cache:
+            cache[s] = _tail_contour(tail_profile(s), TAIL_RING)
+        x, y = cache[s][round(a / G.TAU * TAIL_RING) % TAIL_RING]
+        rec.append((s, y))
+        return x, y
+    v, f = G.sweep(tail_path(), sec, ring=TAIL_RING, seg=TAIL_SEG)
+    box = ATLAS.box("tail")
+    uv = [U._to_box(s, (y - TAIL_V[0]) / (TAIL_V[1] - TAIL_V[0]), box) for s, y in rec]
+    p.add(v, f, "body", face_uvs=[tuple(uv[i] for i in face) for face in f])
     return p
+
+
+TAIL_V = _tail_v_range()            # the tail's UV v: heights off its centre line, kit units
 
 
 ARM_SHOULDER_Q = (SHOULDER_X - 0.30) / (WRIST_X + 0.02 - 0.30)   # the joint along the arm's tube
@@ -595,8 +692,8 @@ def skin_rules():
 # (validate.py's combined pass). Both go into the manifest.
 
 LIMITS = {
-    "spine": {"x": (-10, 12), "y": (-6, 6)},
-    "chest": {"x": (-12, 14)},           # no side bend: the hanging arms leave it under 5 degrees
+    "spine": {"x": (-10, 10), "y": (-6, 6), "z": (-6, 6)},
+    "chest": {"x": (-12, 14), "y": (-5, 5), "z": (-5, 5)},   # a small side bend: the hanging arms lie close to the belly
     "neck": {"x": (-8, 10), "z": (-18, 18), "y": (-10, 10)},
     "head": {"x": (-24, 20), "z": (-45, 45), "y": (-12, 12)},
     "shoulder.LR": {"y": (-30, 0), "z": (-16, 0)},
@@ -604,15 +701,15 @@ LIMITS = {
     "lowerArm.LR": {"z": (-52, 0), "y": (-75, 0)},
     "upperLeg.LR": {"x": (-24, 24)},
     "lowerLeg.LR": {"x": (0, 40)},
-    "gill-top.LR.1": {"lx": (-30, 30), "lz": (-24, 24)},
-    "gill-mid.LR.1": {"lx": (-30, 24), "lz": (-10, 14)},
-    "gill-low.LR.1": {"lx": (-30, 30), "lz": (-14, 26)},
-    "tail.1": {"lx": (-24, 22), "lz": (-20, 20)},
-    "tail.2": {"lx": (-30, 30), "lz": (-30, 30)},
+    "gill-top.LR.1": {"lx": (-42, 24), "lz": (-26, 24)},
+    "gill-mid.LR.1": {"lx": (-42, 24), "lz": (-10, 14)},
+    "gill-low.LR.1": {"lx": (-42, 24), "lz": (-14, 30)},
+    "tail.1": {"lx": (-20, 20), "lz": (-8, 20)},
+    "tail.2": {"lx": (-30, 30), "lz": (-16, 30)},
 }
 LIMITS_COMBINED = {
-    "spine": {"x": (-10, 12), "y": (-6, 6)},
-    "chest": {"x": (-12, 14)},
+    "spine": {"x": (-10, 10), "y": (-6, 6), "z": (-6, 6)},
+    "chest": {"x": (-12, 14), "y": (-4, 4), "z": (-5, 5)},
     "neck": {"x": (-4, 0), "z": (-3, 3), "y": (-4, 4)},
     "head": {"x": (-20, 4), "z": (-36, 36), "y": (-8, 8)},
     "shoulder.LR": {"y": (-10, 0), "z": (-16, 0)},
@@ -620,6 +717,11 @@ LIMITS_COMBINED = {
     "lowerArm.LR": {"z": (-16, 0), "y": (-12, 0)},
     "upperLeg.LR": {"x": (-24, 10)},
     "lowerLeg.LR": {"x": (0, 30)},
+    "gill-top.LR.1": {"lx": (-42, 24), "lz": (-24, 24)},
+    "gill-mid.LR.1": {"lx": (-42, 24), "lz": (-10, 14)},
+    "gill-low.LR.1": {"lx": (-42, 24), "lz": (-14, 26)},
+    "tail.1": {"lx": (-18, 18), "lz": (-14, 14)},
+    "tail.2": {"lx": (-24, 24), "lz": (-24, 24)},
 }
 
 # --------------------------------------------------------------------------
@@ -666,8 +768,11 @@ def with_stand(extra):
 
 
 # the gills-flare driver's ends, degrees (figure.toml keeps the same numbers):
-# fanned forward and spread at 1, laid back and closed up at -1
-GILL_FLARE = dict(forward=-30, back=24, spread=22, close=0.5)
+# fanned forward and spread wide at 1, the middle gill lifting a little
+# (R3-09: the flare reads from the front and at three-quarter), laid back
+# and closed up at -1. The clip overshoots to GILL_OVERSHOOT, inside the limits.
+GILL_FLARE = dict(forward=-36, back=24, spread=23, spread_low=26, mid=-8, close=0.5)
+GILL_OVERSHOOT = 1.12
 
 
 def gills(amount=0.0, sway=None, t=0.0):
@@ -676,11 +781,11 @@ def gills(amount=0.0, sway=None, t=0.0):
     sway adds a slow wave, the three gills a little apart."""
     p = {}
     F_ = GILL_FLARE
-    spread = {"top": -F_["spread"], "mid": 0, "low": F_["spread"]}
+    spread = {"top": -F_["spread"], "mid": F_["mid"], "low": F_["spread_low"]}
     for i, g in enumerate(GILL_NAMES):
         a = amount
         z = F_["forward"] * a if a > 0 else -F_["back"] * a
-        y = spread[g] * a if a > 0 else spread[g] * F_["close"] * a
+        y = spread[g] * a if a > 0 else (spread[g] * F_["close"] * a if g != "mid" else 0.0)
         turns = [(SWING, z), (SPREAD, y)]
         if sway:
             ph = t * G.TAU + i * 0.9
@@ -706,17 +811,31 @@ def tail(swish=0.0, curl=0.0, lift=0.0, lag=0.0, t=0.0, full=False):
 
 
 # The gestures below were found by a search over the arm's turns that keeps
-# the forearm and the hand at least 2 cm clear of the head and the body,
-# within the single-axis limits. The arms are short (R2-03), so the reach
-# comes from the shoulder and, for pointing high, a lean of the spine,
-# neck and head away from the arm.
-# the hand raised beside the cheek, in front of the low gill
-WAVE_L = {"shoulder.L": [("z", -16), ("y", -20)], "upperArm.L": [("y", -10), ("z", -10)],
-          "lowerArm.L": [("y", -15), ("z", 0)], "hand.L": [("y", 10)]}
-WAVE_SWING = dict(fore=8, hand=16, depth=6)   # degrees each way round WAVE_L: forearm and hand wag, forearm sway
-# the hand's top just under the chin, the head tilted towards it
-THINK_L = {"shoulder.L": [("z", -16), ("y", -12)], "upperArm.L": [("y", -10), ("z", -70)],
-           "lowerArm.L": [("z", -39), ("y", -30)]}
+# the forearm and the hand clear of the head, the gills and the body (a
+# hand may graze the head), within the single-axis limits. The arms are
+# short (R2-03) and the broad head sits low over the shoulders: the upper
+# arm meets the head's underside past 46 degrees up, the shoulder past 30,
+# so the reach comes from a lean of the spine and chest away from the arm.
+# the wave (R3-04): the body leans away from the raised arm (spine 6, chest
+# 5), which lifts the shoulder and moves the head aside, so the arm
+# rises out and up nearly straight and the mitten stands beside the head at
+# eye height, clear of its outline from the front; the head tilts with the
+# lean, and the free arm swings out a little over the leaning belly
+WAVE_L = {"shoulder.L": [("z", 0), ("y", -20)], "upperArm.L": [("y", -20), ("z", 8)],
+          "lowerArm.L": [("y", 0), ("z", 0)], "hand.L": [("y", 0)]}
+WAVE_SWING = dict(fore=8, hand=20, depth=6)   # degrees each way round WAVE_L: forearm and hand wag, forearm sway
+WAVE_BODY = {"spine": [("y", 6)], "chest": [("y", 5)], "neck": [("y", 2)], "head": [("y", 4), ("z", -6)]}  # right hand up
+WAVE_FREE_L = {"shoulder.L": [("z", ARM_FWD)], "upperArm.L": [("y", ARM_DOWN - 12)], "lowerArm.L": [("z", ELBOW_REST)]}
+# think (R3-04): the mitten on the lower cheek beside the grin's corner, the
+# upper arm forward and the forearm folded up; the body leans into the hand
+# (spine 3) and the head tilts into it a little more (9 degrees in all). The
+# grin's corner itself is out of the arm's reach (it is 0.9 kit from the
+# shoulder, the arm and hand 0.63), and tilting the head further towards
+# the raised shoulder brings the head's underside onto it.
+THINK_L = {"shoulder.L": [("z", -8), ("y", 0)], "upperArm.L": [("y", -36), ("z", -15)],
+           "lowerArm.L": [("z", -50), ("y", 0)], "hand.L": [("y", -10)]}
+THINK_BODY = {"spine": [("x", 3), ("y", -3)], "chest": [("x", 5)], "neck": [("y", -2)],
+              "head": [("y", -4), ("z", -8)]}   # right hand up
 POINT_FWD_L = {"upperArm.L": [("y", 4), ("z", -66)], "lowerArm.L": [("z", -4)], "shoulder.L": [("z", -16)]}
 POINT_SIDE_L = {"upperArm.L": [("y", 8), ("z", -15)], "lowerArm.L": [("z", -4)]}
 # both hands resting on the tummy (the arms are too short to meet in front)
@@ -730,8 +849,12 @@ LOOK_UP = {"head": [("x", -20)], "neck": [("x", -6)], "chest": [("x", -6)]}
 POINT_HIGH_L = {"shoulder.L": [("z", -8), ("y", -30)], "upperArm.L": [("y", -30), ("z", 0)], "lowerArm.L": [("y", 0)]}
 LEAN_FROM_L = {"head": [("y", -10)], "neck": [("y", -6)], "spine": [("y", -6)]}
 LEAN_FROM_R = {k: [(a, -d) for a, d in v] for k, v in LEAN_FROM_L.items()}
-POINT_ACROSS_L = {"shoulder.L": [("z", -16), ("y", -10)], "upperArm.L": [("y", -10), ("z", -60)],
-                  "lowerArm.L": [("z", -52)]}
+# pointing across (R3-05): the arm swung forward past the front at chest
+# height, the elbow nearly straight, the spine and chest turning towards the
+# target (common.gesture), so the arm's line leaves the body
+POINT_ACROSS_L = {"shoulder.L": [("z", -16), ("y", -6)], "upperArm.L": [("y", 0), ("z", -62)],
+                  "lowerArm.L": [("z", -14)]}
+POINT_ACROSS = GS.point_across(POINT_ACROSS_L, turn=8, lean=4, look=30, spine_share=0.4)
 POINT_BEHIND_L = {"shoulder.L": [("z", 0)], "upperArm.L": [("y", 10), ("z", 50)], "lowerArm.L": [("z", 0)]}
 # both arms up and out (the stretch in wind-down), the hands beside the head
 ARMS_UP = {"shoulder.LR": [("z", -10), ("y", -20)], "upperArm.LR": [("y", -20), ("z", 0)],
@@ -743,7 +866,7 @@ def REVIEW_POSES():
     return {
         "look-up": (merge(STAND, LOOK_UP), {"lookUp": 1.0}),
         "point-high": (STRESS["point-high-look"], {"lookUp": 1.0, "lookRight": 0.5}),
-        "point-across": (STRESS["point-across"], {"lookLeft": 0.8}),
+        "point-across": (STRESS["point-across"], POINT_ACROSS["face"]),
         "point-behind": (STRESS["point-behind"], {"lookRight": 1.0}),
         "wave": (merge(STRESS["wave"], gills(0.35)), {"smile": 0.85}),
         "think": (STRESS["think"], {"lookUp": 0.6, "lookRight": 0.25}),
@@ -756,17 +879,19 @@ ease = A.ease
 
 
 def wave(t):
-    """The right hand raised beside the cheek, waving three times."""
+    """The right hand raised beside the head, waving three times, the body
+    leaning away from it and the free arm swinging out."""
     up = ease(t, 0.0, 0.2) * (1 - ease(t, 0.8, 1.0))
     sw = math.sin((t - 0.2) / 0.6 * 3 * G.TAU) if 0.2 < t < 0.8 else 0.0
     sw2 = math.sin((t - 0.2) / 0.6 * 3 * G.TAU + 1.2) if 0.2 < t < 0.8 else 0.0
     rest = right({**ARMS_DOWN_L, "shoulder.L": ARM_REST["shoulder.L"] + [("y", 0)], "hand.L": [("y", 0)]})
     p = blend_poses(rest, right(WAVE_L), up)
     W = WAVE_SWING
-    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", W["fore"] * sw * up), ("z", W["depth"] * sw2 * up)])
+    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", -W["fore"] * (0.5 + 0.5 * sw) * up),
+                                                      ("z", W["depth"] * sw2 * up)])
     p["hand.R"] = p.get("hand.R", []) + mirror_turns([("y", W["hand"] * sw * up)])
-    p.update({k: list(v) for k, v in ARMS_DOWN_L.items()})
-    p.update({"head": [("y", 4 * up), ("z", -6 * up)], "spine": [("y", 2 * up)]})
+    p.update(blend_poses(ARMS_DOWN_L, WAVE_FREE_L, up))
+    p.update(blend_poses({k: [(a, 0) for a, _ in v] for k, v in WAVE_BODY.items()}, WAVE_BODY, up))
     return merge(p, gills(0.35 * up), tail(swish=6 * up))
 
 
@@ -802,13 +927,14 @@ def listen(t):
 
 
 def think(t):
+    """The mitten on the cheek, the body and head leaning into it, patting
+    it now and then; the head bobs slowly."""
     a = math.sin(t * G.TAU)
     pat = max(0.0, math.sin(t * G.TAU * 3)) ** 2
     p = merge(ARMS_DOWN_L, right(THINK_L))
     p["hand.R"] = p.get("hand.R", []) + mirror_turns([("y", -3 * pat)])
     p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("z", -2 * pat)])
-    return merge(p, {"head": [("y", 4), ("x", -3 + 1.0 * a), ("z", -6)], "chest": [("x", 2)]},
-                 gills(0.0, sway=2.5, t=t), tail(swish=-5 + 3 * a))
+    return merge(p, THINK_BODY, {"head": [("x", 1.0 * a)]}, gills(0.0, sway=2.5, t=t), tail(swish=-5 + 3 * a))
 
 
 # asleep: crouched, the tail swung round the figure's right side (its root
@@ -833,7 +959,11 @@ SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - 
         for a in [math.radians(x) for x in range(-90, 91, 10)]]
 
 
+# the waddle's weight from the front (R3-10): the hips shift over the planted
+# foot and roll, the chest counter-rolls and the head counter-tilts, the
+# tail swings the other way as a counterweight
 WADDLE_ROLL, WADDLE_TAIL = 7.0, 15.0
+WADDLE_SHIFT, WADDLE_HIP_ROLL = 0.045, 6.0   # a 7 degree hip roll brings a swinging foot into the belly's bottom
 
 
 def _walk_parts(t, state):
@@ -853,16 +983,18 @@ def _walk_parts(t, state):
 # bounce, the stubby arms flapping out a little with each step
 WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.36, cycle=24, duty=0.6, lift=0.045, bob=0.025, sway=WADDLE_ROLL,
               twist=3, arm=8, arms=ARM_REST, bounce=0.018, head_bob=2.5, arm_style="flap", arm_out=8,
+              hip_shift=WADDLE_SHIFT, hip_roll=WADDLE_HIP_ROLL, chest_counter=3.0, head_tilt=3.0, narrow=-0.15,
               extra=_walk_parts)
 walk = WALK
 
 
 def wind_down(t):
-    """A yawn and a stretch: arms up and out, the head back, then settle and
-    droop a little."""
-    up = ease(t, 0.05, 0.35) * (1 - ease(t, 0.65, 0.95))
+    """A yawn and a stretch: arms up and out, the head tipped back through
+    the yawn's hold (the shared clip face's yawn, 0.12 to 0.54 of the clip),
+    then settle and droop a little."""
+    up = ease(t, 0.05, 0.22) * (1 - ease(t, 0.52, 0.8))
     stretch = {**ARMS_UP,
-               "chest": [("x", -5)], "spine": [("x", -3)], "head": [("x", -7)], "neck": [("x", -3)]}
+               "chest": [("x", -5)], "spine": [("x", -3)], "head": [("x", -12)], "neck": [("x", -4)]}
     rest = {"upperArm.LR": ARM_REST["upperArm.L"], "lowerArm.LR": ARM_REST["lowerArm.L"] + [("y", 0)],
             "shoulder.LR": ARM_REST["shoulder.L"] + [("y", 0)],
             "chest": [("x", 0)], "spine": [("x", 0)], "head": [("x", 0)], "neck": [("x", 0)]}
@@ -885,10 +1017,22 @@ def shake(t):
                             {f"gill-{g}.LR.1": [(SWING, -5 * e)] for g in GILL_NAMES}))
 
 
+def flare_curve(t):
+    """The gill flare's amount over the clip (R3-09): a quick squash back,
+    a pop out past full spread, a settle in two small swings, a hold, then
+    an easy return."""
+    rise = ease(t, 0.08, 0.18)
+    u = max(0.0, t - 0.18)
+    settle = 1 + (GILL_OVERSHOOT - 1) * math.exp(-u / 0.05) * math.cos(u / 0.045 * math.pi)
+    return (-0.15 * (1 - rise) * ease(t, 0.0, 0.08) + rise * settle) * (1 - ease(t, 0.65, 1.0))
+
+
 def gill_flare(t):
-    """The gills fan out and forward, hold, and settle back (driver gills-flare)."""
-    a = ease(t, 0.0, 0.25) * (1 - ease(t, 0.65, 1.0))
-    return with_stand(gills(a))
+    """The gills squash back, fan out wide and forward past their spread,
+    settle, hold and fold back (driver gills-flare); the head lifts a little
+    with the pop."""
+    a = flare_curve(t)
+    return with_stand(merge(gills(a), {"head": [("x", -3 * max(0.0, a))], "neck": [("x", -1 * max(0.0, a))]}))
 
 
 def tail_swish(t):
@@ -916,7 +1060,9 @@ CLIPS = {
 # smiles, nod smiles a little, think looks up and aside, asleep closes the
 # eyes, wind-down yawns); the axolotl's own clips add theirs.
 CLIP_FACE = {
-    "gill-flare": lambda t: {"surprised": 0.4 * ease(t, 0.0, 0.25) * (1 - ease(t, 0.65, 1.0))},
+    # surprised at the pop, turning into a smile as the gills settle
+    "gill-flare": lambda t: {"surprised": 0.8 * ease(t, 0.04, 0.16) * (1 - ease(t, 0.28, 0.45)),
+                             "smile": 0.85 * ease(t, 0.3, 0.45) * (1 - ease(t, 0.75, 1.0))},
 }
 FLOOR_FREE = []
 
@@ -924,12 +1070,13 @@ FLOOR_FREE = []
 STRESS = {
     "arms-rest": dict(STAND),
     "arms-down": {"upperArm.LR": [("y", ARM_DOWN)], "lowerArm.LR": [("z", -4)]},
-    "wave": merge(ARMS_DOWN_L, right(WAVE_L), {"head": [("y", 4), ("z", -6)]}),
-    "wave-in": merge(ARMS_DOWN_L, right({**WAVE_L, "lowerArm.L": [("y", -16), ("z", -14)], "hand.L": [("y", -6)]}),
-                     {"head": [("y", 4), ("z", -6)]}),
-    "wave-out": merge(ARMS_DOWN_L, right({**WAVE_L, "lowerArm.L": [("y", 0), ("z", -2)], "hand.L": [("y", 26)]}),
-                      {"head": [("y", 4), ("z", -6)]}),
-    "think": merge(ARMS_DOWN_L, right(THINK_L), {"head": [("y", 4), ("x", -3), ("z", -6)]}),
+    "wave": merge(WAVE_FREE_L, right(WAVE_L), WAVE_BODY),
+    # the wave's ends: the forearm bent in and the hand bent in, then both out
+    "wave-in": merge(WAVE_FREE_L, right({**WAVE_L, "lowerArm.L": [("y", -WAVE_SWING["fore"]), ("z", -WAVE_SWING["depth"])],
+                                         "hand.L": [("y", -WAVE_SWING["hand"])]}), WAVE_BODY),
+    "wave-out": merge(WAVE_FREE_L, right({**WAVE_L, "lowerArm.L": [("y", 0), ("z", WAVE_SWING["depth"])],
+                                          "hand.L": [("y", WAVE_SWING["hand"])]}), WAVE_BODY),
+    "think": merge(ARMS_DOWN_L, right(THINK_L), THINK_BODY, {"head": [("x", 1)]}),
     "point-forward": merge(ARMS_DOWN_L, right(POINT_FWD_L)),
     "point-left": merge(right(ARMS_DOWN_L), POINT_SIDE_L, {"head": [("z", 25)]}),
     "point-right": merge(ARMS_DOWN_L, right(POINT_SIDE_L), {"head": [("z", -25)]}),
@@ -938,7 +1085,7 @@ STRESS = {
     "look-up": merge(STAND, LOOK_UP),
     "point-high": merge(ARMS_DOWN_L, right(POINT_HIGH_L), LEAN_FROM_R),
     "point-high-look": merge(ARMS_DOWN_L, right(POINT_HIGH_L), LEAN_FROM_R, LOOK_UP),
-    "point-across": merge(ARMS_DOWN_L, right(POINT_ACROSS_L), {"head": [("z", 25)]}),
+    "point-across": merge(ARMS_DOWN_L, GS.pose_only(POINT_ACROSS)),
     "point-behind": merge(ARMS_DOWN_L, right(POINT_BEHIND_L), {"head": [("z", -40)], "neck": [("z", -15)]}),
     # the elbow's full bend with the arm hanging (R1-24): the declared limit
     "elbow-max": merge(ARMS_DOWN_L, right({**ARM_REST, "lowerArm.L": [("z", -52)]})),
@@ -958,6 +1105,7 @@ STRESS = {
     "head-up": {**STAND, **LOOK_UP},
     "head-turn-tilt": {**STAND, "head": [("z", 40), ("y", 6), ("x", 6)], "neck": [("z", 15)]},
     "gills-flared": with_stand(gills(1.0)),
+    "gills-overshoot": with_stand(gills(GILL_OVERSHOOT)),
     "gills-relaxed": with_stand(gills(-1.0)),
     "tail-right": with_stand(tail(curl=18, full=True)),
     "tail-left": with_stand(tail(curl=-22, full=True)),

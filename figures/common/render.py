@@ -3,8 +3,8 @@ into sheets with numpy (no PIL in Blender's Python). Each tile carries a
 label drawn by a text object in front of the camera.
 
 Sheets (about 1600 px wide), written to <out>/review/:
-turnaround, kinds, accessories, expressions, face-inbetweens, small-sizes,
-stress, clip-<name>, wire.
+turnaround, kinds, accessories, expressions, face-inbetweens, crossfades,
+walk-front, small-sizes, stress, clip-<name>, wire.
 """
 
 import math
@@ -26,22 +26,54 @@ TILE_W, TILE_H = 400, 480
 # Scene
 
 
+# Review light (R3-11): a painted colour renders close to itself on a flat
+# area facing the camera (sampled on spheres of the family's roughness:
+# #EFA6BD renders #ECA8BF, #EB92AF #E492AF, #FFCB3D #FCCE4F; with round 3's
+# lights they rendered #FFFBFF, #FFDFFF and #FFFF7C, clipped to white).
+# The world lights the figure at WORLD_LIGHT and shows as the backdrop at
+# full strength (the sheet's own grey); the key, fill and rim are about 40 %
+# of round 3's, the view transform Standard (no tone curve, so colours are
+# the painted ones), and every light's shadow is jittered (soft, no grain).
+LIGHTS = {"key": 110, "fill": 35, "rim": 80}
+WORLD_LIGHT = 0.3
+SAMPLES = 24
+
+
+def world_nodes(world, bg, light=WORLD_LIGHT):
+    """The backdrop at full strength for the camera, `light` for lighting."""
+    world.use_nodes = True
+    nt = world.node_tree
+    for nd in list(nt.nodes):
+        nt.nodes.remove(nd)
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    lp = nt.nodes.new("ShaderNodeLightPath")
+    lit = nt.nodes.new("ShaderNodeBackground")
+    shown = nt.nodes.new("ShaderNodeBackground")
+    for b, k in ((lit, light), (shown, 1.0)):
+        b.inputs["Color"].default_value = materials.hex_rgb(bg)
+        b.inputs["Strength"].default_value = k
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Fac"])
+    nt.links.new(lit.outputs[0], mix.inputs[1])
+    nt.links.new(shown.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+
+
 def setup(bg=BG):
     sc = bpy.context.scene
     sc.render.engine = "BLENDER_EEVEE"
     sc.render.film_transparent = False
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
+    sc.view_settings.exposure = 0.0
+    sc.view_settings.gamma = 1.0
     try:
-        sc.eevee.taa_render_samples = 16
+        sc.eevee.taa_render_samples = SAMPLES
         sc.eevee.use_shadows = True
     except AttributeError:
         pass
     world = bpy.data.worlds.get("review") or bpy.data.worlds.new("review")
-    world.use_nodes = True
-    bgn = world.node_tree.nodes.get("Background")
-    bgn.inputs["Color"].default_value = materials.hex_rgb(bg)
-    bgn.inputs["Strength"].default_value = 0.85
+    world_nodes(world, bg)
     sc.world = world
     coll = bpy.data.collections.get("review")
     if not coll:
@@ -62,9 +94,13 @@ def setup(bg=BG):
         d = Vector((0, 0, 0.4)) - Vector(loc)
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
         return ob
-    light("key", "AREA", (-1.6, -2.4, 2.4), 260, 2.5)
-    light("fill", "AREA", (2.2, -1.6, 1.2), 90, 3.0, (0.95, 0.97, 1.0))
-    light("rim", "AREA", (0.6, 2.4, 2.0), 160, 2.0)
+    for ob in (light("key", "AREA", (-1.6, -2.4, 2.4), LIGHTS["key"], 2.5),
+               light("fill", "AREA", (2.2, -1.6, 1.2), LIGHTS["fill"], 3.0, (0.95, 0.97, 1.0)),
+               light("rim", "AREA", (0.6, 2.4, 2.0), LIGHTS["rim"], 2.0)):
+        try:
+            ob.data.use_shadow_jitter = True
+        except AttributeError:
+            pass
     shadow_disc(coll)
     cam = bpy.data.objects.get("review-cam")
     if not cam:
@@ -311,7 +347,7 @@ def review(fig, out, quick=False, only=None, scale=1.0):
         pipeline.apply_option(fig, k0, "none")
         rig.apply_pose(arm, stand)
         names = ["neutral", "happy", "angry", "sad", "relaxed", "surprised", "blink", "blinkLeft", "blinkRight",
-                 "aa", "ih", "ou", "ee", "oh", "lookLeft", "lookRight", "lookUp", "lookDown"]
+                 "aa", "ih", "ou", "ee", "oh", "lookLeft", "lookRight", "lookUp", "lookDown", "smile", "yawn"]
         paths = []
         for n in names:
             set_expression(None if n == "neutral" else n)
@@ -359,6 +395,16 @@ def review(fig, out, quick=False, only=None, scale=1.0):
         pipeline.apply_option(fig, k0, "none")
         rig.apply_pose(arm, stand)
         written.append(face_inbetweens(fig, tile, head_frame, os.path.join(rd, "face-inbetweens.png")))
+
+    if want("crossfades"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        written.append(crossfades(fig, tile, head_frame, os.path.join(rd, "crossfades.png")))
+
+    if want("walk-front") and "walk" in bpy.data.actions:
+        pipeline.apply_option(fig, k0, "none")
+        written.append(walk_front(fig, arm, tile, full, os.path.join(rd, "walk-front.png")))
+        rig.apply_pose(arm, stand)
 
     if want("small-sizes"):
         pipeline.apply_option(fig, k0, "none")
@@ -470,12 +516,12 @@ def bone_shapes(arm):
 # The face between its shapes, and the figure at the sizes the app uses
 
 
-INBETWEEN_ROWS = ["blink", "happy", "relaxed", "smile"]
+INBETWEEN_ROWS = ["blink", "happy", "relaxed", "smile", "yawn", "surprised"]
 COMBOS = [("happy+aa", {"happy": 1, "aa": 1}), ("sad+oh", {"sad": 1, "oh": 1}), ("angry+ee", {"angry": 1, "ee": 1}),
           ("smile+aa", {"smile": 1, "aa": 1}), ("surprised+oh", {"surprised": 1, "oh": 1}),
           ("relaxed+ih", {"relaxed": 1, "ih": 1}), ("sad+blink", {"sad": 1, "blink": 1}),
           ("angry+blink 0.5", {"angry": 1, "blink": 0.5}), ("surprised+blink 0.5", {"surprised": 1, "blink": 0.5}),
-          ("smile+blink 0.5", {"smile": 1, "blink": 0.5}), ("happy 0.5 > sad 0.5", {"happy": 0.5, "sad": 0.5}),
+          ("smile+blink 0.5", {"smile": 1, "blink": 0.5}), ("smile+blink", {"smile": 1, "blink": 1}), ("happy 0.5 > sad 0.5", {"happy": 0.5, "sad": 0.5}),
           ("smile 0.5 > surprised 0.5", {"smile": 0.5, "surprised": 0.5})]
 
 
@@ -501,6 +547,43 @@ def face_inbetweens(fig, tile, head_frame, out):
             paths.append(tile(f"combo-{label}-{v}", f"{label} {v}", frame=head_frame, az=az, w=220, h=220))
     set_face({})
     return montage(paths, 8, out)
+
+
+# mood to mood, as the runtime crossfades them (R3-01): each pair at 0.25,
+# 0.5 and 0.75, from the front and at 35 degrees
+CROSSFADES = [("neutral", "happy"), ("happy", "sad"), ("happy", "surprised"), ("smile", "happy"),
+              ("relaxed", "neutral"), ("angry", "sad"), ("neutral", "sad"), ("smile", "angry")]
+
+
+def crossfades(fig, tile, head_frame, out):
+    paths = []
+    for a, b in CROSSFADES:
+        for az, v in ((0, "front"), (-35, "35")):
+            for s in (0.25, 0.5, 0.75):
+                w = {}
+                if a != "neutral":
+                    w[a] = 1 - s
+                if b != "neutral":
+                    w[b] = s
+                set_face(w)
+                paths.append(tile(f"xf-{a}-{b}-{v}-{s}", f"{a}>{b} {s} {v}", frame=head_frame, az=az, w=200, h=200))
+    set_face({})
+    return montage(paths, 6, out)
+
+
+def walk_front(fig, arm, tile, full, out, n=8):
+    """The walk in place from the front and at 35 degrees (R3-10: the
+    weight shifting over the planted foot)."""
+    act = bpy.data.actions["walk"]
+    frames = fig.CLIPS["walk"][1]
+    paths = []
+    for az, v in ((0, "front"), (-35, "35")):
+        for i in range(n):
+            f = 1 + round(i * frames / n)
+            rig.apply_pose(arm, {})
+            anim.play(arm, act, f)
+            paths.append(tile(f"walkfront-{v}-{i}", f"walk f{f} {v}", az=az, w=200, h=250))
+    return montage(paths, n, out)
 
 
 def small_sizes(fig, tile, full, head_frame, out, faces=("neutral", "smile", "happy", "sad", "surprised", "angry")):

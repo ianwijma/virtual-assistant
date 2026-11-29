@@ -504,11 +504,31 @@ class Renderer:
             sc.eevee.use_shadows = True
         except AttributeError:
             pass
+        sc.view_settings.exposure = 0.0
+        sc.view_settings.gamma = 1.0
+        # Colour fidelity (R3-11): round 3's lights rendered the axolotl's
+        # belly texel #EFA6BD as #FFFFFF. The world now lights the figure at
+        # 0.3 and shows as the backdrop at full strength (Light Path: camera
+        # rays see the backdrop), the lights are about 40 % of before, and
+        # every shadow is jittered (soft, no grain). A painted colour then
+        # renders close to itself where it faces the camera (#EFA6BD as
+        # #ECA8BF). Same set-up as figures/common/render.py.
         world = bpy.data.worlds.new("review-tools")
         world.use_nodes = True
-        bgn = world.node_tree.nodes.get("Background")
-        bgn.inputs["Color"].default_value = hex_rgb(BG)
-        bgn.inputs["Strength"].default_value = 0.85
+        nt = world.node_tree
+        for nd in list(nt.nodes):
+            nt.nodes.remove(nd)
+        wout = nt.nodes.new("ShaderNodeOutputWorld")
+        lp = nt.nodes.new("ShaderNodeLightPath")
+        lit, shown = nt.nodes.new("ShaderNodeBackground"), nt.nodes.new("ShaderNodeBackground")
+        for b, k in ((lit, 0.3), (shown, 1.0)):
+            b.inputs["Color"].default_value = hex_rgb(BG)
+            b.inputs["Strength"].default_value = k
+        mix = nt.nodes.new("ShaderNodeMixShader")
+        nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Fac"])
+        nt.links.new(lit.outputs[0], mix.inputs[1])
+        nt.links.new(shown.outputs[0], mix.inputs[2])
+        nt.links.new(mix.outputs[0], wout.inputs["Surface"])
         sc.world = world
         self.coll = bpy.data.collections.new("review-tools")
         sc.collection.children.link(self.coll)
@@ -517,9 +537,9 @@ class Renderer:
                 o.hide_render = True
         h = fig.height if hasattr(fig, "height") else 0.9
         s = h / 0.9  # the builders' lights were placed for a figure about 0.9 m tall
-        self.light("key", (-1.6 * s, -2.4 * s, 2.4 * s), 260 * s * s, 2.5 * s)
-        self.light("fill", (2.2 * s, -1.6 * s, 1.2 * s), 90 * s * s, 3.0 * s, (0.95, 0.97, 1.0))
-        self.light("rim", (0.6 * s, 2.4 * s, 2.0 * s), 160 * s * s, 2.0 * s)
+        self.light("key", (-1.6 * s, -2.4 * s, 2.4 * s), 110 * s * s, 2.5 * s)
+        self.light("fill", (2.2 * s, -1.6 * s, 1.2 * s), 35 * s * s, 3.0 * s, (0.95, 0.97, 1.0))
+        self.light("rim", (0.6 * s, 2.4 * s, 2.0 * s), 80 * s * s, 2.0 * s)
         self.shadow(0.47 * s)
         cd = bpy.data.cameras.new("review-tools-cam")
         self.cam = bpy.data.objects.new("review-tools-cam", cd)
@@ -566,6 +586,10 @@ class Renderer:
         ob = bpy.data.objects.new("review-tools-" + name, ld)
         self.coll.objects.link(ob)
         ld.energy, ld.color, ld.size = energy, colour, size
+        try:
+            ld.use_shadow_jitter = True  # soft shadows without grain (R3-11)
+        except AttributeError:
+            pass
         ob.location = loc
         d = Vector((0, 0, 0.4)) - Vector(loc)
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()

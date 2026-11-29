@@ -32,12 +32,15 @@ SIZE = (1024, 512)      # width, height of a wing texture
 # --------------------------------------------------------------------------
 # Outlines (concept units)
 
+# The fore wing's inner leading edge leans out from the root rather than
+# rising straight up, so the back of the head clears it when the head looks
+# up (R3-06); from the front that part lies behind the head anyway.
 FORE = {
-    "std": [(0, 0), (.12, .4), (.42, .92), (.88, 1.34), (1.34, 1.56), (1.68, 1.5), (1.84, 1.2), (1.76, .8), (1.52, .42),
+    "std": [(0, 0), (.2, .36), (.54, .88), (.88, 1.34), (1.34, 1.56), (1.68, 1.5), (1.84, 1.2), (1.76, .8), (1.52, .42),
             (1.12, .16), (.55, .02)],
-    "round": [(0, 0), (.15, .5), (.5, 1.05), (1.0, 1.42), (1.5, 1.52), (1.82, 1.32), (1.88, .92), (1.68, .5), (1.26, .18),
+    "round": [(0, 0), (.24, .46), (.6, 1.0), (1.0, 1.42), (1.5, 1.52), (1.82, 1.32), (1.88, .92), (1.68, .5), (1.26, .18),
               (.6, .02)],
-    "tailed": [(0, 0), (.1, .42), (.4, .95), (.9, 1.42), (1.45, 1.72), (1.92, 1.8), (1.9, 1.46), (1.64, .9), (1.3, .45),
+    "tailed": [(0, 0), (.2, .38), (.52, .9), (.9, 1.42), (1.45, 1.72), (1.92, 1.8), (1.9, 1.46), (1.64, .9), (1.3, .45),
                (.95, .16), (.5, .02)],
 }
 
@@ -416,9 +419,10 @@ def p_own(W, A=OWN_A, B=OWN_B):
     col = T.over(col, mix(A, cream, .5), 0.22 * smoothstep(.2, .45, W.rf) * smoothstep(.6, .4, W.rf) * W.noise(0.3, 4))
     col = T.over(col, mix(B, "#0B1630", .35), 0.45 * W.veins(.016, .007))
     col = T.over(col, dark, W.border([(0, .06), (.2, .11), (.5, .14), (.8, .11), (1, .06)] if fore else .11, soft=.012))
-    # half as many rim dots as before at about twice the size, so they hold
-    # as dots down to 128 px and fade into a pale rim below (R2-11)
-    col = T.over(col, cream, W.dots(.066 if fore else .06, .22, .044, rmin=1.15 if fore else .62))
+    # few, large rim dots, a little softer than the cream, so they hold as
+    # dots down to 128 px and blend into an even, lighter rim at 64 px rather
+    # than a speckle (R2-11)
+    col = T.over(col, mix(cream, dark, .18), W.dots(.068 if fore else .062, .30, .05, rmin=1.15 if fore else .62))
     # one soft spot a wing: a cream halo round a coral heart set off-centre,
     # no dark ring and no pupil, so it reads as a mark, not an eye
     if fore:
@@ -449,8 +453,8 @@ def p_monarch(W):
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.47), (1.66, 1.38), (1.74, 1.27), (1.2, 1.5)], .03))
     col = T.over(col, K, W.border(.15 if fore else .13, soft=.01))
     rmin = 1.0 if fore else .5
-    col = T.over(col, "#FFFFFF", W.dots(.048, .16, .032, rmin=rmin))
-    col = T.over(col, "#FFFFFF", W.dots(.112, .19, .036, rmin=rmin + .05))
+    col = T.over(col, "#F4F0EA", W.dots(.05, .2, .034, rmin=rmin))
+    col = T.over(col, "#F4F0EA", W.dots(.114, .24, .038, rmin=rmin + .05))
     if not fore:
         col = T.over(col, "#3A1E14", 0.6 * smoothstep(.2, .05, W.rf))
     return finish(W, col)
@@ -466,10 +470,10 @@ def p_morpho(W):
     if fore:
         col = T.over(col, K, W.border([(0, .06), (.12, .1), (.3, .2), (.42, .3), (.55, .2), (.75, .1), (1, .05)], soft=.02))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.36), (1.66, 1.22), (1.72, 1.06), (1.38, 1.42)], .036))
-        col = T.over(col, "#FFFFFF", W.dots(.05, .2, .03, rmin=1.25))
+        col = T.over(col, "#EEF4FF", W.dots(.05, .26, .034, rmin=1.25))
     else:
         col = T.over(col, K, W.border(.1, soft=.015))
-        col = T.over(col, "#DDEEFF", W.dots(.05, .21, .03, rmin=.65))
+        col = T.over(col, "#DDEEFF", W.dots(.05, .27, .034, rmin=.65))
     return finish(W, col)
 
 
@@ -644,7 +648,7 @@ def p_sunset(W):
         if W.shape == "tailed":
             col = T.over(col, "#FFFFFF", T.disc(W.X, W.Y, tailed_hind((.82, -1.46)), .07, W.aa * 2))
     col = T.over(col, K, 0.7 * W.veins(.012, .007))
-    edge = W.border(.04, soft=.008) * (np.sin(W.s * 2 * math.pi * (16 if fore else 12)) > 0)
+    edge = W.border(.04, soft=.008) * (np.sin(W.s * 2 * math.pi * (10 if fore else 8)) > 0)
     col = T.over(col, "#FFFFFF", edge * smoothstep(.9, 1.1, W.r / (1.2 if fore else .6)))
     return finish(W, col)
 

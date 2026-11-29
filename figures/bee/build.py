@@ -24,9 +24,10 @@ from common import anim as A  # noqa: E402
 from common import face as F  # noqa: E402
 from common import family  # noqa: E402
 from common import geom as G  # noqa: E402
+from common import gesture as GS  # noqa: E402
 from common import paint as P  # noqa: E402
 from common import uv as U  # noqa: E402
-from common.rig import Bone, blend_poses, chain, mirror_turns, mirrored  # noqa: E402
+from common.rig import Bone, blend_poses, chain, flat_chain, mirror_turns, mirrored  # noqa: E402
 
 ID = "bee"
 NAME = "Bee"
@@ -68,8 +69,17 @@ def arm_v(x):
 HIP = (0.24, 0.56, 0.0)
 KNEE = (0.24, 0.33, 0.0)
 ANKLE = (0.24, 0.11, 0.0)
+# the leg tapers about 20 % from the thigh to the ankle into a rounder boot
+# of a foot (round 3 review: no stick-straight legs)
 LEG_R = 0.115
-FOOT_C, FOOT_R = (0.24, 0.075, 0.05), (0.13, 0.075, 0.17)
+
+
+def leg_radius(q):
+    """The leg's radius, q = 0 at the hip (inside the body), 1 at the ankle."""
+    return 0.113 - 0.022 * G.smoothstep(min(1.0, max(0.0, (q - 0.2) / 0.8)))
+
+
+FOOT_C, FOOT_R = (0.24, 0.085, 0.045), (0.135, 0.085, 0.165)
 # the wing hinge high on the back, just under the neck (R1-05), so the wings
 # frame the head
 WING_HINGE = (0.10, 1.06, -0.36)
@@ -365,7 +375,7 @@ def bones():
         Bone("foot.L", ANKLE, (hx, 0.06, 0.22), "lowerLeg.L", roll=(0, 0, 1)),
     ]
     # the feelers: one roll along the chain, local x the curl axis (R1-23)
-    b += chain("feeler", feeler_points(1), "head", (0, 0, 1), side="L")
+    b += chain("feeler", feeler_points(1), "head", feeler_axis(), side="L")
     # the wings: every wing bone points straight back from its hinge with
     # its z up, so all four turn about one axis, z (R1-23): + sweeps back
     for which, st in (("fore", FORE_SET), ("hind", HIND_SET)):
@@ -376,6 +386,16 @@ def bones():
 
 
 def feeler_points(s):
+    return flat_chain(_feeler_points(s))[0]
+
+
+def feeler_axis():
+    """The left feeler's bend axis: the normal of its plane (rig.flat_chain),
+    so all three bones share one local X (R1-23)."""
+    return flat_chain(_feeler_points(1))[1]
+
+
+def _feeler_points(s):
     head = F.HeadSurface(HEAD_C, HEAD_R)
     d = Vector((s * FEELER_DIR[0], FEELER_DIR[1], FEELER_DIR[2]))
     root = head.surface(d) - head.normal(head.surface(d)) * 0.02
@@ -451,7 +471,8 @@ def build_parts():
     head = F.HeadSurface(HEAD_C, HEAD_R)
 
     p = G.Part("head", bone="head", group="always")
-    v, f = G.ellipsoid(HEAD_C, HEAD_R, nu=36, nv=22)
+    # 32 by 20 (R3-12: was 36 by 22; the face lies on the analytic surface)
+    v, f = G.ellipsoid(HEAD_C, HEAD_R, nu=32, nv=20)
     p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("head"), HEAD_C))
     Ps.append(p)
 
@@ -484,7 +505,7 @@ def build_parts():
             rad = R + r * math.cos(b)
             ca = math.cos(a)
             return (rad * math.sin(a), cy + 0.85 * r * math.sin(b), rad * ca * G.depth_at(d, ca))
-        nu, nv = 48, 8
+        nu, nv = 40, 6
         verts = [fn(i / nu, j / nv) for j in range(nv) for i in range(nu)]
         faces = []
         for j in range(nv):
@@ -533,20 +554,20 @@ def build_parts():
         Ps.append(p)
         p = G.Part(f"leg.{side}", group="always")
         path = [(s * HIP[0], 0.50, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] + 0.01, 0)]
-        v, f = G.tube(path, LEG_R, ring=10, seg=8, cap_rings=3)
+        v, f = G.tube(path, leg_radius, ring=10, seg=8, cap_rings=3)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("leg"), path))
         Ps.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
         c = (s * FOOT_C[0], FOOT_C[1], FOOT_C[2])
-        v, f = G.ellipsoid(c, FOOT_R, nu=16, nv=10)
+        v, f = G.ellipsoid(c, FOOT_R, nu=14, nv=8)
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("foot"), c))
         Ps.append(p)
         fp = feeler_points(s)
         p = G.Part(f"feeler.{side}", group="always")
         root_in = tuple(Vector(fp[0]) + (Vector(fp[0]) - Vector(fp[1])).normalized() * 0.06)
-        v, f = G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=12, cap_rings=2)
+        v, f = G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=9, cap_rings=1)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("feeler"), [root_in] + fp))
-        v, f = G.ellipsoid(fp[-1], (0.09, 0.09, 0.09), nu=10, nv=6)
+        v, f = G.ellipsoid(fp[-1], (0.09, 0.09, 0.09), nu=9, nv=6)
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("feeler"), fp[-1]))
         Ps.append(p)
 
@@ -614,9 +635,9 @@ def accessories(head):
     M = on_head((-0.78, 0.42, 0.46), 0.0, 1.1, spin=0.3)
     for i in range(5):
         a = i / 5 * G.TAU
-        v, f = G.ellipsoid((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.02), (0.135, 0.135, 0.055), nu=10, nv=6)
+        v, f = G.ellipsoid((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.02), (0.135, 0.135, 0.055), nu=9, nv=5)
         add(p, G.transform(v, M), f, pink)
-    v, f = G.ellipsoid((0, 0, 0.06), (0.095, 0.095, 0.065), nu=10, nv=6)
+    v, f = G.ellipsoid((0, 0, 0.06), (0.095, 0.095, 0.065), nu=9, nv=5)
     add(p, G.transform(v, M), f, gold)
     Ps.append(p)
 
@@ -652,7 +673,7 @@ def accessories(head):
     t = 0.79
 
     def scarf_ring(prop):
-        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.03, 0.08, nu=32, nv=8,
+        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.03, 0.08, nu=24, nv=6,
                             depth=BODY[prop][3])
     v, f, k = with_props(scarf_ring)
     p.add(v, f, "body", k, face_uvs=U.point(f, pink))
@@ -660,7 +681,7 @@ def accessories(head):
     x = -0.17
     zf = math.sqrt(max(0.0, body_radius(0.66) ** 2 - x * x)) * BODY["base"][3] + 0.07
     M = Matrix.Translation(Vector((x, y - 0.15, zf))) @ Matrix.Rotation(-0.32, 4, "X") @ Matrix.Rotation(0.12, 4, "Z")
-    v, f = G.ellipsoid((0, 0, 0), (0.075, 0.15, 0.032), nu=10, nv=8)
+    v, f = G.ellipsoid((0, 0, 0), (0.075, 0.15, 0.032), nu=8, nv=6)
     add(p, G.transform(v, M), f, pink)
     Ps.append(p)
 
@@ -703,8 +724,8 @@ def skin_rules():
 # combination (validate.py's combined pass). Both go into the manifest.
 
 LIMITS = {
-    "spine": {"x": (-6, 8), "y": (-6, 6)},
-    "chest": {"x": (-8, 10), "y": (-8, 8)},
+    "spine": {"x": (-6, 8), "y": (-6, 6), "z": (-8, 8)},
+    "chest": {"x": (-8, 10), "y": (-8, 8), "z": (-12, 12)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
     "head": {"x": (-18, 14), "z": (-40, 40), "y": (-15, 15)},
     "shoulder.LR": {"y": (-20, 22), "z": (-25, 15)},
@@ -716,8 +737,8 @@ LIMITS = {
     "wing-hind.LR.1": {"z": (-25, 22)},
 }
 LIMITS_COMBINED = {
-    "spine": {"x": (-6, 8), "y": (-6, 6)},
-    "chest": {"x": (-8, 10), "y": (-8, 8)},
+    "spine": {"x": (-6, 8), "y": (-6, 6), "z": (-8, 8)},
+    "chest": {"x": (-8, 10), "y": (-8, 8), "z": (-10, 10)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
     "head": {"x": (-18, 8), "z": (-40, 40), "y": (-8, 8)},
     "shoulder.LR": {"y": (-15, 0), "z": (-15, 10)},
@@ -758,8 +779,14 @@ ARM_POINT_HIGH = {"shoulder.L": [("y", -20)], "upperArm.L": [("y", -50), ("z", -
 # the lean that goes with it, for a raised right arm (towards the figure's left)
 LEAN_FROM_RIGHT = {"spine": [("y", 6)], "chest": [("x", -6), ("y", 8)], "neck": [("x", -8)],
                    "head": [("x", -16), ("z", -16), ("y", 4)]}
-# pointing across the body and behind
-ARM_POINT_ACROSS = {"shoulder.L": [("z", -25)], "upperArm.L": [("z", -95), ("y", 10)], "lowerArm.L": [("z", -20)]}
+# pointing across the body (R3-05): the arm swung forward to its limit with
+# the shoulder forward, nearly straight at chest height, and the body
+# turning towards the target (common.gesture.point_across), so the arm's
+# line runs across the far side of the body instead of ending on the belly
+ARM_POINT_ACROSS = {"shoulder.L": [("z", -25), ("y", -4)], "upperArm.L": [("z", -82), ("y", -10)],
+                    "lowerArm.L": [("z", -4)], "hand.L": [("z", 6)]}
+POINT_ACROSS = GS.point_across(ARM_POINT_ACROSS, turn=18, lean=5, look=30, spine_share=0.4)
+POINT_HIGH = GS.point_high(ARM_POINT_HIGH, lean=13, spine_share=0.45)
 ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 35)], "lowerArm.L": [("z", -4)]}
 LOOK_UP = {"head": [("x", -18)], "neck": [("x", -8)], "chest": [("x", -6)]}
 
@@ -804,15 +831,18 @@ def think(t):
 
 def wind_down(t):
     """A yawn and a stretch: arms up, head back, then settling, a little sleepy."""
-    up = ease_in_out(t, 0.05, 0.3) * (1 - ease_in_out(t, 0.62, 0.85))
+    # in with the yawn (anim._yawn holds it from about 0.18 to 0.54), the
+    # head tipping back furthest at its peak
+    up = ease_in_out(t, 0.04, 0.24) * (1 - ease_in_out(t, 0.56, 0.74))
+    peak = ease_in_out(t, 0.14, 0.30) * (1 - ease_in_out(t, 0.46, 0.60))
     shiver = math.sin(t * G.TAU * 6) * ease_in_out(t, 0.3, 0.4) * (1 - ease_in_out(t, 0.5, 0.62))
     droop = ease_in_out(t, 0.75, 1.0)
     stretched = {"upperArm.LR": [("y", -50), ("z", 6)], "lowerArm.LR": [("z", -8)], "shoulder.LR": [("y", -10)]}
     base = dict(STAND)
     p = blend_poses(base, stretched, up)
     p.update({"chest": [("x", -6 * up + 4 * droop)], "spine": [("x", -3 * up)],
-              "head": [("x", -14 * up + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
-              "neck": [("x", -5 * up)],
+              "head": [("x", -12 * up - 6 * peak + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
+              "neck": [("x", -5 * up - 2 * peak)],
               "wing-fore.LR.1": [("z", -20 * up + 10 * droop)], "wing-hind.LR.1": [("z", -20 * up + 10 * droop)],
               "feeler.LR.1": [("x", -8 * up + 12 * droop)]})
     return p
@@ -868,7 +898,8 @@ def _walk_parts(t, state):
 WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.07, bob=0.05, sway=4,
               twist=4, arm=18, arms={"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 44), ("z", -14)],
                                      "lowerArm.L": [("z", -30)]},
-              extra=_walk_parts, lean=4, bounce=0.035, head_bob=3, arm_style="pump", pump=18)
+              extra=_walk_parts, lean=4, bounce=0.035, head_bob=3, arm_style="pump", pump=18,
+              hip_shift=0.035, hip_roll=3.5, chest_counter=1.5, head_tilt=1.5, narrow=0.15)
 walk = WALK
 
 
@@ -918,11 +949,15 @@ def listen(t):
 
 
 def asleep(t):
+    """Asleep, curled in on itself as far as standing allows: hands held
+    together low in front, the chest and head bowed, wings folded."""
     a = math.sin(t * G.TAU)
-    return with_stand({"chest": [("x", 8 + 1.5 * a)], "head": [("x", 18 + 1.5 * a), ("y", 10)],
-                       "neck": [("x", 6)],
-                       "wing-fore.LR.1": [("z", 18)], "wing-hind.LR.1": [("z", 18)],
-                       "feeler.LR.1": [("x", 16)]})
+    p = {"shoulder.LR": [("z", -18)], "upperArm.LR": [("z", -50), ("y", 54)], "lowerArm.LR": [("z", -52)]}
+    p.update({"chest": [("x", 6 + 1.5 * a)], "spine": [("x", 3)], "head": [("x", 16 + 1.5 * a), ("y", 10)],
+              "neck": [("x", 6)],
+              "wing-fore.LR.1": [("z", 18)], "wing-hind.LR.1": [("z", 18)],
+              "feeler.LR.1": [("x", 16)]})
+    return p
 
 
 # name: (function of t in [0, 1), frames at 30 a second, loops). The eight
@@ -967,8 +1002,8 @@ STRESS = {
     "point-forward": {**ARM_REST, **right(ARM_POINT_FORWARD)},
     "point-side": {**ARM_REST, **right(ARM_POINT_SIDE)},
     "point-both-sides": {**ARM_POINT_SIDE, **right(ARM_POINT_SIDE)},
-    "point-high": {**ARM_REST, **right(ARM_POINT_HIGH), **LEAN_FROM_RIGHT},
-    "point-across": {**ARM_REST, **right(ARM_POINT_ACROSS), "head": [("z", 20)]},
+    "point-high": {**ARM_REST, **GS.pose_only(POINT_HIGH)},
+    "point-across": {**ARM_REST, **GS.pose_only(POINT_ACROSS)},
     "point-behind": {**ARM_REST, **right(ARM_POINT_BEHIND), "head": [("z", -40)], "neck": [("z", -15)]},
     "crouch": {**STAND, "upperLeg.LR": [("x", -50)], "lowerLeg.LR": [("x", 85)], "foot.LR": [("x", -35)],
                "chest": [("x", 10)], "loc": {"hips": (0, -0.09, 0.05)}},
