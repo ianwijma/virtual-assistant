@@ -1,0 +1,402 @@
+"""Review pictures: tiles rendered with EEVEE in neutral light, put together
+into sheets with numpy (no PIL in Blender's Python). Each tile carries a
+label drawn by a text object in front of the camera.
+
+Sheets (about 1600 px wide), written to <out>/review/:
+turnaround, kinds, accessories, expressions, stress, clip-<name>, wire.
+"""
+
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils import Vector
+
+from . import anim, geom, materials, rig
+
+BG = "#D8DCE2"
+INK = "#2A2E36"
+TILE_W, TILE_H = 400, 480
+
+
+# --------------------------------------------------------------------------
+# Scene
+
+
+def setup(bg=BG):
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_EEVEE"
+    sc.render.film_transparent = False
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.look = "None"
+    try:
+        sc.eevee.taa_render_samples = 16
+        sc.eevee.use_shadows = True
+    except AttributeError:
+        pass
+    world = bpy.data.worlds.get("review") or bpy.data.worlds.new("review")
+    world.use_nodes = True
+    bgn = world.node_tree.nodes.get("Background")
+    bgn.inputs["Color"].default_value = materials.hex_rgb(bg)
+    bgn.inputs["Strength"].default_value = 0.85
+    sc.world = world
+    coll = bpy.data.collections.get("review")
+    if not coll:
+        coll = bpy.data.collections.new("review")
+        sc.collection.children.link(coll)
+
+    def light(name, kind, loc, energy, size, colour=(1, 1, 1)):
+        ob = bpy.data.objects.get(name)
+        if not ob:
+            ld = bpy.data.lights.new(name, kind)
+            ob = bpy.data.objects.new(name, ld)
+            coll.objects.link(ob)
+        ob.data.energy = energy
+        ob.data.color = colour
+        if kind == "AREA":
+            ob.data.size = size
+        ob.location = loc
+        d = Vector((0, 0, 0.4)) - Vector(loc)
+        ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+        return ob
+    light("key", "AREA", (-1.6, -2.4, 2.4), 260, 2.5)
+    light("fill", "AREA", (2.2, -1.6, 1.2), 90, 3.0, (0.95, 0.97, 1.0))
+    light("rim", "AREA", (0.6, 2.4, 2.0), 160, 2.0)
+    shadow_disc(coll)
+    cam = bpy.data.objects.get("review-cam")
+    if not cam:
+        cd = bpy.data.cameras.new("review-cam")
+        cam = bpy.data.objects.new("review-cam", cd)
+        coll.objects.link(cam)
+    cam.data.sensor_fit = "VERTICAL"
+    cam.data.sensor_height = 24
+    sc.camera = cam
+    return cam
+
+
+def shadow_disc(coll):
+    if bpy.data.objects.get("shadow"):
+        return
+    me = bpy.data.meshes.new("shadow")
+    n = 48
+    verts = [(0, 0, 0.001)] + [(math.cos(i / n * math.tau) * 0.42, math.sin(i / n * math.tau) * 0.3, 0.001) for i in range(n)]
+    faces = [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]
+    me.from_pydata(verts, [], faces)
+    m = bpy.data.materials.new("shadow")
+    m.use_nodes = True
+    nt = m.node_tree
+    for nd in list(nt.nodes):
+        nt.nodes.remove(nd)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mixn = nt.nodes.new("ShaderNodeMixShader")
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    em = nt.nodes.new("ShaderNodeEmission")
+    em.inputs["Color"].default_value = (0, 0, 0, 1)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    grad = nt.nodes.new("ShaderNodeTexGradient")
+    grad.gradient_type = "SPHERICAL"
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (2.4, 3.3, 1)
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.0
+    ramp.color_ramp.elements[0].color = (0, 0, 0, 1)
+    ramp.color_ramp.elements[1].position = 1.0
+    ramp.color_ramp.elements[1].color = (0.28, 0.28, 0.28, 1)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], grad.inputs["Vector"])
+    nt.links.new(grad.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], mixn.inputs["Fac"])
+    nt.links.new(tr.outputs[0], mixn.inputs[1])
+    nt.links.new(em.outputs[0], mixn.inputs[2])
+    nt.links.new(mixn.outputs[0], out.inputs["Surface"])
+    m.surface_render_method = "BLENDED"
+    me.materials.append(m)
+    ob = bpy.data.objects.new("shadow", me)
+    bpy.data.collections["review"].objects.link(ob)
+
+
+def aim(cam, target, az, el, dist, lens=60):
+    """Camera at azimuth az degrees (0 = in front of the figure, 90 = on
+    the figure's left), elevation el, looking at target (Blender space)."""
+    a, e = math.radians(az), math.radians(el)
+    d = Vector((math.sin(a) * math.cos(e), -math.cos(a) * math.cos(e), math.sin(e)))
+    cam.location = Vector(target) + d * dist
+    cam.rotation_euler = (Vector(target) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = lens
+
+
+FULL = dict(target=(0, 0, 0.47), dist=3.6, el=8, lens=60)
+HEAD = dict(target=(0, -0.05, 0.6), dist=1.95, el=4, lens=70)
+
+
+def label(cam, text, w, h, size=0.035):
+    """A text object placed at the bottom left of the camera's view."""
+    ob = bpy.data.objects.get("label")
+    if not ob:
+        cu = bpy.data.curves.new("label", "FONT")
+        ob = bpy.data.objects.new("label", cu)
+        bpy.data.collections["review"].objects.link(ob)
+        m = bpy.data.materials.new("label")
+        m.use_nodes = True
+        nt = m.node_tree
+        for nd in list(nt.nodes):
+            nt.nodes.remove(nd)
+        em = nt.nodes.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = materials.hex_rgb(INK)
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(em.outputs[0], out.inputs["Surface"])
+        cu.materials.append(m)
+    ob.data.body = text
+    ob.parent = cam
+    dist = 0.5
+    vh = 2 * dist * math.tan(math.atan(cam.data.sensor_height / 2 / cam.data.lens))
+    vw = vh * w / h
+    ob.data.size = vh * size
+    ob.location = (-vw / 2 + vh * 0.03, -vh / 2 + vh * 0.03, -dist)
+    ob.rotation_euler = (0, 0, 0)
+    ob.hide_render = not text
+
+
+def render_tile(path, w=TILE_W, h=TILE_H):
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    return path
+
+
+def montage(paths, cols, out, title=None, bg=BG, pad=8, title_h=0):
+    """Put tiles into a grid and save a PNG."""
+    imgs = []
+    for p in paths:
+        im = bpy.data.images.load(p, check_existing=False)
+        w, h = im.size
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        imgs.append(a)
+        bpy.data.images.remove(im)
+    w = max(a.shape[1] for a in imgs)
+    h = max(a.shape[0] for a in imgs)
+    rows = (len(imgs) + cols - 1) // cols
+    W = cols * w + (cols + 1) * pad
+    H = rows * h + (rows + 1) * pad
+    # the tiles are display-referred (sRGB) bytes, so the background is too
+    srgb = [int(bg.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4)] + [1.0]
+    sheet = np.ones((H, W, 4), dtype=np.float32) * np.array(srgb, dtype=np.float32)
+    for i, a in enumerate(imgs):
+        r, col = divmod(i, cols)
+        y0 = H - (r + 1) * (h + pad)
+        x0 = pad + col * (w + pad)
+        sheet[y0:y0 + a.shape[0], x0:x0 + a.shape[1]] = a
+    img = bpy.data.images.new("sheet", W, H, alpha=True)
+    img.colorspace_settings.name = "sRGB"
+    img.pixels = sheet.ravel()
+    img.filepath_raw = out
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+    for p in paths:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return out
+
+
+# --------------------------------------------------------------------------
+# Expressions on the face mesh
+
+
+def set_expression(name, value=1.0):
+    for ob in bpy.data.collections["parts"].objects:
+        if ob.type == "MESH" and ob.data.shape_keys:
+            for kb in ob.data.shape_keys.key_blocks:
+                if kb.name != "Basis" and not kb.name.startswith("body-"):
+                    kb.value = 0.0
+            if name:
+                names = [name] if name != "blink" else ["blinkLeft", "blinkRight"]
+                for n in names:
+                    kb = ob.data.shape_keys.key_blocks.get(n)
+                    if kb:
+                        kb.value = value
+
+
+# --------------------------------------------------------------------------
+# Sheets
+
+
+def review(fig, out, quick=False, only=None):
+    from . import pipeline
+    rd = os.path.join(out, "review")
+    tmp = os.path.join(rd, "_tiles")
+    os.makedirs(tmp, exist_ok=True)
+    cam = setup()
+    arm = pipeline.armature(fig)
+    arm.hide_render = True
+    stand = fig.CLIPS["stand"][0](0)
+    written = []
+
+    def want(name):
+        return only is None or name in only
+
+    def tile(name, text, frame=FULL, az=0, el=None, w=TILE_W, h=TILE_H):
+        aim(cam, frame["target"], az, frame["el"] if el is None else el, frame["dist"], frame["lens"])
+        label(cam, text, w, h)
+        return render_tile(os.path.join(tmp, name + ".png"), w, h)
+
+    k0 = fig.KINDS[0]["id"]
+    if want("turnaround"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        paths = [tile(f"turn{az}", f"{n}", az=az) for az, n in ((0, "Front"), (-35, "Three-quarter"), (-90, "Side"), (180, "Back"))]
+        written.append(montage(paths, 4, os.path.join(rd, "turnaround.png")))
+        rig.apply_pose(arm, {})
+        paths = [tile(f"rest{az}", f"T-pose rest, {n}", az=az) for az, n in ((0, "front"), (-35, "three-quarter"), (-90, "side"), (180, "back"))]
+        written.append(montage(paths, 4, os.path.join(rd, "rest-pose.png")))
+
+    if want("kinds"):
+        rig.apply_pose(arm, stand)
+        paths = []
+        for k in fig.KINDS:
+            pipeline.apply_option(fig, k["id"], "none")
+            paths.append(tile("kind-" + k["id"], k["name"], az=-25, w=320, h=400))
+        written.append(montage(paths, 4, os.path.join(rd, "kinds.png")))
+
+    if want("accessories"):
+        rig.apply_pose(arm, stand)
+        paths = []
+        for a in fig.ACCESSORIES:
+            pipeline.apply_option(fig, k0, a["id"])
+            paths.append(tile("acc-" + a["id"], a["name"], az=-25, w=320, h=400))
+        pipeline.apply_option(fig, k0, "none")
+        written.append(montage(paths, 5, os.path.join(rd, "accessories.png")))
+
+    if want("expressions"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        names = ["neutral", "happy", "angry", "sad", "relaxed", "surprised", "blink", "blinkLeft", "blinkRight",
+                 "aa", "ih", "ou", "ee", "oh", "lookLeft", "lookRight", "lookUp", "lookDown"]
+        paths = []
+        for n in names:
+            set_expression(None if n == "neutral" else n)
+            paths.append(tile("expr-" + n, n, frame=HEAD, w=260, h=260))
+        set_expression(None)
+        written.append(montage(paths, 6, os.path.join(rd, "expressions.png")))
+
+    if want("stress"):
+        pipeline.apply_option(fig, k0, "none")
+        paths = []
+        for n, pose in fig.STRESS.items():
+            rig.apply_pose(arm, pose)
+            for az, v in ((0, "front"), (-90, "side"), (180, "back"), (-35, "3/4")):
+                if quick and v in ("back", "3/4"):
+                    continue
+                paths.append(tile(f"stress-{n}-{v}", f"{n} {v}", az=az, w=200, h=250))
+        written.append(montage(paths, 8 if not quick else 6, os.path.join(rd, "stress.png")))
+
+    if want("clips"):
+        pipeline.apply_option(fig, k0, "none")
+        for name, (fn, frames, loop) in fig.CLIPS.items():
+            if frames <= 1:
+                continue
+            act = bpy.data.actions[name]
+            n = 8
+            paths = []
+            for i in range(n):
+                f = 1 + round(i * (frames - (0 if loop else 1)) / n)
+                anim.play(arm, act, f)
+                az = -90 if name == "walk" and i % 2 else (0 if name == "wave" else -25)
+                paths.append(tile(f"clip-{name}-{i}", f"{name} f{f}", az=az, w=200, h=250))
+            written.append(montage(paths, 8, os.path.join(rd, f"clip-{name}.png")))
+        rig.apply_pose(arm, {})
+
+    if want("wire"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, {})
+        paths = wire_tiles(fig, arm, cam, tmp)
+        written.append(montage(paths, 3, os.path.join(rd, "wire.png")))
+
+    pipeline.apply_option(fig, k0, "none")
+    rig.apply_pose(arm, {})
+    arm.hide_render = True
+    try:
+        os.rmdir(tmp)
+    except OSError:
+        pass
+    for p in written:
+        print("[figure] wrote", p, flush=True)
+    return written
+
+
+def wire_tiles(fig, arm, cam, tmp):
+    """Wireframe over a see-through body, with the bones as solid shapes."""
+    from . import pipeline
+    vis = pipeline.visible_objects()
+    ghost = materials.make("_ghost", "#F4F5F7", 0.18)
+    ghost.surface_render_method = "BLENDED"
+    wire = materials.make("_wire", "#30343C")
+    made = []
+    saved = {}
+    for ob in vis:
+        saved[ob.name] = [s.link for s in ob.material_slots]
+        for s in ob.material_slots:
+            s.link = "OBJECT"
+            s.material = ghost
+        dup = ob.copy()
+        bpy.data.collections["review"].objects.link(dup)
+        for s in dup.material_slots:
+            s.link = "OBJECT"
+            s.material = wire
+        mod = dup.modifiers.new("wire", "WIREFRAME")
+        mod.thickness = 0.0016
+        mod.use_replace = True
+        made.append(dup)
+    bones = bone_shapes(arm)
+    made.append(bones)
+    paths = []
+    for az, n in ((0, "front"), (-90, "side"), (180, "back")):
+        aim(cam, FULL["target"], az, FULL["el"], FULL["dist"], FULL["lens"])
+        label(cam, f"Wireframe and bones (orange: humanoid, blue: extra), {n}", 520, 640, size=0.028)
+        paths.append(render_tile(os.path.join(tmp, f"wire-{n}.png"), 520, 640))
+    for ob in made:
+        bpy.data.objects.remove(ob, do_unlink=True)
+    for ob in vis:
+        for s, link in zip(ob.material_slots, saved[ob.name]):
+            s.material = None
+            s.link = link
+    return paths
+
+
+def bone_shapes(arm):
+    """Octahedral bone shapes as a mesh, coloured humanoid / extra."""
+    hum = set(rig.HUMANOID.values())
+    verts, faces, mats = [], [], []
+    for b in arm.data.bones:
+        h = arm.matrix_world @ b.head_local
+        t = arm.matrix_world @ b.tail_local
+        d = t - h
+        L = d.length
+        y = d.normalized()
+        x = (arm.matrix_world.to_3x3() @ b.matrix_local.to_3x3() @ Vector((1, 0, 0))).normalized()
+        z = y.cross(x)
+        r = min(0.16 * L, 0.03)
+        m = h + y * L * 0.12
+        o = len(verts)
+        verts += [h, m + x * r, m + z * r, m - x * r, m - z * r, t]
+        faces += [(o, o + 1, o + 2), (o, o + 2, o + 3), (o, o + 3, o + 4), (o, o + 4, o + 1),
+                  (o + 5, o + 2, o + 1), (o + 5, o + 3, o + 2), (o + 5, o + 4, o + 3), (o + 5, o + 1, o + 4)]
+        mats += [0 if b.name in hum else 1] * 8
+    me = bpy.data.meshes.new("bones")
+    me.from_pydata(verts, [], faces)
+    for name, col in (("_bone_h", "#E8622C"), ("_bone_x", "#2C8BE8")):
+        m = materials.make(name, col)
+        bsdf = m.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Emission Color"].default_value = materials.hex_rgb(col)
+        bsdf.inputs["Emission Strength"].default_value = 0.6
+        me.materials.append(m)
+    me.polygons.foreach_set("material_index", mats)
+    ob = bpy.data.objects.new("bones", me)
+    bpy.data.collections["review"].objects.link(ob)
+    return ob
