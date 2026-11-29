@@ -51,8 +51,9 @@ device uses the roomy density.
   alarm bar and the bar of urgent items. An admin sets for each tablet
   which kinds it shows, their order and the pinned bar, and can pin a bar
   that always shows, for this device, or as a default for all household
-  devices. Any recognised household member may also change the chosen
-  lists by voice. A pinned bar takes one of the three places. See
+  devices. Any recognised household member, not a guest, may also
+  change the chosen lists by voice. Only household lists can be chosen.
+  A pinned bar takes one of the three places. See
   [glance bars](../server/glance-bars.md). They show from the device's
   saved copy while home cannot be reached.
 - **Several assistants.** A tablet shows one figure at a time. Only the
@@ -132,7 +133,8 @@ Mute, Chat, End and the field to type. See
   signing in: volume, brightness, the size of the chat's text, and how
   dark it gets. They are saved for the device.
 - **Everything else is for an admin,** and is changed in the admin panel
-  only. The tablet's own settings hold the comfort settings and nothing
+  only, except the lists on the glance bars, which a recognised
+  household member may also change by voice. The tablet's own settings hold the comfort settings and nothing
   else, and the tablet has no sign-in of its own. A voice match is a
   convenience, not security.
 - **When home cannot be reached,** a bar across the top says so. See
