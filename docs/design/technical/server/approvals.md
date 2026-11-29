@@ -33,15 +33,20 @@ Status: draft.
   Nobody else approves, and not someone else at a household device for a
   personal matter. A household or admin approval stays until it is
   answered.
+- **The tool that asks states the kind,** and the server may only make
+  it stricter. The server always makes an approval an admin matter when
+  it touches devices, people, roles or server settings, whatever the
+  tool says.
 - **Where it arrives depends on where it was asked.** An approval asked
   inside a conversation arrives on the device the person is talking to.
   One asked from background work, such as a scheduled task or anything
   that does not come from a conversation, arrives on the person's own
   devices: their desktop client and their phone. It stays until it is
   answered, and the background work is blocked until then.
-- **A time-sensitive approval can expire.** If the work is time
-  sensitive and no answer comes in time, the request is marked as
-  expired. It stays visible as expired in Notifications, in the settled
+- **A time-sensitive approval can expire.** The work that asks may give
+  a time by which it needs the answer. Without one the approval never
+  expires, and there is no general time. If no answer comes in time, the
+  request is marked as expired. It stays visible as expired in Notifications, in the settled
   section, so the person knows it was asked and ran out.
 - **An approval is not turned into No by time.** It stays until it is
   answered, except as the two rules above and below say. While the person
@@ -71,7 +76,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Which approvals are household matters and which are admin matters, and
-  who says so: the tool that asks, or a rule on the server.
-- Which background work counts as time sensitive, and who sets the time
-  after which its approval expires.
+None at the moment.
