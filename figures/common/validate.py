@@ -282,8 +282,103 @@ def clip_check(objs, arm, rules, label, results, dg, depth_tol=DEPTH_TOL):
                 ia, ib = pairs[0]
                 where = ca[ta[ia]].mean(axis=0)
                 found.append(dict(a=a, b=b, count=len(pairs), at=[round(float(x), 3) for x in where]))
-    results.append(dict(label=label, hits=found))
+    floor = min(float(data[n][2][2]) for n in names) if names else 0.0
+    results.append(dict(label=label, hits=found, floor=floor))
     return found
+
+
+# --------------------------------------------------------------------------
+# 4. Limits in combination (R1-24)
+
+# Joints that move together. Each group's limits are tried at every corner
+# (each axis at one end or the other, all of them at once), and every pair
+# of axes at its four corners with the rest at zero. A figure may give its
+# own COMBINED_GROUPS (lists of LIMITS keys).
+COMBINED_GROUPS = [
+    ["shoulder.LR", "upperArm.LR", "lowerArm.LR"],
+    ["spine", "chest", "neck", "head"],
+    ["upperLeg.LR", "lowerLeg.LR"],
+    ["upperArm.LR", "head"],
+]
+
+
+def combined_poses(limits, groups, base=None):
+    """{label: pose} at the corners of each group's limits."""
+    import itertools
+    base = base or {}
+    poses = {}
+    for gi, group in enumerate(groups):
+        axes = [(bone, ax, rng) for bone in group if bone in limits for ax, rng in limits[bone].items()]
+        if not axes:
+            continue
+
+        def pose_of(choice):
+            p = {k: list(v) for k, v in base.items() if k != "loc"}
+            for (bone, ax, rng), c in zip(axes, choice):
+                if c is None:
+                    continue
+                p[bone] = [t for t in p.get(bone, []) if t[0] != ax] + [(ax, rng[c])]
+            # keep each bone's axes in the LIMITS order
+            for bone in group:
+                if bone in p and bone in limits:
+                    order = list(limits[bone])
+                    p[bone] = sorted(p[bone], key=lambda t: order.index(t[0]) if t[0] in order else -1)
+            return p
+        n = len(axes)
+        if n <= 7:
+            for choice in itertools.product((0, 1), repeat=n):
+                tag = ",".join(f"{b}:{a}{'-+'[c]}" for (b, a, _), c in zip(axes, choice))
+                poses[f"g{gi} {tag}"] = pose_of(choice)
+        for i, j in itertools.combinations(range(n), 2):
+            for ci, cj in itertools.product((0, 1), repeat=2):
+                choice = [None] * n
+                choice[i], choice[j] = ci, cj
+                tag = f"{axes[i][0]}:{axes[i][1]}{'-+'[ci]},{axes[j][0]}:{axes[j][1]}{'-+'[cj]}"
+                poses.setdefault(f"g{gi} {tag}", pose_of(choice))
+    return poses
+
+
+def floor_report(fig, results, tol=0.001):
+    """Per clip, the lowest point of the figure; clips other than those in
+    FLOOR_FREE (a hover) must not sink below the floor by more than tol (m)."""
+    free = set(getattr(fig, "FLOOR_FREE", ()))
+    low = {}
+    for r in results:
+        lab = r["label"]
+        if ": clip " not in lab:
+            continue
+        name = lab.split(": clip ")[1].rsplit(" f", 1)[0]
+        low[name] = min(low.get(name, 9.0), r.get("floor", 0.0))
+    errs = [f"clip {n} sinks {-v * 1000:.1f} mm below the floor" for n, v in low.items()
+            if n not in free and v < -tol]
+    return {n: round(v * 1000, 1) for n, v in low.items()}, errs
+
+
+def walk_report(fig, arm, dg):
+    """The walk's feet: the lowest point of each foot over the cycle, how
+    high a swinging foot clears the floor, and the stride (R1-18)."""
+    from . import pipeline
+    if "walk" not in fig.CLIPS:
+        return None
+    act = bpy.data.actions["walk"]
+    a, b = anim.frame_range(act)
+    feet = {s: [o for o in pipeline.figure_objects() if o.get("rigid") == f"foot.{s}" and not o.hide_render]
+            for s in ("L", "R")}
+    lows = {"L": [], "R": []}
+    for f in range(a, b + 1):
+        rig.apply_pose(arm, {})
+        anim.play(arm, act, f)
+        dg.update()
+        for s, obs in feet.items():
+            if obs:
+                lows[s].append(min(float(deformed(o, dg)[0][:, 2].min()) for o in obs))
+    rig.apply_pose(arm, {})
+    w = getattr(fig, "WALK", None)
+    rep = dict(lowest_mm={s: round(min(v) * 1000, 1) for s, v in lows.items() if v},
+               swing_clearance_mm={s: round(max(v) * 1000, 1) for s, v in lows.items() if v})
+    if w is not None and hasattr(w, "manifest"):
+        rep.update(w.manifest())
+    return rep
 
 
 def run(fig, out, kinds=None, step=2):
@@ -318,11 +413,25 @@ def run(fig, out, kinds=None, step=2):
                 rig.apply_pose(arm, {})
                 anim.play(arm, act, f)
                 clip_check(objs, arm, rules, f"{kid}: clip {name} f{f}", clips, dg)
+        # the combined limits: every mix of LIMITS_COMBINED is clear
+        comb = getattr(fig, "LIMITS_COMBINED", None)
+        if comb:
+            groups = getattr(fig, "COMBINED_GROUPS", COMBINED_GROUPS)
+            for label, pose in combined_poses(comb, groups).items():
+                rig.apply_pose(arm, pose)
+                clip_check(objs, arm, rules, f"{kid}: combined {label}", clips, dg)
     rig.apply_pose(arm, {})
+    floors, floor_errs = floor_report(fig, clips)
+    report["floor_mm"] = floors
+    report["floor"] = floor_errs
     pipeline.apply_option(fig, fig.KINDS[0]["id"], "none")
+    report["walk"] = walk_report(fig, arm, dg)
+    report["combined_checked"] = sum(1 for c in clips if ": combined " in c["label"])
+    if not getattr(fig, "LIMITS_COMBINED", None):
+        warns.append("no LIMITS_COMBINED: the limits are checked one axis at a time only")
     report["clipping"] = [c for c in clips if c["hits"]]
     report["checked_poses"] = len(clips)
-    ok = not errs and not report["weights"] and not report["clipping"]
+    ok = not errs and not report["weights"] and not report["clipping"] and not floor_errs
     report["ok"] = ok
     report["seconds"] = round(time.time() - t0, 1)
     with open(os.path.join(out, "validation.json"), "w") as f:
@@ -330,6 +439,10 @@ def run(fig, out, kinds=None, step=2):
     lines = [f"validation: {'PASSED' if ok else 'FAILED'} ({len(clips)} poses checked in {report['seconds']} s)"]
     lines += ["skeleton error: " + e for e in errs] + ["skeleton warning: " + w for w in warns]
     lines += ["weights: " + e for e in report["weights"]]
+    lines += ["floor: " + e for e in floor_errs]
+    if report["walk"]:
+        lines.append(f"walk: {report['walk']}")
+    lines.append(f"combined limits: {report['combined_checked']} poses checked")
     summary = {}
     for c in report["clipping"]:
         for h in c["hits"]:

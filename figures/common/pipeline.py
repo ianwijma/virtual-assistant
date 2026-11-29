@@ -84,10 +84,39 @@ def collection(name):
 # --------------------------------------------------------------------------
 
 
+# materials whose textures give colour only (the export writes them OPAQUE);
+# a figure may set OPAQUE itself
+OPAQUE = {"body", "face"}
+
+_OUT = {}
+
+
+def texture_dir(fig):
+    """<out>/textures: where a figure paints its textures (one per choice)."""
+    d = os.path.join(_OUT.get(fig.ID) or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(fig.__file__))),
+                                                        "out", fig.ID), "textures")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def set_textures(fig, mats, k):
+    """Give materials the textures a choice names (textures = {material: png},
+    cutout = {material: threshold})."""
+    opaque = getattr(fig, "OPAQUE", OPAQUE)
+    for n, path in k.get("textures", {}).items():
+        m = mats.get(n) if isinstance(mats, dict) else mats.get(n)
+        if m:
+            materials.set_texture(m, path, k.get("cutout", {}).get(n), alpha=n not in opaque)
+
+
 def build(fig):
     t0 = time.time()
     scene = bpy.context.scene
     scene.render.fps = 30
+    # a figure that paints its textures (one per choice) does it first:
+    # paint(directory) fills each choice's `textures`
+    if hasattr(fig, "paint"):
+        fig.paint(texture_dir(fig))
     parts = fig.build_parts()
     names = []
     for p in parts:
@@ -101,9 +130,7 @@ def build(fig):
         alpha = fig.ALPHA.get(n, default["wing_alpha"] if n == "wing" else 1.0)
         mats[n] = materials.make(n, col, alpha, double_sided=n in fig.DOUBLE_SIDED)
     # a choice may give a material a painted texture: textures = {material: png path}
-    for n, path in default.get("textures", {}).items():
-        if n in mats:
-            materials.set_texture(mats[n], path, default.get("cutout", {}).get(n))
+    set_textures(fig, mats, default)
     # a figure may set Principled inputs by role: MATERIAL_INPUTS = {role or "*": {input: value}}
     mi = getattr(fig, "MATERIAL_INPUTS", {})
     for n, m in mats.items():
@@ -128,8 +155,9 @@ def build(fig):
         skin.bind(ob, arm)
         objs.append(ob)
     log(f"built {len(objs)} parts, {len(arm.data.bones)} bones in {time.time() - t0:.1f}s")
+    followers = rig.spring_followers(fig)
     for name, (fn, frames, loop) in fig.CLIPS.items():
-        anim.make_action(arm, name, fn, frames, loop)
+        anim.make_action(arm, name, fn, frames, loop, rest_bones=followers)
     arm.animation_data.action = None
     anim.rest(arm)
     return arm, objs
@@ -157,10 +185,7 @@ def apply_option(fig, kind_id=None, accessory_id="none"):
         m = bpy.data.materials.get(name)
         if m:
             materials.set_colour(m, col, k["wing_alpha"] if name == "wing" else None)
-    for name, path in k.get("textures", {}).items():
-        m = bpy.data.materials.get(name)
-        if m:
-            materials.set_texture(m, path, k.get("cutout", {}).get(name))
+    set_textures(fig, bpy.data.materials, k)
     return k, a
 
 
@@ -172,12 +197,21 @@ def report_counts(fig):
     vis = visible_objects()
     allobjs = figure_objects()
     mats = {m.name for o in allobjs for m in o.data.materials}
+
+    def prims(objs):  # the export joins a group's parts: one primitive per group and material
+        return len({(o.get("group", "always"), o.data.materials[p.material_index].name)
+                    for o in objs for p in o.data.polygons if o.data.materials})
+    textures = {n.image.name for m in bpy.data.materials if m.node_tree and m.users
+                for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image}
     return dict(
         triangles_visible=geom.count_tris(vis),
         triangles_all_options=geom.count_tris(allobjs),
         bones=len(armature(fig).data.bones),
         materials=len(mats),
-        meshes=len(allobjs),
+        meshes=len({o.get("group", "always") for o in allobjs}),
+        primitives_all_options=prims(allobjs),
+        primitives_visible=prims(vis),
+        textures_loaded=len(textures),
     )
 
 
@@ -186,6 +220,7 @@ def main(fig):
     out = os.path.abspath(a.out or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(fig.__file__))),
                                                 "out", fig.ID))
     os.makedirs(out, exist_ok=True)
+    _OUT[fig.ID] = out
     steps = a.steps.split(",")
     blend = os.path.join(out, f"{fig.ID}.blend")
     summary = {}
@@ -198,6 +233,8 @@ def main(fig):
     else:
         bpy.ops.wm.open_mainfile(filepath=blend)
         enable_vrm()
+        if hasattr(fig, "paint"):  # the choices' textures (fills each kind's `textures`)
+            fig.paint(texture_dir(fig))
         apply_option(fig, a.kind, a.accessory)
     summary["counts"] = report_counts(fig)
     log("counts", summary["counts"])

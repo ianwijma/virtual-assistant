@@ -155,7 +155,7 @@ stand = { loops = false }
 idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }
 listen = { loops = false, parts = { gills-flare = 0.75 } }
 think = { loops = true, channels = ["right-arm", "head"], parts = { gill-sway = 0.6 } }
-asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, tail curled to its right
+asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, tail swung round to its right
 walk = { loops = true, parts = { tail-swish = 0.6, gill-sway = 0.9 } }
 wave = { loops = false, channels = ["right-arm", "head"], parts = { gills-flare = 0.7 } }
 wind-down = { loops = false }
@@ -178,7 +178,7 @@ tail-swish = { loops = true, parts = { tail-swish = 1.0 } }   # parts only
 name = "gills-flare"
 kind = "between"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = { "gill-top.L.1" = [0.0, 0.722, 0.692], "gill-mid.L.1" = [0.0, 0.271, 0.963], "gill-low.L.1" = [0.0, -0.225, 0.974] }   # swing
+axis = { "gill-top.L.1" = [0.0, 0.727, 0.686], "gill-mid.L.1" = [0.0, 0.278, 0.961], "gill-low.L.1" = [-0.0, -0.216, 0.976] }   # swing
 from = 24                      # laid back along the head (the joint limit)
 middle = 0                     # addition: the value at 0.5, the modelled rest pose
 to = -30                       # fanned forward (the joint limit)
@@ -186,26 +186,26 @@ rest = 0.5
 # addition: further bones and axes the same number moves: the top and low
 # gills spread apart as they flare and close up as they lie back
 also = [
-  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = [-0.929, 0.257, -0.268], from = 11, middle = 0, to = -22 },
-  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = [-0.929, 0.361, 0.083], from = -11, middle = 0, to = 22 },
-  { bones = ["gill-top.L.2", "gill-mid.L.2", "gill-low.L.2", "gill-top.R.2", "gill-mid.R.2", "gill-low.R.2"], axis = { "gill-top.L.2" = [0.0, 0.606, 0.795], "gill-mid.L.2" = [0.0, 0.131, 0.991], "gill-low.L.2" = [0.0, -0.391, 0.92] }, from = 0, middle = 0, to = -12 },
+  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = [-0.929, 0.255, -0.27], from = 11, middle = 0, to = -22 },
+  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = [-0.929, 0.362, 0.08], from = -11, middle = 0, to = 22 },
+  { bones = ["gill-top.L.2", "gill-mid.L.2", "gill-low.L.2", "gill-top.R.2", "gill-mid.R.2", "gill-low.R.2"], axis = { "gill-top.L.2" = [0.0, 0.604, 0.797], "gill-mid.L.2" = [0.0, 0.128, 0.992], "gill-low.L.2" = [-0.0, -0.395, 0.919] }, from = 0, middle = 0, to = -12 },
 ]
 
 [[driver]]
 name = "gill-sway"
 kind = "beat"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = { "gill-top.L.1" = [0.0, 0.722, 0.692], "gill-mid.L.1" = [0.0, 0.271, 0.963], "gill-low.L.1" = [0.0, -0.225, 0.974] }
+axis = { "gill-top.L.1" = [0.0, 0.727, 0.686], "gill-mid.L.1" = [0.0, 0.278, 0.961], "gill-low.L.1" = [-0.0, -0.216, 0.976] }
 amplitude = 4
 rate = 0.33
 lag = 0.9                      # addition: phase in radians between top, mid and low
-tips = { axis = { "gill-top.L.2" = [0.0, 0.606, 0.795], "gill-mid.L.2" = [0.0, 0.131, 0.991], "gill-low.L.2" = [0.0, -0.391, 0.92] }, amplitude = 5.2, lag = -0.7 }   # addition: the .2 bones follow
+tips = { axis = { "gill-top.L.2" = [0.0, 0.604, 0.797], "gill-mid.L.2" = [0.0, 0.128, 0.992], "gill-low.L.2" = [-0.0, -0.395, 0.919] }, amplitude = 5.2, lag = -0.7 }   # addition: the .2 bones follow
 
 [[driver]]
 name = "tail-swish"
 kind = "beat"
 bones = ["tail.1", "tail.2", "tail.3", "tail.4"]
-axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }   # turn
+axis = { "tail.1" = [0.0, -0.117, 0.993], "tail.2" = [0.0, 0.088, 0.996], "tail.3" = [0.0, 0.307, 0.952], "tail.4" = [0.0, 0.539, 0.842] }   # turn
 amplitude = [11, 16, 21, 26]   # addition: one per bone, growing to the tip
 rate = 1.0
 lag = 0.7                      # addition: phase in radians down the tail, a wave
@@ -214,7 +214,7 @@ lag = 0.7                      # addition: phase in radians down the tail, a wav
 name = "tail-sway"
 kind = "beat"
 bones = ["tail.1", "tail.2", "tail.3", "tail.4"]
-axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }   # turn
+axis = { "tail.1" = [0.0, -0.117, 0.993], "tail.2" = [0.0, 0.088, 0.996], "tail.3" = [0.0, 0.307, 0.952], "tail.4" = [0.0, 0.539, 0.842] }   # turn
 amplitude = [3.3, 4.8, 6.3, 7.8]
 rate = 0.33
 lag = 0.6
@@ -231,30 +231,35 @@ lag = 0.6
 # node's own axes, per .L bone as for the drivers. Values are for the left
 # side; the right mirrors.
 # Tested gestures at these limits: arms resting down, a wave with the hand
-# raised beside the cheek, a hand at the chin, pointing forward and to each
-# side, both hands together in front of the chest.
+# raised beside the cheek, a hand under the chin, pointing forward, high,
+# across the body and behind, both hands together in front of the chest,
+# looking up (head 16, neck 5 and chest 5 together).
+# Not every mix is clear: the arm raised to its limit (z 45) clears the
+# broad head only with the elbow bent up 20 and the head and chest leaning
+# away (head 9, neck 3, chest 6 to the other side), and the elbow's full
+# bend (90) is clear with the arm forward 60 and down 20, but an arm held
+# straight forward bends at most 70 before the hand meets the belly.
 
 [limits]
-head = { x = [-12, 18], y = [-40, 40], z = [-12, 12] }
-neck = { x = [-4, 8], y = [-15, 15], z = [-4, 4] }
-shoulder = { z = [-8, 10], y = [-20, 12] }
-upperArm = { z = [-66, 40], y = [-100, 35] }
-lowerArm = { y = [-130, 0], z = [0, 75] }
+head = { x = [-16, 18], y = [-40, 40], z = [-9, 9] }
+neck = { x = [-5, 8], y = [-15, 15], z = [-3, 3] }
+shoulder = { z = [-4, 10], y = [-20, 8] }
+upperArm = { z = [-62, 45], y = [-95, 35] }
+lowerArm = { y = [-90, 0], z = [0, 75] }
 upperLeg = { x = [-45, 30] }
 lowerLeg = { x = [0, 80] }
 # the .1 bone of each gill: swing, then raise
-gill-top = [{ axis = [0.0, 0.722, 0.692], range = [-30, 24] }, { axis = [-0.929, 0.257, -0.268], range = [-22, 22] }]
-gill-mid = [{ axis = [0.0, 0.271, 0.963], range = [-30, 24] }, { axis = [-0.929, 0.357, -0.1], range = [-22, 22] }]
-gill-low = [{ axis = [0.0, -0.225, 0.974], range = [-30, 24] }, { axis = [-0.929, 0.361, 0.083], range = [-22, 22] }]
+gill-top = [{ axis = [0.0, 0.727, 0.686], range = [-30, 24] }, { axis = [-0.929, 0.255, -0.27], range = [-22, 22] }]
+gill-mid = [{ axis = [0.0, 0.278, 0.961], range = [-30, 24] }, { axis = [-0.929, 0.356, -0.103], range = [-22, 22] }]
+gill-low = [{ axis = [-0.0, -0.216, 0.976], range = [-30, 24] }, { axis = [-0.929, 0.362, 0.08], range = [-22, 22] }]
 # per bone when all four bend together (turn, then lift); the swish wave reaches 26 at tail.4
-tail = [{ axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "tail.3" = [0.0, 0.502, 0.865], "tail.4" = [0.0, 0.773, 0.634] }, range = [-22, 18] },
-        { axis = { "tail.1" = [0.995, -0.1, 0.0], "tail.2" = [0.939, -0.336, 0.074], "tail.3" = [0.725, -0.596, 0.346], "tail.4" = [0.333, -0.598, 0.729] }, range = [-18, 12] }]
+tail = [{ axis = { "tail.1" = [0.0, -0.117, 0.993], "tail.2" = [0.0, 0.088, 0.996], "tail.3" = [0.0, 0.307, 0.952], "tail.4" = [0.0, 0.539, 0.842] }, range = [-22, 18] },
+        { axis = { "tail.1" = [1.0, 0.0, 0.0], "tail.2" = [1.0, 0.0, 0.0], "tail.3" = [1.0, 0.0, 0.0], "tail.4" = [1.0, 0.0, 0.0] }, range = [-18, 12] }]
 
 # ---------------------------------------------------------------- colour mask
 # Proposed in figure-data.md. Not built yet: the model has one material per
-# colour region instead (body, belly, gills, fringe, fin, eye, eye-rim,
-# mouth), each a clean separate set of faces, so a mask can be painted from
-# them later. The figure has five tinted regions, one more than a mask's four
+# colour region instead (body, belly, gills, fringe, fin, eye, mouth), each a
+# clean separate set of faces, so a mask can be painted from them later. The figure has five tinted regions, one more than a mask's four
 # channels; fin could follow body and belly as a mix to fit.
 # [mask]
 # texture = "textures/axolotl-mask.png"
@@ -266,67 +271,68 @@ tail = [{ axis = { "tail.1" = [0.0, 0.0, 1.0], "tail.2" = [0.0, 0.214, 0.977], "
 name = "colour"
 label = "Colour"
 # Only colours change; every choice shows the same parts on the same bones.
+# The eyes and the mouth are the family's near-black (albino: a deep red).
 # Fixed: eye-light #FFFFFF, tongue #FF7D92, blush #FF6F8E at 42 % opacity.
 
 [[option.choice]]
 name = "pink"
 label = "Pink"
-note = "Leucistic: soft pink with deeper pink gills."
-colours = { body = "#E87C9F", belly = "#EE9AB6", gills = "#E03A72", fringe = "#EE6890", fin = "#E98BAD", eye = "#2A2230", eye-rim = "#E87C9F", mouth = "#3A2232" }
+note = "Leucistic: light pastel pink, a paler belly, deeper pink gills and fin."
+colours = { body = "#EE9DB6", belly = "#FADBE4", gills = "#E4406F", fringe = "#EE7096", fin = "#E27A99", eye = "#17141D", mouth = "#17141D" }
 preview = "previews/colour-pink.png"
 
 [[option.choice]]
 name = "wild"
 label = "Wild"
-note = "Warm brown with olive-brown gills and a sandy belly."
-colours = { body = "#8C6B4F", belly = "#C9A883", gills = "#625C30", fringe = "#857C45", fin = "#9E7C5C", eye = "#1E1915", eye-rim = "#F4EDE2", mouth = "#2A1F18" }
+note = "Warm brown with olive gills and a sandy belly."
+colours = { body = "#94724F", belly = "#D2B48D", gills = "#5C5A2C", fringe = "#857C42", fin = "#7D5E40", eye = "#1A1512", mouth = "#1A1512" }
 preview = "previews/colour-wild.png"
 
 [[option.choice]]
 name = "gold"
 label = "Gold"
 note = "Yellow-gold with orange gills."
-colours = { body = "#F5BC2C", belly = "#F9CD5E", gills = "#F0742A", fringe = "#F59846", fin = "#F5B23A", eye = "#2A2230", eye-rim = "#F5BC2C", mouth = "#3A2232" }
+colours = { body = "#F3BA36", belly = "#F8D98A", gills = "#E85C1C", fringe = "#F28A38", fin = "#E69626", eye = "#17141D", mouth = "#17141D" }
 preview = "previews/colour-gold.png"
 
 [[option.choice]]
 name = "cyan"
 label = "Cyan"
 note = "Icy pale cyan with cyan gills fringed in pink."
-colours = { body = "#74C0D8", belly = "#9FD6E6", gills = "#0FA8C8", fringe = "#F27AA8", fin = "#6AB8D0", eye = "#2A2230", eye-rim = "#74C0D8", mouth = "#3A2232" }
+colours = { body = "#8CCFE4", belly = "#D2EEF6", gills = "#0E9CC0", fringe = "#F27AA8", fin = "#62B8D4", eye = "#17141D", mouth = "#17141D" }
 preview = "previews/colour-cyan.png"
 
 [[option.choice]]
 name = "blue"
 label = "Blue"
 note = "The rare one: deep blue with orange gills."
-colours = { body = "#3D5BD4", belly = "#7E98EE", gills = "#FF962F", fringe = "#FFB458", fin = "#5672E2", eye = "#161A36", eye-rim = "#EEF1FF", mouth = "#3A2232" }
+colours = { body = "#4A68DA", belly = "#93AAF2", gills = "#FF8420", fringe = "#FFB04E", fin = "#3550C2", eye = "#121630", mouth = "#121630" }
 preview = "previews/colour-blue.png"
 
 [[option.choice]]
 name = "lavender"
 label = "Lavender"
 note = "Soft lilac with violet gills."
-colours = { body = "#A586E6", belly = "#BCA2EE", gills = "#7E46DC", fringe = "#9C6CE6", fin = "#A486E6", eye = "#2A2230", eye-rim = "#A586E6", mouth = "#3A2232" }
+colours = { body = "#B39AEC", belly = "#E2D7FA", gills = "#7440D8", fringe = "#9B72EA", fin = "#9276E0", eye = "#17141D", mouth = "#17141D" }
 preview = "previews/colour-lavender.png"
 
 [[option.choice]]
 name = "mint"
 label = "Mint"
 note = "Pale mint with coral gills."
-colours = { body = "#86D4B2", belly = "#A4E2C6", gills = "#FF7563", fringe = "#FF9682", fin = "#86D2B2", eye = "#2A2230", eye-rim = "#86D4B2", mouth = "#3A2232" }
+colours = { body = "#8ED8B7", belly = "#D6F2E5", gills = "#FF6450", fringe = "#FF8E78", fin = "#62C29C", eye = "#17141D", mouth = "#17141D" }
 preview = "previews/colour-mint.png"
 
 [[option.choice]]
 name = "albino"
 label = "Albino"
-note = "White with red gills and rosy eyes."
-colours = { body = "#F3E2DC", belly = "#FBF3EF", gills = "#DC2442", fringe = "#E84C64", fin = "#F2C9CF", eye = "#D02C4C", eye-rim = "#F3E2DC", mouth = "#9C3346" }
+note = "White with red gills and deep red eyes."
+colours = { body = "#FBF0EC", belly = "#FFFFFF", gills = "#DE2848", fringe = "#EC5672", fin = "#F4BDC7", eye = "#561424", mouth = "#561424" }
 preview = "previews/colour-albino.png"
 
 [[option.choice]]
 name = "melanoid"
 label = "Melanoid"
-note = "Soft charcoal all over, gills a shade lighter, pale-rimmed eyes."
-colours = { body = "#3B3646", belly = "#4B4558", gills = "#5F546F", fringe = "#716584", fin = "#474052", eye = "#141118", eye-rim = "#ECE7F6", mouth = "#ECE7F6" }
+note = "Soft charcoal all over, gills a shade lighter."
+colours = { body = "#5C546A", belly = "#6E6682", gills = "#7B6E92", fringe = "#9286A8", fin = "#4A4358", eye = "#110F15", mouth = "#110F15" }
 preview = "previews/colour-melanoid.png"

@@ -8,12 +8,15 @@
   Before the first point it can fade into a parent bone, so the root of a
   limb that sits inside the body moves partly with the body.
 
-All weights are normalised and limited to four bones per vertex (glTF).
+All weights are normalised and limited to four bones per vertex (glTF);
+weights below CLEAN are dropped first.
 """
 
 from mathutils import Vector
 
 from .geom import K, kit, smoothstep
+
+CLEAN = 0.02
 
 
 def _groups(ob, names):
@@ -125,13 +128,15 @@ def by_function(ob, fn):
                 G[b].add([v.index], wt, "REPLACE")
 
 
-def normalise(ob, limit=4):
-    """Keep the `limit` largest weights per vertex and make them sum to 1."""
+def normalise(ob, limit=4, clean=CLEAN):
+    """Keep the `limit` largest weights per vertex, drop weights below
+    `clean` (stray influences a reader would still skin with), and make the
+    rest sum to 1."""
     names = {g.index: g.name for g in ob.vertex_groups}
     for v in ob.data.vertices:
         gs = sorted(((g.weight, g.group) for g in v.groups if g.weight > 0), reverse=True)
-        keep = gs[:limit]
-        drop = gs[limit:]
+        keep = [x for x in gs[:limit] if x[0] >= clean] or gs[:1]
+        drop = [x for x in gs if x not in keep]
         total = sum(w for w, _ in keep)
         for _, gi in drop:
             ob.vertex_groups[names[gi]].remove([v.index])

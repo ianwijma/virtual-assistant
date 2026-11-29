@@ -1,5 +1,5 @@
-"""The butterfly: a round chibi with a big head, a slim body, slender curled
-feelers, a soft collar and four big patterned wings. Ten wing patterns after
+"""The butterfly: a round chibi with a big head, a soft pear body, slender
+curled feelers, a soft collar and four big patterned wings. Ten wing patterns after
 real butterflies, from the concept in
 docs/design/visual/examples/chibi-designs-4.js (search "BF.variants").
 
@@ -10,7 +10,7 @@ Run from the repository root:
 
 Steps can be chosen with --steps (default: build,validate,render,export).
 --repaint paints the wing textures again (they are painted when missing or
-older than this file and wings.py). See figures/README.md.
+older than wings.py). See figures/README.md.
 """
 
 import math
@@ -35,47 +35,58 @@ NAME = "Butterfly"
 # --------------------------------------------------------------------------
 # Proportions, in kit units (head radius about 1, floor at y = 0)
 
-HEAD_C = (0.0, 1.95, 0.0)
-HEAD_R = (0.98, 0.91, 0.93)
-# a slim pear: bottom and top width, bottom and top height, depth (front to back)
-BODY = dict(wb=0.40, wt=0.30, y0=0.30, y1=1.14, depth=0.86)
+# The head is about 53 % of the standing height (floor to the top of the
+# head): still a big chibi head, but small enough that a straight arm passes
+# beside it and a hand reaches above its middle (see LIMITS and GESTURES).
+HEAD_C = (0.0, 2.24, 0.0)
+HEAD_R = (0.86, 0.80, 0.82)
+# a soft pear: bottom and top width, bottom and top height, depth (front to back)
+BODY = dict(wb=0.47, wt=0.35, y0=0.42, y1=1.54, depth=0.86)
 
-# Longer arms set a little high and wide, so the hands reach the chin, wave
-# above the shoulder and hang down beside a slim body (see LIMITS).
-ARM_Y = 0.86
-SHOULDER_X, ELBOW_X, WRIST_X = 0.36, 0.70, 1.02
-ARM_R = (0.085, 0.068)
-HAND_R = (0.125, 0.118, 0.118)
-HIP = (0.15, 0.40, 0.0)
-KNEE = (0.15, 0.24, 0.0)
-ANKLE = (0.15, 0.10, 0.0)
+# Shoulders set high and just outside the chest, arms long enough for a hand
+# to reach above the head's middle; limbs as thick as the family's (0.11 to
+# 0.13 kit) with soft mitten hands.
+ARM_Y = 1.24
+SHOULDER_X, ELBOW_X, WRIST_X = 0.52, 0.95, 1.37
+ARM_R = (0.125, 0.11)
+HAND_R = (0.16, 0.15, 0.135)
+HAND_X = 0.10                          # the hand's centre beyond the wrist
+HIP = (0.17, 0.60, 0.0)
+KNEE = (0.17, 0.35, 0.0)
+ANKLE = (0.17, 0.12, 0.0)
+LEG_R = 0.115
 
-FEELER_ROOT_LOCAL = (0.26, 0.80, 0.18)
-FEELER_PTS_LOCAL = [(0, 0, 0), (.04, .34, .05), (.14, .66, .08), (.3, .86, .08), (.46, .86, .07), (.5, .74, .06)]
+FEELER_ROOT_LOCAL = (0.23, 0.70, 0.16)
+FEELER_PTS_LOCAL = [(0, 0, 0), (.035, .30, .045), (.125, .59, .07), (.27, .77, .07), (.41, .77, .06), (.45, .66, .05)]
 FEELER_JOINTS = (0, 2, 4, 5)          # which points the three bones run between
 
-FACE = F.FaceSpec(eye_x=23, eye_y=-3, eye_s=1.08, mouth_y=-23, mouth_s=0.8, gaze=(0.075, 0.055))
+FACE = F.FaceSpec(eye_x=23, eye_y=-3, eye_s=1.0, mouth_y=-23, mouth_s=0.74, gaze=(0.068, 0.05))
 # lashes at the outer top of each eye: (place along the lid 0..1 outwards, length, turn outwards)
-LASHES = [(0.62, 0.062, 0.25), (0.86, 0.078, 0.55)]
+LASHES = [(0.62, 0.057, 0.25), (0.86, 0.072, 0.55)]
 
 # The wings. Each lies in its own plane through its hinge on the back of the
-# chest: tilted about the figure's x (fore: top back, so it clears the head;
-# hind: bottom back, so it clears the body and the arms), and swept back
+# chest: tilted about the figure's x (fore: top back, 25 degrees, so it clears
+# the head without reading as a fin from the side; hind: bottom back, so it
+# clears the body and the arms), and swept back
 # about the plane's own up axis. That axis is the wing's fold hinge and the
 # local z of both its bones, so a turn about lz opens (-) or folds (+) it, and
 # both sides fold flat and parallel at +FOLD. The fore wing hangs nearer the
 # middle and further back than the hind wing, so when folded it lies inside,
 # as a resting butterfly's does. Outline points are the concept's (wings.py),
 # turned by `turn` in the plane and scaled.
+# The span is kept at 2.6 to 2.8 widths of the first, larger head (5.1 kit
+# tailed, 5.4 round), so against the smaller head the wings are bigger than
+# before: about three head widths.
 SWEEP = 18.0          # degrees: how far back the wings sweep at rest
 SPREAD = -23.0        # turn from rest for fully spread (5 degrees in front of flat)
 FOLD = 70.0           # turn from rest for fully folded (88 degrees back: upright, together)
-RAISE = 12.0          # and the turn up in the wing's own plane when fully folded
+RAISE = 3.0           # and the turn up in the wing's own plane when fully folded
 WING = {
-    "fore": dict(hinge=(0.07, 0.98, -0.64), tilt=-38.0, turn=0.24, scale=1.58, joint=1.40, blend=0.45, cup=0.03),
-    "hind": dict(hinge=(0.15, 0.91, -0.56), tilt=15.0, turn=0.47, scale=1.25, joint=0.85, blend=0.32, cup=0.03),
+    "fore": dict(hinge=(0.07, 1.20, -0.62), tilt=-25.0, turn=0.24, scale=1.64, joint=1.45, blend=0.45, cup=0.03),
+    "hind": dict(hinge=(0.15, 1.12, -0.53), tilt=15.0, turn=0.47, scale=1.30, joint=0.88, blend=0.32, cup=0.03),
 }
-WING_ROOT = ((0.0, 0.95, -0.43), (0.16, 0.15, 0.23))
+# the slim knob the wings hinge on: body-coloured, its front half sunk in the back
+WING_ROOT = ((0.0, 1.16, -0.41), (0.10, 0.10, 0.19))
 
 # --------------------------------------------------------------------------
 # Wing patterns (the manifest's option is written from these)
@@ -90,19 +101,19 @@ def mix(a, b, t):
 
 
 def pattern(id_, name, body, foot, feeler, note):
-    colours = {"body": body, "foot": foot, "feeler": feeler, "collar": mix(body, "#FFFFFF", 0.55),
-               "wing-root": mix(body, feeler, 0.25)}
+    colours = {"body": body, "foot": foot, "feeler": feeler, "collar": mix(body, "#FFFFFF", 0.55)}
     # the outline is a hard cut-out (glTF alphaMode MASK, rendering.md); only the
     # glasswing's panes need real see-through (BLEND, sorted)
     cutout = {} if id_ == "glasswing" else {"wing": 0.5}
-    return dict(id=id_, name=name, note=note, show=[], colours=colours, wing_alpha=1.0, shapes={},
-                texture=f"wing-{id_}.png", cutout=cutout)
+    # each pattern shows the wing meshes trimmed to its outlines: round or tailed
+    return dict(id=id_, name=name, note=note, show=["wings-" + WG.pattern_variant(id_)], colours=colours,
+                wing_alpha=1.0, shapes={}, texture=f"wing-{id_}.png", cutout=cutout)
 
 
 KINDS = [
-    pattern("own", "Own colours", "#A88EFA", "#4CC4E6", "#3A3466",
-            "The pattern in the assistant's two colours: its own near the body, the second toward a dark rim "
-            "with light dots and soft eye spots."),
+    pattern("own", "Own colours", "#FFBE98", WG.OWN_A, "#1E3A44",
+            "The pattern in the assistant's two colours: a coral rose near the body, running out through a pale "
+            "dawn band to a deep teal edge with cream dots and one soft spot a wing."),
     pattern("monarch", "Monarch", "#FFA858", "#F07A1A", "#1C1820",
             "Orange with heavy black veins, a black rim with two rows of white dots, and a black tip."),
     pattern("morpho", "Blue Morpho", "#8CB8FF", "#2F8BFF", "#0E1626",
@@ -115,7 +126,7 @@ KINDS = [
             "Clear glass panes in a dark brown frame with fine veins and a ring of white dots."),
     pattern("emerald", "Emerald swallowtail", "#84DDB8", "#2FD39A", "#10181A",
             "Velvet black dusted green, with a glowing green band, blue on the lower wings and tails."),
-    pattern("emperor", "Purple Emperor", "#B396EA", "#6B3FB8", "#231A2A",
+    pattern("emperor", "Purple Emperor", "#EBC2C4", "#6B3FB8", "#231A2A",
             "Dark purple with a white band across both wings and an orange-ringed eye."),
     pattern("sunset", "Sunset", "#FFA97C", "#FF6A3D", "#15121C",
             "Black with shimmering green bands and rainbow lower wings with white-tipped tails "
@@ -124,17 +135,18 @@ KINDS = [
             "Clean white wings with bright orange tips, a small black dot and soft green-mottled lower wings."),
 ]
 ACCESSORIES = [dict(id="none", name="None", show=[])]
-# the wing patterns differ only in textures and colours: one kind is enough for the clipping check
-VALIDATE_KINDS = ["own"]
+# the wing patterns differ only in textures, colours and which of the two wing
+# sets they show: one kind of each set is enough for the clipping check
+VALIDATE_KINDS = ["own", "swallowtail"]
 
 FIXED_COLOURS = {"face-dark": DARK, "face-light": LIGHT, "tongue": PINK, "blush": PINK, "wing": "#FFFFFF"}
 ALPHA = {"blush": 0.42}
 DOUBLE_SIDED = {"wing"}
 
 # review sheets
-RENDER_FULL = dict(target=(0, 0, 0.54), dist=5.9, el=8, lens=60)
+RENDER_FULL = dict(target=(0, 0, 0.62), dist=7.4, el=8, lens=60)
 RENDER_SAMPLES = 24     # the dithered wing alpha (glass panes) wants a few more samples
-RENDER_HEAD = dict(target=(0, -0.05, 0.62), dist=2.05, el=4, lens=70)
+RENDER_HEAD = dict(target=(0, -0.05, 0.69), dist=1.85, el=4, lens=70)
 KINDS_SHEET = "patterns"
 KINDS_VIEWS = [(-22, "three-quarter front"), (160, "back")]
 
@@ -157,11 +169,19 @@ for _k in KINDS:
 
 
 def paint_textures():
-    return WG.paint_all(texture_dir(), sources=[os.path.abspath(__file__)], force=REPAINT)
+    # the textures depend on wings.py only (paint_all checks its date itself)
+    return WG.paint_all(texture_dir(), force=REPAINT)
 
 
 # --------------------------------------------------------------------------
 # Skeleton
+
+
+# hips, spine, chest, neck and head joints. The head turns about a point
+# 0.34 kit above its base, inside the head: looking up then swings the back
+# of the head back half as far as a turn about its base, so it stays clear
+# of the wings, while a nod still reads as a nod.
+SPINE = [(0, 0.60, 0), (0, 0.80, 0), (0, 1.04, 0), (0, 1.34, 0), (0, 1.78, 0)]
 
 
 def wing_frame(which):
@@ -192,18 +212,18 @@ def wing_chain(which, s=1):
 def bones():
     hx, hy, hz = HIP
     b = [
-        Bone("hips", (0, 0.40, 0), (0, 0.56, 0)),
-        Bone("spine", (0, 0.56, 0), (0, 0.76, 0), "hips"),
-        Bone("chest", (0, 0.76, 0), (0, 1.00, 0), "spine"),
-        Bone("neck", (0, 1.00, 0), (0, 1.12, 0), "chest"),
-        Bone("head", (0, 1.12, 0), (0, 2.40, 0), "neck"),
+        Bone("hips", SPINE[0], SPINE[1]),
+        Bone("spine", SPINE[1], SPINE[2], "hips"),
+        Bone("chest", SPINE[2], SPINE[3], "spine"),
+        Bone("neck", SPINE[3], SPINE[4], "chest"),
+        Bone("head", SPINE[4], (0, 2.90, 0), "neck"),
         Bone("shoulder.L", (0.10, ARM_Y, 0), (SHOULDER_X, ARM_Y, 0), "chest"),
         Bone("upperArm.L", (SHOULDER_X, ARM_Y, 0), (ELBOW_X, ARM_Y, 0), "shoulder.L"),
         Bone("lowerArm.L", (ELBOW_X, ARM_Y, 0), (WRIST_X, ARM_Y, 0), "upperArm.L"),
-        Bone("hand.L", (WRIST_X, ARM_Y, 0), (WRIST_X + 0.16, ARM_Y, 0), "lowerArm.L"),
+        Bone("hand.L", (WRIST_X, ARM_Y, 0), (WRIST_X + 0.18, ARM_Y, 0), "lowerArm.L"),
         Bone("upperLeg.L", HIP, KNEE, "hips"),
         Bone("lowerLeg.L", KNEE, ANKLE, "upperLeg.L"),
-        Bone("foot.L", ANKLE, (hx, 0.06, 0.22), "lowerLeg.L", roll=(0, 0, 1)),
+        Bone("foot.L", ANKLE, (hx, 0.06, 0.24), "lowerLeg.L", roll=(0, 0, 1)),
     ]
     fp = feeler_points(1)
     j = FEELER_JOINTS
@@ -254,8 +274,9 @@ def build_parts():
     P = []
     head = F.HeadSurface(HEAD_C, HEAD_R)
 
+    # a quad sphere: no poles, so no shading crease where the feelers rise
     p = G.Part("head", bone="head", group="always")
-    p.add(*G.ellipsoid(HEAD_C, HEAD_R, nu=36, nv=22), "body")
+    p.add(*quad_sphere(HEAD_C, HEAD_R, n=12), "body")
     P.append(p)
 
     p = G.Part("body", group="always")
@@ -271,7 +292,7 @@ def build_parts():
 
     # the knob on the back the wings hinge on
     p = G.Part("wing-root", bone="chest", group="always")
-    p.add(*G.ellipsoid(*WING_ROOT, nu=16, nv=10), "wing-root")
+    p.add(*G.ellipsoid(*WING_ROOT, nu=16, nv=10), "body")
     P.append(p)
 
     face = F.build_face(head, FACE, dict(dark="face-dark", light="face-light", tongue="tongue", blush="blush"))
@@ -282,38 +303,69 @@ def build_parts():
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"arm.{side}", group="always")
         p.add(*G.tube([(s * 0.20, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)],
-                      lambda q: ARM_R[0] + (ARM_R[1] - ARM_R[0]) * q, ring=12, seg=14), "body")
+                      lambda q: ARM_R[0] + (ARM_R[1] - ARM_R[0]) * q, ring=12, seg=16), "body")
         P.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
-        p.add(*G.ellipsoid((s * (WRIST_X + 0.08), ARM_Y, 0), HAND_R, nu=14, nv=8), "body")
+        p.add(*G.ellipsoid((s * (WRIST_X + HAND_X), ARM_Y, 0), HAND_R, nu=16, nv=10), "body")
         P.append(p)
         p = G.Part(f"leg.{side}", group="always")
-        p.add(*G.tube([(s * HIP[0], 0.46, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] - 0.01, 0)],
-                      0.085, ring=10, seg=10), "body")
+        p.add(*G.tube([(s * HIP[0], HIP[1] + 0.02, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], LEG_R + 0.005, 0)],
+                      LEG_R, ring=12, seg=10), "body")
         P.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
-        p.add(*G.ellipsoid((s * HIP[0], 0.075, 0.05), (0.12, 0.075, 0.17), nu=14, nv=8), "foot")
+        p.add(*G.ellipsoid((s * HIP[0], 0.085, 0.06), (0.135, 0.085, 0.19), nu=14, nv=8), "foot")
         P.append(p)
         fp = feeler_points(s)
         p = G.Part(f"feeler.{side}", group="always")
         root_in = tuple(Vector(fp[0]) + (Vector(fp[0]) - Vector(fp[1])).normalized() * 0.06)
-        p.add(*G.tube([root_in] + fp, lambda q: 0.032 - 0.01 * q, ring=7, seg=18), "feeler")
-        p.add(*G.ellipsoid(fp[-1], (0.068, 0.068, 0.068), nu=10, nv=6), "feeler")
+        p.add(*G.tube([root_in] + fp, lambda q: 0.03 - 0.009 * q, ring=8, seg=18), "feeler")
+        p.add(*G.ellipsoid(fp[-1], (0.062, 0.062, 0.062), nu=10, nv=6), "feeler")
         P.append(p)
-        for which in ("fore", "hind"):
-            p = G.Part(f"wing-{which}.{side}", group="always")
-            wing_part(p, which, s)
-            P.append(p)
+        # two sets of wing sheets, one trimmed to the round outlines and one to
+        # the tailed; a pattern shows one set (both on the same bones)
+        for variant in WG.VARIANTS:
+            for which in ("fore", "hind"):
+                p = G.Part(f"wing-{which}.{side}@{variant}", group=f"wings-{variant}")
+                wing_part(p, which, s, variant)
+                P.append(p)
     return P
 
 
-def wing_part(p, which, s):
-    """One wing: a thin curved sheet covering every pattern's outline, with
-    the texture's UVs; the pattern's own outline is cut out of its alpha."""
-    v2, f2 = G.filled_sheet([clamp_root(which, o) for o in WG.mesh_outlines(which)],
+def quad_sphere(c, r, n=12):
+    """An ellipsoid made from a subdivided cube (equal-angle spacing): quads
+    everywhere, no poles. Returns verts and faces wound outwards."""
+    verts, faces, index = [], [], {}
+    axes = [((1, 0, 0), (0, 0, -1), (0, 1, 0)), ((-1, 0, 0), (0, 0, 1), (0, 1, 0)),
+            ((0, 1, 0), (1, 0, 0), (0, 0, -1)), ((0, -1, 0), (1, 0, 0), (0, 0, 1)),
+            ((0, 0, 1), (1, 0, 0), (0, 1, 0)), ((0, 0, -1), (-1, 0, 0), (0, 1, 0))]
+    for f, u, v in axes:
+        F, U, V = Vector(f), Vector(u), Vector(v)
+        ids = []
+        for j in range(n + 1):
+            row = []
+            for i in range(n + 1):
+                a = math.tan(math.pi / 4 * (2 * i / n - 1))
+                b = math.tan(math.pi / 4 * (2 * j / n - 1))
+                d = (F + U * a + V * b).normalized()
+                key = (round(d.x, 6), round(d.y, 6), round(d.z, 6))
+                if key not in index:
+                    index[key] = len(verts)
+                    verts.append((c[0] + r[0] * d.x, c[1] + r[1] * d.y, c[2] + r[2] * d.z))
+                row.append(index[key])
+            ids.append(row)
+        for j in range(n):
+            for i in range(n):
+                faces.append((ids[j][i], ids[j][i + 1], ids[j + 1][i + 1], ids[j + 1][i]))
+    return verts, faces
+
+
+def wing_part(p, which, s, variant):
+    """One wing: a thin curved sheet covering the outlines of one wing set,
+    with the texture's UVs; the pattern's own outline is cut out of its alpha."""
+    v2, f2 = G.filled_sheet([clamp_root(which, o) for o in WG.mesh_outlines(which, variant)],
                             spacing=0.13 if which == "fore" else 0.12)
     verts = [wing_point(which, q, s) for q in v2]
-    uvs = [WG.uv(which, q) for q in v2]
+    uvs = [WG.uv(which, q, variant) for q in v2]
     # filled_sheet winds counter-clockwise in the outline's plane; keep the
     # front of the left wing to the figure's front, mirror for the right
     faces = f2 if s > 0 else [tuple(reversed(f)) for f in f2]
@@ -390,8 +442,7 @@ def lash_shape(eye, side, at, length, turn):
 
 
 def skin_rules():
-    body_chain = dict(points=[(0, 0.40, 0), (0, 0.56, 0), (0, 0.76, 0), (0, 1.00, 0), (0, 1.12, 0)],
-                      bones=["hips", "spine", "chest", "neck"], blend=0.07)
+    body_chain = dict(points=list(SPINE), bones=["hips", "spine", "chest", "neck"], blend=0.07)
     R = {"body": body_chain, "collar": body_chain}
     for s, side in ((1, "L"), (-1, "R")):
         R[f"arm.{side}"] = dict(points=[(s * 0.10, ARM_Y, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
@@ -404,9 +455,10 @@ def skin_rules():
         R[f"feeler.{side}"] = dict(points=[fp[i] for i in FEELER_JOINTS], bones=[f"feeler.{side}.{i}" for i in (1, 2, 3)],
                                    blend=0.06, parent="head", parent_blend=0.05)
         for which in ("fore", "hind"):
-            R[f"wing-{which}.{side}"] = dict(points=wing_chain(which, s),
-                                             bones=[f"wing-{which}.{side}.1", f"wing-{which}.{side}.2"],
-                                             blend=WING[which]["blend"])
+            for variant in WG.VARIANTS:
+                R[f"wing-{which}.{side}@{variant}"] = dict(points=wing_chain(which, s),
+                                                           bones=[f"wing-{which}.{side}.1", f"wing-{which}.{side}.2"],
+                                                           blend=WING[which]["blend"])
     return R
 
 
@@ -414,12 +466,18 @@ def skin_rules():
 # Joint limits (degrees, in the rotation terms of common.rig.rotation; wing
 # bones about their own lz). Found with the validator and checked by eye.
 
+# Looking up 26 degrees is shared: head 12, neck 4, chest 6, spine 4 (LOOK_UP).
+# An arm raised to its limit (upperArm y -64, plus the shoulder's -6: 70
+# degrees above level) passes beside the head only with the head tilted 14
+# away from it (POINT_HIGH_HEAD); straight up without the tilt it reaches 60.
 LIMITS = {
-    "head": {"x": (-10, 20), "z": (-40, 40), "y": (-10, 10)},
-    "neck": {"x": (-4, 10), "z": (-15, 15), "y": (-4, 4)},
-    "upperArm.LR": {"y": (-21, 70), "z": (-80, 5)},
-    "shoulder.LR": {"y": (-12, 0), "z": (-23, 0)},
-    "lowerArm.LR": {"z": (-95, 0), "y": (-30, 4)},
+    "head": {"x": (-12, 20), "z": (-40, 40), "y": (-15, 15)},
+    "neck": {"x": (-4, 10), "z": (-15, 15), "y": (-5, 5)},
+    "chest": {"x": (-6, 10), "z": (-12, 12), "y": (-4, 4)},
+    "spine": {"x": (-4, 6), "z": (-8, 8)},
+    "upperArm.LR": {"y": (-64, 70), "z": (-110, 40)},
+    "shoulder.LR": {"y": (-6, 0), "z": (-20, 0)},
+    "lowerArm.LR": {"z": (-110, 0), "y": (-52, 4)},
     "upperLeg.LR": {"x": (-40, 30)},
     "lowerLeg.LR": {"x": (0, 75)},
     "wing-fore.LR.1": {"lz": (SPREAD, FOLD), "lx": (0, RAISE)},
@@ -472,22 +530,32 @@ def with_stand(*extra):
     return compose(STAND, *extra)
 
 
-# the five arm poses the owner asked for (left side; the clips mirror where needed)
-# found by a search over the arm's turns that keeps clear of the head and body (left side, kit units):
-# the hand beside the cheek, half a head above the shoulder, the forearm up
-ARM_WAVE = {"shoulder.L": [("y", -12), ("z", -19)], "upperArm.L": [("y", -9), ("z", -1)],
-            "lowerArm.L": [("y", -30), ("z", 0)], "hand.L": [("y", -10)]}
-WAVE_HEAD = {"head": [("y", 6), ("z", -8)]}     # for the right hand: tipped away from it, turned to it
-# the hand under the chin, the head tipped a little towards it (see THINK_HEAD)
-ARM_CHIN = {"shoulder.L": [("y", -11), ("z", -23)], "upperArm.L": [("y", 10), ("z", -37)],
-            "lowerArm.L": [("y", -28), ("z", -84)], "hand.L": [("y", -15)]}
-THINK_HEAD = {"head": [("x", 4), ("y", -6), ("z", -10)], "chest": [("x", 5)]}   # for the right hand
-ARM_POINT_FWD = {"shoulder.L": [("z", -10)], "upperArm.L": [("y", -4), ("z", -80)], "lowerArm.L": [("z", -3)]}
+# The arm poses (left side; the clips and stress poses mirror where needed),
+# found by a search over the arm's turns that keeps clear of the posed head,
+# body and wings (kit units; the hand's centre given for the right hand).
+# a raised hand waving beside the head, the forearm up: hand at eye height
+ARM_WAVE = {"shoulder.L": [("y", -6)], "upperArm.L": [("y", -30), ("z", -12)],
+            "lowerArm.L": [("y", -40)], "hand.L": [("y", 0)]}
+WAVE_HEAD = {"head": [("y", 8), ("z", -8)], "neck": [("y", 3)], "chest": [("y", -2)]}   # for the right hand
+# the hand under the chin, touching it, the head tipped a little towards it
+ARM_CHIN = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -40), ("z", -45)],
+            "lowerArm.L": [("z", -95), ("y", -12)], "hand.L": [("y", -15)]}
+THINK_HEAD = {"head": [("x", 6), ("y", -6), ("z", -10)], "chest": [("x", 4)]}   # for the right hand
+ARM_POINT_FWD = {"shoulder.L": [("z", -10)], "upperArm.L": [("y", -4), ("z", -85)], "lowerArm.L": [("z", -3)]}
 ARM_POINT_SIDE = {"upperArm.L": [("y", 4), ("z", -6)], "lowerArm.L": [("z", -4)]}
-ARMS_TOGETHER = {"shoulder.LR": [("y", -9), ("z", -4)], "upperArm.LR": [("y", 23), ("z", -64)],
-                 "lowerArm.LR": [("y", 4), ("z", -95)]}
-ARMS_STRETCH = {"shoulder.LR": [("y", -12), ("z", -2)], "upperArm.LR": [("y", -21), ("z", 5)],
-                "lowerArm.LR": [("y", -3), ("z", -4)], "hand.LR": [("y", -10)]}
+# pointing high: 70 degrees above level, the head tilted away and looking up;
+# the hand's centre level with the head's middle, its top above it
+ARM_POINT_HIGH = {"shoulder.L": [("y", -6)], "upperArm.L": [("y", -64), ("z", -5)], "lowerArm.L": [("z", -4)]}
+POINT_HIGH_HEAD = {"head": [("y", 14), ("x", -6)], "neck": [("y", 5)], "chest": [("y", 3.5)]}   # for the right hand
+# pointing across the body: the hand passes the middle by about half a head
+ARM_POINT_ACROSS = {"shoulder.L": [("z", -20)], "upperArm.L": [("y", -10), ("z", -110)], "lowerArm.L": [("z", -20)]}
+ACROSS_HEAD = {"head": [("z", 20)], "chest": [("z", 8)]}   # for the right hand: turned to where it points
+# pointing behind: the arm back and down under the wings, the body and head turned
+ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 26)], "lowerArm.L": [("z", -4)]}
+BEHIND_TURN = {"chest": [("z", -12)], "spine": [("z", -8)], "head": [("z", -32)], "neck": [("z", -12)]}   # right hand
+ARMS_TOGETHER = {"shoulder.LR": [("z", -12)], "upperArm.LR": [("y", 20), ("z", -61)], "lowerArm.LR": [("z", -80)]}
+ARMS_STRETCH = {"upperArm.LR": [("y", -45), ("z", 4)], "lowerArm.LR": [("z", -4)], "hand.LR": [("y", -10)]}
+LOOK_UP = {"head": [("x", -12)], "neck": [("x", -4)], "chest": [("x", -6)], "spine": [("x", -4)]}
 REST_ARM_L = {"shoulder.L": [("y", 0), ("z", 0)], "upperArm.L": [("y", 62), ("z", -12)],
               "lowerArm.L": [("y", 0), ("z", -14)], "hand.L": [("y", 0)]}
 
@@ -499,7 +567,7 @@ def wave(t):
     p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", 12 * sw * up)])
     p["hand.R"] = p["hand.R"] + mirror_turns([("y", 14 * sw * up)])
     p.update({"upperArm.L": [("y", 62), ("z", -12)], "lowerArm.L": [("z", -14)],
-              "head": [("y", 6 * up), ("z", -8 * up)], "chest": [("y", -2 * up)]})
+              "head": [("y", 8 * up), ("z", -8 * up)], "neck": [("y", 3 * up)], "chest": [("y", -2 * up)]})
     p.update(wings(-6 * up + 3 * math.sin(t * G.TAU * 2)))
     return p
 
@@ -517,10 +585,16 @@ def idle(t):
 
 
 def think(t):
+    """The hand under the chin, patting it twice a loop (the hand tips 3
+    degrees and the elbow bends 3 more, lifting the hand onto the chin),
+    the head swaying a little as it thinks."""
     a = math.sin(t * G.TAU)
-    p = with_stand(right(ARM_CHIN), {
-        "chest": [("x", 5), ("y", -2)], "spine": [("x", 2)],
-        "head": [("x", 4 + 1.5 * a), ("y", -6), ("z", -10)], "neck": [("x", 1)],
+    pat = max(0.0, math.sin(t * G.TAU * 2)) ** 2
+    arm = dict(ARM_CHIN, **{"lowerArm.L": ARM_CHIN["lowerArm.L"] + [("z", -3 * pat)],
+                            "hand.L": ARM_CHIN["hand.L"] + [("y", -3 * pat)]})
+    p = with_stand(right(arm), {
+        "chest": [("x", 4), ("y", -2)], "spine": [("x", 2)],
+        "head": [("x", 6 + 1.2 * a), ("y", -6), ("z", -10)],
         "feeler.LR.2": [("x", 4 * a)], "feeler.L.3": [("x", 8 * a)], "feeler.R.3": [("x", -6 * a)],
     }, wings(4 + 6 * math.sin(t * G.TAU + 0.5), bend=3 * a))
     return p
@@ -655,21 +729,36 @@ CLIP_FACE = {
 # Stress poses for the clipping check: the joint limits at their ends.
 STRESS = {
     "arms-down": compose(STAND, {"upperArm.LR": [("y", 8)]}),
-    "wave": compose(STAND, right(ARM_WAVE), WAVE_HEAD),
+    "wave-in": compose(STAND, right({**ARM_WAVE, "lowerArm.L": [("y", -52)], "hand.L": [("y", 14)]}), WAVE_HEAD),
+    "wave-out": compose(STAND, right({**ARM_WAVE, "lowerArm.L": [("y", -28)], "hand.L": [("y", -14)]}), WAVE_HEAD),
     "think": compose(STAND, right(ARM_CHIN), THINK_HEAD),
-    "think-left": compose(STAND, ARM_CHIN, {"head": [("x", 4), ("y", 6), ("z", 10)], "chest": [("x", 5)]}),
+    "think-pat": think(0.25),
+    "think-left": compose(STAND, ARM_CHIN, {"head": [("x", 6), ("y", 6), ("z", 10)], "chest": [("x", 4)]}),
     "point-forward": compose(STAND, right(ARM_POINT_FWD)),
     "point-side": compose({k.replace(".L", ".LR"): v for k, v in ARM_POINT_SIDE.items()}),
+    "point-high": compose(STAND, right(ARM_POINT_HIGH), POINT_HIGH_HEAD),
+    "point-high-spread": compose(STAND, right(ARM_POINT_HIGH), POINT_HIGH_HEAD, wings(SPREAD)),
+    "point-high-folded": compose(STAND, right(ARM_POINT_HIGH), POINT_HIGH_HEAD, wings(FOLD)),
+    "point-across": compose(STAND, right(ARM_POINT_ACROSS), ACROSS_HEAD),
+    "point-behind": compose(STAND, right(ARM_POINT_BEHIND), BEHIND_TURN),
+    "point-behind-spread": compose(STAND, right(ARM_POINT_BEHIND), BEHIND_TURN, wings(SPREAD)),
+    "arm-back-limit": {"upperArm.LR": [("y", 25), ("z", 40)], "lowerArm.LR": [("z", -4)]},
+    "arm-back-folded": compose({"upperArm.LR": [("y", 25), ("z", 40)], "lowerArm.LR": [("z", -4)]}, wings(FOLD)),
+    "elbow-limit": {"upperArm.LR": [("y", 20), ("z", -60)], "lowerArm.LR": [("z", -110)]},
     "hands-together": compose(ARMS_TOGETHER),
     "stretch": compose(ARMS_STRETCH, {"chest": [("x", -6)], "head": [("x", -9)]}),
     "crouch": compose(STAND, {"upperLeg.LR": [("x", -40)], "lowerLeg.LR": [("x", 75)], "foot.LR": [("x", -35)],
                               "chest": [("x", 10)], "loc": {"hips": (0, -0.075, 0.05)}}),
-    "head-left": compose(STAND, {"head": [("z", 40)], "neck": [("z", 15)]}),
+    "head-left": compose(STAND, {"head": [("z", 40)], "neck": [("z", 15)], "chest": [("z", 12)]}),
     "head-right": compose(STAND, {"head": [("z", -40)], "neck": [("z", -15)]}),
-    "head-tilt": compose(STAND, {"head": [("y", 10)], "neck": [("y", 4)]}),
-    "head-down": compose(STAND, {"head": [("x", 20)], "neck": [("x", 10)]}),
-    "head-up": compose(STAND, {"head": [("x", -10)], "neck": [("x", -4)]}),
-    "head-turn-tilt": compose(STAND, {"head": [("z", 40), ("y", 10), ("x", 6)], "neck": [("z", 15), ("y", 4)]}),
+    "head-tilt": compose(STAND, {"head": [("y", 15)], "neck": [("y", 5)]}),
+    "head-down": compose(STAND, {"head": [("x", 20)], "neck": [("x", 10)], "chest": [("x", 10)]}),
+    "look-up": compose(STAND, LOOK_UP),
+    "look-up-turn": compose(STAND, LOOK_UP, {"head": [("z", -40)], "neck": [("z", -15)]}),
+    "look-up-turn-tilt": compose(STAND, LOOK_UP, {"head": [("z", 40), ("y", 12)], "neck": [("z", 15), ("y", 4)]}),
+    "look-up-folded": compose(STAND, LOOK_UP, {"head": [("z", 30)], "neck": [("z", 10)]}, wings(FOLD)),
+    "look-up-spread": compose(STAND, LOOK_UP, {"head": [("z", -30)]}, wings(SPREAD)),
+    "head-turn-tilt": compose(STAND, {"head": [("z", 40), ("y", 15), ("x", 6)], "neck": [("z", 15), ("y", 5)]}),
     "wings-spread": compose(STAND, wings(SPREAD)),
     "wings-half": compose(STAND, wings(FOLD * 0.5)),
     "wings-folded": compose(STAND, wings(FOLD)),
@@ -692,7 +781,7 @@ ALLOW = [
     ("feeler.?", "head", ("feeler.?.1", 0.14)),
     ("wing-root", "body", None), ("wing-root", "collar", None), ("wing-root", "head", ("neck", 0.6)),
     ("wing-*", "wing-root", ("wing-*", 0.35)), ("wing-*", "body", ("wing-*", 0.3)), ("wing-*", "collar", ("wing-*", 0.3)),
-    ("wing-fore.?", "wing-hind.?", ("wing-fore.?.1", 0.3)),
+    ("wing-fore.?@*", "wing-hind.?@*", ("wing-fore.?.1", 0.3)),
 ]
 
 
@@ -711,7 +800,7 @@ def wings_back_sheet(ctx):
     import bpy
     fig = sys.modules[__name__]
     arm = ctx["arm"]
-    frame = dict(target=(0, 0, 0.56), dist=4.7, el=10, lens=60)
+    frame = dict(target=(0, 0, 0.64), dist=5.4, el=10, lens=60)
     paths = []
     for pid in WINGS_BACK:
         pipeline.apply_option(fig, pid)
@@ -723,7 +812,30 @@ def wings_back_sheet(ctx):
     return [ctx["montage"](paths, 3, _os.path.join(ctx["rd"], "wings-back.png"))]
 
 
-REVIEW_SHEETS = {"wings-back": wings_back_sheet}
+# the gestures the arm and head range is for: front and three-quarter with the
+# wings at rest, and three-quarter with them spread and folded
+GESTURES = ["arms-down", "wave-out", "think", "point-high", "point-across", "point-behind", "point-forward",
+            "hands-together", "look-up", "look-up-turn-tilt"]
+
+
+def _no_wings(pose):
+    return {k: v for k, v in pose.items() if not k.startswith("wing-")}
+
+
+def gestures_sheet(ctx):
+    from common import pipeline, rig
+    pipeline.apply_option(sys.modules[__name__], KINDS[0]["id"])
+    paths = []
+    for n in GESTURES:
+        base = _no_wings(STRESS[n])
+        for label, pose, az in (("front", base, 0), ("3/4", base, -35), ("3/4, wings spread", compose(base, wings(SPREAD)), -35),
+                                ("3/4, wings folded", compose(base, wings(FOLD)), -35)):
+            rig.apply_pose(ctx["arm"], pose)
+            paths.append(ctx["tile"](f"gesture-{n}-{label}", f"{n}, {label}", az=az, w=300, h=340))
+    return [ctx["montage"](paths, 8, os.path.join(ctx["rd"], "gestures.png"))]
+
+
+REVIEW_SHEETS = {"wings-back": wings_back_sheet, "gestures": gestures_sheet}
 
 
 if __name__ == "__main__":

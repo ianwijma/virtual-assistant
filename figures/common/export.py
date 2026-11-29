@@ -34,13 +34,16 @@ from . import anim, geom, gltfpost, rig
 
 ADDON = "bl_ext.blender_org.vrm"
 
-# expression -> (shape keys, overrides) ; overrides as (blink, lookAt, mouth)
+# expression -> (shape keys, overrides) ; overrides as (blink, lookAt, mouth).
+# The moods never mute the mouth (the visemes are made to add onto every
+# mood's mouth, face.mouth_shapes) and the open-eyed moods never stop a
+# blink; only the closed-eye ones (happy, relaxed) block it (R1-17).
 PRESETS = {
-    "happy": (["happy"], ("block", "none", "blend")),
-    "angry": (["angry"], ("blend", "none", "blend")),
-    "sad": (["sad"], ("blend", "none", "blend")),
-    "relaxed": (["relaxed"], ("block", "none", "blend")),
-    "surprised": (["surprised"], ("blend", "none", "blend")),
+    "happy": (["happy"], ("block", "none", "none")),
+    "angry": (["angry"], ("none", "none", "none")),
+    "sad": (["sad"], ("none", "none", "none")),
+    "relaxed": (["relaxed"], ("block", "none", "none")),
+    "surprised": (["surprised"], ("none", "none", "none")),
     "aa": (["aa"], None), "ih": (["ih"], None), "ou": (["ou"], None), "ee": (["ee"], None), "oh": (["oh"], None),
     "blink": (["blinkLeft", "blinkRight"], None),
     "blinkLeft": (["blinkLeft"], None), "blinkRight": (["blinkRight"], None),
@@ -50,6 +53,10 @@ PRESETS = {
 ADDON_PRESET = {"blinkLeft": "blink_left", "blinkRight": "blink_right", "lookUp": "look_up",
                 "lookDown": "look_down", "lookLeft": "look_left", "lookRight": "look_right"}
 LOOKS = ("lookUp", "lookDown", "lookLeft", "lookRight")
+
+# the springs' default gravity power (straight down), and the hands' colliders
+SPRING_GRAVITY = 0.08
+HAND_COLLIDER_RADIUS = 0.04 / geom.UNIT   # kit: a 4 cm sphere in each hand
 
 # Blender (x left, y back, z up) to glTF and VRM (x left, y up, z forward)
 TO_GLTF = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))
@@ -86,7 +93,10 @@ def prepare(fig):
     out = {}
     for g, objs in groups.items():
         name = fig.ID if g == "always" else g
-        objs.sort(key=lambda o: (o.name != "body", o.name))
+        # a part's `order` sets where its faces go in the joined mesh: a
+        # see-through part drawn in one call draws in face order (hind
+        # wings first, the fore wings over them)
+        objs.sort(key=lambda o: (o.name != "body", o.get("order", 0), o.name))
         out[name] = join(objs, name)
     return out
 
@@ -112,14 +122,8 @@ def eye_point(fig):
 
 
 def spring_specs(fig):
-    """The figure's spring chains (SPRINGS: [dict(name=, bones=[...],
-    stiffness=, drag=, gravity=, radius=, end=True)]); the default is the
-    feelers."""
-    springs = getattr(fig, "SPRINGS", None)
-    if springs is None:
-        springs = [dict(name=f"feeler.{side}", bones=[f"feeler.{side}.{i}" for i in (1, 2, 3)])
-                   for side in ("L", "R")]
-    return [dict(s) for s in springs]
+    """The figure's spring chains (see rig.spring_chains)."""
+    return rig.spring_chains(fig)
 
 
 def end_name(bone):
@@ -164,7 +168,7 @@ def default_colliders(fig, arm):
     unless a figure gives COLLIDERS = [dict(name=, bone=, centre=(kit),
     tail=(kit) for a capsule, radius=kit)]."""
     if hasattr(fig, "COLLIDERS"):
-        return [dict(c) for c in fig.COLLIDERS]
+        return [dict(c) for c in fig.COLLIDERS] + hand_colliders(fig, arm)
     b = arm.data.bones
     up = 1 / geom.UNIT
 
@@ -175,6 +179,26 @@ def default_colliders(fig, arm):
         out.append(dict(name="head", bone="head", centre=tuple(fig.HEAD_C), radius=min(fig.HEAD_R)))
     out.append(dict(name="body", bone="spine", centre=kit(b["hips"].head_local), tail=kit(b["neck"].head_local),
                     radius=getattr(fig, "BODY_COLLIDER_RADIUS", 0.45)))
+    out += hand_colliders(fig, arm)
+    return out
+
+
+def hand_colliders(fig, arm):
+    """A sphere in each hand (the middle of the hand bone), so a waving hand
+    pushes a feeler or a gill aside instead of passing through (R1-25).
+    HAND_COLLIDERS = False in a figure leaves them out."""
+    if not getattr(fig, "HAND_COLLIDERS", True):
+        return []
+    up = 1 / geom.UNIT
+    out = []
+    for side in ("L", "R"):
+        bn = f"hand.{side}"
+        if bn not in arm.data.bones:
+            continue
+        bone = arm.data.bones[bn]
+        c = (bone.head_local + bone.tail_local) / 2
+        out.append(dict(name=f"hand.{side}", bone=bn, centre=(c.x * up, c.z * up, -c.y * up),
+                        radius=getattr(fig, "HAND_COLLIDER_RADIUS", HAND_COLLIDER_RADIUS)))
     return out
 
 
@@ -252,7 +276,8 @@ def setup_springs(fig, arm, ext):
             j.node.bone_name = bn
             j.stiffness = spec.get("stiffness", 1.6)
             j.drag_force = spec.get("drag", 0.45)
-            j.gravity_power = spec.get("gravity", 0.0)
+            # a little gravity, so a chain settles downwards when the head tilts (R1-25)
+            j.gravity_power = spec.get("gravity", SPRING_GRAVITY)
             j.hit_radius = spec.get("radius", 0.01)
         for g in groups:
             sp.add_collider_group().collider_group_uuid = g.uuid
@@ -328,6 +353,18 @@ def setup_vrm(fig, arm, meshes, version="0.1.0"):
             b.node.mesh_object_name = ob.name
             b.index = key
             b.weight = 1.0
+    # the face's own expressions (face.CUSTOM: smile), named as their keys
+    from . import face as face_mod
+    for key in getattr(fig, "FACE_CUSTOM", face_mod.CUSTOM):
+        if key in keys and shape_moves(face, key):
+            ex = v1.expressions.custom.add()
+            ex.custom_name = key
+            b = ex.morph_target_binds.add()
+            b.node.mesh_object_name = face.name
+            b.index = key
+            b.weight = 1.0
+            ex.override_blink, ex.override_look_at, ex.override_mouth = "none", "none", "none"
+            custom[key] = [face]
     la = v1.look_at
     la.type = "expression"
     head = arm.data.bones["head"]
@@ -340,7 +377,8 @@ def setup_vrm(fig, arm, meshes, version="0.1.0"):
         rm.input_max_value = val
         rm.output_scale = 1.0
     springs = setup_springs(fig, arm, ext)
-    return dict(custom_expressions={camel(k): [o.name for o in v] for k, v in custom.items()},
+    return dict(custom_expressions={(camel(k) if k.startswith("body-") else k): [o.name for o in v]
+                                    for k, v in custom.items()},
                 look_at_offset=list(la.offset_from_head_bone), springs=springs)
 
 
@@ -382,7 +420,7 @@ def key_face(fig, arm, v1, name, frames, loop):
     xyzw)] for the VRMA lookAt node: lookUp/Down/Left/Right become a gaze
     direction relative to the head, as VRM Animation defines it (+Z ahead,
     yaw about Y towards +X the figure's left, pitch about X, extrinsic ZXY)."""
-    face_fn = getattr(fig, "CLIP_FACE", {}).get(name)
+    face_fn = anim.clip_faces(fig).get(name)
     ad = arm.data
     if ad.animation_data is None:
         ad.animation_data_create()
@@ -491,9 +529,45 @@ def export_glb(path, arm, fig):
     return r
 
 
+def thumbnail(fig, out, size=512):
+    """A square picture of the figure's head and shoulders for VRM's meta
+    (R1-33), rendered with the review lights. Returns the packed image."""
+    from . import pipeline, render
+    cam = render.setup()
+    arm = pipeline.armature(fig)
+    arm.hide_render = True
+    rig.apply_pose(arm, fig.CLIPS["stand"][0](0))
+    frame = getattr(fig, "RENDER_HEAD", render.HEAD)
+    render.aim(cam, frame["target"], -20, frame["el"], frame["dist"] * 1.25, frame["lens"])
+    render.label(cam, "", size, size)
+    path = os.path.join(tempfile.mkdtemp(), "thumbnail.png")
+    render.render_tile(path, size, size)
+    im = bpy.data.images.load(path, check_existing=False)
+    im.name = "thumbnail"
+    im.pack()
+    im.filepath = ""
+    im.filepath_raw = ""
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    anim.rest(arm)
+    return im
+
+
+def spring_followers(fig):
+    return rig.spring_followers(fig)
+
+
 def run(fig, out, debug_glb=False):
     from . import pipeline
     res = {}
+    thumb = None
+    try:
+        thumb = thumbnail(fig, out)
+    except Exception as e:  # keep going without a thumbnail, and say so
+        res["thumbnail_error"] = str(e)
+        print("[export] thumbnail failed:", e, flush=True)
     # only the figure goes out: drop the review scene (camera, lights, label, shadow)
     keep = set(pipeline.figure_objects()) | {pipeline.armature(fig)}
     for ob in list(bpy.context.scene.objects):
@@ -514,6 +588,8 @@ def run(fig, out, debug_glb=False):
     res["vrm_setup"] = setup_vrm(fig, arm, meshes)
     from bl_ext.blender_org.vrm.editor.extension import get_armature_extension
     v1 = get_armature_extension(arm.data).vrm1
+    if thumb is not None:
+        v1.meta.thumbnail_image = thumb
     errs, warns = vrm_check(arm)
     res["vrm_validation"] = dict(errors=errs, warnings=warns)
     print("[export] VRM add-on validation:", "errors" if errs else "no errors", errs, warns, flush=True)
@@ -541,12 +617,14 @@ def run(fig, out, debug_glb=False):
         p = os.path.join(clips_dir, f"{name}.vrma")
         try:
             r = bpy.ops.export_scene.vrma(filepath=p, armature_object_name=arm.name)
+            js, bn = gltfpost.load(p)
             if gaze:
-                js, bn = gltfpost.load(p)
                 gltfpost.add_look_at_track(js, bn, [t for t, _ in gaze], [q for _, q in gaze],
                                            v1.look_at.offset_from_head_bone)
-                gltfpost.save(p, js, bn)
-            res["vrma"][name] = dict(result=list(r), keys=b - a + 1, face=face,
+            flips = gltfpost.canonical_rotations(js, bn)
+            gltfpost.exact_scales(js)
+            gltfpost.save(p, js, bn)
+            res["vrma"][name] = dict(result=list(r), keys=b - a + 1, face=face, quaternion_flips=flips,
                                      bytes=os.path.getsize(p) if os.path.exists(p) else 0)
         except Exception as e:  # keep going: report it
             res["vrma"][name] = dict(error=str(e))
@@ -560,6 +638,8 @@ def run(fig, out, debug_glb=False):
     humanoid = set(rig.HUMANOID.values())
     ends = set(res["vrm_setup"]["springs"]["ends"])
     extra = [b.name for b in arm.data.bones if b.name not in humanoid and b.name not in ends]
+    followers = spring_followers(fig)
+    tracked = [b for b in extra if b not in followers]
     tmp = None
     if debug_glb:
         glb = os.path.join(out, f"{fig.ID}.glb")
@@ -575,13 +655,17 @@ def run(fig, out, debug_glb=False):
     vjs, vbin = gltfpost.load(vrm_path)
     fps = sc.render.fps / sc.render.fps_base
     lengths = {n: ((f if loop else f - 1) if f > 1 else 0) / fps for n, (_fn, f, loop) in fig.CLIPS.items()}
-    tracks = gltfpost.copy_part_tracks((vjs, vbin), src, lambda n: n in extra, lengths)
+    tracks = gltfpost.copy_part_tracks((vjs, vbin), src, lambda n: n in tracked, lengths)
     res["part_tracks"] = tracks
+    res["part_track_quaternion_flips"] = gltfpost.canonical_rotations(vjs, vbin)
+    res["exact_scales"] = gltfpost.exact_scales(vjs)
     res["unused_uvs_removed"] = gltfpost.strip_unused_texcoords(vjs)
     vbin = gltfpost.repack(vjs, vbin)
     gltfpost.save(vrm_path, vjs, vbin)
     res["vrm"] = dict(path=vrm_path, bytes=os.path.getsize(vrm_path))
     res["manifest_axes"] = manifest_axes(vjs, arm, extra)
+    from . import manifest
+    res["manifest_limits"] = manifest.write_limits(fig, out, res["manifest_axes"])
     if debug_glb:
         gjs, gbin = src
         res["glb_rerooted"] = gltfpost.reroot_skinned_meshes(gjs)

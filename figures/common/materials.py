@@ -2,8 +2,14 @@
 parts. No style is baked in; the renderer gives the look later.
 
 A material's name is its role (`body`, `stripe`, `wing`, ...). Options in the
-manifest change these colours by name.
+manifest change these colours by name, or (the three-material scheme, see
+common.uv) give a material a painted texture per choice.
+
+ROUGHNESS is the family's one surface (R1-15): every material uses it
+unless a figure says otherwise.
 """
+
+ROUGHNESS = 0.6
 
 import bpy
 
@@ -21,7 +27,8 @@ def hex_str(h):
     return h if isinstance(h, str) else f"#{h:06X}"
 
 
-def make(name, colour, alpha=1.0, roughness=0.55, double_sided=False):
+def make(name, colour, alpha=1.0, roughness=None, double_sided=False):
+    roughness = ROUGHNESS if roughness is None else roughness
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -66,13 +73,15 @@ def load_image(path):
     return im
 
 
-def set_texture(m, path, cutout=None):
+def set_texture(m, path, cutout=None, alpha=True):
     """Give material m the picture at path for its colour and alpha, on the
     UV map. The picture's alpha cuts the outline: the material is drawn
     whole or not at all per sample (dithered), so outlines stay clean and
     nothing needs sorting; partial alpha (a glass pane) still shows through.
     cutout: None keeps the alpha as painted; a number in (0, 1) makes it
-    hard at that threshold. Replaces any earlier picture."""
+    hard at that threshold. alpha False: an opaque material (body, face),
+    the picture gives the colour only and the export writes OPAQUE.
+    Replaces any earlier picture."""
     nt = m.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
     tex = nt.nodes.get("texture")
@@ -90,6 +99,14 @@ def set_texture(m, path, cutout=None):
     cut = nt.nodes.get("cutout")
     for link in list(bsdf.inputs["Alpha"].links):
         nt.links.remove(link)
+    bsdf.inputs["Base Color"].default_value = (1, 1, 1, 1)
+    if not alpha:
+        bsdf.inputs["Alpha"].default_value = 1.0
+        tex.image = load_image(path)
+        tex.image.alpha_mode = "NONE"
+        m.surface_render_method = "DITHERED"
+        m["texture"] = path
+        return m
     if cutout is not None:
         if cut is None:
             cut = nt.nodes.new("ShaderNodeMath")

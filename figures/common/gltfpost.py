@@ -333,3 +333,55 @@ def find_paths(js):
             hits.append((where, o))
     walk(js, "")
     return hits
+
+
+def canonical_rotations(js, binc):
+    """Flip each rotation key of every animation so its dot product with the
+    key before is not negative (q and -q are the same turn). A reader that
+    blends quaternions component by component then never spins a bone the
+    long way round between two keys (R1-22). Returns the keys flipped."""
+    flipped = 0
+    done = set()
+    for a in js.get("animations", []):
+        for ch in a["channels"]:
+            if ch["target"].get("path") != "rotation":
+                continue
+            acc_i = a["samplers"][ch["sampler"]]["output"]
+            if acc_i in done:
+                continue
+            done.add(acc_i)
+            acc = js["accessors"][acc_i]
+            if "bufferView" not in acc or acc.get("sparse") or acc["componentType"] != FLOAT:
+                continue
+            bv = js["bufferViews"][acc["bufferView"]]
+            stride = bv.get("byteStride", 16)
+            base = bv.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            prev = None
+            vals = []
+            for k in range(acc["count"]):
+                off = base + k * stride
+                q = struct.unpack_from("<4f", binc, off)
+                if prev is not None and sum(x * y for x, y in zip(q, prev)) < 0:
+                    q = tuple(-x for x in q)
+                    struct.pack_into("<4f", binc, off, *q)
+                    flipped += 1
+                prev = q
+                vals.append(q)
+            # bounds, where the writer gave them, must match the new values
+            if vals and ("min" in acc or "max" in acc):
+                acc["min"] = [min(v[i] for v in vals) for i in range(4)]
+                acc["max"] = [max(v[i] for v in vals) for i in range(4)]
+    return flipped
+
+
+def exact_scales(js, tol=1e-5):
+    """Drop node scales that are 1 but for rounding (1 +- 3e-7 from the
+    exporter's matrix decomposition), so readers see an exact identity
+    (R1-33). Returns the node names changed."""
+    out = []
+    for n in js.get("nodes", []):
+        s = n.get("scale")
+        if s is not None and all(abs(x - 1.0) <= tol for x in s):
+            del n["scale"]
+            out.append(n.get("name"))
+    return out

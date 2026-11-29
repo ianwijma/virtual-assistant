@@ -112,7 +112,7 @@ def clip_state_fn(arm, name, frames, loop):
 
 def clip_segments(fig, arm, order):
     segs = []
-    face_fns = getattr(fig, "CLIP_FACE", {})
+    face_fns = anim.clip_faces(fig)
     idle = clip_state_fn(arm, "idle", fig.CLIPS["idle"][1], True) if "idle" in fig.CLIPS else None
     idle0 = idle(0) if idle else None
     for k, name in enumerate(order):

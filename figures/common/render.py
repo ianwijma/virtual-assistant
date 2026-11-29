@@ -3,7 +3,8 @@ into sheets with numpy (no PIL in Blender's Python). Each tile carries a
 label drawn by a text object in front of the camera.
 
 Sheets (about 1600 px wide), written to <out>/review/:
-turnaround, kinds, accessories, expressions, stress, clip-<name>, wire.
+turnaround, kinds, accessories, expressions, face-inbetweens, small-sizes,
+stress, clip-<name>, wire.
 """
 
 import math
@@ -339,7 +340,7 @@ def review(fig, out, quick=False, only=None, scale=1.0):
             paths = []
             # the face a state shows with this clip (CLIP_FACE: clip -> fn of t
             # giving {expression: weight}), so the contact sheet reads as played
-            face_fn = getattr(fig, "CLIP_FACE", {}).get(name)
+            face_fn = anim.clip_faces(fig).get(name)
             for i in range(n):
                 f = 1 + round(i * (frames - (0 if loop else 1)) / n)
                 anim.play(arm, act, f)
@@ -353,6 +354,16 @@ def review(fig, out, quick=False, only=None, scale=1.0):
             set_expression(None)
             written.append(montage(paths, 8, os.path.join(rd, f"clip-{name}.png")))
         rig.apply_pose(arm, {})
+
+    if want("face-inbetweens"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        written.append(face_inbetweens(fig, tile, head_frame, os.path.join(rd, "face-inbetweens.png")))
+
+    if want("small-sizes"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        written.append(small_sizes(fig, tile, full, head_frame, os.path.join(rd, "small-sizes.png")))
 
     if want("wire"):
         pipeline.apply_option(fig, k0, "none")
@@ -453,3 +464,91 @@ def bone_shapes(arm):
     ob = bpy.data.objects.new("bones", me)
     bpy.data.collections["review"].objects.link(ob)
     return ob
+
+
+# --------------------------------------------------------------------------
+# The face between its shapes, and the figure at the sizes the app uses
+
+
+INBETWEEN_ROWS = ["blink", "happy", "relaxed", "smile"]
+COMBOS = [("happy+aa", {"happy": 1, "aa": 1}), ("sad+oh", {"sad": 1, "oh": 1}), ("angry+ee", {"angry": 1, "ee": 1}),
+          ("smile+aa", {"smile": 1, "aa": 1}), ("surprised+oh", {"surprised": 1, "oh": 1}),
+          ("relaxed+ih", {"relaxed": 1, "ih": 1}), ("sad+blink", {"sad": 1, "blink": 1}),
+          ("angry+blink 0.5", {"angry": 1, "blink": 0.5}), ("surprised+blink 0.5", {"surprised": 1, "blink": 0.5}),
+          ("smile+blink 0.5", {"smile": 1, "blink": 0.5}), ("happy 0.5 > sad 0.5", {"happy": 0.5, "sad": 0.5}),
+          ("smile 0.5 > surprised 0.5", {"smile": 0.5, "surprised": 0.5})]
+
+
+def set_face(weights):
+    set_expression(None)
+    for n, w in weights.items():
+        set_expression_add(n, w)
+
+
+def face_inbetweens(fig, tile, head_frame, out):
+    """Each closing or mood shape at 0.25, 0.5, 0.75 and 1 from the front
+    and at 35 degrees, then moods with visemes and blinks on top, as VRM
+    adds them (the review's bar: every in-between a designed drawing)."""
+    paths = []
+    for name in INBETWEEN_ROWS:
+        for az, v in ((0, "front"), (-35, "35")):
+            for w in (0.25, 0.5, 0.75, 1.0):
+                set_face({name: w})
+                paths.append(tile(f"inb-{name}-{v}-{w}", f"{name} {w} {v}", frame=head_frame, az=az, w=220, h=220))
+    for label, wts in COMBOS:
+        for az, v in ((0, "front"), (-35, "35")):
+            set_face(wts)
+            paths.append(tile(f"combo-{label}-{v}", f"{label} {v}", frame=head_frame, az=az, w=220, h=220))
+    set_face({})
+    return montage(paths, 8, out)
+
+
+def small_sizes(fig, tile, full, head_frame, out, faces=("neutral", "smile", "happy", "sad", "surprised", "angry")):
+    """The whole figure at 64 and 128 px (front and three-quarter), the
+    head at 64 px with each mood and the idle at 128 px a quarter cycle
+    apart, each enlarged without smoothing to 256."""
+    shots = []
+    for size in (64, 128):
+        for az in (0, -35):
+            shots.append(tile(f"small-{size}-{az}", "", az=az, w=size, h=size))
+    for f in faces:
+        set_face({} if f == "neutral" else {f: 1.0})
+        fr = dict(head_frame, dist=head_frame["dist"] * 1.5)
+        shots.append(tile(f"small-head-{f}", "", frame=fr, az=-20, w=64, h=64))
+    set_face({})
+    # the idle at 128 px: four moments a quarter cycle apart (R1-19)
+    if "idle" in fig.CLIPS and "idle" in bpy.data.actions:
+        from . import pipeline
+        arm = pipeline.armature(fig)
+        act = bpy.data.actions["idle"]
+        n = fig.CLIPS["idle"][1]
+        for i in range(4):
+            rig.apply_pose(arm, {})
+            anim.play(arm, act, 1 + round(i * n / 4))
+            shots.append(tile(f"small-idle-{i}", "", az=-20, w=128, h=128))
+        rig.apply_pose(arm, fig.CLIPS["stand"][0](0))
+    big = []
+    for p in shots:
+        im = bpy.data.images.load(p, check_existing=False)
+        w, h = im.size
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        bpy.data.images.remove(im)
+        k = max(1, 256 // w)
+        a = np.kron(a, np.ones((k, k, 1), dtype=np.float32))
+        big.append(a)
+    paths = []
+    for i, a in enumerate(big):
+        img = bpy.data.images.new(f"_small{i}", a.shape[1], a.shape[0], alpha=True)
+        img.pixels = a.ravel()
+        q = shots[i].replace(".png", "-x.png")
+        img.filepath_raw = q
+        img.file_format = "PNG"
+        img.save()
+        bpy.data.images.remove(img)
+        paths.append(q)
+    for p in shots:
+        try:
+            os.remove(p)
+        except OSError:
+            pass
+    return montage(paths, 5, out)

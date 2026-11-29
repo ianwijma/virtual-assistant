@@ -131,6 +131,37 @@ def mouth_shout(W, H, bottom, droop=0.0):
     return fn
 
 
+def lid_line(w, y0, bend, thick, widen=1.0):
+    """A closed eye drawn on the open eye's grid: a stroke along the line
+    y0 + bend * x^2 (bend > 0: corners up, a calm closed eye; bend < 0: an
+    arch, the laughing eye), as thick as `thick` in the middle with round
+    ends. The columns keep the open eye's x (times widen), so the blend
+    from an open eye moves each column straight down or up: the upper lid
+    comes down, the lower lid comes up a little, and every in-between is a
+    lens of the same eye (see eye_shapes)."""
+    def fn(u, v):
+        su = math.sin(u * math.pi / 2)
+        x = w * widen * su
+        c = math.sqrt(max(0.0, 1 - su * su))
+        mid = y0 + bend * su * su
+        return x, mid + thick * c * v
+    return fn
+
+
+def squashed(w, h, lift=0.0, flat=0.0, top_k=1.0):
+    """An open eye whose lower edge is pushed up by a cheek: lift raises
+    the bottom (a fraction of h), flat makes it straighter (0: round,
+    1: flat). The top keeps its arc (times top_k)."""
+    def fn(u, v):
+        su = math.sin(u * math.pi / 2)
+        c = math.sqrt(max(0.0, 1 - su * su))
+        x = w * su
+        top = h * c * top_k
+        bot = -h * c * (1 - flat) - h * flat * min(1.0, 2.2 * c) + h * lift * c
+        return x, bot + (top - bot) * (v + 1) / 2
+    return fn
+
+
 def shifted(fn, dx, dy):
     def g(u, v):
         x, y = fn(u, v)
@@ -213,7 +244,20 @@ def ring_patch(head, fr, shapes, lift, n=16, rings=3, base="neutral", sx=1.0, sy
 EXPRESSIONS = ("happy", "angry", "sad", "relaxed", "surprised",
                "aa", "ih", "ou", "ee", "oh",
                "blinkLeft", "blinkRight",
-               "lookUp", "lookDown", "lookLeft", "lookRight")
+               "lookUp", "lookDown", "lookLeft", "lookRight",
+               "smile")
+# Face shape keys that are not VRM presets: each becomes a custom VRM
+# expression of the same name (export.py). `smile` is the open-eyed smile
+# (eyes pushed up from below, mouth corners up); `happy` stays the
+# closed-eye laugh, meant at full weight.
+CUSTOM = ("smile",)
+
+# The family face (the bee's): where the eyes and the mouth sit on a round
+# chibi head, in FaceSpec's terms. Figures of the family start from it:
+# FaceSpec(**{**FAMILY, "mouth_y": -24}). eye_x 19.5 keeps the far eye off
+# the head's silhouette in a 35 degree view (R1-14).
+FAMILY = dict(eye_x=19.5, eye_y=-4, eye_s=0.98, mouth_y=-24, mouth_s=0.86, gaze=(0.072, 0.053),
+              blush_at=(15, -14), blush_r=0.15, blush_sy=0.6, lids=True)
 
 
 class FaceSpec:
@@ -221,8 +265,12 @@ class FaceSpec:
 
     def __init__(self, eye_x=23, eye_y=-4, eye_s=1.08, mouth_y=-25, mouth_s=0.85,
                  blush=True, eye_lift=0.012, gaze=(0.055, 0.045),
-                 rim=0.0, blush_at=(14, -15), blush_r=0.14, blush_sy=0.6):
+                 rim=0.0, blush_at=(14, -15), blush_r=0.14, blush_sy=0.6, lids=False):
         self.eye_x, self.eye_y, self.eye_s = eye_x, eye_y, eye_s
+        # lids True: sad and angry lower a lid of the head's colour over an
+        # open eye (lid_shapes) instead of cutting the eye, so a blink still
+        # closes the eye under them (R1-17); the face then needs mats["lid"]
+        self.lids = lids
         self.mouth_y, self.mouth_s = mouth_y, mouth_s
         self.blush = blush
         self.eye_lift = eye_lift
@@ -233,6 +281,50 @@ class FaceSpec:
         self.rim = rim
         # blush: offset in degrees from the eye, radius, and squash
         self.blush_at, self.blush_r, self.blush_sy = blush_at, blush_r, blush_sy
+        # blush_mesh False: no blush patch in the face mesh; the body texture
+        # paints it as a soft tint instead (paint.blush), so the face needs
+        # no see-through material
+        self.blush_mesh = True
+
+    @classmethod
+    def family(cls, **over):
+        """The family face (FAMILY) with a figure's own changes."""
+        return cls(**{**FAMILY, **over})
+
+
+# the lid lines of the moods: y of the upper lid at x, in the eye's frame
+def ANGRY_CUT(x, side, s=1.0):
+    return 0.035 + 0.55 * (x * side)
+
+
+def SAD_CUT(x, side, s=1.0):
+    return 0.05 - 0.5 * (x * side)
+
+
+def lid_shapes(spec, side, size):
+    """The lid over one eye, per key: a band of the head's colour from the
+    lid line (its lower edge, v = -1) up past the eye's top (v = +1). At
+    rest it lies just above the eye; sad and angry bring its edge down to
+    their lid lines. It moves no eye vertex, so a blink adds cleanly."""
+    w, h = size["w"], size["h"]
+    W = w * 1.18
+    margin = 0.012 * spec.eye_s
+
+    def top(x):
+        q = min(1.0, abs(x) / W)
+        return h * math.sqrt(max(0.0, 1 - q * q)) + margin + 0.25 * h * q * q
+
+    def make(cut):
+        def fn(u, v):
+            su = math.sin(u * math.pi / 2)
+            x = W * su
+            t = top(x)
+            edge = t - 0.004 if cut is None else max(-h * 0.85, min(t - 0.004, cut(x)))
+            return x, edge + (t - edge) * (v + 1) / 2
+        return fn
+    return {"neutral": make(None),
+            "sad": make(lambda x: SAD_CUT(x, side)),
+            "angry": make(lambda x: ANGRY_CUT(x, side))}
 
 
 def eye_shapes(spec, side):
@@ -240,21 +332,32 @@ def eye_shapes(spec, side):
     s = spec.eye_s
     w, h = 0.13 * s, 0.19 * s
     gx, gy = spec.gaze
-    closed = arc(0.12 * s, math.pi * 0.8, 0.03 * s, -0.07 * s, up=False)
-    happy = arc(0.12 * s, math.pi * 0.8, 0.03 * s, 0.07 * s, up=True)
+    # Closed eyes are lids on the open eye's columns (lid_line): the blend
+    # from open is a lens that narrows, mostly from above, never a half disc.
+    # Blink: a calm line low in the eye, corners a little up.
+    closed = lid_line(w, -0.42 * h, 0.30 * h, 0.18 * w, widen=1.06)
+    # Laugh: an arch high in the eye; its in-betweens are the eye pushed up
+    # from below by the cheek.
+    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.27 * w, widen=1.08)
     open_ = ellipse(w, h)
-    angry = ellipse(w, h, cut=lambda x: 0.035 + 0.55 * (x * side))
-    sad = ellipse(w, h, cut=lambda x: 0.05 - 0.5 * (x * side))
-    relaxed = ellipse(w, h * 0.98, cut=lambda x: -0.005 - 0.6 * x * x)
+    if getattr(spec, "lids", False):
+        angry = sad = open_  # the lid comes down instead (lid_shapes)
+    else:
+        angry = ellipse(w, h, cut=lambda x: ANGRY_CUT(x, side, s))
+        sad = ellipse(w, h, cut=lambda x: SAD_CUT(x, side, s))
+    # content, half-lidded: the upper lid low and level, the lower lid a little up
+    relaxed = ellipse(w, h * 0.92, cy=0.03 * h, cut=lambda x: -0.02 * s - 0.55 * x * x)
     surprised = ellipse(w * 1.12, h * 1.1)
+    # the open-eyed smile: the lower lid pushed up and straighter by the cheek
+    smile = squashed(w * 1.02, h, lift=0.32, flat=0.4, top_k=0.97)
     S = {
         "neutral": open_, "happy": happy, "angry": angry, "sad": sad,
-        "relaxed": relaxed, "surprised": surprised,
+        "relaxed": relaxed, "surprised": surprised, "smile": smile,
         "lookLeft": shifted(open_, gx, 0), "lookRight": shifted(open_, -gx, 0),
         "lookUp": shifted(open_, 0, gy), "lookDown": shifted(open_, 0, -gy),
     }
     S["blinkLeft" if side > 0 else "blinkRight"] = closed
-    return S, dict(w=w, h=h)
+    return S, dict(w=w, h=h, closed_y=-0.42 * h, happy_y=0.30 * h)
 
 
 def highlight_shapes(spec, side, size):
@@ -262,9 +365,13 @@ def highlight_shapes(spec, side, size):
     w, h = size["w"], size["h"]
     gx, gy = spec.gaze
     lift_on = spec.eye_lift + 0.004
-    lift_off = spec.eye_lift - 0.003
+    # just under the eye: a closing highlight shrinks with the lid and only
+    # drops under the dark at about 80 % closed, when it is already small
+    lift_off = spec.eye_lift - 0.001
     main = (-w * 0.3, h * 0.38, w * 0.33)
     small = (w * 0.32, -h * 0.28, w * 0.15)
+    closed_y = size.get("closed_y", -0.07 * spec.eye_s)
+    happy_y = size.get("happy_y", 0.07 * spec.eye_s)
 
     def hide(at):
         return ((at[0], at[1], 0.0), lift_off)
@@ -276,15 +383,18 @@ def highlight_shapes(spec, side, size):
     for c, is_main in ((main, True), (small, False)):
         S = {
             "neutral": keep(c),
-            "happy": hide((0, 0.07 * spec.eye_s)),
+            # each highlight closes towards the lid line below or above it,
+            # so it stays inside the narrowing lens
+            "happy": hide((c[0] * 0.8, happy_y - (0.25 * h if not is_main else 0.0))),
             "angry": keep(c, dy=-0.115 if is_main else 0.0, k=0.7),
             "sad": keep(c, dy=-0.09 if is_main else 0.0, k=0.75),
-            "relaxed": keep(c, dy=-0.12 if is_main else 0.0, k=0.7) if is_main else hide((c[0], c[1])),
+            "relaxed": keep(c, dy=-0.12 if is_main else 0.02, k=0.7 if is_main else 0.8),
             "surprised": keep(c, k=1.2),
+            "smile": keep(c, dy=-0.02 * h if is_main else 0.10 * h, k=0.95),
             "lookLeft": keep(c, dx=gx), "lookRight": keep(c, dx=-gx),
             "lookUp": keep(c, dy=gy), "lookDown": keep(c, dy=-gy),
         }
-        S["blinkLeft" if side > 0 else "blinkRight"] = hide((0, -0.07 * spec.eye_s))
+        S["blinkLeft" if side > 0 else "blinkRight"] = hide((c[0] * 0.8, closed_y))
         out.append((S, lift_on))
     return out
 
@@ -293,15 +403,21 @@ def mouth_shapes(spec):
     """2D shapes of the mouth and the tongue per key."""
     s = spec.mouth_s
     W, H, top = 0.13 * s, 0.15 * s, 0.04 * s
+    # The visemes add onto any mood's mouth (VRM mouth override "none"), so
+    # each only opens the neutral mouth (taller, wider or rounder) and never
+    # closes it: a viseme lower than neutral would turn a thin sad or relaxed
+    # line inside out.
     M = {
         "neutral": ("d", dict(W=W, H=H, top=top)),
         "aa": ("d", dict(W=W * 1.15, H=H * 1.75, top=top * 1.4)),
-        "ih": ("d", dict(W=W * 1.35, H=H * 0.5, top=top * 0.8, curve=0.012)),
-        "ou": ("o", dict(W=W * 0.55, H=H * 0.62, cy=-0.02)),
-        "ee": ("d", dict(W=W * 1.35, H=H * 0.78, top=top, curve=0.03)),
+        "ih": ("d", dict(W=W * 1.32, H=H * 1.0, top=top * 1.05, curve=0.012)),
+        "ou": ("o", dict(W=W * 0.55, H=H * 0.66, cy=-0.02)),
+        "ee": ("d", dict(W=W * 1.38, H=H * 1.08, top=top * 1.1, curve=0.03)),
         "oh": ("o", dict(W=W * 0.85, H=H * 0.95, cy=-0.035)),
         "happy": ("d", dict(W=W * 1.35, H=H * 1.25, top=top * 1.2, curve=0.045)),
-        "sad": ("arc", dict(R=0.1, span=math.pi * 0.6, thick=0.022, mid=-0.01, up=True)),
+        "smile": ("d", dict(W=W * 1.22, H=H * 1.0, top=top * 1.1, curve=0.04)),
+        # a small pout, flat below and round above: speech opens it downwards
+        "sad": ("shout", dict(W=W * 0.85, H=H * 0.42, bottom=-0.035, droop=0.035)),
         "angry": ("shout", dict(W=W * 1.05, H=H * 0.55, bottom=-0.07, droop=0.03)),
         "surprised": ("o", dict(W=W * 0.62, H=H * 0.75, cy=-0.03)),
         "relaxed": ("arc", dict(R=0.09, span=math.pi * 0.6, thick=0.02, mid=-0.02, up=False)),
@@ -377,6 +493,14 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
             HS = fill(HS)
             base, faces, kv = ring_patch(head, fr, HS, lift, n=14, rings=2)
             part.add(base, faces, mats["light"], kv)
+        if getattr(spec, "lids", False):
+            # over the eye and its highlights, in the head's colour: material
+            # mats["lid"] + ".L" / ".R" (the figure points each at the head's
+            # colour round that eye, e.g. uv.by_material)
+            LS = fill(lid_shapes(spec, side, size))
+            base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in LS.items()}, spec.eye_lift + 0.008,
+                                         nu=14, nv=2)
+            part.add(base, faces, f"{mats.get('lid', 'lid')}.{'L' if side > 0 else 'R'}", kv)
 
     fr = head.frame(0, spec.mouth_y)
     mshapes, tongue, hide_lift = mouth_fn(spec)
@@ -418,7 +542,7 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
           for k, (cx, cy, rx, ry, lf) in layout_shapes.items()}
     part.add(tv.pop("neutral"), tfaces, mats["tongue"], tv)
 
-    if spec.blush:
+    if spec.blush and getattr(spec, "blush_mesh", True) and "blush" in mats:
         for side in (1, -1):
             frb = head.frame(side * (spec.eye_x + spec.blush_at[0]), spec.eye_y + spec.blush_at[1])
             r = spec.blush_r * spec.eye_s

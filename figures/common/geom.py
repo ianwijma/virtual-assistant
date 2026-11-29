@@ -65,13 +65,24 @@ class Part:
         self.info = dict(part=name, **info)
         self.smooth = True
         self.uvs = None  # per-vertex (u, v), made when a chunk brings uvs
+        self.face_uvs = None  # per-face corner (u, v), made when a chunk brings face_uvs
 
-    def add(self, verts, faces, mat, keys=None, uvs=None):
+    def add(self, verts, faces, mat, keys=None, uvs=None, face_uvs=None):
         """Append geometry. keys maps a shape-key name to this chunk's verts;
-        uvs, if given, is a (u, v) per vertex (texture space, 0..1). Parts
-        with any uvs get a UV map "UVMap"; chunks without uvs get (0, 0)."""
+        uvs, if given, is a (u, v) per vertex (texture space, 0..1);
+        face_uvs, if given, is a tuple of (u, v) per corner of each face, for
+        UVs with seams (common.uv makes them). Parts with any UVs get a UV
+        map "UVMap"; chunks without UVs get (0, 0)."""
         keys = keys or {}
         off = len(self.verts)
+        if face_uvs is not None or self.face_uvs is not None:
+            if self.face_uvs is None:
+                self.face_uvs = [None] * len(self.faces)
+            if face_uvs is not None:
+                assert len(face_uvs) == len(faces), f"{self.name}: face_uvs have the wrong length"
+                self.face_uvs.extend(tuple((float(u), float(v)) for u, v in f) for f in face_uvs)
+            else:
+                self.face_uvs.extend([None] * len(faces))
         if uvs is not None or self.uvs is not None:
             if self.uvs is None:
                 self.uvs = [(0.0, 0.0)] * off
@@ -114,11 +125,20 @@ class Part:
         bm.to_mesh(me)
         bm.free()
         me.shade_smooth() if self.smooth else me.shade_flat()
-        if self.uvs is not None:
+        if self.uvs is not None or self.face_uvs is not None:
             uv = me.uv_layers.new(name="UVMap")
             lv = [0] * len(me.loops)
             me.loops.foreach_get("vertex_index", lv)
-            uv.data.foreach_set("uv", [c for i in lv for c in self.uvs[i]])
+            per_vertex = self.uvs or [(0.0, 0.0)] * len(self.verts)
+            data = [per_vertex[i] for i in lv]
+            if self.face_uvs is not None:
+                # from_pydata keeps the faces and their corners in order
+                k = 0
+                for f, fu in zip(self.faces, self.face_uvs):
+                    if fu is not None:
+                        data[k:k + len(f)] = fu
+                    k += len(f)
+            uv.data.foreach_set("uv", [c for p in data for c in p])
         ob = bpy.data.objects.new(self.name, me)
         collection.objects.link(ob)
         if self.keys:
@@ -138,14 +158,18 @@ class Part:
 # Parametric surfaces
 
 
-def grid_surface(fn, nu, nv, wrap_u=True, pole0=False, pole1=False):
+def grid_surface(fn, nu, nv, wrap_u=True, pole0=False, pole1=False, vs=None):
     """A surface fn(u, v) -> point, u in [0, 1) round (or [0, 1] if not
     wrapped), v in [0, 1] along. pole0/pole1 collapse the first or last row
-    into one vertex, which closes a surface of revolution."""
+    into one vertex, which closes a surface of revolution. vs: the rows' v
+    values (from 0 to 1) instead of nv even rows, e.g. rows on colour
+    borders so they can be UV seams."""
     us = [i / nu for i in range(nu)] if wrap_u else [i / nu for i in range(nu + 1)]
+    if vs is not None:
+        nv = len(vs) - 1
     verts, rows = [], []
     for j in range(nv + 1):
-        v = j / nv
+        v = vs[j] if vs is not None else j / nv
         if (j == 0 and pole0) or (j == nv and pole1):
             rows.append([len(verts)] * len(us))
             verts.append(tuple(fn(0.0, v)))
@@ -187,16 +211,17 @@ def depth_at(depth, ca):
     return depth
 
 
-def lathe(radius, height, c=(0, 0, 0), depth=1.0, nu=32, nv=18, t0=0.0, t1=1.0, pole0=True, pole1=True):
+def lathe(radius, height, c=(0, 0, 0), depth=1.0, nu=32, nv=18, t0=0.0, t1=1.0, pole0=True, pole1=True, vs=None):
     """Surface of revolution round the y axis: radius(t) and height(t) for t
-    from t0 to t1; depth squashes it front to back (see depth_at)."""
+    from t0 to t1; depth squashes it front to back (see depth_at). vs: the
+    rows (fractions from t0 to t1) instead of nv even ones."""
     def fn(u, v):
         t = t0 + (t1 - t0) * v
         a = TAU * u
         r = radius(t)
         ca = math.cos(a)
         return (c[0] + r * math.sin(a), c[1] + height(t), c[2] + r * ca * depth_at(depth, ca))
-    return grid_surface(fn, nu, nv, pole0=pole0, pole1=pole1)
+    return grid_surface(fn, nu, nv, pole0=pole0, pole1=pole1, vs=vs)
 
 
 def catmull(points, n):
@@ -504,3 +529,39 @@ def filled_sheet(outlines, spacing=0.12):
     used = sorted({i for f in faces for i in f})
     remap = {o: n for n, o in enumerate(used)}
     return [verts[i] for i in used], [tuple(remap[i] for i in f) for f in faces]
+
+
+# --------------------------------------------------------------------------
+# The family hand: a soft mitten
+
+
+def oriented_ellipsoid(c, axes, r, nu=16, nv=10):
+    """An ellipsoid at c with radii r along the three unit vectors axes
+    (kit space)."""
+    a, b, d = (Vector(x).normalized() for x in axes)
+    v, f = ellipsoid((0, 0, 0), r, nu, nv)
+    C = Vector(c)
+    return [tuple(C + a * p[0] + b * p[1] + d * p[2]) for p in v], f
+
+
+def mitten(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0, nu=16, nv=10):
+    """The family's hand (R1-15): a soft mitten at the end of an arm. wrist
+    and along (the arm's direction) in kit space; front is the side the
+    thumb sits on. A rounded paddle (length along the arm, width across it
+    towards front, thickness the third way) and a short round thumb on its
+    front edge, angled out. Two closed shells; weight them rigidly to the
+    hand bone. Returns verts, faces."""
+    A = Vector(along).normalized()
+    Fr = (Vector(front) - A * Vector(front).dot(A)).normalized()
+    T = A.cross(Fr).normalized()
+    c = Vector(wrist) + A * (length * 0.9)
+    v, f = oriented_ellipsoid(c, (A, Fr, T), (length, width, thick), nu, nv)
+    if thumb:
+        tc = Vector(wrist) + A * (length * 0.62) + Fr * (width * 0.82)
+        ta = (A * 0.55 + Fr * 0.83).normalized()
+        tv, tf = oriented_ellipsoid(tc, (ta, ta.cross(T), T),
+                                    (0.072 * thumb, 0.05 * thumb, 0.055 * thumb), 10, 6)
+        o = len(v)
+        v += tv
+        f += [tuple(i + o for i in fc) for fc in tf]
+    return v, f

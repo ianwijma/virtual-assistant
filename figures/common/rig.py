@@ -239,3 +239,51 @@ def add_pose(a, b):
         out["loc"] = {bn: tuple(x + y for x, y in zip(la.get(bn, (0, 0, 0)), lb.get(bn, (0, 0, 0))))
                       for bn in set(la) | set(lb)}
     return out
+
+
+# --------------------------------------------------------------------------
+# Rolls along chains, and the spring chains
+
+
+def roll_for_x(head, tail, x_axis):
+    """The roll vector (where the local Z points, as Bone.roll takes it, in
+    Blender space) that makes a bone's local X lie along x_axis (a kit
+    vector): Z = X x Y. Use the same x_axis on every bone of a chain (its
+    main bend axis) so all its bones bend about their own x (R1-23)."""
+    y = (K(tail) - K(head)).normalized()
+    x = (K(x_axis) - K((0, 0, 0)))
+    x = (x - y * x.dot(y)).normalized()
+    return tuple(x.cross(y))
+
+
+def chain(name, points, parent, bend_axis, side=None):
+    """Bones along points (kit), named name.<side>.1, .2, ..., the first
+    hanging from parent, every one with its local X on bend_axis (kit),
+    the chain's bend axis (for the left side; mirrored() mirrors it)."""
+    stem = f"{name}.{side}" if side else name
+    out = []
+    for i in range(len(points) - 1):
+        out.append(Bone(f"{stem}.{i + 1}", tuple(points[i]), tuple(points[i + 1]),
+                        parent if i == 0 else f"{stem}.{i}",
+                        roll=roll_for_x(points[i], points[i + 1], bend_axis)))
+    return out
+
+
+def spring_chains(fig):
+    """The figure's spring chains (SPRINGS: [dict(name=, bones=[...],
+    stiffness=, drag=, gravity=, radius=, end=True)]); the default is the
+    feelers."""
+    springs = getattr(fig, "SPRINGS", None)
+    if springs is None:
+        springs = [dict(name=f"feeler.{side}", bones=[f"feeler.{side}.{i}" for i in (1, 2, 3)])
+                   for side in ("L", "R")]
+    return [dict(s) for s in springs]
+
+
+def spring_followers(fig):
+    """Every spring chain's bones after its root: the spring moves them, so
+    clips key them at rest and the export leaves them out (R1-25)."""
+    out = set()
+    for spec in spring_chains(fig):
+        out.update(spec["bones"][1:])
+    return out

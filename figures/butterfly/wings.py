@@ -1,17 +1,21 @@
-"""The butterfly's wings: outlines, the shared wing meshes' outline, the UV
+"""The butterfly's wings: outlines, the two trimmed wing meshes, the UV
 layout, and one painted texture per wing pattern.
 
-Every pattern uses the same four wing meshes and bones. A pattern's own
-outline (a swallowtail's tails, a morpho's round wings) is cut out of its
-texture's alpha; the mesh covers the union of all outlines, a little grown.
+Every pattern uses the same four wing bones. There are two sets of wing
+meshes, shown or hidden by the pattern: `round` covers the plain and the
+round outlines (std, round), `tailed` the long-tailed outline. A pattern's
+own outline (a morpho's round wings, a swallowtail's tails) is cut out of
+its texture's alpha; its set's mesh covers only the outlines of that set, a
+little grown, so little of the mesh is cut away.
 
 Coordinates are the concept's (docs/design/visual/examples/chibi-designs-4.js,
 BF.upper / BF.lower and OUT): x out from the body, y up, the hinge at the
 origin, before the wing is scaled and set on the body (see build.py).
 
-One texture holds both wings of a pattern: the fore wing on the left, the
-hind wing on the right. Left and right wings share it (mirrored geometry);
-the sheet is one surface, so both faces show the pattern.
+One texture of 1024 by 512 holds both wings of a pattern, each turned so
+the two islands pack tightly (`PACK`, found by `pack_search`). Left and
+right wings share it (mirrored geometry); the sheet is one surface, so both
+faces show the pattern.
 """
 
 import math
@@ -23,7 +27,7 @@ from common import geom as G
 from common import texture as T
 from common.texture import rgb, smoothstep
 
-SIZE = 1024
+SIZE = (1024, 512)      # width, height of a wing texture
 
 # --------------------------------------------------------------------------
 # Outlines (concept units)
@@ -53,8 +57,15 @@ HIND = {
                     (.7, -1.38), (.64, -1.04), (.4, -.98), (.14, -.7), (.02, -.34)], TAIL_TURN, TAIL_SCALE),
 }
 ORIGIN = {"fore": (.1, .05), "hind": (.08, -.04)}
-MARGIN = 0.035          # the mesh reaches this far past every outline
+MARGIN = 0.035          # the mesh reaches this far past every outline of its set
 N_OUT = 240             # points on a smoothed outline
+
+# the two mesh sets and the outlines each covers
+VARIANTS = {"round": ["std", "round"], "tailed": ["tailed"]}
+
+
+def variant_of(shape):
+    return next(v for v, names in VARIANTS.items() if shape in names)
 
 
 def tailed_hind(p):
@@ -67,39 +78,126 @@ def outline(which, name):
     return G.smooth_outline(pts, N_OUT)
 
 
-def mesh_outlines(which):
-    """The outlines the wing mesh must cover, grown by MARGIN."""
+def mesh_outlines(which, variant):
+    """The outlines the wing mesh of a set must cover, grown by MARGIN."""
     names = FORE if which == "fore" else HIND
-    return [G.inset(G.smooth_outline(names[n], 72), -MARGIN) for n in names]
+    return [G.inset(G.smooth_outline(names[n], 72), -MARGIN) for n in VARIANTS[variant]]
 
 
-def _bbox(which):
-    P = [p for o in mesh_outlines(which) for p in o]
-    pad = 0.02
-    return (min(p[0] for p in P) - pad, min(p[1] for p in P) - pad, max(p[0] for p in P) + pad,
-            max(p[1] for p in P) + pad)
+# --------------------------------------------------------------------------
+# The UV layout: each wing's island turned by an angle and packed with the
+# other into the 2:1 texture. The angles come from pack_search (a search over
+# both islands' turns, 2 degree steps; about 72 % of the texture is inside an
+# island for the round set, 67 % for the tailed); the placement for the
+# chosen angles is worked out here the same way.
+
+PACK = {"round": (168, 62), "tailed": (290, 4)}     # degrees: fore, hind
+RES = 0.012             # concept units per raster cell while packing
+GUTTER = 0.03           # concept units between islands and to the border
 
 
-def layout():
-    """UV box and xy box of each wing in the texture (same aspect)."""
-    out = {}
-    for which, (u0, u1) in (("fore", (0.004, 0.622)), ("hind", (0.634, 0.996))):
-        x0, y0, x1, y1 = _bbox(which)
-        s = min((u1 - u0) / (x1 - x0), 0.992 / (y1 - y0))
-        h = (y1 - y0) * s
-        v0 = 0.5 - h / 2
-        out[which] = ((u0, v0, u0 + (x1 - x0) * s, v0 + h), (x0, y0, x1, y1), s)
-    return out
+def _raster(P, ang):
+    c, s = math.cos(ang), math.sin(ang)
+    Q = [[(x * c - y * s, x * s + y * c) for x, y in p] for p in P]
+    xs = [q[0] for p in Q for q in p]
+    ys = [q[1] for p in Q for q in p]
+    x0, y0 = min(xs), min(ys)
+    X, Y = np.meshgrid(np.arange(x0, max(xs) + RES, RES) + RES / 2, np.arange(y0, max(ys) + RES, RES) + RES / 2)
+    m = np.zeros(X.shape, bool)
+    for p in Q:
+        m |= T.polygon_sdf(X, Y, p) < 0
+    return m, (x0, y0)
 
 
-LAYOUT = None
+def _profiles(m):
+    any_ = m.any(1)
+    w = m.shape[1]
+    right = np.where(any_, w - 1 - np.argmax(m[:, ::-1], 1), -10 ** 6)
+    left = np.where(any_, np.argmax(m, 1), 10 ** 6)
+    return right, left
 
 
-def uv(which, p):
-    global LAYOUT
-    LAYOUT = LAYOUT or layout()
-    uvb, xyb, _ = LAYOUT[which]
-    return T.uv_of(p, uvb, xyb)
+def _place(variant, af, ah, aspect=SIZE[0] / SIZE[1], rasters=None):
+    """Pack the hind island beside the fore island, slid in as far as it
+    goes at the best height. Returns (canvas height in cells, placement)."""
+    fm, fo = rasters[0] if rasters else _raster(mesh_outlines("fore", variant), math.radians(af))
+    hm, ho = rasters[1] if rasters else _raster(mesh_outlines("hind", variant), math.radians(ah))
+    fr, _ = _profiles(fm)
+    _, hl = _profiles(hm)
+    hf, wf = fm.shape
+    hh, wh = hm.shape
+    g = int(round(GUTTER / RES))
+    best = None
+    for d in range(-hh + 1, hf):
+        r0, r1 = max(0, d), min(hf, d + hh)
+        shift = wf + g if r1 <= r0 else int(np.max(fr[r0:r1] - hl[r0 - d:r1 - d])) + g + 1
+        width = max(wf, shift + wh) - min(0, shift)
+        height = max(hf, d + hh) - min(0, d)
+        Hc = max(height + 2 * g, (width + 2 * g) / aspect)
+        if best is None or Hc < best[0]:
+            best = (Hc, d, shift, width, height)
+    Hc, d, shift, width, height = best
+    Wc = aspect * Hc
+    ox = (Wc - width) / 2 - min(0, shift)
+    oy = (Hc - height) / 2 - min(0, d)
+    return Hc, {"fore": (math.radians(af), fo, (ox, oy)), "hind": (math.radians(ah), ho, (ox + shift, oy + d)),
+                "W": Wc, "H": Hc, "area": int(fm.sum() + hm.sum())}
+
+
+def pack_search(variant, step=10, fine=2):
+    """The best turns of the two islands (degrees): a coarse search over all
+    turns, then a fine one near the best. Slow (seconds); its result is PACK."""
+    def run(fa, ha):
+        F = {a: _raster(mesh_outlines("fore", variant), math.radians(a)) for a in fa}
+        H = {a: _raster(mesh_outlines("hind", variant), math.radians(a)) for a in ha}
+        return min((_place(variant, a, b, rasters=(F[a], H[b]))[0], a, b) for a in fa for b in ha)
+    _, a, b = run(range(0, 360, step), range(0, 360, step))
+    _, a, b = run(range(a - step + fine, a + step, fine), range(b - step + fine, b + step, fine))
+    return a % 360, b % 360
+
+
+_LAYOUT = {}
+
+
+def layout(variant):
+    if variant not in _LAYOUT:
+        _LAYOUT[variant] = _place(variant, *PACK[variant])[1]
+    return _LAYOUT[variant]
+
+
+def uv(which, p, variant):
+    L = layout(variant)
+    a, (x0, y0), (ox, oy) = L[which]
+    c, s = math.cos(a), math.sin(a)
+    qx, qy = p[0] * c - p[1] * s, p[0] * s + p[1] * c
+    return ((qx - x0) / RES + ox) / L["W"], ((qy - y0) / RES + oy) / L["H"]
+
+
+def island_grid(which, variant, size=SIZE):
+    """The texels of one island: concept coordinates X, Y of each texel's
+    centre over the island's bounding box in the texture, the slice of the
+    picture, pixels per concept unit, and a function from a concept point to
+    (column, row) in X."""
+    L = layout(variant)
+    a, (x0, y0), (ox, oy) = L[which]
+    w, h = size
+    kx, ky = w / L["W"], h / L["H"]          # texels per cell (equal: same aspect)
+    px = kx / RES
+    P = [q for o in mesh_outlines(which, variant) for q in o]
+    U = [uv(which, q, variant) for q in P]
+    pad = 4
+    i0, i1 = max(0, int(min(u for u, _ in U) * w) - pad), min(w, int(max(u for u, _ in U) * w) + pad + 1)
+    j0, j1 = max(0, int(min(v for _, v in U) * h) - pad), min(h, int(max(v for _, v in U) * h) + pad + 1)
+    I, J = np.meshgrid(np.arange(i0, i1) + 0.5, np.arange(j0, j1) + 0.5)
+    qx = (I / kx - ox) * RES + x0
+    qy = (J / ky - oy) * RES + y0
+    c, s = math.cos(a), math.sin(a)
+    X, Y = qx * c + qy * s, -qx * s + qy * c
+
+    def to_idx(x, y):
+        u, v = uv(which, (x, y), variant)
+        return u * w - 0.5 - i0, v * h - 0.5 - j0
+    return X, Y, (slice(j0, j1), slice(i0, i1)), px, to_idx
 
 
 # --------------------------------------------------------------------------
@@ -107,17 +205,18 @@ def uv(which, p):
 
 
 class Wing:
-    """Fields of one wing of one pattern over its region of the texture."""
+    """Fields of one wing of one pattern over its island of the texture."""
 
     _cache = {}
 
-    def __init__(self, which, shape, X, Y, px):
+    def __init__(self, which, shape, variant, X, Y, px, to_idx):
         self.which, self.shape = which, shape
         self.X, self.Y = X, Y
         self.aa = 1.1 / px                       # a soft edge of about a pixel
         self.px = px
+        self.to_idx = to_idx
         self.o = ORIGIN[which]
-        key = (which, shape)
+        key = (which, shape, variant)
         if key not in Wing._cache:
             P = outline(which, shape)
             sd, s = T.polygon_sdf(X, Y, P, with_s=True)
@@ -224,13 +323,17 @@ class Wing:
         return self.stamp([(x, y) for x, y, _ in pts], r, soft, sy)
 
     def stamp(self, centres, r, soft=None, sy=1.0):
+        """Coverage of soft discs, each worked out only in a window round it
+        (the island may be turned in the texture, so the window is found
+        through the UV map)."""
         soft = soft or self.aa
         cov = np.zeros(self.X.shape)
-        xs, ys = self.X[0, :], self.Y[:, 0]
+        h, w = self.X.shape
         for cx, cy in centres:
-            R = r * max(1.0, sy) + 2 * soft
-            i0, i1 = np.searchsorted(xs, [cx - R, cx + R])
-            j0, j1 = np.searchsorted(ys, [cy - R, cy + R])
+            R = (r * max(1.0, sy) + 2 * soft) * self.px + 2
+            ci, cj = self.to_idx(cx, cy)
+            i0, i1 = max(0, int(ci - R)), min(w, int(ci + R) + 2)
+            j0, j1 = max(0, int(cj - R)), min(h, int(cj + R) + 2)
             if i0 >= i1 or j0 >= j1:
                 continue
             sub = T.disc(self.X[j0:j1, i0:i1], self.Y[j0:j1, i0:i1], (cx, cy), r, soft, sy)
@@ -255,15 +358,19 @@ class Wing:
             width = width[0] + (width[1] - width[0]) * s
         return smoothstep(width + soft, width - soft, d), d, s
 
-    def eye(self, col, c, rings, fleck=None, sy=1.0):
-        """Concentric rings [(radius, colour)] from the outside in, each edge
-        soft over a pixel or two; fleck = (dx, dy, r, colour) a highlight."""
-        d = np.hypot(self.X - c[0], (self.Y - c[1]) / sy)
+    def eye(self, col, c, rings, shift=(0.0, 0.0), sy=1.0):
+        """A wing spot: rings [(radius, colour)] from the outside in, each
+        edge soft over a pixel or two. Inner rings slide towards `shift` (a
+        fraction of the outer radius at the centre), so the spot never reads
+        as a staring eye; no wing spot has a highlight dot."""
+        R0 = rings[0][0]
         for r, colour in rings:
+            if colour is None:          # a ring that only sets the spot's size
+                continue
+            k = 1 - r / R0
+            cx, cy = c[0] + shift[0] * R0 * k, c[1] + shift[1] * R0 * k
+            d = np.hypot(self.X - cx, (self.Y - cy) / sy)
             col = T.over(col, colour, smoothstep(r + 1.5 * self.aa, r - 1.5 * self.aa, d))
-        if fleck:
-            dx, dy, r, colour = fleck
-            col = T.over(col, colour, T.disc(self.X, self.Y, (c[0] + dx, c[1] + dy), r, self.aa))
         return col
 
     def streaks(self, seed=1, k=60.0):
@@ -283,10 +390,10 @@ def mix(a, b, t):
     return rgb(a) + (rgb(b) - rgb(a)) * t
 
 
-def finish(W, col, alpha=1.0, edge=0.0, scallop=0.0):
+def finish(W, col, alpha=1.0, edge=0.0, scallop=0.0, streak=0.07):
     """Scale texture, then the outline cut into the alpha (with an optional
     scalloped margin)."""
-    col = col * (0.95 + 0.07 * W.streaks()[..., None])
+    col = col * (1 - streak * 0.7 + streak * W.streaks()[..., None])
     a = T.coverage(W.sd + edge + scallop, W.aa) * alpha
     return col, a
 
@@ -294,21 +401,31 @@ def finish(W, col, alpha=1.0, edge=0.0, scallop=0.0):
 # --------------------------------------------------------------------------
 # The patterns. Each returns (rgb, alpha) for one wing.
 
+# the default "own colours": a warm coral rose near the body running out
+# through a pale dawn band to a deep teal edge (two colours, A and B)
+OWN_A, OWN_B = "#F0727F", "#126A73"
 
-def p_own(W, A="#B7A2FF", B="#4CC4E6"):
-    dark, vein = mix(B, "#15122A", .66), mix(B, "#15122A", .45)
-    light, pale, mid = mix(A, "#FFFFFF", .82), mix(A, "#FFFFFF", .5), mix(A, B, .55)
+
+def p_own(W, A=OWN_A, B=OWN_B):
+    cream = "#FFF3E4"
+    dark = mix(B, "#0B1630", .55)
     fore = W.which == "fore"
-    col = T.ramp(W.rf, [(0, mix(A, "#6A58C8", .25)), (.16, A), (.42, mix(A, "#FFFFFF", .18)), (.62, mid), (.82, B),
-                        (1.0, mix(B, "#1E6E9A", .3))])
-    col = T.over(col, mix(B, "#FFFFFF", .45), 0.18 * smoothstep(.55, .8, W.rf) * W.noise(0.25, 4))
-    col = T.over(col, vein, 0.55 * W.veins(.016, .007))
+    col = T.ramp(W.rf, [(0, mix(A, "#7A1E3C", .3)), (.14, A), (.36, mix(A, cream, .6)), (.5, mix(B, cream, .72)),
+                        (.7, mix(B, "#FFFFFF", .18)), (.86, B), (1.0, mix(B, "#0B1630", .3))])
+    col = T.over(col, mix(A, cream, .5), 0.22 * smoothstep(.2, .45, W.rf) * smoothstep(.6, .4, W.rf) * W.noise(0.3, 4))
+    col = T.over(col, mix(B, "#0B1630", .35), 0.45 * W.veins(.016, .007))
     col = T.over(col, dark, W.border([(0, .06), (.2, .11), (.5, .14), (.8, .11), (1, .06)] if fore else .11, soft=.012))
-    col = T.over(col, light, W.dots(.062 if fore else .055, .13, .026, rmin=1.15 if fore else .62))
+    col = T.over(col, cream, W.dots(.062 if fore else .055, .13, .026, rmin=1.15 if fore else .62))
+    # one soft spot a wing: a cream halo round a coral heart set off-centre,
+    # no dark ring and no pupil, so it reads as a mark, not an eye
     if fore:
-        col = W.eye(col, (1.2, 1.0), [(.215, dark), (.195, pale), (.12, B), (.07, dark)], fleck=(-.03, .035, .03, "#FFFFFF"))
+        halo = T.disc(W.X, W.Y, (1.22, 1.0), .15, .035)
+        col = T.over(col, cream, 0.85 * halo)
+        col = W.eye(col, (1.22, 1.0), [(.15, None), (.085, A)], shift=(.4, .3))
     else:
-        col = W.eye(col, (.74, -.6), [(.155, dark), (.138, pale), (.085, B), (.05, dark)], fleck=(-.02, .025, .022, "#FFFFFF"))
+        halo = T.disc(W.X, W.Y, (.74, -.6), .11, .03)
+        col = T.over(col, cream, 0.85 * halo)
+        col = W.eye(col, (.74, -.6), [(.11, None), (.06, A)], shift=(.35, -.35))
     return finish(W, col)
 
 
@@ -370,8 +487,9 @@ def p_swallowtail(W):
         blue = W.dots(.15, .1, .042, rmin=.45) * (0.6 + 0.4 * W.noise(.05, 3))
         col = T.over(col, "#5A8CFF", 0.9 * blue)
         col = T.over(col, Y, W.dots(.055, .11, .038, rmin=.5))
+        # the red spot by the tail: a red crescent low in a blue-rimmed black spot
         eye = tailed_hind((.42, -.95)) if W.shape == "tailed" else (.4, -.9)
-        col = W.eye(col, eye, [(.085, "#1C1820"), (.07, "#4C86FF"), (.05, "#FF5A2E")], fleck=(.0, .02, .014, "#FFE0C0"))
+        col = W.eye(col, eye, [(.085, "#1C1820"), (.072, "#4C86FF"), (.056, "#1C1820"), (.04, "#FF5A2E")], shift=(0, -.55))
         tip = tailed_hind((.84, -1.48))
         col = T.over(col, Y, 0.9 * T.disc(W.X, W.Y, tip, .035, W.aa))
     return finish(W, col)
@@ -388,17 +506,20 @@ def p_peacock(W):
         col = T.over(col, "#1E1416", cb)
         col = T.over(col, "#F0D8B0", cb * bars * smoothstep(.12, .22, W.s) * smoothstep(.36, .28, W.s))
         col = T.over(col, "#E8B890", 0.85 * T.disc(W.X, W.Y, (1.3, 1.12), .36, .05))
-        col = W.eye(col, (1.3, 1.12), [(.31, "#FFDC7A"), (.235, "#2A1E28"), (.18, "#6A86D8"), (.11, "#2E4FA8"),
-                                       (.07, "#1A1420")], fleck=(-.04, .05, .03, "#F4F8FF"))
+        # the real fore spot: a yellow ring round a dark field with a blue
+        # patch sitting to its outer side, no pupil in the middle
+        col = W.eye(col, (1.3, 1.12), [(.31, "#FFDC7A"), (.235, "#2A1E28"), (.17, "#6A86D8"), (.1, "#2E4FA8")],
+                    shift=(.45, .3))
         col = T.over(col, "#3B2420", W.border(.07, soft=.01))
     else:
         col = T.ramp(W.rf, [(0, "#3A1E1A"), (.3, "#4E2622"), (.7, "#6A2C26"), (1, "#4A2420")])
         col = T.over(col, "#2A1A18", 0.4 * W.veins(.01, .005))
-        col = T.over(col, "#C8CCD8", T.disc(W.X, W.Y, (.74, -.6), .28, W.aa * 1.5))
-        col = W.eye(col, (.74, -.6), [(.25, "#141218")])
-        ring = [(.74 + .16 * math.cos(a), -.6 + .16 * math.sin(a)) for a in np.linspace(.4, 3.6, 7)]
-        col = T.over(col, "#7FA0E8", W.stamp(ring, .035))
-        col = T.over(col, "#F4F8FF", T.disc(W.X, W.Y, (.68, -.54), .03, W.aa))
+        c = (.74, -.6)
+        col = T.over(col, "#C8CCD8", T.disc(W.X, W.Y, c, .28, W.aa * 1.5))
+        col = T.over(col, "#141218", T.disc(W.X, W.Y, c, .25, W.aa * 1.5))
+        # a solid blue crescent along the outer side of the black disc
+        moon = T.disc(W.X, W.Y, (c[0] + .02, c[1] - .02), .19, W.aa) * (1 - T.disc(W.X, W.Y, (c[0] - .07, c[1] + .06), .17, W.aa))
+        col = T.over(col, "#6F92E4", moon)
         col = T.over(col, "#2A1A18", W.border(.06, soft=.01))
     return finish(W, col, scallop=W.scallop(.022, 11 if fore else 8, 1.3 if fore else .7))
 
@@ -407,8 +528,11 @@ def p_glasswing(W):
     F = "#2A1A16"
     fore = W.which == "fore"
     col = np.empty(W.X.shape + (3,))
-    col[...] = rgb("#E4EEF2")
-    alpha = 0.2 + 0.25 * smoothstep(.25, .05, W.rf)
+    # the panes: a faint cool glass that warms near the body, smooth (no
+    # grain), seen through as a soft tint
+    col[...] = rgb("#EEF4F6")
+    col = T.over(col, "#F4E4D8", smoothstep(.45, .15, W.rf))
+    alpha = 0.32 + 0.3 * smoothstep(.3, .08, W.rf)
     frame = W.border([(0, .05), (.15, .07), (.3, .16), (.45, .22), (.6, .12), (.8, .07), (1, .05)] if fore else .1,
                      soft=.012)
     if not fore:
@@ -425,28 +549,28 @@ def p_glasswing(W):
         col = T.over(col, "#FFFFFF", W.dots(.035, .1, .015, rmin=1.4))
     else:
         col = T.over(col, "#FFFFFF", W.dots(.045, .1, .018, rmin=.6))
-    return finish(W, col, alpha=alpha)
+    return finish(W, col, alpha=alpha, streak=0.02)
 
 
 def p_emerald(W):
-    K = "#0E1718"
+    K = "#1D2B2A"
     fore = W.which == "fore"
     dust = W.noise(.012, 11, octaves=2)
     col = np.empty(W.X.shape + (3,))
     col[...] = rgb(K)
-    col = T.over(col, "#1D6A50", (0.35 + 0.55 * smoothstep(.75, .1, W.rf)) * smoothstep(.4, .75, dust))
+    col = T.over(col, "#2A7A5E", (0.4 + 0.5 * smoothstep(.75, .1, W.rf)) * smoothstep(.35, .7, dust))
     if fore:
         b, d, s = W.band([(.62, 1.42), (.85, 1.0), (1.02, .62), (1.12, .22)], (.15, .12), soft=.03)
     else:
         b, d, s = W.band([(.12, -.1), (.45, -.26), (.82, -.38)], (.16, .1), soft=.03)
     glow = T.ramp(d / .16, [(0, "#7FF5C8"), (.45, "#34DCA4"), (1, "#1CA27A")])
     col = col + (glow - col) * (b * (0.75 + 0.25 * smoothstep(.3, .7, dust)))[..., None]
-    col = T.over(col, K, 0.8 * W.veins(.016, .01))
+    col = T.over(col, "#142020", 0.7 * W.veins(.016, .01))
     if not fore:
         blue = W.dots(.15, .11, .05, rmin=.5) * (0.5 + 0.5 * dust)
         col = T.over(col, "#2A9BE8", 0.75 * blue)
         eye = tailed_hind((.45, -.95)) if W.shape == "tailed" else (.45, -.9)
-        col = W.eye(col, eye, [(.06, "#2A9BE8"), (.045, "#FF6A8A")])
+        col = W.eye(col, eye, [(.06, "#2A9BE8"), (.04, "#FF6A8A")], shift=(0, -.4))
     col = T.over(col, "#9AF0D0", 0.8 * W.dots(.02, .07, .012, rmin=1.0 if fore else .5))
     return finish(W, col)
 
@@ -464,12 +588,11 @@ def p_emperor(W):
         for x, y, rx, ry in spots:
             cov = np.maximum(cov, W.ellipse((x, y), rx, ry, -.5))
         col = T.over(col, "#F6F2F8", cov)
-        col = W.eye(col, (1.42, .56), [(.075, "#F09030"), (.045, "#1A1420")], fleck=(-.01, .012, .01, "#FFFFFF"))
+        col = W.eye(col, (1.42, .56), [(.075, "#F09030"), (.045, "#1A1420")], shift=(.3, -.2))
     else:
         b, _, _ = W.band([(.12, -.2), (.5, -.32), (.95, -.42)], (.12, .08), soft=.012)
         col = T.over(col, "#F6F2F8", b)
-        col = W.eye(col, (.86, -.66), [(.13, "#1A1420"), (.115, "#F09030"), (.07, "#1A1420")],
-                    fleck=(-.015, .02, .016, "#FFFFFF"))
+        col = W.eye(col, (.86, -.66), [(.13, "#1A1420"), (.115, "#F09030"), (.065, "#1A1420")], shift=(.3, -.25))
     col = T.over(col, "#2A2030", 0.85 * W.veins(.014, .008))
     col = T.over(col, "#1A1420", W.border(.06, soft=.012))
     col = T.over(col, "#9A88B8", 0.8 * W.dots(.1, .1, .014, rmin=1.1 if fore else .55))
@@ -483,25 +606,26 @@ def p_sunset(W):
     col[...] = rgb(K)
     shimmer = 0.6 + 0.4 * W.noise(.08, 21)
     if fore:
+        # half as many bands as the moth has, twice as wide, so they hold at small sizes
         k = W.along + 0.3 * W.across
-        for i, r0 in enumerate(np.arange(0.14, 0.95, 0.065)):
+        for i, r0 in enumerate(np.arange(0.17, 0.95, 0.13)):
             c = ("#2BD6A0", "#7FF0C8", "#3BC0FF")[i % 3]
-            w = 0.011 + 0.006 * (i % 2)
-            wave = r0 + 0.006 * np.sin(W.across * 30 + i)
-            cov = smoothstep(w, w * 0.4, np.abs(k - wave))
+            w = 0.024 + 0.008 * (i % 2)
+            wave = r0 + 0.01 * np.sin(W.across * 18 + i)
+            cov = smoothstep(w, w * 0.55, np.abs(k - wave))
             col = T.over(col, c, cov * shimmer)
     else:
         col = T.ramp(W.rf, [(0, "#1A7A60"), (.2, "#2BD6A0"), (.36, "#3BC0FF"), (.5, "#FF3D6A"), (.64, "#FF7A2A"),
                             (.8, "#FFB03D"), (.9, "#FF8A3D")])
         col = col * (0.9 + 0.1 * shimmer[..., None])
-        for r0 in (.44, .6, .74):
-            col = T.over(col, K, 0.85 * smoothstep(.016, .008, np.abs(W.rf - r0 - 0.015 * np.sin(W.ang * 12))))
-        col = T.over(col, K, W.dots(.16, .14, .035, rmin=.5))
+        for r0 in (.47, .7):
+            col = T.over(col, K, 0.85 * smoothstep(.03, .018, np.abs(W.rf - r0 - 0.015 * np.sin(W.ang * 8))))
+        col = T.over(col, K, W.dots(.16, .2, .045, rmin=.5))
         col = T.over(col, K, W.border(.1, soft=.012))
         if W.shape == "tailed":
             col = T.over(col, "#FFFFFF", T.disc(W.X, W.Y, tailed_hind((.82, -1.46)), .07, W.aa * 2))
     col = T.over(col, K, 0.7 * W.veins(.012, .007))
-    edge = W.border(.024, soft=.006) * (np.sin(W.s * 2 * math.pi * (60 if fore else 46)) > 0)
+    edge = W.border(.03, soft=.006) * (np.sin(W.s * 2 * math.pi * (30 if fore else 23)) > 0)
     col = T.over(col, "#FFFFFF", edge * smoothstep(.9, 1.1, W.r / (1.2 if fore else .6)))
     return finish(W, col)
 
@@ -520,14 +644,18 @@ def p_orangetip(W):
         col = T.over(col, "#2A2A30", T.disc(W.X, W.Y, (1.1, 1.0), .055, W.aa))
         col = T.over(col, "#FFFFFF", W.dots(.03, .09, .014, rmin=1.6))
     else:
-        m = W.noise(.07, 41, octaves=3)
-        col = T.over(col, "#C2D4AA", 0.7 * smoothstep(.38, .48, m))
-        col = T.over(col, "#94B07A", 0.85 * smoothstep(.5, .6, m) * smoothstep(.1, .3, W.rf))
+        # the underside's moss: a few big soft blobs of two greens, set along the veins
+        m = W.noise(.2, 41, octaves=2)
+        m2 = W.noise(.13, 43, octaves=2)
+        on = smoothstep(.12, .3, W.rf) * smoothstep(.04, .1, W.d)
+        col = T.over(col, "#C9DCAF", 0.9 * smoothstep(.44, .5, m) * on)
+        col = T.over(col, "#8DAE70", 0.9 * smoothstep(.55, .61, m2) * smoothstep(.4, .46, m) * on)
+        col = T.over(col, "#FBFBF6", 0.5 * W.veins(.012, .008))
     col = T.over(col, "#9AA0A8", W.border(.014, soft=.006))
     return finish(W, col)
 
 
-# id, painter, fore outline, hind outline
+# id, painter, fore outline, hind outline (both of one mesh set)
 PATTERNS = {
     "own": (p_own, "std", "std"),
     "monarch": (p_monarch, "std", "std"),
@@ -542,18 +670,25 @@ PATTERNS = {
 }
 
 
+def pattern_variant(pid):
+    return variant_of(PATTERNS[pid][1])
+
+
 def paint(pid, path, size=SIZE):
     fn, fshape, hshape = PATTERNS[pid]
-    lay = layout()
-    img = T.blank(size, size)
+    variant = variant_of(fshape)
+    w, h = size
+    img = T.blank(w, h)
     for which, shape in (("fore", fshape), ("hind", hshape)):
-        uvb, xyb, s = lay[which]
-        X, Y, sl = T.uv_grid(img, uvb, xyb)
-        px = s * size
-        W = Wing(which, shape, X, Y, px)
+        X, Y, sl, px, to_idx = island_grid(which, variant, size)
+        W = Wing(which, shape, variant, X, Y, px, to_idx)
         col, a = fn(W)
-        # keep the colour of the edge past the outline, so filtering never pulls in black
-        T.put(img, sl, col, a)
+        # only this island's own texels (the islands' boxes overlap); past the
+        # outline the edge's colour is kept, so filtering never pulls in black
+        own = np.min([T.polygon_sdf(X, Y, P) for P in mesh_outlines(which, variant)], axis=0) < GUTTER * 0.45
+        reg = img[sl[0], sl[1]]
+        reg[own, :3] = np.clip(col[own], 0, 1)
+        reg[own, 3] = np.clip(a[own], 0, 1)
     T.save_png(img, path)
     return path
 

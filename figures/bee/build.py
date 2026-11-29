@@ -18,41 +18,54 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 
-from mathutils import Euler, Matrix, Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
+from common import anim as A  # noqa: E402
 from common import face as F  # noqa: E402
+from common import family  # noqa: E402
 from common import geom as G  # noqa: E402
-from common.rig import Bone, blend_poses, mirror_turns, mirrored  # noqa: E402
+from common import paint as P  # noqa: E402
+from common import uv as U  # noqa: E402
+from common.rig import Bone, blend_poses, chain, mirror_turns, mirrored  # noqa: E402
 
 ID = "bee"
 NAME = "Bee"
 
 # --------------------------------------------------------------------------
-# Proportions, in kit units (head radius about 1, floor at y = 0)
+# Proportions, in kit units (floor at y = 0)
 
-# The head is a little smaller than the kit's and sits higher, on a short
-# visible neck, so the arms have room to rise and the head to tilt.
-HEAD_C = (0.0, 1.98, 0.0)
-HEAD_R = (0.96, 0.88, 0.90)
-BODY_TOP = 1.20
+# The head is 53 % of the standing height (R1-04): round, a little smaller
+# than the concept's, so a raised hand can pass beside it and reach its
+# middle, and the head can look up 25 degrees with the neck and chest.
+HEAD_C = (0.0, 2.06, 0.0)
+HEAD_R = (0.76, 0.74, 0.77)
+BODY_TOP = 1.34
 # bottom width, top width, bottom y, depth (front to back), per body shape key.
-# The body tapers above the belly (BODY_TAPER), so arms can hang past it.
-BODY = {"base": (0.68, 0.34, 0.26, 0.86), "slim": (0.58, 0.30, 0.21, 0.86), "round": (0.74, 0.36, 0.29, (1.06, 0.92))}
+# A round belly (R1-05: 10 % wider than before), tapering up to the chest.
+BODY = {"base": (0.75, 0.44, 0.42, 0.86), "slim": (0.64, 0.38, 0.37, 0.86),
+        "round": (0.82, 0.46, 0.45, (1.06, 0.92))}
 BODY_TAPER = 0.8
 
-ARM_Y = 0.92
-SHOULDER_X, ELBOW_X, WRIST_X = 0.50, 0.74, 0.98   # the shoulder sits just outside the narrow chest
-HAND_R = (0.14, 0.135, 0.13)
-HIP = (0.25, 0.40, 0.0)
-KNEE = (0.25, 0.25, 0.0)
-ANKLE = (0.25, 0.10, 0.0)
-WING_HINGE = (0.12, 0.84, -0.33)
-STINGER = ((0.0, 0.47, -0.36), (0.0, 0.37, -0.545))
+# shoulders out at the chest's side, arms thick (family.LIMB_R) and long
+# enough that the hand reaches the head's middle when raised
+ARM_Y = 1.12
+SHOULDER_X, ELBOW_X, WRIST_X = 0.62, 0.96, 1.27
+HIP = (0.24, 0.56, 0.0)
+KNEE = (0.24, 0.33, 0.0)
+ANKLE = (0.24, 0.11, 0.0)
+LEG_R = 0.115
+FOOT_C, FOOT_R = (0.24, 0.075, 0.05), (0.13, 0.075, 0.17)
+# the wing hinge high on the back, just under the neck (R1-05), so the wings
+# frame the head
+WING_HINGE = (0.10, 1.06, -0.36)
+STINGER = ((0.0, 0.62, -0.42), (0.0, 0.50, -0.62))
 
-FEELER_ROOT_LOCAL = (0.28, 0.75, 0.19)
-FEELER_PTS_LOCAL = [(0, 0, 0), (0.06, 0.28, 0.05), (0.18, 0.52, 0.08), (0.36, 0.62, 0.06)]
+FEELER_DIR = (0.30, 0.82, 0.22)          # where the feeler leaves the head, from its centre
+FEELER_PTS_LOCAL = [(0, 0, 0), (0.05, 0.25, 0.05), (0.16, 0.47, 0.07), (0.32, 0.56, 0.05)]
 
-FACE = F.FaceSpec(eye_x=23, eye_y=-4, eye_s=1.04, mouth_y=-25, mouth_s=0.82, gaze=(0.072, 0.053))
+# the family face (face.FAMILY); the blush is painted into the body texture
+FACE = F.FaceSpec.family()
+FACE.blush_mesh = False
 
 # Wing outlines (kit), fore above the hinge and hind below it, per shape set.
 WINGS = {
@@ -68,61 +81,64 @@ WINGS = {
 }
 FORE_VEINS = [[(0, 0), (.62, .42), (1.12, .62)], [(.4, .16), (.95, .38)]]
 HIND_VEINS = [[(0, 0), (.5, -.14), (.78, -.28)]]
-# how each wing sits at rest: tilt back about its span, sweep back about the vertical
-FORE_SET = dict(tilt=0.80, sweep=0.50, dz=0.0)
-HIND_SET = dict(tilt=-0.32, sweep=0.56, dz=-0.04)
+# how each wing sits at rest: tilted back about its span, swept back about
+# the vertical, raised about the front axis (the fore wing up, framing the
+# head); hind wings 0.012 kit behind the fore ones, so the two never cross
+# (R1-27)
+FORE_SET = dict(tilt=0.80, sweep=0.50, raise_=0.17, dz=0.0, back=0.0)
+HIND_SET = dict(tilt=-0.32, sweep=0.56, raise_=0.04, dz=-0.05, back=0.012)
+WING_RIM, WING_VEIN = 0.035, 0.024
 
+# Stripe sets, as bands of the body's height (0 bottom, 1 top). Painted into
+# the body texture; every border is a row of the body mesh and a UV seam,
+# so a stripe's edge is sharp at any size (R1-16).
 STRIPES = {
-    "stripes-two": [(.17, .33), (.47, .62)],
-    "stripes-three": [(.15, .25), (.36, .46), (.57, .67)],
-    "stripes-four": [(.10, .18), (.28, .36), (.46, .54), (.64, .72)],
-    "stripes-band": [(.28, .50)],
-    "stripes-tail": [(0.0, .24)],
+    "two": [(.17, .33), (.47, .62)],
+    "three": [(.15, .25), (.36, .46), (.57, .67)],
+    "four": [(.10, .18), (.28, .36), (.46, .54), (.64, .72)],
+    "band": [(.28, .50)],
+    "tail": [(0.0, .24)],
 }
 
 # --------------------------------------------------------------------------
 # Kinds and accessories (the manifest's options are written from these)
 
 DARK, LIGHT, PINK = "#1C2030", "#FFFFFF", "#FF7D92"
+ACC_PINK, ACC_GOLD = "#FF7FA2", "#FFBE3A"
 
 
-def mix(a, b, t):
-    a, b = int(a.lstrip("#"), 16), int(b.lstrip("#"), 16)
-    ch = [round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) for s in (16, 8, 0)]
-    return "#%02X%02X%02X" % tuple(ch)
-
-
-def kind(id_, name, a, b, show, limb, shape=None, feeler=None, rim=None, wing="#D4EBFF",
+def kind(id_, name, body, stripe, limb, show, stripes=(), shape=None, rim=None, wing="#D4EBFF",
          wing_alpha=0.5, face=None, tail=None, note=""):
-    colours = {
-        "body": a, "stripe": b, "tail": tail or b, "limb": limb,
-        "face-patch": face or a,
-        "wing": wing, "wing-vein": rim or mix(b, "#9FB4D0", 0.55),
-    }
-    return dict(id=id_, name=name, note=note, show=show, colours=colours,
+    """A kind of bee: its colours (painted into its body and wing textures),
+    the stripe sets painted on it, the optional parts it shows and its body
+    shape."""
+    colours = {"body": body, "stripe": stripe, "tail": tail or stripe, "limb": limb, "face-patch": face,
+               "wing": wing, "wing-vein": rim or P.mix(stripe, "#9FB4D0", 0.55)}
+    return dict(id=id_, name=name, note=note, show=show, stripes=list(stripes), colours=colours,
                 wing_alpha=wing_alpha, shapes=shape or {})
 
 
 KINDS = [
-    kind("own", "Own colours", "#FFCB3D", "#2B3040", ["stripes-two", "wings-clear", "stinger"], "#2B3040",
+    kind("own", "Own colours", "#FFCB3D", "#2B3040", "#2B3040", ["wings-clear", "stinger"], ["two"],
          note="A round bee in the assistant's two colours, two clean stripes."),
-    kind("honey", "Honey bee", "#F2B33D", "#3B2A20", ["stripes-three", "wings-long", "stinger"], "#3B2A20",
-         shape={"body-slim": 1.0}, wing="#FFF1D6",
-         note="Amber and slim, with three thin brown stripes and long narrow wings."),
-    kind("bumble", "Bumblebee", "#FFD23F", "#24242C", ["stripes-band", "stripes-tail", "ruff", "wings-short"],
-         "#24242C", shape={"body-round": 1.0}, tail="#F4F1EA",
+    # amber, brown-banded and darker-legged, so it does not read as the own colours (R1-12)
+    kind("honey", "Honey bee", "#E59A2F", "#3A2618", "#2A1C14", ["wings-long", "stinger"], ["three"],
+         shape={"body-slim": 1.0}, wing="#FFF1D6", rim="#8A6A4A",
+         note="Amber and slim, with three brown stripes, dark legs and long narrow wings."),
+    kind("bumble", "Bumblebee", "#FFD23F", "#24242C", "#24242C", ["ruff", "wings-short"], ["band", "tail"],
+         shape={"body-round": 1.0}, tail="#F4F1EA",
          note="Round and fuzzy, one broad black band, a yellow ruff and a white tail."),
-    kind("redtail", "Red-tailed bumblebee", "#2E2D38", "#F0602E", ["stripes-tail", "ruff", "face-patch", "wings-short"],
-         "#2E2D38", shape={"body-round": 1.0}, rim="#8A93A8", face="#F3D8C4",
+    kind("redtail", "Red-tailed bumblebee", "#2E2D38", "#F0602E", "#2E2D38", ["ruff", "wings-short"], ["tail"],
+         shape={"body-round": 1.0}, rim="#8A93A8", face="#F3D8C4",
          note="A soft black bumblebee with a pale face and a bright red-orange tail."),
-    kind("carpenter", "Carpenter bee", "#2A2A34", "#6E5BE8", ["face-patch", "wings-clear", "stinger"], "#2A2A34",
+    kind("carpenter", "Carpenter bee", "#2A2A34", "#6E5BE8", "#2A2A34", ["wings-clear", "stinger"], [],
          shape={"body-slim": 0.43}, rim="#4B3DB8", wing="#6E5BE8", wing_alpha=0.62, face="#D6D0EE",
          note="Glossy black with a pale face, no stripes, and dark blue-violet wings."),
-    kind("orchid", "Orchid bee", "#2CC98C", "#147C8C", ["stripes-three", "wings-clear", "stinger"], "#147C8C",
+    kind("orchid", "Orchid bee", "#2CC98C", "#147C8C", "#147C8C", ["wings-clear", "stinger"], ["three"],
          shape={"body-slim": 0.71}, wing="#E8FFF2",
          note="Shining metallic green with fine teal bands and a long body."),
-    kind("blueband", "Blue-banded bee", "#34343F", "#56C8F5", ["stripes-four", "face-patch", "wings-clear", "stinger"],
-         "#34343F", shape={"body-slim": 0.57}, rim="#8A93A8", face="#D2E8F2",
+    kind("blueband", "Blue-banded bee", "#34343F", "#56C8F5", "#34343F", ["wings-clear", "stinger"], ["four"],
+         shape={"body-slim": 0.57}, rim="#8A93A8", face="#D2E8F2",
          note="A dark bee with a pale face and four bright blue bands."),
 ]
 
@@ -134,64 +150,178 @@ ACCESSORIES = [
     dict(id="pollen", name="Pollen baskets", show=["acc-pollen"]),
 ]
 
-FIXED_COLOURS = {
-    "face-dark": DARK, "face-light": LIGHT, "tongue": PINK, "blush": PINK,
-    "accessory-pink": "#FF7FA2", "accessory-gold": "#FFBE3A",
-}
-ALPHA = {"blush": 0.42}
-DOUBLE_SIDED = {"wing", "wing-vein"}
+# three materials (R1-16): body and face are textured and opaque, the wings
+# a texture with alpha. Their colours here only show before the textures load.
+FIXED_COLOURS = {"body": "#FFFFFF", "face": "#FFFFFF", "wing": "#FFFFFF"}
+ALPHA = {}
+DOUBLE_SIDED = {"wing"}
+OPAQUE = {"body", "face"}
+
+# --------------------------------------------------------------------------
+# Textures: the layout of the body texture, and the painters
+
+
+BODY_TEX = (512, 512)
+FACE_COLOURS = {"dark": DARK, "light": LIGHT, "tongue": PINK, "blush": PINK, "mouth": DARK}
+WING_TEX = (256, 256)
+
+
+def band_edges():
+    """Every stripe border of every set, sorted: the body's bands."""
+    return sorted({t for bands in STRIPES.values() for b in bands for t in b if 0.0 < t < 1.0})
+
+
+def body_atlas():
+    edges = [0.0] + band_edges() + [1.0]
+    n = len(edges) - 1
+    rows, pad, top = 256, 2, 256
+    free = rows - n * (2 * pad + 2)
+    boxes = {"head": (0, 256, 512, 256)}
+    y = 0
+    for i in range(n):
+        h = 2 * pad + 2 + (round(free * (edges[i + 1] - edges[i])) if i < n - 1 else 0)
+        if i == n - 1:
+            h = top - y
+        boxes[f"band{i}"] = (0, y, 256, h)
+        y += h
+    boxes.update({
+        "arm": (256, 128, 128, 128), "leg": (384, 128, 64, 128), "hand": (448, 192, 64, 64),
+        "foot": (448, 128, 64, 64), "feeler": (256, 64, 64, 64), "ruff": (320, 64, 128, 64),
+        "stinger": (448, 64, 64, 64), "acc-pink": (256, 32, 32, 32), "acc-gold": (288, 32, 32, 32),
+    })
+    return U.Atlas(BODY_TEX, boxes, pad=pad)
+
+
+ATLAS = body_atlas()
+
+
+def wing_atlas():
+    return U.Atlas(WING_TEX, {"fore": (0, 96, 256, 160), "hind": (0, 0, 256, 96)}, pad=3)
+
+
+WING_ATLAS = wing_atlas()
+
+
+def wing_outline(set_name, which):
+    W = WINGS[set_name]
+    return G.smooth_outline([(x * W["scale"], y * W["scale"]) for x, y in W[which]], 40)
+
+
+def wing_xy_box(set_name, which):
+    pts = wing_outline(set_name, which)
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return WING_ATLAS.square_xy(which, (min(xs), min(ys), max(xs), max(ys)), margin=0.02)
+
+
+def paint(texdir):
+    """One body texture and one wing texture per kind, and the face atlas;
+    each kind's `textures` names them."""
+    face_png, _ = P.face_atlas(FACE_COLOURS, os.path.join(texdir, "face.png"))
+    head = F.HeadSurface(HEAD_C, HEAD_R)
+    edges = [0.0] + band_edges() + [1.0]
+    for k in KINDS:
+        c = k["colours"]
+        cv = P.Canvas(ATLAS, background=c["body"])
+        cv.fill("head", c["body"])
+        for i in range(len(edges) - 1):
+            mid = (edges[i] + edges[i + 1]) / 2
+            col = c["body"]
+            for s in k["stripes"]:
+                for t0, t1 in STRIPES[s]:
+                    if t0 <= mid <= t1:
+                        col = c["tail"] if s == "tail" else c["stripe"]
+            cv.fill(f"band{i}", col)
+        if c.get("face-patch"):
+            cv.patch("head", 0, -12, 44, 36, c["face-patch"], soft=1.4, rim=2.2,
+                     rim_colour=P.mix(c["face-patch"], c["body"], 0.28))
+        # the blush, a soft tint on each cheek (no see-through face material)
+        for s in (1, -1):
+            yaw = s * (FACE.eye_x + FACE.blush_at[0])
+            pitch = FACE.eye_y + FACE.blush_at[1]
+            q = head.surface(Vector((math.sin(math.radians(yaw)) * math.cos(math.radians(pitch)),
+                                     math.sin(math.radians(pitch)),
+                                     math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)))))
+            r = math.degrees(FACE.blush_r * FACE.eye_s / (q - head.c).length)
+            cv.tint("head", yaw, pitch, r, PINK, 0.5, sy=FACE.blush_sy)
+        cv.fill("arm", c["body"])
+        for b in ("leg", "hand", "foot", "feeler"):
+            cv.fill(b, c["limb"])
+        cv.fill("ruff", c["body"])
+        cv.fill("stinger", c["stripe"])
+        cv.fill("acc-pink", ACC_PINK)
+        cv.fill("acc-gold", ACC_GOLD)
+        body_png = cv.finish(os.path.join(texdir, f"body-{k['id']}.png"))
+        set_name = next(s.split("-")[1] for s in k["show"] if s.startswith("wings-"))
+        wv = P.Canvas(WING_ATLAS, background=c["wing-vein"])
+        for which, veins in (("fore", FORE_VEINS), ("hind", HIND_VEINS)):
+            sc = WINGS[set_name]["scale"]
+            P.wing(wv, which, wing_xy_box(set_name, which), wing_outline(set_name, which), c["wing"],
+                   k["wing_alpha"], c["wing-vein"], WING_RIM,
+                   veins=[[(x * sc, y * sc) for x, y in v] for v in veins], vein_width=WING_VEIN)
+        wing_png = wv.finish(os.path.join(texdir, f"wing-{k['id']}.png"))
+        k["textures"] = {"body": body_png, "face": face_png, "wing": wing_png}
+
 
 # --------------------------------------------------------------------------
 # Skeleton
 
 
 def bones():
-    hx, hy, hz = HIP
+    hx = HIP[0]
     b = [
-        Bone("hips", (0, 0.40, 0), (0, 0.56, 0)),
-        Bone("spine", (0, 0.56, 0), (0, 0.76, 0), "hips"),
-        Bone("chest", (0, 0.76, 0), (0, 1.00, 0), "spine"),
-        Bone("neck", (0, 1.00, 0), (0, 1.10, 0), "chest"),
-        Bone("head", (0, 1.10, 0), (0, 2.40, 0), "neck"),
+        Bone("hips", (0, 0.56, 0), (0, 0.72, 0)),
+        Bone("spine", (0, 0.72, 0), (0, 0.92, 0), "hips"),
+        Bone("chest", (0, 0.92, 0), (0, 1.16, 0), "spine"),
+        # the neck and the head pivot a little behind the middle, under the
+        # back of the head, so looking up does not push the head into the back
+        Bone("neck", (0, 1.16, -0.05), (0, 1.28, -0.05), "chest"),
+        Bone("head", (0, 1.28, -0.10), (0, 2.60, -0.10), "neck"),
         Bone("shoulder.L", (0.10, ARM_Y, 0), (SHOULDER_X, ARM_Y, 0), "chest"),
         Bone("upperArm.L", (SHOULDER_X, ARM_Y, 0), (ELBOW_X, ARM_Y, 0), "shoulder.L"),
         Bone("lowerArm.L", (ELBOW_X, ARM_Y, 0), (WRIST_X, ARM_Y, 0), "upperArm.L"),
-        Bone("hand.L", (WRIST_X, ARM_Y, 0), (WRIST_X + 0.17, ARM_Y, 0), "lowerArm.L"),
+        Bone("hand.L", (WRIST_X, ARM_Y, 0), (WRIST_X + 0.2, ARM_Y, 0), "lowerArm.L"),
         Bone("upperLeg.L", HIP, KNEE, "hips"),
         Bone("lowerLeg.L", KNEE, ANKLE, "upperLeg.L"),
         Bone("foot.L", ANKLE, (hx, 0.06, 0.22), "lowerLeg.L", roll=(0, 0, 1)),
     ]
-    fp = feeler_points(1)
-    b += [Bone(f"feeler.L.{i + 1}", fp[i], fp[i + 1], "head" if i == 0 else f"feeler.L.{i}") for i in range(3)]
+    # the feelers: one roll along the chain, local x the curl axis (R1-23)
+    b += chain("feeler", feeler_points(1), "head", (0, 0, 1), side="L")
+    # the wings: every wing bone points straight back from its hinge with
+    # its z up, so all four turn about one axis, z (R1-23): + sweeps back
     for which, st in (("fore", FORE_SET), ("hind", HIND_SET)):
-        M = wing_matrix(1, st)
-        h = Vector(WING_HINGE) + Vector((0, 0, st["dz"]))
-        tail = h + M @ Vector((0.55, 0, 0))
-        roll = G.K(M @ Vector((0, 1, 0))) - G.K((0, 0, 0))
-        b.append(Bone(f"wing-{which}.L.1", tuple(h), tuple(tail), "chest", roll=tuple(roll)))
+        h = wing_hinge(1, st)
+        b.append(Bone(f"wing-{which}.L.1", tuple(h), tuple(h + Vector((0, 0, -0.5))), "chest", roll=(0, 0, 1)))
     b.append(Bone("stinger.1", STINGER[0], STINGER[1], "hips"))
     return mirrored(b)
 
 
 def feeler_points(s):
+    head = F.HeadSurface(HEAD_C, HEAD_R)
+    d = Vector((s * FEELER_DIR[0], FEELER_DIR[1], FEELER_DIR[2]))
+    root = head.surface(d) - head.normal(head.surface(d)) * 0.02
     th = -s * 0.12
     c, sn = math.cos(th), math.sin(th)
     out = []
     for x, y, z in FEELER_PTS_LOCAL:
         x *= s
         xr, yr = x * c - y * sn, x * sn + y * c
-        out.append((HEAD_C[0] + s * FEELER_ROOT_LOCAL[0] + xr, HEAD_C[1] + FEELER_ROOT_LOCAL[1] + yr,
-                    HEAD_C[2] + FEELER_ROOT_LOCAL[2] + z))
+        out.append((root.x + xr, root.y + yr, root.z + z))
     return out
+
+
+def wing_hinge(s, st):
+    return Vector((s * WING_HINGE[0], WING_HINGE[1] + st["dz"], WING_HINGE[2] - st["back"]))
 
 
 def wing_matrix(s, st):
     """Kit-space rotation of a wing: span along +x (mirrored for s = -1),
-    chord along +y, tilted back about the span, then swept back."""
+    chord along +y, raised about the front axis, tilted back about the
+    span, then swept back."""
+    raise_ = Matrix.Rotation(s * st["raise_"], 3, "Z")
     tilt = Matrix.Rotation(-st["tilt"], 3, "X")
     sweep = Matrix.Rotation(s * st["sweep"], 3, "Y")
     mir = Matrix.Diagonal((s, 1, 1))
-    return sweep @ tilt @ mir
+    return sweep @ tilt @ raise_ @ mir
 
 
 # --------------------------------------------------------------------------
@@ -208,35 +338,13 @@ def body_height(t, prop="base"):
     return y0 + (BODY_TOP - y0) * t
 
 
-def body_normal(t, prop="base"):
-    e = 1e-3
-    t0, t1 = max(0.0, t - e), min(1.0, t + e)
-    dr = body_radius(t1, prop) - body_radius(t0, prop)
-    dy = body_height(t1, prop) - body_height(t0, prop)
-    n = Vector((dy, -dr))
-    return n.normalized() if n.length > 0 else Vector((0, -1))
-
-
-def shell(t0, t1, prop, bulge=0.016, dip=0.004, nu=32, nv=6, centre_ring=None):
-    """A band lying on the body between t0 and t1, raised a little in the
-    middle and tucked in at its edges. t0 = 0 makes a cap over the bottom."""
-    cap = t0 <= 0.0
-
-    def off(v):
-        if cap:
-            return bulge * max(0.0, math.cos(math.pi / 2 * v)) ** 0.3 - dip
-        return bulge * max(0.0, math.sin(math.pi * v)) ** 0.3 - dip
-
-    def fn(u, v):
-        t = t0 + (t1 - t0) * v
-        r, y = body_radius(t, prop), body_height(t, prop)
-        n = body_normal(t, prop)
-        o = off(v)
-        R, Y = max(0.0, r + n.x * o), y + n.y * o
-        a = G.TAU * u
-        ca = math.cos(a)
-        return (R * math.sin(a), Y, R * ca * G.depth_at(BODY[prop][3], ca))
-    return G.grid_surface(fn, nu, nv, pole0=cap)
+def body_rows():
+    """The body's rows (t from 0 to 1): even ones, and one on every stripe
+    border (a UV seam), the even ones moved off borders they nearly meet."""
+    edges = band_edges()
+    even = [i / 26 for i in range(27)]
+    rows = sorted(set(edges) | {t for t in even if all(abs(t - e) > 0.014 for e in edges)})
+    return rows
 
 
 # --------------------------------------------------------------------------
@@ -252,31 +360,33 @@ def with_props(builder):
     return v0, f0, {"body-slim": vs, "body-round": vr}
 
 
+def t_of_base(p):
+    y0 = BODY["base"][2]
+    return (p[1] - y0) / (BODY_TOP - y0)
+
+
 def build_parts():
     """Every part of every kind and accessory. Returns a list of Part."""
-    P = []
+    Ps = []
     head = F.HeadSurface(HEAD_C, HEAD_R)
 
     p = G.Part("head", bone="head", group="always")
-    p.add(*G.ellipsoid(HEAD_C, HEAD_R, nu=40, nv=24), "body")
-    P.append(p)
+    v, f = G.ellipsoid(HEAD_C, HEAD_R, nu=36, nv=22)
+    p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("head"), HEAD_C))
+    Ps.append(p)
 
     p = G.Part("body", group="always")
+    rows = body_rows()
 
     def body_fn(prop):
-        return G.lathe(lambda t: body_radius(t, prop), lambda t: body_height(t, prop), depth=BODY[prop][3], nu=32, nv=22)
+        return G.lathe(lambda t: body_radius(t, prop), lambda t: body_height(t, prop), depth=BODY[prop][3],
+                       nu=32, vs=rows)
     v, f, k = with_props(body_fn)
-    p.add(v, f, "body", k)
-    P.append(p)
-
-    for group, bands in STRIPES.items():
-        p = G.Part(group, group=group)
-        for t0, t1 in bands:
-            mat = "tail" if t0 <= 0.0 else "stripe"
-            rows = max(3, min(6, round((t1 - t0) / 0.035)))
-            v, f, k = with_props(lambda prop, t0=t0, t1=t1, rows=rows: shell(t0, t1, prop, nv=rows))
-            p.add(v, f, mat, k)
-        P.append(p)
+    nb = len(band_edges()) + 1
+    fu = U.banded(v, f, ATLAS, [f"band{i}" for i in range(nb)], band_edges(), t_of_base,
+                  depth=BODY["base"][3])
+    p.add(v, f, "body", k, face_uvs=fu)
+    Ps.append(p)
 
     # ruff: a soft fluffy band at the top of the body (bumblebees). Small tufts
     # that vary round the band and across it, so it reads as fuzz, not ribs.
@@ -290,11 +400,11 @@ def build_parts():
             a, b = G.TAU * u, G.TAU * v
             fuzz = (1 + 0.11 * math.cos(29 * a + 3 * b) + 0.08 * math.cos(43 * a - 2 * b + 1.0)
                     + 0.06 * math.cos(13 * a + 5 * b + 2.0))
-            r = 0.125 * fuzz
+            r = 0.12 * fuzz
             rad = R + r * math.cos(b)
             ca = math.cos(a)
             return (rad * math.sin(a), cy + 0.85 * r * math.sin(b), rad * ca * G.depth_at(d, ca))
-        nu, nv = 80, 12
+        nu, nv = 56, 8
         verts = [fn(i / nu, j / nv) for j in range(nv) for i in range(nu)]
         faces = []
         for j in range(nv):
@@ -304,85 +414,92 @@ def build_parts():
                 faces.append((a0, b0, b1, a1))
         return verts, faces
     v, f, k = with_props(ruff_fn)
-    p.add(v, f, "body", k)
-    P.append(p)
+    p.add(v, f, "body", k, face_uvs=U.cylindrical(v, f, ATLAS.box("ruff"), v_range=(0.9, 1.3),
+                                                   depth=BODY["base"][3]))
+    Ps.append(p)
 
-    p = G.Part("face-patch", bone="head", group="face-patch")
-    p.add(*F.angular_patch(head, 0, -10, 46, 36, 0.006), "face-patch")
-    P.append(p)
-
-    face = F.build_face(head, FACE, dict(dark="face-dark", light="face-light", tongue="tongue", blush="blush"))
+    face = F.build_face(head, FACE, dict(dark="face-dark", light="face-light", tongue="tongue", mouth="face-dark",
+                                         lid="lid"))
+    at = P.face_atlas_layout()
+    # the face's parts on their atlas cells; the mood lids (face.lid_shapes)
+    # in the body texture, at the head's colour round each eye
+    U.by_material(face, {"face-dark": at.cell("dark"), "face-light": at.cell("light"),
+                         "tongue": at.cell("tongue"),
+                         "lid.L": (U.head_uv(FACE.eye_x, FACE.eye_y, ATLAS.box("head")), "body"),
+                         "lid.R": (U.head_uv(-FACE.eye_x, FACE.eye_y, ATLAS.box("head")), "body")}, "face")
     face.info["group"] = "always"
-    P.append(face)
+    Ps.append(face)
 
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"arm.{side}", group="always")
-        p.add(*G.tube([(s * 0.26, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)],
-                      lambda q: 0.115 - 0.017 * q, ring=14, seg=14), "body")
-        P.append(p)
+        path = [(s * 0.32, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)]
+        v, f = G.tube(path, family.arm_radius, ring=12, seg=12, cap_rings=3)
+        p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("arm"), path if s > 0 else path, ref=(0, 1, 0)))
+        Ps.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
-        p.add(*G.ellipsoid((s * (WRIST_X + 0.075), ARM_Y, 0), HAND_R, nu=16, nv=10), "limb")
-        P.append(p)
+        v, f = family.hand((s * WRIST_X, ARM_Y, 0), (s, 0, 0), (0, 0, 1), nu=14, nv=8)
+        p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("hand"), (s * (WRIST_X + 0.13), ARM_Y, 0)))
+        Ps.append(p)
         p = G.Part(f"leg.{side}", group="always")
-        p.add(*G.tube([(s * HIP[0], 0.46, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] - 0.01, 0)],
-                      0.1, ring=12, seg=10), "limb")
-        P.append(p)
+        path = [(s * HIP[0], 0.50, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] + 0.01, 0)]
+        v, f = G.tube(path, LEG_R, ring=10, seg=8, cap_rings=3)
+        p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("leg"), path))
+        Ps.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
-        p.add(*G.ellipsoid((s * HIP[0], 0.078, 0.055), (0.13, 0.078, 0.185), nu=16, nv=10), "limb")
-        P.append(p)
+        c = (s * FOOT_C[0], FOOT_C[1], FOOT_C[2])
+        v, f = G.ellipsoid(c, FOOT_R, nu=16, nv=10)
+        p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("foot"), c))
+        Ps.append(p)
         fp = feeler_points(s)
         p = G.Part(f"feeler.{side}", group="always")
         root_in = tuple(Vector(fp[0]) + (Vector(fp[0]) - Vector(fp[1])).normalized() * 0.06)
-        p.add(*G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=18), "limb")
-        p.add(*G.ellipsoid(fp[-1], (0.095, 0.095, 0.095), nu=12, nv=8), "limb")
-        P.append(p)
+        v, f = G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=12, cap_rings=2)
+        p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("feeler"), [root_in] + fp))
+        v, f = G.ellipsoid(fp[-1], (0.09, 0.09, 0.09), nu=10, nv=6)
+        p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("feeler"), fp[-1]))
+        Ps.append(p)
 
-    for set_name, W in WINGS.items():
+    for set_name in WINGS:
         for s, side in ((1, "L"), (-1, "R")):
-            for which, st, veins in (("fore", FORE_SET, FORE_VEINS), ("hind", HIND_SET, HIND_VEINS)):
+            for which, st in (("fore", FORE_SET), ("hind", HIND_SET)):
                 p = G.Part(f"wing-{which}.{side}@{set_name}", bone=f"wing-{which}.{side}.1",
-                           group=f"wings-{set_name}", kind_part=f"wing-{which}.{side}")
-                wing_part(p, W[which], W["scale"], veins, s, st)
-                P.append(p)
+                           group=f"wings-{set_name}", kind_part=f"wing-{which}.{side}",
+                           order=0 if which == "hind" else 1)
+                wing_part(p, set_name, which, s, st)
+                Ps.append(p)
 
     p = G.Part("stinger", bone="stinger.1", group="stinger")
-    p.add(*G.tube([STINGER[0], STINGER[1]], lambda q: 0.075 * (1 - q) ** 0.9 + 0.006, ring=12, seg=6,
-                  cap1=True, cap_rings=2), "stripe")
-    P.append(p)
+    v, f = G.tube([STINGER[0], STINGER[1]], lambda q: 0.075 * (1 - q) ** 0.9 + 0.006, ring=12, seg=6,
+                  cap1=True, cap_rings=2)
+    p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("stinger"), [STINGER[0], STINGER[1]]))
+    Ps.append(p)
 
-    P += accessories(head)
-    return P
+    Ps += accessories(head)
+    return Ps
 
 
-def wing_part(p, outline, scale, veins, s, st):
-    """A clear wing: a tinted pane, a darker rim and a few veins, curved a
-    little, hinged at WING_HINGE."""
+def wing_part(p, set_name, which, s, st):
+    """A clear wing: one sheet filled with an even grid (R1-31), its outline
+    the mesh's edge; the pane, the rim and the veins are painted into the
+    wing texture (R1-27)."""
     M = wing_matrix(s, st)
-    h = Vector((s * WING_HINGE[0], WING_HINGE[1], WING_HINGE[2] + st["dz"]))
-    pts = G.smooth_outline([(x * scale, y * scale) for x, y in outline], 36)
+    h = wing_hinge(s, st)
+    pts = wing_outline(set_name, which)
+    sv, sf = G.filled_sheet([pts], spacing=0.11)
 
-    def place(x, y, z=0.0):
+    def place(x, y):
         bend = -0.07 * x * x
-        return tuple(h + M @ Vector((x, y, z + bend)))
-
-    rim_in = G.inset(pts, 0.035)
-    sv, sf = G.sheet(rim_in, rings=3)
-    p.add([place(x, y) for x, y in sv], sf, "wing")
-    rv, rf = G.strip(pts, rim_in)
-    if G.polygon_area(pts) < 0:
-        rf = [tuple(reversed(f)) for f in rf]
-    p.add([place(x, y) for x, y in rv], rf, "wing-vein")
-    for path in veins:
-        vv, vf = G.ribbon([(x * scale, y * scale) for x, y in path], 0.011, n=14)
-        p.add([place(x, y, 0.004) for x, y in vv], vf, "wing-vein")  # one side: the pane is see-through
+        return tuple(h + M @ Vector((x, y, bend)))
+    fu = U.planar(sv, sf, WING_ATLAS.box(which), wing_xy_box(set_name, which))
+    if s < 0:  # the mirror turns the winding round: keep the normals facing the same way as the left
+        sf = [tuple(reversed(f)) for f in sf]
+        fu = [tuple(reversed(u)) for u in fu]
+    p.add([place(x, y) for x, y in sv], sf, "wing", face_uvs=fu)
 
 
 def accessories(head):
-    P = []
-    hc = Vector(HEAD_C)
-
-    def local(pos, rot, scale):
-        return Matrix.Translation(hc + Vector(pos)) @ Euler(rot, "XYZ").to_matrix().to_4x4() @ Matrix.Scale(scale, 4)
+    Ps = []
+    pink, gold = ATLAS.cell("acc-pink"), ATLAS.cell("acc-gold")
 
     def on_head(direction, lift, scale, spin=0.0):
         """A frame standing on the head's surface, seen from its centre along direction."""
@@ -391,81 +508,72 @@ def accessories(head):
         rot = Vector((0, 0, 1)).rotation_difference(n).to_matrix().to_4x4() @ Matrix.Rotation(spin, 4, "Z")
         return Matrix.Translation(q + n * lift) @ rot @ Matrix.Scale(scale, 4)
 
+    def add(p, v, f, uv):
+        p.add(v, f, "body", face_uvs=U.point(f, uv))
+
     # flower on the side of the head, on the figure's right, clear of the feeler:
     # five round petals and a big centre, so it reads at a small size
     p = G.Part("acc-flower", bone="head", group="acc-flower")
-    M = on_head((-0.78, 0.42, 0.46), 0.0, 1.25, spin=0.3)
+    M = on_head((-0.78, 0.42, 0.46), 0.0, 1.1, spin=0.3)
     for i in range(5):
         a = i / 5 * G.TAU
-        v, f = G.ellipsoid((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.02), (0.135, 0.135, 0.055), nu=14, nv=8)
-        p.add(G.transform(v, M), f, "accessory-pink")
-    v, f = G.ellipsoid((0, 0, 0.06), (0.095, 0.095, 0.065), nu=12, nv=8)
-    p.add(G.transform(v, M), f, "accessory-gold")
-    P.append(p)
+        v, f = G.ellipsoid((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.02), (0.135, 0.135, 0.055), nu=10, nv=6)
+        add(p, G.transform(v, M), f, pink)
+    v, f = G.ellipsoid((0, 0, 0.06), (0.095, 0.095, 0.065), nu=10, nv=6)
+    add(p, G.transform(v, M), f, gold)
+    Ps.append(p)
 
-    # a crown on the top of the head, tipped back a little: a band, five tall
-    # points with round tips, and a gem in front
+    # a crown on the top of the head, tipped back a little: a band, five
+    # points and a gem in front, about 360 triangles (R1-12)
     p = G.Part("acc-crown", bone="head", group="acc-crown")
-    M = on_head((0, 1.0, -0.22), -0.03, 1.1) @ Matrix.Rotation(math.pi / 2, 4, "X")
+    M = on_head((0, 1.0, -0.32), -0.03, 0.95) @ Matrix.Rotation(math.pi / 2, 4, "X")
     prof = [(0.25, 0.0), (0.29, 0.0), (0.29, 0.15), (0.25, 0.15)]
-
-    def band(u, v):
-        k = v * 4
-        i = int(k) % 4
-        t = k - int(k)
-        a0, a1 = prof[i], prof[(i + 1) % 4]
-        r = a0[0] + (a1[0] - a0[0]) * t
-        y = a0[1] + (a1[1] - a0[1]) * t
-        a = G.TAU * u
-        return (r * math.sin(a), y, r * math.cos(a))
-    us = 40
+    us = 20
     verts, faces = [], []
-    for j in range(16):
+    for j in range(4):
         for i in range(us):
-            verts.append(band(i / us, j / 16))
-    for j in range(16):
+            a = G.TAU * i / us
+            r, y = prof[j]
+            verts.append((r * math.sin(a), y, r * math.cos(a)))
+    for j in range(4):
         for i in range(us):
-            a = j * us + i
-            b = j * us + (i + 1) % us
-            c = ((j + 1) % 16) * us + (i + 1) % us
-            d = ((j + 1) % 16) * us + i
-            faces.append((a, b, c, d))
-    p.add(G.transform(verts, M), faces, "accessory-gold")
+            faces.append((j * us + i, j * us + (i + 1) % us, ((j + 1) % 4) * us + (i + 1) % us,
+                          ((j + 1) % 4) * us + i))
+    add(p, G.transform(verts, M), faces, gold)
     for j in range(5):
         c = j / 5 * G.TAU
         base = (math.sin(c) * 0.27, 0.13, math.cos(c) * 0.27)
-        tip = (math.sin(c) * 0.28, 0.38, math.cos(c) * 0.28)
-        v, f = G.tube([base, tip], lambda q: 0.075 * (1 - q) + 0.014, ring=10, seg=4, cap_rings=2)
-        p.add(G.transform(v, M), f, "accessory-gold")
-        v, f = G.ellipsoid(tip, (0.055, 0.055, 0.055), nu=10, nv=6)
-        p.add(G.transform(v, M), f, "accessory-gold")
-    v, f = G.ellipsoid((0, 0.075, 0.30), (0.065, 0.065, 0.035), nu=12, nv=8)
-    p.add(G.transform(v, M), f, "accessory-pink")
-    P.append(p)
+        tip = (math.sin(c) * 0.28, 0.36, math.cos(c) * 0.28)
+        v, f = G.tube([base, tip], lambda q: 0.07 * (1 - q) + 0.02, ring=6, seg=1, cap_rings=1, smooth_path=False)
+        add(p, G.transform(v, M), f, gold)
+    v, f = G.ellipsoid((0, 0.075, 0.30), (0.06, 0.06, 0.035), nu=8, nv=4)
+    add(p, G.transform(v, M), f, pink)
+    Ps.append(p)
 
     # scarf round the neck, just under the head, one flat end hanging at the front
     p = G.Part("acc-scarf", group="acc-scarf")
-    t = 0.80
+    t = 0.79
 
     def scarf_ring(prop):
-        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.025, 0.065, nu=40, nv=10,
+        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.03, 0.08, nu=32, nv=8,
                             depth=BODY[prop][3])
     v, f, k = with_props(scarf_ring)
-    p.add(v, f, "accessory-pink", k)
+    p.add(v, f, "body", k, face_uvs=U.point(f, pink))
     y = body_height(t)
     x = -0.17
-    zf = math.sqrt(max(0.0, body_radius(0.66) ** 2 - x * x)) * BODY["base"][3] + 0.06
+    zf = math.sqrt(max(0.0, body_radius(0.66) ** 2 - x * x)) * BODY["base"][3] + 0.07
     M = Matrix.Translation(Vector((x, y - 0.15, zf))) @ Matrix.Rotation(-0.32, 4, "X") @ Matrix.Rotation(0.12, 4, "Z")
-    v, f = G.ellipsoid((0, 0, 0), (0.075, 0.15, 0.032), nu=14, nv=10)
-    p.add(G.transform(v, M), f, "accessory-pink")
-    P.append(p)
+    v, f = G.ellipsoid((0, 0, 0), (0.075, 0.15, 0.032), nu=10, nv=8)
+    add(p, G.transform(v, M), f, pink)
+    Ps.append(p)
 
-    # pollen baskets on the outside of the shins
+    # pollen baskets on the outside of the shins, big enough to read small (R1-12)
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"acc-pollen.{side}", bone=f"lowerLeg.{side}", group="acc-pollen")
-        p.add(*G.ellipsoid((s * 0.42, 0.235, 0.0), (0.085, 0.095, 0.085), nu=14, nv=10), "accessory-gold")
-        P.append(p)
-    return P
+        v, f = G.ellipsoid((s * (HIP[0] + 0.20), 0.29, 0.0), (0.12, 0.125, 0.12), nu=12, nv=8)
+        add(p, v, f, gold)
+        Ps.append(p)
+    return Ps
 
 
 # --------------------------------------------------------------------------
@@ -474,16 +582,14 @@ def accessories(head):
 
 def skin_rules():
     """part name -> how to weight it. Rigid parts carry `bone` in their info."""
-    body_chain = dict(points=[(0, 0.40, 0), (0, 0.56, 0), (0, 0.76, 0), (0, 1.00, 0), (0, 1.12, 0)],
+    body_chain = dict(points=[(0, 0.56, 0), (0, 0.72, 0), (0, 0.92, 0), (0, 1.16, 0), (0, 1.32, 0)],
                       bones=["hips", "spine", "chest", "neck"], blend=0.07)
     R = {"body": body_chain, "ruff": body_chain, "acc-scarf": body_chain}
-    for g in STRIPES:
-        R[g] = body_chain
     for s, side in ((1, "L"), (-1, "R")):
         R[f"arm.{side}"] = dict(points=[(s * 0.10, ARM_Y, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
                                         (s * WRIST_X, ARM_Y, 0)],
-                                bones=[f"shoulder.{side}", f"upperArm.{side}", f"lowerArm.{side}"], blend=0.07)
-        R[f"leg.{side}"] = dict(points=[HIP if s > 0 else (-HIP[0], HIP[1], 0), (s * KNEE[0], KNEE[1], 0),
+                                bones=[f"shoulder.{side}", f"upperArm.{side}", f"lowerArm.{side}"], blend=0.08)
+        R[f"leg.{side}"] = dict(points=[(s * HIP[0], HIP[1], 0), (s * KNEE[0], KNEE[1], 0),
                                         (s * ANKLE[0], ANKLE[1], 0)],
                                 bones=[f"upperLeg.{side}", f"lowerLeg.{side}"], blend=0.05,
                                 parent="hips", parent_blend=0.05)
@@ -494,39 +600,60 @@ def skin_rules():
 
 
 # --------------------------------------------------------------------------
-# Joint limits (degrees, in the rotation terms of common.rig.rotation).
-# Found with the validator and checked by eye; written into the manifest.
+# Joint limits (degrees, in the rotation terms of common.rig.rotation), each
+# axis alone, found with the validator; LIMITS_COMBINED are safe in any
+# combination (validate.py's combined pass). Both go into the manifest.
 
 LIMITS = {
-    "head": {"x": (-10, 20), "z": (-35, 35), "y": (-15, 15)},
-    "neck": {"x": (-4, 10), "z": (-15, 15), "y": (-5, 5)},
-    "upperArm.LR": {"y": (-50, 56), "z": (-90, 25)},
-    "shoulder.LR": {"y": (0, 10), "z": (-30, 15)},
-    "lowerArm.LR": {"z": (-120, 0), "y": (-40, 0)},
-    "upperLeg.LR": {"x": (-40, 30)},
-    "lowerLeg.LR": {"x": (0, 75)},
-    "wing-fore.LR.1": {"z": (-30, 30)},
-    "wing-hind.LR.1": {"z": (-30, 30)},
+    "spine": {"x": (-6, 8), "y": (-6, 6)},
+    "chest": {"x": (-8, 10), "y": (-6, 6)},
+    "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
+    "head": {"x": (-18, 20), "z": (-40, 40), "y": (-15, 15)},
+    "shoulder.LR": {"y": (-15, 5), "z": (-25, 15)},
+    "upperArm.LR": {"y": (-72, 68), "z": (-95, 35)},
+    "lowerArm.LR": {"z": (-125, 0), "y": (-40, 0)},
+    "upperLeg.LR": {"x": (-50, 35)},
+    "lowerLeg.LR": {"x": (0, 85)},
+    "wing-fore.LR.1": {"z": (-30, 22)},
+    "wing-hind.LR.1": {"z": (-30, 22)},
+}
+LIMITS_COMBINED = {
+    "spine": {"x": (-6, 8), "y": (-6, 6)},
+    "chest": {"x": (-8, 10), "y": (-6, 6)},
+    "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
+    "head": {"x": (-18, 12), "z": (-40, 40), "y": (-8, 8)},
+    "shoulder.LR": {"y": (-10, 0), "z": (-15, 10)},
+    "upperArm.LR": {"y": (-8, 42), "z": (-40, 30)},
+    "lowerArm.LR": {"z": (-70, 0), "y": (-30, 0)},
+    "upperLeg.LR": {"x": (-50, 20)},
+    "lowerLeg.LR": {"x": (0, 70)},
 }
 
 # --------------------------------------------------------------------------
 # Poses and clips. A pose is {bone: [(axis, degrees), ...]}; '.LR' mirrors.
 # One-sided poses are written in the left side's terms and moved with right().
 
-ARM_REST = {"upperArm.L": [("y", 56), ("z", -6)], "lowerArm.L": [("z", -12)]}
+ARM_REST = {"upperArm.L": [("y", 64), ("z", -8)], "lowerArm.L": [("z", -14)]}
 STAND = {
-    "upperArm.LR": [("y", 56), ("z", -6)],
-    "lowerArm.LR": [("z", -12)],
+    "upperArm.LR": [("y", 64), ("z", -8)],
+    "lowerArm.LR": [("z", -14)],
 }
-# a hand held up beside the head, palm out
-ARM_WAVE = {"upperArm.L": [("y", -40), ("z", -10)], "lowerArm.L": [("y", -14)], "hand.L": [("y", 0)]}
-# a hand under the chin, the elbow forward
-ARM_THINK = {"shoulder.L": [("z", -20)], "upperArm.L": [("y", -30), ("z", -40)],
-             "lowerArm.L": [("z", -80), ("y", -40)]}
-# both hands held together in front of the chest
-HANDS_TOGETHER = {"shoulder.LR": [("z", -30)], "upperArm.LR": [("z", -76), ("y", 40)], "lowerArm.LR": [("z", -40)]}
+# a hand raised beside the head, above its middle, palm out
+ARM_WAVE = {"shoulder.L": [("y", -10)], "upperArm.L": [("y", -46), ("z", -6)], "lowerArm.L": [("y", -32)],
+            "hand.L": [("y", 0)]}
+# the hand under the chin, the elbow forward and low
+ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -40), ("z", -80)],
+             "lowerArm.L": [("z", -80), ("y", 40)], "hand.L": [("z", 20)]}
+# both hands held together in front of the belly
+HANDS_TOGETHER = {"shoulder.LR": [("z", -22)], "upperArm.LR": [("z", -62), ("y", 44)], "lowerArm.LR": [("z", -62)]}
 ARM_POINT_FORWARD = {"upperArm.L": [("z", -88), ("y", 0)], "lowerArm.L": [("z", -4)]}
 ARM_POINT_SIDE = {"upperArm.L": [("y", -6), ("z", -10)], "lowerArm.L": [("z", -4)]}
+# pointing at something high: the arm 68 up beside the head, the shoulder raised
+ARM_POINT_HIGH = {"shoulder.L": [("y", -12)], "upperArm.L": [("y", -56), ("z", -8)], "lowerArm.L": [("z", -4)]}
+# pointing across the body and behind
+ARM_POINT_ACROSS = {"shoulder.L": [("z", -25)], "upperArm.L": [("z", -95), ("y", 10)], "lowerArm.L": [("z", -20)]}
+ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 35)], "lowerArm.L": [("z", -4)]}
+LOOK_UP = {"head": [("x", -18)], "neck": [("x", -8)], "chest": [("x", -6)]}
 
 
 def right(pose_l):
@@ -534,35 +661,36 @@ def right(pose_l):
     return {k.replace(".L", ".R"): mirror_turns(v) for k, v in pose_l.items()}
 
 
-def ease_in_out(t, a, b):
-    """0 before a, 1 after b, smooth between."""
-    return G.smoothstep((t - a) / (b - a)) if b > a else float(t >= b)
+ease_in_out = A.ease
 
 
 def wave(t):
     """The right hand raised beside the head, waving three times."""
     up = ease_in_out(t, 0.0, 0.18) * (1 - ease_in_out(t, 0.82, 1.0))
     sw = math.sin((t - 0.18) / 0.64 * 3 * G.TAU) if 0.18 < t < 0.82 else 0.0
-    rest = right({**ARM_REST, "hand.L": [("y", 0)]})
+    rest = right({**ARM_REST, "shoulder.L": [("y", 0)], "hand.L": [("y", 0)]})
     raised = right(ARM_WAVE)
     p = blend_poses(rest, raised, up)
-    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", 8 * sw * up)])
-    p["hand.R"] = mirror_turns([("y", (6 - 16 * sw) * up)])
+    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", 9 * sw * up)])
+    p["hand.R"] = mirror_turns([("y", (6 - 18 * sw) * up)])
     p["upperArm.R"] = p["upperArm.R"] + mirror_turns([("z", 4 * sw * up)])
     p.update({k: list(v) for k, v in ARM_REST.items()})
-    p.update({"head": [("y", 8 * up), ("z", -8 * up)], "chest": [("y", 3 * up)],
-              "feeler.LR.2": [("x", 4 * sw * up)], "feeler.LR.3": [("x", 6 * sw * up)]})
+    p.update({"head": [("y", 8 * up), ("z", -10 * up), ("x", -4 * up)], "chest": [("y", 4 * up)],
+              "spine": [("y", 2 * up)], "feeler.LR.1": [("x", 6 * sw * up)]})
     return p
 
 
 def think(t):
-    """A hand at the chin, the head tilted towards it, a slow sway."""
+    """The hand under the chin, the head tipped towards it and up, a small
+    pat of the hand (R1-35)."""
     a = math.sin(t * G.TAU)
+    pat = max(0.0, math.sin(t * G.TAU * 3)) ** 2
     p = {k: list(v) for k, v in ARM_REST.items()}
     p.update(right(ARM_THINK))
-    p["hand.R"] = mirror_turns([("y", 3 * a)])
-    p.update({"head": [("y", -6 + 1.5 * a), ("x", 4)], "chest": [("x", 2)],
-              "feeler.LR.1": [("x", -6)], "feeler.LR.2": [("x", -6 + 3 * a)], "feeler.LR.3": [("x", -8 + 4 * a)]})
+    p["hand.R"] = p["hand.R"] + mirror_turns([("z", -3 * pat)])
+    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("z", -2 * pat)])
+    p.update({"head": [("y", -3 + 1.5 * a), ("x", -2), ("z", 4)], "chest": [("x", 1)],
+              "feeler.LR.1": [("x", -6 + 3 * a)]})
     return p
 
 
@@ -571,14 +699,14 @@ def wind_down(t):
     up = ease_in_out(t, 0.05, 0.3) * (1 - ease_in_out(t, 0.62, 0.85))
     shiver = math.sin(t * G.TAU * 6) * ease_in_out(t, 0.3, 0.4) * (1 - ease_in_out(t, 0.5, 0.62))
     droop = ease_in_out(t, 0.75, 1.0)
-    stretched = {"upperArm.LR": [("y", -48), ("z", 10)], "lowerArm.LR": [("z", -8)], "shoulder.LR": [("y", 0)]}
-    p = blend_poses(STAND, stretched, up)
-    p.update({"chest": [("x", -5 * up + 4 * droop)], "spine": [("x", -3 * up)],
-              "head": [("x", -9 * up + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
-              "neck": [("x", -3 * up)],
+    stretched = {"upperArm.LR": [("y", -50), ("z", 6)], "lowerArm.LR": [("z", -8)], "shoulder.LR": [("y", -10)]}
+    base = {**STAND, "shoulder.LR": [("y", 0)]}
+    p = blend_poses(base, stretched, up)
+    p.update({"chest": [("x", -6 * up + 4 * droop)], "spine": [("x", -3 * up)],
+              "head": [("x", -14 * up + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
+              "neck": [("x", -5 * up)],
               "wing-fore.LR.1": [("z", -20 * up + 10 * droop)], "wing-hind.LR.1": [("z", -20 * up + 10 * droop)],
-              "feeler.LR.1": [("x", -8 * up + 10 * droop)], "feeler.LR.2": [("x", -6 * up + 12 * droop)],
-              "feeler.LR.3": [("x", -6 * up + 14 * droop)]})
+              "feeler.LR.1": [("x", -8 * up + 12 * droop)]})
     return p
 
 
@@ -592,87 +720,83 @@ def with_stand(extra):
     return p
 
 
-def idle(t):
-    a = math.sin(t * G.TAU)
+def _idle_parts(t):
     b = math.sin(t * G.TAU * 2 + 0.6)
-    return with_stand({
-        "chest": [("x", 1.2 * a)], "spine": [("x", 0.6 * a)],
-        "head": [("x", -1.2 * a), ("y", 1.5 * math.sin(t * G.TAU + 1.0))],
-        "upperArm.LR": [("y", -1.5 * a)],
-        "wing-fore.LR.1": [("z", 3 * b)], "wing-hind.LR.1": [("z", 3 * b)],
-        "feeler.LR.1": [("x", 4 * math.sin(t * G.TAU + 0.4))], "feeler.LR.2": [("x", 5 * math.sin(t * G.TAU + 1.2))],
-        "feeler.LR.3": [("x", 6 * math.sin(t * G.TAU + 2.0))],
-    })
+    return {"wing-fore.LR.1": [("z", 4 * b)], "wing-hind.LR.1": [("z", 4 * b)],
+            "feeler.LR.1": [("x", 6 * math.sin(t * G.TAU * 2 + 0.4))]}
+
+
+idle = A.Idle(STAND, HIP, ANKLE, cycle=120, chest=4.0, spine=2.5, shift=0.04, head=5.0, tilt=5.0, extra=_idle_parts)
+
+# the foot's underside, (forward, up) from the ankle at rest, for the walk
+SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - FOOT_R[1] * math.cos(a))
+        for a in [math.radians(x) for x in range(-90, 91, 10)]]
+
+
+def _walk_parts(t, state):
+    s2 = math.sin(4 * math.pi * t)
+    return {"wing-fore.LR.1": [("z", 3 * s2)], "wing-hind.LR.1": [("z", 3 * s2)],
+            "feeler.LR.1": [("x", 7 * math.sin(4 * math.pi * t + 0.5))]}
+
+
+# a quick, light-footed walk: two steps in 0.6 s
+WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.07, bob=0.055, sway=5,
+              twist=5, arm=24, arms={"upperArm.L": [("y", 64), ("z", -8)], "lowerArm.L": [("z", -16)]},
+              extra=_walk_parts)
+walk = WALK
 
 
 def nod(t):
     e = math.sin(t * G.TAU * 2) * math.sin(math.pi * t)
     return with_stand({"head": [("x", 14 * max(0, e) - 4 * max(0, -e))], "neck": [("x", 4 * e)],
-                       "feeler.LR.2": [("x", -8 * e)], "feeler.LR.3": [("x", -10 * e)]})
+                       "chest": [("x", 1.5 * e)], "feeler.LR.1": [("x", -8 * e)]})
 
 
 def shake(t):
     e = math.sin(t * G.TAU * 2) * math.sin(math.pi * t)
-    return with_stand({"head": [("z", 24 * e)], "neck": [("z", 8 * e)],
-                       "feeler.LR.2": [("z", -8 * e)], "feeler.LR.3": [("z", -10 * e)]})
+    return with_stand({"head": [("z", 24 * e)], "neck": [("z", 8 * e)], "feeler.LR.1": [("z", -8 * e)]})
 
 
-def walk(t):
-    ph = t * G.TAU
-    s = math.sin(ph)
-    c = math.cos(ph)
-    lift_l = max(0.0, math.sin(ph + math.pi / 2))
-    lift_r = max(0.0, math.sin(ph - math.pi / 2))
-    return {
-        "upperLeg.L": [("x", -24 * s)], "upperLeg.R": [("x", 24 * s)],
-        "lowerLeg.L": [("x", 30 * lift_l)], "lowerLeg.R": [("x", 30 * lift_r)],
-        "foot.L": [("x", -10 * lift_l + 6 * s)], "foot.R": [("x", -10 * lift_r - 6 * s)],
-        "hips": [("y", 3 * s), ("z", 4 * s)],
-        "spine": [("z", -3 * s)],
-        "chest": [("x", 2)],
-        "head": [("y", -2 * s)],
-        "upperArm.L": [("y", 52), ("z", -8 + 10 * s)], "upperArm.R": [("y", -52), ("z", 8 + 10 * s)],
-        "lowerArm.LR": [("z", -16)],
-        "wing-fore.LR.1": [("z", 2 * math.sin(2 * ph))], "wing-hind.LR.1": [("z", 2 * math.sin(2 * ph))],
-        "feeler.LR.2": [("x", 5 * math.sin(2 * ph))], "feeler.LR.3": [("x", 6 * math.sin(2 * ph + 0.5))],
-        "loc": {"hips": (0, 0.025 * abs(c) - 0.02, 0)},
-    }
+# Wing beats at 5 a second, 6 frames a beat at 30 fps (R1-20): slow enough
+# never to strobe, and a third of 15 fps for the idle rate. 22 degrees each
+# way (44 from end to end): as far back as the wings fold without meeting.
+BEAT_HZ, BEAT_AMP = 5.0, 22.0
 
 
-def buzz(t, amp=22, beats=4):
+def buzz(t, beats=3):
     b = math.sin(t * G.TAU * beats)
-    return with_stand({"wing-fore.LR.1": [("z", -amp * b)], "wing-hind.LR.1": [("z", -amp * 0.9 * b)],
-                       "feeler.LR.3": [("x", 3 * b)]})
+    return with_stand({"wing-fore.LR.1": [("z", -BEAT_AMP * b)], "wing-hind.LR.1": [("z", -BEAT_AMP * 0.9 * b)],
+                       "feeler.LR.1": [("x", 3 * b)]})
 
 
 def hover(t):
     ph = t * G.TAU
-    b = math.sin(ph * 15)  # 15 beats in 2 s: 7.5 a second at 30 frames a second
+    b = math.sin(ph * 10)  # 10 beats in 2 s
     return {
         "loc": {"hips": (0, 0.30 + 0.05 * math.sin(ph), 0)},
         "hips": [("x", 4 + 2 * math.sin(ph))],
         "upperLeg.LR": [("x", -12 - 4 * math.sin(ph + 0.6))],
-        "lowerLeg.LR": [("x", 26 + 6 * math.sin(ph + 1.0))],
+        "lowerLeg.LR": [("x", 30 + 6 * math.sin(ph + 1.0))],
         "foot.LR": [("x", 28)],
-        "upperArm.LR": [("y", 40 + 4 * math.sin(ph)), ("z", -14)],
+        "upperArm.LR": [("y", 46 + 4 * math.sin(ph)), ("z", -14)],
         "lowerArm.LR": [("z", -28)],
-        "head": [("x", -3 - 2 * math.sin(ph + 0.4))],
-        "wing-fore.LR.1": [("z", -22 * b)], "wing-hind.LR.1": [("z", -20 * b)],
-        "feeler.LR.2": [("x", -6 - 4 * math.sin(ph))], "feeler.LR.3": [("x", -8 - 5 * math.sin(ph + 0.3))],
+        "head": [("x", -4 - 2 * math.sin(ph + 0.4))],
+        "wing-fore.LR.1": [("z", -BEAT_AMP * b)], "wing-hind.LR.1": [("z", -BEAT_AMP * 0.9 * b)],
+        "feeler.LR.1": [("x", -6 - 4 * math.sin(ph))],
     }
 
 
 def listen(t):
-    return with_stand({"chest": [("x", 6)], "spine": [("x", 3)], "head": [("y", 12), ("x", 4)],
-                       "feeler.LR.1": [("x", 10)], "feeler.LR.2": [("x", 8)]})
+    return with_stand({"chest": [("x", 5)], "spine": [("x", 3)], "head": [("y", 12), ("x", 2)],
+                       "feeler.LR.1": [("x", 12)]})
 
 
 def asleep(t):
     a = math.sin(t * G.TAU)
-    return with_stand({"chest": [("x", 7 + 1.5 * a)], "head": [("x", 16 + 1.5 * a), ("y", 10)],
-                       "neck": [("x", 5)],
-                       "wing-fore.LR.1": [("z", 24)], "wing-hind.LR.1": [("z", 24)],
-                       "feeler.LR.1": [("x", 14)], "feeler.LR.2": [("x", 18)], "feeler.LR.3": [("x", 18)]})
+    return with_stand({"chest": [("x", 8 + 1.5 * a)], "head": [("x", 18 + 1.5 * a), ("y", 10)],
+                       "neck": [("x", 6)],
+                       "wing-fore.LR.1": [("z", 18)], "wing-hind.LR.1": [("z", 18)],
+                       "feeler.LR.1": [("x", 16)]})
 
 
 # name: (function of t in [0, 1), frames at 30 a second, loops). The eight
@@ -680,64 +804,62 @@ def asleep(t):
 # wave and wind-down; walk, nod, shake and buzz are extra.
 CLIPS = {
     "stand": (lambda t: with_stand({}), 1, False),
-    "idle": (idle, 90, True),
+    "idle": (idle, idle.cycle, True),
     "listen": (listen, 1, False),
     "think": (think, 90, True),
     "asleep": (asleep, 90, True),
     "hover": (hover, 60, True),
-    "walk": (walk, 32, True),
+    "walk": (walk, WALK.cycle, True),
     "wave": (wave, 72, False),
     "wind-down": (wind_down, 96, False),
     "nod": (nod, 36, False),
     "shake": (shake, 42, False),
-    "buzz": (buzz, 16, True),
+    "buzz": (buzz, 18, True),
 }
 
-
-def _yawn(t):
-    """The wind-down's face: a yawn while the arms stretch, then sleepy."""
-    up = ease_in_out(t, 0.05, 0.3) * (1 - ease_in_out(t, 0.62, 0.85))
-    return {"aa": up, "blink": 0.85 * up, "relaxed": ease_in_out(t, 0.7, 1.0)}
-
-
-# The face that belongs to a clip: written into its .vrma as expression
-# tracks and a look-at target (lookUp etc.), and drawn on its contact sheet.
+# The faces of the shared clips come from common.anim.SHARED_FACE (wave
+# smiles, think looks up, asleep closes the eyes, wind-down yawns); the
+# bee adds its own.
 CLIP_FACE = {
-    "think": lambda t: {"lookUp": 0.6},
-    "asleep": lambda t: {"blink": 1.0},
-    "wind-down": _yawn,
+    "hover": lambda t: {"smile": 0.6},
 }
+FLOOR_FREE = ["hover"]
 
 # Stress poses for the clipping check: the gestures and the joint limits at their ends.
 STRESS = {
     "arms-rest": dict(STAND),
-    "arms-up": {"upperArm.LR": [("y", -50), ("z", 0)], "lowerArm.LR": [("z", -10)], "head": [("x", -6)]},
-    "arms-forward": {"upperArm.LR": [("z", -90), ("y", 0)], "lowerArm.LR": [("z", -4)]},
-    "arms-back": {"upperArm.LR": [("y", 56), ("z", 25)]},
-    "wave-high": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -22)], "hand.L": [("y", -10)]}),
-                  "head": [("y", 8), ("z", -8)]},
-    "wave-low": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -6)], "hand.L": [("y", 22)]}),
-                 "head": [("y", 8), ("z", -8)]},
-    "think": {**ARM_REST, **right(ARM_THINK), "head": [("y", -7.5), ("x", 4)]},
+    "arms-up": {"shoulder.LR": [("y", -12)], "upperArm.LR": [("y", -56), ("z", -4)], "lowerArm.LR": [("z", -6)],
+                "head": [("x", -6)]},
+    "arms-forward": {"upperArm.LR": [("z", -95), ("y", 0)], "lowerArm.LR": [("z", -4)]},
+    "arms-back": {"upperArm.LR": [("y", 64), ("z", 35)]},
+    "wave-high": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -34)], "hand.L": [("y", -12)]}),
+                  "head": [("y", 8), ("z", -10), ("x", -4)]},
+    "wave-low": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -14)], "hand.L": [("y", 22)]}),
+                 "head": [("y", 8), ("z", -10)]},
+    "think": {**ARM_REST, **right(ARM_THINK), "head": [("y", -4.5), ("x", -2), ("z", 4)]},
     "hands-together": dict(HANDS_TOGETHER),
     "point-forward": {**ARM_REST, **right(ARM_POINT_FORWARD)},
     "point-side": {**ARM_REST, **right(ARM_POINT_SIDE)},
     "point-both-sides": {**ARM_POINT_SIDE, **right(ARM_POINT_SIDE)},
-    "crouch": {**STAND, "upperLeg.LR": [("x", -40)], "lowerLeg.LR": [("x", 75)], "foot.LR": [("x", -35)],
-               "chest": [("x", 10)], "loc": {"hips": (0, -0.075, 0.05)}},
-    "head-left": {**STAND, "head": [("z", 35)], "neck": [("z", 15)]},
-    "head-right": {**STAND, "head": [("z", -35)], "neck": [("z", -15)]},
+    "point-high": {**ARM_REST, **right(ARM_POINT_HIGH), **LOOK_UP, "head": [("x", -18), ("z", -15)]},
+    "point-across": {**ARM_REST, **right(ARM_POINT_ACROSS), "head": [("z", 20)]},
+    "point-behind": {**ARM_REST, **right(ARM_POINT_BEHIND), "head": [("z", -40)], "neck": [("z", -15)]},
+    "crouch": {**STAND, "upperLeg.LR": [("x", -50)], "lowerLeg.LR": [("x", 85)], "foot.LR": [("x", -35)],
+               "chest": [("x", 10)], "loc": {"hips": (0, -0.09, 0.05)}},
+    "head-left": {**STAND, "head": [("z", 40)], "neck": [("z", 15)]},
+    "head-right": {**STAND, "head": [("z", -40)], "neck": [("z", -15)]},
     "head-tilt-left": {**STAND, "head": [("y", 15)], "neck": [("y", 5)]},
     "head-tilt-right": {**STAND, "head": [("y", -15)], "neck": [("y", -5)]},
-    "head-down": {**STAND, "head": [("x", 20)], "neck": [("x", 10)]},
-    "head-up": {**STAND, "head": [("x", -10)], "neck": [("x", -4)]},
-    "head-turn-tilt": {**STAND, "head": [("z", 35), ("y", 15), ("x", 4)], "neck": [("z", 15), ("y", 2)]},
+    "head-down": {**STAND, "head": [("x", 20)], "neck": [("x", 10)], "chest": [("x", 10)]},
+    "head-up": {**STAND, **LOOK_UP},
+    "head-up-turn": {**STAND, "head": [("x", -18), ("z", 35)], "neck": [("x", -8), ("z", 15)], "chest": [("x", -6)]},
+    "head-turn-tilt": {**STAND, "head": [("z", 40), ("y", 15), ("x", 4)], "neck": [("z", 15), ("y", 2)]},
     "wings-open": {**STAND, "wing-fore.LR.1": [("z", -30)], "wing-hind.LR.1": [("z", -30)]},
-    "wings-folded": {**STAND, "wing-fore.LR.1": [("z", 30)], "wing-hind.LR.1": [("z", 30)]},
+    "wings-folded": {**STAND, "wing-fore.LR.1": [("z", 22)], "wing-hind.LR.1": [("z", 22)]},
 }
 
-GESTURES = ["arms-rest", "wave-high", "think", "hands-together", "point-forward", "point-side", "arms-up",
-            "head-tilt-left", "head-tilt-right"]
+GESTURES = ["arms-rest", "wave-high", "think", "hands-together", "point-forward", "point-side", "point-high",
+            "point-across", "point-behind", "arms-up", "head-up", "head-tilt-left"]
 
 
 def gestures_sheet(ctx):
@@ -751,35 +873,55 @@ def gestures_sheet(ctx):
     return [ctx["montage"](paths, 6, os.path.join(ctx["rd"], "gestures.png"))]
 
 
-REVIEW_SHEETS = {"gestures": gestures_sheet}
+def walk_sheet(ctx):
+    """The walk from the side over a floor line, eight frames (R1-18)."""
+    import bpy
+    from common import anim as AN
+    from common import materials as MAT
+    from common import rig as R
+    me = bpy.data.meshes.new("floor-line")
+    me.from_pydata([(-0.0015, -1.2, 0), (0.0015, -1.2, 0), (0.0015, 1.2, 0), (-0.0015, 1.2, 0),
+                    (-0.0015, -1.2, -0.004), (0.0015, -1.2, -0.004), (0.0015, 1.2, -0.004), (-0.0015, 1.2, -0.004)],
+                   [], [(0, 1, 2, 3), (4, 5, 1, 0), (7, 6, 5, 4), (3, 2, 6, 7), (1, 5, 6, 2), (4, 0, 3, 7)])
+    me.materials.append(MAT.make("_floor", "#C0392B"))
+    line = bpy.data.objects.new("floor-line", me)
+    bpy.data.collections["review"].objects.link(line)
+    line.scale = (60, 1, 1)
+    act = bpy.data.actions["walk"]
+    paths = []
+    for i in range(8):
+        f = 1 + round(i * WALK.cycle / 8)
+        R.apply_pose(ctx["arm"], {})
+        AN.play(ctx["arm"], act, f)
+        fr = dict(ctx["full"], el=0)
+        paths.append(ctx["tile"](f"walkside-{i}", f"walk f{f}", frame=fr, az=-90, el=0, w=240, h=300))
+    bpy.data.objects.remove(line, do_unlink=True)
+    return [ctx["montage"](paths, 8, os.path.join(ctx["rd"], "walk-side.png"))]
+
+
+REVIEW_SHEETS = {"gestures": gestures_sheet, "walk-side": walk_sheet}
 
 # Parts that are meant to touch: (part A, part B, zone). zone None: anywhere;
 # (bone, radius in kit units): only near that bone's head as posed.
 ALLOW = [
-    ("head", "body", ("neck", 0.62)), ("head", "stripes-*", ("neck", 0.62)),
-    ("head", "face*", None), ("head", "face-patch", None), ("face*", "face-patch", None),
-    ("body", "stripes-*", None), ("stripes-*", "stripes-*", None),
-    ("body", "ruff", None), ("ruff", "stripes-*", None), ("ruff", "head", None),
-    ("arm.?", "body", ("upperArm.?", 0.30)), ("arm.?", "stripes-*", ("upperArm.?", 0.30)),
-    ("arm.?", "ruff", ("upperArm.?", 0.32)), ("arm.?", "acc-scarf", ("upperArm.?", 0.32)),
-    ("hand.?", "arm.?", ("hand.?", 0.2)),
+    ("head", "body", ("neck", 0.62)), ("head", "face*", None),
+    ("body", "ruff", None), ("ruff", "head", None),
+    ("arm.?", "body", ("upperArm.?", 0.42)), ("arm.?", "ruff", ("upperArm.?", 0.44)),
+    ("arm.?", "acc-scarf", ("upperArm.?", 0.44)),
+    ("hand.?", "arm.?", ("hand.?", 0.22)),
     # a hand may rest on the belly, and an arm lie against it, but not sink in
-    ("hand.?", "body", ("hand.?", 0.0)), ("hand.?", "stripes-*", ("hand.?", 0.0)),
-    ("hand.?", "ruff", ("hand.?", 0.0)),
+    ("hand.?", "body", ("hand.?", 0.0)), ("hand.?", "ruff", ("hand.?", 0.0)),
     # a hand may rest under the chin (think), touching but not sinking in
     ("hand.?", "head", ("hand.?", 0.0)), ("hand.?", "face", ("hand.?", 0.0)),
-    ("hand.?", "face-patch", ("hand.?", 0.0)),
     ("hand.L", "hand.R", ("hand.L", 0.0)),  # hands held together touch
-    ("leg.?", "body", ("upperLeg.?", 0.22)), ("leg.?", "stripes-*", ("upperLeg.?", 0.22)),
+    ("leg.?", "body", ("upperLeg.?", 0.24)),
     ("foot.?", "leg.?", ("foot.?", 0.2)),
     ("feeler.?", "head", ("feeler.?.1", 0.14)),
-    ("wing-*", "body", ("wing-*", 0.18)), ("wing-*", "stripes-*", ("wing-*", 0.18)),
-    ("wing-fore.?@*", "wing-hind.?@*", ("wing-*", 0.3)),
+    ("wing-*", "body", ("wing-*", 0.3)),
     ("wing-*", "ruff", ("wing-*", 0.3)), ("wing-*", "acc-scarf", ("wing-*", 0.25)),
-    ("stinger", "body", ("stinger.1", 0.12)), ("stinger", "stripes-*", ("stinger.1", 0.12)),
+    ("stinger", "body", ("stinger.1", 0.14)),
     ("acc-flower", "head", None), ("acc-crown", "head", None),
-    ("acc-scarf", "body", None), ("acc-scarf", "head", None), ("acc-scarf", "stripes-*", None),
-    ("acc-scarf", "ruff", None),
+    ("acc-scarf", "body", None), ("acc-scarf", "head", None), ("acc-scarf", "ruff", None),
     ("acc-pollen.?", "leg.?", ("lowerLeg.?", 0.3)),
 ]
 
