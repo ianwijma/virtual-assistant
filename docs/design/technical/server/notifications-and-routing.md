@@ -21,7 +21,7 @@ approvals and questions from an assistant. How it looks is in
 
 | Part | Meaning |
 |---|---|
-| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant, a timer, a change that was refused, a notice that a voice needs training |
+| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant, a timer, a change that was refused, a notice of a wrong voice match, with a snippet to listen to, for the admins |
 | Time | When it arrived |
 | Section | Needs attention, being worked on, or settled |
 | Needs an answer | Whether it asks for a reply or a yes or no, or only informs |
@@ -55,9 +55,11 @@ approvals and questions from an assistant. How it looks is in
 - **A change that was refused after it waited** is an item under needs
   attention, with the person's own value and the one that stands. See
   [data and sync](data-and-sync.md).
-- **A report of a wrong voice match** gives an item to the person the
-  voice was matched to and to the admins, saying the voice needs
-  training. See
+- **An approval that expired** stays in the settled section, marked
+  expired. See [approvals](approvals.md).
+- **A report of a wrong voice match** gives an item to the admins only,
+  with a short snippet of the wake word to listen to. An admin can
+  forward it to a person as a request to train their voice. See
   [speaker identification](../voice/speaker-identification.md).
 
 ### Actions
