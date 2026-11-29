@@ -48,11 +48,11 @@ stored, at which scope and what it starts as.
 | Accent | Household, device, person | Tide, for a new household | One of the seven built in, or a person's own: a pair of colours. A warning for a colour that is hard to read does not stop it. See [colour](../../visual/colour.md) |
 | Light and dark | Device | Phone and desktop: follow the device. Household tablet: the light in the room, or the time of day where it cannot measure light | Follow the device, always light, always dark, by the time of day, or by the light in the room |
 | How dark a tablet gets, and its hours | Device | | Holds which of the two night screens is used and the hours. See [household tablet](../clients/household-tablet.md) |
-| Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel, for a tablet too |
+| Density | Device | Compact on the desktop and the admin panel, roomy on a phone and a tablet | Changed on the device or in the admin panel. On a household tablet it is changed in the admin panel only, as it is not a comfort setting |
 | Glass level | Device | Clear | Clear, thicker or solid. See [glass](../../visual/glass.md) |
 | See-through launcher | Device, on the desktop | Off | Only for a desktop that cannot blur what is behind the launcher |
 | Sounds of a conversation | Device | Off | Such as the tone when an assistant starts to listen |
-| Other sounds | Device | On | Such as a timer or an alarm ending, and a notification |
+| Other sounds | Device | On | Such as a notification. An alarm or a timer that a person set always rings, whatever this is set to. See [timers](timers.md) |
 | Vibration | Device, on a phone | Off in a conversation | |
 | Reduced motion | Device | Off | A setting only. A device is not measured. The client also follows the device's own setting, and that is read on the device, not stored |
 | Chat text size | Device | Medium | Small, medium or large |
@@ -73,7 +73,7 @@ stored, at which scope and what it starts as.
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
-| The advanced mode of the chat's history | Not decided | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
+| The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 
@@ -110,14 +110,15 @@ exist so far:
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to |
 | A household device: its comfort settings | Anyone at the tablet |
-| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and nothing else. See [household tablet](../clients/household-tablet.md) |
+| A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
 
 - **A tablet's comfort settings are** volume, brightness, the size of
   the chat's text, and how dark it gets.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
-- **One exception, by voice:** any recognised household member may
-  change which lists a tablet shows on its glance bars. See
+- **One exception:** any recognised household member, not a guest, may
+  change which lists a tablet shows on its glance bars, by voice or in
+  the tablet's settings. See
   [glance bars](glance-bars.md).
 
 ## Saving a change
