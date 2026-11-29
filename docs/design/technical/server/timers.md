@@ -27,6 +27,10 @@ Status: draft. Only the outline is decided.
   somewhere else, such as on their phone.
 - **A timer or reminder is also made and changed by hand,** on any
   client, not only by an assistant. A change syncs like any other.
+- **A running timer is an item in
+  [Notifications](notifications-and-routing.md)** under being worked on.
+  A ringing timer or alarm is under needs attention until it is stopped.
+  A reminder appears there only when it is due.
 - **A reminder, when it is due, is an item in
   [Notifications](notifications-and-routing.md)** under needs attention.
   It can be acknowledged or snoozed there, like any other item. Snoozing
@@ -36,18 +40,12 @@ Status: draft. Only the outline is decided.
   [glance bars](glance-bars.md).
 - Timers and alarms are household things: everyone can see them and stop
   them. See [identity and sharing](identity-and-sharing.md).
+- **An alarm or a timer that a person set always rings.** The sound
+  setting that turns the end sound off covers the other sounds only, since
+  a silent alarm fails at its one job.
 - "Stop" and "snooze" work without the wake word while one rings. See
   [summoning](../voice/summoning.md).
 
 ## Open questions
 
-- Whether a running timer, and a reminder that has not yet come due,
-  are items in Notifications (a running timer under being worked on), or
-  are shown only on the tablet's glance bars and in their own view.
-  Recommendation: a running timer under being worked on, and a ringing
-  timer or alarm under needs attention until it is stopped; a reminder
-  only when it is due.
-- Whether the sound setting that turns a timer's end sound off also
-  silences a timer that is meant to ring until stopped. Recommendation:
-  an alarm and a timer that a person set always ring, and the setting
-  only covers the other sounds.
+None at the moment.
