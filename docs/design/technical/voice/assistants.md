@@ -49,12 +49,26 @@ device. A household can have several, each a distinct character.
   person who then asks for "the secret list from your memory" is told
   that the assistant does not know what they mean. The first person,
   coming back, gets it.
-- **The time can be set, up to one hour at most for now.** A longer
+- **Guests share one memory.** A guest is treated as one user, since
+  one guest cannot be told apart from another: all guests share one
+  memory for the whole household. A recognised person does not get it,
+  and a guest does not get a person's. By default it follows the same
+  setting for how long a conversation is remembered as everyone else.
+- **The time can be set, up to one hour at most for now.** It is set for
+  the whole server, for each person, and by a person for each device.
+  The most specific wins: the person's setting for a device, then the
+  person's setting, then the server's. See
+  [settings](../server/settings.md). A longer
   memory, where things are forgotten after about a week, is for later.
   It needs a design for compacting conversations. With a few minutes no
   compacting is needed.
 - **A person can ask for the same data in two forms:** said out loud, or
   shown on the display.
+- **A household display shows a person's own data when that person
+  asks,** also when others are in the room. Asked for their list, the
+  assistant says something like "Here's your list" and shows it. It may
+  then ask whether to read the items out loud. On Yes it reads at most
+  the first ten, then says there are more and asks whether to continue.
 - **Remembering on request is a tool, not conversation memory.** "Remember
   this for me" is handled by the lists module. See
   [lists](../server/lists.md).
@@ -125,7 +139,7 @@ is used.
 | Setting | Default |
 |---|---|
 | How long a device listens after a "keep listening" tag | 8 seconds |
-| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Where it is set is a question below |
+| How long a conversation is remembered | 2 minutes, and up to one hour at most for now. Set for the server, for a person, and by a person for a device |
 | The silence that closes a conversation on a household device | 30 seconds at first. Set once for the server, and a device can differ |
 | The silence that suggests the person has finished, so an answer can be prepared early | 250 ms |
 | The silence that ends the person's turn | 600 ms |
@@ -134,15 +148,7 @@ is used.
 
 ## Open questions
 
-- Where the time a conversation is remembered is set: for the server, for
-  each assistant or for each device.
-- What a guest or an unrecognised voice gets of conversation memory,
-  since the memory belongs to a person and a guest cannot be told apart
-  from another guest. Recommendation: none; each conversation of a guest
-  starts fresh.
-- What a household device may show on its display of a person's own data
-  when that person asks for it to be shown, since others in the room can
-  read it; and whether the rules for what a household device may say out
-  loud hold for the display too.
+- Whether guests get a shorter memory time of their own, or none after
+  the conversation closes.
 - Long-term memory after the first release: what is kept, when it is
   forgotten, and how conversations are compacted.
