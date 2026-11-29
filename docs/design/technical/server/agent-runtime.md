@@ -79,9 +79,12 @@ OpenCode's "Claude Agent" provider use.
   session only as long as the server remembers the conversation, see
   [assistants](../voice/assistants.md), and stores nothing on disk.
 - **ACP is not used at first.** For Claude Code and Codex it needs an
-  extra adapter written in TypeScript, which puts Node on the server,
-  and it hides the controls we need for stopping and discarding a turn.
-  It is the way to add "any other harness" later.
+  extra adapter written in TypeScript, which puts Node on the server
+  and adds 150 to 250 MB of memory for each. As measured below, it costs
+  Claude Code no time and Codex about half a second. It also hides the
+  controls we need for stopping and discarding a turn. It is the way to
+  add "any other harness" later, and the alternative to this proposal
+  is under "Open questions".
 
 ### OpenRouter and Ollama get a small loop of our own
 
@@ -152,6 +155,36 @@ This shapes which providers can be offered, and to whom.
   needs a registration.
 - **An API key is always allowed,** for both harnesses.
 
+## Measured
+
+Measured on 30 November 2026 on a 16-core x86 machine, with Claude Code
+2.1.332 and Codex 0.166.0, three to six runs each. The time is from the
+message being sent to the first word of the answer. The charts are in
+[the latency report](../../../reference/agent-harness-latency.html).
+
+| Set-up | A new process | A running process |
+|---|---|---|
+| Claude Code as installed | 7.1 s | 1.6 s |
+| Claude Code, stripped, Sonnet | 4.1 s | 0.67 s |
+| Claude Code, stripped, Haiku | 4.3 s | 0.92 s |
+| Codex app-server | 4.8 s | 1.2 s, and it varies from run to run |
+| Claude Code through its ACP adapter | | 1.6 s |
+| Codex through its ACP adapter | | 1.7 s |
+| Goose driving Claude Code over ACP, Haiku | | 0.94 s |
+
+- **A process must be kept running.** A new process costs 4.1 to 7.1
+  seconds before the first word, also when stripped.
+- **Stripping matters.** Claude Code as installed sends about 45,000
+  tokens before the person's words; stripped it sends about 1,100.
+- **Nothing reaches half a second.** The fastest is 0.67 seconds, before
+  speech is made from the text.
+- **A turn that calls one tool** takes about 2.1 seconds to the first
+  word with Claude Code and about 4.8 seconds with Codex.
+- **Starting up and memory:** Goose is ready in 0.23 seconds and uses
+  137 MB; the Codex app-server 0.3 seconds and 274 MB; a running
+  stripped Claude Code uses 200 MB. Goose with Claude Code behind it
+  uses 760 MB in six processes.
+
 ## Verified and assumed
 
 Verified from the vendors' own documentation and code, on 30 November
@@ -171,10 +204,8 @@ Verified from the vendors' own documentation and code, on 30 November
 
 Assumed, or found only in reports by others:
 
-- How long a running Claude Code or Codex takes to the first word. The
-  only report from a voice set-up is 2 to 4 seconds for Claude Code,
-  against a need of well under one second. This is not measured for a
-  stripped, running process.
+- How fast a local model answers through any harness on a small box.
+  The measurements above are with the vendors' own models.
 - Whether a turn that was prepared early can be thrown away cleanly in
   Claude Code. Codex can copy a thread for a trial turn; for Claude
   Code this is not documented.
@@ -184,10 +215,24 @@ Assumed, or found only in reports by others:
 ## Open questions
 
 - Agree to the proposal above.
-- For OpenRouter and Ollama: our own small loop, as proposed, or one
-  general harness pointed at every provider (Codex or Goose), which is
-  less code of our own and gives skills with scripts sooner, but makes a
-  local model on a small box slow to answer.
+- How the server is wired to the harnesses. Three ways were compared:
+  1. Direct, as proposed: Claude Code and Codex each over its own
+     protocol, and a small loop of our own for OpenRouter and Ollama.
+     The fastest and lightest, with the most code of our own.
+  2. ACP everywhere: one ACP client in the server, and every harness
+     behind an adapter. One protocol to write and any harness can be
+     added, but it needs Node on the server and costs Codex half a
+     second.
+  3. Goose in the middle: Goose is written in Rust under Apache-2.0,
+     runs its own loop for OpenRouter and Ollama, and drives Claude
+     Code and Codex over ACP. One harness for all four providers and
+     skills with scripts sooner, at 0.94 seconds and 760 MB with Claude
+     Code behind it. Not yet known: whether its own prompt can be
+     replaced in full, and how a local model on a small box fares.
+- Is 0.67 seconds to the first word, and about 2 seconds for a turn
+  with a tool, acceptable for an assistant on a subscription? If not,
+  what covers the wait: a short spoken acknowledgement, or a fast model
+  in front that calls the harness as a slow tool.
 - Is a Claude subscription still offered as a provider from day one,
   given that the terms speak of individual use and of an end user's own
   plan, while a household shares it? And is an Anthropic API key
@@ -197,10 +242,9 @@ Assumed, or found only in reports by others:
   register and may need a commercial agreement once hardware is sold?
 - After the first release: may a household install skills and outside
   tool servers at all, and is it enough that only an admin may?
-- To research, with a small prototype: the time from the end of speech
-  to the first word with a running, stripped Claude Code and Codex, and
-  whether an early-prepared turn can be thrown away in each. If a
-  subscription cannot answer fast enough, the fallback to judge is a
-  fast model in front that calls the harness as a slow tool.
+- To research, with a small prototype: whether a turn that was prepared
+  early can be thrown away in Claude Code and in Codex, how the timing
+  holds over a long conversation, and how Goose and our own loop compare
+  with a local model on a small box.
 - To research: the points listed as assumed above, and whether rig
   streams text while a tool call is still forming.
