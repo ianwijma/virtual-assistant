@@ -19,10 +19,14 @@ Status: draft.
   3. **Lists are not shown unless chosen.** A tablet can be given one or
      two chosen [lists](lists.md): the office tablet a to-do list, the
      kitchen tablet the shopping list. The choice is made for each
-     tablet, in settings. How it is also done by voice is a question
-     below.
+     tablet, in settings. Any recognised member of the household may
+     also change them by voice, see below.
 - **A tablet shows the alarm bar and the bar of urgent items by
   default,** and list bars are added for each tablet.
+- **Any recognised household member may change by voice** which lists
+  a tablet shows on its glance bars. A guest may not. Only household
+  lists can be chosen, never a person's own. The choice can also be
+  changed in settings.
 - **The server manages the bars** and sends them as small items with
   the time they apply to, so that every tablet follows one rule and
   personal things never reach a household device. A running timer keeps
@@ -48,4 +52,4 @@ Status: draft.
 
 ## Open questions
 
-- How a list is chosen for a tablet's glance bars by voice.
+None at the moment.
