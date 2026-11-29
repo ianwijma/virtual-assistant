@@ -131,20 +131,22 @@ def mouth_shout(W, H, bottom, droop=0.0):
     return fn
 
 
-def lid_line(w, y0, bend, thick, widen=1.0):
+def lid_line(w, y0, bend, thick, widen=1.0, full=1.0):
     """A closed eye drawn on the open eye's grid: a stroke along the line
     y0 + bend * x^2 (bend > 0: corners up, a calm closed eye; bend < 0: an
     arch, the laughing eye), as thick as `thick` in the middle with round
     ends. The columns keep the open eye's x (times widen), so the blend
     from an open eye moves each column straight down or up: the upper lid
     comes down, the lower lid comes up a little, and every in-between is a
-    lens of the same eye (see eye_shapes)."""
+    lens of the same eye (see eye_shapes). full < 1 keeps the stroke
+    thicker along its length (its thickness goes as c ** full, c the round
+    end's profile), so it reads at a small size without a heavier middle."""
     def fn(u, v):
         su = math.sin(u * math.pi / 2)
         x = w * widen * su
         c = math.sqrt(max(0.0, 1 - su * su))
         mid = y0 + bend * su * su
-        return x, mid + thick * c * v
+        return x, mid + thick * c ** full * v
     return fn
 
 
@@ -304,6 +306,20 @@ class FaceSpec:
         return cls(**{**FAMILY, **over})
 
 
+# Closed eyes (R2-01): the closed keys (blinks, the laugh) lie this much
+# further off the head than the open eye (kit units, about 0.6 mm), so a
+# thin stroke never dips into the head between its vertices and breaks into
+# dashes at a slant; the highlights hide just under them (highlight_shapes).
+CLOSED_LIFT = 0.002
+CLOSED_KEYS = ("blinkLeft", "blinkRight", "happy")
+# columns of an eye's grid (and its lid and rim): enough that a closed
+# stroke stays a clean arc at three-quarter view (R2-01)
+EYE_NU = 24
+# the mood lid lies this much above the open eye: over the highlights
+# (eye_lift + 0.004) and the closed stroke, as flush as that allows (R2-02)
+LID_LIFT = 0.006
+
+
 # the lid lines of the moods: y of the upper lid at x, in the eye's frame
 def ANGRY_CUT(x, side, s=1.0):
     return 0.035 + 0.55 * (x * side)
@@ -316,27 +332,34 @@ def SAD_CUT(x, side, s=1.0):
 def lid_shapes(spec, side, size):
     """The lid over one eye, per key: a band of the head's colour from the
     lid line (its lower edge, v = -1) up past the eye's top (v = +1). At
-    rest it lies just above the eye; sad and angry bring its edge down to
-    their lid lines. It moves no eye vertex, so a blink adds cleanly."""
+    rest it is a hairline just above the eye; sad and angry bring its edge
+    down to their lid lines. It follows the eye where the eye grows or
+    moves (surprised, the four looks), so it never crosses an open eye. It
+    moves no eye vertex, so a blink adds cleanly. Its colour is the head's
+    under it: the figure gives it the head's UVs (uv.OnHead), R2-02."""
     w, h = size["w"], size["h"]
     W = w * 1.18
     margin = 0.012 * spec.eye_s
+    gx, gy = spec.gaze
 
-    def top(x):
-        q = min(1.0, abs(x) / W)
-        return h * math.sqrt(max(0.0, 1 - q * q)) + margin + 0.25 * h * q * q
+    def make(cut, sx=1.0, sy=1.0, dx=0.0, dy=0.0):
+        def top(x):
+            q = min(1.0, abs(x) / (W * sx))
+            return h * sy * math.sqrt(max(0.0, 1 - q * q)) + margin + 0.25 * h * sy * q * q
 
-    def make(cut):
         def fn(u, v):
             su = math.sin(u * math.pi / 2)
-            x = W * su
+            x = W * sx * su
             t = top(x)
-            edge = t - 0.004 if cut is None else max(-h * 0.85, min(t - 0.004, cut(x)))
-            return x, edge + (t - edge) * (v + 1) / 2
+            edge = t - 0.002 if cut is None else max(-h * 0.85, min(t - 0.002, cut(x)))
+            return x + dx, edge + (t - edge) * (v + 1) / 2 + dy
         return fn
     return {"neutral": make(None),
             "sad": make(lambda x: SAD_CUT(x, side)),
-            "angry": make(lambda x: ANGRY_CUT(x, side))}
+            "angry": make(lambda x: ANGRY_CUT(x, side)),
+            "surprised": make(None, 1.12, 1.1),
+            "lookLeft": make(None, dx=gx), "lookRight": make(None, dx=-gx),
+            "lookUp": make(None, dy=gy), "lookDown": make(None, dy=-gy)}
 
 
 def eye_shapes(spec, side):
@@ -346,11 +369,14 @@ def eye_shapes(spec, side):
     gx, gy = spec.gaze
     # Closed eyes are lids on the open eye's columns (lid_line): the blend
     # from open is a lens that narrows, mostly from above, never a half disc.
-    # Blink: a calm line low in the eye, corners a little up.
-    closed = lid_line(w, -0.42 * h, 0.30 * h, 0.18 * w, widen=1.06)
+    # Blink: a calm line low in the eye, corners a little up; 0.44 w thick
+    # in the middle and full along its length (R2-01: at 0.18 w it broke up
+    # at three-quarter and vanished at 64 px; this is a solid dark 2 px or
+    # more with the head 64 px tall).
+    closed = lid_line(w, -0.42 * h, 0.30 * h, 0.44 * w, widen=1.06, full=0.6)
     # Laugh: an arch high in the eye; its in-betweens are the eye pushed up
-    # from below by the cheek.
-    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.33 * w, widen=1.08)
+    # from below by the cheek. 0.50 w thick, so it too reads at 64 px.
+    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.50 * w, widen=1.08, full=0.6)
     open_ = ellipse(w, h)
     if getattr(spec, "lids", False):
         angry = sad = open_  # the lid comes down instead (lid_shapes)
@@ -377,9 +403,10 @@ def highlight_shapes(spec, side, size):
     w, h = size["w"], size["h"]
     gx, gy = spec.gaze
     lift_on = spec.eye_lift + 0.004
-    # just under the eye: a closing highlight shrinks with the lid and only
-    # drops under the dark at about 80 % closed, when it is already small
-    lift_off = spec.eye_lift - 0.001
+    # just under the closed stroke (which lies CLOSED_LIFT higher than the
+    # open eye): a closing highlight shrinks with the lid and only drops
+    # under the dark at about 80 % closed, when it is already small
+    lift_off = spec.eye_lift + CLOSED_LIFT - 0.001
     main = (-w * 0.3, h * 0.38, w * 0.33)
     small = (w * 0.32, -h * 0.28, w * 0.15)
     closed_y = size.get("closed_y", -0.07 * spec.eye_s)
@@ -398,8 +425,11 @@ def highlight_shapes(spec, side, size):
             # each highlight closes towards the lid line below or above it,
             # so it stays inside the narrowing lens
             "happy": hide((c[0] * 0.8, happy_y - (0.25 * h if not is_main else 0.0))),
-            "angry": keep(c, dy=-0.115 if is_main else 0.0, k=0.7),
-            "sad": keep(c, dy=-0.09 if is_main else 0.0, k=0.75),
+            # moods that do not block blinking keep the highlights' size: a
+            # blink shrinks them to nothing, and with a smaller mood size the
+            # sum would turn a disc inside out below the closed eye
+            "angry": keep(c, dy=-0.115 if is_main else 0.0),
+            "sad": keep(c, dy=-0.09 if is_main else 0.0),
             "relaxed": keep(c, dy=-0.12 if is_main else 0.02, k=0.7 if is_main else 0.8),
             "surprised": keep(c, k=1.2),
             "smile": keep(c, dy=-0.02 * h if is_main else 0.10 * h, k=0.95),
@@ -493,15 +523,25 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
     def fill(shapes, base_name="neutral"):
         return {k: shapes.get(k, shapes[base_name]) for k in ["neutral"] + keys}
 
+    # the face's patches float a few mm off the head; a renderer with cast
+    # shadows (EEVEE) would draw a dark line round each, which the target
+    # renderer (no cast shadows, rendering.md) never shows
+    part.info["no_shadow"] = True
+
     for side in (1, -1):
         fr = head.frame(side * spec.eye_x, spec.eye_y)
         S, size = eye_fn(spec, side)
+        own = set(S)  # the keys this eye has a shape for (a blink closes only its own side)
+
+        def closed_lift(k, lift):
+            return lift + CLOSED_LIFT if k in CLOSED_KEYS and k in own else None
         S = fill(S)
-        base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in S.items()}, spec.eye_lift, nu=14, nv=6)
+        base, faces, kv = grid_patch(head, fr, {k: (v, closed_lift(k, spec.eye_lift)) for k, v in S.items()},
+                                     spec.eye_lift, nu=EYE_NU, nv=6)
         part.add(base, faces, mats["dark"], kv)
         if spec.rim > 0 and "rim" in mats:
-            R = {k: (rim_shape(v, spec.rim), None) for k, v in S.items()}
-            base, faces, kv = grid_patch(head, fr, R, spec.eye_lift - 0.004, nu=14, nv=6)
+            R = {k: (rim_shape(v, spec.rim), closed_lift(k, spec.eye_lift - 0.004)) for k, v in S.items()}
+            base, faces, kv = grid_patch(head, fr, R, spec.eye_lift - 0.004, nu=EYE_NU, nv=6)
             part.add(base, faces, mats["rim"], kv)
         for HS, lift in highlight_fn(spec, side, size):
             HS = fill(HS)
@@ -512,8 +552,8 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
             # mats["lid"] + ".L" / ".R" (the figure points each at the head's
             # colour round that eye, e.g. uv.by_material)
             LS = fill(lid_shapes(spec, side, size))
-            base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in LS.items()}, spec.eye_lift + 0.008,
-                                         nu=14, nv=2)
+            base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in LS.items()}, spec.eye_lift + LID_LIFT,
+                                         nu=EYE_NU, nv=2)
             part.add(base, faces, f"{mats.get('lid', 'lid')}.{'L' if side > 0 else 'R'}", kv)
 
     fr = head.frame(0, spec.mouth_y)

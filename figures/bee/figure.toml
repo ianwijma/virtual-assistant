@@ -16,8 +16,11 @@ moves = "walk"                 # it can also hover; see the open question in ani
 depth = [0.6, 1.0]
 
 # addition: meshes in bee.vrm besides the figure itself ("bee"). Each is
-# hidden unless the chosen option's choice shows it.
-optional = ["ruff", "stinger", "wings-clear", "wings-long", "wings-short",
+# hidden unless the chosen option's choice shows it. The ruff and the
+# stinger are in "bee" itself, shown or tucked into the body by the custom
+# expressions bodyRuff and bodyNoStinger (R2-06), so a kind draws the bee
+# and one wing mesh.
+optional = ["wings-clear", "wings-long", "wings-short",
             "acc-flower", "acc-crown", "acc-scarf", "acc-pollen"]
 
 # Three materials (rendering.md's budget): "body" (one painted texture per
@@ -232,27 +235,27 @@ rate = 3.0
 # limits: begin
 [limits]                      # joint limits: one axis at a time, every other joint at rest
 spine = [{ axis = "x", range = [-6, 8] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-8, 8] }]
 neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
-head = [{ axis = "x", range = [-18, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
-shoulder = [{ axis = "z", range = [-22, 15] }, { axis = "y", range = [-25, 15] }]
-upperArm = [{ axis = "z", range = [-68, 72] }, { axis = "y", range = [-95, 35] }]
-lowerArm = [{ axis = "y", range = [-125, 0] }, { axis = "z", range = [0, 40] }]
-upperLeg = [{ axis = "x", range = [-50, 35] }]
+head = [{ axis = "x", range = [-18, 14] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+shoulder = [{ axis = "z", range = [-22, 20] }, { axis = "y", range = [-25, 15] }]
+upperArm = [{ axis = "z", range = [-52, 72] }, { axis = "y", range = [-82, 35] }]
+lowerArm = [{ axis = "y", range = [-95, 0] }, { axis = "z", range = [0, 40] }]
+upperLeg = [{ axis = "x", range = [-42, 35] }]
 lowerLeg = [{ axis = "x", range = [0, 85] }]
-"wing-fore.1" = [{ axis = "z", range = [-30, 22] }]
-"wing-hind.1" = [{ axis = "z", range = [-30, 22] }]
+"wing-fore.1" = [{ axis = "z", range = [-28, 22] }]
+"wing-hind.1" = [{ axis = "z", range = [-25, 22] }]
 
 [limits.combined]             # safe together: any mix of these on all joints at once is clear
 spine = [{ axis = "x", range = [-6, 8] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-8, 8] }]
 neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
-head = [{ axis = "x", range = [-18, 12] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-8, 8] }]
+head = [{ axis = "x", range = [-18, 8] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-8, 8] }]
 shoulder = [{ axis = "z", range = [0, 15] }, { axis = "y", range = [-15, 10] }]
 upperArm = [{ axis = "z", range = [-42, 32] }, { axis = "y", range = [-46, 35] }]
-lowerArm = [{ axis = "y", range = [-76, 0] }, { axis = "z", range = [0, 30] }]
-upperLeg = [{ axis = "x", range = [-50, 20] }]
-lowerLeg = [{ axis = "x", range = [0, 82] }]
+lowerArm = [{ axis = "y", range = [-68, 0] }, { axis = "z", range = [0, 30] }]
+upperLeg = [{ axis = "x", range = [-40, 12] }]
+lowerLeg = [{ axis = "x", range = [0, 70] }]
 # limits: end
 
 # ---------------------------------------------------------------- options
@@ -262,56 +265,57 @@ name = "kind"
 label = "Kind of bee"
 # Each kind is one body texture and one wing texture (painted by build.py
 # from the kind's colours); "show" lists optional meshes, "expressions"
-# sets the custom VRM expressions bodySlim and bodyRound in bee.vrm (each
-# binds every mesh the body shape moves). Body shapes are an addition:
+# sets the custom VRM expressions bodySlim, bodyRound, bodyRuff (the ruff
+# out of the body) and bodyNoStinger (the stinger tucked in) in bee.vrm,
+# held at load (each binds every mesh the body shape moves). Body shapes are an addition:
 # character-control.md allows only colours, textures and shown parts.
 
 [[option.choice]]
 name = "own"
 label = "Own colours"
-show = ["wings-clear", "stinger"]
+show = ["wings-clear"]
 textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
 preview = "previews/kind-own.png"
 
 [[option.choice]]
 name = "honey"
 label = "Honey bee"
-show = ["wings-long", "stinger"]
+show = ["wings-long"]
 textures = { body = "textures/body-honey.png", wing = "textures/wing-honey.png" }
 expressions = { bodySlim = 1.0 }
 
 [[option.choice]]
 name = "bumble"
 label = "Bumblebee"
-show = ["ruff", "wings-short"]
+show = ["wings-short"]
 textures = { body = "textures/body-bumble.png", wing = "textures/wing-bumble.png" }
-expressions = { bodyRound = 1.0 }
+expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
 
 [[option.choice]]
 name = "redtail"
 label = "Red-tailed bumblebee"
-show = ["ruff", "wings-short"]
+show = ["wings-short"]
 textures = { body = "textures/body-redtail.png", wing = "textures/wing-redtail.png" }
-expressions = { bodyRound = 1.0 }
+expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
 
 [[option.choice]]
 name = "carpenter"
 label = "Carpenter bee"
-show = ["wings-clear", "stinger"]
+show = ["wings-clear"]
 textures = { body = "textures/body-carpenter.png", wing = "textures/wing-carpenter.png" }
 expressions = { bodySlim = 0.43 }
 
 [[option.choice]]
 name = "orchid"
 label = "Orchid bee"
-show = ["wings-clear", "stinger"]
+show = ["wings-clear"]
 textures = { body = "textures/body-orchid.png", wing = "textures/wing-orchid.png" }
 expressions = { bodySlim = 0.71 }
 
 [[option.choice]]
 name = "blueband"
 label = "Blue-banded bee"
-show = ["wings-clear", "stinger"]
+show = ["wings-clear"]
 textures = { body = "textures/body-blueband.png", wing = "textures/wing-blueband.png" }
 expressions = { bodySlim = 0.57 }
 

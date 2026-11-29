@@ -35,15 +35,22 @@ class Atlas:
     pixels inside each box edge are kept free so filtering does not bleed
     into a neighbour (the painter fills them from the edge)."""
 
-    def __init__(self, size, boxes, pad=2):
+    def __init__(self, size, boxes, pad=2, pads=None):
         self.w, self.h = size
         self.px = dict(boxes)
         self.pad = pad
+        # a wider gutter for some boxes ({name: pixels}): small islands of a
+        # colour unlike their neighbours, so the texture's smaller copies
+        # do not bleed into them (R2-07)
+        self.pads = dict(pads or {})
+
+    def pad_of(self, name):
+        return self.pads.get(name, self.pad)
 
     def box(self, name, pad=None):
         """The box in UV space (0..1), inset by pad pixels."""
         x, y, w, h = self.px[name]
-        p = self.pad if pad is None else pad
+        p = self.pad_of(name) if pad is None else pad
         return ((x + p) / self.w, (y + p) / self.h, (x + w - p) / self.w, (y + h - p) / self.h)
 
     def cell(self, name):
@@ -61,7 +68,7 @@ class Atlas:
         x0, y0, x1, y1 = bounds
         x0, y0, x1, y1 = x0 - margin, y0 - margin, x1 + margin, y1 + margin
         _, _, w, h = self.px[name]
-        w, h = w - 2 * self.pad, h - 2 * self.pad
+        w, h = w - 2 * self.pad_of(name), h - 2 * self.pad_of(name)
         s = min(w / (x1 - x0), h / (y1 - y0))
         cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         return (cx - w / s / 2, cy - h / s / 2, cx + w / s / 2, cy + h / s / 2)
@@ -245,17 +252,41 @@ def point(faces, uv):
     return [tuple(uv for _ in f) for f in faces]
 
 
+class OnHead:
+    """A by_material cell that gives each corner the head's own UV under it
+    (spherical(), the same box and centre as the head), so a mood lid takes
+    exactly the colour of the head it lies on, gradients included (R2-02).
+    The point used is the vertex's mean position over `keys` (where the lid
+    lies when it is down: sad and angry), or its rest position."""
+
+    def __init__(self, box, centre, material="body", keys=("sad", "angry"),
+                 yaw_range=(-180.0, 180.0), pitch_range=(-90.0, 90.0)):
+        self.box, self.centre, self.material, self.keys = box, Vector(centre), material, keys
+        self.yaw_range, self.pitch_range = yaw_range, pitch_range
+
+    def uv(self, part, i):
+        ps = [part.keys[k][i] for k in self.keys if k in part.keys] or [part.verts[i]]
+        d = sum((Vector(p) for p in ps), Vector()) / len(ps) - self.centre
+        yaw = math.degrees(math.atan2(d.x, d.z))
+        pitch = math.degrees(math.atan2(d.y, math.hypot(d.x, d.z)))
+        return head_uv(yaw, pitch, self.box, self.yaw_range, self.pitch_range)
+
+
 def by_material(part, cells, material):
     """Give every face of part (a geom.Part) the UV of the atlas cell named
     by its current material (cells: {material: (u, v)}), and move it to
     `material`. For the face: dark, light, tongue, blush... into `face`. A
-    cell may be (uv, other material) to send those faces elsewhere: the
-    lids into `body`, at the head's colour round each eye."""
+    cell may be (uv, other material) to send those faces elsewhere, or an
+    OnHead: the lids into `body`, each corner at the head's UV under it."""
     fu, mats = [], []
     for f, m in zip(part.faces, part.mats):
         c = cells.get(m)
         if c is None:
             raise KeyError(f"{part.name}: no atlas cell for material {m}")
+        if isinstance(c, OnHead):
+            fu.append(tuple(c.uv(part, i) for i in f))
+            mats.append(c.material)
+            continue
         uv, mat = (c if isinstance(c[0], (tuple, list)) else (c, material))
         fu.append(tuple(uv for _ in f))
         mats.append(mat)

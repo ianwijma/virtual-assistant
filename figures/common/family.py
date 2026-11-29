@@ -3,12 +3,13 @@ bee's face is the family face; species show in silhouette and colour, not
 in how the face or the hands are built.
 
 - FACE: the family face, for face.FaceSpec.family() (eyes, mouth, blush).
-- LIMB_R: the range of limb radii (kit units): arms taper from the top of
-  the range at the shoulder to the bottom at the wrist; legs sit in it.
-- plush_arm_radius, SHOULDER_DROP: the family's arm, a plush toy's: a soft
-  round shoulder, a gentle taper, and at rest hanging from the shoulder
-  bone as well, so there is no shoulder shelf.
-- hand(): the family's soft mitten (geom.mitten) with the family's size.
+- LIMB_R: the range of leg radii (kit units).
+- ARM, arm_taper, plush_arm_radius, SHOULDER_DROP: the family's arm, a
+  plush toy's (R2-09): a soft round shoulder, fullest round the upper arm,
+  tapering to a wrist a little thinner than the mitten, and at rest
+  hanging from the shoulder bone as well, so there is no shoulder shelf.
+- hand(): the family's soft mitten (geom.mitten) with the family's size,
+  about 10 % over the wrist.
 - ROUGHNESS: the one surface (materials.ROUGHNESS); no specular extension.
 - HEAD_SHARE: the head's share of the standing height (feelers and gills
   left out) that the proportions aim for, so a raised hand can reach past
@@ -16,6 +17,8 @@ in how the face or the hands are built.
 - Look-up: the head turns up at least LOOK_UP degrees with the neck and the
   chest sharing it (LOOK_UP_SHARE: head, neck, chest).
 """
+
+import math
 
 from . import face, geom, materials
 
@@ -26,31 +29,54 @@ HEAD_SHARE = (0.50, 0.54)
 LOOK_UP = 25
 LOOK_UP_SHARE = (0.6, 0.2, 0.2)
 
-# the mitten's size, kit units (scale it with `size` for a bigger figure)
-HAND = dict(length=0.15, width=0.125, thick=0.095, thumb=1.0)
+# the mitten's size, kit units (scale it with `size` for a bigger figure):
+# about 10 % wider and thicker than the wrist (ARM["wrist"]), so the arm
+# flows into the hand instead of ending in a cuff round a thinner hand (R2-09)
+HAND = dict(length=0.15, width=0.13, thick=0.105, thumb=1.0)
+
+# A plush toy's arm (R2-09): no constant tube. Fullest round the upper arm,
+# tapering smoothly to the wrist with a slight swell of the forearm, and a
+# wrist a little thinner than the mitten. Radii in kit units.
+ARM = dict(upper=0.135, wrist=0.098, swell=0.004)
+
+
+def arm_taper(q, upper=None, wrist=None, swell=None):
+    """Radius along the visible arm, q = 0 at the shoulder joint, 1 at the
+    wrist: `upper` over the first tenth, easing down to `wrist`, a forearm
+    swell of `swell` round q = 0.7."""
+    up = ARM["upper"] if upper is None else upper
+    wr = ARM["wrist"] if wrist is None else wrist
+    sw = ARM["swell"] if swell is None else swell
+    q = min(1.0, max(0.0, q))
+    e = geom.smoothstep((q - 0.1) / 0.9) ** 1.2
+    return up - (up - wr) * e + sw * math.exp(-((q - 0.7) / 0.12) ** 2)
 
 
 def arm_radius(q):
-    """Radius along an arm, q = 0 at the shoulder, 1 at the wrist."""
-    return LIMB_R[1] - (LIMB_R[1] - LIMB_R[0]) * q
+    """Radius along an arm, q = 0 at the shoulder, 1 at the wrist (the
+    family's taper, arm_taper)."""
+    return arm_taper(q)
 
 
 # A plush toy's arm: a round shoulder a little thicker than the arm, easing
-# into a gentle taper to the wrist. Start the arm's tube well inside the
-# body (it comes out of the body's side, not off a shelf) and hang it at
-# rest through the shoulder bone too (SHOULDER_DROP degrees down), so no
-# horizontal stretch of arm shows between the body and the elbow.
+# into the taper. Start the arm's tube well inside the body (it comes out
+# of the body's side, not off a shelf) and hang it at rest through the
+# shoulder bone too (SHOULDER_DROP degrees down), so no horizontal stretch
+# of arm shows between the body and the elbow.
 SHOULDER_BULGE = 0.018
 SHOULDER_DROP = 18
 
 
-def plush_arm_radius(q):
+def plush_arm_radius(q, shoulder=0.4, **taper):
     """Radius along a plush arm, q = 0 at the arm's root inside the body,
-    1 at the wrist: LIMB_R's top at the shoulder (plus a soft bulge round
-    the first third), easing to LIMB_R's bottom at the wrist."""
-    e = q * q * (3 - 2 * q)
-    bulge = SHOULDER_BULGE * max(0.0, 1 - q / 0.35) ** 2
-    return LIMB_R[1] - (LIMB_R[1] - LIMB_R[0]) * e + bulge
+    1 at the wrist; `shoulder` is where the shoulder joint lies along the
+    path (0..1). Inside the body the upper arm's radius plus a soft bulge,
+    then arm_taper from the joint to the wrist (taper: its upper, wrist,
+    swell). Use it as lambda q: family.plush_arm_radius(q, 0.44)."""
+    if q < shoulder:
+        up = taper.get("upper") or ARM["upper"]
+        return up + SHOULDER_BULGE * (1 - q / shoulder) ** 2
+    return arm_taper((q - shoulder) / max(1e-6, 1 - shoulder), **taper)
 
 
 def hand(wrist, along, front, size=1.0, **over):

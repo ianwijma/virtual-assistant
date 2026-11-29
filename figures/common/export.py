@@ -578,6 +578,9 @@ def run(fig, out, debug_glb=False):
     if arm.animation_data:
         arm.animation_data.action = None
     anim.rest(arm)
+    # measured on the parts before they are joined (validate.walk_stride)
+    from . import validate
+    res["walk_measured"] = validate.walk_stride(fig, arm, bpy.context.evaluated_depsgraph_get())
     meshes = prepare(fig)
     res["meshes"] = {n: dict(triangles=geom.count_tris([o]), materials=[m.name for m in o.data.materials])
                      for n, o in meshes.items()}
@@ -666,6 +669,8 @@ def run(fig, out, debug_glb=False):
     res["manifest_axes"] = manifest_axes(vjs, arm, extra)
     from . import manifest
     res["manifest_limits"] = manifest.write_limits(fig, out, res["manifest_axes"])
+    # the walk's stride and cycle in figure.toml, measured on the baked clip (R2-05)
+    res["walk_written"] = manifest.write_walk(fig, res.get("walk_measured"))
     if debug_glb:
         gjs, gbin = src
         res["glb_rerooted"] = gltfpost.reroot_skinned_meshes(gjs)

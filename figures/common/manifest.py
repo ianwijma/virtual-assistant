@@ -69,7 +69,7 @@ def _axis(left, axis, rng, axes):
     for i, letter in enumerate("xyz"):
         if abs(abs(vec[i]) - 1.0) < 2e-3:
             return (f'"{letter}"', (a, b)) if vec[i] > 0 else (f'"{letter}"', (-b, -a))
-    return "[" + ", ".join(_num(c) if abs(c) >= 1e-3 else "0.0" for c in vec) + "]", (a, b)
+    return "[" + ", ".join(_num3(c) if abs(c) >= 1e-3 else "0.0" for c in vec) + "]", (a, b)
 
 
 def limits_lines(limits, axes):
@@ -92,6 +92,40 @@ def limits_toml(fig, axes):
         lines += ["", "[limits.combined]             # safe together: any mix of these on all joints at once is clear"]
         lines += limits_lines(comb, axes)
     return "\n".join(lines) + "\n"
+
+
+def write_walk(fig, measured):
+    """Write the walk's measured stride and cycle (validate.walk_stride,
+    from the baked clip, R2-05) into figure.toml's `walk = { ... }` line in
+    [clips]: its stride and cycle are replaced, everything else kept.
+    Returns True when the file changed."""
+    import re
+    if not measured:
+        return False
+    path = os.path.join(os.path.dirname(os.path.abspath(fig.__file__)), "figure.toml")
+    if not os.path.exists(path):
+        return False
+    src = open(path).read()
+    line = re.search(r"^walk\s*=\s*\{[^}\n]*\}", src, re.M)
+    if not line:
+        return False
+    text = line.group(0)
+    for key in ("stride", "cycle"):
+        val = _num3(measured[key])
+        if re.search(rf"\b{key}\s*=", text):
+            text = re.sub(rf"\b{key}\s*=\s*[0-9.]+", f"{key} = {val}", text)
+        else:
+            text = text[:-1].rstrip() + f", {key} = {val} }}"
+    new = src[:line.start()] + text + src[line.end():]
+    if new != src:
+        with open(path, "w") as f:
+            f.write(new)
+        return True
+    return False
+
+
+def _num3(x):
+    return f"{float(x):.3f}".rstrip("0").rstrip(".")
 
 
 def write_limits(fig, out, axes):

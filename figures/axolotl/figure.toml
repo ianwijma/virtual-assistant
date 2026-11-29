@@ -169,11 +169,11 @@ winding-down = "clips/wind-down.vrma"
 # slide.
 [clips]
 stand = { loops = false }
-idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }
+idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }   # with a gill ripple and a tail flick once a loop (part tracks)
 listen = { loops = false, parts = { gills-flare = 0.75 } }
 think = { loops = true, channels = ["right-arm", "head"], parts = { gill-sway = 0.6 } }
 asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, the tail's root swung round to its right
-walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.6, gill-sway = 0.9 } }   # a waddle
+walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the body rocks, the tail swishes against it
 wave = { loops = false, channels = ["right-arm", "head"], parts = { gills-flare = 0.7 } }
 wind-down = { loops = false }
 nod = { loops = false, channels = ["head"] }
@@ -183,36 +183,38 @@ tail-swish = { loops = true, parts = { tail-swish = 1.0 } }   # parts only
 
 # ---------------------------------------------------------------- drivers
 # Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
-# about an axis in its node's own local axes in axolotl.vrm, given per bone
-# (the .L bone; the .R twin uses the same vector with y and z negated). The
-# gill axes named "swing" turn a gill forward (-) or back (+), "raise" raises
-# (-) or lowers (+) it; the tail's "turn" axes turn it to the figure's right
-# (+) or left (-), its "lift" axes lift it (+) (the tail points backwards).
+# about an axis in its node's own local axes in axolotl.vrm. Every gill and
+# tail bone keeps one roll along its chain (its local x on the bend axis),
+# so each axis is one of the node's own letters, the same for every bone of
+# a driver: a gill swings forward (-) or back (+) about "x" and spreads
+# about "z" (the top gill up with -, the low gill down with +); the tail
+# turns to the figure's right (+) or left (-) about "x" and lifts with -
+# about "z". Values for the .L bone; the .R twin turns by the same degrees
+# about its own x, and the negated degrees about its z (figures/README.md).
 # Degrees from the rest pose.
-# The vectors are export.json's manifest_axes; regenerate them if bones move.
 
 [[driver]]
 name = "gills-flare"
 kind = "between"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = { "gill-top.L.1" = [0.686, 0.727, 0.0], "gill-mid.L.1" = [0.961, 0.278, 0.0], "gill-low.L.1" = [0.976, -0.216, 0.0] }   # swing
-from = 24                      # laid back along the head (the joint limit)
+axis = "x"                     # swing
+from = 24                      # laid back along the head
 middle = 0                     # addition: the value at 0.5, the modelled rest pose
 to = -30                       # fanned forward (the joint limit)
 rest = 0.5
 # addition: further bones and axes the same number moves: the top and low
 # gills spread apart as they flare and close up as they lie back
 also = [
-  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = [-0.27, 0.255, 0.929], from = 11, middle = 0, to = -22 },
-  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = [0.08, 0.362, 0.929], from = -11, middle = 0, to = 22 },
+  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = "z", from = 11, middle = 0, to = -22 },
+  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = "z", from = -11, middle = 0, to = 22 },
 ]
 
 [[driver]]
 name = "gill-sway"
 kind = "beat"
 bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
-axis = { "gill-top.L.1" = [0.686, 0.727, 0.0], "gill-mid.L.1" = [0.961, 0.278, 0.0], "gill-low.L.1" = [0.976, -0.216, 0.0] }
-amplitude = 4
+axis = "x"
+amplitude = 3
 rate = 0.25
 lag = 0.9                      # addition: phase in radians between top, mid and low
 
@@ -220,7 +222,7 @@ lag = 0.9                      # addition: phase in radians between top, mid and
 name = "tail-swish"
 kind = "beat"
 bones = ["tail.1", "tail.2"]   # the spring chain's root and the bone before it; the spring carries the rest
-axis = { "tail.1" = [0.993, -0.117, 0.0], "tail.2" = [0.996, 0.088, 0.0] }   # turn
+axis = "x"                     # turn
 amplitude = [16, 22]           # addition: one per bone
 rate = 1.0
 lag = 0.7                      # addition: phase in radians down the tail, a wave
@@ -229,8 +231,8 @@ lag = 0.7                      # addition: phase in radians down the tail, a wav
 name = "tail-sway"
 kind = "beat"
 bones = ["tail.1", "tail.2"]
-axis = { "tail.1" = [0.993, -0.117, 0.0], "tail.2" = [0.996, 0.088, 0.0] }   # turn
-amplitude = [5.6, 7.7]
+axis = "x"                     # turn
+amplitude = [4.8, 6.6]
 rate = 0.25
 lag = 0.8
 
@@ -242,37 +244,39 @@ lag = 0.8
 # Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
 # format is described in common/manifest.py and figures/README.md.
 # Gestures tested: arms resting down, a wave with the hand beside the cheek,
-# a hand under the chin, pointing forward, high (with the head and chest
-# leaning away), across the body and behind, both hands together, looking
-# up (head 16, neck 5, chest 5).
+# a hand under the chin, pointing forward, high (with the spine, neck and
+# head leaning away), across the body and behind, both hands on the tummy,
+# looking up (head 20, neck 6, chest 6). Each [limits] end is clear over the
+# standing pose; [limits.combined] is clear in any mix (validate.py and the
+# review tool's checks).
 
 # limits: begin
 [limits]                      # joint limits: one axis at a time, every other joint at rest
-spine = [{ axis = "x", range = [-5, 8] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-6, 10] }, { axis = "z", range = [-6, 6] }]
-neck = [{ axis = "x", range = [-5, 8] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-3, 3] }]
-head = [{ axis = "x", range = [-16, 18] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-9, 9] }]
-shoulder = [{ axis = "z", range = [-4, 10] }, { axis = "y", range = [-20, 8] }]
-upperArm = [{ axis = "z", range = [-66, 45] }, { axis = "y", range = [-95, 35] }]
-lowerArm = [{ axis = "y", range = [-90, 0] }, { axis = "z", range = [0, 75] }]
-upperLeg = [{ axis = "x", range = [-45, 30] }]
-lowerLeg = [{ axis = "x", range = [0, 80] }]
-"gill-top.1" = [{ axis = [0.7, 0.7, 0.0], range = [-30, 24] }, { axis = [-0.3, 0.3, 0.9], range = [-22, 22] }]
-"gill-mid.1" = [{ axis = [1, 0.3, 0.0], range = [-30, 24] }, { axis = [-0.1, 0.4, 0.9], range = [-22, 22] }]
-"gill-low.1" = [{ axis = [1, -0.2, 0.0], range = [-30, 24] }, { axis = [0.1, 0.4, 0.9], range = [-22, 22] }]
-"tail.1" = [{ axis = [1, -0.1, 0.0], range = [-30, 30] }, { axis = "z", range = [-14, 14] }]
-"tail.2" = [{ axis = [1, 0.1, 0.0], range = [-30, 30] }, { axis = "z", range = [-14, 14] }]
+spine = [{ axis = "x", range = [-10, 12] }, { axis = "z", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }]
+neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-18, 18] }, { axis = "z", range = [-10, 10] }]
+head = [{ axis = "x", range = [-24, 20] }, { axis = "y", range = [-45, 45] }, { axis = "z", range = [-12, 12] }]
+shoulder = [{ axis = "z", range = [0, 30] }, { axis = "y", range = [-16, 0] }]
+upperArm = [{ axis = "z", range = [-46, 46] }, { axis = "y", range = [-62, 50] }]
+lowerArm = [{ axis = "y", range = [-52, 0] }, { axis = "z", range = [0, 75] }]
+upperLeg = [{ axis = "x", range = [-24, 24] }]
+lowerLeg = [{ axis = "x", range = [0, 40] }]
+"gill-top.1" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-24, 24] }]
+"gill-mid.1" = [{ axis = "x", range = [-30, 24] }, { axis = "z", range = [-10, 14] }]
+"gill-low.1" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-14, 26] }]
+"tail.1" = [{ axis = "x", range = [-24, 22] }, { axis = "z", range = [-20, 20] }]
+"tail.2" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-30, 30] }]
 
 [limits.combined]             # safe together: any mix of these on all joints at once is clear
-spine = [{ axis = "x", range = [-5, 8] }, { axis = "z", range = [-6, 6] }]
-chest = [{ axis = "x", range = [-6, 10] }, { axis = "z", range = [-6, 6] }]
-neck = [{ axis = "x", range = [-5, 8] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-2, 2] }]
-head = [{ axis = "x", range = [-16, 6] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-5, 5] }]
-shoulder = [{ axis = "z", range = [0, 8] }, { axis = "y", range = [-15, 5] }]
-upperArm = [{ axis = "z", range = [-50, 0] }, { axis = "y", range = [-40, 8] }]
-lowerArm = [{ axis = "y", range = [-45, 0] }, { axis = "z", range = [0, 20] }]
-upperLeg = [{ axis = "x", range = [-45, 12] }]
-lowerLeg = [{ axis = "x", range = [0, 60] }]
+spine = [{ axis = "x", range = [-10, 12] }, { axis = "z", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }]
+neck = [{ axis = "x", range = [-4, 0] }, { axis = "y", range = [-3, 3] }, { axis = "z", range = [-4, 4] }]
+head = [{ axis = "x", range = [-20, 4] }, { axis = "y", range = [-36, 36] }, { axis = "z", range = [-8, 8] }]
+shoulder = [{ axis = "z", range = [0, 10] }, { axis = "y", range = [-16, 0] }]
+upperArm = [{ axis = "z", range = [-46, 12] }, { axis = "y", range = [-20, 12] }]
+lowerArm = [{ axis = "y", range = [-16, 0] }, { axis = "z", range = [0, 12] }]
+upperLeg = [{ axis = "x", range = [-24, 10] }]
+lowerLeg = [{ axis = "x", range = [0, 30] }]
 # limits: end
 
 # ---------------------------------------------------------------- options

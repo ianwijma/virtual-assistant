@@ -103,11 +103,15 @@ def chain_weights(p, points, bones, blend=0.06, parent=None, parent_blend=0.06):
     return w
 
 
-def chain(ob, points, bones, blend=0.06, parent=None, parent_blend=0.06):
+def chain(ob, points, bones, blend=0.06, parent=None, parent_blend=0.06, key=None):
+    """Weights along a chain from each vertex's position, or from its
+    position in shape key `key` (a part kept hidden in the body that a key
+    brings out, such as the bee's ruff, is weighted where it shows)."""
     names = list(bones) + ([parent] if parent else [])
     G = _groups(ob, names)
+    kb = ob.data.shape_keys.key_blocks.get(key) if key and ob.data.shape_keys else None
     for v in ob.data.vertices:
-        p = kit(ob.matrix_world @ v.co)
+        p = kit(ob.matrix_world @ (kb.data[v.index].co if kb else v.co))
         for b, wt in chain_weights(p, points, bones, blend, parent, parent_blend).items():
             if wt > 1e-4:
                 G[b].add([v.index], wt, "REPLACE")

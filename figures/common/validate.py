@@ -351,6 +351,27 @@ def combined_poses(limits, groups, base=None):
     return poses
 
 
+def single_limit_poses(fig):
+    """{label: pose}: each end of each axis of LIMITS alone, over the
+    standing pose (the 'stand' clip), that bone's turns replaced by the one
+    axis, both sides for a .LR key. The same poses the review tool's
+    limits.overlaps-single tests (figures/tools/checks.py), so the two agree
+    on what a joint limit means."""
+    stand = rig.expand_pose(fig.CLIPS["stand"][0](0.0)) if "stand" in fig.CLIPS else {}
+    poses = {}
+    for key, ranges in getattr(fig, "LIMITS", {}).items():
+        for ax, rng in ranges.items():
+            for v in rng:
+                p = {k: list(t) for k, t in stand.items()}
+                if ".LR" in key:
+                    p[key.replace(".LR", ".L")] = [(ax, v)]
+                    p[key.replace(".LR", ".R")] = rig.mirror_turns([(ax, v)])
+                else:
+                    p[key] = [(ax, v)]
+                poses[f"{key} {ax}{v:+g}"] = p
+    return poses
+
+
 def floor_report(fig, results, tol=0.001):
     """Per clip, the lowest point of the figure; clips other than those in
     FLOOR_FREE (a hover) must not sink below the floor by more than tol (m)."""
@@ -365,6 +386,48 @@ def floor_report(fig, results, tol=0.001):
     errs = [f"clip {n} sinks {-v * 1000:.1f} mm below the floor" for n, v in low.items()
             if n not in free and v < -tol]
     return {n: round(v * 1000, 1) for n, v in low.items()}, errs
+
+
+def walk_stride(fig, arm, dg):
+    """The walk's stride and cycle measured on the baked clip, for the
+    manifest (R2-05): the planted foot's speed (the lowest foot, over the
+    frame steps where the same foot stays lowest) times the cycle. The
+    framework moves the figure at stride / cycle, so the planted foot stays
+    put. Returns dict(stride (m), cycle (s), steps counted) or None."""
+    from . import pipeline
+    if "walk" not in fig.CLIPS or "walk" not in bpy.data.actions:
+        return None
+    act = bpy.data.actions["walk"]
+    a, b = anim.frame_range(act)
+    loops = fig.CLIPS["walk"][2]
+    frames = list(range(a, b if loops and b > a else b + 1))
+    feet = [[o for o in pipeline.figure_objects() if o.get("rigid") == f"foot.{s}"] for s in ("L", "R")]
+    if not all(feet):
+        return None
+    rows = []
+    for f in frames:
+        rig.apply_pose(arm, {})
+        anim.play(arm, act, f)
+        dg.update()
+        row = []
+        for obs in feet:
+            co = np.concatenate([deformed(o, dg)[0] for o in obs])
+            row.append((float(co[:, 2].min()), float(co[:, 1].mean())))
+        rows.append(row)
+    rig.apply_pose(arm, {})
+    pairs = list(zip(rows[:-1], rows[1:])) + ([(rows[-1], rows[0])] if loops else [])
+    travel, n = 0.0, 0
+    for r0, r1 in pairs:
+        p0 = min((0, 1), key=lambda k: r0[k][0])
+        p1 = min((0, 1), key=lambda k: r1[k][0])
+        if p0 == p1:
+            travel += abs(r1[p1][1] - r0[p1][1])
+            n += 1
+    if not n:
+        return None
+    fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    return dict(stride=round(travel / n * len(pairs), 4), cycle=round(len(pairs) / fps, 4), steps_counted=n,
+                steps=len(pairs))
 
 
 def walk_report(fig, arm, dg):
@@ -391,6 +454,9 @@ def walk_report(fig, arm, dg):
                swing_clearance_mm={s: round(max(v) * 1000, 1) for s, v in lows.items() if v})
     if w is not None and hasattr(w, "manifest"):
         rep.update(w.manifest())
+    m = walk_stride(fig, arm, dg)
+    if m:  # what the manifest gets (the export writes it): measured on the clip
+        rep["stride_measured"] = m["stride"]
     return rep
 
 
@@ -419,6 +485,10 @@ def run(fig, out, kinds=None, step=2):
         for name, pose in fig.STRESS.items():
             rig.apply_pose(arm, pose)
             clip_check(objs, arm, rules, f"{kid}: stress {name}", clips, dg)
+        # each joint limit's ends alone, over the standing pose
+        for name, pose in single_limit_poses(fig).items():
+            rig.apply_pose(arm, pose)
+            clip_check(objs, arm, rules, f"{kid}: limit {name}", clips, dg)
         for name, (fn, frames, loop) in fig.CLIPS.items():
             act = bpy.data.actions[name]
             a, b = anim.frame_range(act)

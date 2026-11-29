@@ -111,11 +111,13 @@ class Figure:
         self.meshes = [o for o in bpy.data.objects if o.type == "MESH" and not o.hide_render and self._rigged(o)]
         self.key_blocks = {}
         self.key_base = {}
+        self.kb_rest = {}
         for o in bpy.data.objects:
             if o.type == "MESH" and o.data.shape_keys:
                 for kb in o.data.shape_keys.key_blocks[1:]:
                     self.key_blocks.setdefault(kb.name, []).append(kb)
                     self.key_base[(o.name, kb.name)] = kb.value
+                    self.kb_rest[kb.as_pointer()] = kb.value
         self.face_keys = {kn for keys in self.expr.values() for kn, _ in keys}
         self.custom_keys = set()
         for k, keys in self.expr.items():
@@ -271,9 +273,11 @@ class Figure:
                     amount = 1.0 if mode == "block" else (w if mode == "blend" else 0.0)
                     mult[slot] *= 1.0 - amount
         for kn, kbs in self.key_blocks.items():
-            if kn in self.face_keys and kn not in self.custom_keys:
+            if kn in self.face_keys:
+                # a custom key (a body shape, or the smile) goes back to the value the build left it at,
+                # so that one tile's smile does not stay on in the tiles after it
                 for kb in kbs:
-                    kb.value = 0.0
+                    kb.value = self.kb_rest.get(kb.as_pointer(), 0.0) if kn in self.custom_keys else 0.0
         acc = {}
         for n, w in weights.items():
             m = mult["blink"] if n in BLINK else mult["mouth"] if n in MOUTH else mult["look"] if n in LOOK else 1.0

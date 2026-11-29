@@ -48,8 +48,9 @@ def _rot(pts, a, k=1.0):
 
 
 # the tailed hind wing is smaller and turned further out in the concept (lowerScale .88, lowerTilt .5
-# against .95 and .32); here every hind outline shares one frame, so it carries that difference itself
-TAIL_TURN, TAIL_SCALE = 0.18, 0.88 / 0.95
+# against .95 and .32); here every hind outline shares one frame, so it carries that difference itself,
+# turned up a little more so the long tails stay clear of the floor with the wings spread
+TAIL_TURN, TAIL_SCALE = 0.30, 0.88 / 0.95
 HIND = {
     "std": [(0, 0), (.5, -.04), (1.0, -.2), (1.24, -.5), (1.16, -.86), (.86, -1.06), (.46, -1.02), (.16, -.72), (.02, -.34)],
     "round": [(0, 0), (.55, -.06), (1.0, -.28), (1.15, -.62), (.98, -.95), (.6, -1.05), (.25, -.82), (.04, -.4)],
@@ -91,7 +92,7 @@ def mesh_outlines(which, variant):
 # island for the round set, 67 % for the tailed); the placement for the
 # chosen angles is worked out here the same way.
 
-PACK = {"round": (168, 62), "tailed": (290, 4)}     # degrees: fore, hind
+PACK = {"round": (168, 62), "tailed": (290, 357)}   # degrees: fore, hind
 RES = 0.012             # concept units per raster cell while packing
 GUTTER = 0.03           # concept units between islands and to the border
 
@@ -415,7 +416,9 @@ def p_own(W, A=OWN_A, B=OWN_B):
     col = T.over(col, mix(A, cream, .5), 0.22 * smoothstep(.2, .45, W.rf) * smoothstep(.6, .4, W.rf) * W.noise(0.3, 4))
     col = T.over(col, mix(B, "#0B1630", .35), 0.45 * W.veins(.016, .007))
     col = T.over(col, dark, W.border([(0, .06), (.2, .11), (.5, .14), (.8, .11), (1, .06)] if fore else .11, soft=.012))
-    col = T.over(col, cream, W.dots(.062 if fore else .055, .13, .026, rmin=1.15 if fore else .62))
+    # half as many rim dots as before at about twice the size, so they hold
+    # as dots down to 128 px and fade into a pale rim below (R2-11)
+    col = T.over(col, cream, W.dots(.066 if fore else .06, .22, .044, rmin=1.15 if fore else .62))
     # one soft spot a wing: a cream halo round a coral heart set off-centre,
     # no dark ring and no pupil, so it reads as a mark, not an eye
     if fore:
@@ -446,8 +449,8 @@ def p_monarch(W):
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.47), (1.66, 1.38), (1.74, 1.27), (1.2, 1.5)], .03))
     col = T.over(col, K, W.border(.15 if fore else .13, soft=.01))
     rmin = 1.0 if fore else .5
-    col = T.over(col, "#FFFFFF", W.dots(.042, .085, .019, rmin=rmin))
-    col = T.over(col, "#FFFFFF", W.dots(.102, .1, .023, rmin=rmin + .05))
+    col = T.over(col, "#FFFFFF", W.dots(.048, .16, .032, rmin=rmin))
+    col = T.over(col, "#FFFFFF", W.dots(.112, .19, .036, rmin=rmin + .05))
     if not fore:
         col = T.over(col, "#3A1E14", 0.6 * smoothstep(.2, .05, W.rf))
     return finish(W, col)
@@ -463,10 +466,10 @@ def p_morpho(W):
     if fore:
         col = T.over(col, K, W.border([(0, .06), (.12, .1), (.3, .2), (.42, .3), (.55, .2), (.75, .1), (1, .05)], soft=.02))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.36), (1.66, 1.22), (1.72, 1.06), (1.38, 1.42)], .036))
-        col = T.over(col, "#FFFFFF", W.dots(.04, .1, .016, rmin=1.25))
+        col = T.over(col, "#FFFFFF", W.dots(.05, .2, .03, rmin=1.25))
     else:
         col = T.over(col, K, W.border(.1, soft=.015))
-        col = T.over(col, "#DDEEFF", W.dots(.045, .11, .016, rmin=.65))
+        col = T.over(col, "#DDEEFF", W.dots(.05, .21, .03, rmin=.65))
     return finish(W, col)
 
 
@@ -505,21 +508,28 @@ def p_peacock(W):
         bars = (np.sin(W.s * 2 * math.pi * 26) > 0.1)
         col = T.over(col, "#1E1416", cb)
         col = T.over(col, "#F0D8B0", cb * bars * smoothstep(.12, .22, W.s) * smoothstep(.36, .28, W.s))
-        col = T.over(col, "#E8B890", 0.85 * T.disc(W.X, W.Y, (1.3, 1.12), .36, .05))
-        # the real fore spot: a yellow ring round a dark field with a blue
-        # patch sitting to its outer side, no pupil in the middle
-        col = W.eye(col, (1.3, 1.12), [(.31, "#FFDC7A"), (.235, "#2A1E28"), (.17, "#6A86D8"), (.1, "#2E4FA8")],
-                    shift=(.45, .3))
+        # the fore marking, flattened so it never reads as an eye: a long
+        # soft blotch of blue-violet across the wing's tip, a warm cream
+        # crescent along its inner side only, a few pale flecks; no dark
+        # middle and no ring round it
+        c, ang = (1.3, 1.12), -0.62
+        col = T.over(col, "#E8C08A", 0.8 * W.ellipse((c[0] - .1, c[1] - .07), .34, .16, ang, soft=.05)
+                     * (1 - W.ellipse((c[0] + .02, c[1] + .02), .32, .16, ang, soft=.04)))
+        blot = W.ellipse(c, .33, .15, ang, soft=.04) * (0.85 + 0.15 * W.noise(.08, 13))
+        col = T.over(col, T.ramp(W.along, [(.55, "#4A62B8"), (.85, "#7E94E0")]), blot)
+        col = T.over(col, "#D8E0FF", 0.8 * W.stamp([(1.22, 1.2), (1.38, 1.08), (1.48, 1.2)], .028) * blot)
         col = T.over(col, "#3B2420", W.border(.07, soft=.01))
     else:
         col = T.ramp(W.rf, [(0, "#3A1E1A"), (.3, "#4E2622"), (.7, "#6A2C26"), (1, "#4A2420")])
         col = T.over(col, "#2A1A18", 0.4 * W.veins(.01, .005))
         c = (.74, -.6)
-        col = T.over(col, "#C8CCD8", T.disc(W.X, W.Y, c, .28, W.aa * 1.5))
-        col = T.over(col, "#141218", T.disc(W.X, W.Y, c, .25, W.aa * 1.5))
-        # a solid blue crescent along the outer side of the black disc
-        moon = T.disc(W.X, W.Y, (c[0] + .02, c[1] - .02), .19, W.aa) * (1 - T.disc(W.X, W.Y, (c[0] - .07, c[1] + .06), .17, W.aa))
-        col = T.over(col, "#6F92E4", moon)
+        # the hind marking, flattened like the fore one: a soft dark oval with
+        # a blue crescent along its outer side, no pale ring round it, so it
+        # does not read as an eye
+        col = T.over(col, "#221618", W.ellipse(c, .27, .19, -.5, soft=.025))
+        moon = (W.ellipse((c[0] + .03, c[1] - .03), .2, .13, -.5, soft=.01)
+                * (1 - W.ellipse((c[0] - .06, c[1] + .05), .2, .14, -.5, soft=.01)))
+        col = T.over(col, "#6F92E4", 0.9 * moon)
         col = T.over(col, "#2A1A18", W.border(.06, soft=.01))
     return finish(W, col, scallop=W.scallop(.022, 11 if fore else 8, 1.3 if fore else .7))
 
@@ -532,7 +542,9 @@ def p_glasswing(W):
     # grain), seen through as a soft tint
     col[...] = rgb("#EEF4F6")
     col = T.over(col, "#F4E4D8", smoothstep(.45, .15, W.rf))
-    alpha = 0.32 + 0.3 * smoothstep(.3, .08, W.rf)
+    # the panes are cut out clear (alphaMode MASK, like every pattern), so
+    # they render clean at any size; a couple of thin glints say "glass"
+    alpha = np.zeros(W.X.shape)
     frame = W.border([(0, .05), (.15, .07), (.3, .16), (.45, .22), (.6, .12), (.8, .07), (1, .05)] if fore else .1,
                      soft=.012)
     if not fore:
@@ -543,12 +555,19 @@ def p_glasswing(W):
     solid = np.maximum.reduce([frame, v, base])
     col = T.over(col, F, solid)
     alpha = np.maximum(alpha, solid)
+    glint_paths = ([[(.62, .6), (.92, .9), (1.22, 1.08)], [(.95, .55), (1.25, .78)]] if fore
+                   else [[(.3, -.32), (.52, -.55), (.7, -.66)]])
+    for path in glint_paths:
+        g, _, _ = W.band(path, (.016, .006), soft=.008)
+        g = g * (1 - solid)
+        col = T.over(col, "#F4FAFF", g)
+        alpha = np.maximum(alpha, g)
     if fore:
         white = W.ellipse((1.58, 1.3), .2, .055, -.75)
         col = T.over(col, "#FFFFFF", white * frame)
-        col = T.over(col, "#FFFFFF", W.dots(.035, .1, .015, rmin=1.4))
+        col = T.over(col, "#FFFFFF", W.dots(.045, .19, .028, rmin=1.4))
     else:
-        col = T.over(col, "#FFFFFF", W.dots(.045, .1, .018, rmin=.6))
+        col = T.over(col, "#FFFFFF", W.dots(.05, .19, .03, rmin=.6))
     return finish(W, col, alpha=alpha, streak=0.02)
 
 
@@ -571,7 +590,7 @@ def p_emerald(W):
         col = T.over(col, "#2A9BE8", 0.75 * blue)
         eye = tailed_hind((.45, -.95)) if W.shape == "tailed" else (.45, -.9)
         col = W.eye(col, eye, [(.06, "#2A9BE8"), (.04, "#FF6A8A")], shift=(0, -.4))
-    col = T.over(col, "#9AF0D0", 0.8 * W.dots(.02, .07, .012, rmin=1.0 if fore else .5))
+    col = T.over(col, "#9AF0D0", 0.8 * W.dots(.03, .14, .022, rmin=1.0 if fore else .5))
     return finish(W, col)
 
 
@@ -595,7 +614,7 @@ def p_emperor(W):
         col = W.eye(col, (.86, -.66), [(.13, "#1A1420"), (.115, "#F09030"), (.065, "#1A1420")], shift=(.3, -.25))
     col = T.over(col, "#2A2030", 0.85 * W.veins(.014, .008))
     col = T.over(col, "#1A1420", W.border(.06, soft=.012))
-    col = T.over(col, "#9A88B8", 0.8 * W.dots(.1, .1, .014, rmin=1.1 if fore else .55))
+    col = T.over(col, "#9A88B8", 0.8 * W.dots(.1, .19, .026, rmin=1.1 if fore else .55))
     return finish(W, col)
 
 
@@ -625,7 +644,7 @@ def p_sunset(W):
         if W.shape == "tailed":
             col = T.over(col, "#FFFFFF", T.disc(W.X, W.Y, tailed_hind((.82, -1.46)), .07, W.aa * 2))
     col = T.over(col, K, 0.7 * W.veins(.012, .007))
-    edge = W.border(.03, soft=.006) * (np.sin(W.s * 2 * math.pi * (30 if fore else 23)) > 0)
+    edge = W.border(.04, soft=.008) * (np.sin(W.s * 2 * math.pi * (16 if fore else 12)) > 0)
     col = T.over(col, "#FFFFFF", edge * smoothstep(.9, 1.1, W.r / (1.2 if fore else .6)))
     return finish(W, col)
 
@@ -642,7 +661,7 @@ def p_orangetip(W):
         apex = smoothstep(.36, .24, np.hypot(W.X - 1.84, W.Y - 1.38)) * (0.75 + 0.25 * W.noise(.05, 31))
         col = T.over(col, "#4A4F5A", apex)
         col = T.over(col, "#2A2A30", T.disc(W.X, W.Y, (1.1, 1.0), .055, W.aa))
-        col = T.over(col, "#FFFFFF", W.dots(.03, .09, .014, rmin=1.6))
+        col = T.over(col, "#FFFFFF", W.dots(.036, .16, .024, rmin=1.6))
     else:
         # the underside's moss: a few big soft blobs of two greens, set along the veins
         m = W.noise(.2, 41, octaves=2)

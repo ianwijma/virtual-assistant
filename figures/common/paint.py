@@ -43,7 +43,7 @@ class Canvas:
         """Pixel centres of a box as (X, Y) in the box's own coordinates:
         by default 0..1 across the box (inset like Atlas.box), or xy_box."""
         x, y, w, h = self.atlas.px[name]
-        p = self.atlas.pad
+        p = self.atlas.pad_of(name) if hasattr(self.atlas, "pad_of") else self.atlas.pad
         u0, v0, u1, v1 = (x + p) / self.atlas.w, (y + p) / self.atlas.h, \
             (x + w - p) / self.atlas.w, (y + h - p) / self.atlas.h
         xs = (np.arange(x, x + w) + 0.5) / self.atlas.w
@@ -67,6 +67,15 @@ class Canvas:
         if alpha is not None:
             reg[..., 3] = reg[..., 3] + (alpha - reg[..., 3]) * coverage
         self.filled[sl] = True
+
+    def ramp(self, name, colour, a, b, axis="y"):
+        """Lay colour over a box from a soft edge between a and b (box
+        coordinates 0..1 along axis, as uv.tube's v runs along a limb) to
+        the end: b > a colours the far end, b < a the near one. For a limb
+        darkening into its hand part-way down the forearm (R2-09)."""
+        X, Y = self.grid(name)
+        t = Y if axis == "y" else X
+        self.over(name, colour, T.smoothstep(a, b, t))
 
     # ---------------------------------------------------------------- head box (degrees)
 

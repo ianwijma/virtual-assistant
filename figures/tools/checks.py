@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # id: (what, comparison, threshold, unit, source, provisional)
 PALETTE_PX = 64
 THRESHOLDS = {
-    "proportions.head-share": ("Head height as a share of standing height (to the top of the head; feelers and gills left out)", "<=", 0.55, "share", "R1-04: head 52 to 55 % of height", True),
+    "proportions.head-share": ("Head height as a share of standing height (to the top of the head; feelers, gills and wing tips left out)", "<=", 0.55, "share", "R1-04: head 52 to 55 % of height", True),
     "reach.hand-above-head-centre": ("Highest hand reach within the declared limits, above the head's middle, in head heights", ">=", 0.0, "head heights", "R1 bar 3: a hand reaches above the head's equator", True),
     "look.up-range": ("Look-up range: head plus neck (plus spine and chest if declared) up-limits", ">=", 25.0, "degrees", "R1 bar 3: look up 25 degrees or more", True),
     "walk.foot-lift": ("Swing foot clearance over the walk, as a share of figure height", ">=", 0.015, "share", "R1-18: 1.3 to 3.2 mm (0.2 to 0.4 %) does not read as walking", True),
@@ -43,7 +43,7 @@ THRESHOLDS = {
     "budget.triangles-worst": ("Triangles drawn for the heaviest choice of every option", "<=", 10000, "triangles", "rendering.md budget (proposal)", False),
     "budget.bones": ("Bones, spring end nodes included", "<=", 75, "bones", "rendering.md budget (proposal)", False),
     "budget.spring-joints": ("Spring joints", "<=", 30, "joints", "rendering.md budget (proposal)", False),
-    "budget.skinned-meshes": ("Meshes with a skin", "<=", 1, "meshes", "rendering.md budget (proposal)", False),
+    "budget.skinned-meshes": ("Meshes with a skin drawn for the default choices; a mesh of see-through parts only (drawn in its own pass) is listed apart", "<=", 1, "meshes", "rendering.md budget (proposal); counted as drawn, not stored (R2-06)", False),
     "budget.textures": ("Textures in the .vrm", "<=", 3, "textures", "rendering.md budget (proposal)", False),
     "budget.texture-size": ("Largest texture side", "<=", 1024, "px", "rendering.md budget (proposal)", False),
     "budget.face-shapes": ("Morph targets on the face mesh", "<=", 40, "shapes", "rendering.md budget: about 40 (proposal)", False),
@@ -92,10 +92,9 @@ def measure(out_path):
     if len(hv):
         top, bot = float(hv[:, 2].max()), float(hv[:, 2].min())
         m["head"] = dict(top=top, bottom=bot, height=top - bot, centre=(top + bot) / 2)
-        # standing height without what hangs from the head (feelers, gills): the head's own top
-        hang = set(f.chain(hb)) - {hb}
-        body = [f.verts(o)[0][~np.isin(f.dominant(o), list(hang))] for o in f.meshes]
-        m["height_body_m"] = float(np.concatenate(body)[:, 2].max()) - float(allv[:, 2].min())
+        # standing height to the top of the head: nothing that rises above it (feelers,
+        # gills, wing tips) counts (R2-04: the butterfly's wing tips made its head look small)
+        m["height_body_m"] = top - float(allv[:, 2].min())
         m["head_share"] = (top - bot) / m["height_body_m"]
 
     # reach: a small search over the arm's declared range; the right hand
@@ -143,15 +142,18 @@ def measure(out_path):
             ground = np.nanmin(fz)
             rec["foot_lift_mm"] = float(np.nanmin(np.nanmax(fz, axis=0) - ground) * 1000)  # the weaker foot's best clearance
             rec["foot_lowest_mm"] = float(ground * 1000)
-            stride = 0.0
-            for i in range(1, len(fz)):
-                p0, p1 = int(np.nanargmin(fz[i - 1])), int(np.nanargmin(fz[i]))
+            # the planted foot's travel per frame step, over the steps where the same foot stays
+            # lowest, times the steps in the cycle: summing only those steps left out the steps where
+            # the lowest foot changes (2 of 18 for the bee: the 11 % short of R2-05)
+            travel, counted = 0.0, 0
+            steps = len(fz) - 1 + (1 if loops else 0)
+            for i in range(1, len(fz) + (1 if loops else 0)):
+                a0, a1 = fz[i - 1], fz[i % len(fz)]
+                p0, p1 = int(np.nanargmin(a0)), int(np.nanargmin(a1))
                 if p0 == p1:
-                    stride += abs(fy[i, p1] - fy[i - 1, p1])
-            if loops:  # close the cycle
-                p0, p1 = int(np.nanargmin(fz[-1])), int(np.nanargmin(fz[0]))
-                if p0 == p1:
-                    stride += abs(fy[0, p1] - fy[-1, p1])
+                    travel += abs(fy[i % len(fz), p1] - fy[i - 1, p1])
+                    counted += 1
+            stride = travel / counted * steps if counted else 0.0
             rec["stride_m"] = stride
             rec["cycle_s"] = (last - a + 1) / f.fps
             rec["speed_mps"] = stride / rec["cycle_s"] if rec["cycle_s"] else None
@@ -305,7 +307,22 @@ def evaluate(out_dir, inv, meas, toml):
     put("budget.triangles-worst", d["worst"]["triangles"], f"meshes {', '.join(d['worst']['meshes'])}")
     put("budget.bones", t["bones"] + t["end_nodes"], f"{t['bones']} bones and {t['end_nodes']} end nodes")
     put("budget.spring-joints", t["spring_joints"])
-    put("budget.skinned-meshes", t["skinned_meshes"], f"{t['meshes']} meshes")
+    # drawn, not stored (R2-06): the option meshes a choice does not show cost nothing
+    skinned = {m["name"]: m for m in inv["meshes"] if m["skinned"]}
+    alpha = {m["name"]: m.get("alpha", "OPAQUE") for m in inv["materials"]}
+
+    def see_through(name):
+        return all(alpha.get(p["material"], "OPAQUE") != "OPAQUE" for p in skinned[name]["primitives"])
+
+    def split(ms):
+        ms = [x for x in ms if x in skinned]
+        return [x for x in ms if not see_through(x)], [x for x in ms if see_through(x)]
+    dop, dsee = split(d["default"]["meshes"])
+    wop, wsee = split(d["worst"]["meshes"])
+    put("budget.skinned-meshes", len(dop),
+        f"default: {', '.join(dop)}" + (f" and see-through {', '.join(dsee)}" if dsee else "")
+        + f"; heaviest choice: {', '.join(wop)}" + (f" and see-through {', '.join(wsee)}" if wsee else "")
+        + f"; {t['skinned_meshes']} stored")
     put("budget.textures", t["textures"])
     put("budget.texture-size", t["largest_texture"] if t["textures"] else None, skip=None if t["textures"] else "no textures")
     put("budget.face-shapes", t["morph_targets"])

@@ -147,11 +147,14 @@ def build(fig):
     objs = []
     for p in parts:
         ob = p.to_object(mats, pc)
+        if p.info.get("no_shadow"):  # the face: painted on, it casts no shadow (face.build_face)
+            ob.visible_shadow = False
         if "bone" in p.info:
             skin.rigid(ob, p.info["bone"])
         else:
             r = rules[p.name]
-            skin.chain(ob, r["points"], r["bones"], r.get("blend", 0.06), r.get("parent"), r.get("parent_blend", 0.06))
+            skin.chain(ob, r["points"], r["bones"], r.get("blend", 0.06), r.get("parent"), r.get("parent_blend", 0.06),
+                       key=r.get("key"))
         skin.normalise(ob)
         skin.bind(ob, arm)
         objs.append(ob)

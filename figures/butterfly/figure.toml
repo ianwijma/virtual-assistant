@@ -188,14 +188,14 @@ winding-down = "clips/wind-down.vrma"   # the clip yawns: "aa", the eyes half cl
 # cycle) so the planted foot does not slide.
 [clips]
 stand = { loops = false }
-idle = { loops = true, parts = { wings-open = 0.75, wing-flutter = 0.2 } }
-listen = { loops = false, parts = { wings-open = 0.84 } }
-think = { loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.7 } }
+idle = { loops = true, parts = { wings-open = 0.67, wing-flutter = 0.1 } }
+listen = { loops = false, parts = { wings-open = 0.73 } }
+think = { loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.6 } }
 asleep = { loops = true, parts = { wings-open = 0.02 } }
 fly = { loops = true, parts = { wing-beat = 1.0 } }
-walk = { loops = true, stride = 0.168, cycle = 0.5333 }
+walk = { loops = true, stride = 0.15, cycle = 0.533 }
 wave = { loops = false, channels = ["right-arm", "head"] }
-wind-down = { loops = false, parts = { wings-open = 1.0 } }
+wind-down = { loops = false, parts = { wings-open = 0.87 } }
 nod = { loops = false, channels = ["head"] }
 shake = { loops = false, channels = ["head"] }
 spread-wings = { loops = false, parts = { wings-open = 1.0 } }   # parts only: the .vrma holds the standing pose
@@ -209,7 +209,7 @@ flutter = { loops = true, parts = { wing-flutter = 1.0 } }
 # negated). Each wing bone's own z is the wing's fold hinge, which lies in the
 # wing's plane and leans back with it: turning about z folds the wing back (+)
 # or spreads it (-), and both sides fold flat and parallel at the "from" end.
-# Degrees from the rest pose (wings swept 18 degrees back). The feeler
+# Degrees from the rest pose (wings swept 28 degrees back). The feeler
 # vector is export.json's manifest_axes; regenerate it if bones move.
 
 [[driver]]
@@ -217,21 +217,17 @@ name = "wings-open"
 kind = "between"
 bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
 axis = "z"
-from = 70                      # folded upright over the back, together (the joint limit)
-to = -23                       # spread wide, 5 degrees in front of flat (the joint limit)
-rest = 0.75                    # the modelled rest pose
-# addition: folding also turns the wing up in its own plane (about the
-# bone's x), up to this many degrees when folded, following the fold with a
-# smoothstep; it stands the folded wings up over the back.
-raise = { axis = "x", folded = 3 }
+from = 60                      # folded upright over the back, together (the joint limit)
+to = -33                       # spread wide, 5 degrees in front of flat (the joint limit)
+rest = 0.645                   # the modelled rest pose
 
 [[driver]]
 name = "wing-beat"
 kind = "beat"
 bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
 axis = "z"
-amplitude = 42.5               # full, slow beats: from spread (-23) to nearly folded (62)
-centre = 19.5                  # addition: the beat swings about this angle, not the pose
+amplitude = 42.5               # full, slow beats: from spread (-33) to nearly folded (52)
+centre = 9.5                   # addition: the beat swings about this angle, not the pose
 rate = 1.0                     # beats a second; a butterfly beats slowly
 # addition: the outer bones trail the beat, so the wing tips bend softly
 follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hind.R.2"], axis = "z", amplitude = 12, lag = 0.25 }
@@ -256,40 +252,40 @@ rate = 3.0
 # ---------------------------------------------------------------- limits
 # Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
 # format is described in common/manifest.py and figures/README.md. Wing
-# bones use their own axes: z is the fold hinge (+ folds, - spreads), x the
-# raise in the wing's plane. Not safe on its own: an arm raised past 60
-# degrees passes beside the head only with the head tilted about 14 degrees
-# away from it (the point-high pose does so); [limits.combined] keeps the
-# arm low enough for any head turn.
+# bones use their own axes: z is the fold hinge (+ folds, - spreads). Each
+# end of each axis is clear on its own; [limits.combined] are clear in any
+# mix. The head is big and the arms short, so a raised arm passes under the
+# head's side and stays below its middle; pointing high leans the chest and
+# the head away.
 
 # limits: begin
 [limits]                      # joint limits: one axis at a time, every other joint at rest
 head = [{ axis = "x", range = [-12, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
 neck = [{ axis = "x", range = [-4, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
-chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-4, 4] }]
-spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }]
-upperArm = [{ axis = "z", range = [-70, 64] }, { axis = "y", range = [-110, 40] }]
-shoulder = [{ axis = "z", range = [0, 6] }, { axis = "y", range = [-20, 0] }]
-lowerArm = [{ axis = "y", range = [-110, 0] }, { axis = "z", range = [-4, 52] }]
+chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-8, 8] }]
+spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }, { axis = "z", range = [-5, 5] }]
+shoulder = [{ axis = "z", range = [-14, 18] }, { axis = "y", range = [-20, 12] }]
+upperArm = [{ axis = "z", range = [-50, 40] }, { axis = "y", range = [-80, 35] }]
+lowerArm = [{ axis = "y", range = [-100, 0] }, { axis = "z", range = [-4, 70] }]
 upperLeg = [{ axis = "x", range = [-40, 30] }]
 lowerLeg = [{ axis = "x", range = [0, 75] }]
-"wing-fore.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
-"wing-hind.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+"wing-fore.1" = [{ axis = "z", range = [-28, 60] }]
+"wing-hind.1" = [{ axis = "z", range = [-28, 60] }]
 "wing-fore.2" = [{ axis = "z", range = [-15, 15] }]
-"wing-hind.2" = [{ axis = "z", range = [-15, 15] }]
+"wing-hind.2" = [{ axis = "z", range = [-15, 5] }]
 
 [limits.combined]             # safe together: any mix of these on all joints at once is clear
-head = [{ axis = "x", range = [-12, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+head = [{ axis = "x", range = [-12, 14] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-8, 8] }]
 neck = [{ axis = "x", range = [-4, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
-chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-4, 4] }]
-spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }]
-upperArm = [{ axis = "z", range = [-66, 20] }, { axis = "y", range = [-45, 6] }]
-shoulder = [{ axis = "z", range = [0, 6] }, { axis = "y", range = [-15, 0] }]
-lowerArm = [{ axis = "y", range = [-62, 0] }, { axis = "z", range = [0, 30] }]
-upperLeg = [{ axis = "x", range = [-40, 30] }]
-lowerLeg = [{ axis = "x", range = [0, 75] }]
-"wing-fore.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
-"wing-hind.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-8, 8] }]
+spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }, { axis = "z", range = [-5, 5] }]
+shoulder = [{ axis = "z", range = [-10, 6] }, { axis = "y", range = [-10, 8] }]
+upperArm = [{ axis = "z", range = [-36, 5] }, { axis = "y", range = [-40, 25] }]
+lowerArm = [{ axis = "y", range = [-45, 0] }, { axis = "z", range = [0, 20] }]
+upperLeg = [{ axis = "x", range = [-40, 6] }]
+lowerLeg = [{ axis = "x", range = [0, 70] }]
+"wing-fore.1" = [{ axis = "z", range = [-28, 60] }]
+"wing-hind.1" = [{ axis = "z", range = [-28, 60] }]
 # limits: end
 
 # ---------------------------------------------------------------- options
@@ -303,8 +299,9 @@ label = "Wing pattern"
 # the wing set it shows. The textures are painted by
 # figures/butterfly/build.py and wings.py.
 # addition: "cutout" makes a material's alpha a hard cut-out at that
-# threshold (glTF alphaMode MASK); without it the alpha blends (BLEND,
-# sorted), which only the glasswing's clear panes need (rendering.md).
+# threshold (glTF alphaMode MASK); without it the alpha would blend (BLEND,
+# sorted). Every pattern is a cut-out, the glasswing too: its panes are cut
+# clear, its frame, veins and glints opaque (rendering.md).
 
 [[option.choice]]
 name = "own"
@@ -346,6 +343,7 @@ show = ["wings-round"]
 name = "glasswing"
 label = "Glasswing"
 textures = { body = "textures/body-glasswing.png", wing = "textures/wing-glasswing.png" }
+cutout = { wing = 0.5 }
 show = ["wings-round"]
 
 [[option.choice]]

@@ -146,11 +146,24 @@ class Walk:
     sway, twist: the chest's roll towards the planted foot and its turn
     against the legs (degrees). arm: the arms' swing (degrees, front to
     back). arms: the arms' pose to swing about (left side terms).
-    extra(t, phase): a figure's own layer (a tail's swish, a wing flutter).
+    extra(t, phase): a figure's own layer (a tail's swish, a wing flutter);
+    push_off(t) gives a pulse at each push-off for it to time an accent by.
+
+    Personality (R2-08), all off by default: lean (degrees the spine and
+    chest lean forward, the head keeping the face level), bounce (kit: a
+    quick dip just after each contact and a spring up from it, a busy
+    little step), head_bob (degrees the head nods with each step, lagging
+    it), arm_style ("swing": from the shoulder; "pump": the elbows bend
+    further as each arm comes forward; "flap": the arms also lift out to
+    the side with each step, arm_out degrees).
+
+    The stride written to the manifest is measured on the baked clip at
+    export (export.measure_walk), so it is the clip's, not this number.
     """
 
     def __init__(self, hip, knee, ankle, sole, stride, cycle=18, duty=0.58, lift=0.07, bob=0.05,
-                 sway=5.0, twist=4.0, arm=25.0, arms=None, toe=14.0, head_counter=0.6, extra=None):
+                 sway=5.0, twist=4.0, arm=25.0, arms=None, toe=14.0, head_counter=0.6, extra=None,
+                 lean=0.0, bounce=0.0, head_bob=1.5, arm_style="swing", pump=18.0, arm_out=6.0):
         self.hip, self.knee, self.ankle = hip, knee, ankle
         self.l1 = hip[1] - knee[1]
         self.l2 = knee[1] - ankle[1]
@@ -162,8 +175,18 @@ class Walk:
         self.toe = toe
         self.head_counter = head_counter
         self.extra = extra
+        self.lean, self.bounce, self.head_bob = lean, bounce, head_bob
+        self.arm_style, self.pump, self.arm_out = arm_style, pump, arm_out
         # the ankle's height when the sole is flat on the floor
         self.flat = ankle[1]
+
+    def push_off(self, t, width=0.07):
+        """0..1, a pulse at each foot's push-off (the end of its stance)."""
+        out = 0.0
+        for p in (t % 1.0, (t + 0.5) % 1.0):
+            d = min(abs(p - self.duty), 1 - abs(p - self.duty))
+            out += math.exp(-(d / width) ** 2)
+        return min(1.0, out)
 
     def seconds(self, fps=30):
         return self.cycle / fps
@@ -202,6 +225,11 @@ class Walk:
         rest = self.hip[1]
         # lowest at each contact (t = 0 and 0.5), highest between
         h = rest - self.bob * (0.5 + 0.5 * math.cos(4 * math.pi * t)) - self.bob * 0.15
+        if self.bounce:
+            # a quick dip just after each contact, then a spring up
+            p = (2 * t) % 1.0
+            h -= self.bounce * (math.exp(-((p - 0.07) / 0.07) ** 2) + math.exp(-((p - 1.07) / 0.07) ** 2))
+            h += 0.6 * self.bounce * math.exp(-((p - 0.32) / 0.10) ** 2)
         # never further from a foot than the leg reaches
         for f, up, _ in feet:
             reach = (self.l1 + self.l2) * 0.985
@@ -229,11 +257,24 @@ class Walk:
         arms_l["upperArm.L"] = arms_l["upperArm.L"] + [("x", swing)]
         arms_r.setdefault("upperArm.R", [])
         arms_r["upperArm.R"] = arms_r["upperArm.R"] + [("x", -swing)]
+        if self.arm_style == "pump":
+            # each elbow bends further as its arm comes forward (left forward at c < 0)
+            bend_l = [("z", -self.pump * max(0.0, -c))]
+            bend_r = rig.mirror_turns([("z", -self.pump * max(0.0, c))])
+            arms_l["lowerArm.L"] = arms_l.get("lowerArm.L", []) + bend_l
+            arms_r["lowerArm.R"] = arms_r.get("lowerArm.R", []) + bend_r
+        elif self.arm_style == "flap":
+            out = self.arm_out * abs(s2)
+            arms_l["upperArm.L"] = arms_l["upperArm.L"] + [("y", -out)]
+            arms_r["upperArm.R"] = arms_r["upperArm.R"] + rig.mirror_turns([("y", -out)])
         pose.update(arms_l)
         pose.update(arms_r)
-        pose["spine"] = [("y", roll * 0.4), ("z", self.twist * c)]
-        pose["chest"] = [("y", roll * 0.6), ("x", 3 + 1.5 * s2)]
-        pose["head"] = [("y", -roll * self.head_counter), ("z", -self.twist * c * 0.8), ("x", -1.5 * s2)]
+        pose["spine"] = [("y", roll * 0.4), ("z", self.twist * c), ("x", self.lean * 0.4)]
+        pose["chest"] = [("y", roll * 0.6), ("x", 3 + 1.5 * s2 + self.lean * 0.6)]
+        # the head lags the step by a little (a nod after each contact) and keeps the face level under a lean
+        s2l = math.sin(4 * math.pi * t - 0.9)
+        pose["head"] = [("y", -roll * self.head_counter), ("z", -self.twist * c * 0.8),
+                        ("x", -self.head_bob * s2l - self.lean * 0.7)]
         pose["loc"] = {"hips": (0.0, h - self.hip[1], 0.0)}
         if self.extra:
             pose = _join(pose, self.extra(t, (feet, h)))
@@ -246,16 +287,22 @@ class Idle:
     sideways while both feet stay planted), the head lags the chest by a
     quarter cycle. stand: the standing pose to add to. hip, ankle: the left
     leg's joints at rest (kit), to keep the feet planted. cycle: frames
-    (one breath and one weight shift each)."""
+    (one breath and one weight shift each).
+
+    accents (R2-14): the species' moment now and then, a list of
+    (start, length, fn): fn(u) returns a pose layer for u from 0 to 1 over
+    that part of the loop (start and length as fractions of it), e.g. a
+    bee's wing shiver, a gill pulse. See shiver() and pulse()."""
 
     def __init__(self, stand, hip, ankle, cycle=120, chest=3.0, spine=2.0, shift=0.034, head=3.5, tilt=3.0,
-                 extra=None):
+                 extra=None, accents=()):
         # one key per side, so the layers below add to the stand's turns
         self.stand = rig.expand_pose(stand)
         self.hip, self.ankle = hip, ankle
         self.cycle, self.chest, self.spine, self.shift = cycle, chest, spine, shift
         self.head, self.tilt = head, tilt
         self.extra = extra
+        self.accents = list(accents)
 
     def __call__(self, t):
         ph = 2 * math.pi * t
@@ -283,7 +330,27 @@ class Idle:
         pose["loc"] = {"hips": (dx, -drop, 0.0)}
         if self.extra:
             pose = _join(pose, self.extra(t))
+        for start, length, fn in self.accents:
+            u = ((t - start) % 1.0) / length
+            if u < 1.0:
+                pose = _join(pose, fn(u))
         return pose
+
+
+def window(u, edge=0.25):
+    """0 at u = 0 and 1, 1 in between, eased over `edge` at each end."""
+    return ease(u, 0.0, edge) * (1 - ease(u, 1 - edge, 1.0))
+
+
+def shiver(u, beats, amp):
+    """A quick shake for an accent: `beats` swings over u in 0..1, eased in
+    and out, `amp` degrees each way."""
+    return amp * math.sin(math.tau * beats * u) * window(u)
+
+
+def pulse(u):
+    """A soft rise and fall over u in 0..1 (0 at both ends, 1 in the middle)."""
+    return math.sin(math.pi * min(1.0, max(0.0, u))) ** 2
 
 
 # --------------------------------------------------------------------------

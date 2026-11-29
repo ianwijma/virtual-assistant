@@ -51,8 +51,20 @@ BODY_TAPER = 0.8
 # arm clears the head, and at rest it hangs down too (SHOULDER_DROP): no
 # shoulder shelf
 ARM_Y = 1.15
-SHOULDER_X, ELBOW_X, WRIST_X = 0.64, 0.94, 1.21
+# about 6 % shorter than round 2's (0.30 + 0.27), so the hands hang by the
+# hip line, not below it (round 2 review, section 4); pointing high leans
+# the chest instead of a longer arm
+SHOULDER_X, ELBOW_X, WRIST_X = 0.64, 0.92, 1.17
 ARM_ROOT = 0.20
+# where the shoulder joint lies along the arm's tube (0 at the root inside
+# the body, 1 at its end), for family.plush_arm_radius
+_L1 = math.hypot(SHOULDER_X - ARM_ROOT, 0.07)
+ARM_Q = _L1 / (_L1 + WRIST_X + 0.02 - SHOULDER_X)
+
+
+def arm_v(x):
+    """The arm texture's v (uv.tube, 0 at the root) at a point x along the arm."""
+    return (_L1 + x - SHOULDER_X) / (_L1 + WRIST_X + 0.02 - SHOULDER_X)
 HIP = (0.24, 0.56, 0.0)
 KNEE = (0.24, 0.33, 0.0)
 ANKLE = (0.24, 0.11, 0.0)
@@ -62,6 +74,11 @@ FOOT_C, FOOT_R = (0.24, 0.075, 0.05), (0.13, 0.075, 0.17)
 # frame the head
 WING_HINGE = (0.10, 1.06, -0.36)
 STINGER = ((0.0, 0.62, -0.42), (0.0, 0.50, -0.62))
+# where the tucked-away ruff and stinger lie inside the body (body shapes
+# body-ruff and body-no-stinger): the ruff a thin ring (height, radius,
+# tube) below the arms' roots, clear of them however the shoulders turn, the stinger a small copy behind the middle
+RUFF_HIDDEN = (0.95, 0.05, 0.015)
+STINGER_HIDDEN = (0.0, 0.66, -0.22)
 
 FEELER_DIR = (0.30, 0.82, 0.22)          # where the feeler leaves the head, from its centre
 FEELER_PTS_LOCAL = [(0, 0, 0), (0.05, 0.25, 0.05), (0.16, 0.47, 0.07), (0.32, 0.56, 0.05)]
@@ -117,8 +134,17 @@ def kind(id_, name, body, stripe, limb, show, stripes=(), shape=None, rim=None, 
     shape."""
     colours = {"body": body, "stripe": stripe, "tail": tail or stripe, "limb": limb, "face-patch": face,
                "wing": wing, "wing-vein": rim or P.mix(stripe, "#9FB4D0", 0.55)}
+    # the ruff and the stinger are in the body mesh (R2-06), each shown or
+    # tucked away by a body shape: body-ruff brings the ruff out of the
+    # body, body-no-stinger tucks the stinger in
+    shapes = dict(shape or {})
+    if "ruff" in show:
+        shapes["body-ruff"] = 1.0
+    if "stinger" not in show:
+        shapes["body-no-stinger"] = 1.0
+    show = [s for s in show if s not in ("ruff", "stinger")]
     return dict(id=id_, name=name, note=note, show=show, stripes=list(stripes), colours=colours,
-                wing_alpha=wing_alpha, shapes=shape or {})
+                wing_alpha=wing_alpha, shapes=shapes)
 
 
 KINDS = [
@@ -166,7 +192,7 @@ OPAQUE = {"body", "face"}
 
 BODY_TEX = (512, 512)
 FACE_COLOURS = {"dark": DARK, "light": LIGHT, "tongue": PINK, "blush": PINK, "mouth": DARK}
-WING_TEX = (256, 256)
+WING_TEX = (256, 128)
 
 
 def band_edges():
@@ -187,22 +213,21 @@ def body_atlas():
             h = top - y
         boxes[f"band{i}"] = (0, y, 256, h)
         y += h
+    # the limb colour's islands (legs, hands, feet, feelers) together in one
+    # dark block on the right, with wide gutters, so the texture's smaller
+    # copies mix dark with dark and no yellow bleeds onto the legs at 64 to
+    # 128 px (R2-07); the arm (body colour, darkening into the hand) beside it
     boxes.update({
         "arm": (256, 128, 128, 128), "leg": (384, 128, 64, 128), "hand": (448, 192, 64, 64),
-        "foot": (448, 128, 64, 64), "feeler": (256, 64, 64, 64), "ruff": (320, 64, 128, 64),
-        "stinger": (448, 64, 64, 64), "acc-pink": (256, 32, 32, 32), "acc-gold": (288, 32, 32, 32),
+        "foot": (448, 128, 64, 64), "feeler": (384, 64, 64, 64), "limb-spare": (448, 64, 64, 64),
+        "limb-spare2": (384, 0, 128, 64), "ruff": (256, 64, 128, 64), "stinger": (320, 0, 64, 64),
+        "acc-pink": (256, 32, 32, 32), "acc-gold": (288, 32, 32, 32), "body-spare": (256, 0, 64, 32),
     })
-    return U.Atlas(BODY_TEX, boxes, pad=pad)
+    gutter = {n: 8 for n in ("leg", "hand", "foot", "feeler", "stinger")}
+    return U.Atlas(BODY_TEX, boxes, pad=pad, pads=gutter)
 
 
 ATLAS = body_atlas()
-
-
-def wing_atlas():
-    return U.Atlas(WING_TEX, {"fore": (0, 96, 256, 160), "hind": (0, 0, 256, 96)}, pad=3)
-
-
-WING_ATLAS = wing_atlas()
 
 
 def wing_outline(set_name, which):
@@ -210,10 +235,57 @@ def wing_outline(set_name, which):
     return G.smooth_outline([(x * W["scale"], y * W["scale"]) for x, y in W[which]], 40)
 
 
-def wing_xy_box(set_name, which):
-    pts = wing_outline(set_name, which)
+def _turn2(pts, a):
+    c, s = math.cos(a), math.sin(a)
+    return [(x * c - y * s, x * s + y * c) for x, y in pts]
+
+
+def _bounds(pts):
     xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    return WING_ATLAS.square_xy(which, (min(xs), min(ys), max(xs), max(ys)), margin=0.02)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _wing_turn(set_name, which):
+    """The turn (radians) that lays a wing's island along the texture: the
+    one whose bounding box the wing fills best."""
+    pts = wing_outline(set_name, which)
+    best = None
+    for deg in range(-90, 91):
+        b = _bounds(_turn2(pts, math.radians(deg)))
+        if b[2] - b[0] < b[3] - b[1]:
+            continue
+        a = (b[2] - b[0]) * (b[3] - b[1])
+        if best is None or a < best[0]:
+            best = (a, math.radians(deg))
+    return best[1]
+
+
+# Wing texture (R2-16): 256 by 128, one layout per wing set (each kind's
+# texture holds only its set). Each island is turned to lie along the
+# texture and stretched to fill its box (texels a little off square), the
+# fore wing above the hind, the boxes' heights in proportion to the
+# islands' widths: about 65 % of the texture is wing.
+WING_TURN = {(st, w): _wing_turn(st, w) for st in WINGS for w in ("fore", "hind")}
+WING_MARGIN = 0.012
+
+
+def wing_xy_box(set_name, which):
+    """The island's 2D rectangle (in its turned frame) the box shows."""
+    x0, y0, x1, y1 = _bounds(_turn2(wing_outline(set_name, which), WING_TURN[(set_name, which)]))
+    m = WING_MARGIN
+    return (x0 - m, y0 - m, x1 + m, y1 + m)
+
+
+def wing_atlas(set_name):
+    hf = wing_xy_box(set_name, "fore")
+    hh = wing_xy_box(set_name, "hind")
+    a, b = hf[3] - hf[1], hh[3] - hh[1]
+    h_hind = round(WING_TEX[1] * b / (a + b))
+    return U.Atlas(WING_TEX, {"fore": (0, h_hind, WING_TEX[0], WING_TEX[1] - h_hind),
+                              "hind": (0, 0, WING_TEX[0], h_hind)}, pad=2)
+
+
+WING_ATLAS = {st: wing_atlas(st) for st in WINGS}
 
 
 def paint(texdir):
@@ -246,21 +318,26 @@ def paint(texdir):
                                      math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)))))
             r = math.degrees(FACE.blush_r * FACE.eye_s / (q - head.c).length)
             cv.tint("head", yaw, pitch, r, PINK, 0.5, sy=FACE.blush_sy)
+        # the arm darkens into the hand part-way down the forearm, over a soft
+        # edge, so the hand is the arm's end, not a glove (R2-09)
         cv.fill("arm", c["body"])
-        for b in ("leg", "hand", "foot", "feeler"):
+        cv.ramp("arm", c["limb"], arm_v(WRIST_X - 0.15), arm_v(WRIST_X - 0.05))
+        for b in ("leg", "hand", "foot", "feeler", "limb-spare", "limb-spare2"):
             cv.fill(b, c["limb"])
+        cv.fill("body-spare", c["body"])
         cv.fill("ruff", c["body"])
         cv.fill("stinger", c["stripe"])
         cv.fill("acc-pink", ACC_PINK)
         cv.fill("acc-gold", ACC_GOLD)
         body_png = cv.finish(os.path.join(texdir, f"body-{k['id']}.png"))
         set_name = next(s.split("-")[1] for s in k["show"] if s.startswith("wings-"))
-        wv = P.Canvas(WING_ATLAS, background=c["wing-vein"])
+        wv = P.Canvas(WING_ATLAS[set_name], background=c["wing-vein"])
         for which, veins in (("fore", FORE_VEINS), ("hind", HIND_VEINS)):
             sc = WINGS[set_name]["scale"]
-            P.wing(wv, which, wing_xy_box(set_name, which), wing_outline(set_name, which), c["wing"],
+            a = WING_TURN[(set_name, which)]
+            P.wing(wv, which, wing_xy_box(set_name, which), _turn2(wing_outline(set_name, which), a), c["wing"],
                    k["wing_alpha"], c["wing-vein"], WING_RIM,
-                   veins=[[(x * sc, y * sc) for x, y in v] for v in veins], vein_width=WING_VEIN)
+                   veins=[_turn2([(x * sc, y * sc) for x, y in v], a) for v in veins], vein_width=WING_VEIN)
         wing_png = wv.finish(os.path.join(texdir, f"wing-{k['id']}.png"))
         k["textures"] = {"body": body_png, "face": face_png, "wing": wing_png}
 
@@ -393,21 +470,21 @@ def build_parts():
 
     # ruff: a soft fluffy band at the top of the body (bumblebees). Small tufts
     # that vary round the band and across it, so it reads as fuzz, not ribs.
-    p = G.Part("ruff", group="ruff")
+    # It is part of the body mesh (R2-06): at rest a small ring hidden inside
+    # the upper body, brought out by the shape body-ruff (the bumblebees),
+    # so no kind draws a mesh of its own for it.
+    p = G.Part("ruff", group="always")
 
-    def ruff_fn(prop):
-        t = 0.8
-        cy, R, d = body_height(t, prop) - 0.02, body_radius(t, prop) * 0.95, BODY[prop][3]
-
+    def ruff_ring(cy, R, r0, d, fuzzy=True):
         def fn(u, v):
             a, b = G.TAU * u, G.TAU * v
             fuzz = (1 + 0.11 * math.cos(29 * a + 3 * b) + 0.08 * math.cos(43 * a - 2 * b + 1.0)
-                    + 0.06 * math.cos(13 * a + 5 * b + 2.0))
-            r = 0.12 * fuzz
+                    + 0.06 * math.cos(13 * a + 5 * b + 2.0)) if fuzzy else 1.0
+            r = r0 * fuzz
             rad = R + r * math.cos(b)
             ca = math.cos(a)
             return (rad * math.sin(a), cy + 0.85 * r * math.sin(b), rad * ca * G.depth_at(d, ca))
-        nu, nv = 56, 8
+        nu, nv = 48, 8
         verts = [fn(i / nu, j / nv) for j in range(nv) for i in range(nu)]
         faces = []
         for j in range(nv):
@@ -416,20 +493,28 @@ def build_parts():
                 b0, b1 = ((j + 1) % nv) * nu + i, ((j + 1) % nv) * nu + (i + 1) % nu
                 faces.append((a0, b0, b1, a1))
         return verts, faces
-    v, f, k = with_props(ruff_fn)
-    p.add(v, f, "body", k, face_uvs=U.cylindrical(v, f, ATLAS.box("ruff"), v_range=(0.9, 1.3),
-                                                   depth=BODY["base"][3]))
+
+    def ruff_fn(prop):
+        t = 0.8
+        return ruff_ring(body_height(t, prop) - 0.02, body_radius(t, prop) * 0.95, 0.12, BODY[prop][3])
+    out, f, k = with_props(ruff_fn)
+    # hidden: a thin ring in the middle of the body, below the arms' roots
+    hid, _ = ruff_ring(RUFF_HIDDEN[0], RUFF_HIDDEN[1], RUFF_HIDDEN[2], 1.0, fuzzy=False)
+    keys = {"body-ruff": out}
+    for name, kv in k.items():  # the body shapes move the ruff as they move the body round it
+        keys[name] = [tuple(h[i] + kv[j][i] - out[j][i] for i in range(3)) for j, h in enumerate(hid)]
+    p.add(hid, f, "body", keys, face_uvs=U.cylindrical(out, f, ATLAS.box("ruff"), v_range=(0.9, 1.3),
+                                                        depth=BODY["base"][3]))
     Ps.append(p)
 
     face = F.build_face(head, FACE, dict(dark="face-dark", light="face-light", tongue="tongue", mouth="face-dark",
                                          lid="lid"))
     at = P.face_atlas_layout()
     # the face's parts on their atlas cells; the mood lids (face.lid_shapes)
-    # in the body texture, at the head's colour round each eye
+    # in the body texture, each corner at the head's own UV under it (R2-02)
+    on_head = U.OnHead(ATLAS.box("head"), HEAD_C)
     U.by_material(face, {"face-dark": at.cell("dark"), "face-light": at.cell("light"),
-                         "tongue": at.cell("tongue"),
-                         "lid.L": (U.head_uv(FACE.eye_x, FACE.eye_y, ATLAS.box("head")), "body"),
-                         "lid.R": (U.head_uv(-FACE.eye_x, FACE.eye_y, ATLAS.box("head")), "body")}, "face")
+                         "tongue": at.cell("tongue"), "lid.L": on_head, "lid.R": on_head}, "face")
     face.info["group"] = "always"
     Ps.append(face)
 
@@ -439,7 +524,7 @@ def build_parts():
         # under the head when it turns and tips
         path = [(s * ARM_ROOT, ARM_Y - 0.07, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
                 (s * (WRIST_X + 0.02), ARM_Y, 0)]
-        v, f = G.tube(path, family.plush_arm_radius, ring=12, seg=14, cap_rings=3)
+        v, f = G.tube(path, lambda q: family.plush_arm_radius(q, ARM_Q), ring=12, seg=14, cap_rings=3)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("arm"), path if s > 0 else path, ref=(0, 1, 0)))
         Ps.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
@@ -474,10 +559,15 @@ def build_parts():
                 wing_part(p, set_name, which, s, st)
                 Ps.append(p)
 
-    p = G.Part("stinger", bone="stinger.1", group="stinger")
+    # the stinger is part of the body mesh too (R2-06); body-no-stinger tucks
+    # it into the body, a small copy deep inside (the bumblebees)
+    p = G.Part("stinger", bone="stinger.1", group="always")
     v, f = G.tube([STINGER[0], STINGER[1]], lambda q: 0.075 * (1 - q) ** 0.9 + 0.006, ring=12, seg=6,
                   cap1=True, cap_rings=2)
-    p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("stinger"), [STINGER[0], STINGER[1]]))
+    tuck = Vector(STINGER_HIDDEN)
+    hidden = [tuple(tuck + (Vector(x) - Vector(STINGER[0])) * 0.3) for x in v]
+    p.add(v, f, "body", {"body-no-stinger": hidden},
+          face_uvs=U.tube(v, f, ATLAS.box("stinger"), [STINGER[0], STINGER[1]]))
     Ps.append(p)
 
     Ps += accessories(head)
@@ -496,7 +586,8 @@ def wing_part(p, set_name, which, s, st):
     def place(x, y):
         bend = -0.07 * x * x
         return tuple(h + M @ Vector((x, y, bend)))
-    fu = U.planar(sv, sf, WING_ATLAS.box(which), wing_xy_box(set_name, which))
+    fu = U.planar(_turn2(sv, WING_TURN[(set_name, which)]), sf, WING_ATLAS[set_name].box(which),
+                  wing_xy_box(set_name, which))
     if s < 0:  # the mirror turns the winding round: keep the normals facing the same way as the left
         sf = [tuple(reversed(f)) for f in sf]
         fu = [tuple(reversed(u)) for u in fu]
@@ -590,7 +681,8 @@ def skin_rules():
     """part name -> how to weight it. Rigid parts carry `bone` in their info."""
     body_chain = dict(points=[(0, 0.56, 0), (0, 0.72, 0), (0, 0.92, 0), (0, 1.16, 0), (0, 1.32, 0)],
                       bones=["hips", "spine", "chest", "neck"], blend=0.07)
-    R = {"body": body_chain, "ruff": body_chain, "acc-scarf": body_chain}
+    # the ruff is weighted where it shows (its body-ruff shape), not where it hides
+    R = {"body": body_chain, "ruff": dict(body_chain, key="body-ruff"), "acc-scarf": body_chain}
     for s, side in ((1, "L"), (-1, "R")):
         R[f"arm.{side}"] = dict(points=[(s * 0.10, ARM_Y, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
                                         (s * WRIST_X, ARM_Y, 0)],
@@ -612,27 +704,27 @@ def skin_rules():
 
 LIMITS = {
     "spine": {"x": (-6, 8), "y": (-6, 6)},
-    "chest": {"x": (-8, 10), "y": (-6, 6)},
+    "chest": {"x": (-8, 10), "y": (-8, 8)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
-    "head": {"x": (-18, 20), "z": (-40, 40), "y": (-15, 15)},
-    "shoulder.LR": {"y": (-15, 22), "z": (-25, 15)},
-    "upperArm.LR": {"y": (-72, 68), "z": (-95, 35)},
-    "lowerArm.LR": {"z": (-125, 0), "y": (-40, 0)},
-    "upperLeg.LR": {"x": (-50, 35)},
+    "head": {"x": (-18, 14), "z": (-40, 40), "y": (-15, 15)},
+    "shoulder.LR": {"y": (-20, 22), "z": (-25, 15)},
+    "upperArm.LR": {"y": (-72, 52), "z": (-82, 35)},
+    "lowerArm.LR": {"z": (-95, 0), "y": (-40, 0)},
+    "upperLeg.LR": {"x": (-42, 35)},
     "lowerLeg.LR": {"x": (0, 85)},
-    "wing-fore.LR.1": {"z": (-30, 22)},
-    "wing-hind.LR.1": {"z": (-30, 22)},
+    "wing-fore.LR.1": {"z": (-28, 22)},
+    "wing-hind.LR.1": {"z": (-25, 22)},
 }
 LIMITS_COMBINED = {
     "spine": {"x": (-6, 8), "y": (-6, 6)},
-    "chest": {"x": (-8, 10), "y": (-6, 6)},
+    "chest": {"x": (-8, 10), "y": (-8, 8)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
-    "head": {"x": (-18, 12), "z": (-40, 40), "y": (-8, 8)},
+    "head": {"x": (-18, 8), "z": (-40, 40), "y": (-8, 8)},
     "shoulder.LR": {"y": (-15, 0), "z": (-15, 10)},
     "upperArm.LR": {"y": (-32, 42), "z": (-46, 35)},
-    "lowerArm.LR": {"z": (-76, 0), "y": (-30, 0)},
-    "upperLeg.LR": {"x": (-50, 20)},
-    "lowerLeg.LR": {"x": (0, 82)},
+    "lowerArm.LR": {"z": (-68, 0), "y": (-30, 0)},
+    "upperLeg.LR": {"x": (-40, 12)},
+    "lowerLeg.LR": {"x": (0, 70)},
 }
 
 # --------------------------------------------------------------------------
@@ -652,14 +744,20 @@ STAND = {
 ARM_WAVE = {"shoulder.L": [("y", -10)], "upperArm.L": [("y", -46), ("z", -6)], "lowerArm.L": [("y", -32)],
             "hand.L": [("y", 0)]}
 # the hand under the chin, the elbow forward and low
-ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -30), ("z", -80)],
+ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -34), ("z", -82)],
              "lowerArm.L": [("z", -80), ("y", 0)], "hand.L": [("z", 20)]}
 # both hands held together in front of the belly
 HANDS_TOGETHER = {"shoulder.LR": [("z", -22)], "upperArm.LR": [("z", -62), ("y", 44)], "lowerArm.LR": [("z", -62)]}
 ARM_POINT_FORWARD = {"upperArm.L": [("z", -88), ("y", 0)], "lowerArm.L": [("z", -4)]}
 ARM_POINT_SIDE = {"upperArm.L": [("y", -6), ("z", -10)], "lowerArm.L": [("z", -4)]}
-# pointing at something high: the arm 68 up beside the head, the shoulder raised
-ARM_POINT_HIGH = {"shoulder.L": [("y", -12)], "upperArm.L": [("y", -56), ("z", -8)], "lowerArm.L": [("z", -4)]}
+# pointing at something high (R1-04): the arm up beside the head, the
+# shoulder shrugged, and the spine and chest leaning away from the arm, so
+# the hand rises past the head instead of ending at the cheek
+ARM_POINT_HIGH = {"shoulder.L": [("y", -20)], "upperArm.L": [("y", -50), ("z", -12)], "lowerArm.L": [("y", -8)],
+                  "hand.L": [("y", -15)]}
+# the lean that goes with it, for a raised right arm (towards the figure's left)
+LEAN_FROM_RIGHT = {"spine": [("y", 6)], "chest": [("x", -6), ("y", 8)], "neck": [("x", -8)],
+                   "head": [("x", -16), ("z", -16), ("y", 4)]}
 # pointing across the body and behind
 ARM_POINT_ACROSS = {"shoulder.L": [("z", -25)], "upperArm.L": [("z", -95), ("y", 10)], "lowerArm.L": [("z", -20)]}
 ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 35)], "lowerArm.L": [("z", -4)]}
@@ -736,7 +834,20 @@ def _idle_parts(t):
             "feeler.LR.1": [("x", 6 * math.sin(t * G.TAU * 2 + 0.4))]}
 
 
-idle = A.Idle(STAND, HIP, ANKLE, cycle=120, chest=4.0, spine=2.5, shift=0.04, head=5.0, tilt=5.0, extra=_idle_parts)
+def _wing_shiver(u):
+    """The bee's idle accent (R2-14): a quick shiver of the wings, two
+    beats, the hind wings a little behind the fore."""
+    return {"wing-fore.LR.1": [("z", A.shiver(u, 2, 7))], "wing-hind.LR.1": [("z", A.shiver(max(0, u - 0.06), 2, 6))]}
+
+
+def _feeler_twitch(u):
+    """...and a twitch of the feelers, the left one first."""
+    return {"feeler.L.1": [("x", A.shiver(u, 1.5, 10)), ("z", 5 * A.pulse(u))],
+            "feeler.R.1": [("x", A.shiver(max(0.0, u - 0.12), 1.5, 9))]}
+
+
+idle = A.Idle(STAND, HIP, ANKLE, cycle=120, chest=4.0, spine=2.5, shift=0.04, head=5.0, tilt=5.0, extra=_idle_parts,
+              accents=[(0.30, 0.12, _wing_shiver), (0.74, 0.10, _feeler_twitch)])
 
 # the foot's underside, (forward, up) from the ankle at rest, for the walk
 SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - FOOT_R[1] * math.cos(a))
@@ -744,16 +855,20 @@ SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - 
 
 
 def _walk_parts(t, state):
-    s2 = math.sin(4 * math.pi * t)
-    return {"wing-fore.LR.1": [("z", 3 * s2)], "wing-hind.LR.1": [("z", 3 * s2)],
-            "feeler.LR.1": [("x", 7 * math.sin(4 * math.pi * t + 0.5))]}
+    # a wing flick on each push-off (forward and back again) and the
+    # feelers bobbing a little after each step
+    flick = WALK.push_off(t)
+    return {"wing-fore.LR.1": [("z", -12 * flick)], "wing-hind.LR.1": [("z", -9 * flick)],
+            "feeler.LR.1": [("x", 9 * math.sin(4 * math.pi * t - 1.2))]}
 
 
-# a quick, light-footed walk: two steps in 0.6 s
-WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.07, bob=0.055, sway=5,
-              twist=5, arm=22, arms={"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 44), ("z", -12)],
-                                     "lowerArm.L": [("z", -18)]},
-              extra=_walk_parts)
+# a busy little walk (R2-08): two quick steps in 0.6 s with a bounce off
+# each contact, leaning into it, the elbows pumping, the head nodding after
+# each step and the wings flicking on each push-off
+WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.07, bob=0.05, sway=4,
+              twist=4, arm=18, arms={"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 44), ("z", -14)],
+                                     "lowerArm.L": [("z", -30)]},
+              extra=_walk_parts, lean=4, bounce=0.035, head_bob=3, arm_style="pump", pump=18)
 walk = WALK
 
 
@@ -852,7 +967,7 @@ STRESS = {
     "point-forward": {**ARM_REST, **right(ARM_POINT_FORWARD)},
     "point-side": {**ARM_REST, **right(ARM_POINT_SIDE)},
     "point-both-sides": {**ARM_POINT_SIDE, **right(ARM_POINT_SIDE)},
-    "point-high": {**ARM_REST, **right(ARM_POINT_HIGH), **LOOK_UP, "head": [("x", -18), ("z", -15)]},
+    "point-high": {**ARM_REST, **right(ARM_POINT_HIGH), **LEAN_FROM_RIGHT},
     "point-across": {**ARM_REST, **right(ARM_POINT_ACROSS), "head": [("z", 20)]},
     "point-behind": {**ARM_REST, **right(ARM_POINT_BEHIND), "head": [("z", -40)], "neck": [("z", -15)]},
     "crouch": {**STAND, "upperLeg.LR": [("x", -50)], "lowerLeg.LR": [("x", 85)], "foot.LR": [("x", -35)],
