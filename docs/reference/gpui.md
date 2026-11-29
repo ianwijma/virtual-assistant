@@ -2,7 +2,8 @@
 
 Research into GPUI (<https://gpui.rs/>), the Rust UI framework from the
 makers of the Zed editor, as a possible toolkit for the clients, and into
-how A2UI fits it. It was done on 29 November 2026, online, from
+how A2UI fits it, with a look at what Discord builds on. It was done on
+29 November 2026, online, from
 documentation, source code, issues and pull requests. Nothing was built.
 
 This page records findings. It decides nothing. The toolkits that are
@@ -248,18 +249,61 @@ renderers would not be used.
 - **Then carried by the toolkit alone:** phone support and screen
   readers, which GPUI does not have today.
 
+## What Discord does
+
+The owner asked which library Discord used for its phone app, having
+heard that Discord moved everything to Rust. Researched on 29 November
+2026.
+
+Discord's own posts on X could not be opened. What its chief technology
+officer said is taken from press reports, mainly
+<https://www.infoq.com/news/2026/11/discord-rust-rewrite-gpui-zed/> of
+19 November 2026.
+
+- **Today the phone apps are React Native,** and the desktop app is
+  Electron with React. Verified from Discord's own blog, 5 March 2025,
+  and from Software Mansion, 9 September 2026.
+- **On 4 November 2026 Discord said it is rebuilding its whole client in
+  Rust,** under the name "Phoenix": "Electron goes away, and so does
+  React Native, mobile keeps native UI but shares app code with desktop
+  via Rust."
+- **On phones Rust does not draw the screen.** The screens stay native
+  and the logic is shared Rust. Which native toolkit is not named.
+- **On the desktop the screen is drawn by GPUI,** with Discord's own
+  changes to it.
+- **In the browser the page stays HTML,** with the logic compiled to
+  WebAssembly.
+- **Nothing has shipped,** and no date is given.
+- Early figures from the same posts, not controlled measurements: on a
+  cheap Android phone it loads in under 2 seconds, against about 5 for
+  the current app.
+
+This is the same shape as our decided plan for phones: one Rust core
+under native screens. Element X and 1Password are built the same way.
+The one phone app found whose screen is drawn by Rust is Robrix, on
+Makepad, which is unfinished and has no release.
+
+Lessons Discord published about its React Native app, 5 March 2025: on
+cheap Android phones a general list component showed blank areas, so it
+went back to a list of its own over Android's native one; and one screen
+had to be built again natively, which left two codebases to keep up.
+
 ## What the findings point to
 
 This is the researcher's reading. The owner decides.
 
 - **Phones:** the findings do not support GPUI. Android is the first
   release and has no official backend, and screen readers do not work.
+  Discord, the largest user of GPUI after Zed, keeps native screens on
+  phones too.
 - **Admin panel:** the findings do not support GPUI. A canvas has no
   screen reader support.
 - **Desktop:** the findings are mixed. GPUI answers the launcher's blur
   and suits A2UI. Slint has the release, the glass inside the window,
   the character and the tray. GPUI's own repository and next crate are
-  expected within weeks, and would change the first point.
+  expected within weeks, and would change the first point. Discord
+  building its desktop client on GPUI makes it likelier that GPUI is
+  kept up for others.
 - **Slint and A2UI:** the limit on nested screens is a risk to the
   decided plan, whatever is chosen. It can be tested in the first build
   task, beside the list of 100,000 items.
