@@ -33,6 +33,7 @@ figures/
     gltfpost.py      fixes to the exported files, standard library only: part tracks, quaternion signs, exact scales, unused UVs, repacking
     manifest.py      the parts of figure.toml written from build.py: the limits
     pipeline.py      the steps: build, validate, render, export, video
+  tools/             review automation: one command per review round, checks, comparison, film (tools/README.md)
   bee/
     build.py         the bee: proportions, parts, kinds, accessories, poses, clips, limits
     figure.toml      the bee's manifest (draft)

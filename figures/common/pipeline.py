@@ -49,6 +49,7 @@ def args():
     ap.add_argument("--keep-frames", action="store_true", help="video step: keep the PNG frames")
     ap.add_argument("--video-step", type=int, default=1, help="video step: render every n-th frame (quick tests)")
     ap.add_argument("--video-resume", action="store_true", help="video step: keep frames already rendered (after a crash)")
+    ap.add_argument("--video-frames", default=None, help="video step: render only frames a:b (b excluded), no encoding")
     return ap.parse_args(argv)
 
 
@@ -255,7 +256,7 @@ def main(fig):
     if "video" in steps:
         from . import video
         summary["video"] = video.run(fig, out, kind=a.kind, keep_frames=a.keep_frames, scale=a.scale, step=a.video_step,
-                                   resume=a.video_resume)
+                                   resume=a.video_resume, frames=a.video_frames)
     with open(os.path.join(out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     log("done")

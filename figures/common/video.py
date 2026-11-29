@@ -290,14 +290,14 @@ def contact_sheet(frames, out, size=240, cols=6, count=SHEET_FRAMES):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False):
+def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False, frames=None):
     from . import pipeline
     t0 = time.time()
     vd = os.path.join(out, "video")
     fd = os.path.join(vd, "frames")
     if resume and os.path.isdir(fd):          # carry on after a crash: keep the frames already rendered
         old = sorted(glob.glob(os.path.join(fd, "*.png")))
-        if old:
+        if old and not frames:                # (a frame range is for workers: tools/video.py checks the files)
             os.remove(old[-1])                # it may be cut short
     else:
         shutil.rmtree(fd, ignore_errors=True)
@@ -328,6 +328,7 @@ def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False)
     segs += face_segments(idle, start)
     total = sum(s.n for s in segs)
     log(f"{fig.ID} ({kid}): {total} frames, {total / FPS:.1f} s; clips {order}")
+    log("segments", [[s.label, s.n] for s in segs])   # for tools/video.py: names for the contact sheet
 
     cfgs = {"full": getattr(fig, "RENDER_FULL", render.FULL), "head": getattr(fig, "RENDER_HEAD", render.HEAD)}
     title = title_object(cam, fig.NAME)
@@ -374,7 +375,14 @@ def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False)
     r.image_settings.file_format = "PNG"
     r.filepath = os.path.join(fd, "#####")
     r.use_overwrite = not resume
-    sc.frame_start, sc.frame_end = 0, count - 1
+    lo, hi = 0, count                         # frames: "a:b", render only frames a to b-1 (b empty: to the end)
+    if frames:
+        a_, _, b_ = frames.partition(":")
+        lo, hi = int(a_ or 0), min(count, int(b_)) if b_ else count
+        if hi <= lo:
+            log(f"video frames: {count}")
+            return dict(frames=count)
+    sc.frame_start, sc.frame_end = lo, hi - 1
     bpy.app.handlers.frame_change_pre.append(pose_frame)
     tr = time.time()
     bpy.ops.render.render(animation=True)
@@ -383,6 +391,8 @@ def run(fig, out, kind=None, keep_frames=False, scale=1.0, step=1, resume=False)
     byg = {i * step: p for i, p in enumerate(done)}
     per = (time.time() - tr) / max(1, len(done))
     log(f"rendered {len(done)} frames, {per:.2f} s per frame")
+    if frames:
+        return dict(frames=hi - lo)
 
     def seg_start(label, after=None):
         for (si, lab), gs in starts.items():
