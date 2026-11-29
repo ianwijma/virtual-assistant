@@ -34,7 +34,8 @@ This project is in planning. There is no code yet.
 - Review during implementation: the few tests run in CI and must pass,
   and an agent reviews each pull request in at most two rounds. A finding
   that needs a decision the pull request depends on waits for the owner's
-  answer. File what remains and can wait as a GitHub issue and merge.
+  answer. Record what remains and can wait as described under
+  [Commits and pull requests](#commits-and-pull-requests), then merge.
 - `docs/sources/` is never edited.
 - Work goes through pull requests into `develop`. `main` receives releases.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
@@ -97,8 +98,9 @@ How to ask:
 - A question about what a person sees, or how it moves, comes with a
   preview. See [Previews](#previews).
 - The owner often dictates. An answer can be loose or misheard. Record an
-  unclear answer as a reading, not a suggested answer, under "To
-  confirm". Do not stop to ask.
+  unclear answer as a reading under "To confirm", on a line that starts
+  "Reading: ...", not as a suggested answer. Write the reading into the
+  design too. Do not stop to ask.
 
 ### Previews
 

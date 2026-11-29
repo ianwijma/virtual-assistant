@@ -36,8 +36,8 @@ This is how a question moves from open to decided.
    is added to this list and to its design document. If the answer had to
    be interpreted, the reading goes under "To confirm".
 6. **Nothing is asked in the thread.** The owner is not asked to clarify
-   an answer in conversation. Follow-ups go into this list first. An
-   agent then puts them to the owner through the question input, as
+   an answer in conversation. Follow-ups go into this list first. The
+   lead agent then puts them to the owner through the question input, as
    [AGENTS.md](../AGENTS.md#open-questions) describes.
 7. **The change is committed** as one change: the design, this list and
    the decisions log together.
@@ -135,8 +135,10 @@ This work is done in separate threads, after the planning pull request is
 merged. It is not started from the planning thread.
 
 The owner starts the research threads, each in a thread of its own, by
-area. Each does its research, raises a pull request that updates the
-design, and puts anything that needs the owner's answer into this list.
+area. Each does its research and raises a pull request. Findings that
+need no choice go into the design. A choice goes into this list as a
+suggested answer, and into the design once the owner approves it, before
+the pull request is merged.
 
 Research is kept as small as possible. It is done online, from
 documentation and other projects. A small prototype is made only when a
