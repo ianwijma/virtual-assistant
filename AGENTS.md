@@ -73,11 +73,28 @@ How to ask:
   answer they approve and writes feedback on the ones they do not.
 - For open questions, give two or three concrete options. The owner can
   always type their own answer.
-- A question about how something looks comes with a rendered picture of
-  the options, shown in the thread before the question. Never draw a user
-  interface with text characters.
+- A question about design comes with a preview. See
+  [Previews](#previews).
 - The owner often dictates. An answer can be loose or mis-heard. Record an
   unclear answer as a reading under "To confirm". Do not stop to ask.
+
+### Previews
+
+The owner does not judge a design blind. Every question, suggested answer
+or approval about how something looks or moves comes with a preview.
+
+- Show the preview in the thread first, then ask. The preview is a
+  rendered picture of the real thing: the options side by side for a
+  choice, or the component or screen the question is about.
+- If a preview already exists, show that one. Bring it up to date first
+  if the design has changed since.
+- If none exists, make a quick one. It does not need polish.
+- Show each picture whole. Split a tall one into several pictures.
+- Show movement as a short film of the real motion, not as a row of
+  stills.
+- Never draw a user interface with text characters.
+- This also holds for a technical question whose options differ in what
+  a person sees on the screen.
 
 ### Design work
 
@@ -86,7 +103,6 @@ How to ask:
   built from them, then whole screens. Do not produce many things at once.
 - Show several clearly different designs of one thing and let the owner
   choose, before drawing many screens.
-- Show the pictures first, each one whole. Ask after that.
 - Present research as a report that is mostly visual, with little text,
   and end it with a recommendation.
 - Each subject has its own thread and its own pull request. When a
