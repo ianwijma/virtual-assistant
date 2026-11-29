@@ -76,122 +76,114 @@ e. A device's settings are kept in the log of the person who owns the
 f. Feedback notifications go to every admin. [feedback]
 g. A report of a wrong voice match is logged. [speaker identification]
 h. After a report of a wrong voice match, the conversation carries on as
-   a guest, under the rules for guests. The notice goes to the person the
-   voice was matched to and to the admins, as an item in Notifications.
+   a guest, under the rules for guests. [speaker identification]
+i. The wake-word snippet of a wrong match is kept only with its notice
+   and is removed with it; only admins can listen to it.
    [speaker identification]
-i. An Undo is itself a change in the audit log, and can be undone.
-   [server]
-j. The default memory of a conversation is two minutes (the owner also
-   said "five minutes" once in passing). The memory belongs to the
-   recognised person, on any device of the household where their voice is
-   recognised. [assistants]
-k. The order of actions on a device follows that device's own count; the
-   server's copy is only for statistics. [desktop]
-l. A "personal" approval is one that only the person the request is for
-   may give; an approval for household things, which an admin may give,
-   is not personal and stays. [approvals]
+j. The launcher's weighting of recent use is settled while building.
+   [desktop]
+k. An approval is one of three kinds by its matter: personal, household
+   (anyone in the household) or admin (admins only, never on a
+   household device). Household and admin approvals stay until
+   answered. [approvals]
+l. Guests share one memory for the whole household, as a person's memory
+   is for the household. [assistants]
+m. A household display shows a person's own data when that person asks,
+   also when others are in the room. [assistants]
+n. For the memory time the most specific setting wins: a person's
+   setting for a device, then the person's setting, then the server's.
+   [settings]
+o. A tablet shows the alarm bar and the bar of urgent items by default,
+   and list bars are added for each tablet. Alarms include running
+   timers, and the earlier bar for the next reminder is not a kind of
+   its own. [glance bars]
+p. An expired background approval stays in Notifications in the settled
+   section, marked expired. [approvals]
 
 ## 1. Now
 
 ### Notifications and approvals
 
-1. What happens to a personal approval that an assistant asks for outside
-   a conversation, such as from work it does in the background: it has no
-   conversation whose end could make it No. [approvals]
-
-### Voice and the character
-
-2. What a guest or an unrecognised voice gets of conversation memory,
-   since the memory belongs to a person and a guest cannot be told apart
-   from another guest. Recommended: none; each conversation of a guest
-   starts fresh. [assistants]
-3. What a household device may show on its display of a person's own data
-   when that person asks for it to be shown, since others in the room can
-   read it; and whether the rules for what a household device may say out
-   loud hold for the display too. [assistants]
+1. Which approvals are household matters and which are admin matters,
+   and who says so: the tool that asks, or a rule on the server.
+   [approvals]
 
 ## 2. Next
 
 ### Identity and guests
 
-4. Whether a browser's storage is a good enough place for a voice page's
+2. Whether a browser's storage is a good enough place for a voice page's
    credential, since clearing the browser's data signs the page out.
    [pairing]
 
-### Notifications and approvals
-
-5. Where the two reminder options of an unanswered approval are set: for
-   the person, for the household or for each assistant; how many messages
-   lie between two reminders at the end of an answer; and how long the
-   silence lasts before the assistant reminds by itself. [approvals]
-
 ### Voice and the character
 
-6. Which states and events the server sends to drive a character, beyond
+3. Which states and events the server sends to drive a character, beyond
    the state of the device, such as a tool running, a notification
    arriving, or a clause starting. The character thread names the
    behaviours it needs, and the answer follows from them. Recommended:
    send the state of the device and a few flags (muted, winding down, a
    notification arrived), and add events only when a behaviour needs
    them. [character]
-7. Where a character's assets are stored, how they reach a device and are
+4. Where a character's assets are stored, how they reach a device and are
    kept there, how a device draws the character while home cannot be
    reached, and the size limit of a figure. This depends on the route
    chosen for the figures, and on whether a person may bring their own
    figure. Recommended: the server stores them with the assistant, a
    device fetches and keeps them, and the limit is set once the route is
    known. [character]
-8. Where the time a conversation is remembered is set: for the server,
-   for each assistant or for each device. [assistants]
-
-### Clients
-
-9. What "one more" is on a glance bar: the next alarm, a list count, or
-   the most recent notification, and whether a person or an admin chooses
-   the kind. Recommended: the next alarm, and then a list count.
-   [glance bars]
-10. What can be customised per device about its glance bars: which kinds
-   it shows, their order, or only the pin. [glance bars]
-11. Who may see the statistics of launcher use that the server keeps: the
-   person only, or an admin too. [desktop]
+5. How the wake-word snippet of a wrong match is kept, since a person's
+   own recordings are the only voice data kept otherwise: for how long,
+   and whether the household must switch this on.
+   [speaker identification]
 
 ## 3. Later
 
 ### Data and settings
 
-12. The limits on wallpaper pictures: their size, how many a gallery
+6. The limits on wallpaper pictures: their size, how many a gallery
    holds, and the storage they may take. [wallpapers]
-13. Sealed data and a password manager, after the first release: data
+7. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
 
+### Notifications and approvals
+
+8. Which background work counts as time sensitive, and who sets the time
+   after which its approval expires. [approvals]
+
 ### Identity and guests
 
-14. What a restricted role for children may do, once it is added.
+9. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-15. How often a match must be reported wrong before the person and the
-   admins are notified: every report, or after several.
-   [speaker identification]
-16. Long-term memory after the first release: what is kept, when it is
+10. Whether guests get a shorter memory time of their own, or none after
+   the conversation closes. [assistants]
+11. Long-term memory after the first release: what is kept, when it is
    forgotten, and how conversations are compacted. [assistants]
 
 ### Clients
 
-17. The App Store's terms conflict with the GPL. How is the project's own
+12. How a list is chosen for a tablet's glance bars by voice.
+   [glance bars]
+13. The App Store's terms conflict with the GPL. How is the project's own
    iOS build published? To be worked out before iOS is built. [mobile]
 
 ### Described screens, tokens and the repository
 
-18. Where the translations live, when a second language is added. English
+14. Where the translations live, when a second language is added. English
    is the only language at first, so this is not worked out now: one
    folder at the root with a text direction for each language, or in each
    crate and app that uses them. [repository]
-19. The build order of the parts. There is no roadmap yet; it is decided
+15. The build order of the parts. There is no roadmap yet; it is decided
    after the technical details are clear. [repository]
+16. The layout of the repository as a monorepo of crates and applications,
+  with the names of its folders. An agent proposes it when
+   implementation starts, since the owner is not a Rust developer and
+   wants guidance. [repository]
 
 ## 4. Proposals to review
 
@@ -218,61 +210,61 @@ product, not a complete study.
 
 ### Data and settings
 
-20. Which database the server uses, and how search stays fast over years
+17. Which database the server uses, and how search stays fast over years
    of history. The owner leans towards PostgreSQL, for being open source
    and for its extensions such as time series, unless there is a strong
    case for SQLite. Also whether following several logs is simple enough,
    checked together with the choice. [server], [data], [clipboard]
-21. How the server program replaces itself and restarts safely, and how it
+18. How the server program replaces itself and restarts safely, and how it
    is rolled back when a new version fails to start. [server]
-22. How a vendor's command-line tool is installed and signed in to from
+19. How a vendor's command-line tool is installed and signed in to from
    the admin panel, including inside a container. [ai providers]
-23. How the vault encrypts its secrets, so that control of the running
+20. How the vault encrypts its secrets, so that control of the running
    server does not expose them, and where that key is kept. Kept small;
    if it slows the work, the first release relies on disk encryption.
    [vault]
-24. Whether audio on the device's connection is fast enough, and whether
+21. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
 
 ### Identity and guests
 
-25. Whether finding the server by mDNS works reliably from the Android and
+22. Whether finding the server by mDNS works reliably from the Android and
    iOS apps, and on home networks that separate Wi-Fi clients.
    [pairing]
 
 ### Notifications and approvals
 
-26. How notifications reach a phone when the app is closed. To compare:
+23. How notifications reach a phone when the app is closed. To compare:
    what works on Android without Google's push service, what iOS allows,
    and simply accepting Google's and Apple's push services with a small
    relay if one is needed. Include what happens when the connection is
    lost. [mobile]
-27. Signing in with Google or Microsoft for email, after the first
+24. Signing in with Google or Microsoft for email, after the first
    release: who registers the application with each company, and what
    Google's review of applications that read mail involves. [email]
-28. Whether a notification can open the email in the person's own email
+25. Whether a notification can open the email in the person's own email
    application, on a phone and on a desktop. [email]
 
 ### Voice and the character
 
-29. Which wake word detector to use, and whether a detection is confirmed
+26. Which wake word detector to use, and whether a detection is confirmed
    by transcribing the same audio. Wake words are typed in freely, so the
    detector must accept any word. Finding the wake word in the transcript
    is the fallback, though transcripts can get the word wrong. Also:
    whether training a device per person, from several places in the room,
    improves detection. [wake word]
-30. Which small local speech-to-text model and small local voice are the
+27. Which small local speech-to-text model and small local voice are the
    defaults, which better ones are suggested in set-up, and which of them
    have licences that allow selling hardware. [speech to text],
    [text to speech], [licensing]
-31. Echo: how a device ignores its own voice while it speaks and still
+28. Echo: how a device ignores its own voice while it speaks and still
    hears another voice, so that "stop" works. [voice]
-32. How a desktop that listens always knows that it is being spoken to,
+29. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
-33. How a reply tag is lined up with the moment in the speech where it
+30. How a reply tag is lined up with the moment in the speech where it
    stands. [reply tags]
-34. Whether the nine expression tags are enough to animate the simple
+31. Whether the nine expression tags are enough to animate the simple
    figure, or whether the character needs more, such as a look in a
    direction, a gesture or a walk. Behaviours such as a drum roll or a
    light bulb may instead follow from what happens, and not from a tag.
@@ -280,26 +272,26 @@ product, not a complete study.
 
 ### Clients
 
-35. How notifications, clipboard access, global hotkeys and window control
+32. How notifications, clipboard access, global hotkeys and window control
    work across Linux desktops on X11 and Wayland. The limits on Wayland
    are a known risk. It includes two things that Wayland keeps from an
    ordinary window: placing the stack of notification cards at the top
    right, and knowing which screen holds the pointer. [desktop]
-36. How our own Wayland code reaches the window that Slint makes, to ask
+33. How our own Wayland code reaches the window that Slint makes, to ask
    for the blur behind it, and whether it can be made to work in the
    renderers that have the blur. [desktop]
-37. Whether the desktop of the owner's machine, from before COSMIC,
+34. Whether the desktop of the owner's machine, from before COSMIC,
    supports the blur protocol at all. [desktop]
-38. Whether an iPad can read the light in the room, as the dark setting
+35. Whether an iPad can read the light in the room, as the dark setting
    needs. Without it, an iPad uses the hours. [household tablet]
-39. Whether the shared Rust core can be compiled for the browser, so that
+36. Whether the shared Rust core can be compiled for the browser, so that
    a later voice page reuses the core and the components, as the admin
    panel already does with Rust and Leptos. Nothing has been checked. The
    alternative is a small page that only relays audio. [voice page]
-40. How copied HTML is drawn with its formatting, safely, on each
+37. How copied HTML is drawn with its formatting, safely, on each
    platform: a sandboxed frame in a browser, and whatever the Rust
    desktop client and the phone apps can use. [clipboard]
-41. How the admin panel and the voice page get HTTPS that a browser
+38. How the admin panel and the voice page get HTTPS that a browser
    trusts, for a non-technical person. To compare: certificates through
    Tailscale, a proxy domain per installation that the project provides,
    the person's own certificates, accepting the browser's warning at
@@ -310,20 +302,20 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-42. How each AI provider produces A2UI screens, including through a
+39. How each AI provider produces A2UI screens, including through a
    command-line tool. [ai providers], [a2ui]
-43. Whether any Rust implementation of A2UI exists, and whether the A2UI
+40. Whether any Rust implementation of A2UI exists, and whether the A2UI
    project would accept or list one. [a2ui]
-44. Whether A2UI suits screens our own code defines locally, and what it
+41. Whether A2UI suits screens our own code defines locally, and what it
    costs in latency. [a2ui]
-45. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
+42. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
    that each of the four toolkits can bundle without conversion that
    their licences forbid. [design tokens]
-46. Which licence our own icons, logo and sounds carry, and how the logo,
+43. Which licence our own icons, logo and sounds carry, and how the logo,
    as a mark of the product, sits with the GPLv3. [licensing]
-47. Which of the services the system suggests have a referral programme,
+44. Which of the services the system suggests have a referral programme,
    and on what terms. [licensing]
-48. Can the development virtual machine run an Android emulator with sound
+45. Can the development virtual machine run an Android emulator with sound
    and virtual machines inside it? Both need virtualisation inside a
    virtual machine. The Rust toolchain is not installed on it yet either.
    [repository]
@@ -338,13 +330,13 @@ detail.
 
 ### The feel and the name
 
-49. Which web address does the project use? heem.com, heem.app, heem.nl
+46. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. This
    is decided after the trade mark search. [visual identity], [repository]
 
 ### The glass
 
-50. Can the launcher find out how bright the windows behind it are? This
+47. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -364,37 +356,37 @@ detail.
 
 ### Assistant visuals
 
-51. Where the character is shown as a small head today, such as in a
+48. Where the character is shown as a small head today, such as in a
    list row or in the header of the folded call, is that the character
    far away, or a picture of it apart from the room? [assistant visuals]
-52. With reduced motion, how does the character get from one place to
+49. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-53. How much power does a three-dimensional figure use on an old tablet
+50. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. [assistant visuals]
-54. In which style are the full figures drawn, when they are redesigned
+51. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-55. Does a figure have a mouth that moves when it talks, and arms? Both
+52. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-56. Is the figure of the first release a rendered three-dimensional one,
+53. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-57. Who draws the figures, and how many are there in the first release?
+54. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-58. How does a person give their own assistant a look: by choosing from
+55. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-59. How playful is the default household assistant: cute, friendly, or
+56. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-60. May a person bring their own figure, such as a character they like
+57. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-61. From the research: which of the three routes above do the first
+58. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-62. How does the character look while home cannot be reached? This is
+59. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-63. How does a person reach the settings of the voice page, which has no
+60. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -404,7 +396,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-64. Before the name is used in public: a search of the trade mark
+61. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the
