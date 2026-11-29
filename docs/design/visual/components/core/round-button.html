@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Round button</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only: the folded call header, as a stand-in. */
+  .fold { padding: var(--s-2) var(--s-3); gap: var(--s-2); border-radius: var(--r-xl); }
+  .fold-ph { width: var(--control-h); height: var(--control-h); border-radius: var(--r-full); flex: none;
+    background: linear-gradient(135deg, var(--accent) 50%, var(--accent-2) 50%); }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Round button <span class="state">Approved</span></h1>
+  <p>The buttons of a call: Mute, Chat and End, and the small round buttons of the chat bar. A glass circle with an icon and, in a call, a small word under it. Round by nature, so this is the one button that is a full circle. For every other action see the <a href="button.html">button</a>.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Kinds</h2>
+  <p><b>Glass</b> is the usual one and floats on the stage itself, so it is glass and not a control on glass. <b>On</b> fills with the accent for something that is switched on, such as the chat shown or the captions. <b>Muted</b> is the slashed microphone in the danger colour on a solid ground, with the word Muted under it. <b>End</b> is the danger fill with the on-accent colour for its icon. <b>Talk</b> is the one wide form: a pill with a microphone and the word Talk, in the accent. Every word under a button sits on a small glass ground.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells center top"><figure class="cell"><span class="rb-item"><span class="rb "><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span><figcaption>Glass</figcaption></figure><figure class="cell"><span class="rb-item"><span class="rb is-on"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span><figcaption>On (accent)</figcaption></figure><figure class="cell"><span class="rb-item"><span class="rb is-muted"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span><figcaption>Muted</figcaption></figure><figure class="cell"><span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span><figcaption>End (danger)</figcaption></figure><figure class="cell"><span class="rb rb-wide"><i data-i="mic"></i>Talk</span><figcaption>Talk (the one wide form)</figcaption></figure><figure class="cell"><span class="rb-item"><span class="rb is-on rb-sm"><i data-i="cc"></i></span><span class="rb-cap">Captions</span></span><figcaption>Captions on, small</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a button thickens its glass. Pressing it shrinks it a little, with a spring. Focus is a ring in the accent. A disabled button, and the word under it, are at half strength, whatever its kind. Muted and the wide Talk are kinds of their own, drawn in every state below the others. A part that grows in a state never moves anything round it; here nothing grows, since a press only shrinks the button.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells"><figure class="cell"><span class="rb "><i data-i="chat"></i></span><figcaption>Rest</figcaption></figure><figure class="cell"><span class="rb is-hover"><i data-i="chat"></i></span><figcaption>Pointed at</figcaption></figure><figure class="cell"><span class="rb is-pressed"><i data-i="chat"></i></span><figcaption>Pressed</figcaption></figure><figure class="cell"><span class="rb is-focus"><i data-i="chat"></i></span><figcaption>Focus</figcaption></figure><figure class="cell"><span class="rb is-disabled"><i data-i="chat"></i></span><figcaption>Disabled</figcaption></figure></div><div class="cells"><figure class="cell"><span class="rb is-on"><i data-i="chat"></i></span><figcaption>Rest</figcaption></figure><figure class="cell"><span class="rb is-on is-hover"><i data-i="chat"></i></span><figcaption>Pointed at</figcaption></figure><figure class="cell"><span class="rb is-on is-pressed"><i data-i="chat"></i></span><figcaption>Pressed</figcaption></figure><figure class="cell"><span class="rb is-on is-focus"><i data-i="chat"></i></span><figcaption>Focus</figcaption></figure><figure class="cell"><span class="rb is-on is-disabled"><i data-i="chat"></i></span><figcaption>Disabled</figcaption></figure></div><div class="cells"><figure class="cell"><span class="rb rb-end"><i data-i="end"></i></span><figcaption>Rest</figcaption></figure><figure class="cell"><span class="rb rb-end is-hover"><i data-i="end"></i></span><figcaption>Pointed at</figcaption></figure><figure class="cell"><span class="rb rb-end is-pressed"><i data-i="end"></i></span><figcaption>Pressed</figcaption></figure><figure class="cell"><span class="rb rb-end is-focus"><i data-i="end"></i></span><figcaption>Focus</figcaption></figure><figure class="cell"><span class="rb rb-end is-disabled"><i data-i="end"></i></span><figcaption>Disabled</figcaption></figure></div><div class="cells"><figure class="cell"><span class="rb rb-wide"><i data-i="mic"></i>Talk</span><figcaption>Rest</figcaption></figure><figure class="cell"><span class="rb rb-wide is-hover"><i data-i="mic"></i>Talk</span><figcaption>Pointed at</figcaption></figure><figure class="cell"><span class="rb rb-wide is-pressed"><i data-i="mic"></i>Talk</span><figcaption>Pressed</figcaption></figure><figure class="cell"><span class="rb rb-wide is-focus"><i data-i="mic"></i>Talk</span><figcaption>Focus</figcaption></figure><figure class="cell"><span class="rb rb-wide is-disabled"><i data-i="mic"></i>Talk</span><figcaption>Disabled</figcaption></figure></div>
+    <div class="cells"><figure class="cell"><span class="rb is-muted"><i data-i="micoff"></i></span><figcaption>Muted</figcaption></figure><figure class="cell"><span class="rb is-muted is-hover"><i data-i="micoff"></i></span><figcaption>Muted, pointed at</figcaption></figure><figure class="cell"><span class="rb is-muted is-pressed"><i data-i="micoff"></i></span><figcaption>Muted, pressed</figcaption></figure><figure class="cell"><span class="rb is-muted is-focus"><i data-i="micoff"></i></span><figcaption>Muted, focus</figcaption></figure><figure class="cell"><span class="rb is-muted is-disabled"><i data-i="micoff"></i></span><figcaption>Muted, disabled</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p><b>Small</b> is the height of a control: the buttons of the folded call and of the chat bar. <b>Regular</b> is the large control height: the three buttons of a phone call. <b>Large</b> is for the tablet, read from across a room. A compact client has the same three, smaller.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells"><figure class="cell"><span class="rb rb-sm"><i data-i="chat"></i></span><figcaption>Small</figcaption></figure><figure class="cell"><span class="rb "><i data-i="chat"></i></span><figcaption>Regular</figcaption></figure><figure class="cell"><span class="rb rb-lg"><i data-i="chat"></i></span><figcaption>Large</figcaption></figure><figure class="cell"><span class="rb rb-end rb-sm"><i data-i="end"></i></span><figcaption>Small</figcaption></figure><figure class="cell"><span class="rb rb-end "><i data-i="end"></i></span><figcaption>Regular</figcaption></figure><figure class="cell"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><figcaption>Large</figcaption></figure></div>
+  </div>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="cells"><figure class="cell"><span class="rb rb-sm"><i data-i="chat"></i></span><figcaption>Small</figcaption></figure><figure class="cell"><span class="rb "><i data-i="chat"></i></span><figcaption>Regular</figcaption></figure><figure class="cell"><span class="rb rb-lg"><i data-i="chat"></i></span><figcaption>Large</figcaption></figure><figure class="cell"><span class="rb rb-end rb-sm"><i data-i="end"></i></span><figcaption>Small</figcaption></figure><figure class="cell"><span class="rb rb-end "><i data-i="end"></i></span><figcaption>Regular</figcaption></figure><figure class="cell"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><figcaption>Large</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The three buttons of a call</h2>
+  <p>Mute, Chat and End, each with its word, floating on the stage. On the phone they are regular; on the tablet they are large and further apart. With the microphone muted the first one shows the slash in the danger colour on a solid ground, and says Muted. With the chat shown, Chat is on.</p>
+  <div class="demo" data-ground="bare">
+    <div class="rb-row ">
+        <span class="rb-item"><span class="rb "><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb "><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end "><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div>
+    <span class="cap-under">Phone, regular</span>
+    <div class="rb-row ">
+        <span class="rb-item"><span class="rb is-muted "><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb is-on "><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end "><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div>
+    <span class="cap-under">Phone, muted, with the chat shown</span>
+    <div class="rb-row lg">
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div>
+    <span class="cap-under">Tablet, large</span>
+  </div>
+  <div class="demo" data-ground="bare" data-wall="wallpaper" data-modes="light">
+    <div class="rb-row ">
+        <span class="rb-item"><span class="rb "><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span>
+        <span class="rb-item"><span class="rb "><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end "><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div>
+    <span class="cap-under">On a wallpaper: the same words, on the same small glass ground</span>
+    <div class="rb-row lg">
+        <span class="rb-item"><span class="rb is-muted rb-lg"><i data-i="micoff"></i></span><span class="rb-cap">Muted</span></span>
+        <span class="rb-item"><span class="rb rb-lg"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+        <span class="rb-item"><span class="rb rb-end rb-lg"><i data-i="end"></i></span><span class="rb-cap">End</span></span>
+      </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>The call folds into a glass header with small buttons to mute and to end, and a sign of the sound level. The chat bar keeps a microphone and a send button beside its field. On glass a round button is a control, not a second layer of glass. The send button is the small accent one; Talk is the wide one.</p>
+  <div class="demo" data-ground="bare">
+    <div class="glass hrow fold">
+      <span class="fold-ph"></span>
+      <span class="grow"><b class="t-strong">Juno</b><br><span class="t-label t-2">Listening</span></span>
+      <span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span>
+    </div>
+    <span class="cap-under">The folded call, on a phone</span>
+    <div class="glass hrow fold">
+      <span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span>
+      <span class="grow t-label t-2">Message Juno</span>
+      <span class="rb rb-sm is-on" title="Captions"><i data-i="cc"></i></span>
+      <span class="rb rb-sm rb-primary" title="Send"><i data-i="send"></i></span>
+    </div>
+    <span class="cap-under">The end of the chat bar, with the captions switch on and a send button</span>
+    <div class="glass stack" style="align-items:center;gap:var(--s-3);padding:var(--s-6) var(--s-8);width:340px;text-align:center">
+      <span class="t-strong">Tap and say what you need.</span>
+      <span class="rb rb-wide"><i data-i="mic"></i>Talk</span>
+      <span class="t-label t-2">Guests get guest-level answers.</span>
+    </div>
+    <span class="cap-under">The voice page: Talk, the one wide button, under the figure</span>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Circle, small</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
+    <tr><td>Circle, regular</td><td><code>control-h-lg</code></td><td>52</td><td>40</td></tr>
+    <tr><td>Circle, large</td><td><code>control-h-lg</code> + <code>s-6</code> (needs a token)</td><td>76</td><td>64</td></tr>
+    <tr><td>Icon</td><td><code>icon</code>; large 1.5 times</td><td>22 / 33</td><td>16 / 24</td></tr>
+    <tr><td>Word under it</td><td><code>type-caption</code>, not capitals, <code>text</code>, on a small ground of <code>glass</code> with <code>glass-blur</code>, always</td><td>11</td><td>11</td></tr>
+    <tr><td>Talk, the wide form</td><td><code>control-h</code> high; <code>s-6</code> at each side; <code>s-2</code> between icon and word; <code>type-body-strong</code>; <code>r-full</code></td><td>44</td><td>32</td></tr>
+    <tr><td>Room reserved</td><td colspan="2">No state makes a button grow: a press only shrinks it, so nothing round it moves</td></tr>
+    <tr><td>Space between circle and word</td><td><code>s-1</code></td><td>4</td><td>4</td></tr>
+    <tr><td>Space between circles</td><td><code>s-6</code>; large <code>s-8</code></td><td>24 / 32</td><td>24 / 32</td></tr>
+    <tr><td>Ground</td><td colspan="3">Glass: <code>glass</code> with <code>glass-edge</code>; on glass <code>control</code>. On: <code>accent</code>. End: <code>danger</code>. Talk: <code>accent</code>. Icon on these: <code>on-accent</code>. Muted: <code>glass-solid</code> with the icon in <code>danger</code></td></tr>
+    <tr><td>Press</td><td colspan="3">Scale to 94% over <code>t-fast</code> with <code>spring</code></td></tr>
+    <tr><td>Disabled</td><td colspan="3">Half strength, circle and word</td></tr>
+    <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The phone call:</b> Mute, Chat and End at the bottom, regular size, over the figure.</li>
+    <li><b>The folded call:</b> a small Mute and a small End in the glass header above the chat.</li>
+    <li><b>The tablet call:</b> the same three, large, on the stage, with Mute shown muted when it is.</li>
+    <li><b>The captions switch:</b> a small round button at the top right of a call, accent when the line of words is shown.</li>
+    <li><b>The voice page:</b> End in the danger fill, and Talk as the wide pill in the accent.</li>
+    <li><b>The chat bar:</b> a small microphone and a small send button beside the message field.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

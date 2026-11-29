@@ -1,0 +1,14 @@
+/*
+  Key. See key.html. Desktop only: a phone and a tablet have no keyboard hints.
+  Key:     .kbd  (one key)      .keys  (a chord of keys, as Ctrl Shift V)
+  Hint:    .hint  (keys and a word)      .hints  (a footer line of hints)
+*/
+.kbd {
+  display: inline-grid; place-items: center; min-width: var(--s-5); height: var(--s-5); padding: 0 var(--s-1);
+  border-radius: var(--r-xs); background: var(--control); border: 1px solid var(--line);
+  font: var(--type-caption); letter-spacing: 0; text-transform: none; color: var(--text-2); white-space: nowrap;
+}
+.keys { display: inline-flex; align-items: center; gap: var(--s-1); }
+.hint { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); white-space: nowrap; }
+.hints { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-3); }
+.hints > .end { margin-left: auto; }

@@ -1,0 +1,75 @@
+/*
+  Button. See button.html.
+  Kinds:  .btn (default)  .btn-primary  .btn-quiet  .btn-danger
+  Sizes:  .btn-sm  (regular)  .btn-lg
+  Forms:  .btn-icon (an icon alone)  .btn-block (as wide as its place)
+  Group:  .actions (a row of buttons that share the width)
+*/
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
+  height: var(--control-h); min-width: var(--control-h); padding: 0 var(--pad);
+  border-radius: var(--r-sm); border: 1px solid var(--line);
+  background: var(--control); color: var(--text);
+  font: var(--type-label); font-weight: 600; white-space: nowrap;
+  cursor: pointer; user-select: none; position: relative;
+  outline: var(--focus-ring) solid transparent; outline-offset: var(--focus-gap);
+  transition: transform var(--t-fast) var(--spring), background var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease), outline-color var(--t-fast) var(--ease);
+}
+/* The focus ring arrives with a fade (base.css draws it; this only gives it a colour to fade to). */
+.btn.is-focus, .btn:focus-visible { outline-color: var(--accent); }
+.btn svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* States */
+.btn:hover, .btn.is-hover { background: var(--control-hover); }
+.btn:active, .btn.is-pressed { background: var(--control-hover); transform: scale(.97); }
+
+/* Kinds */
+.btn-primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn-primary:hover, .btn-primary.is-hover { background: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+.btn-primary:active, .btn-primary.is-pressed { background: color-mix(in srgb, var(--accent) 78%, var(--text)); }
+.btn-quiet { background: transparent; border-color: transparent; }
+.btn-danger { color: var(--danger); }
+/* A coloured word never sits straight on glass, so a quiet danger button keeps a solid ground there. */
+.glass .btn-danger, .glass-thick .btn-danger { background: var(--glass-solid); }
+.glass .btn-danger:hover, .glass .btn-danger.is-hover,
+.glass-thick .btn-danger:hover, .glass-thick .btn-danger.is-hover {
+  background: color-mix(in srgb, var(--danger) 8%, var(--glass-solid)); }
+
+/* Disabled wins over every kind. */
+.btn[disabled], .btn.is-disabled {
+  color: var(--text-3); background: var(--control); border-color: var(--line);
+  pointer-events: none; transform: none; }
+
+/* Waiting: the label keeps its place so the width holds, the word fades out and a loader fades in over it. */
+.btn::after {
+  content: ""; position: absolute; width: var(--icon-sm); height: var(--icon-sm); border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--text);
+  opacity: 0; pointer-events: none; animation: btn-spin 800ms linear infinite;
+  transition: opacity var(--t-fast) var(--ease); }
+.btn-primary::after {
+  border-color: color-mix(in srgb, var(--on-accent) 35%, transparent); border-top-color: var(--on-accent); }
+.btn.is-waiting { pointer-events: none; color: transparent; }
+.btn.is-waiting::after { opacity: 1; }
+@keyframes btn-spin { to { transform: rotate(360deg); } }
+/* Reduced motion: the loader keeps turning, as a sign of waiting. Only the fade of the word is shortened (the tokens do that). */
+
+/* Sizes */
+.btn-sm { height: var(--control-h-sm); min-width: var(--control-h-sm); padding: 0 var(--s-3); border-radius: calc(var(--r-sm) - 2px); }
+.btn-lg { height: var(--control-h-lg); min-width: var(--control-h-lg); padding: 0 var(--s-6); border-radius: var(--r-md); font: var(--type-heading); }
+.btn-lg svg.ic { width: var(--icon); height: var(--icon); }
+
+/* Forms */
+.btn-icon { width: var(--control-h); padding: 0; }
+.btn-icon.btn-sm { width: var(--control-h-sm); }
+.btn-icon.btn-lg { width: var(--control-h-lg); }
+.btn-icon svg.ic { width: var(--icon); height: var(--icon); }
+.btn-icon.btn-sm svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.btn-block { display: flex; width: 100%; }
+
+/* A row of buttons that share the width: the actions of a card or a sheet. */
+.actions { display: flex; gap: var(--s-2); }
+.actions > .btn { flex: 1; min-width: 0; }
+/* The end of a bar: buttons keep their own width and sit at the far side. */
+.actions.end { justify-content: flex-end; }
+.actions.end > .btn { flex: none; }

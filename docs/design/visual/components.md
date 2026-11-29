@@ -3,9 +3,9 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: started. The example components are agreed as the base for the
-rest. The full set follows the
-mockups.
+Status: the core components are approved by the owner. They are drawn
+in [the component library](components/README.md). The components
+composed from them come next.
 
 ## Design
 
@@ -53,7 +53,7 @@ mockups.
 |---|---|
 | Waiting for the server | A thin line in the accent under the top bar, shown only once the wait has lasted about half a second. What was last known stays on screen |
 | Nothing in it | One sentence in secondary text where the content would be |
-| Home cannot be reached | A slim plain bar under the top bar that says so, with the time of the saved copy and a button to try again |
+| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy and a button to try again. It wraps where it is narrow |
 
 - **A changed setting is saved with a Save button.** A changed field
   carries a small dot in the accent. A bar at the bottom of the page
@@ -91,24 +91,93 @@ mockups.
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
   set for the household, and a device can differ. Its large form is the sheet that a touch opens.
-- **The next components are the ones the mockups need:** the launcher's
-  search and results, a sheet, a menu, the tab bar and the side bar, a
-  table for logs, the chat, and each card of the A2UI catalog.
+- **The next components are the composed ones:** a card, a sheet, the
+  launcher's results, the tab bar and the side bar, the bar that saves
+  settings, the chat bar, a table for logs, an image gallery, the accent
+  picker, and each card of the A2UI catalog.
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.
+
+## The core components
+
+What is decided about each is drawn on its page in
+[the component library](components/README.md).
+
+- **A part that grows in a state moves nothing around it.** The room for
+  its largest state is always kept. The knob of a toggle widens while it
+  is pressed, inside its track. A component that is meant to grow with
+  what it holds is the exception: a text field gets taller as more is
+  typed, up to eight lines, and then scrolls inside.
+- **The boxes of a code share the width.** Each is as wide as a control
+  where there is room, and they shrink evenly where there is not, as on
+  a narrow phone.
+- **A round button has three sizes and no more:** small, regular and
+  large. A screen uses one of them.
+- **An avatar has four sizes and no more:** 24, 32, 44 and 64. A screen
+  uses one of them.
+- **A banner has one form.** It runs edge to edge on every client and
+  wraps where it is narrow, so its words are kept short. It has no form
+  with round corners and no form with two set lines.
+- **A chip keeps its capitals in a row.** The title beside it gives way.
+- **The whole character may stand out in a row.** It is taller and wider
+  than the icons of the rows around it.
+- **A slider is a thick track that fills with the accent,** with no
+  separate knob, on every client. It is clearly slimmer when compact,
+  where it is used with a mouse: 12 at rest, 16 when pointed at and 20
+  while dragged, where roomy is 36, 40 and 44.
+- **There is no square checkbox.** Where several things can be chosen in
+  settings, each has a toggle. The round tick marks an item of a list as
+  done.
+- **A choice drawn as a card is shown as chosen by its outline alone.**
+- **The chosen accent swatch carries a small tick on its corner,** the
+  same on a small swatch. Its focus ring sits at the usual distance and
+  runs behind the tick. The swatch for an own colour is a ring of hues.
+- **A link is underlined, in the text colour.** The back link is plain
+  text with an arrow before it.
+- **A menu has no lines between its items.** Its groups are set apart by
+  a divider, such as the actions every clipboard item has and the
+  actions of one kind of item. A group may have a small heading, only
+  where it needs explaining.
+- **A select opens as a menu under its field on every client.** A long
+  list scrolls inside the menu.
+- **A value that cannot be changed has a dashed outline and no ground.**
+  When it can be copied, a copy button sits at its end, and shows a tick
+  in the text colour for a moment after a press.
+- **A password is shown and hidden with the words Show and Hide.**
+- **A muted microphone is slashed, in the danger colour on a solid
+  ground,** and the word under it says Muted.
+- **The word under a round button always sits on a small glass ground,**
+  over our backdrop as well as over a photo.
+- **The Talk button of the voice page is a pill with the word.** It is
+  the round button's one wide form, and as high as a control.
+- **The dots of a set-up show three things:** a step that is done is
+  filled, the step now is longer, and a step to come is an open ring.
+- **A banner has a line in the colour of its kind under it.**
+- **A person's chip draws its own small ring.** A photo in an avatar has
+  a gap between it and the ring.
+- **The text of the chat is 13, 15 or 17,** and 12, 13 or 15 when
+  compact.
+- **The mockups are drawn from the component library.** They were drawn
+  again from it once the core components were approved, and the owner
+  agreed to the redraw.
 
 ## A page for every shared element
 
 Every element that is used across the clients gets its own drawn
 example: each kind of button, field, toggle, chip, row, card, sheet,
-menu, bar and so on, in each of its states. This is made in a thread of
-its own, after the visual design is merged.
+menu, bar and so on, in each of its states. They are in
+[the component library](components/README.md), which is built up in
+three levels: the core components, the components composed from them,
+and the screens. The core components are approved.
 
 ## The examples
 
-They are on [the example components page](examples/components.html), in
-light and dark, built from [components.css](examples/components.css).
+These are the first examples, from before the component library. They
+showed the language in use and are kept as they were; the mockups no
+longer use them. They are on
+[the example components page](examples/components.html), in light and
+dark, built from [components.css](examples/components.css).
 
 | Example | Shows |
 |---|---|
@@ -123,3 +192,4 @@ light and dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+None at the moment.

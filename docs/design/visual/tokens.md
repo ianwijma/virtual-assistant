@@ -19,6 +19,9 @@ screens are built.
   ring around a person's photo, gets the right soft colour.
 - **A component uses tokens only.** It never holds a colour or a size of
   its own.
+- **A size is shared between components where it can be.** A component
+  that needs a size of its own has it as a token named after the
+  component.
 - **Every colour token has a light and a dark value.**
 - **The web form exists already,** as
   [examples/tokens.css](examples/tokens.css). It is used by the example
@@ -106,9 +109,12 @@ one less the space between them.
 | Token | Roomy | Compact |
 |---|---|---|
 | Height of a control | 44 | 32 |
+| Height of a small control | 32 | 24 |
+| Height of a large control | 52 | 40 |
 | Height of a row | 52 | 36 |
 | Padding | 16 | 12 |
 | Icon | 22 | 16 |
+| Small icon, beside a word in a control | 18 | 14 |
 
 Roomy is for touch and for the tablet. Compact is for the desktop client
 and the admin panel.

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Button</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Button <span class="state">Approved</span></h1>
+  <p>Starts an action. A screen has one primary button, in the accent; every other button is quiet beside it. Corners are round, never a pill.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Kinds</h2>
+  <p><b>Primary</b> is the one main action of a screen, a card or a sheet. <b>Default</b> is any other action. <b>Quiet</b> has no ground until it is pointed at, for actions that sit in a bar or beside a title. <b>Danger</b> is a default button with its word in the danger colour, for removing and resetting.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary">Save</span><figcaption>Primary</figcaption></figure>
+      <figure class="cell"><span class="btn">Snooze</span><figcaption>Default</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet">Cancel</span><figcaption>Quiet</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger">Remove</span><figcaption>Danger</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary">Save</span><figcaption>Primary</figcaption></figure>
+      <figure class="cell"><span class="btn">Snooze</span><figcaption>Default</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet">Cancel</span><figcaption>Quiet</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger">Remove</span><figcaption>Danger</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>Pointing at a button darkens its ground. Pressing it shrinks it a little, with a spring. Focus is a ring in the accent, always shown, since the desktop is used with the keyboard. A disabled button looks the same whatever its kind. A waiting button keeps its width and shows a loader in place of its word. The loader keeps turning even with reduced motion, since it is a sign of waiting; only the fade of the word is shortened.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary">Save</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary is-hover">Save</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary is-pressed">Save</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary is-focus">Save</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary is-disabled">Save</span><figcaption>Disabled</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary is-waiting">Save</span><figcaption>Waiting</figcaption></figure>
+    </div>
+    <div class="cells">
+      <figure class="cell"><span class="btn">Snooze</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="btn is-hover">Snooze</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="btn is-pressed">Snooze</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="btn is-focus">Snooze</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="btn is-disabled">Snooze</span><figcaption>Disabled</figcaption></figure>
+      <figure class="cell"><span class="btn is-waiting">Snooze</span><figcaption>Waiting</figcaption></figure>
+    </div>
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-quiet">Cancel</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet is-hover">Cancel</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet is-pressed">Cancel</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet is-focus">Cancel</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet is-disabled">Cancel</span><figcaption>Disabled</figcaption></figure>
+    </div>
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-danger">Remove</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger is-hover">Remove</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger is-pressed">Remove</span><figcaption>Pressed</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger is-focus">Remove</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger is-disabled">Remove</span><figcaption>Disabled</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes</h2>
+  <p><b>Regular</b> is the height of a control. <b>Small</b> sits inside a row, a card or a bar. <b>Large</b> is the one action of a sheet or of a set-up step. On a touch screen a small button still answers to a touch of the regular height.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary btn-sm">Stop</span><figcaption>Small</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary">Stop</span><figcaption>Regular</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary btn-lg">Continue</span><figcaption>Large</figcaption></figure>
+      <figure class="cell"><span class="btn btn-sm">Snooze</span><figcaption>Small</figcaption></figure>
+      <figure class="cell"><span class="btn">Snooze</span><figcaption>Regular</figcaption></figure>
+      <figure class="cell"><span class="btn btn-lg">Not now</span><figcaption>Large</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-density="compact">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary btn-sm">Stop</span><figcaption>Small</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary">Stop</span><figcaption>Regular</figcaption></figure>
+      <figure class="cell"><span class="btn btn-primary btn-lg">Continue</span><figcaption>Large</figcaption></figure>
+      <figure class="cell"><span class="btn btn-sm">Snooze</span><figcaption>Small</figcaption></figure>
+      <figure class="cell"><span class="btn">Snooze</span><figcaption>Regular</figcaption></figure>
+      <figure class="cell"><span class="btn btn-lg">Not now</span><figcaption>Large</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>With an icon</h2>
+  <p>An icon sits before the word. A small arrow after the word says that the button opens a menu. An icon alone makes a square button, and it always has a name that a screen reader can say.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="btn btn-primary"><i data-i="plus"></i>Add a device</span><figcaption>Icon and word</figcaption></figure>
+      <figure class="cell"><span class="btn"><i data-i="copy"></i>Copy</span><figcaption>Icon and word</figcaption></figure>
+      <figure class="cell"><span class="btn">Move to<i data-i="caret-down" data-s="12"></i></span><figcaption>Opens a menu</figcaption></figure>
+      <figure class="cell"><span class="btn btn-icon"><i data-i="pencil-simple"></i></span><figcaption>Icon alone</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet btn-icon"><i data-i="x"></i></span><figcaption>Quiet, icon alone</figcaption></figure>
+      <figure class="cell"><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x"></i></span><figcaption>Small close</figcaption></figure>
+      <figure class="cell"><span class="btn btn-danger"><i data-i="trash"></i>Remove</span><figcaption>Danger</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Buttons together</h2>
+  <p>In a card or a sheet the buttons share the width, with the primary one first. A card has at most two. At the end of a bar the buttons keep their own width and the primary one is last, as in the bar that saves changed settings.</p>
+  <div class="demo">
+    <div class="stack" style="max-width:340px">
+      <div class="actions"><span class="btn btn-primary">Stop</span><span class="btn">Snooze 1 min</span></div>
+      <span class="cap-under">Sharing the width, in a card</span>
+      <div class="actions"><span class="btn btn-lg btn-primary">Allow</span><span class="btn btn-lg">Not now</span></div>
+      <span class="cap-under">Large, in a sheet</span>
+      <span class="btn btn-primary btn-block btn-lg">Continue</span>
+      <span class="cap-under">One button as wide as its place</span>
+    </div>
+    <div class="stack">
+      <div class="actions end"><span class="btn btn-quiet">Discard</span><span class="btn btn-primary">Save</span></div>
+      <span class="cap-under">At the end of a bar</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In every accent</h2>
+  <p>The primary button takes the accent of the person or of the assistant. The word on it is white in light and near black in dark.</p>
+  <div class="demo" data-ground="bare" data-modes="light">
+    <div class="cells">
+      <span class="glass demo-card accent-tide"><span class="btn btn-primary">Tide</span></span>
+      <span class="glass demo-card accent-ember"><span class="btn btn-primary">Ember</span></span>
+      <span class="glass demo-card accent-blossom"><span class="btn btn-primary">Blossom</span></span>
+      <span class="glass demo-card accent-cherry"><span class="btn btn-primary">Cherry</span></span>
+      <span class="glass demo-card accent-aurora"><span class="btn btn-primary">Aurora</span></span>
+      <span class="glass demo-card accent-moss"><span class="btn btn-primary">Moss</span></span>
+      <span class="glass demo-card accent-graphite"><span class="btn btn-primary">Graphite</span></span>
+    </div>
+  </div>
+  <div class="demo" data-ground="bare" data-modes="dark">
+    <div class="cells">
+      <span class="glass demo-card accent-tide"><span class="btn btn-primary">Tide</span></span>
+      <span class="glass demo-card accent-ember"><span class="btn btn-primary">Ember</span></span>
+      <span class="glass demo-card accent-blossom"><span class="btn btn-primary">Blossom</span></span>
+      <span class="glass demo-card accent-cherry"><span class="btn btn-primary">Cherry</span></span>
+      <span class="glass demo-card accent-aurora"><span class="btn btn-primary">Aurora</span></span>
+      <span class="glass demo-card accent-moss"><span class="btn btn-primary">Moss</span></span>
+      <span class="glass demo-card accent-graphite"><span class="btn btn-primary">Graphite</span></span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height, regular</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
+    <tr><td>Height, small</td><td><code>control-h-sm</code></td><td>32</td><td>24</td></tr>
+    <tr><td>Height, large</td><td><code>control-h-lg</code></td><td>52</td><td>40</td></tr>
+    <tr><td>Padding at the sides</td><td><code>pad</code>; small <code>s-3</code>; large <code>s-6</code></td><td>16 / 12 / 24</td><td>12 / 12 / 24</td></tr>
+    <tr><td>Corner</td><td><code>r-sm</code>; large <code>r-md</code></td><td>10 / 14</td><td>8 / 10</td></tr>
+    <tr><td>Word</td><td><code>type-label</code> at weight 600; large <code>type-heading</code></td><td>13 / 17</td><td>12 / 15</td></tr>
+    <tr><td>Icon beside a word</td><td><code>icon-sm</code></td><td>18</td><td>14</td></tr>
+    <tr><td>Icon alone</td><td><code>icon</code></td><td>22</td><td>16</td></tr>
+    <tr><td>Space between icon and word, and between buttons</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Ground</td><td colspan="3">Primary <code>accent</code> with <code>on-accent</code>; default <code>control</code> with <code>line</code>; quiet none; pointed at <code>control-hover</code></td></tr>
+    <tr><td>Press</td><td colspan="3">Scale to 97% over <code>t-fast</code> with <code>spring</code></td></tr>
+    <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away from the button</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Cards and sheets:</b> Stop and Snooze on a timer, Allow and Not now on an approval, Mark as read on a notification.</li>
+    <li><b>The bar that saves settings:</b> Discard and Save, in every client.</li>
+    <li><b>Set-up:</b> one large Continue per step.</li>
+    <li><b>Rows:</b> a small button at the end of a row, such as Try again when home cannot be reached.</li>
+    <li><b>Not here:</b> the round buttons of a call (Mute, Chat, End) are the <a href="round-button.html">round button</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+/*
+  Menu. See menu.html. Put .menu with .glass-thick: thick glass with a smaller corner.
+  Parts:   .menu-item (icon, word, then a key hint or a tick)  .menu-head (a small header line)
+           .menu-sep (a divider, an <hr>)  .menu-key (the key hint)  .menu-tick (the chosen one)
+  States:  :hover/.is-hover and .is-selected (accent-soft ground)  .is-chosen  .is-disabled
+  Kinds:   .menu-danger (an item in the danger colour, on a solid ground)
+  Lines: none between items. Groups are set apart by .menu-sep, and may carry a .menu-head.
+*/
+.menu { display: flex; flex-direction: column; min-width: 200px; padding: var(--s-1); border-radius: var(--r-md); }
+.menu-item {
+  display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-3);
+  border-radius: calc(var(--r-md) - var(--s-1)); font: var(--type-body); color: var(--text);
+  white-space: nowrap; cursor: pointer; user-select: none; position: relative; text-decoration: none;
+  transition: background var(--t-fast) var(--ease);
+}
+.menu-item > svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.menu-item:hover, .menu-item.is-hover, .menu-item.is-selected { background: var(--accent-soft); }
+.menu-item:focus-visible { outline-offset: calc(var(--focus-ring) * -1); }
+.menu-item.is-chosen { font-weight: 600; }
+/* The key hint at the end of an item: plain words, no box. */
+.menu-key { margin-left: auto; padding-left: var(--s-4); font: var(--type-label); color: var(--text-2); }
+.menu-tick { margin-left: auto; padding-left: var(--s-4); display: flex; color: var(--text); }
+.menu-tick svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.menu-item .grow + .menu-tick, .menu-item .grow + .menu-key { margin-left: 0; }
+
+/* Danger: the word is coloured, so on glass it sits on a solid ground, as a danger button does. */
+.menu-danger, .menu-danger > svg.ic { color: var(--danger); }
+.menu-danger { background: var(--glass-solid); }
+.menu-danger:hover, .menu-danger.is-hover, .menu-danger.is-selected { background: color-mix(in srgb, var(--danger) 8%, var(--glass-solid)); }
+
+.menu-item.is-disabled, .menu-item[disabled] { color: var(--text-3); pointer-events: none; }
+.menu-item.is-disabled > svg.ic { color: var(--text-3); }
+
+.menu-head { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.menu-sep { border: 0; height: 1px; background: var(--line); margin: var(--s-1) var(--s-2); }
+
+/*
+  Motion. See ../motion/fields-and-menus.html and ../motion/menu-opening.html (variant C was chosen).
+  A menu that opens and closes: add .menu-pop, and .is-open while it is open. It UNFOLDS OUT OF ITS
+  CONTROL: it starts as the control (its size, its place, its corner radius) and opens downward to its
+  full size over t-slow with the light overshoot (spring); the corner eases from the control's to the
+  menu's. The items fade in together over t-base, after a short delay. It closes back into the control
+  quicker (t-base, ease, no overshoot). Motion never blocks input.
+  The control is passed in as custom properties, set from its measured rect (all optional, in px):
+    --cw  the control's width            --ch  the control's height
+    --cr  the control's corner radius (default the control radius, --r-sm)
+  The menu sits just under the control (top: 100% + --s-1), as .pop in the examples does; the unfold
+  starts that far up, on the control. A menu as wide as its control (a select list) needs only --ch.
+  .menu-pop-end opens down and to the left, out of a control at the right edge (clip from the left).
+  FALLBACK, where a toolkit cannot clip and morph: add .menu-grow. It grows from the control's edge
+  (scale from .92 and opacity 0, t-base, spring; --menu-origin, default top left) and leaves in t-fast.
+  Reduced motion, both ways: no movement, only a fade (100 ms from the tokens).
+  The tick: give every item a .menu-tick; only the .is-chosen one shows it.
+*/
+@property --menu-rad { syntax: '<length>'; inherits: false; initial-value: 14px; }
+.menu-pop { --cw: 100%; --ch: var(--control-h); --cr: var(--r-sm);
+  --menu-rad: var(--cr); border-radius: var(--menu-rad);
+  transform: translateY(calc(-1 * (var(--ch) + var(--s-1))));
+  clip-path: inset(0 calc(100% - var(--cw)) calc(100% - var(--ch)) 0 round var(--menu-rad));
+  opacity: 1; visibility: hidden; pointer-events: none;
+  /* Closing: the shape folds back into the control over t-base; the glass goes only at the very end. */
+  transition: transform var(--t-base) var(--ease), clip-path var(--t-base) var(--ease), --menu-rad var(--t-base) var(--ease),
+              border-radius var(--t-base) var(--ease), visibility 0s linear var(--t-base); }
+.menu-pop-end { clip-path: inset(0 0 calc(100% - var(--ch)) calc(100% - var(--cw)) round var(--menu-rad)); }
+/* Items: fast out when closing; in together while it opens, once the shape is about half open. */
+.menu-pop > .menu-item, .menu-pop > .menu-sep, .menu-pop > .menu-head, .menu-pop > .menu-scroll { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+/* Open: the glass is the control's own rectangle from the first frame; the clip opens down (and left) with the spring. */
+.menu-pop.is-open { --menu-rad: var(--r-md); visibility: visible; pointer-events: auto; transform: none;
+  clip-path: inset(-24px -24px -70px -24px round var(--menu-rad));
+  transition: transform var(--t-slow) var(--ease), clip-path var(--t-slow) var(--spring), --menu-rad var(--t-slow) var(--ease),
+              border-radius var(--t-slow) var(--ease), visibility 0s; }
+.menu-pop.is-open > .menu-item, .menu-pop.is-open > .menu-sep, .menu-pop.is-open > .menu-head, .menu-pop.is-open > .menu-scroll { opacity: 1;
+  transition: opacity var(--t-base) var(--ease) var(--t-fast); }
+
+/* The fallback: grows from the control's edge. */
+.menu-pop.menu-grow, .menu-pop.menu-grow.is-open { clip-path: none; transform-origin: var(--menu-origin, top left); }
+.menu-pop.menu-grow { transform: scale(.92); opacity: 0; visibility: visible; transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.menu-pop.menu-grow.is-open { opacity: 1; }
+.menu-pop.menu-grow.is-open { transform: none; transition: transform var(--t-base) var(--spring), opacity var(--t-base) var(--ease); }
+.menu-pop.menu-grow > .menu-item, .menu-pop.menu-grow > .menu-sep, .menu-pop.menu-grow > .menu-head, .menu-pop.menu-grow > .menu-scroll { opacity: 1; transition: none; }
+.menu-pop-end.menu-grow { --menu-origin: top right; }
+.menu-tick { transition: opacity var(--t-fast) var(--ease), transform var(--t-base) var(--spring); }
+.menu-item:not(.is-chosen) > .menu-tick { opacity: 0; transform: scale(.5); }
+.menu-item:active, .menu-item.is-pressed { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.reduced-motion .menu-item:not(.is-chosen) > .menu-tick { transform: none; }
+.reduced-motion .menu-pop, .reduced-motion .menu-pop.is-open, .reduced-motion .menu-pop.menu-grow { transform: none; clip-path: none;
+  opacity: 0; visibility: visible; transition: opacity var(--t-base) var(--ease); }
+.reduced-motion .menu-pop.is-open { opacity: 1; }
+.reduced-motion .menu-pop > .menu-item, .reduced-motion .menu-pop > .menu-sep, .reduced-motion .menu-pop > .menu-head, .reduced-motion .menu-pop > .menu-scroll { opacity: 1; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .menu-item:not(.is-chosen) > .menu-tick { transform: none; }
+  .menu-pop, .menu-pop.is-open, .menu-pop.menu-grow { transform: none; clip-path: none; opacity: 0; visibility: visible; transition: opacity var(--t-base) var(--ease); }
+  .menu-pop.is-open { opacity: 1; }
+  .menu-pop > .menu-item, .menu-pop > .menu-sep, .menu-pop > .menu-head, .menu-pop > .menu-scroll { opacity: 1; transition: none; }
+}

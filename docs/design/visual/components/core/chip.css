@@ -1,0 +1,60 @@
+/*
+  Chip. See chip.html. Small and round by nature.
+  Kinds:   .chip (a neutral label)  .chip.accent  .chip.success  .chip.warning  .chip.danger
+           with a dot inside for a status (badge.css), or .chip-n for a count
+  Pick:    .chip.pick (a chip that is chosen)  .is-on  .is-hover  .is-focus  .is-disabled
+           .chip.pick.all (keeps its own width, the others share the row)
+  Person:  .chip.person with .chip-ring inside (.photo for a photo); .is-touched
+  Row:     .chips (a row of chips that share the width)
+  Local value: --photo, the stand-in for a person's photo (the same as in avatar.css).
+*/
+.chip {
+  --photo: radial-gradient(circle at 50% 36%, var(--text-3) 0 19%, transparent 20%),
+           radial-gradient(ellipse at 50% 102%, var(--text-2) 0 44%, transparent 45%), var(--control-hover);
+  display: inline-flex; align-items: center; gap: var(--s-2); height: var(--s-6); padding: 0 var(--s-3);
+  border-radius: var(--r-full); background: var(--control); color: var(--text-2);
+  font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+}
+.chip svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.chip.accent { background: var(--accent-soft); color: var(--accent); }
+.chip.success { color: var(--success); }
+.chip.warning { color: var(--warning); }
+.chip.danger { color: var(--danger); }
+/* A coloured word never sits straight on glass: it sits on a solid ground. */
+.glass .chip.accent, .glass-thick .chip.accent {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid); }
+.glass .chip.success, .glass .chip.warning, .glass .chip.danger,
+.glass-thick .chip.success, .glass-thick .chip.warning, .glass-thick .chip.danger { background: var(--glass-solid); }
+/* A count inside a chip. */
+.chip-n { font-weight: 700; color: var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+/* A chip that is chosen: the area chips of the launcher, a filter. Sentence case, the height of a small control. */
+.chip.pick {
+  height: var(--control-h-sm); padding: 0 var(--s-3); gap: var(--s-1);
+  color: var(--text); font: var(--type-label); font-weight: 600; letter-spacing: 0; text-transform: none;
+  cursor: pointer; user-select: none; border: 0;
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring);
+}
+.chip.pick:hover, .chip.pick.is-hover { background: var(--control-hover); }
+.chip.pick:active, .chip.pick.is-pressed { background: var(--control-hover); transform: scale(.96); }
+.chip.pick.is-on { background: var(--accent-soft); }
+.chip.pick.is-on:hover, .chip.pick.is-on.is-hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.chip.pick[disabled], .chip.pick.is-disabled { color: var(--text-3); pointer-events: none; }
+.chips { display: flex; gap: var(--s-1); }
+.chips > .chip.pick { flex: 1; min-width: 0; justify-content: center; overflow: hidden; padding: 0 var(--s-2); }
+.chips > .chip.pick.all { flex: none; padding: 0 var(--s-3); }
+
+/* A person: a small ring in their accent, then their name. Put the person's accent class on the chip. */
+.chip.person {
+  height: calc(var(--control-h-sm) + var(--s-1)); padding: 0 var(--s-3) 0 var(--s-1);
+  background: var(--glass-solid); color: var(--text);
+  font: var(--type-label); font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+.chip-ring {
+  width: calc(var(--control-h-sm) - var(--s-1)); height: calc(var(--control-h-sm) - var(--s-1)); flex: none;
+  border-radius: var(--r-full); border: calc(var(--s-1) / 2) solid var(--accent);
+  display: grid; place-items: center; background: var(--accent-soft);
+  font: var(--type-caption); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text);
+}
+.chip-ring.photo { font-size: 0; background: var(--photo); background-clip: padding-box; }
+.chip.person.is-touched { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }

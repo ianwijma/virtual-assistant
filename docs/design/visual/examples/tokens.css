@@ -85,9 +85,12 @@
 
   /* Density: roomy */
   --control-h: 44px;
+  --control-h-sm: 32px;   /* a small control, inside a row or a card */
+  --control-h-lg: 52px;   /* the one large action of a sheet or a set-up step */
   --row-h: 52px;
   --pad: 16px;
   --icon: 22px;
+  --icon-sm: 18px;        /* an icon beside a word, inside a control */
 
   /* Motion */
   --t-instant: 80ms;   /* the launcher */
@@ -100,9 +103,12 @@
 
 .compact {
   --control-h: 32px;
+  --control-h-sm: 24px;
+  --control-h-lg: 40px;
   --row-h: 36px;
   --pad: 12px;
   --icon: 16px;
+  --icon-sm: 14px;
   --type-body: 400 13px/18px var(--font-sans);
   --type-body-strong: 600 13px/18px var(--font-sans);
   --type-label: 500 12px/16px var(--font-sans);

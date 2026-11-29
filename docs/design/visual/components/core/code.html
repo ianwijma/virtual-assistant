@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Code <span class="state">Approved</span></h1>
+  <p>Six boxes for the code that signs in a device. The code is shown on the Kitchen tablet or on the desktop, and typed on the new device. One box holds one digit, and the focus moves on as each is typed.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>The box that waits for the next digit has the ring and caret in the accent. A <b>wrong</b> code outlines all six boxes in the danger colour and says so in one line. While a code is <b>checked</b> the digits stay, the boxes pulse and a loader line says what is happening. Nothing can be typed then. The boxes keep their size in every state: the ring, the danger outline and the shake are drawn outside them and move nothing, and the one line under the boxes always has its room, so it never pushes what is below.</p>
+  <div class="demo">
+    <div class="stack">
+<figure class="cell"><div class="code "><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span><span class="code-box "></span><span class="code-box "></span><span class="code-box "></span></div><div class="code-under"></div><figcaption>Empty, the first box has the focus</figcaption></figure><figure class="cell"><div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span></div><div class="code-under"></div><figcaption>Partly typed</figcaption></figure><figure class="cell"><div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box ">9</span><span class="code-box ">2</span><span class="code-box ">6</span></div><div class="code-under"></div><figcaption>Complete</figcaption></figure><figure class="cell"><div class="code is-error"><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box ">9</span><span class="code-box ">2</span><span class="code-box ">5</span></div><div class="code-under"><span class="field-msg">That code is not right. Try again.</span></div><div class="code-under"></div><figcaption>Wrong</figcaption></figure><figure class="cell"><div class="code is-waiting"><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box ">9</span><span class="code-box ">2</span><span class="code-box ">6</span></div><div class="code-under"><span class="code-wait">Checking the code&hellip;</span></div><div class="code-under"></div><figcaption>Waiting while it is checked</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="stack">
+<figure class="cell"><div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span></div><div class="code-under"></div><figcaption>On a plain surface, partly typed</figcaption></figure><figure class="cell"><div class="code is-error"><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box ">9</span><span class="code-box ">2</span><span class="code-box ">5</span></div><div class="code-under"><span class="field-msg">That code is not right. Try again.</span></div><div class="code-under"></div><figcaption>Wrong</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p>Roomy is the size of the tablet, where the code is typed from a few steps away. Compact is smaller, for the desktop.</p>
+  <div class="demo">
+    <div class="stack">
+<figure class="cell"><div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span></div><div class="code-under"></div><figcaption>Roomy</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-density="compact">
+    <div class="stack">
+<figure class="cell"><div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box ">1</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span></div><div class="code-under"></div><figcaption>Compact</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In use</h2>
+  <p>A step of set-up on the Living room tablet, in a card of glass: a heading, one line that says where the code is shown, the boxes, and the one action.</p>
+  <div class="demo" data-ground="bare">
+    <div class="glass demo-card" style="width:380px;align-items:center;text-align:center;border-radius:var(--r-xl)">
+      <span class="t-title">Sign in this device</span>
+      <span class="t-body t-2">Type the code shown on the Kitchen tablet.</span>
+<div class="code "><span class="code-box ">4</span><span class="code-box ">8</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box "></span><span class="code-box "></span><span class="code-box "></span></div>
+      <span class="btn btn-primary btn-lg btn-block is-disabled">Continue</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Box width</td><td><code>control-h</code></td><td>44</td><td>32</td></tr>
+    <tr><td>Box height</td><td><code>control-h-lg</code> and <code>s-1</code> (a calc)</td><td>56</td><td>44</td></tr>
+    <tr><td>Corner</td><td><code>r-md</code></td><td>14</td><td>10</td></tr>
+    <tr><td>Space between boxes</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Digit</td><td><code>type-title</code>, compact <code>type-heading</code>, tabular</td><td>22</td><td>15</td></tr>
+    <tr><td>Ground</td><td colspan="3"><code>control</code> with <code>line</code></td></tr>
+    <tr><td>Current box</td><td colspan="3">A ring of 2 in <code>accent</code>, with the caret</td></tr>
+    <tr><td>Wrong</td><td colspan="3">A ring of 2 inside, and the border, in <code>danger</code>; the message under it</td></tr>
+    <tr><td>Waiting</td><td colspan="3">Boxes pulse between full and about half strength; a loader of <code>icon-sm</code></td></tr>
+  </table>
+</section>
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Set-up of a phone,</b> a tablet or a desktop: sign in with the code shown on a device that is already signed in.</li>
+    <li><b>Adding a device</b> in the admin panel: the code appears there.</li>
+    <li><b>Not here:</b> a password is a <a href="field.html">text field</a>.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

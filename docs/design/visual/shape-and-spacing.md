@@ -9,7 +9,8 @@ Status: agreed. The exact values are in the design tokens.
 
 - **Corners are clearly round.** A panel has a corner of about 16 to 24,
   and a control inside it a smaller one that follows the panel's curve.
-  Controls are not pill-shaped. This is "Clearly round" on
+  Controls are not pill-shaped; the toggle, the chip and the
+  Talk button are the round ones. This is "Clearly round" on
   [the direction board](examples/direction-board.html).
 - **There are two densities from one scale.** A compact one serves a
   mouse and a keyboard and long lists. A roomy one serves touch, and a

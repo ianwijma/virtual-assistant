@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toggle</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Toggle <span class="state">Approved</span></h1>
+  <p>Turns one setting on or off. It is round by nature, the one control that is not a rounded square. It sits at the end of a line that says what it does.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>A toggle turns one thing on or off, and the change takes hold at once. Pointing at it darkens the track. Pressing it widens the knob a little, as on Apple's toggle. A part that grows in a state never moves anything around it: the track and the outer size of the toggle stay the same, because the room for the widest knob is always there. The one exception is a component that is meant to grow with what it holds, such as a text field that gets taller as more is typed. Focus is a ring in the accent. A disabled toggle looks the same whatever its use, with a dimmer knob.</p>
+  <div class="demo">
+    <div class="cells "><figure class="cell "><span class="toggle "></span><figcaption>Off</figcaption></figure><figure class="cell "><span class="toggle is-on"></span><figcaption>On</figcaption></figure><figure class="cell "><span class="toggle is-hover"></span><figcaption>Pointed at, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-hover"></span><figcaption>Pointed at, on</figcaption></figure><figure class="cell "><span class="toggle is-pressed"></span><figcaption>Pressed, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-pressed"></span><figcaption>Pressed, on</figcaption></figure><figure class="cell "><span class="toggle is-focus"></span><figcaption>Focus, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-focus"></span><figcaption>Focus, on</figcaption></figure><figure class="cell "><span class="toggle is-disabled"></span><figcaption>Disabled, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-disabled"></span><figcaption>Disabled, on</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In a setting line</h2>
+  <p>A toggle sits at the end of a line with a title and a second line. The dot of a changed setting is in the accent and sits beside the title, never on the toggle; the toggle shows only its own state. A disabled setting also quietens its words. This is the same on glass and on a plain surface.</p>
+  <div class="demo">
+    <div class="stack" style="gap:0"><div class="setting "><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to "Hey Juno" on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting "><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">The Kitchen tablet shows them under the clock.</span></div><span class="toggle "></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Changed, not saved yet.</span></div><span class="toggle is-on"></span></div><div class="setting is-disabled"><div class="grow"><span class="setting-t">Listen in the dark</span><span class="setting-s">Needs the microphone to be allowed.</span></div><span class="toggle is-disabled"></span></div></div>
+  </div>
+  <div class="demo" data-ground="plain">
+    <div class="stack" style="gap:0"><div class="setting "><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to "Hey Juno" on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting "><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">The Kitchen tablet shows them under the clock.</span></div><span class="toggle "></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Changed, not saved yet.</span></div><span class="toggle is-on"></span></div><div class="setting is-disabled"><div class="grow"><span class="setting-t">Listen in the dark</span><span class="setting-s">Needs the microphone to be allowed.</span></div><span class="toggle is-disabled"></span></div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>In every accent</h2>
+  <p>The track takes the accent of the person or of the assistant. The knob is white in light and near black in dark, as the word on a primary button is.</p>
+  <div class="demo" data-ground="bare" data-modes="light">
+    <div class="cells "><figure class="cell accent-tide"><span class="toggle is-on"></span><figcaption>Tide</figcaption></figure><figure class="cell accent-ember"><span class="toggle is-on"></span><figcaption>Ember</figcaption></figure><figure class="cell accent-blossom"><span class="toggle is-on"></span><figcaption>Blossom</figcaption></figure><figure class="cell accent-cherry"><span class="toggle is-on"></span><figcaption>Cherry</figcaption></figure><figure class="cell accent-aurora"><span class="toggle is-on"></span><figcaption>Aurora</figcaption></figure><figure class="cell accent-moss"><span class="toggle is-on"></span><figcaption>Moss</figcaption></figure><figure class="cell accent-graphite"><span class="toggle is-on"></span><figcaption>Graphite</figcaption></figure></div>
+  </div>
+  <div class="demo" data-ground="bare" data-modes="dark">
+    <div class="cells "><figure class="cell accent-tide"><span class="toggle is-on"></span><figcaption>Tide</figcaption></figure><figure class="cell accent-ember"><span class="toggle is-on"></span><figcaption>Ember</figcaption></figure><figure class="cell accent-blossom"><span class="toggle is-on"></span><figcaption>Blossom</figcaption></figure><figure class="cell accent-cherry"><span class="toggle is-on"></span><figcaption>Cherry</figcaption></figure><figure class="cell accent-aurora"><span class="toggle is-on"></span><figcaption>Aurora</figcaption></figure><figure class="cell accent-moss"><span class="toggle is-on"></span><figcaption>Moss</figcaption></figure><figure class="cell accent-graphite"><span class="toggle is-on"></span><figcaption>Graphite</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p>There is one size. Roomy is 44 by 26, which a finger can hit; a compact toggle is 34 by 20 for the desktop and the admin panel.</p>
+  <div class="demo">
+    <div class="cells "><figure class="cell "><span class="toggle "></span><figcaption>Off</figcaption></figure><figure class="cell "><span class="toggle is-on"></span><figcaption>On</figcaption></figure><figure class="cell "><span class="toggle is-disabled"></span><figcaption>Disabled, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-disabled"></span><figcaption>Disabled, on</figcaption></figure></div>
+  </div>
+  <div class="demo" data-density="compact">
+    <div class="cells "><figure class="cell "><span class="toggle "></span><figcaption>Off</figcaption></figure><figure class="cell "><span class="toggle is-on"></span><figcaption>On</figcaption></figure><figure class="cell "><span class="toggle is-disabled"></span><figcaption>Disabled, off</figcaption></figure><figure class="cell "><span class="toggle is-on is-disabled"></span><figcaption>Disabled, on</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Track, width and height</td><td>local <code>--toggle-w</code>, <code>--toggle-h</code> (need tokens)</td><td>44 by 26</td><td>34 by 20</td></tr>
+    <tr><td>Corner</td><td><code>r-full</code></td><td>round</td><td>round</td></tr>
+    <tr><td>Knob</td><td>local <code>--toggle-knob</code> (needs a token)</td><td>20</td><td>14</td></tr>
+    <tr><td>Space round the knob</td><td>local <code>--toggle-gap</code></td><td>3</td><td>3</td></tr>
+    <tr><td>Knob when pressed</td><td><code>s-1</code> wider, inside the track; its far edge stays put</td><td>24</td><td>18</td></tr>
+    <tr><td>Room reserved</td><td colspan="3">The track and the outer size never change when the knob widens: the widest knob fits inside the gap of 3 at each end</td></tr>
+    <tr><td>Setting line height</td><td><code>row-h</code></td><td>52</td><td>36</td></tr>
+    <tr><td>Space between the line and the toggle</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Ground</td><td colspan="3">Off <code>control-hover</code>; on <code>accent</code>; knob <code>glass-solid</code>, on <code>on-accent</code></td></tr>
+    <tr><td>Movement</td><td colspan="3">Knob moves over <code>t-base</code> with <code>spring</code>; ground changes over <code>t-base</code></td></tr>
+    <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Settings:</b> every on or off setting of the admin panel, the desktop settings and the app, such as wake word listening, read notifications aloud or show timers on the idle screen.</li>
+    <li><b>The voice page:</b> the few on or off choices of a browser that is set up.</li>
+    <li><b>Not here:</b> choosing one of several is a <a href="radio.html">radio</a> or a <a href="segmented.html">segmented control</a>; choosing several things in settings is a toggle for each.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

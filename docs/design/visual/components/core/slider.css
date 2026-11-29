@@ -1,0 +1,63 @@
+/*
+  Slider. See slider.html. A thick track that fills with the accent, with no
+  separate knob, on every client.
+  Parts:   .slider  (the line: an icon, the bar, an icon, a value)
+           .slider-bar  (the touch target, as tall as a control)
+           .slider-track  .slider-fill
+           .slider-val  (the value at the end)
+  The value: set --v on .slider-bar, a number from 0 to 100.
+  States:  :hover/.is-hover  :active/.is-pressed (dragged)  :focus-visible/.is-focus
+           [disabled]/.is-disabled  (on the .slider-bar, or on the .slider)
+  Roomy: the track is control-h minus s-2 tall at rest and grows to the full height
+  of the bar when pointed at and dragged. Compact is slimmer, because it is used
+  with a mouse: s-3 at rest, s-4 pointed at, s-5 dragged, in a bar that is still
+  control-h tall. The bar already has that room, so nothing round it moves.
+  No local custom properties.
+*/
+.slider { display: flex; align-items: center; gap: var(--s-3); min-width: 0; color: var(--text-2); }
+.slider > svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.slider-val { font: var(--type-label); color: var(--text-2); font-variant-numeric: tabular-nums; min-width: 4ch; text-align: right; flex: none; }
+
+.slider-bar {
+  --v: 50; flex: 1; min-width: 0; height: var(--control-h); display: flex; align-items: center;
+  cursor: pointer; touch-action: none; user-select: none;
+}
+.slider-track {
+  position: relative; flex: 1; height: calc(var(--control-h) - var(--s-2)); border-radius: var(--r-sm); overflow: hidden;
+  background: var(--control-hover); box-shadow: inset 0 0 0 1px var(--line);
+  transition: height var(--t-fast) var(--ease);
+}
+.slider-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 1%); background: var(--accent);
+  /* the end of the fill: a lighter (dark: darker) edge, so that it is clear where the value stops */
+  box-shadow: inset calc(var(--s-1) * -1) 0 0 color-mix(in srgb, var(--accent) 55%, var(--on-accent));
+  transition: background var(--t-fast) var(--ease);
+}
+
+/* Pointed at: the bar lifts a little. Dragged: it fills the whole bar, with the spring. */
+.slider-bar:hover .slider-track, .slider-bar.is-hover .slider-track { height: calc(var(--control-h) - var(--s-1)); }
+.slider-bar:hover .slider-fill, .slider-bar.is-hover .slider-fill { background: color-mix(in srgb, var(--accent) 90%, var(--text)); }
+.slider-bar:active .slider-track, .slider-bar.is-pressed .slider-track {
+  height: var(--control-h); transition: height var(--t-fast) var(--spring); }
+.slider-bar:active .slider-fill, .slider-bar.is-pressed .slider-fill { background: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+
+/* Compact: slimmer, for a mouse. The bar keeps its height, so the room is still reserved. */
+.compact .slider-track { height: var(--s-3); border-radius: var(--r-xs); }
+.compact .slider-bar:hover .slider-track, .compact .slider-bar.is-hover .slider-track { height: var(--s-4); }
+.compact .slider-bar:active .slider-track, .compact .slider-bar.is-pressed .slider-track { height: var(--s-5); }
+
+/* Focus: the ring goes round the bar. The arrow keys move the value. */
+.slider-bar.is-focus, .slider-bar:focus-visible { outline: 0; }
+.slider-bar.is-focus .slider-track, .slider-bar:focus-visible .slider-track {
+  outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+
+/* Disabled */
+.slider.is-disabled, .slider[aria-disabled="true"] { color: var(--text-3); }
+.slider.is-disabled .slider-val, .slider[aria-disabled="true"] .slider-val { color: var(--text-3); }
+.slider-bar[disabled], .slider-bar.is-disabled, .slider.is-disabled .slider-bar { pointer-events: none; }
+.slider-bar[disabled] .slider-track, .slider-bar.is-disabled .slider-track, .slider.is-disabled .slider-track { background: var(--control); box-shadow: none; }
+.slider-bar[disabled] .slider-fill, .slider-bar.is-disabled .slider-fill, .slider.is-disabled .slider-fill {
+  background: var(--text-3); box-shadow: none; }
+
+/* In a setting line the slider takes its own width at the end. */
+.setting > .slider { flex: 0 1 220px; }

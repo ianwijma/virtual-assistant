@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Core controls in motion</title>
+<link rel="stylesheet" href="../core/core.css"><link rel="stylesheet" href="../lib/film.css">
+<style>
+.scene { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none;
+  transition: opacity var(--t-base) var(--ease); }
+.scene.on { opacity: 1; }
+.z2 { zoom: 2; } .z18 { zoom: 1.8; } .z16 { zoom: 1.6; }
+.card { padding: 24px; display: flex; align-items: center; gap: 12px; }
+.tabnote { position: absolute; left: 50%; top: -34px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  opacity: 0; transition: opacity var(--t-fast) var(--ease); white-space: nowrap; }
+.tabnote.on { opacity: 1; }
+.spec { position: relative; }
+</style></head>
+<body class="va"><div class="film backdrop">
+<div class="film-head"><span class="t">Button</span><span class="s">Core controls</span></div>
+<div class="film-stage" id="stage">
+
+<div class="scene on" id="s1"><div class="z2"><div class="spec">
+  <span class="tabnote" id="tabnote"><span class="kbd">Tab</span><span class="hint">moves the focus</span></span>
+  <div class="glass card"><span class="btn btn-primary" id="save">Save</span><span class="btn" id="snooze">Snooze</span></div></div></div></div>
+
+<div class="scene" id="s2"><div class="z2"><div class="rb-row">
+  <span class="rb-item"><span class="rb" id="mute"><i data-i="mic"></i></span><span class="rb-cap" id="mutecap">Mute</span></span>
+  <span class="rb-item"><span class="rb" id="chat"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span>
+  <span class="rb-item"><span class="rb rb-end" id="end"><i data-i="end"></i></span><span class="rb-cap">End</span></span></div></div></div>
+
+<div class="scene" id="s3"><div class="z2"><div class="glass" style="width:330px"><div class="setting"><div class="grow"><span class="setting-t">Chime when Juno listens</span><span class="setting-s">Kitchen tablet</span></div><span class="toggle" id="tg"></span></div></div></div></div>
+
+<div class="scene" id="s4"><div class="z2"><div class="glass" style="padding:12px 20px;width:240px;display:flex;flex-direction:column">
+  <span class="t-caption" style="margin:4px 0">Shopping list</span>
+  <span class="check" id="milk"><span class="tick"><i data-i="check"></i></span><span class="check-t">Milk</span></span>
+  <span class="check is-on" id="bread"><span class="tick"><i data-i="check"></i></span><span class="check-t">Bread</span></span>
+  <span class="check" id="eggs"><span class="tick"><i data-i="check"></i></span><span class="check-t">Eggs</span></span></div></div></div>
+
+<div class="scene" id="s5"><div class="z16"><div class="glass" style="width:340px;padding:8px"><div class="choices slide" id="chs">
+  <div class="choice is-selected" id="c1"><span class="radio"></span><div class="grow"><span class="choice-t">Bell</span><span class="choice-s">For the pasta timer</span></div></div>
+  <div class="choice" id="c2"><span class="radio"></span><div class="grow"><span class="choice-t">Chime</span><span class="choice-s">Soft, from the kitchen tablet</span></div></div>
+  <div class="choice" id="c3"><span class="radio"></span><div class="grow"><span class="choice-t">Quiet</span><span class="choice-s">Only the screen</span></div></div></div></div></div></div>
+
+<div class="scene" id="s6"><div class="z2"><div class="glass" style="padding:20px;display:flex;flex-direction:column;gap:12px;align-items:center">
+  <span class="t-caption">Text size</span>
+  <div class="segmented slide" id="seg"><span id="g1">Small</span><span class="is-on" id="g2">Medium</span><span id="g3">Large</span></div></div></div></div>
+
+<div class="scene" id="s7"><div class="z2"><div class="glass" style="padding:14px 20px;width:360px"><div class="slider" id="sl">
+  <i data-i="speaker-slash"></i><div class="slider-bar" id="bar" style="--v:40"><div class="slider-track" id="track"><div class="slider-fill"></div></div></div><i data-i="speaker-high"></i><span class="slider-val" id="val">40%</span></div></div></div></div>
+
+<div class="scene" id="s8"><div class="z2"><div class="glass" style="padding:14px;width:360px"><div class="chips">
+  <span class="chip pick all is-on" id="p1">All</span><span class="chip pick" id="p2">Timers</span><span class="chip pick" id="p3">Lists</span><span class="chip pick" id="p4">Alerts</span></div></div></div></div>
+
+</div>
+<div class="film-foot"><span class="film-cap"></span><span class="film-tok"></span></div></div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/film.js"></script>
+<script>
+function svg(n) { return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+function setIcon(el, n) { el.innerHTML = svg(n); }
+[].forEach.call(document.querySelectorAll('i[data-i]'), function (i) { i.outerHTML = svg(i.dataset.i); });
+var $ = function (s) { return document.querySelector(s); };
+function thumb(g) { /* the sliding thumb follows the chosen segment (the specimen is drawn at zoom 2) */
+  var seg = $('#seg'), r = seg.getBoundingClientRect(), c = g.getBoundingClientRect();
+  seg.style.setProperty('--seg-x', ((c.left - r.left) / 2 - 1) + 'px'); seg.style.setProperty('--seg-w', (c.width / 2) + 'px'); }
+function choose(g) { ['g1','g2','g3'].forEach(function (i) { $('#' + i).classList.remove('is-on'); }); g.classList.add('is-on'); thumb(g); }
+function pickOne(ids, id) { ids.forEach(function (i) { $('#' + i).classList.remove('is-on'); }); $('#' + id).classList.add('is-on'); }
+function placeGround() { /* the one ground follows the chosen row (the specimen is drawn at zoom 1.6) */
+  var g = $('#chs'), c = g.querySelector('.is-selected'), r = g.getBoundingClientRect(), b = c.getBoundingClientRect();
+  g.style.setProperty('--choice-y', ((b.top - r.top) / 1.6) + 'px'); g.style.setProperty('--choice-h', (b.height / 1.6) + 'px'); }
+function pickChoice(id) { ['c1','c2','c3'].forEach(function (i) { $('#' + i).classList.remove('is-selected'); }); $('#' + id).classList.add('is-selected'); placeGround(); }
+function setVal(v) { $('#bar').style.setProperty('--v', v * 100); $('#val').textContent = Math.round(v * 100) + '%'; }
+var cur = 's1';
+async function scene(f, id, title) {
+  $('#' + cur).classList.remove('on'); await f.wait(300);
+  $('.film-head .t').textContent = title; $('#' + id).classList.add('on'); cur = id; await f.wait(350);
+}
+/* a press whose result lands while the finger is still down */
+async function tap(f, el, apply, hold) {
+  var p = f.press(el, hold || 320); await f.wait(130); apply(); await p;
+}
+window.reset = function () {
+  ['save','snooze'].forEach(function (i) { $('#' + i).className = 'btn' + (i === 'save' ? ' btn-primary' : ''); });
+  $('#tabnote').classList.remove('on');
+  $('#mute').className = 'rb'; setIcon($('#mute'), 'mic'); $('#mutecap').textContent = 'Mute'; $('#chat').className = 'rb';
+  $('#tg').className = 'toggle'; $('#milk').className = 'check'; $('#bread').className = 'check is-on'; $('#eggs').className = 'check';
+  pickChoice('c1'); choose($('#g2')); setVal(.4); $('#bar').className = 'slider-bar';
+  pickOne(['p1','p2','p3','p4'], 'p1');
+  $('#' + cur).classList.remove('on'); $('#s1').classList.add('on'); cur = 's1'; $('.film-head .t').textContent = 'Button';
+};
+requestAnimationFrame(function () { thumb($('#g2')); placeGround(); });
+Film.play(async function (f) {
+  window.reset(); f.mouse(); await f.wait(300);
+  /* 1 Button */
+  await f.say('The ground darkens when the pointer is over a button', 't-fast · ease');
+  await f.move('#snooze'); f.hover('#snooze'); await f.wait(900);
+  await f.say('A press shrinks it a little, and it springs back', 't-fast · spring');
+  await f.press('#snooze', 300); await f.wait(700); f.hover('#snooze', false);
+  await f.say('Save goes to waiting: the loader fades in where the word was, and the width holds', 't-fast · ease');
+  await f.move('#save'); f.hover('#save'); await f.press('#save', 240); f.hover('#save', false);
+  f.on('#save', 'is-waiting'); await f.move('#snooze', .5, 1.9); await f.wait(1500);
+  await f.say('Then the word comes back', 't-fast · ease');
+  f.off('#save', 'is-waiting'); await f.wait(900); await f.move('#save', .5, 1.9, 300);
+  await f.say('Reaching a button by the Tab key: the focus ring fades in', 't-fast · ease  ·  key: Tab');
+  f.hide(); f.on('#tabnote', 'on'); await f.wait(400); f.on('#snooze', 'is-focus'); await f.wait(700);
+  f.off('#snooze', 'is-focus'); f.on('#save', 'is-focus'); await f.wait(1300);
+  f.off('#save', 'is-focus'); f.off('#tabnote', 'on'); await f.wait(500); f.show();
+
+  /* 2 Round button */
+  await scene(f, 's2', 'Round button'); f.touch();
+  await f.say('Mute gives under the press; the slashed microphone turns danger red on a solid ground, and the word says Muted', 't-fast · spring');
+  await f.move('#mute'); await tap(f, '#mute', function () { f.on('#mute', 'is-muted'); setIcon($('#mute'), 'micoff'); $('#mutecap').textContent = 'Muted'; }, 360);
+  await f.wait(900);
+  await f.say('Chat fills with the accent', 't-fast · ease · spring');
+  await f.move('#chat'); await tap(f, '#chat', function () { f.on('#chat', 'is-on'); }, 360);
+  await f.wait(1100);
+
+  /* 3 Toggle */
+  await scene(f, 's3', 'Toggle');
+  await f.say('The knob widens under the finger, slides across and overshoots a little', 't-base · spring');
+  await f.move('#tg'); await tap(f, '#tg', function () { f.on('#tg', 'is-on'); }, 520); await f.wait(1000);
+  await f.say('The track follows in the accent, with no spring on a colour', 't-base · ease');
+  await f.wait(500);
+  await f.say('Back to off: the knob slides home', 't-base · spring');
+  await tap(f, '#tg', function () { f.off('#tg', 'is-on'); }, 520); await f.wait(1000);
+
+  /* 4 Checkbox */
+  await scene(f, 's4', 'Checkbox');
+  await f.say('Ticking Milk: the ring fills and the tick draws itself in', 't-fast · t-base · spring');
+  await f.move('#milk', .3); await f.wait(200);
+  await tap(f, '#milk', function () { f.on('#milk', 'is-on'); }, 360);
+  await f.say('A line runs through the word from left to right, then the word dims', 't-base · ease');
+  await f.wait(1700);
+  await f.say('Unticking: it all lets go at once', 't-fast · ease');
+  await tap(f, '#milk', function () { f.off('#milk', 'is-on'); }, 300); await f.wait(1200);
+
+  /* 5 Radio */
+  await scene(f, 's5', 'Radio');
+  await f.say('Choosing Chime: the dot changes, and the ground slides from Bell to the new row', 't-base · spring');
+  await f.move('#c2'); await tap(f, '#c2', function () { pickChoice('c2'); }, 320); await f.wait(1300);
+  await f.say('The soft ground is one piece: it slides from Chime down to Quiet, with a light spring', 't-base · spring');
+  await f.move('#c3'); await tap(f, '#c3', function () { pickChoice('c3'); }, 320); await f.wait(1400);
+
+  /* 6 Segmented */
+  await scene(f, 's6', 'Segmented control');
+  await f.say('One lifted thumb slides to the new segment, with a spring', 't-base · spring');
+  await f.move('#g3'); await tap(f, '#g3', function () { choose($('#g3')); }, 300); await f.wait(1300);
+  await f.say('The words change colour with ease; and again, back to Small', 't-fast · ease · t-base · spring');
+  await f.move('#g1'); await tap(f, '#g1', function () { choose($('#g1')); }, 300); await f.wait(1500);
+
+  /* 7 Slider */
+  await scene(f, 's7', 'Slider'); f.mouse();
+  await f.say('Pointed at: the bar lifts a little', 't-fast · ease');
+  await f.move('#track', .4); f.on('#bar', 'is-hover'); await f.wait(1000);
+  await f.say('Held: the bar grows to the full height of its room, and the fill follows the finger', 't-fast · spring');
+  f.on('#bar', 'is-pressed'); await f.wait(450);
+  await f.drag('#track', .4, .78, 1400, setVal); await f.wait(700);
+  await f.say('Let go: the bar settles back, and the value stays', 't-fast · ease');
+  f.off('#bar', 'is-pressed'); await f.wait(900);
+  await f.move('#val'); f.off('#bar', 'is-hover'); await f.wait(500);
+  await f.say('The empty and the full bar still read as bars', 't-fast · ease');
+  setVal(0); await f.wait(800); setVal(1); await f.wait(800); setVal(.4); await f.wait(400);
+
+  /* 8 Chip */
+  await scene(f, 's8', 'Chip'); f.touch();
+  await f.say('Pressing Timers: the chip gives, and the chosen ground fades over to it', 't-fast · ease · spring');
+  await f.move('#p2'); await tap(f, '#p2', function () { pickOne(['p1','p2','p3','p4'], 'p2'); }, 300); await f.wait(1000);
+  await f.say('And Alerts', 't-fast · ease');
+  await f.move('#p4'); await tap(f, '#p4', function () { pickOne(['p1','p2','p3','p4'], 'p4'); }, 300); await f.wait(1300);
+});
+</script>
+</body></html>
