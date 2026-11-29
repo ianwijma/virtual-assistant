@@ -19,8 +19,9 @@ timing of its own, and a component uses tokens only. See
 - **A small generator of our own, written in Rust, is a build step.** It
   reads the source and writes the theme of each toolkit. No existing
   tool writes Slint.
-- **The token source and the assets live under `design/`.** The
-  generator is a crate under `crates/`, since it is Rust code. See
+- **The token source and the assets are kept together,** apart from the
+  code. The generator is a crate, since it is Rust code. Where each
+  lives is settled with the layout of the repository. See
   [repository](repository.md).
 - **The build checks the contrast.** Text on each accent, status colour
   and background must reach a contrast of at least 4.5 to 1. It is one
