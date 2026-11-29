@@ -84,7 +84,16 @@ Status: agreed.
   when it was copied.** Its buttons are the actions of the desktop: Copy,
   Open, Save to a file, Pin, Send to a device and Delete.
 
+- **While home cannot be reached the character looks as usual.** It is
+  drawn from the figure kept on the phone, in its own colours, and is not
+  greyed out. It does not listen, since speech needs home. When the
+  person opens the assistant, the character shows its reaction to the
+  event "home not reachable", such as a puzzled tilt of the head, beside
+  the one line that says it cannot reach home. This follows "As quiet as
+  possible" in [components](components.md). It was answered by an agent
+  at the owner's request and is under "To confirm" in
+  [the open questions](../../open-questions.md).
+
 ## Open questions
 
-- How does the character look while home cannot be reached? This is for
-  the thread on the character.
+None at the moment.

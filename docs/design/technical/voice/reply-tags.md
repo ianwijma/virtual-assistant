@@ -15,6 +15,12 @@ Status: draft.
     rolling its eyes, or laughing after a joke;
   - "keep listening", when the model expects the person to answer.
 - **The model is told which tags exist,** so it can use them.
+- **The AI model controls the character through these tags.** See
+  [character control](character-control.md).
+- **Each figure has its own character tags.** Not every character has
+  the same tags. A figure declares which tags it has and what each one
+  does, and the model is told this, so that it can choose well which tag
+  to use, where and when.
 - **Tags are never spoken and never shown.** They are removed before the
   text goes to [text to speech](text-to-speech.md), and from an answer
   that is shown as text.
@@ -59,15 +65,21 @@ in normal speech and is easy to cut out of text that is still arriving.
 | `[[listen]]` | Keep listening for an answer | Always |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
 | `[[pause:ms]]` | A silence of that length | The device speaks |
-| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character |
+| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
+| A figure's own tags | What the figure declares | The device shows a character |
 
 - A tag the system does not know is removed and logged.
-- The list of expressions is settled together with the visual design of
-  the characters.
-- **Timing:** speech is produced clause by clause. A tag takes effect
-  when the clause after it starts to play on the device.
+- The nine expressions above are the first list. Which tags a figure
+  has, and what each does, is declared by the figure. See
+  [character control](character-control.md).
+- **Timing:** speech is produced clause by clause. In the first release
+  a tag's time within its clause is estimated from its place in the
+  text, as a share of the clause's length in audio, for every voice.
+  Timings from the voice are used later. See
+  [character control](character-control.md). This was answered by an
+  agent at the owner's request and is under "To confirm" in
+  [the open questions](../../../open-questions.md).
 
 ## Open questions
 
-- How a tag is lined up with the moment in the speech where it stands.
-  This is research still to do.
+None at the moment.

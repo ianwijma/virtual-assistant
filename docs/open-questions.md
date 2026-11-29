@@ -10,7 +10,7 @@ once here.
 
 | Part | What is in it | Who moves it forward |
 |---|---|---|
-| [To confirm](#to-confirm) | Readings of earlier answers | The owner, only if a reading is wrong |
+| [To confirm](#to-confirm) | Readings of earlier answers, and answers an agent gave at the owner's request | The owner, only if a reading or an answer is wrong |
 | [1. Now](#1-now) | Questions that shape the data, the protocol, who may do what, or what the first release contains. A late answer means rework | The owner |
 | [2. Next](#2-next) | Questions that shape one part. Each is needed before that part is designed in detail | The owner |
 | [3. Later](#3-later) | Details and numbers that can be settled while building | The owner |
@@ -56,7 +56,92 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. All readings so far are confirmed by the owner.
+unless corrected. The readings below are new; all earlier ones are
+confirmed by the owner.
+
+1. "The AI model controls the character" is read as: the model controls
+   what the character does within a reply, through tags. The states that
+   follow from the system, such as listening and thinking, and its
+   automatic life, such as blinking, are driven by the system.
+   [character control]
+2. "Not every character has the same tags" is read as: a figure may have
+   tags of its own beyond the nine of the first list, and may leave some
+   of the nine out. [character control], [reply tags]
+
+The items below are not readings. They are answers an agent gave, at the
+owner's request of 29 November 2026, to the open questions the character
+work raised. None is confirmed by the owner. Each is written into its
+design file, marked there as to confirm, and stands until the owner
+corrects it. The reason follows each answer.
+
+3. The model chooses what the character means to do and the system
+   chooses where: a figure can declare movement tags, such as pacing,
+   coming closer or looking at what it shows, and the system turns each
+   into a place that fits the screen. The model does not know the
+   layout, but the owner wants it to control as much of the character
+   as it can. A first answer, with no movement tags at all, was replaced
+   in review. [character control]
+4. The project's own figures are published under CC BY-SA 4.0, with the
+   Blender files in the repository. It is the usual licence for art, and
+   Creative Commons lists it as compatible one way with GPLv3.
+   [character control]
+5. A tag such as laugh does not make the voice laugh in the first
+   release; it may later, where the voice can. The default local voices
+   cannot, and only Cartesia's streaming connection takes such a tag.
+   [character control]
+6. In the first release a tag's time in its clause is estimated from its
+   place in the text, for every voice; timings from the voice come later.
+   It works with every voice and needs nothing from it. [reply tags],
+   [character control]
+7. No local voice gives timings through sherpa-onnx today. Piper's own
+   engine gives phoneme timings as an experiment and Kokoro's Python
+   pipeline gives word times; the first release needs neither, and
+   Piper's alignments are tried first later. Tags are estimated and the
+   mouth follows loudness. [character control], [text to speech]
+8. The voice page draws the character with the shared renderer, compiled
+   to WebAssembly on WebGPU or WebGL2, and three-vrm is the fallback. One
+   renderer keeps the character the same everywhere, and the admin panel
+   is Rust in WebAssembly already. Speed is measured when the page is
+   built. [character control], [voice page]
+9. A small head, as in a list row or the folded call, is a portrait of
+   the figure apart from the room: a still picture in a list, drawn live
+   in the call's header. A figure far away in the room could not fill a
+   small frame. [assistant visuals]
+10. With reduced motion the character fades out and in at its new place,
+   at most 100 ms each, and its face still moves. This is the short fade
+   that reduced motion already allows. [assistant visuals]
+11. The project's own characters share one style, as one family; an
+   imported character keeps its own. The art style is chosen once,
+   first. [assistant visuals]
+12. The mouth moves when the character talks, by the loudness of the
+   voice at first. A character that talks with a still mouth looks wrong,
+   and loudness works with every voice. [assistant visuals]
+13. The first release draws the figure in one look, the chosen art
+   style, also when that style is a drawn one; a switch between looks,
+   such as a filter that makes it flat, comes after the first release.
+   The art style is chosen first, so the first release must show it, and
+   a switch is an option of the renderer that can come later.
+   [assistant visuals]
+14. The figure is built in the project, in Blender: an agent builds it
+   through Blender's Python interface and the owner checks it; no artist
+   is paid for the first release. This is the quickest way to one
+   simple figure. [assistant visuals]
+15. Importing a character comes after the first release. Decision 467
+   allows it, and it is not needed for a first working product.
+   [assistant visuals]
+16. VRM 1.0 and VRM 0.x can be imported, 0.x converted on import; plain
+   glTF cannot. Many models are in 0.x, and plain glTF has no bone names
+   or expressions. [assistant visuals]
+17. The figure is a VRM 1.0 model, made in Blender and drawn by our own
+   renderer. VRM gives the bones, expressions, gaze and mouth shapes the
+   tags need, and Blender exports it with a free add-on. Parts a person
+   does not have, such as ears or a tail, are extra bones with ordinary
+   animations in the same file; that VRM's own animation files do not
+   carry them is assumed. [assistant visuals]
+18. While home cannot be reached the character looks as usual, does not
+   listen, and shows a small "home not reachable" reaction when opened.
+   This keeps the app as quiet as possible, and the figure is kept on
+   the device. [visual phone]
 
 ## 1. Now
 
@@ -64,29 +149,55 @@ Nothing is waiting here at the moment.
 
 ## 2. Next
 
-Nothing is waiting here at the moment.
+19. Which tablet is the reference "old tablet" for the figure's budget
+   and frame rates? The proposal assumes an Android tablet of about 2016
+   with an OpenGL ES 3.0 graphics chip. If the owner has one, it is the
+   one to measure on. [figure framework]
+20. The A2UI catalog has a Character component. Is it the same live
+   figure, moved into the screen the assistant composed, or a portrait of
+   it? The figure framework reads it as a portrait, live or still, and
+   keeps one live figure per screen. [figure framework], [a2ui]
 
 ## 3. Later
 
-1. The App Store's terms conflict with the GPL. How is the project's
+21. The App Store's terms conflict with the GPL. How is the project's
    own iOS build published? To be worked out before iOS is built.
    [mobile]
-2. What a restricted role for children may do, once it is added.
+22. What a restricted role for children may do, once it is added.
    [identity]
-3. The build order of the parts. There is no roadmap yet; it is decided
+23. The build order of the parts. There is no roadmap yet; it is decided
     after the technical details are clear. [repository]
-4. Sealed data and a password manager, after the first release: data
+24. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-5. How the research threads are run after the merge: one thread that
+25. How the research threads are run after the merge: one thread that
    starts several others by area, each raising a pull request?
    [repository]
 
 ## 4. Proposals to review
 
-None at the moment. A proposal is a section headed "Proposal" in a design
-file, written for the owner to agree to or correct.
+A proposal is a section headed "Proposal" in a design file, written for
+the owner to agree to or correct.
+
+26. Agree to the proposal for character control: the figure's manifest,
+   importing a figure, what the model is told, the timing of tags, the
+   mouth, how the model's tags and the system's behaviour are layered,
+   the format and the renderer. Answers 6, 7, 8, 10, 12, 13, 15, 16 and
+   17 under "To confirm" settle parts of it. [character control]
+27. Agree to the proposal for the figure framework: the two crates of the
+   core, what each client gives and gets, the fallbacks, accessibility,
+   the tests and the order of the build; the figure's bones, the naming
+   of extra bones, drivers for the parts before authored part tracks,
+   the face by shapes, options by mask and by texture, the package and
+   the check tool; the layers, the finer channels, the computed movement
+   and the behaviour layer, with eight clips a figure; the renderer
+   within WebGL2's limits, a picture the size of the figure, see-through
+   wings, the frame rates and the new budget. It refines the proposal for
+   character control above, and changes answer 17 under "To confirm":
+   the parts are moved by drivers first, not by animations in the file.
+   [figure framework], [figure data], [figure animation],
+   [figure rendering]
 
 ## 5. To research
 
@@ -106,74 +217,76 @@ documentation and other projects. A small prototype is made only when a
 question cannot be settled otherwise. The aim is a quick first working
 product, not a complete study.
 
-6. Which database the server uses, and how search stays fast over years
+28. Which database the server uses, and how search stays fast over years
    of history. The owner leans towards PostgreSQL, for being open source
    and for its extensions such as time series, unless there is a strong
    case for SQLite. [server], [data], [clipboard]
-7. How notifications, clipboard access, global hotkeys and window
+29. How notifications, clipboard access, global hotkeys and window
     control work across Linux desktops on X11 and Wayland. The limits on
     Wayland are a known risk. [desktop]
-8. How notifications reach a phone when the app is closed. To compare:
+30. How notifications reach a phone when the app is closed. To compare:
    what works on Android without Google's push service, what iOS allows,
    and simply accepting Google's and Apple's push services with a small
    relay if one is needed. Include what happens when the connection is
    lost. [mobile]
-9. Which wake word detector to use, and whether a detection is confirmed
+31. Which wake word detector to use, and whether a detection is confirmed
    by transcribing the same audio. Wake words are typed in freely, so
    the detector must accept any word. Finding the wake word in the
    transcript is the fallback, though transcripts can get the word
    wrong. Also: whether training a device per person, from several
    places in the room, improves detection. [wake word]
-10. Which small local speech-to-text model and small local voice are the
+32. Which small local speech-to-text model and small local voice are the
    defaults, which better ones are suggested in set-up, and which of
    them have licences that allow selling hardware. [speech to text],
    [text to speech], [licensing]
-11. Which of the services the system suggests have a referral programme,
+33. Which of the services the system suggests have a referral programme,
    and on what terms. [licensing]
-12. Echo: how a device ignores its own voice while it speaks and still
+34. Echo: how a device ignores its own voice while it speaks and still
    hears another voice, so that "stop" works. [voice]
-13. How each AI provider produces A2UI screens, including through a
+35. How each AI provider produces A2UI screens, including through a
     command-line tool. [ai providers], [a2ui]
-14. Whether any Rust implementation of A2UI exists, and whether the A2UI
+36. Whether any Rust implementation of A2UI exists, and whether the A2UI
     project would accept or list one. [a2ui]
-15. Whether A2UI suits screens our own code defines locally, and what it
+37. Whether A2UI suits screens our own code defines locally, and what it
     costs in latency. [a2ui]
-16. How copied HTML is drawn with its formatting, safely, on each
+38. How copied HTML is drawn with its formatting, safely, on each
    platform: a sandboxed frame in a browser, and whatever the Rust
    desktop client and the phone apps can use. [clipboard]
-17. How the admin panel and the voice page get HTTPS that a browser
+39. How the admin panel and the voice page get HTTPS that a browser
    trusts, for a non-technical person. To compare: certificates through
    Tailscale, a proxy domain per installation that the project provides,
    the person's own certificates, accepting the browser's warning at
    first, and any other way found. An AI assistant could also walk a
    person through the set-up. [networking]
-18. How a reply tag is lined up with the moment in the speech where it
-   stands. [reply tags]
-19. Signing in with Google or Microsoft for email, after the first
+40. Signing in with Google or Microsoft for email, after the first
    release: who registers the application with each company, and what
    Google's review of applications that read mail involves. [email]
-20. Can the development virtual machine run an Android emulator with
+41. Can the development virtual machine run an Android emulator with
    sound and virtual machines inside it? Both need virtualisation inside
    a virtual machine. The Rust toolchain is not installed on it yet
    either. [repository]
-21. How a vendor's command-line tool is installed and signed in to from
+42. How a vendor's command-line tool is installed and signed in to from
    the admin panel, including inside a container. [ai providers]
-22. Whether a notification can open the email in the person's own email
+43. Whether a notification can open the email in the person's own email
    application, on a phone and on a desktop. [email]
-23. How the vault encrypts its secrets, so that control of the running
+44. How the vault encrypts its secrets, so that control of the running
    server does not expose them, and where that key is kept. Kept small;
    if it slows the work, the first release relies on disk encryption.
    [vault]
-24. Whether finding the server by mDNS works reliably from the Android
+45. Whether finding the server by mDNS works reliably from the Android
    and iOS apps, and on home networks that separate Wi-Fi clients.
    [pairing]
-25. Whether audio on the device's connection is fast enough, and whether
+46. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
-26. How a desktop that listens always knows that it is being spoken to,
+47. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
-27. How the server program replaces itself and restarts safely, and how
+48. How the server program replaces itself and restarts safely, and how
    it is rolled back when a new version fails to start. [server]
+49. Can glass blur the character's figure on each client, and at what
+   cost? On Android that needs a `TextureView` rather than a
+   `SurfaceView`; on Linux, Slint blurring a texture from wgpu; in a
+   browser, glass over a canvas. [figure rendering]
 
 ## 6. Visual design
 
@@ -185,13 +298,13 @@ detail.
 
 ### The feel and the name
 
-28. Which web address does the project use? heem.com, heem.app, heem.nl
+50. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. This
    is decided after the trade mark search. [visual identity]
 
 ### The glass
 
-29. Can the launcher find out how bright the windows behind it are? This
+51. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -211,37 +324,39 @@ detail.
 
 ### Assistant visuals
 
-30. Where the character is shown as a small head today, such as in a
-   list row or in the header of the folded call, is that the character
-   far away, or a picture of it apart from the room? [assistant visuals]
-31. With reduced motion, how does the character get from one place to
-   another without walking? [assistant visuals]
-32. How much power does a three-dimensional figure use on an old tablet
-   that is on all day? No figures were found. [assistant visuals]
-33. In which style are the full figures drawn, when they are redesigned
-   later? Five styles are on the figure style board. [assistant visuals]
-34. Does a figure have a mouth that moves when it talks, and arms? Both
-   are ideas for the thread on the figures. [assistant visuals]
-35. Is the figure of the first release a rendered three-dimensional one,
-   or the flat one for now? [assistant visuals]
-36. Who draws the figures, and how many are there in the first release?
+52. How much power does a three-dimensional figure use on an old tablet
+   that is on all day? No figures were found. It can only be measured on
+   a real tablet, once the figure is built. [assistant visuals]
+53. In which style is the character rendered? Twenty-three styles are on the
+   character style board, and each can be tried on the three figures in
+   the character viewer. [assistant visuals]
+54. Which of the three figures is the default household assistant: the
+   bee, the axolotl or the butterfly? [assistant visuals]
+55. What can be configured on the bee? Proposed on the first figures
+   board: the kind of bee, such as a honey bee or a bumblebee, and a
+   small accessory, such as a flower or a crown. [assistant visuals]
+56. A character has a colour of its own, used around the interface. How
+   does it relate to a figure's options? A gold axolotl or a blue
+   butterfly already has colours. Either the assistant's colour follows
+   from the chosen option, or it is set apart from it.
    [assistant visuals]
-37. How does a person give their own assistant a look: by choosing from
-   a set of figures, by adjusting parts such as colour and clothing, or
-   by supplying their own drawing? [assistant visuals]
-38. How playful is the default household assistant: cute, friendly, or
-   calm? [assistant visuals]
-39. May a person bring their own figure, such as a character they like
-   from elsewhere? The project cannot ship characters that belong to
-   others. [assistant visuals]
-40. From the research: which of the three routes above do the first
-   figures take? [assistant visuals]
+57. Which face does the character have? Twelve faces are on the
+   character face board. [assistant visuals]
+58. Which proportions does the figure have? Eight builds are on the
+   character proportion board. [assistant visuals]
+59. How do the bee and the butterfly get from place to place: by flying,
+   by walking on their legs, or both, such as standing on the tablet's
+   shelf and flying across the stage? The axolotl walks.
+   [figure animation]
+60. With reduced motion, do the character's gestures, wing beats and
+   swinging parts still move, slower and smaller as the figure framework
+   proposes, or does only the face move? [figure framework]
+61. What does a touch on the character's figure do: nothing, a small
+   reaction, or does it start a conversation? [figure framework]
 
 ### The clients
 
-41. How does the character look while home cannot be reached? This is
-   for the thread on the character. [visual phone]
-42. How does a person reach the settings of the voice page, which has no
+62. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -251,7 +366,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-43. Before the name is used in public: a search of the trade mark
+63. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the
@@ -284,6 +399,11 @@ An agent does this work and the owner agrees to the outcome.
 [pairing]: design/technical/server/pairing.md
 [voice]: design/technical/voice/README.md
 [reply tags]: design/technical/voice/reply-tags.md
+[character control]: design/technical/voice/character-control.md
+[figure framework]: design/technical/figure/README.md
+[figure data]: design/technical/figure/figure-data.md
+[figure animation]: design/technical/figure/animation.md
+[figure rendering]: design/technical/figure/rendering.md
 [speech to text]: design/technical/voice/speech-to-text.md
 [text to speech]: design/technical/voice/text-to-speech.md
 [licensing]: design/technical/licensing-and-hardware.md

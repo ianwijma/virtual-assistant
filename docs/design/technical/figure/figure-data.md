@@ -1,0 +1,391 @@
+# Figure data
+
+What a figure is made of at run time, how its package is loaded, kept
+and checked on a device, and how a figure is made. Part of
+[the figure framework](README.md). The package and its manifest are
+proposed in [character control](../voice/character-control.md); this
+file builds on them.
+
+Status: draft. Every section headed "Proposal" is written for the owner
+to review and is not decided.
+
+## Design
+
+- **A figure is a VRM 1.0 model, made in Blender,** exported with the VRM
+  Add-on for Blender. (To confirm.)
+- **Parts a person does not have are extra bones,** such as wings,
+  feelers, gills and a tail. (To confirm.)
+- **An option never changes the bones,** so every clip and tag works with
+  every choice. The chosen values are kept in the assistant's
+  configuration, not in the figure. From
+  [character control](../voice/character-control.md).
+- **The project's own figures are published under CC BY-SA 4.0,** with
+  their Blender files in the repository. (To confirm.)
+
+## Proposal: the skeleton
+
+**The humanoid bones a chibi needs.** VRM requires 15 bones and allows
+more. A chibi with short arms, mitten hands and a large head needs few of
+the others:
+
+| Bone | VRM requires it | Proposed for our figures | Why |
+|---|---|---|---|
+| hips, spine, head | Yes | Yes | |
+| Upper arm, lower arm, hand, on each side | Yes | Yes | |
+| Upper leg, lower leg, foot, on each side | Yes | Yes | |
+| chest | No | Yes | Breathing, the shake of a laugh, turning the upper body towards a card |
+| neck | No | Yes | Looking at something is shared between the head and the neck, so the head does not snap |
+| Shoulders | No | Yes | A short arm cannot wave or point high without them |
+| upperChest | No | No | A chibi's body is too short to bend in three places |
+| Fingers | No | No | Mitten hands. A thumb may come with a later figure |
+| Toes, jaw | No | No | The mouth is moved by shapes, not by a jaw |
+| Eyes | No | Only if the face moves its eyes by bones | See "The face" below |
+
+That is 19 humanoid bones, or 21 with eyes.
+
+**Rest pose and direction.** A VRM 1.0 model faces +Z; VRM 0.x faced the
+other way. Our figures are modelled in the T-pose that VRM Animation asks
+for, arms out to the side. VRM 1.0 does not fix the axes of each bone, so
+a clip is applied to a "normalised" copy of the humanoid bones and
+carried over to the model's own bones, as three-vrm does. A clip then
+plays on any VRM figure, whatever the bones' axes.
+
+**Extra bones follow a naming rule,** so that the framework and the check
+tool recognise them:
+
+- **Lower-case words joined by hyphens,** the kind of part first:
+  `wing-fore`, `feeler`, `gill-top`, `tail`.
+- **A side ends in `.L` or `.R`,** as Blender names them, so that
+  Blender's mirroring works.
+- **A chain is numbered from its root outward:** `feeler.L.1`,
+  `feeler.L.2`, `tail.3`.
+- **Each part hangs from a humanoid bone:** feelers, gills and ears from
+  the head; wings from the chest; a tail and a bee's abdomen from the
+  hips.
+- **The kinds the framework knows** are `wing-fore`, `wing-hind`,
+  `feeler`, `gill-top`, `gill-mid`, `gill-low`, `tail`, `abdomen`, `ear`
+  and `hair`, and `prop-` followed by a name for a small object such as a
+  light bulb. A figure may use another kind; it then gets springs and
+  drivers only from its manifest, and no shared behaviour.
+
+**What moves each part.** An extra bone is moved in one of two ways: by a
+**driver**, a small computed motion declared in the manifest, or by a
+**spring**, VRM's spring bones, which make a part swing after the body.
+Often both: a driver beats the wing, and a spring bends its tip.
+
+| Figure | Extra bones | Driven | Springs |
+|---|---|---|---|
+| Bee | Four wings of one bone each, two feelers of three, an abdomen of two | Wings beat while flying and buzz in a tag; feelers twitch on surprise | Feelers and abdomen |
+| Axolotl | Six gills of two bones each, a tail of four | Gills flare; the tail swishes as it walks | Gill tips and the tail's last three bones |
+| Butterfly | Four wings of two bones each, two feelers of three | Wings fold, spread and beat slowly; the body bobs while it hovers | Feelers, and the wings' outer bones within a hinge limit |
+
+That is about 31 bones for the bee, 35 for the axolotl and 33 for the
+butterfly, well under the budget of 75 in [rendering](rendering.md).
+
+## Proposal: how extra parts are animated
+
+VRM Animation clips carry only the humanoid bones, the expressions and
+the gaze. The VRM Add-on for Blender exports exactly those to a `.vrma`
+file, so a wing's movement cannot be in such a clip. There are three ways
+to move the parts:
+
+| Way | How | Gains | Costs |
+|---|---|---|---|
+| Drivers and springs | The manifest declares a few computed motions per part, such as a beat or an opening between two angles, each set by a number. Tags, states and walking set the numbers | Small; reacts to speed and to the voice; nothing to author in Blender; deterministic | Only the motions a driver can describe |
+| Part tracks | A second, plain glTF clip beside each `.vrma`, with the same name, holding only the extra bones. Blender's own glTF exporter writes actions on any bone | Any motion an animator can make | Two files per clip; a clip of one figure does not fit another |
+| Custom expressions | A VRM custom expression, such as `wingsOpen`, read by our renderer as a part's position | Rides inside the `.vrma` | Bends what VRM's expressions mean; other VRM software would not understand it |
+
+**Recommended: drivers and springs in the first release, part tracks
+later** where an authored part motion is wanted. Waving, beating, folding
+and swishing are all simple motions, and they must follow the speed of
+walking and the moment in speech, which a fixed clip cannot. This is a
+change to the answer under "To confirm" that keeps the parts'
+movements "as ordinary animations in the same file": that route stays
+open, as part tracks, but is not needed first.
+
+**A driver in the manifest,** shortened:
+
+```toml
+[[driver]]
+name = "wings-open"         # a number from 0 to 1, set by tags and states
+kind = "between"            # turns each bone between two angles
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "y"                  # mirrored for the .R side
+from = -80                  # degrees: folded upright
+to = 10                     # spread wide
+rest = 0.3
+
+[[driver]]
+name = "wing-beat"
+kind = "beat"               # swings back and forth around the pose
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "y"
+amplitude = 25              # degrees
+rate = 2.0                  # beats a second at rest, faster when flying
+```
+
+A tag sets a driver like this:
+
+```toml
+[[tag]]
+name = "spread-wings"
+does = "Spreads its wings wide"
+when = "Showing off, or something is wonderful"
+kind = "part"               # sets drivers for a while
+set = { wings-open = 1.0 }
+hold = 2.0                  # seconds
+```
+
+`part` is a new tag kind, beside expression, gesture and reaction in
+[character control](../voice/character-control.md).
+
+## Proposal: meshes and materials
+
+- **One skinned mesh,** in up to three parts with their own material:
+  the body, the face, and see-through parts such as wings. A prop, such
+  as a light bulb, is a small mesh on a `prop-` bone, hidden until a
+  reaction shows it.
+- **The material is a part of MToon,** VRM's toon material: a lit colour
+  and a shade colour with a soft or hard edge between them, a rim light,
+  and an outline. MToon's matcap and moving textures are left out at
+  first. The look of the chosen style is added by the light and the
+  screen pass in [rendering](rendering.md), so the figure's file stays
+  plain VRM and the VRM Add-on writes it.
+- **Vertex colours are not used:** MToon ignores them.
+- **Textures are at most 1024 by 1024,** in PNG inside the file at first.
+
+## Proposal: the face
+
+A chibi's face does most of its acting. There are three ways to move it:
+
+| Way | How | Gains | Costs |
+|---|---|---|---|
+| Shapes | Each expression and mouth shape is a shape key in Blender, a morph target in the file | Smooth in-betweens; the mouth opens by any amount, as loudness needs; VRM's usual way; imported figures have them | Each shape is made by hand; crisp drawn lines bend when shapes mix |
+| Swapped pictures | Eyes and mouths are drawings in one texture, and an expression moves the texture to another drawing, through VRM's texture transform | Crisp drawn eyes and mouths; cheap; typical of chibi faces | Whole steps only, so the loudness mouth has three or four openings; a texture move shifts every texture of its material, so the eyes and the mouth each need a material of their own |
+| Bones in the face | Eyelids, brows and a jaw are bones | Clips can move them | VRM's expressions cannot move bones, so the tags would need a route of our own, and imported figures would behave differently |
+
+**Recommended: shapes,** with swapped pictures allowed for the eyes if
+the face chosen on
+[the face board](../../visual/examples/character-face-board.html) is a
+drawn one. Each such part costs a material and a draw call. Bones in the
+face are not used.
+
+**Expressions use VRM's presets and overrides:** a closed-eye expression
+blocks blinking, and a laugh damps the speaking mouth. See
+[animation](animation.md).
+
+## Proposal: options, applied at load
+
+An option changes colours, textures, or which parts are shown, as in
+[character control](../voice/character-control.md). It is applied once
+when the figure is loaded, never per frame.
+
+**A choice may also set a shape of the body.** The kinds of bee proposed
+on [the first figures board](../../visual/examples/character-first-figures-board.html)
+differ in build: a honey bee is slim and a bumblebee is round. That is a
+shape key held at a fixed weight, not another skeleton, so every clip
+still fits. A butterfly's wing outline, such as a swallowtail's tails, is
+cut out of the pattern's texture, so it needs no shape.
+
+**Colours.** Since vertex colours are not used, there are three ways:
+
+| Way | How | Gains | Costs |
+|---|---|---|---|
+| A material per region | The body, the gills and the belly each have their own material, and a choice sets each one's colours | Plain VRM; the add-on writes it | A draw call per region, two with outlines |
+| A mask | One small texture marks up to four regions in its colour channels; the material tints each region with the choice's colour | One material; any colour, including the assistant's own colour later | An addition of ours; an imported figure does not have it |
+| A texture per choice | Each choice has its own painted texture | Anything a painter can do | Made by hand for each choice; colours fixed when the figure is built |
+
+**Recommended:** a mask for the axolotl's colours, a texture per choice
+for the butterfly's wing patterns, and parts shown or hidden for an
+accessory, such as the one proposed for the bee. Only the chosen texture
+is loaded. A
+mask also keeps open both answers to the open question of how an
+assistant's own colour relates to its figure's options.
+
+```toml
+[mask]
+texture = "textures/axolotl-mask.png"
+regions = { body = "r", gills = "g", belly = "b" }
+
+[[option]]
+name = "colour"
+label = "Colour"
+
+[[option.choice]]
+name = "gold"
+label = "Gold"
+colours = { body = "#F2C230", gills = "#F28A1E", belly = "#FBE7A1" }
+preview = "previews/colour-gold.png"
+```
+
+glTF has a standard for choices of materials, `KHR_materials_variants`,
+which Blender's glTF exporter writes. It covers whole materials only, not
+colours set freely, and the VRM Add-on is not known to write it, so it is
+not proposed.
+
+**How a person's choice is kept,** in the assistant's configuration on
+the server:
+
+```toml
+[figure]
+id = "axolotl"
+options = { colour = "gold" }
+```
+
+- **Choices are kept by name,** like tags, and the names stay stable
+  across a figure's versions.
+- **An unknown or missing choice falls back** to the option's first
+  choice, and nothing fails.
+- **A still picture of the figure with its choices** is made once on the
+  device and kept by the package's hash and the choices together.
+
+## Proposal: loading, keeping and versions
+
+**The package travels as one file:** a zip archive, stored without
+compression, since the model and the pictures inside are compressed
+already. It is kept by the hash of that file, as in
+[character control](../voice/character-control.md).
+
+**Loading, in order:**
+
+1. The server tells the device which figure the assistant has: its id,
+   version, hash and the person's choices.
+2. The device looks for that hash in its store. If it is missing, it
+   fetches the package from the server and checks the hash. Meanwhile it
+   shows the figure kept before, or the copy that comes with the app.
+3. It reads the manifest. A manifest format newer than the device knows
+   is refused, and the kept figure stays.
+4. It reads the VRM file and checks it against this device's budget.
+5. It applies the choices, and sends to the graphics card only the
+   textures and parts that are needed.
+6. It builds the skeleton and the springs, and reads every clip. Clips
+   are small, so they are not loaded lazily.
+7. It draws. Until the first frame, the still picture is shown.
+
+**What a device keeps:**
+
+- The packages of the assistants it shows, and the three that come with
+  the app.
+- One earlier version of each, so that a failed new version falls back.
+- Anything else is removed after 30 days without use, and the store is
+  kept under 100 MB.
+
+**Versions.** The rules of
+[character control](../voice/character-control.md) hold: the manifest
+format is one whole number, unknown fields are ignored, and a figure has
+its own version. The device's "Character" capability says which manifest
+format its renderer knows, so the server does not offer a figure it
+cannot draw.
+
+## Proposal: how a figure is made
+
+**In the repository:**
+
+```text
+figures/
+  axolotl/
+    axolotl.blend        the model, its shapes and every clip as an action
+    figure.toml          the manifest, written by hand
+    textures/            masks and pattern textures
+    LICENCE              CC BY-SA 4.0
+    package/             the built package, committed
+```
+
+**The steps:**
+
+1. **Model** the figure in Blender from the chosen rough picture, as in
+   [assistant visuals](../../visual/assistant-visuals.md): an agent
+   builds it through Blender's Python interface from the kit's simple
+   parts, and the owner checks it. (To confirm.) It gets the humanoid
+   bones, the extra bones by the naming rule, the shape keys, the
+   springs and the MToon materials, through the VRM Add-on.
+2. **Animate** each clip as a Blender action on the humanoid bones and the
+   expressions. Part motion is written as drivers in the manifest.
+3. **Build** with one command, which runs Blender without its window and a
+   script from the repository. It exports the model with the VRM Add-on,
+   each action as a `.vrma` file, renders the still pictures of each
+   choice, and packs the result.
+4. **Check** the package with the check tool below.
+5. **Review** the contact sheet: every tag, state and choice drawn in one
+   picture.
+
+The built package is committed, so that building the apps does not need
+Blender. CI runs only the check tool.
+
+**The three first figures** are made in the order of
+[the build](README.md): the axolotl, then the bee, then the butterfly.
+
+## Proposal: the check tool
+
+One tool, `figure-check`, in the `figure` crate. It is run by hand while
+a figure is made, in CI for the project's figures, and by the server when
+a person imports a figure. An error refuses the figure; a warning is
+shown and the figure is used.
+
+| Area | Errors | Warnings |
+|---|---|---|
+| Package | The manifest does not read, or its format is unknown; a file it names is missing; the package is over the size limit | |
+| Licence | Our figure's VRM meta and its LICENCE file disagree | An imported figure's terms do not allow commercial use |
+| Bones | A required humanoid bone is missing; an extra bone hangs from nothing; a spring chain shares a joint or names a missing collider | An extra bone does not follow the naming rule; the rest pose is not a T-pose within 5 degrees |
+| Budget | Far over the budget in [rendering](rendering.md) | Over it |
+| Face | A preset that a tag or state names is missing; there is no `aa` shape for the mouth; there is no blink | A closed-eye expression does not block blinking; an expression that uses the mouth does not damp it |
+| Clips | A clip the manifest names is missing or is not VRM Animation 1.0; a clip moves a bone the figure does not have | A looping clip does not end where it starts |
+| Tags | A tag has no "does" or "when"; more than 20 tags; a name reuses a system tag; a tag needs a part the figure does not have and has no fallback | A common tag's meaning is used under another name |
+| States and events | A state of the system has no clip or pose | A system event has no reaction |
+| Drivers and options | A driver or a choice names a missing bone, material, texture or part | A choice has no still picture |
+| Movement | | Sampled at ten moments of every clip and at the ends of every driver: an arm or a wing passes through the head or the body, using the springs' colliders as the body's shape; a foot is more than a centimetre off the floor in a standing clip; the figure leaves its declared bounds |
+
+The movement checks are rough on purpose. They catch a wing through the
+head, not a fold of cloth.
+
+## Verified and assumed
+
+Verified on 29 November 2026, from the VRM specification in
+vrm-c/vrm-specification and the VRM Add-on's own documentation:
+
+- VRM's humanoid requires 15 bones; chest, upperChest, neck, shoulders,
+  eyes, jaw, toes and fingers are optional. upperChest needs chest. Other
+  nodes may sit between humanoid bones.
+- VRM 1.0 models face +Z; VRM 0.x faced the other way. From vrm.dev.
+- VRM Animation (`VRMC_vrm_animation`, marked complete) maps humanoid
+  bones, preset and custom expressions, and a look-at node. An
+  expression's weight is the x of its node's translation. Only the hips
+  may move; no bone may scale; the humanoid's rest pose in the file is
+  the T-pose. A rate of 30 frames a second and straight interpolation are
+  suggested. It defines nothing for other nodes.
+- The VRM Add-on for Blender exports to `.vrma` the rotations of humanoid
+  bones, the movement of the hips, the values of expressions, and the
+  position of the look-at target. Its Japanese page says look-at is not
+  exported yet; the English one, newer, lists it.
+- VRM expressions bind shapes, colours of materials, and the scale and
+  offset of textures. They cannot move bones or swap a texture. A texture
+  transform applies to every texture of its material that uses the UVs.
+  An expression can be binary, and can block or damp blinking, gaze and
+  the mouth.
+- Spring bones: chains of joints, each with stiffness, gravity, drag and
+  a radius; colliders are spheres and capsules, in groups; a chain may be
+  simulated relative to a centre node. The algorithm in the specification
+  is not normative. `VRMC_springBone_extended_collider` adds planes and
+  shapes that keep joints inside, and `VRMC_springBone_limit` adds cone,
+  hinge and spherical limits; both are marked complete.
+- MToon 1.0 ignores vertex colours.
+- Blender's glTF exporter writes `KHR_materials_variants` and exports
+  actions on pose bones as glTF animations. From Blender's manual.
+- The gltf crate keeps unknown extensions as raw JSON with its
+  `extensions` feature.
+
+Assumed:
+
+- That the VRM Add-on writes spring bones, hinge limits and MToon
+  materials that our reader accepts as they are.
+- That a rough axolotl from the kit can be exported through the VRM
+  Add-on well enough for the first slice of the build.
+- That the three figures stay well under 10 MB each.
+- That Blender runs without its window on the development machine, to
+  build packages.
+
+## Open questions
+
+- Agree to the proposal in this file: the bones, the naming rule, drivers
+  before part tracks, the face by shapes, the options by mask and by
+  texture, the package as one zip, the build and the check tool.

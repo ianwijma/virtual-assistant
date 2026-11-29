@@ -22,6 +22,16 @@ assistant, where this part works. It is to be confirmed in Rust.
   whose text does not change, the audio can be made once and reused.
 - An answer is always speakable. A device without a screen gets the answer
   by voice. See [A2UI](../a2ui.md).
+- **Local voices give no timings in the first release.** Through
+  sherpa-onnx no voice gives them today. Piper's own engine gives the
+  samples of each phoneme, as an experiment, once a voice is patched,
+  and Kokoro's own Python pipeline gives word times. The first release
+  does not need them: tags are placed by estimate and the character's
+  mouth follows loudness. When timings are wanted, Piper's alignments
+  through its own library are the first to try. See
+  [character control](character-control.md). This was answered by an
+  agent at the owner's request and is under "To confirm" in
+  [the open questions](../../../open-questions.md).
 
 ## Starting point from the earlier voice assistant
 
@@ -61,6 +71,11 @@ have had no legal review:
 - Several Piper voices are free for commercial use.
 - The pronunciation data used by local voices is GPLv3, which fits this
   project but must ship with its sources.
+
+Verified on 29 November 2026, from sherpa-onnx's c-api.h and piper1-gpl's
+ALIGNMENTS.md: sherpa-onnx returns only samples and a sample rate; Piper
+returns phoneme alignments in Python and C++ after a voice is patched.
+The sources are listed in [character control](character-control.md).
 
 Assumed, needing a build to confirm:
 

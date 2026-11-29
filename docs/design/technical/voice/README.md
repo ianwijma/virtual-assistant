@@ -29,6 +29,7 @@ Steps 1 to 3 are [summoning](summoning.md).
 | [speech-to-text.md](speech-to-text.md) | Turning speech into words |
 | [text-to-speech.md](text-to-speech.md) | Speaking an answer |
 | [reply-tags.md](reply-tags.md) | Metadata in a reply: character expressions, and staying awake for an answer |
+| [character-control.md](character-control.md) | How the character is controlled: by the AI model, the voice and the system |
 
 ## Rules for voice
 

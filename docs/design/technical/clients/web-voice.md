@@ -18,6 +18,13 @@ for the app. It is one of the first ways to interact with the server.
 - The page streams audio to the server, and the server detects the wake
   word. The page stays small. See [wake word](../voice/wake-word.md).
 - It shows the assistant's visual and any screen the assistant presents.
+- **The character is drawn by the shared renderer,** compiled to
+  WebAssembly, through wgpu's WebGPU backend, or WebGL2 in a browser
+  without WebGPU. Whether it runs well enough on an old tablet's browser
+  is measured when the page is built; three-vrm is the fallback. See
+  [character control](../voice/character-control.md). This was answered
+  by an agent at the owner's request and is under "To confirm" in
+  [the open questions](../../../open-questions.md).
 - It works only while the page is visible.
 - Browsers require HTTPS for the microphone. See
   [networking](../server/networking.md).
@@ -28,6 +35,8 @@ Assumed, needing a build to confirm:
 
 - Detecting the wake word on the server scales to several pages on a
   low-power box.
+- The shared renderer runs well enough through WebGL2 in an old tablet's
+  browser.
 
 ## Personal or household
 
