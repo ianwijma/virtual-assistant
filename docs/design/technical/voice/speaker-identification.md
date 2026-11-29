@@ -44,14 +44,22 @@ against voices enrolled per person.
   and returns to its own or the household's when it ends. An unrecognised
   voice changes nothing. This holds for a household device only; a
   personal device shows its owner's accent.
-- **A wrong match is corrected on the spot,** by a touch on the chip,
-  which offers the other people and Guest, or by saying that the speaker
-  is someone else. The correction changes who the rest of the conversation
-  acts for, and the accent follows. Both ways are logged with the
-  [summoning](summoning.md) decisions.
-- **A correction is not a security check.** Recognition is a
-  convenience, so a touch must not open what a sensitive action protects.
-  See [identity and sharing](../server/identity-and-sharing.md).
+- **A wrong match is reported on the spot,** by a touch on the chip or by
+  saying that the match is wrong. A report does not choose another
+  person: nobody is given someone else's permissions by a touch or a
+  word. The conversation carries on as a guest, under the rules for
+  guests, and the report is logged with the [summoning](summoning.md)
+  decisions.
+- **A report starts a separate flow.** The person the voice was matched
+  to, and the admins, get an item in
+  [Notifications](../server/notifications-and-routing.md) that says the
+  person should train their voice for that device, or train it again.
+  Nothing in the report changes the voiceprint.
+- **A report is not a security check.** Recognition is a convenience, so
+  a touch must not open what a sensitive action protects. See
+  [identity and sharing](../server/identity-and-sharing.md).
+- **A report is only logged; it is not used to improve recognition.**
+  Voice data is only what a person recorded themselves.
 
 ## Verified and assumed
 
@@ -67,14 +75,5 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Who may be chosen in the chip, and what a correction allows. Anyone at
-  the tablet can touch it, so choosing another person gives that person's
-  permissions to whoever touched it. Options: any person of the
-  household; only people the device has recognised or can see; or a
-  correction that only moves to Guest or back and cannot raise the
-  permissions. Recommendation: allow any member, as everything sensitive
-  needs more than a voice already, and log every correction.
-- Whether a correction is used to improve recognition, such as by adding
-  the utterance to that person's voiceprint, which touches the rule
-  that voice data is only what a person recorded themselves.
-  Recommendation: not used for now; it is only logged.
+- How often a match must be reported wrong before the person and the
+  admins are notified: every report, or after several.
