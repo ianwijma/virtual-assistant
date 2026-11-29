@@ -31,6 +31,10 @@ first-run setup of the server does, in the density of that device. See
    an invite code.
 5. **The last pane:** the device's name, its room and the microphone.
 
+- **A pairing code is six digits,** lasts 10 minutes, and five wrong
+  tries cancel it. An invite code uses the same six boxes.
+- **A household device waits for approval after the last pane,** so that
+  the admin sees its name and its room when they approve.
 - **A code that is refused or has run out** shakes and says why in one
   line. It offers to ask an admin for a new one, which is a code an admin
   issues.
@@ -57,8 +61,10 @@ it ends by waiting for an admin's approval.
 
 1. The app finds the server on the home network and shows its name, as
    for a personal device.
-2. The person chooses "household device". The device announces itself to
-   the server with a name and its capabilities: "I am here".
+2. The person chooses "household device" and goes through the panes up
+   to the last, which gives the device its name and room. The device
+   then announces itself to the server with its name, room and
+   capabilities: "I am here".
 3. Its state is "waiting for approval", and it can do nothing yet.
 4. Every admin is notified. One of them approves it in the admin panel,
    and can then name its room and assign assistants to it.
@@ -85,9 +91,9 @@ screen in a browser, and it is set up like any other device.
 3. Household follows steps 2 to 5 of a household device, or uses an
    invite that is typed in.
 4. **A household can allow any browser to reach its guest assistant.**
-   This is a household setting. Whether it is on at first is a question
-   below. Where it is on, a browser
-   that is not set up can talk to the guest assistant at once, and a
+   This is a household setting, off at first: a voice page is set up
+   before use, until an admin allows any browser. Where it is on, a
+   browser that is not set up can talk to the guest assistant at once, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
 
@@ -99,17 +105,6 @@ screen in a browser, and it is set up like any other device.
 
 ## Open questions
 
-- Whether a household allows any browser to reach its guest assistant
-  at first, or the voice page must be set up until an admin allows it.
-  Recommendation: off at first, so that a page is set up before it is
-  used.
-- Where a household device's wait for approval fits in the five steps:
-  at the sign-in step, or after the last pane. Recommendation: after the
-  last pane, so that the admin sees the name and the room when they
-  approve.
-- How long a code lasts, how many tries it allows, whether it is six
-  digits or six characters, and whether an invite code uses the same six
-  boxes. This can be settled while building.
 - Whether finding the server by mDNS works reliably from an Android app
   and an iOS app, and on home networks that separate Wi-Fi clients. This
   is research still to do.
