@@ -151,4 +151,11 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Does the admin panel stay on Leptos, or become a JavaScript
+  framework over the Rust core compiled to WebAssembly? Leptos keeps the
+  web in Rust, has one main maintainer and thin component libraries, and
+  starts slower. The JavaScript way has mature accessible parts and the
+  official A2UI renderers. See
+  [UI toolkits for each client](../../../reference/ui-toolkits.md).
+- Whether the official A2UI web components work inside a
+  Leptos page.

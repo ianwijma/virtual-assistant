@@ -80,3 +80,6 @@ wake words. This helps where a device does not pick a person up well.
   transcribing the same audio. It must accept any typed word. Finding the
   wake word in the transcript is the fallback. Also whether training a
   device per person improves detection. This is research still to do.
+  Found on 29 November 2026: the ready-made models of openWakeWord are
+  under a non-commercial licence, so they cannot ship in hardware that
+  is sold.

@@ -106,6 +106,15 @@ builds their own version publishes it themselves.
   what works on Android without Google's push service, what iOS allows,
   and accepting Google's and Apple's push services with a small relay if
   one is needed. This is research still to do.
-- Do the phone and tablet app stay on native shells? GPUI has no official
-  Android support, and no screen reader works with it on a phone. See
-  [GPUI, and A2UI on it](../../../reference/gpui.md).
+- Do the phone and tablet app stay on native screens over the Rust
+  core? No Rust toolkit can draw the phone app within the design today.
+  Slint is the nearest, and has no screen reader on a phone yet. Flutter
+  is the proven other way, with its UI in Dart. See
+  [UI toolkits for each client](../../../reference/ui-toolkits.md).
+- Is the state of each screen kept in the Rust core, so that the
+  native side of the phone app only draws? This is the architecture of
+  Crux. It makes more of the app Rust, and one core then serves the phones
+  and the browser.
+- How glass is drawn over the character on Android. The blur
+  library for Compose cannot blur one kind of GPU surface, and the other
+  kind is not confirmed.

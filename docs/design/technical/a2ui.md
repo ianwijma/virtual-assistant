@@ -195,3 +195,5 @@ first release. Each has a spoken form.
   costs in latency.
 - How each AI provider produces A2UI, including through a command-line
   tool.
+- Whether the official A2UI web components work inside a
+  Leptos page.

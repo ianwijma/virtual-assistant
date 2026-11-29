@@ -9,7 +9,9 @@ documentation, source code, issues and pull requests. Nothing was built.
 This page records findings. It decides nothing. The toolkits that are
 decided are in [clients](../design/technical/clients/README.md), and the
 questions this research raises are in
-[open questions](../open-questions.md).
+[open questions](../open-questions.md). A wider survey, which also looks
+closer at the forks of GPUI, is in
+[UI toolkits for each client](ui-toolkits.md).
 
 "Zed main" below means the `main` branch of
 <https://github.com/zed-industries/zed> on 29 November 2026. A number
@@ -47,9 +49,9 @@ Verified:
 - It lives inside the Zed repository, as the crates `gpui`,
   `gpui_platform`, `gpui_wgpu`, `gpui_linux`, `gpui_macos`,
   `gpui_windows`, `gpui_ios` and `gpui_web`.
-- A repository of its own, <https://github.com/zed-industries/gpui>, was
-  made on 23 November 2026. It holds only a README that says "See you in
-  a few weeks."
+- A repository of its own, <https://github.com/zed-industries/gpui>,
+  has existed since 2022. Its one commit, of 23 November 2026, is a
+  README that says "See you in a few weeks."
 - It is actively worked on: 301 commits from 97 authors to `crates/gpui`
   in the six months to 29 November 2026.
 - Its documentation is thin: generated API pages, examples and two short
@@ -113,8 +115,8 @@ What the desktop client needs, on Zed main and in Slint 1.19.
 | Need | GPUI | Slint |
 |---|---|---|
 | A stable release | No | Yes, 1.19.1 on 24 November 2026 |
-| Blur behind a surface inside a window | No. Two pull requests were closed unmerged (#59026, #63780). The fork gpui-ce has it | Yes, in two of its renderers |
-| Blur of the real desktop behind the window | Yes on Wayland, with `ext-background-effect` and KDE's protocol (#53746), on macOS and on Windows. Not on X11 | No. The request is still open (slint#2339) |
+| Blur behind a surface inside a window | No. Two pull requests were closed unmerged (#59026, #63780). The fork gpui-ce has it | Yes, with its Skia and FemtoVG renderers |
+| Blur of the real desktop behind the window | Yes on Wayland, with `ext-background-effect` and KDE's protocol (#53746), on macOS and on Windows. Not on X11 | No. The request is still open (slint#2339). The window library under Slint has it on its main branch, not yet released |
 | Wayland layer shell, to place a launcher | Yes (#35610) | Not found |
 | Our own GPU-drawn content, such as the character | No. A pull request was closed unmerged (#60573). Pixels would be copied on every frame | Yes, from 1.19 |
 | Animation and springs | Yes. Springs from August 2026 (#62778) | Yes |

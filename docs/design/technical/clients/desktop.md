@@ -276,13 +276,16 @@ are not gates.
   have the blur? This is for research.
 - Does the desktop of the owner's machine, from before COSMIC, support
   the protocol at all? This is for research.
-- Does the desktop client stay on Slint, or change to GPUI? GPUI blurs
-  the real desktop behind the launcher and suits described screens. It
-  has no stable release, no blur behind a surface inside a window, no way
-  to show our own GPU-drawn character, and no tray icon. A third way is
-  to wait for GPUI's own repository and next crate, expected within
-  weeks, and decide then. See
-  [GPUI, and A2UI on it](../../../reference/gpui.md).
+- Which toolkit draws the desktop client: Slint, GPUI, or whichever
+  does better when the first build task is made on both? GPUI through its
+  community fork gpui-ce now has the blur inside a window and our own
+  GPU-drawn content, and it blurs the real desktop and suits described
+  screens. It is a fork kept up by about two people, before version 1.0.
+  Slint is stable and under GPLv3, and needs our own code for the blur of
+  the desktop, for placing the launcher and for global shortcuts. See
+  [UI toolkits for each client](../../../reference/ui-toolkits.md).
+- Does the toolkit that is not chosen replace iced as the fallback
+  for the desktop? iced has no blur and no screen reader.
 - Is a nested described screen added to the first build task, beside the
   list of 100,000 items? Slint has no component that can contain itself,
   and the one A2UI renderer for Slint that exists cuts a screen off at

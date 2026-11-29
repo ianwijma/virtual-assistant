@@ -184,12 +184,24 @@ system features are untouched.
 
 ## Open questions
 
-- Does the desktop client stay on Slint, or change to GPUI? GPUI blurs
-  the real desktop behind the launcher and suits described screens. It
-  has no stable release, no blur behind a surface inside a window, no way
-  to show our own GPU-drawn character, and no tray icon. A third way is
-  to wait for GPUI's own repository and next crate, expected within
-  weeks, and decide then. See
-  [GPUI, and A2UI on it](../../../reference/gpui.md).
-- Do the phone and tablet app stay on native shells? GPUI has no official
-  Android support, and no screen reader works with it on a phone.
+- Which toolkit draws the desktop client: Slint, GPUI, or whichever
+  does better when the first build task is made on both? GPUI through its
+  community fork gpui-ce now has the blur inside a window and our own
+  GPU-drawn content, and it blurs the real desktop and suits described
+  screens. It is a fork kept up by about two people, before version 1.0.
+  Slint is stable and under GPLv3, and needs our own code for the blur of
+  the desktop, for placing the launcher and for global shortcuts. See
+  [UI toolkits for each client](../../../reference/ui-toolkits.md).
+- Do the phone and tablet app stay on native screens over the Rust
+  core? No Rust toolkit can draw the phone app within the design today.
+  Slint is the nearest, and has no screen reader on a phone yet. Flutter
+  is the proven other way, with its UI in Dart.
+- Is the state of each screen kept in the Rust core, so that the
+  native side of the phone app only draws? This is the architecture of
+  Crux. It makes more of the app Rust, and one core then serves the phones
+  and the browser.
+- Does the admin panel stay on Leptos, or become a JavaScript
+  framework over the Rust core compiled to WebAssembly? Leptos keeps the
+  web in Rust, has one main maintainer and thin component libraries, and
+  starts slower. The JavaScript way has mature accessible parts and the
+  official A2UI renderers.
