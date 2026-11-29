@@ -102,8 +102,8 @@ One look for every screen the system has:
   catalog components use the same tokens.
 - **Assistants have a visual.** Each assistant is a character with its own
   look. See [assistants](../technical/voice/assistants.md).
-- **The product name** is chosen together with this work. "Virtual
-  Assistant" is a working title.
+- **The product name is "Heem".** It is the accepted name. The trade
+  mark search still comes before the name is used in public.
 - **On a narrow screen a new notification puts a dot on the Overview's
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
@@ -115,8 +115,9 @@ One look for every screen the system has:
 - **Settled things are kept for a month at first,** and the household can
   change that.
 - **A notification card at the top right leaves by itself after about 8
-  seconds.** One that needs an answer stays until it is answered. Either
-  way it is in Notifications afterwards.
+  seconds.** One that needs an answer stays until it is answered, or until
+  its deadline passes and it is marked expired. Either way it is in
+  Notifications afterwards.
 
 ## A fresh start
 
@@ -282,9 +283,9 @@ this work is merged. These decisions reach into it:
 | Notifications is the hub for everything that needs a person, with three sections, snooze and actions | [notifications](../technical/server/notifications-and-routing.md) |
 | The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
 | Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |
-| Wallpaper galleries made by an admin, with members adding pictures later | [data and sync](../technical/server/data-and-sync.md) |
+| Wallpaper galleries made by an admin, where members add pictures only in a gallery the admin allows | [data and sync](../technical/server/data-and-sync.md) |
 | A person has a photo and an accent; a character has two colours and its own configuration | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
-| Only admins open the request timeline; the audit log offers Undo where it is safe | [admin panel](../technical/clients/web-admin.md) |
+| Only admins open the request timeline; the audit log offers Undo for every change that can be undone | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
 | The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
