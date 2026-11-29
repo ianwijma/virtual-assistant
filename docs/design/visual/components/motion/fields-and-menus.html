@@ -109,7 +109,7 @@ function setAccent(a) { // the whole stage changes accent over t-slow: the layer
 }
 
 f.play(async function (f) {
-  init();
+  init(); measureMenus();
   /* 1. Text field */
   f.touch(); var f1 = $('#f1'), f2 = $('#f2'), w1 = $('#w1'), w2 = $('#w2'), slot2 = $('#slot2');
   await f.say('Touching the field brings the focus ring and a blinking caret', 't-fast · ease');

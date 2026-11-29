@@ -75,7 +75,7 @@
 
 <section class="spec">
   <h2>How it opens</h2>
-  <p>The menu unfolds out of its control: it starts as the control, in its size, place and corner, and opens downward over <code>t-slow</code> with a light overshoot. The items arrive together, fading in over <code>t-base</code> after a short delay. It closes quicker, back into the control, over <code>t-base</code> with no overshoot. With reduced motion it is a fade of 100 ms and nothing moves. Where a toolkit cannot do this, it grows from the control's edge instead (the fallback, <code>menu-grow</code>).</p>
+  <p>The menu unfolds out of its control: it starts as the control, in its size, place and corner, and opens downward over <code>t-slow</code> with a light overshoot. The items arrive together, fading in over <code>t-base</code>, once the shape is about half open. It closes quicker, back into the control, over <code>t-base</code> with no overshoot. With reduced motion it is a fade of 100 ms and nothing moves. Where a toolkit cannot do this, it grows from the control's edge instead (the fallback, <code>menu-grow</code>).</p>
 </section>
 <section class="spec">
   <h2>Measures</h2>
@@ -96,7 +96,7 @@
     <tr><td>Pointed at, selected</td><td colspan="3"><code>accent-soft</code> ground</td></tr>
     <tr><td>Danger</td><td colspan="3"><code>danger</code> word on a <code>glass-solid</code> ground</td></tr>
     <tr><td>Opening</td><td colspan="3">Unfolds out of its control over <code>t-slow</code>, <code>spring</code>; the corner eases from the control's to <code>r-md</code></td></tr>
-    <tr><td>Items</td><td colspan="3">Fade in together over <code>t-base</code>, after a short delay (a quarter of <code>t-base</code>)</td></tr>
+    <tr><td>Items</td><td colspan="3">Fade in together over <code>t-base</code>,, once the shape is about half open (after <code>t-fast</code>)</td></tr>
     <tr><td>Closing</td><td colspan="3">Back into the control over <code>t-base</code>, <code>ease</code>, no overshoot</td></tr>
     <tr><td>Fallback</td><td colspan="3">Grows from the control's edge: scale from .92 and a fade over <code>t-base</code>, <code>spring</code>; leaves over <code>t-fast</code></td></tr>
   </table>
