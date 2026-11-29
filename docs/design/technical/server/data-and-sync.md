@@ -54,14 +54,22 @@ home cannot be reached.
 - **The first change stands.** When two people change the same thing,
   the second person gets an error that says someone else changed it, and
   what the value is now.
-- **Which change is first is assumed, not decided.** The text here
-  assumes the first change to reach the server. See the questions below.
+- **The first change is the first to reach the server.** It is not the
+  first one made, since a device's clock cannot be trusted and a device
+  can be out of reach while a change is made.
 - **A change says what it was based on.** It carries the version of the
   thing as the device last saw it. If the server holds a newer version
   when the change arrives, the change is refused. Otherwise it is
   applied and the thing gets a new version.
 - **A refused change is not applied and is not merged.** The device drops
-  its "Waiting to send" mark and shows the error.
+  its "Waiting to send" mark and shows the error. When the change had
+  waited and the device reconnects, the refusal is also an item in
+  Notifications under needs attention, with the person's own value and
+  the one that stands. See
+  [notifications and routing](notifications-and-routing.md).
+- **One refused change does not stop the others of a batch.** The rest
+  are applied and the refused one is reported. See
+  [settings](settings.md).
 - **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data
@@ -101,7 +109,9 @@ assistant.
 - Besides one log per person, there is **one log for the household**.
 - **Every event belongs to exactly one log:** its owner's, or the
   household's. A shopping list lives in the household log. A person's
-  notification lives in theirs.
+  notification lives in theirs. The exception is the small public part
+  of a person's profile, the name, photo and accent: it is kept in the
+  household log, so that a household device can show it.
 - **A share does not copy anything.** When a person shares an item with
   someone, the events stay in the owner's log, and a share record says
   who else may read them.
@@ -119,12 +129,6 @@ assistant.
 
 ## Open questions
 
-- Whether "first" means the first change to reach the server, which is
-  what the text above assumes, or the first one made, when a device was
-  out of reach while it was made. Recommendation: the first to reach the
-  server, since device clocks cannot be trusted.
-- Where a refused change that waited is shown to the person once the
-  device reconnects.
 - Whether following several logs is simple enough. This is checked
   together with the choice of database.
 - How search stays fast over years of history. This is research still to
