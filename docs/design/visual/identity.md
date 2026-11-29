@@ -3,8 +3,7 @@
 The name, the feel, and what makes the product recognisable. Part of
 [the visual design](README.md).
 
-Status: agreed. "Heem" is the accepted name. The trade mark search comes
-before it is used in public.
+Status: agreed. "Heem" is the accepted name.
 
 ## Design
 
@@ -36,8 +35,7 @@ before it is used in public.
   to be drawn properly.
 - **The name is "Heem",** an old Dutch word for a homestead, the ground
   a home stands on. It is said "haym" in Dutch and "heem" in English.
-  It is the accepted name. The trade mark registers are searched before
-  it is used in public. This is "Heem" on
+  It is the accepted name. This is "Heem" on
   [the second name board](examples/name-board-2.html). The boards and
   mockups drawn before it still show the earlier name or the working
   title.
@@ -76,20 +74,11 @@ of four web addresses each:
 - "Haard", "Thuis", "Honk", "Erf", "Samen", "Nest", "Domi", "Oikos",
   "Lar" and "Kin" were set aside: each is in use in this field, crowded,
   hard to say in English, or sounds wrong in English or German.
-- No trade mark register could be reached, so no name is checked there.
+- No trade mark register could be reached, so no name was checked there.
 - A missing name record does not prove that a web address is free.
 - How an English speaker says each name is assumed, not tested.
 
 ## Open questions
 
 - Which web address does the project use? heem.com, heem.app, heem.nl
-  and heem.dev are taken. A prefix is likely, such as getheem.com. This
-  is decided after the trade mark search.
-
-To research:
-
-- Before the name is used in public: a search of the trade mark
-  registers of the EU, the Benelux, the UK and the US for "Heem", in the
-  classes for software and devices. It waits until then, since this is
-  an open source project. The registers could not be reached in the
-  checks so far.
+  and heem.dev are taken. A prefix is likely, such as getheem.com.
