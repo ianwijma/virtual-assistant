@@ -52,8 +52,9 @@ Status: agreed.
 - **Talking to an assistant shows the whole figure by default.** The
   character stands on the screen, as on the tablet. See
   [assistant visuals](assistant-visuals.md).
-- **What the assistant shows pops up as a sheet** over the lower part of
-  the screen, such as a list, and the figure stays visible above it.
+- **What the assistant shows pops up as a sheet** low on the screen,
+  such as a list, and everything behind it is dimmed, the figure
+  included.
 - **Talking is like a call,** as in the ChatGPT app. The figure has the
   whole screen, and there are three round buttons at the bottom: Mute,
   Chat and End. This is "Three buttons" on

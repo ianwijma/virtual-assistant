@@ -1,0 +1,37 @@
+/*
+  Save bar: says how many changes are not saved, with Discard and Save. See save-bar.html.
+  Frosted glass with large round corners, floating inset from the page edges at every width.
+  Parts:  .save-bar (the glass; put .glass-thick never, it is .glass)
+          .save-text (grows) with .save-count (the accent dot and "2 changes") and, only while home cannot be reached,
+          .save-sub (the second line, "Waiting to send")
+          at the end: .btn.btn-quiet.btn-sm (Discard)  .btn.btn-primary.btn-sm (Save)
+  Placed: .save-dock (the client sets its position: floating over the foot of the page column, scrolling under it)
+          .save-dock.above-tabs (a narrow screen: above the tab bar)
+          .save-room on the scrolling content while the bar is shown, so the last row can scroll clear of it
+  States: Saving is the Save button .is-waiting and Discard .is-disabled. Hidden is no .save-dock at all.
+          Home cannot be reached is .save-bar.is-offline: the second line appears.
+  Local custom properties:
+          --save-inset  the space between the bar and the edges of the page (s-3)
+          --save-tabs   the height of the tab bar plus its own inset, set by the client on the dock and on the content; 0 where there is none
+          --save-below  the space under the bar: --save-inset, or --save-tabs + s-2 on a narrow screen
+*/
+.save-dock {
+  --save-inset: var(--s-3);
+  --save-below: var(--save-inset);
+  position: absolute; left: var(--save-inset); right: var(--save-inset); bottom: var(--save-below); z-index: 4;
+}
+.save-dock.above-tabs { --save-below: calc(var(--save-tabs, 0px) + var(--s-2)); }
+
+.save-bar {
+  display: flex; align-items: center; gap: var(--s-2); min-height: calc(var(--control-h-sm) + var(--s-4) + 2px);
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4); border-radius: var(--r-xl);
+}
+.save-text { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.save-count { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); font-weight: 600; color: var(--text); white-space: nowrap; }
+.save-count::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); flex: none; }
+.save-sub { display: flex; align-items: center; gap: var(--s-1); padding-left: calc(var(--s-2) + var(--s-2)); font: var(--type-label); color: var(--text-2); }
+.save-sub svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.save-bar .btn { flex: none; }
+
+/* On scrolling content, room for the bar while it is shown. */
+.save-room { padding-bottom: calc(var(--control-h-sm) + var(--s-4) + 2px + var(--s-6) + var(--s-3) + var(--save-tabs, 0px)); }

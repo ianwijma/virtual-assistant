@@ -1,0 +1,12 @@
+/*
+  Every composed component, in one file to link. It brings the core
+  components with it. Each composed component has a file of its own
+  beside this one, with the same name as its example page.
+*/
+@import url("../core/core.css");
+
+/* Containers */
+@import url("card.css");
+@import url("sheet.css");
+@import url("leave-sheet.css");
+@import url("save-bar.css");

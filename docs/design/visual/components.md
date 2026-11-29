@@ -5,7 +5,7 @@ The shared components and how they behave. Part of
 
 Status: the core components are approved by the owner. They are drawn
 in [the component library](components/README.md). The components
-composed from them come next.
+composed from them are being built and shown to the owner four at a time.
 
 ## Design
 
@@ -29,12 +29,23 @@ composed from them come next.
   otherwise, on a tablet as well.
 - **A touch on a card lifts it into a sheet.** The card rises out of its
   place into a larger glass card over the rest of the screen, which is
-  dimmed, like a modal. The sheet floats over the middle of the list and has a
-  button to close it. It has room for the whole content, such as every
+  dimmed, like a modal, and the sheet floats over the middle of the list
+  (during a call it sits low, see below). It has an X at its top corner to
+  close it. It has room for the whole content, such as every
   item of a list, and for larger buttons. The row it came from leaves a
   faint outline, so that it is clear where the sheet came from. This is
   "List of rows, sheet in the middle" on
   [the third card board](examples/card-board-3.html).
+- **What is dimmed behind a sheet is the page colour laid over at 55
+  percent, plus a slight blur of what is behind.** This is "C" of question
+  2 on [the first composed board](examples/composed-1-board.html). Where a client cannot blur what is behind a sheet, it
+  shows the dim layer without the blur.
+- **Every card sheet and form sheet has an X at its top corner.** The
+  leave sheet has Stay instead. This is "A" of question 3 on
+  [the first composed board](examples/composed-1-board.html).
+- **During a call a sheet opens low on the screen, and everything behind
+  it is dimmed, the figure included.** This is a mix of "A" and "B" of
+  question 4 on [the first composed board](examples/composed-1-board.html).
 - **A sheet closes in several ways:** its close button, a touch on the
   dimmed area around it, Esc on a keyboard and a swipe down on a touch
   screen.
@@ -57,11 +68,16 @@ composed from them come next.
 
 - **A changed setting is saved with a Save button.** A changed field
   carries a small dot in the accent. A bar at the bottom of the page
-  says how many changes are not saved, with Discard and Save. This holds
+  says how many changes are not saved, with Discard and Save. The bar is
+  frosted glass with large round corners, and floats inset from the
+  page's edges at every width; on a narrow screen it sits above the tab
+  bar. This is "B" of question 1 on [the first composed board](examples/composed-1-board.html). This holds
   in the admin panel, the desktop settings and the app. This is "A Save
   button" on [the saving board](examples/saving-board.html).
 - **Leaving a page with unsaved changes asks first.** A small sheet
-  offers Save, Discard and Stay.
+  titled "Save your changes?" has a sentence that names what changed, and
+  stacked buttons: Save, Discard and Stay. This is "A" of question 6 on
+  [the first composed board](examples/composed-1-board.html).
 - **The count of changes will open a list of them,** each with its value
   before and after. This comes after the first designs, possibly before
   the first release.
@@ -84,8 +100,11 @@ composed from them come next.
 - **Resetting an app or a device is in its settings, in a section of its
   own for dangerous actions.** This holds for every client, the voice
   page included.
-- **A dangerous action asks and then acts at once.** It does not go
-  through the Save bar.
+- **A dangerous action asks in place. Its row grows into a section of its
+  own that says what will happen, with a field in which the person types
+  the name of the action, such as Reset, before the danger button works,
+  and Keep to go back. There is no sheet.** It then acts at once and does
+  not go through the Save bar.
 - **When changes that waited have been sent, their marks and the count go
   away.** A refused change is the one exception: it is in Notifications.
 - **The chat's history shows that a screen was composed, and which tools
@@ -93,11 +112,70 @@ composed from them come next.
 - **A sheet with unsaved input asks before it closes by a touch outside
   it.**
 - **A card that was asked for stays large for 10 seconds.** The time is
-  set for the household, and a device can differ. Its large form is the sheet that a touch opens.
-- **The next components are the composed ones:** a card, a sheet, the
-  launcher's results, the tab bar and the side bar, the bar that saves
-  settings, the chat bar, a table for logs, an image gallery, the accent
-  picker, and each card of the A2UI catalog.
+  set for the household, and a device can differ. Its large form is the
+  card grown large in place in its list or column, showing the content of
+  its sheet. Nothing is dimmed and it is not modal. After the 10 seconds
+  it folds back into a row. This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
+- **The composed level holds 37 components,** built from the core ones,
+  with the cards of the A2UI catalog last (timer and alarm, checklist,
+  note, email, approval prompt, device picker, feedback preview and media
+  player). The launcher window, the three-column settings layout, the
+  stage, the call screen, the Overview and the tablet idle screen are
+  whole screens of level 3, not composed components. They are in this
+  order:
+
+| Component | What it is |
+|---|---|
+| card | the closed row for one thing, in its large and plain forms |
+| sheet | the glass sheet that opens over a screen |
+| leave sheet | the Save, Discard or Stay question |
+| save bar | the count of unsaved changes with Discard and Save |
+| top bar | the glass bar with title, back link and waiting count |
+| tab bar | the floating bar of four chosen areas and All |
+| all-areas sheet | the lower sheet showing every area |
+| side bar | the list of areas or settings destinations |
+| list column | the second settings column, with an add button |
+| page head | path, title and sentence above a page |
+| settings group | a block of setting lines |
+| danger section | the section for Reset and Remove |
+| notification card | the card that appears at the top right |
+| notification list | the hub with three sections of notifications |
+| quiet states | the marks for waiting, empty and out of reach |
+| call header | assistant name, state line and person chip |
+| call controls | Mute, Chat, End and the captions button |
+| call fold | the folded call header inside a chat |
+| conversation | the chat thread with its bubbles |
+| chat bar | the message field with its send button |
+| stage column | the glass column beside the figure |
+| idle shelf | the tablet's shelf of glance bars |
+| set-up pane | one step of the first-run set-up |
+| accent picker | choosing or making the accent colours |
+| colour wheel | one ring with two handles for two colours |
+| device preview | small drawings of the four devices in an accent |
+| request timeline | the steps of a request drawn as bars |
+| audit log | who changed what, with Undo |
+| image gallery | a grid of pictures with an add tile |
+| character card | a card showing the whole figure |
+| launcher head | the search line with the row of area chips |
+| launcher results | the grouped list of actions |
+| launcher foot | the bottom bar with the person and key hints |
+| action panel | more actions, each with its key |
+| clipboard item | the clipboard preview, row and item sheet |
+| person picker | people as photos in their rings |
+| timeline | the day's stream with the Now mark |
+
+- **The composed components are built and shown four at a time.** A batch
+  is approved before the next is shown. The first four are the card, the
+  sheet, the leave sheet and the save bar.
+- **A notification card at the top right has a header line with an icon,
+  its title and the time, then one line of text.** It has no buttons: it
+  is answered in Notifications. This is "A" of question 8 on [the first composed board](examples/composed-1-board.html).
+- **On medium and wide screens there is no floating top bar.** The wait
+  line, the banner and the count of waiting changes sit at the top of the
+  page column, the count beside the page title. This is "A" of question 9
+  on [the first composed board](examples/composed-1-board.html).
+- **On a narrow screen the title of the top bar is centred,** and the back
+  link names the level above. This is "A" of question 10 on [the first composed board](examples/composed-1-board.html).
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.
@@ -195,93 +273,16 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Does the composed level of the component library hold these
-  components, the parts built from the core ones? There are 37, in this
-  order:
-  - card: the closed row for one thing, in its large and plain forms
-  - sheet: the glass sheet that opens over a screen
-  - leave sheet: the Save, Discard or Stay question
-  - save bar: the count of unsaved changes with Discard and Save
-  - top bar: the glass bar with title, back link and waiting count
-  - tab bar: the floating bar of four chosen areas and All
-  - all-areas sheet: the lower sheet showing every area
-  - side bar: the list of areas or settings destinations
-  - list column: the second settings column, with an add button
-  - page head: path, title and sentence above a page
-  - settings group: a block of setting lines
-  - danger section: the section for Reset and Remove
-  - notification card: the card that appears at the top right
-  - notification list: the hub with three sections of notifications
-  - quiet states: the marks for waiting, empty and out of reach
-  - call header: assistant name, state line and person chip
-  - call controls: Mute, Chat, End and the captions button
-  - call fold: the folded call header inside a chat
-  - conversation: the chat thread with its bubbles
-  - chat bar: the message field with its send button
-  - stage column: the glass column beside the figure
-  - idle shelf: the tablet's shelf of glance bars
-  - set-up pane: one step of the first-run set-up
-  - accent picker: choosing or making the accent colours
-  - colour wheel: one ring with two handles for two colours
-  - device preview: small drawings of the four devices in an accent
-  - request timeline: the steps of a request drawn as bars
-  - audit log: who changed what, with Undo
-  - image gallery: a grid of pictures with an add tile
-  - character card: a card showing the whole figure
-  - launcher head: the search line with the row of area chips
-  - launcher results: the grouped list of actions
-  - launcher foot: the bottom bar with the person and key hints
-  - action panel: more actions, each with its key
-  - clipboard item: the clipboard preview, row and item sheet
-  - person picker: people as photos in their rings
-  - timeline: the day's stream with the Now mark
-  Suggested answer: Yes, this list, built in five batches. First the
-  card, sheet and leave sheet, then the top bar, tab bar and quiet
-  states, then the save bar, settings group and page head. After that
-  the notifications and talking parts, then settings and admin, then the
-  desktop launcher. The A2UI catalog cards come last, as a group built
-  on the card and the sheet: timer and alarm, checklist, note, email,
-  approval prompt, device picker, feedback preview and media player. The
-  others in the A2UI catalog are components above. The launcher window,
-  the three-column settings layout, the stage, the call screen, the
-  Overview and the tablet idle screen are whole screens of the next
-  level, not composed components.
-- In what order are the composed components reviewed?
-  Suggested answer: Narrow to wide. First the card, the sheet, the leave
-  sheet, the save bar, the top bar and the tab bar. Then the rest in
-  batches, each batch shown to the owner before the next starts.
-- Is the bar that shows the count of unsaved changes, with Discard and
-  Save, glass or solid? Does it float inset on wide pages, or sit flush
-  at the foot of the page?
-  Suggested answer: Solid, with rounded corners, floating inset at every
-  width, and above the tab bar on a narrow screen.
-- What dims the screen behind a sheet?
-  Suggested answer: The page colour mixed in at 55 percent with no blur,
-  as the tablet and admin panel mockups do.
-- Does every card sheet and form sheet have a close button (an X)?
-  Suggested answer: Yes. The leave sheet has Stay instead.
-- Where does a sheet open during a call? The phone design says the lower
-  part with the figure above, the components design says the middle, and
-  the voice page mockup draws it low and not dimmed.
-  Suggested answer: Low, with everything dimmed except the figure.
-- Is the large form of a card, shown for 10 seconds, the sheet that a
-  touch opens, or is it drawn inside the column?
-  Suggested answer: The content of the sheet, drawn in place in the
-  column. It is not modal, so nothing is dimmed.
-- On the leave sheet, are the buttons in a row or stacked, and which
-  title does it have?
-  Suggested answer: Stacked, titled “Save your changes?”, and naming the
-  changes.
-- How does a dangerous action ask: with a small “Sure?” mark on the
-  spot, as the admin panel mockup draws it, or with a small confirm
-  sheet?
-  Suggested answer: A confirm sheet with a danger button.
-- What layout does the notification card have on every screen?
-  Suggested answer: The desktop mockup's layout everywhere: icon, title
-  and time on top, one line of text below.
-- Does the floating notification card have buttons on wide screens?
-  Suggested answer: No. It has no buttons, and a question is answered in
-  the notification centre.
+- Reading: the owner dictated of dangerous actions: "it should be in line
+  where it changes the reset section into it grows into a separate
+  section, which is where you need to enter the text reset to confirm
+  it". The reading: a dangerous action asks in place, its row grows into a
+  section of its own, the person types the action's word to confirm, Keep
+  cancels, and there is no sheet.
+- Reading: batches of four means four components per review round, with
+  their questions asked four at a time.
+- Reading: where a client cannot blur what is behind a sheet, it shows
+  the dim layer without the blur.
 - How many notification cards stack at the top right, and what happens
   to the rest?
   Suggested answer: Three at most. The rest go only to the Notifications
@@ -292,14 +293,6 @@ dark, built from [components.css](examples/components.css).
 - Is the Settled section of Notifications folded at every width, or only
   on a narrow screen?
   Suggested answer: At every width.
-- Is there a top bar on medium and wide screens, and where do the wait
-  line, the banner and the count of waiting changes go there?
-  Suggested answer: Yes, at the top of the page column.
-- Is the title of the top bar centred, with a back link that names the
-  level above, as on the phone, or left aligned with “Back”, as in the
-  admin panel?
-  Suggested answer: The phone form: centred title, back link naming the
-  level above.
 - Is Stop the main (primary) button on the timer card in the stage
   column?
   Suggested answer: Yes.
