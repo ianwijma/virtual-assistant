@@ -99,8 +99,9 @@ How to ask:
 - The agent the owner talks to is the lead. It plans, briefs, decides what
   to suggest and checks the result. Subagents do the writing, reading and
   research.
-- Use the cheapest model that can do the job, and set the model for every
-  subagent.
+- Follow the `/delegate` skill. It says which model and effort to give
+  each kind of work, how to write a brief, and how many subagents may run
+  at once. Load it before handing work to a subagent.
 
 ### Commits and pull requests
 
