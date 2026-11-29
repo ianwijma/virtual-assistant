@@ -44,9 +44,7 @@ is in [design tokens](design-tokens.md).
   needs a signed release licence, and Spine needs every user of the
   product to hold an editor licence. See
   [assistant visuals](../visual/assistant-visuals.md).
-- The product name is "Heem". A trade mark search of the EU,
-  Benelux, UK and US registers is done before the name is used in
-  public.
+- The product name is "Heem".
 
 ## Referral links
 
