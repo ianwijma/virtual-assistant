@@ -68,7 +68,7 @@ follow are in [motion.md](../motion.md).
 |---|---|---|
 | [Controls](motion/controls.html) | Button, round button, toggle, checkbox, radio, segmented control, slider, chip | To review |
 | [Fields and menus](motion/fields-and-menus.html) | Text field, message field, search, code, select and menu, swatch, link | To review |
-| [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, for the owner to choose from | To choose from |
+| [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, chosen from | Chosen from |
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | To review |
 
 The sheet in the third film is drawn for the film only. It becomes a

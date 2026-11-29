@@ -47,8 +47,12 @@ Status: agreed. What each toolkit can do is found out during the build.
   slide to what is chosen.
 - **A new row grows in place.** A new notification grows from its top
   edge at the top of its list, and the rows under it slide down.
-- **The items of a menu arrive together with the menu,** not one after
-  another.
+- **A menu unfolds out of its control.** It starts as the size and
+  place of the field or button that opened it and opens out to its full
+  size, with the light overshoot, and its items fade in together as it
+  opens. It folds back into the control more quickly. Where a toolkit
+  cannot do this, the menu grows from the edge of its control. This is
+  "C" in [the menu opening film](components/motion/menu-opening.html).
 - **A part that grows in a state moves nothing around it.** The room for
   its largest state is always kept.
 - **The small movements have no tokens of their own yet.** The time
@@ -60,7 +64,7 @@ Status: agreed. What each toolkit can do is found out during the build.
 
 How each core component moves is shown in three films in
 [the component library](components/README.md): the controls, the fields
-and menus, and the lists and feedback. A fourth compares four ways a menu can open. Each is a page that plays by
+and menus, and the lists and feedback. A fourth shows the four ways of opening a menu that were chosen from. Each is a page that plays by
 itself in a browser, and plays with reduced motion when `?reduced` is
 added to its address. They wait for the owner's review.
 
@@ -92,12 +96,6 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-- How does a menu open: it grows from its control as built now, it
-  slides down with a small bounce, it unfolds out of its control as
-  Apple's newest menus do, or it only fades in? The four are in [the
-  menu opening film](components/motion/menu-opening.html), each also
-  four times slower. The agent that made it recommends the unfolding
-  one.
 - Does the soft ground of a radio slide with the light overshoot, as the
   chosen part of a segmented control does, or settle without it? It is
   drawn with the overshoot in [the controls

@@ -74,7 +74,7 @@
 .col .row-card { width: 100%; box-sizing: border-box; margin-top: 150px; }
 </style></head>
 <body class="va"><div class="film backdrop accent-tide" id="film">
-<div class="film-head"><span class="t">A · Grows from the control</span><span class="s">Menu opening</span></div>
+<div class="film-head"><span class="t">A · Grows from the control</span><span class="s">Menu opening · C was chosen</span></div>
 <div class="film-stage">
   <div class="scene top on" id="solo"></div>
   <div class="scene" id="all"></div>
@@ -136,7 +136,7 @@ f.play(async function (f) {
     L = 'ABCD'[k];
     if (k > 0) { await swap(solo); }
     setVariant(L); measure();
-    await f.say(L + ': ' + V[L][0] + '. ' + V[L][1] + '; ' + V[L][2], 'real speed · ' + tag[L]);
+    await f.say((L === 'C' ? 'C was chosen: ' : '') + L + ': ' + V[L][0] + '. ' + V[L][1] + '; ' + V[L][2], 'real speed · ' + tag[L]);
     await f.wait(500); await run(false);
     await f.say(L + ': the same, four times slower', 'slow ×4 · ' + tag[L]);
     film.classList.add('slow'); await f.wait(400); await run(true);

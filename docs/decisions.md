@@ -513,3 +513,4 @@ are 25 November 2026 unless a section says otherwise.
 | 486 | A new notification row grows in place at the top of its list | [motion](design/visual/motion.md) |
 | 487 | A count that changes pops a little | [motion](design/visual/motion.md) |
 | 488 | The small movements get no tokens of their own yet | [motion](design/visual/motion.md) |
+| 489 | A menu unfolds out of its control, and grows from its edge where a toolkit cannot do that | [motion](design/visual/motion.md) |

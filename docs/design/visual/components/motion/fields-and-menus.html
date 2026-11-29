@@ -83,7 +83,11 @@ function init() {
   [].forEach.call(document.querySelectorAll('.scene'), function (s) { s.classList.toggle('on', s.id === 's1'); });
   $('.film-head .t').textContent = 'Text field';
 }
-window.reset = init; init();
+/* The unfold starts as the control: pass its measured size and corner to the menu. */
+function measure(btn, menu) { var h = btn.offsetHeight, rad = Math.min(parseFloat(getComputedStyle(btn).borderTopLeftRadius) || 0, h / 2);
+  menu.style.setProperty('--cw', btn.offsetWidth + 'px'); menu.style.setProperty('--ch', h + 'px'); menu.style.setProperty('--cr', rad + 'px'); }
+function measureMenus() { measure($('#sel'), $('#menu1')); measure($('#more'), $('#menu2')); }
+window.reset = function () { init(); measureMenus(); }; init(); measureMenus();
 
 var f = Film; var _w = f.wait; f.wait = function (ms) { return _w(ms >= 300 ? ms * .6 : ms); };
 async function show(id, title) {
@@ -179,13 +183,13 @@ f.play(async function (f) {
   /* 5. Select and menu */
   await show('s5a', 'Select and menu');
   var sel = $('#sel'), menu1 = $('#menu1'), items = [].slice.call(menu1.children), w5 = $('#w5'), pick = $('#pick');
-  await f.say('Pressing the select turns the caret and the menu grows out of the field', 't-base · spring');
+  await f.say('Pressing the select turns the caret and the list unfolds out of the field, then its items fade in', 't-slow · spring · items t-base');
   await f.move(sel); f.hover(sel); await f.press(sel, 160); f.hover(sel, false);
   sel.classList.add('is-open', 'is-focus'); menu1.classList.add('is-open'); await f.wait(900);
   await f.say('The pointed-at ground follows the pointer down the items', 't-fast · ease');
   await f.move(items[1], .5, .5, 420); f.hover(items[1]); await f.wait(450);
   await f.move(items[2], .5, .5, 420); f.hover(items[1], false); f.hover(items[2]); await f.wait(600);
-  await f.say('Choosing Dutch: the tick moves, the menu leaves quicker than it came, the value changes', 't-fast · t-base');
+  await f.say('Choosing Dutch: the tick moves, the list folds back into the field quicker than it opened, the value changes', 't-base · ease');
   await f.press(items[2], 200);
   items[0].classList.remove('is-chosen'); items[2].classList.add('is-chosen'); await f.wait(450);
   menu1.classList.remove('is-open'); sel.classList.remove('is-open', 'is-focus'); f.hover(items[2], false);
@@ -193,10 +197,10 @@ f.play(async function (f) {
   await f.wait(1400);
   await show('s5b', 'Select and menu');
   var more = $('#more'), menu2 = $('#menu2'), mi = [$('#mi1'), $('#mi2'), $('#mi3')];
-  await f.say('A more actions menu grows from the small button at the end of the row', 't-base · spring');
+  await f.say('A more actions menu unfolds out of the small button, down and to the left', 't-slow · spring · items t-base');
   await f.move(more); f.hover(more); await f.press(more, 160); f.hover(more, false);
   menu2.classList.add('is-open'); await f.wait(900);
-  await f.say('All items arrive with the menu. The ground follows the pointer', 't-fast · ease');
+  await f.say('The items arrive together as it opens. The ground follows the pointer', 't-base · t-fast · ease');
   await f.move(mi[1], .5, .5, 420); f.hover(mi[1]); await f.wait(500);
   await f.press(mi[1], 200); await f.wait(200);
   menu2.classList.remove('is-open'); f.hover(mi[1], false);
