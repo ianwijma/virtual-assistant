@@ -30,24 +30,29 @@ NAME = "Bee"
 # --------------------------------------------------------------------------
 # Proportions, in kit units (head radius about 1, floor at y = 0)
 
-HEAD_C = (0.0, 1.852, 0.0)
-HEAD_R = (1.02, 0.94, 0.95)
-BODY_TOP = 1.192
-# bottom width, top width, bottom y, depth (front to back), per body shape key
-BODY = {"base": (0.68, 0.50, 0.272, 0.86), "slim": (0.54, 0.42, 0.21, 0.86), "round": (0.72, 0.52, 0.30, (1.06, 0.88))}
+# The head is a little smaller than the kit's and sits higher, on a short
+# visible neck, so the arms have room to rise and the head to tilt.
+HEAD_C = (0.0, 1.98, 0.0)
+HEAD_R = (0.96, 0.88, 0.90)
+BODY_TOP = 1.20
+# bottom width, top width, bottom y, depth (front to back), per body shape key.
+# The body tapers above the belly (BODY_TAPER), so arms can hang past it.
+BODY = {"base": (0.68, 0.34, 0.26, 0.86), "slim": (0.58, 0.30, 0.21, 0.86), "round": (0.74, 0.36, 0.29, (1.06, 0.92))}
+BODY_TAPER = 0.8
 
-ARM_Y = 0.81
-SHOULDER_X, ELBOW_X, WRIST_X = 0.47, 0.67, 0.87
+ARM_Y = 0.92
+SHOULDER_X, ELBOW_X, WRIST_X = 0.50, 0.74, 0.98   # the shoulder sits just outside the narrow chest
+HAND_R = (0.14, 0.135, 0.13)
 HIP = (0.25, 0.40, 0.0)
 KNEE = (0.25, 0.25, 0.0)
 ANKLE = (0.25, 0.10, 0.0)
-WING_HINGE = (0.12, 0.86, -0.42)
+WING_HINGE = (0.12, 0.84, -0.33)
 STINGER = ((0.0, 0.47, -0.36), (0.0, 0.37, -0.545))
 
-FEELER_ROOT_LOCAL = (0.3, 0.8, 0.2)
+FEELER_ROOT_LOCAL = (0.28, 0.75, 0.19)
 FEELER_PTS_LOCAL = [(0, 0, 0), (0.06, 0.28, 0.05), (0.18, 0.52, 0.08), (0.36, 0.62, 0.06)]
 
-FACE = F.FaceSpec(eye_x=23, eye_y=-4, eye_s=1.08, mouth_y=-25, mouth_s=0.85, gaze=(0.075, 0.055))
+FACE = F.FaceSpec(eye_x=23, eye_y=-4, eye_s=1.04, mouth_y=-25, mouth_s=0.82, gaze=(0.072, 0.053))
 
 # Wing outlines (kit), fore above the hinge and hind below it, per shape set.
 WINGS = {
@@ -90,8 +95,8 @@ def mix(a, b, t):
 def kind(id_, name, a, b, show, limb, shape=None, feeler=None, rim=None, wing="#D4EBFF",
          wing_alpha=0.5, face=None, tail=None, note=""):
     colours = {
-        "body": a, "stripe": b, "tail": tail or b, "limb": limb, "stinger": b,
-        "feeler": feeler or b, "face-patch": face or a, "ruff": a,
+        "body": a, "stripe": b, "tail": tail or b, "limb": limb,
+        "face-patch": face or a,
         "wing": wing, "wing-vein": rim or mix(b, "#9FB4D0", 0.55),
     }
     return dict(id=id_, name=name, note=note, show=show, colours=colours,
@@ -108,16 +113,16 @@ KINDS = [
          "#24242C", shape={"body-round": 1.0}, tail="#F4F1EA",
          note="Round and fuzzy, one broad black band, a yellow ruff and a white tail."),
     kind("redtail", "Red-tailed bumblebee", "#2E2D38", "#F0602E", ["stripes-tail", "ruff", "face-patch", "wings-short"],
-         "#2E2D38", shape={"body-round": 1.0}, feeler="#4A4A5A", rim="#8A93A8", face="#F3D8C4",
+         "#2E2D38", shape={"body-round": 1.0}, rim="#8A93A8", face="#F3D8C4",
          note="A soft black bumblebee with a pale face and a bright red-orange tail."),
     kind("carpenter", "Carpenter bee", "#2A2A34", "#6E5BE8", ["face-patch", "wings-clear", "stinger"], "#2A2A34",
-         shape={"body-slim": 0.43}, feeler="#4A4A5A", rim="#4B3DB8", wing="#6E5BE8", wing_alpha=0.62, face="#D6D0EE",
+         shape={"body-slim": 0.43}, rim="#4B3DB8", wing="#6E5BE8", wing_alpha=0.62, face="#D6D0EE",
          note="Glossy black with a pale face, no stripes, and dark blue-violet wings."),
     kind("orchid", "Orchid bee", "#2CC98C", "#147C8C", ["stripes-three", "wings-clear", "stinger"], "#147C8C",
          shape={"body-slim": 0.71}, wing="#E8FFF2",
          note="Shining metallic green with fine teal bands and a long body."),
     kind("blueband", "Blue-banded bee", "#34343F", "#56C8F5", ["stripes-four", "face-patch", "wings-clear", "stinger"],
-         "#34343F", shape={"body-slim": 0.57}, feeler="#4A4A5A", rim="#8A93A8", face="#D2E8F2",
+         "#34343F", shape={"body-slim": 0.57}, rim="#8A93A8", face="#D2E8F2",
          note="A dark bee with a pale face and four bright blue bands."),
 ]
 
@@ -131,8 +136,7 @@ ACCESSORIES = [
 
 FIXED_COLOURS = {
     "face-dark": DARK, "face-light": LIGHT, "tongue": PINK, "blush": PINK,
-    "flower-petal": "#FF8FB0", "flower-centre": "#FFD84A", "crown": "#F5B82E", "crown-gem": "#FF5A7A",
-    "scarf": "#F06A8A", "pollen": "#FFA531",
+    "accessory-pink": "#FF7FA2", "accessory-gold": "#FFBE3A",
 }
 ALPHA = {"blush": 0.42}
 DOUBLE_SIDED = {"wing", "wing-vein"}
@@ -147,12 +151,12 @@ def bones():
         Bone("hips", (0, 0.40, 0), (0, 0.56, 0)),
         Bone("spine", (0, 0.56, 0), (0, 0.76, 0), "hips"),
         Bone("chest", (0, 0.76, 0), (0, 1.00, 0), "spine"),
-        Bone("neck", (0, 1.00, 0), (0, 1.12, 0), "chest"),
-        Bone("head", (0, 1.12, 0), (0, 2.30, 0), "neck"),
+        Bone("neck", (0, 1.00, 0), (0, 1.10, 0), "chest"),
+        Bone("head", (0, 1.10, 0), (0, 2.40, 0), "neck"),
         Bone("shoulder.L", (0.10, ARM_Y, 0), (SHOULDER_X, ARM_Y, 0), "chest"),
         Bone("upperArm.L", (SHOULDER_X, ARM_Y, 0), (ELBOW_X, ARM_Y, 0), "shoulder.L"),
         Bone("lowerArm.L", (ELBOW_X, ARM_Y, 0), (WRIST_X, ARM_Y, 0), "upperArm.L"),
-        Bone("hand.L", (WRIST_X, ARM_Y, 0), (1.04, ARM_Y, 0), "lowerArm.L"),
+        Bone("hand.L", (WRIST_X, ARM_Y, 0), (WRIST_X + 0.17, ARM_Y, 0), "lowerArm.L"),
         Bone("upperLeg.L", HIP, KNEE, "hips"),
         Bone("lowerLeg.L", KNEE, ANKLE, "upperLeg.L"),
         Bone("foot.L", ANKLE, (hx, 0.06, 0.22), "lowerLeg.L", roll=(0, 0, 1)),
@@ -196,7 +200,7 @@ def wing_matrix(s, st):
 
 def body_radius(t, prop="base"):
     wb, wt = BODY[prop][:2]
-    return (wb + (wt - wb) * G.smoothstep(t)) * math.sin(math.pi * min(1.0, max(0.0, t))) ** 0.5
+    return (wb + (wt - wb) * G.smoothstep(t) ** BODY_TAPER) * math.sin(math.pi * min(1.0, max(0.0, t))) ** 0.5
 
 
 def body_height(t, prop="base"):
@@ -274,15 +278,33 @@ def build_parts():
             p.add(v, f, mat, k)
         P.append(p)
 
-    # ruff: a puffy collar at the top of the body (bumblebees)
+    # ruff: a soft fluffy band at the top of the body (bumblebees). Small tufts
+    # that vary round the band and across it, so it reads as fuzz, not ribs.
     p = G.Part("ruff", group="ruff")
 
     def ruff_fn(prop):
         t = 0.8
-        return G.torus_ring((0, body_height(t, prop) - 0.02, 0), body_radius(t, prop) * 0.92, 0.12, nu=48, nv=10,
-                            depth=BODY[prop][3], bump=lambda a: 1 + 0.2 * math.cos(18 * a))
+        cy, R, d = body_height(t, prop) - 0.02, body_radius(t, prop) * 0.95, BODY[prop][3]
+
+        def fn(u, v):
+            a, b = G.TAU * u, G.TAU * v
+            fuzz = (1 + 0.11 * math.cos(29 * a + 3 * b) + 0.08 * math.cos(43 * a - 2 * b + 1.0)
+                    + 0.06 * math.cos(13 * a + 5 * b + 2.0))
+            r = 0.125 * fuzz
+            rad = R + r * math.cos(b)
+            ca = math.cos(a)
+            return (rad * math.sin(a), cy + 0.85 * r * math.sin(b), rad * ca * G.depth_at(d, ca))
+        nu, nv = 80, 12
+        verts = [fn(i / nu, j / nv) for j in range(nv) for i in range(nu)]
+        faces = []
+        for j in range(nv):
+            for i in range(nu):
+                a0, a1 = j * nu + i, j * nu + (i + 1) % nu
+                b0, b1 = ((j + 1) % nv) * nu + i, ((j + 1) % nv) * nu + (i + 1) % nu
+                faces.append((a0, b0, b1, a1))
+        return verts, faces
     v, f, k = with_props(ruff_fn)
-    p.add(v, f, "ruff", k)
+    p.add(v, f, "body", k)
     P.append(p)
 
     p = G.Part("face-patch", bone="head", group="face-patch")
@@ -295,11 +317,11 @@ def build_parts():
 
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"arm.{side}", group="always")
-        p.add(*G.tube([(s * 0.30, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)],
+        p.add(*G.tube([(s * 0.26, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)],
                       lambda q: 0.115 - 0.017 * q, ring=14, seg=14), "body")
         P.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
-        p.add(*G.ellipsoid((s * (WRIST_X + 0.075), ARM_Y, 0), (0.15, 0.142, 0.14), nu=16, nv=10), "limb")
+        p.add(*G.ellipsoid((s * (WRIST_X + 0.075), ARM_Y, 0), HAND_R, nu=16, nv=10), "limb")
         P.append(p)
         p = G.Part(f"leg.{side}", group="always")
         p.add(*G.tube([(s * HIP[0], 0.46, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] - 0.01, 0)],
@@ -311,8 +333,8 @@ def build_parts():
         fp = feeler_points(s)
         p = G.Part(f"feeler.{side}", group="always")
         root_in = tuple(Vector(fp[0]) + (Vector(fp[0]) - Vector(fp[1])).normalized() * 0.06)
-        p.add(*G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=18), "feeler")
-        p.add(*G.ellipsoid(fp[-1], (0.095, 0.095, 0.095), nu=12, nv=8), "feeler")
+        p.add(*G.tube([root_in] + fp, lambda q: 0.04 - 0.012 * q, ring=8, seg=18), "limb")
+        p.add(*G.ellipsoid(fp[-1], (0.095, 0.095, 0.095), nu=12, nv=8), "limb")
         P.append(p)
 
     for set_name, W in WINGS.items():
@@ -325,7 +347,7 @@ def build_parts():
 
     p = G.Part("stinger", bone="stinger.1", group="stinger")
     p.add(*G.tube([STINGER[0], STINGER[1]], lambda q: 0.075 * (1 - q) ** 0.9 + 0.006, ring=12, seg=6,
-                  cap1=True, cap_rings=2), "stinger")
+                  cap1=True, cap_rings=2), "stripe")
     P.append(p)
 
     P += accessories(head)
@@ -362,21 +384,30 @@ def accessories(head):
     def local(pos, rot, scale):
         return Matrix.Translation(hc + Vector(pos)) @ Euler(rot, "XYZ").to_matrix().to_4x4() @ Matrix.Scale(scale, 4)
 
-    # flower on the head, on the figure's right, clear of the feeler
+    def on_head(direction, lift, scale, spin=0.0):
+        """A frame standing on the head's surface, seen from its centre along direction."""
+        q = head.surface(Vector(direction))
+        n = head.normal(q)
+        rot = Vector((0, 0, 1)).rotation_difference(n).to_matrix().to_4x4() @ Matrix.Rotation(spin, 4, "Z")
+        return Matrix.Translation(q + n * lift) @ rot @ Matrix.Scale(scale, 4)
+
+    # flower on the side of the head, on the figure's right, clear of the feeler:
+    # five round petals and a big centre, so it reads at a small size
     p = G.Part("acc-flower", bone="head", group="acc-flower")
-    M = local((-0.72, 0.5, 0.36), (-0.3, -0.62, 0.55), 1.3)
+    M = on_head((-0.78, 0.42, 0.46), 0.0, 1.25, spin=0.3)
     for i in range(5):
         a = i / 5 * G.TAU
-        v, f = G.ellipsoid((math.cos(a) * 0.15, math.sin(a) * 0.15, 0), (0.12, 0.12, 0.05), nu=14, nv=8)
-        p.add(G.transform(v, M), f, "flower-petal")
-    v, f = G.ellipsoid((0, 0, 0.03), (0.08, 0.08, 0.05), nu=12, nv=8)
-    p.add(G.transform(v, M), f, "flower-centre")
+        v, f = G.ellipsoid((math.cos(a) * 0.17, math.sin(a) * 0.17, 0.02), (0.135, 0.135, 0.055), nu=14, nv=8)
+        p.add(G.transform(v, M), f, "accessory-pink")
+    v, f = G.ellipsoid((0, 0, 0.06), (0.095, 0.095, 0.065), nu=12, nv=8)
+    p.add(G.transform(v, M), f, "accessory-gold")
     P.append(p)
 
-    # tiny crown, tipped back on the top of the head
+    # a crown on the top of the head, tipped back a little: a band, five tall
+    # points with round tips, and a gem in front
     p = G.Part("acc-crown", bone="head", group="acc-crown")
-    M = local((0, 0.86, -0.18), (-0.2, 0, -0.08), 0.85)
-    prof = [(0.25, 0.0), (0.29, 0.0), (0.29, 0.14), (0.25, 0.14)]
+    M = on_head((0, 1.0, -0.22), -0.03, 1.1) @ Matrix.Rotation(math.pi / 2, 4, "X")
+    prof = [(0.25, 0.0), (0.29, 0.0), (0.29, 0.15), (0.25, 0.15)]
 
     def band(u, v):
         k = v * 4
@@ -399,40 +430,40 @@ def accessories(head):
             c = ((j + 1) % 16) * us + (i + 1) % us
             d = ((j + 1) % 16) * us + i
             faces.append((a, b, c, d))
-    p.add(G.transform(verts, M), faces, "crown")
+    p.add(G.transform(verts, M), faces, "accessory-gold")
     for j in range(5):
-        c = j / 5 * G.TAU + 0.3
-        base = (math.sin(c) * 0.27, 0.12, math.cos(c) * 0.27)
-        tip = (math.sin(c) * 0.27, 0.32, math.cos(c) * 0.27)
-        v, f = G.tube([base, tip], lambda q: 0.07 * (1 - q) + 0.012, ring=10, seg=4, cap_rings=2)
-        p.add(G.transform(v, M), f, "crown")
-        v, f = G.ellipsoid(tip, (0.045, 0.045, 0.045), nu=10, nv=6)
-        p.add(G.transform(v, M), f, "crown")
-    v, f = G.ellipsoid((0, 0.075, 0.295), (0.05, 0.05, 0.03), nu=10, nv=6)
-    p.add(G.transform(v, M), f, "crown-gem")
+        c = j / 5 * G.TAU
+        base = (math.sin(c) * 0.27, 0.13, math.cos(c) * 0.27)
+        tip = (math.sin(c) * 0.28, 0.38, math.cos(c) * 0.28)
+        v, f = G.tube([base, tip], lambda q: 0.075 * (1 - q) + 0.014, ring=10, seg=4, cap_rings=2)
+        p.add(G.transform(v, M), f, "accessory-gold")
+        v, f = G.ellipsoid(tip, (0.055, 0.055, 0.055), nu=10, nv=6)
+        p.add(G.transform(v, M), f, "accessory-gold")
+    v, f = G.ellipsoid((0, 0.075, 0.30), (0.065, 0.065, 0.035), nu=12, nv=8)
+    p.add(G.transform(v, M), f, "accessory-pink")
     P.append(p)
 
     # scarf round the neck, just under the head, one flat end hanging at the front
     p = G.Part("acc-scarf", group="acc-scarf")
-    t = 0.72
+    t = 0.80
 
     def scarf_ring(prop):
-        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.03, 0.075, nu=40, nv=10,
+        return G.torus_ring((0, body_height(t, prop), 0), body_radius(t, prop) + 0.025, 0.065, nu=40, nv=10,
                             depth=BODY[prop][3])
     v, f, k = with_props(scarf_ring)
-    p.add(v, f, "scarf", k)
+    p.add(v, f, "accessory-pink", k)
     y = body_height(t)
-    x = -0.22
-    zf = math.sqrt(max(0.0, body_radius(0.57) ** 2 - x * x)) * BODY["base"][3] + 0.06
+    x = -0.17
+    zf = math.sqrt(max(0.0, body_radius(0.66) ** 2 - x * x)) * BODY["base"][3] + 0.06
     M = Matrix.Translation(Vector((x, y - 0.15, zf))) @ Matrix.Rotation(-0.32, 4, "X") @ Matrix.Rotation(0.12, 4, "Z")
     v, f = G.ellipsoid((0, 0, 0), (0.075, 0.15, 0.032), nu=14, nv=10)
-    p.add(G.transform(v, M), f, "scarf")
+    p.add(G.transform(v, M), f, "accessory-pink")
     P.append(p)
 
     # pollen baskets on the outside of the shins
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"acc-pollen.{side}", bone=f"lowerLeg.{side}", group="acc-pollen")
-        p.add(*G.ellipsoid((s * 0.42, 0.235, 0.0), (0.085, 0.095, 0.085), nu=14, nv=10), "pollen")
+        p.add(*G.ellipsoid((s * 0.42, 0.235, 0.0), (0.085, 0.095, 0.085), nu=14, nv=10), "accessory-gold")
         P.append(p)
     return P
 
@@ -467,11 +498,11 @@ def skin_rules():
 # Found with the validator and checked by eye; written into the manifest.
 
 LIMITS = {
-    "head": {"x": (-8, 20), "z": (-35, 35), "y": (-6, 6)},
-    "neck": {"x": (-3, 10), "z": (-15, 15), "y": (-2, 2)},
-    "upperArm.LR": {"y": (-35, 40), "z": (-60, 35)},
-    "shoulder.LR": {"y": (0, 10), "z": (-20, 15)},
-    "lowerArm.LR": {"z": (-120, 0)},
+    "head": {"x": (-10, 20), "z": (-35, 35), "y": (-15, 15)},
+    "neck": {"x": (-4, 10), "z": (-15, 15), "y": (-5, 5)},
+    "upperArm.LR": {"y": (-50, 56), "z": (-90, 25)},
+    "shoulder.LR": {"y": (0, 10), "z": (-30, 15)},
+    "lowerArm.LR": {"z": (-120, 0), "y": (-40, 0)},
     "upperLeg.LR": {"x": (-40, 30)},
     "lowerLeg.LR": {"x": (0, 75)},
     "wing-fore.LR.1": {"z": (-30, 30)},
@@ -480,11 +511,22 @@ LIMITS = {
 
 # --------------------------------------------------------------------------
 # Poses and clips. A pose is {bone: [(axis, degrees), ...]}; '.LR' mirrors.
+# One-sided poses are written in the left side's terms and moved with right().
 
+ARM_REST = {"upperArm.L": [("y", 56), ("z", -6)], "lowerArm.L": [("z", -12)]}
 STAND = {
-    "upperArm.LR": [("y", 36), ("z", -14)],
-    "lowerArm.LR": [("z", -20)],
+    "upperArm.LR": [("y", 56), ("z", -6)],
+    "lowerArm.LR": [("z", -12)],
 }
+# a hand held up beside the head, palm out
+ARM_WAVE = {"upperArm.L": [("y", -40), ("z", -10)], "lowerArm.L": [("y", -14)], "hand.L": [("y", 0)]}
+# a hand under the chin, the elbow forward
+ARM_THINK = {"shoulder.L": [("z", -20)], "upperArm.L": [("y", -30), ("z", -40)],
+             "lowerArm.L": [("z", -80), ("y", -40)]}
+# both hands held together in front of the chest
+HANDS_TOGETHER = {"shoulder.LR": [("z", -30)], "upperArm.LR": [("z", -76), ("y", 40)], "lowerArm.LR": [("z", -40)]}
+ARM_POINT_FORWARD = {"upperArm.L": [("z", -88), ("y", 0)], "lowerArm.L": [("z", -4)]}
+ARM_POINT_SIDE = {"upperArm.L": [("y", -6), ("z", -10)], "lowerArm.L": [("z", -4)]}
 
 
 def right(pose_l):
@@ -492,17 +534,51 @@ def right(pose_l):
     return {k.replace(".L", ".R"): mirror_turns(v) for k, v in pose_l.items()}
 
 
+def ease_in_out(t, a, b):
+    """0 before a, 1 after b, smooth between."""
+    return G.smoothstep((t - a) / (b - a)) if b > a else float(t >= b)
+
+
 def wave(t):
     """The right hand raised beside the head, waving three times."""
-    up = G.smoothstep(min(1, t / 0.2)) * G.smoothstep(min(1, (1 - t) / 0.2))
-    sw = math.sin((t - 0.2) / 0.6 * 3 * G.TAU) if 0.2 < t < 0.8 else 0.0
-    rest = right({"upperArm.L": [("y", 36), ("z", -14)], "lowerArm.L": [("z", -20)], "hand.L": [("y", 0)]})
-    raised = right({"upperArm.L": [("y", -24), ("z", -26)], "lowerArm.L": [("z", -6)], "hand.L": [("y", 0)]})
+    up = ease_in_out(t, 0.0, 0.18) * (1 - ease_in_out(t, 0.82, 1.0))
+    sw = math.sin((t - 0.18) / 0.64 * 3 * G.TAU) if 0.18 < t < 0.82 else 0.0
+    rest = right({**ARM_REST, "hand.L": [("y", 0)]})
+    raised = right(ARM_WAVE)
     p = blend_poses(rest, raised, up)
-    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", (2 + 12 * sw) * up)])
-    p["hand.R"] = mirror_turns([("y", (-6 - 16 * sw) * up)])
-    p.update({"upperArm.L": [("y", 36), ("z", -14)], "lowerArm.L": [("z", -20)],
-              "head": [("y", -5 * up), ("z", -6 * up)], "chest": [("y", 2 * up)]})
+    p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", 8 * sw * up)])
+    p["hand.R"] = mirror_turns([("y", (6 - 16 * sw) * up)])
+    p["upperArm.R"] = p["upperArm.R"] + mirror_turns([("z", 4 * sw * up)])
+    p.update({k: list(v) for k, v in ARM_REST.items()})
+    p.update({"head": [("y", 8 * up), ("z", -8 * up)], "chest": [("y", 3 * up)],
+              "feeler.LR.2": [("x", 4 * sw * up)], "feeler.LR.3": [("x", 6 * sw * up)]})
+    return p
+
+
+def think(t):
+    """A hand at the chin, the head tilted towards it, a slow sway."""
+    a = math.sin(t * G.TAU)
+    p = {k: list(v) for k, v in ARM_REST.items()}
+    p.update(right(ARM_THINK))
+    p["hand.R"] = mirror_turns([("y", 3 * a)])
+    p.update({"head": [("y", -6 + 1.5 * a), ("x", 4)], "chest": [("x", 2)],
+              "feeler.LR.1": [("x", -6)], "feeler.LR.2": [("x", -6 + 3 * a)], "feeler.LR.3": [("x", -8 + 4 * a)]})
+    return p
+
+
+def wind_down(t):
+    """A yawn and a stretch: arms up, head back, then settling, a little sleepy."""
+    up = ease_in_out(t, 0.05, 0.3) * (1 - ease_in_out(t, 0.62, 0.85))
+    shiver = math.sin(t * G.TAU * 6) * ease_in_out(t, 0.3, 0.4) * (1 - ease_in_out(t, 0.5, 0.62))
+    droop = ease_in_out(t, 0.75, 1.0)
+    stretched = {"upperArm.LR": [("y", -48), ("z", 10)], "lowerArm.LR": [("z", -8)], "shoulder.LR": [("y", 0)]}
+    p = blend_poses(STAND, stretched, up)
+    p.update({"chest": [("x", -5 * up + 4 * droop)], "spine": [("x", -3 * up)],
+              "head": [("x", -9 * up + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
+              "neck": [("x", -3 * up)],
+              "wing-fore.LR.1": [("z", -20 * up + 10 * droop)], "wing-hind.LR.1": [("z", -20 * up + 10 * droop)],
+              "feeler.LR.1": [("x", -8 * up + 10 * droop)], "feeler.LR.2": [("x", -6 * up + 12 * droop)],
+              "feeler.LR.3": [("x", -6 * up + 14 * droop)]})
     return p
 
 
@@ -555,8 +631,8 @@ def walk(t):
         "spine": [("z", -3 * s)],
         "chest": [("x", 2)],
         "head": [("y", -2 * s)],
-        "upperArm.L": [("y", 36), ("z", -14 + 12 * s)], "upperArm.R": [("y", -36), ("z", 14 + 12 * s)],
-        "lowerArm.LR": [("z", -20)],
+        "upperArm.L": [("y", 52), ("z", -8 + 10 * s)], "upperArm.R": [("y", -52), ("z", 8 + 10 * s)],
+        "lowerArm.LR": [("z", -16)],
         "wing-fore.LR.1": [("z", 2 * math.sin(2 * ph))], "wing-hind.LR.1": [("z", 2 * math.sin(2 * ph))],
         "feeler.LR.2": [("x", 5 * math.sin(2 * ph))], "feeler.LR.3": [("x", 6 * math.sin(2 * ph + 0.5))],
         "loc": {"hips": (0, 0.025 * abs(c) - 0.02, 0)},
@@ -578,7 +654,7 @@ def hover(t):
         "upperLeg.LR": [("x", -12 - 4 * math.sin(ph + 0.6))],
         "lowerLeg.LR": [("x", 26 + 6 * math.sin(ph + 1.0))],
         "foot.LR": [("x", 28)],
-        "upperArm.LR": [("y", 30 + 4 * math.sin(ph)), ("z", -18)],
+        "upperArm.LR": [("y", 40 + 4 * math.sin(ph)), ("z", -14)],
         "lowerArm.LR": [("z", -28)],
         "head": [("x", -3 - 2 * math.sin(ph + 0.4))],
         "wing-fore.LR.1": [("z", -22 * b)], "wing-hind.LR.1": [("z", -20 * b)],
@@ -587,50 +663,80 @@ def hover(t):
 
 
 def listen(t):
-    return with_stand({"chest": [("x", 6)], "spine": [("x", 3)], "head": [("y", 6), ("x", 4)],
+    return with_stand({"chest": [("x", 6)], "spine": [("x", 3)], "head": [("y", 12), ("x", 4)],
                        "feeler.LR.1": [("x", 10)], "feeler.LR.2": [("x", 8)]})
 
 
 def asleep(t):
     a = math.sin(t * G.TAU)
-    return with_stand({"chest": [("x", 7 + 1.5 * a)], "head": [("x", 16 + 1.5 * a), ("y", 5)],
+    return with_stand({"chest": [("x", 7 + 1.5 * a)], "head": [("x", 16 + 1.5 * a), ("y", 10)],
                        "neck": [("x", 5)],
                        "wing-fore.LR.1": [("z", 24)], "wing-hind.LR.1": [("z", 24)],
                        "feeler.LR.1": [("x", 14)], "feeler.LR.2": [("x", 18)], "feeler.LR.3": [("x", 18)]})
 
 
-# name: (function of t in [0, 1), frames at 30 a second, loops)
+# name: (function of t in [0, 1), frames at 30 a second, loops). The eight
+# clips of animation.md are stand, idle, listen, think, asleep, hover (fly),
+# wave and wind-down; walk, nod, shake and buzz are extra.
 CLIPS = {
     "stand": (lambda t: with_stand({}), 1, False),
     "idle": (idle, 90, True),
-    "wave": (wave, 66, False),
+    "listen": (listen, 1, False),
+    "think": (think, 90, True),
+    "asleep": (asleep, 90, True),
+    "hover": (hover, 60, True),
+    "walk": (walk, 32, True),
+    "wave": (wave, 72, False),
+    "wind-down": (wind_down, 96, False),
     "nod": (nod, 36, False),
     "shake": (shake, 42, False),
-    "walk": (walk, 32, True),
     "buzz": (buzz, 16, True),
-    "hover": (hover, 60, True),
-    "listen": (listen, 1, False),
-    "asleep": (asleep, 90, True),
 }
 
-# Stress poses for the clipping check: the joint limits at their ends.
+# Stress poses for the clipping check: the gestures and the joint limits at their ends.
 STRESS = {
-    "arms-up": {"upperArm.LR": [("y", -35), ("z", -10)], "lowerArm.LR": [("z", -30)], "head": [("x", -6)]},
-    "arms-forward": {"upperArm.LR": [("z", -60), ("y", 8)], "lowerArm.LR": [("z", -10)]},
-    "arms-folded": {"shoulder.LR": [("z", -20)], "upperArm.LR": [("z", -46), ("y", 2)], "lowerArm.LR": [("z", -30)]},
-    "arms-down": {"upperArm.LR": [("y", 40), ("z", -10)], "lowerArm.LR": [("z", -6)]},
-    "arms-back": {"upperArm.LR": [("y", 36), ("z", 35)]},
+    "arms-rest": dict(STAND),
+    "arms-up": {"upperArm.LR": [("y", -50), ("z", 0)], "lowerArm.LR": [("z", -10)], "head": [("x", -6)]},
+    "arms-forward": {"upperArm.LR": [("z", -90), ("y", 0)], "lowerArm.LR": [("z", -4)]},
+    "arms-back": {"upperArm.LR": [("y", 56), ("z", 25)]},
+    "wave-high": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -22)], "hand.L": [("y", -10)]}),
+                  "head": [("y", 8), ("z", -8)]},
+    "wave-low": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -6)], "hand.L": [("y", 22)]}),
+                 "head": [("y", 8), ("z", -8)]},
+    "think": {**ARM_REST, **right(ARM_THINK), "head": [("y", -7.5), ("x", 4)]},
+    "hands-together": dict(HANDS_TOGETHER),
+    "point-forward": {**ARM_REST, **right(ARM_POINT_FORWARD)},
+    "point-side": {**ARM_REST, **right(ARM_POINT_SIDE)},
+    "point-both-sides": {**ARM_POINT_SIDE, **right(ARM_POINT_SIDE)},
     "crouch": {**STAND, "upperLeg.LR": [("x", -40)], "lowerLeg.LR": [("x", 75)], "foot.LR": [("x", -35)],
                "chest": [("x", 10)], "loc": {"hips": (0, -0.075, 0.05)}},
     "head-left": {**STAND, "head": [("z", 35)], "neck": [("z", 15)]},
     "head-right": {**STAND, "head": [("z", -35)], "neck": [("z", -15)]},
-    "head-tilt": {**STAND, "head": [("y", 6)], "neck": [("y", 2)]},
+    "head-tilt-left": {**STAND, "head": [("y", 15)], "neck": [("y", 5)]},
+    "head-tilt-right": {**STAND, "head": [("y", -15)], "neck": [("y", -5)]},
     "head-down": {**STAND, "head": [("x", 20)], "neck": [("x", 10)]},
-    "head-up": {**STAND, "head": [("x", -8)], "neck": [("x", -3)]},
-    "head-turn-tilt": {**STAND, "head": [("z", 35), ("y", 6), ("x", 4)], "neck": [("z", 15), ("y", 2)]},
+    "head-up": {**STAND, "head": [("x", -10)], "neck": [("x", -4)]},
+    "head-turn-tilt": {**STAND, "head": [("z", 35), ("y", 15), ("x", 4)], "neck": [("z", 15), ("y", 2)]},
     "wings-open": {**STAND, "wing-fore.LR.1": [("z", -30)], "wing-hind.LR.1": [("z", -30)]},
     "wings-folded": {**STAND, "wing-fore.LR.1": [("z", 30)], "wing-hind.LR.1": [("z", 30)]},
 }
+
+GESTURES = ["arms-rest", "wave-high", "think", "hands-together", "point-forward", "point-side", "arms-up",
+            "head-tilt-left", "head-tilt-right"]
+
+
+def gestures_sheet(ctx):
+    """The gestures the arm range is for, front and three-quarter, larger than the stress sheet."""
+    from common import rig as R
+    paths = []
+    for n in GESTURES:
+        R.apply_pose(ctx["arm"], STRESS[n])
+        for az, v in ((0, "front"), (-35, "3/4")):
+            paths.append(ctx["tile"](f"gesture-{n}-{v}", f"{n}, {v}", az=az, w=300, h=360))
+    return [ctx["montage"](paths, 6, os.path.join(ctx["rd"], "gestures.png"))]
+
+
+REVIEW_SHEETS = {"gestures": gestures_sheet}
 
 # Parts that are meant to touch: (part A, part B, zone). zone None: anywhere;
 # (bone, radius in kit units): only near that bone's head as posed.
@@ -645,6 +751,10 @@ ALLOW = [
     # a hand may rest on the belly, and an arm lie against it, but not sink in
     ("hand.?", "body", ("hand.?", 0.0)), ("hand.?", "stripes-*", ("hand.?", 0.0)),
     ("hand.?", "ruff", ("hand.?", 0.0)),
+    # a hand may rest under the chin (think), touching but not sinking in
+    ("hand.?", "head", ("hand.?", 0.0)), ("hand.?", "face", ("hand.?", 0.0)),
+    ("hand.?", "face-patch", ("hand.?", 0.0)),
+    ("hand.L", "hand.R", ("hand.L", 0.0)),  # hands held together touch
     ("leg.?", "body", ("upperLeg.?", 0.22)), ("leg.?", "stripes-*", ("upperLeg.?", 0.22)),
     ("foot.?", "leg.?", ("foot.?", 0.2)),
     ("feeler.?", "head", ("feeler.?.1", 0.14)),

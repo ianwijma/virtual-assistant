@@ -223,16 +223,33 @@ def set_expression(name, value=1.0):
                         kb.value = value
 
 
+def set_expression_add(name, value):
+    """Set one more expression on top of what is set (no reset)."""
+    names = ["blinkLeft", "blinkRight"] if name == "blink" else [name]
+    for ob in bpy.data.collections["parts"].objects:
+        if ob.type == "MESH" and ob.data.shape_keys:
+            for n in names:
+                kb = ob.data.shape_keys.key_blocks.get(n)
+                if kb:
+                    kb.value = value
+
+
 # --------------------------------------------------------------------------
 # Sheets
 
 
-def review(fig, out, quick=False, only=None):
+def review(fig, out, quick=False, only=None, scale=1.0):
     from . import pipeline
     rd = os.path.join(out, "review")
     tmp = os.path.join(rd, "_tiles")
     os.makedirs(tmp, exist_ok=True)
     cam = setup()
+    if getattr(fig, "RENDER_SAMPLES", None):  # a figure may ask for more samples (dithered alpha)
+        bpy.context.scene.eevee.taa_render_samples = fig.RENDER_SAMPLES
+    # opt-in: jittered soft shadows clear the grain under a big head (slower)
+    if getattr(fig, "RENDER_SHADOW_JITTER", False):
+        for ln in ("key", "fill", "rim"):
+            bpy.data.objects[ln].data.use_shadow_jitter = True
     arm = pipeline.armature(fig)
     arm.hide_render = True
     stand = fig.CLIPS["stand"][0](0)
@@ -241,8 +258,14 @@ def review(fig, out, quick=False, only=None):
     def want(name):
         return only is None or name in only
 
-    def tile(name, text, frame=FULL, az=0, el=None, w=TILE_W, h=TILE_H):
+    # a figure may frame its tiles itself (RENDER_FULL, RENDER_HEAD: dicts like FULL, HEAD)
+    full = getattr(fig, "RENDER_FULL", FULL)
+    head_frame = getattr(fig, "RENDER_HEAD", HEAD)
+
+    def tile(name, text, frame=None, az=0, el=None, w=TILE_W, h=TILE_H):
+        frame = frame or full
         aim(cam, frame["target"], az, frame["el"] if el is None else el, frame["dist"], frame["lens"])
+        w, h = max(16, round(w * scale)), max(16, round(h * scale))
         label(cam, text, w, h)
         return render_tile(os.path.join(tmp, name + ".png"), w, h)
 
@@ -256,15 +279,23 @@ def review(fig, out, quick=False, only=None):
         paths = [tile(f"rest{az}", f"T-pose rest, {n}", az=az) for az, n in ((0, "front"), (-35, "three-quarter"), (-90, "side"), (180, "back"))]
         written.append(montage(paths, 4, os.path.join(rd, "rest-pose.png")))
 
-    if want("kinds"):
+    # a figure may call its kinds sheet otherwise (KINDS_SHEET, e.g. "colours");
+    # --only takes either name
+    kinds_sheet = getattr(fig, "KINDS_SHEET", "kinds")
+    if want("kinds") or want(kinds_sheet):
         rig.apply_pose(arm, stand)
         paths = []
+        # KINDS_VIEWS: [(azimuth, label suffix)] to show each kind from more
+        # than one side, e.g. a butterfly's wings from the front and the back
+        views = getattr(fig, "KINDS_VIEWS", [(-25, "")])
         for k in fig.KINDS:
             pipeline.apply_option(fig, k["id"], "none")
-            paths.append(tile("kind-" + k["id"], k["name"], az=-25, w=320, h=400))
-        written.append(montage(paths, 4, os.path.join(rd, "kinds.png")))
+            for vi, (az, suffix) in enumerate(views):
+                text = k["name"] + (f", {suffix}" if suffix else "")
+                paths.append(tile(f"kind-{k['id']}-{vi}", text, az=az, w=320, h=400))
+        written.append(montage(paths, getattr(fig, "KINDS_COLUMNS", 4), os.path.join(rd, kinds_sheet + ".png")))
 
-    if want("accessories"):
+    if want("accessories") and len(fig.ACCESSORIES) > 1:
         rig.apply_pose(arm, stand)
         paths = []
         for a in fig.ACCESSORIES:
@@ -281,7 +312,7 @@ def review(fig, out, quick=False, only=None):
         paths = []
         for n in names:
             set_expression(None if n == "neutral" else n)
-            paths.append(tile("expr-" + n, n, frame=HEAD, w=260, h=260))
+            paths.append(tile("expr-" + n, n, frame=head_frame, w=260, h=260))
         set_expression(None)
         written.append(montage(paths, 6, os.path.join(rd, "expressions.png")))
 
@@ -304,11 +335,20 @@ def review(fig, out, quick=False, only=None):
             act = bpy.data.actions[name]
             n = 8
             paths = []
+            # the face a state shows with this clip (CLIP_FACE: clip -> fn of t
+            # giving {expression: weight}), so the contact sheet reads as played
+            face_fn = getattr(fig, "CLIP_FACE", {}).get(name)
             for i in range(n):
                 f = 1 + round(i * (frames - (0 if loop else 1)) / n)
                 anim.play(arm, act, f)
+                if face_fn:
+                    set_expression(None)
+                    t = (f - 1) / max(1, frames - (0 if loop else 1))
+                    for ex, wt in face_fn(t).items():
+                        set_expression_add(ex, wt)
                 az = -90 if name == "walk" and i % 2 else (0 if name == "wave" else -25)
                 paths.append(tile(f"clip-{name}-{i}", f"{name} f{f}", az=az, w=200, h=250))
+            set_expression(None)
             written.append(montage(paths, 8, os.path.join(rd, f"clip-{name}.png")))
         rig.apply_pose(arm, {})
 
@@ -317,6 +357,16 @@ def review(fig, out, quick=False, only=None):
         rig.apply_pose(arm, {})
         paths = wire_tiles(fig, arm, cam, tmp)
         written.append(montage(paths, 3, os.path.join(rd, "wire.png")))
+
+    # a figure's own sheets: REVIEW_SHEETS = {name: fn(ctx) -> list of written paths};
+    # ctx gives want, tile, montage, the review folder, the tiles folder, the armature and the stand pose
+    for sheet, fn in getattr(fig, "REVIEW_SHEETS", {}).items():
+        if want(sheet):
+            ctx = dict(want=want, tile=tile, montage=montage, rd=rd, tmp=tmp, arm=arm, stand=stand, cam=cam,
+                       full=full, head=head_frame)
+            written += fn(ctx)
+            pipeline.apply_option(fig, k0, "none")
+            rig.apply_pose(arm, {})
 
     pipeline.apply_option(fig, k0, "none")
     rig.apply_pose(arm, {})
@@ -357,7 +407,8 @@ def wire_tiles(fig, arm, cam, tmp):
     made.append(bones)
     paths = []
     for az, n in ((0, "front"), (-90, "side"), (180, "back")):
-        aim(cam, FULL["target"], az, FULL["el"], FULL["dist"], FULL["lens"])
+        full = getattr(fig, "RENDER_FULL", FULL)
+        aim(cam, full["target"], az, full["el"], full["dist"], full["lens"])
         label(cam, f"Wireframe and bones (orange: humanoid, blue: extra), {n}", 520, 640, size=0.028)
         paths.append(render_tile(os.path.join(tmp, f"wire-{n}.png"), 520, 640))
     for ob in made:

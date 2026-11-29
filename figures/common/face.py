@@ -54,6 +54,28 @@ class HeadSurface:
         return tuple(q + self.normal(q) * lift)
 
 
+class GaugeHead(HeadSurface):
+    """A head that is not an ellipsoid: any surface that every ray from the
+    centre c meets once, given by a gauge (see geom.superquadric_gauge and
+    geom.star_surface, which builds the matching mesh). r is kept for the
+    rough size only."""
+
+    def __init__(self, c, r, gauge):
+        super().__init__(c, r)
+        self.gauge = gauge
+
+    def surface(self, d):
+        d = Vector(d)
+        return self.c + d / self.gauge(d)
+
+    def normal(self, q):
+        p = Vector(q) - self.c
+        e = 1e-4
+        g = Vector([(self.gauge(p + Vector(ax) * e) - self.gauge(p - Vector(ax) * e)) / (2 * e)
+                    for ax in ((1, 0, 0), (0, 1, 0), (0, 0, 1))])
+        return g.normalized()
+
+
 # --------------------------------------------------------------------------
 # 2D shapes. Each returns fn(u, v) -> (x, y); v = +1 is the top edge.
 
@@ -198,12 +220,19 @@ class FaceSpec:
     """Where the face sits and how big it is, in the kit's terms."""
 
     def __init__(self, eye_x=23, eye_y=-4, eye_s=1.08, mouth_y=-25, mouth_s=0.85,
-                 blush=True, eye_lift=0.012, gaze=(0.055, 0.045)):
+                 blush=True, eye_lift=0.012, gaze=(0.055, 0.045),
+                 rim=0.0, blush_at=(14, -15), blush_r=0.14, blush_sy=0.6):
         self.eye_x, self.eye_y, self.eye_s = eye_x, eye_y, eye_s
         self.mouth_y, self.mouth_s = mouth_y, mouth_s
         self.blush = blush
         self.eye_lift = eye_lift
         self.gaze = gaze
+        # rim > 0: a ring of that width round each eye, in its own material
+        # (mats["rim"]), following every eye shape; it reads a dark eye on a
+        # dark head
+        self.rim = rim
+        # blush: offset in degrees from the eye, radius, and squash
+        self.blush_at, self.blush_r, self.blush_sy = blush_at, blush_r, blush_sy
 
 
 def eye_shapes(spec, side):
@@ -295,10 +324,39 @@ def mouth_shapes(spec):
     return shapes, tongue, hide_lift
 
 
-def build_face(head, spec, mats, bone="head"):
+def rim_shape(fn, d):
+    """The outline of a grid shape grown by d all round, on the same grid:
+    each column is stretched about its middle row, and the end columns are
+    pushed out along the stroke. Works for open eyes and closed arcs alike."""
+    def g(u, v):
+        cx, cy = fn(u, 0.0)
+        px, py = fn(u, v)
+        tx, ty = fn(u, 1.0)
+        half = math.hypot(tx - cx, ty - cy)
+        if half > 1e-6:
+            k = (half + d) / half
+            px, py = cx + (px - cx) * k, cy + (py - cy) * k
+        e = 0.02
+        ax, ay = fn(max(-1.0, u - e), 0.0)
+        bx, by = fn(min(1.0, u + e), 0.0)
+        tl = math.hypot(bx - ax, by - ay)
+        if tl > 1e-9:
+            w = d * math.copysign(abs(u) ** 3, u)
+            px, py = px + (bx - ax) / tl * w, py + (by - ay) / tl * w
+        return px, py
+    return g
+
+
+def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highlight_fn=None):
     """The face as one Part with a shape key per expression and gaze
     direction. mats names the materials: dark (eyes, mouth), light
-    (highlights), tongue and blush."""
+    (highlights), tongue and blush; optionally mouth (else dark) and rim
+    (used when spec.rim > 0). eye_fn, mouth_fn and highlight_fn replace
+    eye_shapes, mouth_shapes and highlight_shapes for a figure's own face;
+    they take the same arguments and return the same forms."""
+    eye_fn = eye_fn or eye_shapes
+    mouth_fn = mouth_fn or mouth_shapes
+    highlight_fn = highlight_fn or highlight_shapes
     part = Part("face", bone=bone)
     keys = list(EXPRESSIONS)
 
@@ -307,19 +365,24 @@ def build_face(head, spec, mats, bone="head"):
 
     for side in (1, -1):
         fr = head.frame(side * spec.eye_x, spec.eye_y)
-        S, size = eye_shapes(spec, side)
-        base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in fill(S).items()}, spec.eye_lift, nu=14, nv=6)
+        S, size = eye_fn(spec, side)
+        S = fill(S)
+        base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in S.items()}, spec.eye_lift, nu=14, nv=6)
         part.add(base, faces, mats["dark"], kv)
-        for HS, lift in highlight_shapes(spec, side, size):
+        if spec.rim > 0 and "rim" in mats:
+            R = {k: (rim_shape(v, spec.rim), None) for k, v in S.items()}
+            base, faces, kv = grid_patch(head, fr, R, spec.eye_lift - 0.004, nu=14, nv=6)
+            part.add(base, faces, mats["rim"], kv)
+        for HS, lift in highlight_fn(spec, side, size):
             HS = fill(HS)
             base, faces, kv = ring_patch(head, fr, HS, lift, n=14, rings=2)
             part.add(base, faces, mats["light"], kv)
 
     fr = head.frame(0, spec.mouth_y)
-    mshapes, tongue, hide_lift = mouth_shapes(spec)
+    mshapes, tongue, hide_lift = mouth_fn(spec)
     mouth_lift = spec.eye_lift + 0.002
     base, faces, kv = grid_patch(head, fr, {k: (v, None) for k, v in fill(mshapes).items()}, mouth_lift, nu=14, nv=6)
-    part.add(base, faces, mats["dark"], kv)
+    part.add(base, faces, mats.get("mouth", mats["dark"]), kv)
 
     T = fill(tongue)
 
@@ -357,9 +420,10 @@ def build_face(head, spec, mats, bone="head"):
 
     if spec.blush:
         for side in (1, -1):
-            frb = head.frame(side * (spec.eye_x + 14), spec.eye_y - 15)
-            r = 0.14 * spec.eye_s
-            base, faces, _ = ring_patch(head, frb, {"neutral": ((0, 0, r), None)}, spec.eye_lift - 0.002, n=16, rings=2, sy=0.6)
+            frb = head.frame(side * (spec.eye_x + spec.blush_at[0]), spec.eye_y + spec.blush_at[1])
+            r = spec.blush_r * spec.eye_s
+            base, faces, _ = ring_patch(head, frb, {"neutral": ((0, 0, r), None)}, spec.eye_lift - 0.002, n=16, rings=2,
+                                        sy=spec.blush_sy)
             part.add(base, faces, mats["blush"])
     return part
 

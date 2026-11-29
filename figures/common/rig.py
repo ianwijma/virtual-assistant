@@ -148,9 +148,18 @@ def rotation(arm_ob, bone, turns):
     """
     q = Quaternion()
     for axis, deg in turns:
+        if axis in LOCAL_AXES:  # the bone's own axis, as named in the manifest's drivers
+            q = Quaternion(LOCAL_AXES[axis], math.radians(deg)) @ q
+            continue
         a = AXES[axis] if isinstance(axis, str) else Vector(axis)
         q = Quaternion(rest_axis(arm_ob, bone, a), math.radians(deg)) @ q
     return q
+
+
+# The bone's own rest axes, for parts whose motion is about their own hinge:
+# ("lz", 20) on a wing bone turns it 20 degrees about its local z. Mirrored
+# twins have mirrored rolls, so mirror_turns keeps lx and negates ly and lz.
+LOCAL_AXES = {"lx": Vector((1, 0, 0)), "ly": Vector((0, 1, 0)), "lz": Vector((0, 0, 1))}
 
 
 def mirror_turns(turns):
@@ -158,7 +167,7 @@ def mirror_turns(turns):
     about y and z change sign, about x they stay."""
     out = []
     for axis, deg in turns:
-        if axis == "x":
+        if axis in ("x", "lx"):
             out.append((axis, deg))
         else:
             out.append((axis, -deg))

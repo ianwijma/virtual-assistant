@@ -64,11 +64,20 @@ class Part:
         self.keys = {}
         self.info = dict(part=name, **info)
         self.smooth = True
+        self.uvs = None  # per-vertex (u, v), made when a chunk brings uvs
 
-    def add(self, verts, faces, mat, keys=None):
-        """Append geometry. keys maps a shape-key name to this chunk's verts."""
+    def add(self, verts, faces, mat, keys=None, uvs=None):
+        """Append geometry. keys maps a shape-key name to this chunk's verts;
+        uvs, if given, is a (u, v) per vertex (texture space, 0..1). Parts
+        with any uvs get a UV map "UVMap"; chunks without uvs get (0, 0)."""
         keys = keys or {}
         off = len(self.verts)
+        if uvs is not None or self.uvs is not None:
+            if self.uvs is None:
+                self.uvs = [(0.0, 0.0)] * off
+            src = uvs if uvs is not None else [(0.0, 0.0)] * len(verts)
+            assert len(src) == len(verts), f"{self.name}: uvs have the wrong length"
+            self.uvs.extend((float(u), float(v)) for u, v in src)
         for name in keys:
             if name not in self.keys:
                 self.keys[name] = list(self.verts)
@@ -105,6 +114,11 @@ class Part:
         bm.to_mesh(me)
         bm.free()
         me.shade_smooth() if self.smooth else me.shade_flat()
+        if self.uvs is not None:
+            uv = me.uv_layers.new(name="UVMap")
+            lv = [0] * len(me.loops)
+            me.loops.foreach_get("vertex_index", lv)
+            uv.data.foreach_set("uv", [c for i in lv for c in self.uvs[i]])
         ob = bpy.data.objects.new(self.name, me)
         collection.objects.link(ob)
         if self.keys:
@@ -373,3 +387,120 @@ def count_tris(objs):
         if ob.type == "MESH":
             total += sum(len(p.vertices) - 2 for p in ob.data.polygons)
     return total
+
+
+# --------------------------------------------------------------------------
+# Heads that are not ellipsoids, and swept sections (tails, fins)
+
+
+def superquadric_gauge(r, e=2.0, f=2.0):
+    """The gauge of a superquadric with radii r: a function of a direction d
+    that is 1 on the surface and grows linearly along a ray. e shapes the
+    level cross-section (x, z), f the vertical profile; 2 and 2 is an
+    ellipsoid, larger numbers make it boxier, a broad flat head about 2.3."""
+    rx, ry, rz = r
+
+    def gauge(d):
+        h = (abs(d[0] / rx) ** e + abs(d[2] / rz) ** e) ** (1.0 / e)
+        return (h ** f + abs(d[1] / ry) ** f) ** (1.0 / f)
+    return gauge
+
+
+def star_surface(c, gauge, nu=32, nv=20):
+    """A closed surface seen from c: each vertex lies where a ray from c at
+    regular angles meets gauge = 1 (see superquadric_gauge). The face in
+    face.GaugeHead projects onto the same surface, so nothing floats."""
+    def fn(u, v):
+        th = -math.pi / 2 + math.pi * v
+        a = TAU * u
+        d = (math.cos(th) * math.sin(a), math.sin(th), math.cos(th) * math.cos(a))
+        k = gauge(d)
+        return (c[0] + d[0] / k, c[1] + d[1] / k, c[2] + d[2] / k)
+    return grid_surface(fn, nu, nv, pole0=True, pole1=True)
+
+
+def sweep(points, section, up=(0, 1, 0), ring=12, seg=16, smooth_path=True):
+    """A closed shape swept along points (kit space). section(s, a) gives the
+    (side, up) offset of the outline at arc length s in [0, 1] and angle a;
+    it should shrink to (0, 0) at s = 0 and s = 1, which close the ends.
+    The frame keeps `up` as near the section's up as the path allows, so a
+    fin stays upright while a tail bends sideways."""
+    pts = catmull(points, seg) if smooth_path else [Vector(p) for p in points]
+    L = [0.0]
+    for i in range(1, len(pts)):
+        L.append(L[-1] + (pts[i] - pts[i - 1]).length)
+    S = [x / L[-1] for x in L]
+    U0 = Vector(up)
+    T, Nn, Bn = [], [], []
+    for i in range(len(pts)):
+        a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+        t = (b - a).normalized()
+        u = (U0 - t * U0.dot(t)).normalized()
+        T.append(t)
+        Bn.append(u)
+        Nn.append(t.cross(u).normalized())
+
+    def fn(u, v):
+        i = round(v * (len(pts) - 1))
+        x, y = section(S[i], TAU * u)
+        return tuple(pts[i] + Nn[i] * x + Bn[i] * y)
+    return grid_surface(fn, ring, len(pts) - 1, pole0=True, pole1=True)
+
+
+# --------------------------------------------------------------------------
+# Sheets filled evenly: wings whose outline is cut out of a texture
+
+
+def point_in_polygon(p, P):
+    """Even-odd test of a 2D point against a closed 2D outline."""
+    x, y = p
+    inside = False
+    n = len(P)
+    for i in range(n):
+        x0, y0 = P[i]
+        x1, y1 = P[(i + 1) % n]
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) * (x1 - x0) / (y1 - y0):
+            inside = not inside
+    return inside
+
+
+def filled_sheet(outlines, spacing=0.12):
+    """Triangles filling the union of closed 2D outlines, with inner points
+    on a regular grid so a bend between bones stays smooth. Every outline is
+    kept as edges of the mesh. Used for a sheet whose visible outline is cut
+    out of its texture: pass every outline the textures use (grown a little
+    with inset(P, -d)), so one mesh serves them all. Returns 2D verts and
+    faces, wound counter-clockwise (normal +z)."""
+    from mathutils.geometry import delaunay_2d_cdt
+    pts, faces_in = [], []
+    for P in outlines:
+        faces_in.append(list(range(len(pts), len(pts) + len(P))))
+        pts.extend(Vector((p[0], p[1])) for p in P)
+    xs = [p.x for p in pts]
+    ys = [p.y for p in pts]
+    gx = math.floor(min(xs) / spacing)
+    gy = math.floor(min(ys) / spacing)
+    keep = 0.45 * spacing
+    for i in range(gx, math.ceil(max(xs) / spacing) + 1):
+        for j in range(gy, math.ceil(max(ys) / spacing) + 1):
+            q = (i * spacing + (0.5 * spacing if j % 2 else 0.0), j * spacing)
+            if not any(point_in_polygon(q, P) for P in outlines):
+                continue
+            if min((q[0] - p.x) ** 2 + (q[1] - p.y) ** 2 for p in pts) < keep * keep:
+                continue
+            pts.append(Vector(q))
+    res = delaunay_2d_cdt(pts, [], faces_in, 1, 1e-6)
+    verts = [tuple(v) for v in res[0]]
+    faces = []
+    for f in res[2]:
+        c = (sum(verts[i][0] for i in f) / len(f), sum(verts[i][1] for i in f) / len(f))
+        if not any(point_in_polygon(c, P) for P in outlines):
+            continue
+        if abs(polygon_area([verts[i] for i in f])) < 1e-3 * spacing * spacing:
+            continue  # a sliver where outlines run together
+        if polygon_area([verts[i] for i in f]) < 0:
+            f = list(reversed(f))
+        faces.append(tuple(f))
+    used = sorted({i for f in faces for i in f})
+    remap = {o: n for n, o in enumerate(used)}
+    return [verts[i] for i in used], [tuple(remap[i] for i in f) for f in faces]

@@ -158,9 +158,9 @@ corrects it.
   VRM asks for the bones of a person, which a chibi figure with arms and
   legs has. Parts a person does not have, such as ears, a tail or
   leaves, are extra bones, and their movements are kept as ordinary
-  animations in the same file. It is assumed, not verified, that VRM's
-  own animation files carry only a person's bones, the expressions and
-  the gaze. (To confirm.)
+  animations in the same file. VRM's own animation files carry only a
+  person's bones, the expressions and the gaze; this was checked on the
+  exported figures. (To confirm.)
 - **A small head is a portrait, apart from the room.** Where the
   character is shown as a small head, such as in a list row or in the
   header of the folded call, it is the same figure framed on its head,

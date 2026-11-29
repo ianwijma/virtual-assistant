@@ -485,7 +485,9 @@ client that shows the character:
 
 Own code on wgpu is proposed, with three-vrm and bevy_vrm as references
 for how VRM is read. Bevy with bevy_vrm is the fallback if our own
-renderer takes too long. It brings a whole game engine with it.
+renderer takes too long. It brings a whole game engine with it, and
+draws through the same wgpu; [standards](../figure/standards.md)
+proposes Filament as the fallback instead, fed the pose by the Rust core.
 
 **Budgets for an old tablet that is always on** are in
 [rendering](../figure/rendering.md), with the frame rates. They are
@@ -579,8 +581,10 @@ Assumed:
   part, not after it.
 - Shared clips play acceptably on imported figures with other
   proportions.
-- The VRM Add-on for Blender exports VRM Animation files, and VRM 0.x
-  files can be converted to 1.0 on import.
+- VRM 0.x files can be converted to 1.0 on import. That the VRM Add-on
+  for Blender exports VRM Animation files was checked on 29 November
+  2026: they pass the Khronos glTF Validator and play in three-vrm. See
+  [standards](../figure/standards.md).
 - The VRM specification itself may be implemented freely. Its
   repository states no licence, checked again on 29 November 2026; the
   VRM Public License covers models, not the specification.

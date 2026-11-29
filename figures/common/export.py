@@ -120,19 +120,24 @@ def setup_vrm(fig, arm, meshes, version="0.1.0"):
                     (la.range_map_vertical_down, 20.0), (la.range_map_vertical_up, 20.0)):
         rm.input_max_value = val
         rm.output_scale = 1.0
-    # springs: the feelers swing after the head
+    # springs: the feelers swing after the head. A figure may list its own
+    # in SPRINGS: [dict(name=..., bones=[...], stiffness=, drag=, gravity=, radius=)]
     sb = ext.spring_bone1
     sb.springs.clear()
-    for side in ("L", "R"):
+    springs = getattr(fig, "SPRINGS", None)
+    if springs is None:
+        springs = [dict(name=f"feeler.{side}", bones=[f"feeler.{side}.{i}" for i in (1, 2, 3)])
+                   for side in ("L", "R")]
+    for spec in springs:
         sp = sb.springs.add()
-        sp.vrm_name = f"feeler.{side}"
-        for i in (1, 2, 3):
+        sp.vrm_name = spec["name"]
+        for bn in spec["bones"]:
             j = sp.joints.add()
-            j.node.bone_name = f"feeler.{side}.{i}"
-            j.stiffness = 1.6
-            j.drag_force = 0.45
-            j.gravity_power = 0.0
-            j.hit_radius = 0.01
+            j.node.bone_name = bn
+            j.stiffness = spec.get("stiffness", 1.6)
+            j.drag_force = spec.get("drag", 0.45)
+            j.gravity_power = spec.get("gravity", 0.0)
+            j.hit_radius = spec.get("radius", 0.01)
 
 
 def vrm_check(arm):

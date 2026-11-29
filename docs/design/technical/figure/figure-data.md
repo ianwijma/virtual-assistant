@@ -75,12 +75,15 @@ Often both: a driver beats the wing, and a spring bends its tip.
 
 | Figure | Extra bones | Driven | Springs |
 |---|---|---|---|
-| Bee | Four wings of one bone each, two feelers of three, an abdomen of two | Wings beat while flying and buzz in a tag; feelers twitch on surprise | Feelers and abdomen |
-| Axolotl | Six gills of two bones each, a tail of four | Gills flare; the tail swishes as it walks | Gill tips and the tail's last three bones |
-| Butterfly | Four wings of two bones each, two feelers of three | Wings fold, spread and beat slowly; the body bobs while it hovers | Feelers, and the wings' outer bones within a hinge limit |
+| Bee | Four wings of one bone each, two feelers of three, a stinger of one | Wings beat while flying and buzz in a tag; feelers twitch on surprise | Feelers |
+| Axolotl | Six gills of two bones each, a tail of four | Gills flare; the tail swishes as it walks | Gills and the tail's last three bones |
+| Butterfly | Four wings of two bones each, two feelers of three | Wings fold, spread and beat slowly; the body bobs while it hovers | Feelers, and later the wings' outer bones within a hinge limit |
 
-That is about 31 bones for the bee, 35 for the axolotl and 33 for the
+That is 30 bones for the bee, 35 for the axolotl and 33 for the
 butterfly, well under the budget of 75 in [rendering](rendering.md).
+VRM's springs turn every joint of a chain but the last, so a chain's tip
+bone swings only if an end node follows it. See
+[standards](standards.md).
 
 ## Proposal: how extra parts are animated
 
@@ -92,7 +95,7 @@ to move the parts:
 | Way | How | Gains | Costs |
 |---|---|---|---|
 | Drivers and springs | The manifest declares a few computed motions per part, such as a beat or an opening between two angles, each set by a number. Tags, states and walking set the numbers | Small; reacts to speed and to the voice; nothing to author in Blender; deterministic | Only the motions a driver can describe |
-| Part tracks | A second, plain glTF clip beside each `.vrma`, with the same name, holding only the extra bones. Blender's own glTF exporter writes actions on any bone | Any motion an animator can make | Two files per clip; a clip of one figure does not fit another |
+| Part tracks | A plain glTF clip with the same name as the `.vrma`, holding only the extra bones. Blender's own glTF exporter writes actions on any bone, and the VRM Add-on can write them into the `.vrm` itself | Any motion an animator can make | Two formats per clip; a clip of one figure does not fit another |
 | Custom expressions | A VRM custom expression, such as `wingsOpen`, read by our renderer as a part's position | Rides inside the `.vrma` | Bends what VRM's expressions mean; other VRM software would not understand it |
 
 **Recommended: drivers and springs in the first release, part tracks
@@ -220,8 +223,8 @@ preview = "previews/colour-gold.png"
 
 glTF has a standard for choices of materials, `KHR_materials_variants`,
 which Blender's glTF exporter writes. It covers whole materials only, not
-colours set freely, and the VRM Add-on is not known to write it, so it is
-not proposed.
+colours set freely, and the VRM Add-on does not write it (version 4.10.5
+has no code for it), so it is not proposed.
 
 **How a person's choice is kept,** in the assistant's configuration on
 the server:
@@ -372,15 +375,19 @@ vrm-c/vrm-specification and the VRM Add-on's own documentation:
 - Blender's glTF exporter writes `KHR_materials_variants` and exports
   actions on pose bones as glTF animations. From Blender's manual.
 - The gltf crate keeps unknown extensions as raw JSON with its
-  `extensions` feature.
+  `extensions` feature. Used on the exported figures, 29 November 2026.
+- The VRM Add-on 4.10.5 exports the bee, the axolotl and the butterfly,
+  and their clips, into files that pass the Khronos glTF Validator and
+  load in three-vrm. See [standards](standards.md).
 
 Assumed:
 
-- That the VRM Add-on writes spring bones, hinge limits and MToon
-  materials that our reader accepts as they are.
-- That a rough axolotl from the kit can be exported through the VRM
-  Add-on well enough for the first slice of the build.
-- That the three figures stay well under 10 MB each.
+- That the VRM Add-on writes hinge limits and MToon materials that our
+  reader accepts as they are. Its spring bones were checked: three-vrm
+  and the `gltf` crate read them. See [standards](standards.md).
+- That the three figures stay well under 10 MB each with their
+  textures. Without them the `.vrm` files were 2.4 to 3.0 MB on 29
+  November 2026, mostly morph targets stored in full.
 - That Blender runs without its window on the development machine, to
   build packages.
 

@@ -196,7 +196,9 @@ Verified on 29 November 2026:
 - Slint can show a wgpu texture as an image, sharing Slint's own wgpu
   device and queue, through its `unstable-wgpu-29` or `unstable-wgpu-30`
   feature, which may change in a minor release. From Slint's
-  documentation.
+  documentation. Its wgpu renderers leave OpenGL out unless the app asks
+  for it explicitly, so the desktop's OpenGL fallback must be requested.
+  From Slint 1.19.1's source; see [standards](standards.md).
 - MToon draws outlines with front faces culled, from the vertices after
   skinning, in widths set in the world or on the screen. Its
   see-through materials may write depth. From the MToon 1.0

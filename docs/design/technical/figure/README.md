@@ -42,6 +42,7 @@ only as the ground the proposals stand on.
 | [figure-data.md](figure-data.md) | What a figure is made of at run time: bones, meshes, materials, expressions and options; how a package is loaded, kept and checked; how a figure is made |
 | [animation.md](animation.md) | The layers of movement, authored clips and computed motion, and the small behaviour layer that turns the screen and the conversation into goals |
 | [rendering.md](rendering.md) | Drawing with wgpu on each platform, the passes of the style, frame rate and power, and the budget |
+| [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, the checks of the exported files, whether Rust can draw in every client, and the fallback |
 
 ## Proposal: where the framework sits
 
@@ -270,7 +271,7 @@ then adds flight, and the butterfly adds large see-through wings.
 | [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | VRM in the browser, in packages for the core, MToon, spring bones, node constraints and VRM Animation | The order of an update: the humanoid, look-at, expressions, node constraints, spring bones, then materials. Its "normalised" humanoid, through which a clip is applied to any model's bones whatever their own axes | |
 | [UniVRM](https://github.com/vrm-c/UniVRM) (MIT) | The reference implementation of VRM, in Unity | A second reading of the specification where it is vague | Unity |
 | [vrm-spec](https://crates.io/crates/vrm-spec) (pixiv, Apache 2.0) | Rust types for the VRM data | Candidate for reading VRM's extensions, instead of writing the types ourselves | |
-| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | The fallback route, if our own renderer takes too long. A reference for VRM in Rust | A whole game engine in every client |
+| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | A reference for VRM in Rust. It draws through the same wgpu, so [standards](standards.md) proposes Filament as the fallback instead | A whole game engine in every client |
 | [vrm-runtime](https://github.com/nanowater/vrm-runtime-rs) (MIT or Apache 2.0) | A VRM 1.0 loader, check, animation and spring bones for Rust, without a renderer | Worth watching | Depending on it: two commits and one release, from August 2026 |
 | [Bevy's animation graph](https://docs.rs/bevy/latest/bevy/animation/graph/struct.AnimationGraph.html) | Clips blended in a graph of blend and add nodes, with masks of bones | Masks as groups of bones, and adding a clip on top of another | A general graph: a fixed stack of layers is enough |
 | [Godot's AnimationTree](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html) | State machines, blends and one-shot nodes | The one-shot with its own fade in, fade out and a filter of bones: our gesture | |
@@ -317,7 +318,8 @@ Assumed:
 - Agree to the proposal: the two crates, what a client gives and gets,
   the fallbacks, accessibility, the tests, and the order of the build; and
   the proposals in [figure data](figure-data.md),
-  [animation](animation.md) and [rendering](rendering.md).
+  [animation](animation.md) and [rendering](rendering.md). The proposals
+  in [standards](standards.md) have questions of their own there.
 - Which tablet is the reference "old tablet" for the budget and the frame
   rates? The proposal assumes an Android tablet of about 2016 with an
   OpenGL ES 3.0 graphics chip. If the owner has one, it is the one to

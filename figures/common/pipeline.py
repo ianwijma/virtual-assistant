@@ -42,6 +42,7 @@ def args():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--only", default=None, help="render only these sheets (comma list)")
     ap.add_argument("--validate-kinds", default=None, help="validate only these kinds (comma list)")
+    ap.add_argument("--scale", type=float, default=1.0, help="render tiles at this size (0.5 for quick looks)")
     return ap.parse_args(argv)
 
 
@@ -93,6 +94,10 @@ def build(fig):
         col = default["colours"].get(n) or fig.FIXED_COLOURS.get(n, "#FF00FF")
         alpha = fig.ALPHA.get(n, default["wing_alpha"] if n == "wing" else 1.0)
         mats[n] = materials.make(n, col, alpha, double_sided=n in fig.DOUBLE_SIDED)
+    # a choice may give a material a painted texture: textures = {material: png path}
+    for n, path in default.get("textures", {}).items():
+        if n in mats:
+            materials.set_texture(mats[n], path, default.get("cutout", {}).get(n))
 
     arm = rig.build_armature(fig.ID + "-rig", fig.bones(), collection(RIG))
     pc = collection(PARTS)
@@ -138,6 +143,10 @@ def apply_option(fig, kind_id=None, accessory_id="none"):
         m = bpy.data.materials.get(name)
         if m:
             materials.set_colour(m, col, k["wing_alpha"] if name == "wing" else None)
+    for name, path in k.get("textures", {}).items():
+        m = bpy.data.materials.get(name)
+        if m:
+            materials.set_texture(m, path, k.get("cutout", {}).get(name))
     return k, a
 
 
@@ -180,12 +189,15 @@ def main(fig):
     log("counts", summary["counts"])
     if "validate" in steps:
         from . import validate
-        ok, rep = validate.run(fig, out, kinds=a.validate_kinds.split(",") if a.validate_kinds else None)
+        # a figure whose kinds differ only in colour may name the kinds worth
+        # checking in VALIDATE_KINDS (geometry is the same for the others)
+        kinds = a.validate_kinds.split(",") if a.validate_kinds else getattr(fig, "VALIDATE_KINDS", None)
+        ok, rep = validate.run(fig, out, kinds=kinds)
         summary["validate"] = dict(ok=ok)
         log("validation", "PASSED" if ok else "FAILED")
     if "render" in steps:
         from . import render
-        render.review(fig, out, quick=a.quick, only=a.only.split(",") if a.only else None)
+        render.review(fig, out, quick=a.quick, only=a.only.split(",") if a.only else None, scale=a.scale)
     if "export" in steps:
         from . import export
         summary["export"] = export.run(fig, out)

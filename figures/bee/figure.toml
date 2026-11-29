@@ -74,11 +74,14 @@ fallback = "smile"
 
 [[tag]]
 name = "think"
-does = "Looks up, thinking"
+does = "Puts a hand to its chin and looks up, thinking"
 when = "Working something out before answering"
-kind = "expression"
-expression = "lookUp"          # until a think clip exists: the arms cannot reach the chin, see figures/README.md
-weight = 0.8
+kind = "reaction"
+clip = "clips/think.vrma"
+expression = "lookUp"
+weight = 0.6
+needs = ["arms"]
+fallback = "eye-roll"
 
 [[tag]]
 name = "eye-roll"
@@ -145,7 +148,8 @@ fallback = "smile"
 [states]
 idle = "clips/idle.vrma"
 listening = "clips/listen.vrma"
-thinking = "clips/idle.vrma"   # no think clip yet; the face looks up
+thinking = "clips/think.vrma"  # with lookUp on the face
+winding-down = "clips/wind-down.vrma"   # with aa (a yawn) then relaxed on the face
 speaking = "clips/idle.vrma"
 muted = "clips/stand.vrma"
 asleep = "clips/asleep.vrma"
@@ -156,7 +160,9 @@ flying = "clips/hover.vrma"
 [clips]
 stand = { frames = 1, loops = false }
 idle = { frames = 91, loops = true, parts = { wings-open = 0.5, wing-flutter = 0.15 } }
-wave = { frames = 66, loops = false, channels = ["right-arm", "head"] }
+think = { frames = 91, loops = true, channels = ["right-arm", "head"] }
+wind-down = { frames = 96, loops = false, parts = { wings-open = 0.8 } }
+wave = { frames = 72, loops = false, channels = ["right-arm", "head"] }
 nod = { frames = 36, loops = false, channels = ["head"] }
 shake = { frames = 42, loops = false, channels = ["head"] }
 walk = { frames = 33, loops = true }
@@ -210,11 +216,11 @@ rate = 3.0
 # swings forwards (-). Values are for the left side; the right mirrors.
 
 [limits]
-head = { x = [-8, 20], z = [-35, 35], y = [-6, 6] }
-neck = { x = [-3, 10], z = [-15, 15], y = [-2, 2] }
-shoulder = { y = [0, 10], z = [-20, 15] }
-upperArm = { y = [-35, 40], z = [-60, 35] }
-lowerArm = { z = [-120, 0] }
+head = { x = [-10, 20], z = [-35, 35], y = [-15, 15] }
+neck = { x = [-4, 10], z = [-15, 15], y = [-5, 5] }
+shoulder = { y = [0, 10], z = [-30, 15] }
+upperArm = { y = [-50, 56], z = [-90, 25] }   # y 56: resting at the side; -50: raised; z -90: pointing forward
+lowerArm = { z = [-120, 0], y = [-40, 0] }
 upperLeg = { x = [-40, 30] }
 lowerLeg = { x = [0, 75] }
 wing-fore = { z = [-30, 30] }
@@ -225,6 +231,10 @@ wing-hind = { z = [-30, 30] }
 [[option]]
 name = "kind"
 label = "Kind of bee"
+# Colours are by material role: body (head, body, arms, ruff), stripe (and
+# the stinger), tail, limb (hands, legs, feet, feelers), face-patch, wing,
+# wing-vein. Fixed: face-dark, face-light, tongue, blush, accessory-pink,
+# accessory-gold.
 # addition: "show" lists optional meshes, "shapes" sets body shape keys
 # (body-slim, body-round). Shapes are not in character-control.md, which
 # allows only colours, textures and shown parts; see figures/README.md.
@@ -233,35 +243,35 @@ label = "Kind of bee"
 name = "own"
 label = "Own colours"
 show = ["stripes-two", "wings-clear", "stinger"]
-colours = { body = "#FFCB3D", stripe = "#2B3040", tail = "#2B3040", limb = "#2B3040", stinger = "#2B3040", feeler = "#2B3040", face-patch = "#FFCB3D", ruff = "#FFCB3D", wing = "#D4EBFF", wing-vein = "#6B798F" }
+colours = { body = "#FFCB3D", stripe = "#2B3040", tail = "#2B3040", limb = "#2B3040", face-patch = "#FFCB3D", wing = "#D4EBFF", wing-vein = "#6B798F" }
 preview = "previews/kind-own.png"
 
 [[option.choice]]
 name = "honey"
 label = "Honey bee"
 show = ["stripes-three", "wings-long", "stinger"]
-colours = { body = "#F2B33D", stripe = "#3B2A20", tail = "#3B2A20", limb = "#3B2A20", stinger = "#3B2A20", feeler = "#3B2A20", face-patch = "#F2B33D", ruff = "#F2B33D", wing = "#FFF1D6", wing-vein = "#727681" }
+colours = { body = "#F2B33D", stripe = "#3B2A20", tail = "#3B2A20", limb = "#3B2A20", face-patch = "#F2B33D", wing = "#FFF1D6", wing-vein = "#727681" }
 shapes = { body-slim = 1.0 }
 
 [[option.choice]]
 name = "bumble"
 label = "Bumblebee"
 show = ["stripes-band", "stripes-tail", "ruff", "wings-short"]
-colours = { body = "#FFD23F", stripe = "#24242C", tail = "#F4F1EA", limb = "#24242C", stinger = "#24242C", feeler = "#24242C", face-patch = "#FFD23F", ruff = "#FFD23F", wing = "#D4EBFF", wing-vein = "#687386" }
+colours = { body = "#FFD23F", stripe = "#24242C", tail = "#F4F1EA", limb = "#24242C", face-patch = "#FFD23F", wing = "#D4EBFF", wing-vein = "#687386" }
 shapes = { body-round = 1.0 }
 
 [[option.choice]]
 name = "redtail"
 label = "Red-tailed bumblebee"
 show = ["stripes-tail", "ruff", "face-patch", "wings-short"]
-colours = { body = "#2E2D38", stripe = "#F0602E", tail = "#F0602E", limb = "#2E2D38", stinger = "#F0602E", feeler = "#4A4A5A", face-patch = "#F3D8C4", ruff = "#2E2D38", wing = "#D4EBFF", wing-vein = "#8A93A8" }
+colours = { body = "#2E2D38", stripe = "#F0602E", tail = "#F0602E", limb = "#2E2D38", face-patch = "#F3D8C4", wing = "#D4EBFF", wing-vein = "#8A93A8" }
 shapes = { body-round = 1.0 }
 
 [[option.choice]]
 name = "carpenter"
 label = "Carpenter bee"
 show = ["face-patch", "wings-clear", "stinger"]
-colours = { body = "#2A2A34", stripe = "#6E5BE8", tail = "#6E5BE8", limb = "#2A2A34", stinger = "#6E5BE8", feeler = "#4A4A5A", face-patch = "#D6D0EE", ruff = "#2A2A34", wing = "#6E5BE8", wing-vein = "#4B3DB8" }
+colours = { body = "#2A2A34", stripe = "#6E5BE8", tail = "#6E5BE8", limb = "#2A2A34", face-patch = "#D6D0EE", wing = "#6E5BE8", wing-vein = "#4B3DB8" }
 alpha = { wing = 0.62 }        # addition: a material's opacity
 shapes = { body-slim = 0.43 }
 
@@ -269,14 +279,14 @@ shapes = { body-slim = 0.43 }
 name = "orchid"
 label = "Orchid bee"
 show = ["stripes-three", "wings-clear", "stinger"]
-colours = { body = "#2CC98C", stripe = "#147C8C", tail = "#147C8C", limb = "#147C8C", stinger = "#147C8C", feeler = "#147C8C", face-patch = "#2CC98C", ruff = "#2CC98C", wing = "#E8FFF2", wing-vein = "#609BB1" }
+colours = { body = "#2CC98C", stripe = "#147C8C", tail = "#147C8C", limb = "#147C8C", face-patch = "#2CC98C", wing = "#E8FFF2", wing-vein = "#609BB1" }
 shapes = { body-slim = 0.71 }
 
 [[option.choice]]
 name = "blueband"
 label = "Blue-banded bee"
 show = ["stripes-four", "face-patch", "wings-clear", "stinger"]
-colours = { body = "#34343F", stripe = "#56C8F5", tail = "#56C8F5", limb = "#34343F", stinger = "#56C8F5", feeler = "#4A4A5A", face-patch = "#D2E8F2", ruff = "#34343F", wing = "#D4EBFF", wing-vein = "#8A93A8" }
+colours = { body = "#34343F", stripe = "#56C8F5", tail = "#56C8F5", limb = "#34343F", face-patch = "#D2E8F2", wing = "#D4EBFF", wing-vein = "#8A93A8" }
 shapes = { body-slim = 0.57 }
 
 [[option]]

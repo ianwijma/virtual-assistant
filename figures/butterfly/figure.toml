@@ -1,0 +1,339 @@
+# DRAFT. The first manifest of the butterfly, written while the figure
+# framework is a proposal (docs/design/technical/voice/character-control.md
+# and docs/design/technical/figure/). Fields marked "addition" are not in
+# those documents yet; they are what this figure needed. Numbers come from
+# figures/butterfly/build.py; keep the two in step.
+
+format = 1
+id = "butterfly"
+name = "Butterfly"
+version = "0.1.0"
+licence = "CC-BY-SA-4.0"
+model = "butterfly.vrm"
+parts = ["arms", "legs", "wings", "feelers"]
+moves = "walk"                 # it can also fly; see the open question in animation.md
+depth = [0.6, 1.0]
+
+# addition: no optional meshes. Every wing pattern uses the same four wing
+# sheets and bones; a pattern's outline (a swallowtail's tails, a morpho's
+# round wings) is cut out of its texture's alpha (figure-data.md, options).
+optional = []
+
+[mouth]
+shapes = ["aa", "ih", "ou", "ee", "oh"]   # the VRM vowels; loudness drives "aa"
+
+[look]
+by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
+range = { horizontal = 25, up = 20, down = 20 }   # degrees for a full shape
+
+# ---------------------------------------------------------------- tags
+# The nine common tags, then the butterfly's own.
+
+[[tag]]
+name = "smile"
+does = "Smiles warmly"
+when = "Something is pleasant, or you are thanked"
+kind = "expression"
+expression = "happy"
+weight = 0.7
+
+[[tag]]
+name = "laugh"
+does = "Laughs with its eyes shut tight"
+when = "Something is funny"
+kind = "reaction"
+expression = "happy"
+weight = 1.0
+computed = "laugh-shake"       # the chest's quick shake, from animation.md
+set = { wing-flutter = 1.0 }   # addition: an expression may also set a driver
+fallback = "smile"
+
+[[tag]]
+name = "think"
+does = "Rests its chin on its hand and looks up, thinking"
+when = "Working something out before answering"
+kind = "gesture"
+clip = "clips/think.vrma"
+expression = "lookUp"
+weight = 0.6
+needs = ["arms"]
+
+[[tag]]
+name = "surprised"
+does = "Looks surprised, eyes wide and mouth round"
+when = "Something unexpected happens"
+kind = "expression"
+expression = "surprised"
+set = { wings-open = 1.0, feeler-twitch = 1.0 }
+hold = 1.5
+
+[[tag]]
+name = "sad"
+does = "Looks sad, its wings drooping closed"
+when = "Sharing bad news, or something went wrong"
+kind = "expression"
+expression = "sad"
+set = { wings-open = 0.35 }
+
+[[tag]]
+name = "wink"
+does = "Winks"
+when = "A small joke or a secret"
+kind = "expression"
+expression = "blinkLeft"
+hold = 0.5
+fallback = "smile"
+
+[[tag]]
+name = "eye-roll"
+does = "Rolls its eyes"
+when = "Teasing about something obvious"
+kind = "gesture"
+computed = "eye-roll"          # a gaze path through VRM look-at, from animation.md
+
+[[tag]]
+name = "nod"
+does = "Nods"
+when = "Agreeing, or saying yes"
+kind = "gesture"
+clip = "clips/nod.vrma"        # animation.md computes nods; this clip is a reference and a fallback
+
+[[tag]]
+name = "shake"
+does = "Shakes its head"
+when = "Disagreeing, or saying no"
+kind = "gesture"
+clip = "clips/shake.vrma"
+
+[[tag]]
+name = "wave"
+does = "Waves one hand"
+when = "Greeting someone or saying goodbye"
+kind = "gesture"
+clip = "clips/wave.vrma"
+needs = ["arms"]
+fallback = "smile"
+
+[[tag]]
+name = "spread-wings"
+does = "Spreads its wings wide"
+when = "Showing off, proud of something, or something is wonderful"
+kind = "part"                  # from figure-data.md
+set = { wings-open = 1.0 }
+hold = 2.0
+needs = ["wings"]
+fallback = "smile"
+
+[[tag]]
+name = "fold-wings"
+does = "Folds its wings together over its back"
+when = "Being shy, calm or quiet"
+kind = "part"
+set = { wings-open = 0.0 }
+hold = 3.0
+needs = ["wings"]
+
+[[tag]]
+name = "flutter"
+does = "Flutters its wings quickly"
+when = "Excited, delighted, or eager to help"
+kind = "part"
+set = { wing-flutter = 1.0 }
+hold = 1.0
+needs = ["wings"]
+fallback = "smile"
+
+[[tag]]
+name = "fly"
+does = "Lifts off and hovers for a moment, beating its wings"
+when = "Something is exciting or wonderful"
+kind = "gesture"
+clip = "clips/fly.vrma"        # humanoid part: lift, bob and legs; the wings beat by the driver below
+set = { wing-beat = 1.0 }
+needs = ["wings"]
+fallback = "flutter"
+
+# ---------------------------------------------------------------- states and clips
+
+[states]
+idle = "clips/idle.vrma"
+listening = "clips/listen.vrma"
+thinking = "clips/think.vrma"
+speaking = "clips/idle.vrma"
+muted = "clips/stand.vrma"
+asleep = "clips/asleep.vrma"   # with the face layer's closed eyes (blink)
+walking = "clips/walk.vrma"
+flying = "clips/fly.vrma"
+winding-down = "clips/wind-down.vrma"   # yawn: the face layer opens "aa" and half-closes the eyes
+
+# addition: what each clip is, so the framework knows which loop. "parts" are
+# the driver values the clip's part tracks amount to; the part tracks
+# themselves are in butterfly.glb (VRM Animation carries humanoid bones only).
+[clips]
+stand = { frames = 1, loops = false }
+idle = { frames = 121, loops = true, parts = { wings-open = 0.75, wing-flutter = 0.2 } }
+listen = { frames = 1, loops = false, parts = { wings-open = 0.84 } }
+think = { frames = 91, loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.7 } }
+asleep = { frames = 121, loops = true, parts = { wings-open = 0.02 } }
+fly = { frames = 61, loops = true, parts = { wing-beat = 1.0 } }
+walk = { frames = 33, loops = true }
+wave = { frames = 66, loops = false, channels = ["right-arm", "head"] }
+wind-down = { frames = 90, loops = false, parts = { wings-open = 1.0 } }
+nod = { frames = 36, loops = false, channels = ["head"] }
+shake = { frames = 42, loops = false, channels = ["head"] }
+spread-wings = { frames = 30, loops = false, parts = { wings-open = 1.0 } }   # parts only: in butterfly.glb
+fold-wings = { frames = 30, loops = false, parts = { wings-open = 0.0 } }
+flutter = { frames = 25, loops = true, parts = { wing-flutter = 1.0 } }
+
+# ---------------------------------------------------------------- drivers
+# Axes are the bone's own (Blender) axes. Each wing bone's local z is the
+# wing's fold hinge, which lies in the wing's plane and leans back with it:
+# turning about z folds the wing back (+) or spreads it (-), and both sides
+# fold flat and parallel at the "from" end. .R bones are mirrored. Degrees
+# from the rest pose (wings swept 18 degrees back).
+
+[[driver]]
+name = "wings-open"
+kind = "between"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+from = 70                      # folded upright over the back, together (the joint limit)
+to = -23                       # spread wide, 5 degrees in front of flat (the joint limit)
+rest = 0.75                    # the modelled rest pose
+# addition: folding also turns the wing up in its own plane (about the
+# bone's x), up to this many degrees when folded, following the fold with a
+# smoothstep; it stands the folded wings up over the back.
+raise = { axis = "x", folded = 12 }
+
+[[driver]]
+name = "wing-beat"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 42.5               # full, slow beats: from spread (-23) to nearly folded (62)
+centre = 19.5                  # addition: the beat swings about this angle, not the pose
+rate = 1.0                     # beats a second; a butterfly beats slowly
+# addition: the outer bones trail the beat, so the wing tips bend softly
+follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hind.R.2"], axis = "z", amplitude = 12, lag = 0.25 }
+
+[[driver]]
+name = "wing-flutter"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 14
+rate = 5.0
+follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hind.R.2"], axis = "z", amplitude = 6, lag = 0.15 }
+
+[[driver]]
+name = "feeler-twitch"
+kind = "beat"
+bones = ["feeler.L.2", "feeler.R.2", "feeler.L.3", "feeler.R.3"]
+axis = "x"
+amplitude = 8
+rate = 3.0
+
+# ---------------------------------------------------------------- limits
+# addition: joint limits in degrees, found with figures/common/validate.py so
+# that nothing passes through the head, the body or another wing. Axes as in
+# figures/README.md: x pitches forwards, y tilts or lowers, z turns or swings
+# forwards (-); wing bones by their own axes as above. Values are for the
+# left side; the right mirrors. The arm reaches all five gestures checked in
+# the stress poses: arms resting down, a wave with the hand beside the
+# cheek, the hand under the chin, pointing forward and to the side, both
+# hands together in front.
+
+[limits]
+head = { x = [-10, 20], z = [-40, 40], y = [-10, 10] }
+neck = { x = [-4, 10], z = [-15, 15], y = [-4, 4] }
+shoulder = { y = [-12, 0], z = [-23, 0] }
+upperArm = { y = [-21, 70], z = [-80, 5] }
+lowerArm = { z = [-95, 0], y = [-30, 4] }
+upperLeg = { x = [-40, 30] }
+lowerLeg = { x = [0, 75] }
+wing-fore-1 = { z = [-23, 70], x = [0, 12] }
+wing-hind-1 = { z = [-23, 70], x = [0, 12] }
+wing-fore-2 = { z = [-15, 15] }
+wing-hind-2 = { z = [-15, 15] }
+
+# ---------------------------------------------------------------- options
+
+[[option]]
+name = "pattern"
+label = "Wing pattern"
+# Each choice is one texture for the "wing" material (1024 by 1024, PNG with
+# alpha; the outline is cut out of the alpha) and the colours of the body.
+# The textures are painted by figures/butterfly/wings.py.
+# addition: "cutout" makes a material's alpha a hard cut-out at that
+# threshold (glTF alphaMode MASK); without it the alpha blends (BLEND,
+# sorted), which only the glasswing's clear panes need (rendering.md).
+
+[[option.choice]]
+name = "own"
+label = "Own colours"
+textures = { wing = "textures/wing-own.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#A88EFA", foot = "#4CC4E6", feeler = "#3A3466", collar = "#D8CCFD", wing-root = "#8C78D5" }
+preview = "previews/pattern-own.png"
+
+[[option.choice]]
+name = "monarch"
+label = "Monarch"
+textures = { wing = "textures/wing-monarch.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#FFA858", foot = "#F07A1A", feeler = "#1C1820", collar = "#FFD8B4", wing-root = "#C6844A" }
+
+[[option.choice]]
+name = "morpho"
+label = "Blue Morpho"
+textures = { wing = "textures/wing-morpho.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#8CB8FF", foot = "#2F8BFF", feeler = "#0E1626", collar = "#CBDFFF", wing-root = "#6C90C9" }
+
+[[option.choice]]
+name = "swallowtail"
+label = "Swallowtail"
+textures = { wing = "textures/wing-swallowtail.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#FFD95E", foot = "#FFC83B", feeler = "#1C1820", collar = "#FFEEB7", wing-root = "#C6A94E" }
+
+[[option.choice]]
+name = "peacock"
+label = "Peacock"
+textures = { wing = "textures/wing-peacock.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#F28E7A", foot = "#C8382E", feeler = "#3B2420", collar = "#F9CCC3", wing-root = "#C47464" }
+
+[[option.choice]]
+name = "glasswing"
+label = "Glasswing"
+textures = { wing = "textures/wing-glasswing.png" }
+colours = { body = "#DCC0AE", foot = "#3A2420", feeler = "#1E1414", collar = "#EFE3DB", wing-root = "#AC9588" }
+
+[[option.choice]]
+name = "emerald"
+label = "Emerald swallowtail"
+textures = { wing = "textures/wing-emerald.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#84DDB8", foot = "#2FD39A", feeler = "#10181A", collar = "#C8F0DF", wing-root = "#67AC90" }
+
+[[option.choice]]
+name = "emperor"
+label = "Purple Emperor"
+textures = { wing = "textures/wing-emperor.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#B396EA", foot = "#6B3FB8", feeler = "#231A2A", collar = "#DDD0F6", wing-root = "#8F77BA" }
+
+[[option.choice]]
+name = "sunset"
+label = "Sunset"
+textures = { wing = "textures/wing-sunset.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#FFA97C", foot = "#FF6A3D", feeler = "#15121C", collar = "#FFD8C4", wing-root = "#C48364" }
+
+[[option.choice]]
+name = "orangetip"
+label = "Orange-tip"
+textures = { wing = "textures/wing-orangetip.png" }
+cutout = { wing = 0.5 }
+colours = { body = "#FFE2BE", foot = "#FF8A2A", feeler = "#5A5F6A", collar = "#FFF2E2", wing-root = "#D6C1A9" }

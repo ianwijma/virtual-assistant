@@ -46,3 +46,66 @@ def set_colour(m, colour, alpha=None):
         bsdf.inputs["Alpha"].default_value = alpha
     m.diffuse_color = hex_rgb(colour)[:3] + ((alpha if alpha is not None else m.diffuse_color[3]),)
     m["colour"] = hex_str(colour)
+
+
+# --------------------------------------------------------------------------
+# Textured materials: a painted picture gives the colour and the alpha
+
+
+def load_image(path):
+    """Load (or reload) a PNG by path; the image keeps the file's name."""
+    import os
+    name = os.path.basename(path)
+    im = bpy.data.images.get(name)
+    if im and bpy.path.abspath(im.filepath) == os.path.abspath(path):
+        im.reload()
+        return im
+    im = bpy.data.images.load(path, check_existing=False)
+    im.name = name
+    im.alpha_mode = "STRAIGHT"
+    return im
+
+
+def set_texture(m, path, cutout=None):
+    """Give material m the picture at path for its colour and alpha, on the
+    UV map. The picture's alpha cuts the outline: the material is drawn
+    whole or not at all per sample (dithered), so outlines stay clean and
+    nothing needs sorting; partial alpha (a glass pane) still shows through.
+    cutout: None keeps the alpha as painted; a number in (0, 1) makes it
+    hard at that threshold. Replaces any earlier picture."""
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.get("texture")
+    if tex is None:
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.name = "texture"
+        tex.location = (-420, 260)
+        tex.interpolation = "Linear"
+        uv = nt.nodes.new("ShaderNodeUVMap")
+        uv.name = "uv"
+        uv.uv_map = "UVMap"
+        uv.location = (-640, 200)
+        nt.links.new(uv.outputs["UV"], tex.inputs["Vector"])
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    cut = nt.nodes.get("cutout")
+    for link in list(bsdf.inputs["Alpha"].links):
+        nt.links.remove(link)
+    if cutout is not None:
+        if cut is None:
+            cut = nt.nodes.new("ShaderNodeMath")
+            cut.name = "cutout"
+            cut.operation = "GREATER_THAN"
+            cut.location = (-160, 0)
+            nt.links.new(tex.outputs["Alpha"], cut.inputs[0])
+        cut.inputs[1].default_value = cutout
+        nt.links.new(cut.outputs[0], bsdf.inputs["Alpha"])
+    else:
+        nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    tex.image = load_image(path)
+    m.surface_render_method = "DITHERED"
+    try:
+        m.use_transparent_shadow = True
+    except AttributeError:
+        pass
+    m["texture"] = path
+    return m
