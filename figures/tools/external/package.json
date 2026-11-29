@@ -1,0 +1,13 @@
+{
+  "name": "figure-external-checks",
+  "private": true,
+  "type": "module",
+  "description": "Outside checks of the figures' exported files: Khronos glTF Validator, three.js with three-vrm",
+  "license": "GPL-3.0-only",
+  "dependencies": {
+    "@pixiv/three-vrm": "3.6.0",
+    "@pixiv/three-vrm-animation": "3.6.0",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "three": "0.187.0"
+  }
+}
