@@ -18,10 +18,12 @@ crates/
   ai/         # provider layer
   tailnet/    # remote access backends
   ui/         # shared screens, A2UI renderer
+  tokens/     # generator of the themes, and the working out of a token from the accent
 apps/
   server/  desktop/  mobile/  web-admin/  web-voice/
 design/
   tokens/     # single source for all themes
+  assets/     # bundled fonts, icons, sounds and logo
 docs/
 ```
 
@@ -30,9 +32,12 @@ name.
 
 The tokens in `design/tokens/` are the single source of every theme.
 Our own generator turns them into the themes for Slint, SwiftUI, Jetpack
-Compose and CSS as a build step. See
-[design tokens](design-tokens.md). Where the generator, the bundled
-fonts, icons, sounds and logo, and the translations live is not decided.
+Compose and CSS as a build step. The token source and the bundled
+fonts, icons, sounds and logo live under `design/`. The generator is a
+crate under `crates/`, since it is Rust code. See
+[design tokens](design-tokens.md). English is the only language at
+first, so translations are not worked out now: where they live is looked
+into when a second language is added.
 
 ## Rules
 
@@ -57,6 +62,7 @@ fonts, icons, sounds and logo, and the translations live is not decided.
 Speed to a first working product comes before thorough testing.
 
 - There are few tests. They run in CI, and they must pass.
+- The owner starts the research threads, each in a thread of its own.
 - Each pull request is reviewed by an agent.
 - **A review takes at most two rounds,** and fewer is better. What is
   still open after that is filed as an issue on GitHub, and the pull
@@ -75,14 +81,11 @@ before.
 
 ## Open questions
 
-- Where do the translations live? The strings could sit in one folder
-  at the root with a text direction for each language, or in each crate
-  and app that uses them. Recommendation: one folder, so that every
-  client and the server share one set. Where the token generator and the
-  bundled assets live is a question in
-  [design tokens](design-tokens.md#open-questions).
+- Where the translations live, when a second language is added. English
+  is the only language at first, so this is not worked out now. The
+  strings could sit in one folder at the root with a text direction for
+  each language, or in each crate and app that uses them.
 - Which web address does the project use?
-- How the research threads are run after the merge.
 - Can the development virtual machine run an Android emulator with sound
   and virtual machines inside it? Both need virtualisation inside a
   virtual machine. The Rust toolchain is not installed on it yet either.
