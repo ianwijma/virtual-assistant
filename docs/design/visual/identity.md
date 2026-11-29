@@ -3,8 +3,8 @@
 The name, the feel, and what makes the product recognisable. Part of
 [the visual design](README.md).
 
-Status: agreed. The name is "Heem", until the trade mark registers are
-searched.
+Status: agreed. "Heem" is the accepted name. The trade mark search comes
+before it is used in public.
 
 ## Design
 
@@ -32,12 +32,12 @@ searched.
 - **The logo mark is the glass drop:** a speech bubble that is also a
   head, with two eyes, drawn as clear glass with a bright edge and a glow
   inside. This is "D2. Glass drop" on
-  [the second logo board](examples/logo-board-2.html). It is a candidate
-  like the name, to be drawn properly once the name is settled.
+  [the second logo board](examples/logo-board-2.html). It is a candidate,
+  to be drawn properly.
 - **The name is "Heem",** an old Dutch word for a homestead, the ground
   a home stands on. It is said "haym" in Dutch and "heem" in English.
-  It stands as the candidate until the trade mark registers are
-  searched. This is "Heem" on
+  It is the accepted name. The trade mark registers are searched before
+  it is used in public. This is "Heem" on
   [the second name board](examples/name-board-2.html). The boards and
   mockups drawn before it still show the earlier name or the working
   title.
