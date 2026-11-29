@@ -72,7 +72,7 @@ follow are in [motion.md](../motion.md).
 | [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, chosen from | Chosen from |
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | Approved |
 
-The sheet in the third film is drawn for the film only. It becomes a
+The sheet in the film Lists and feedback is drawn for the film only. It becomes a
 composed component of its own. [lib/film.js](lib/film.js) and
 [lib/film.css](lib/film.css) play a film.
 

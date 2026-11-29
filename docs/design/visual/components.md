@@ -191,4 +191,8 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-None at the moment.
+- The banner has one form that wraps. The banner's page still shows two
+  forms by width: on a phone it has round corners and two lines, the
+  point in bold and what it means under it, and on a tablet or a desktop
+  it runs edge to edge in one line that is cut with dots. The phone and
+  voice mockups use the first. Which of these stay?
