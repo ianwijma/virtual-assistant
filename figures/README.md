@@ -40,7 +40,7 @@ figures/
     build.py         the axolotl: proportions, parts, colour presets, face, poses, clips, limits
     figure.toml      the axolotl's manifest (draft)
   butterfly/
-    build.py         the butterfly: proportions, wings on hinges, patterns, face with lashes, poses, clips, limits
+    build.py         the butterfly: proportions, wings on hinges, body textures, face with lashes, poses, clips, limits
     wings.py         wing outlines, the UV layout and the ten pattern painters (one texture each)
     figure.toml      the butterfly's manifest (draft)
   out/               generated, not in git (see .gitignore)
@@ -300,7 +300,8 @@ or look-at layer that mixes axes keeps to them.
    pose, in each stress pose (`STRESS` in build.py) and in every second
    frame of every clip. Pairs that are meant to touch are listed in
    `ALLOW`: anywhere (the face on the head), or only near a joint, such as
-   an arm where it enters the body. Outside its joint, a joined pair may
+   an arm where it enters the body (a pair listed more than once may touch
+   near any of its joints). Outside its joint, a joined pair may
    still graze (sink less than 0.025 kit units, about 7 mm), such as an
    upper arm lying against a round belly. Hidden contacts, where both
    triangles lie inside a third closed part, do not count.
@@ -400,8 +401,14 @@ the eyes. To paint the blush instead of a see-through blush patch:
 
 **Hands and limbs** (R1-15). `family.hand(wrist, along, front)` for each
 hand (a rigid part on `hand.<side>`); arm tubes with
-`radius=family.arm_radius` (0.13 at the shoulder to 0.11 at the wrist);
-legs 0.11 to 0.12.
+`radius=family.plush_arm_radius` (a soft round shoulder easing to 0.11 at
+the wrist), the tube's path starting well inside the body (the bee's at
+0.20 kit from the middle, a little below the arm's line) through the
+shoulder joint, elbow and wrist, weighted with a soft `blend` (0.13); at
+rest lower the shoulder bone by `family.SHOULDER_DROP` as well as the
+upper arm, so no horizontal stretch of arm shows; allow the arm inside the
+body round the shoulder bone (`("arm.?", "body", ("shoulder.?", 0.56))`;
+a pair may now have several zones). Legs 0.11 to 0.12.
 
 **Three materials and textures** (R1-16, R1-30). In build.py:
 1. An atlas for the body texture: `ATLAS = uv.Atlas((512, 512), {"head": (0, 256, 512, 256), "body": ..., "arm": ..., ...}, pad=2)`.
@@ -466,10 +473,13 @@ or vectors).
 
 A proportion change (R1-04, R1-05), not a rig tweak: the head is round
 and 53 % of the standing height (radii 0.76, 0.74, 0.77 kit; 0.84 m
-standing without the feelers); the belly 10 % wider; the shoulders out at
-the chest's side (the joint 0.62 kit from the middle), the arms thick
-(radius 0.13 to 0.11) and long enough that a raised hand passes beside
-the head; legs of 0.46 kit with a foot shorter than the shin, so a walk
+standing without the feelers); the belly 10 % wider; plush arms
+(`family.plush_arm_radius`: a soft round shoulder, 0.15 easing to 0.11)
+that come out of the upper body's side just under the head. The shoulder
+bone reaches out to the joint (0.64 kit from the middle), so a raised arm
+passes beside the head, and at rest it hangs down too
+(`family.SHOULDER_DROP`, 18 degrees), so there is no shoulder shelf and
+the hands rest by the belly's sides; legs of 0.46 kit with a foot shorter than the shin, so a walk
 reads; the head pivots under the back of the head, and the neck and chest
 share looking up. The wing hinge sits high on the back under the neck,
 the fore wings raised 10 degrees, so the wings frame the head; the hind
@@ -479,18 +489,18 @@ built model (BVH overlap with the head and the face):
 | | |
 |---|---|
 | Head share of the standing height | 0.53 |
-| A straight arm raised beside the head (the shoulder taking 12) | 68 degrees above level, clear |
-| Highest hand clear of the head | 14 mm above the head's middle |
+| A straight arm raised beside the head (the shoulder taking 15) | 66 degrees above level, clear |
+| Highest hand clear of the head | 8 mm above the head's middle |
 | Looking up (head 18, neck 8, chest 8) | 34 degrees, clear |
 
 Gestures (left side terms; `review/gestures.png`):
 
 | Gesture | Pose |
 |---|---|
-| Arms resting at the sides | upper arm 64 below level, 8 forward; elbow 14 |
+| Arms resting at the sides | shoulder down 18, upper arm 46 further down and 14 forward, elbow 42 forward: hands by the belly |
 | A raised hand waving | shoulder up 10, upper arm 46 up, forearm 32 further up: the hand beside the head, above its middle |
 | Pointing high | shoulder up 12, upper arm 56 up and 8 forward, head up 18 (neck 8, chest 6) |
-| Hand under the chin (`think`) | shoulder forward 15, upper arm 40 up and 80 forward, elbow 80, forearm turned 40, hand 20: the hand 1.5 cm under the chin; head tilted towards it, turned a little away and up; the hand pats 3 degrees |
+| Hand under the chin (`think`) | shoulder forward 15, upper arm 30 up and 80 forward, elbow 80, hand 20: the hand 1.2 cm under the chin; head tilted towards it, turned a little away and up; the hand pats 3 degrees |
 | Pointing forward / to the side / across / behind | upper arm 88 forward / level / 95 forward with the shoulder 25 / 35 back |
 | Both hands held together in front | shoulders forward 22, upper arms forward 62 and down 44, elbows 62 |
 | Head | turn 40 (plus neck 15), tilt 15 (plus neck 5), down 20 (neck 10, chest 10), up 18 (neck 8, chest 8) |
@@ -538,53 +548,83 @@ blender --background --factory-startup --python figures/axolotl/build.py -- \
 ```
 
 `--kind` picks one of the nine colour presets (pink, wild, gold, cyan, blue,
-lavender, mint, albino, melanoid); presets change colours only, so the
-validator checks one of them (`VALIDATE_KINDS`). The kinds sheet is
-`review/colours.png`.
+lavender, mint, albino, melanoid). A preset is one painted body texture and
+one face atlas; the geometry is the same for all, so the validator checks
+one of them (`VALIDATE_KINDS`). The kinds sheet is `review/colours.png`.
 
-**Shape.** Like the bee after its second pass: the head (a superquadric,
-`superquadric_gauge`, radii 1.10, 0.78, 0.88, squarer seen from above,
-the face on a `GaugeHead`) sits a little high on a short neck; the body
-tapers above a low belly (`BODY_TAPER`); the shoulders sit just outside
-the narrow chest; the arms are thick and short (0.30 + 0.23 kit, radius
-0.135) with soft mitten hands. Large dot eyes with two highlights, wide
-set, and a short wide smile set low enough that it does not line up with
-the far eye from three-quarter. Three gill stalks a side, each a tube with
-five filaments above and below and a soft tip, two bones each. The tail is
-a swept, slightly flattened body with a fin above and below that runs past
-its tip; it rises off the floor in an upward curve and bends to the
-figure's right, so it shows from the front three-quarter view. 9,950
-triangles, 35 bones (19 humanoid, 12 gill, 4 tail; and 7 end nodes in the `.vrm`), 11 materials.
+**Shape** (R1-03, R1-04). The head is a superquadric (`superquadric_gauge`,
+radii 0.92, 0.68, 0.80 kit, squarer seen from above, an oval from the
+front; the face on a `GaugeHead`): broad and flat, 52 % of the standing
+height. It sits squat on a chunky pear of a body whose top is hidden in
+the head, so no neck shows; the head pivots under the back of the head.
+The shoulders sit high under the head's sides (the joint 0.50 kit out),
+the arms short enough to hang close to the body (0.33 + 0.30 kit, the
+family's radius 0.13 to 0.11, slimmer only at the root hidden in the
+body) with the family's mittens; legs of radius 0.12. Three gill stalks a
+side, each a tube with five filaments above and below and a soft tip, two
+bones each. The tail rests straight back from low on the rump, centred,
+curving gently up; its fin starts as a crest on the lower back and grows
+tall along the tail, with a smaller one below, both running past the tip
+into a paddle, so its end shows beside the body from the front
+three-quarter view. 9,212 triangles, 35 bones (19 humanoid, 12 gill, 4 tail;
+and 7 end nodes in the `.vrm`).
 
-**Materials** are one per colour region, each a clean set of faces:
-`body` (head, body, arms, hands, legs, feet, tail), `belly` (a patch on
-the body), `gills` (stalks), `fringe` (filaments and tips), `fin`, `eye`,
-`eye-rim` (a ring round each eye, pale on dark presets, body-coloured on
-light ones), `mouth`, and fixed `eye-light`, `tongue`, `blush`. The five
-tinted regions (body, belly, gills, fringe, fin) are what a colour mask
-would hold; that is one more than a mask's four channels. The skin is
-matte (`MATERIAL_INPUTS`: roughness 0.78, specular 0.25) and the pastel
-presets are chosen so no channel clips under the review lights: a belly
-one step lighter than its body, not near white.
+**Face.** The family face (`FaceSpec.family`) with the eyes set wide on
+the broad head (30 degrees out, a little larger, the gaze scaled to that
+spacing), the lids for sad and angry, and the family mouth drawn 1.45
+times wider (`MOUTH_WIDE`, a wrapper round `face.mouth_shapes`) for the
+wide gentle smile. The blush is painted.
 
-**Arm range**, with no clipping (left side terms; `review/gestures.png`):
+**Materials and textures** (R1-16, R1-30, R1-09). Two materials, `body` and
+`face`, one primitive each. Each preset's body texture (512 px) holds the
+head with a darker underside and, on the pale presets and the pink, a
+deeper top (so the key light does not wash it white), the blush, the body
+with its soft-edged belly and a darker bottom, the arms, legs, hands, feet
+and tail, the gills, the fringe and the fin, which deepens towards its
+edge. Under each eye, where the eye hides it, a spot a shade darker than
+the head gives the mood lids their colour (`LID_SHADE`: a lid lies a
+little above the head and catches more light). The face atlas is per
+preset (the albino's eyes are deep red). The face material alone is
+rougher (0.9, `MATERIAL_INPUTS`): on the broad flat face the eyes caught a
+wide sheen at the family's 0.6 and read grey. No specular extension.
+
+**Clips.** The walk is `anim.Walk`, a waddle: two short steps in 0.8 s, the
+figure moving 0.108 m a cycle, each swinging foot 13.5 mm clear of the
+floor and never below it, a 9 degree side sway, and the tail swishing in
+an S against the steps (`review/walk-side.png`). The idle is `anim.Idle`
+with the gills swaying and the tail swishing slowly. Clips key the gills'
+first bones and `tail.1` and `tail.2`; the springs carry the gills' second
+bones and `tail.3`, `tail.4`.
+
+**Arm range** (left side terms; `review/gestures.png`). Measured on the
+built model (BVH overlap with the head and the face):
+
+| | |
+|---|---|
+| Head share of the standing height | 0.52 |
+| A straight arm raised beside the head (the shoulder taking 10) | 20 degrees above level, clear |
+| Highest hand clear of the head, head upright | its top 31 mm below the head's middle |
+| The same with the head and chest leaning away (head 7, neck 2, chest 6) | its centre 7 mm below the head's middle, its top 41 mm above |
+| Looking up (head 16, neck 5, chest 5) | 26 degrees, clear |
 
 | Gesture | Pose |
 |---|---|
-| Arms resting at the sides | upper arm 60 below level (66 at the limit) |
-| A raised hand waving | upper arm 34 up and 15 forward, forearm 19 further up; forearm wags 7 and the hand 18 each way, the forearm sways 8 front to back; the hand beside the lower cheek |
-| Hand at the chin (`think`) | upper arm 100 forward, elbow bent up 75, hand against the jaw; head turned and tilted a little away |
-| Pointing forward / to the side | upper arm 84 forward / 8 below level to the side |
-| Both hands together in front | upper arms 100 forward and 10 up, elbows 45 inwards: hands meet before the chest |
-| Arms up | 40 above level (a straight arm meets the head's rim beyond that) |
-| Head | turn 40 (plus neck 15), tilt 12 (plus neck 4), down 18, up 12 |
+| Arms resting at the sides | upper arm 64 below level, 8 forward; elbow 14 |
+| A raised hand waving | shoulder up 8, upper arm 30 up and 18 forward, forearm 8 further up; forearm wags 8 and the hand 16 each way: the hand beside the cheek, in front of the low gill |
+| Hand under the chin (`think`) | shoulder forward 20, upper arm 10 up and 75 forward, elbow 70, forearm up 15: the hand's top under the chin; it pats 3 degrees |
+| Pointing high | shoulder up 10, upper arm 25 up, forearm 40 further up, leaning away as above |
+| Pointing forward / across / behind | upper arm 84 forward / 95 forward with the shoulder 20 / 35 back |
+| Both hands together in front | upper arms 70 forward and 20 down, elbows 50 |
+| Elbow | 90 alone; 75 with the arm 60 forward and 20 down (the hand meets the belly beyond) |
+| Head | turn 40 (plus neck 15), tilt 9 (plus neck 3), down 18 (neck 8), up 16 (neck 5, chest 5) |
 | Gills | flare 30 forward and spread 22, lie back 24 |
 
-**Limits of this figure.** The hand cannot rise above the head's lower
-rim: the head is wide and flat, so a raised hand stays beside the cheek.
-Hands meet in front of the chest, not low over the belly. Each gill and the
-tail end in an end node, so with VRM springs both gill bones and the tail's
-last bone swing.
+**Limits of this figure.** The head is broad, so a straight arm clears it
+only 20 degrees above level, and a hand reaches the head's middle only
+with the elbow bent up and the head and chest leaning away. The head's
+tilt is held to 9 (and 5 in combination): further, its lower edge meets
+the top of the shoulder. Each gill and the tail end in an end node, so
+with VRM springs both gill bones and the tail's last two bones swing.
 
 ## The butterfly
 
@@ -594,46 +634,85 @@ blender --background --factory-startup --python figures/butterfly/build.py -- \
 ```
 
 `--kind` picks one of ten wing patterns (own, monarch, morpho, swallowtail,
-peacock, glasswing, emerald, emperor, sunset, orangetip). Each pattern is
-one 1024 by 1024 texture for the `wing` material, painted by
-`butterfly/wings.py` into `out/butterfly/textures/wing-<id>.png` when it is
-missing or older than the script (`--repaint` forces it), plus the body's
-colours. The patterns change no geometry, so the validator checks one
-(`VALIDATE_KINDS`). Sheets of its own: `review/patterns.png` (every
-pattern, three-quarter front and back) and `review/wings-back.png`.
+peacock, glasswing, emerald, emperor, sunset, orangetip). Each pattern is a
+wing texture (1024 by 512, `wings.py`, painted into
+`out/butterfly/textures/wing-<id>.png` when it is missing or older than
+`wings.py`; `--repaint` forces it), a body texture (512 by 512,
+`body-<id>.png`: the body's colour with a darker underside, the collar,
+feet, feelers and the blush) and the wing set it shows. The validator
+checks one pattern of each wing set (`VALIDATE_KINDS`: own, swallowtail).
+Sheets of its own: `review/patterns.png` (every pattern, three-quarter
+front and back), `review/wings-back.png`, `review/gestures.png` (each
+gesture front and three-quarter, and with the wings spread and folded) and
+`review/walk-side.png` (the walk over a floor line).
+
+**Shape** (R1-04, R1-08). The head is a quad sphere (no poles, so no
+shading crease where the feelers rise), radii 0.86, 0.80, 0.82 kit, 53 %
+of the standing height (1.60 of 3.04 kit). It turns about a point 0.34 kit
+above its base, so looking up swings the back of the head back half as far
+and it stays clear of the wings. A soft pear body with a collar, shoulders
+just outside the chest at 1.24 kit, the family's arms
+(`family.arm_radius`) long enough to raise a hand to the head's middle,
+the family's mittens a tenth larger (`family.hand`), legs of 0.48 kit and
+feet shorter than the shins. The family face (`FaceSpec.family`, eyes and
+mouth a little larger for the larger head) with two lashes on each upper
+lid; in sad and angry the lashes ride on the lowered mood lid. The default
+"own colours" is an apricot body with wings from coral rose near the body
+through a pale dawn band to a deep teal edge, its two colours `OWN_A` and
+`OWN_B` in `wings.py`.
 
 **Wings.** Four thin sheets, two bones each (`wing-fore.L.1`, `.2` ...),
-hanging from `chest`. One mesh per wing covers the union of every
-pattern's outline (`geom.filled_sheet`); the pattern's own outline, tails
-included, is cut out of the texture's alpha (a hard cut-out, glTF `MASK`;
-the glasswing blends for its clear panes). Each wing lies in a plane
-through its hinge, the fore wing tilted 38 degrees top-back so it clears
-the head, the hind wing 15 degrees bottom-back so it clears the body and
-the arms. The bones' local z is the fold hinge in that plane: `lz` -23
-spreads the wings flat, +70 folds them upright and parallel over the back,
-where an `lx` raise of 12 stands them up; the fore wing hangs nearer the
-middle and further back, so it folds inside the hind wing. The outer bone
-bends the outer half softly (`lz` within 15).
+hanging from `chest`, the span 2.6 to 2.8 widths of the first, larger head
+(about three widths of the present one). Two mesh sets on the same bones,
+each trimmed to its outlines and shown by the patterns that use it:
+`wings-round` (the plain and round outlines) and `wings-tailed`. The
+pattern's own outline, tails included, is cut out of the texture's alpha (a
+hard cut-out, glTF `MASK`; the glasswing blends for its clear panes); about
+11 to 14 % of a wing mesh is cut away. In the texture each wing's island is
+turned and packed with the other (`wings.PACK`, found by
+`wings.pack_search`): 67 to 72 % of the texture lies in an island, 60 to
+62 % is opaque wing. Each wing lies in a plane through its hinge low on the
+back (a small body-coloured knob, mostly sunk in the back): the fore wing
+tilted 25 degrees top-back, the hind wing 15 degrees bottom-back. The
+bones' local z is the fold hinge in that plane, the same letter for all
+four: `z` -23 spreads the wings flat, +70 folds them upright and parallel
+over the back, where an `x` raise of 3 stands them up; the fore wing hangs
+nearer the middle and further back, so it folds inside the hind wing. The
+outer bone bends the outer half softly (`z` within 15); it is not a spring:
+the clips and the drivers' `follow` turn it. Wing spots have no highlight
+and an off-centre heart, so they do not read as eyes (R1-06).
 
-**Arm range**, with no clipping (left side terms; found by a search over
-the arm's turns that keeps clear of the posed head and the body):
+**Clips.** The shared walk (`anim.Walk`: light, bouncy steps, 0.168 m a
+cycle of 0.53 s, the foot clearing the floor by 30 mm, the wings
+fluttering up with each step) and idle (`anim.Idle`, with the wings
+opening slowly twice a loop); `think` pats the chin (R1-35); `fly` leaves
+the floor on purpose (`FLOOR_FREE`). The feelers are springs from their
+second bone on; clips turn only `feeler.*.1`.
+
+**Arm and head range**, with no clipping (left side terms; found by a
+search over the arm's turns that keeps clear of the posed head, body and
+wings):
 
 | Gesture | Pose |
 |---|---|
-| Arms resting at the sides | upper arm 62 below level, a little forward (70 at the limit) |
-| A raised hand waving | shoulder up 12, upper arm 9 up, forearm 30 further up: the hand beside the cheek, half a head above the shoulder |
-| Hand at the chin (`think`) | shoulder forward 23, upper arm 37 forward, elbow bent 84; head tipped 6 and turned 10 towards the hand |
-| Pointing forward / to the side | upper arm 80 forward / 4 below level |
-| Both hands together in front | upper arms 64 forward and 23 down, elbows 95 in: the hands meet before the belly |
-| Stretch (wind-down) | upper arm 21 above level, straight, up and out |
-| Head | turn 40 (plus neck 15), tilt 10 (plus neck 4), down 20, up 10 |
+| Arms resting at the sides | upper arm 62 below level, a little forward |
+| A raised hand waving | shoulder up 6, upper arm 30 up, forearm 40 further up: the hand at eye height |
+| Hand under the chin (`think`) | shoulder forward 15, upper arm 40 up and 45 forward, elbow bent 95: the hand touches the chin |
+| Pointing high | shoulder up 6, upper arm 64 up (70 above level), the head tilted 14 away and looking up: the hand's centre level with the head's middle |
+| Pointing across | shoulder forward 20, upper arm 110 forward: the hand half a head past the middle |
+| Pointing behind | upper arm 26 back and 30 down, under the wings; chest, spine and head turned |
+| Pointing forward / to the side | upper arm 85 forward / 4 below level |
+| Both hands together in front | upper arms 57 forward and 20 down, elbows 80 |
+| Looking up | 26 degrees: head 12, neck 4, chest 6, spine 4, with a 40 degree turn and the wings at rest, spread or folded |
+| Head | turn 40 (plus neck 15), tilt 15 (plus neck 5), down 20 (plus neck 10) |
 
-**Limits of this figure.** A hand cannot rise above the head's middle: the
-arms are long for a chibi (0.66 kit from shoulder to wrist) but the head
-is wider than their reach. The VRM Animation files carry the humanoid
-part and the face; wing and feeler motion is each clip's glTF animation in
-`butterfly.vrm` and declared as drivers in `figure.toml`. 9,476 triangles, 33 bones (19 humanoid, 8 wing,
-6 feeler; and 2 end nodes in the `.vrm`), 10 materials, one texture per pattern.
+**Limits of this figure.** A raised arm passes beside the head above 60
+degrees only with the head tilted away from it, so `LIMITS_COMBINED` keeps
+the upper arm within 20 degrees above level for any head turn. 9,940
+triangles drawn (10,832 with both wing sets), 33 bones (19 humanoid, 8
+wing, 6 feeler; and 2 end nodes in the `.vrm`), 3 materials, 4 primitives
+in the file (3 drawn), a body and a wing texture per pattern and one face
+atlas.
 
 ## The review video
 

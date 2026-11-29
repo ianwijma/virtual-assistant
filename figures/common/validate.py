@@ -190,10 +190,18 @@ def zone_bone(pattern, a, b, arm):
 
 
 def allowed_rule(rules, a, b):
+    """(allowed, zone): zone None allows the pair anywhere; otherwise a
+    zone (bone, radius), or a list of them when several rules name the
+    pair (a contact inside any of them is allowed)."""
+    zones = []
     for pa, pb, zone in rules:
         if (match(pa, a) and match(pb, b)) or (match(pa, b) and match(pb, a)):
-            return True, zone
-    return False, None
+            if zone is None:
+                return True, None
+            zones.append(zone)
+    if not zones:
+        return False, None
+    return True, zones[0] if len(zones) == 1 else zones
 
 
 def inside(p, entry):
@@ -216,9 +224,13 @@ def hidden(pa, pb, a, b, data, closed):
 
 def sink(co, entry, centre, r):
     """How deep the points co sink into the closed part entry, ignoring
-    points within r of centre (the joint)."""
+    points within r of centre (the joint); centre and r may be lists (any
+    of several joints)."""
     lo, hi = entry[2], entry[3]
-    m = np.all((co >= lo) & (co <= hi), axis=1) & (np.linalg.norm(co - centre, axis=1) > r)
+    cs, rs = (centre, r) if isinstance(r, (list, tuple)) else ([centre], [r])
+    m = np.all((co >= lo) & (co <= hi), axis=1)
+    for c, rr in zip(cs, rs):
+        m &= np.linalg.norm(co - c, axis=1) > rr
     deepest = 0.0
     bvh = entry[4]
     for p in co[m]:
@@ -257,22 +269,23 @@ def clip_check(objs, arm, rules, label, results, dg, depth_tol=DEPTH_TOL):
             if not pairs:
                 continue
             if ok and zone is not None:
-                bone, radius = zone
-                bn = zone_bone(bone, a, b, arm)
-                if bn is None:
-                    raise RuntimeError(f"zone bone {bone} not found for {a} / {b}")
-                centre = np.array(arm.matrix_world @ arm.pose.bones[bn].head)
-                r = radius * geom.UNIT
+                centres, radii = [], []
+                for bone, radius in (zone if isinstance(zone, list) else [zone]):
+                    bn = zone_bone(bone, a, b, arm)
+                    if bn is None:
+                        raise RuntimeError(f"zone bone {bone} not found for {a} / {b}")
+                    centres.append(np.array(arm.matrix_world @ arm.pose.bones[bn].head))
+                    radii.append(radius * geom.UNIT)
                 keep = []
                 for ia, ib in pairs:
                     pa = ca[ta[ia]].mean(axis=0)
                     pb = cb[tb[ib]].mean(axis=0)
-                    if np.linalg.norm(pa - centre) > r and np.linalg.norm(pb - centre) > r:
+                    if all(np.linalg.norm(pa - c) > r and np.linalg.norm(pb - c) > r for c, r in zip(centres, radii)):
                         keep.append((ia, ib))
                 pairs = keep
                 if pairs and depth_tol > 0:
-                    d = max(sink(ca, data[b], centre, r) if b in closed else 0.0,
-                            sink(cb, data[a], centre, r) if a in closed else 0.0)
+                    d = max(sink(ca, data[b], centres, radii) if b in closed else 0.0,
+                            sink(cb, data[a], centres, radii) if a in closed else 0.0)
                     if d < depth_tol * geom.UNIT:
                         pairs = []
             if pairs:

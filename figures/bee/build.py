@@ -46,10 +46,13 @@ BODY = {"base": (0.75, 0.44, 0.42, 0.86), "slim": (0.64, 0.38, 0.37, 0.86),
         "round": (0.82, 0.46, 0.45, (1.06, 0.92))}
 BODY_TAPER = 0.8
 
-# shoulders out at the chest's side, arms thick (family.LIMB_R) and long
-# enough that the hand reaches the head's middle when raised
-ARM_Y = 1.12
-SHOULDER_X, ELBOW_X, WRIST_X = 0.62, 0.96, 1.27
+# plush arms (family.plush_arm_radius) out of the upper body's side just
+# under the head; the shoulder bone reaches out to the joint, so a raised
+# arm clears the head, and at rest it hangs down too (SHOULDER_DROP): no
+# shoulder shelf
+ARM_Y = 1.15
+SHOULDER_X, ELBOW_X, WRIST_X = 0.64, 0.94, 1.21
+ARM_ROOT = 0.20
 HIP = (0.24, 0.56, 0.0)
 KNEE = (0.24, 0.33, 0.0)
 ANKLE = (0.24, 0.11, 0.0)
@@ -432,8 +435,11 @@ def build_parts():
 
     for s, side in ((1, "L"), (-1, "R")):
         p = G.Part(f"arm.{side}", group="always")
-        path = [(s * 0.32, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0), (s * (WRIST_X + 0.02), ARM_Y, 0)]
-        v, f = G.tube(path, family.arm_radius, ring=12, seg=12, cap_rings=3)
+        # the root sits a little low inside the body, so the shoulder stays
+        # under the head when it turns and tips
+        path = [(s * ARM_ROOT, ARM_Y - 0.07, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
+                (s * (WRIST_X + 0.02), ARM_Y, 0)]
+        v, f = G.tube(path, family.plush_arm_radius, ring=12, seg=14, cap_rings=3)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("arm"), path if s > 0 else path, ref=(0, 1, 0)))
         Ps.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
@@ -588,7 +594,7 @@ def skin_rules():
     for s, side in ((1, "L"), (-1, "R")):
         R[f"arm.{side}"] = dict(points=[(s * 0.10, ARM_Y, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
                                         (s * WRIST_X, ARM_Y, 0)],
-                                bones=[f"shoulder.{side}", f"upperArm.{side}", f"lowerArm.{side}"], blend=0.08)
+                                bones=[f"shoulder.{side}", f"upperArm.{side}", f"lowerArm.{side}"], blend=0.13)
         R[f"leg.{side}"] = dict(points=[(s * HIP[0], HIP[1], 0), (s * KNEE[0], KNEE[1], 0),
                                         (s * ANKLE[0], ANKLE[1], 0)],
                                 bones=[f"upperLeg.{side}", f"lowerLeg.{side}"], blend=0.05,
@@ -609,7 +615,7 @@ LIMITS = {
     "chest": {"x": (-8, 10), "y": (-6, 6)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
     "head": {"x": (-18, 20), "z": (-40, 40), "y": (-15, 15)},
-    "shoulder.LR": {"y": (-15, 5), "z": (-25, 15)},
+    "shoulder.LR": {"y": (-15, 22), "z": (-25, 15)},
     "upperArm.LR": {"y": (-72, 68), "z": (-95, 35)},
     "lowerArm.LR": {"z": (-125, 0), "y": (-40, 0)},
     "upperLeg.LR": {"x": (-50, 35)},
@@ -622,28 +628,32 @@ LIMITS_COMBINED = {
     "chest": {"x": (-8, 10), "y": (-6, 6)},
     "neck": {"x": (-8, 10), "z": (-15, 15), "y": (-5, 5)},
     "head": {"x": (-18, 12), "z": (-40, 40), "y": (-8, 8)},
-    "shoulder.LR": {"y": (-10, 0), "z": (-15, 10)},
-    "upperArm.LR": {"y": (-8, 42), "z": (-40, 30)},
-    "lowerArm.LR": {"z": (-70, 0), "y": (-30, 0)},
+    "shoulder.LR": {"y": (-15, 0), "z": (-15, 10)},
+    "upperArm.LR": {"y": (-32, 42), "z": (-46, 35)},
+    "lowerArm.LR": {"z": (-76, 0), "y": (-30, 0)},
     "upperLeg.LR": {"x": (-50, 20)},
-    "lowerLeg.LR": {"x": (0, 70)},
+    "lowerLeg.LR": {"x": (0, 82)},
 }
 
 # --------------------------------------------------------------------------
 # Poses and clips. A pose is {bone: [(axis, degrees), ...]}; '.LR' mirrors.
 # One-sided poses are written in the left side's terms and moved with right().
 
-ARM_REST = {"upperArm.L": [("y", 64), ("z", -8)], "lowerArm.L": [("z", -14)]}
+# at rest the arm hangs from the shoulder bone too, close to the body, the
+# hands by the belly's sides
+ARM_REST = {"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 46), ("z", -14)],
+            "lowerArm.L": [("z", -42), ("y", 4)]}
 STAND = {
-    "upperArm.LR": [("y", 64), ("z", -8)],
-    "lowerArm.LR": [("z", -14)],
+    "shoulder.LR": [("y", family.SHOULDER_DROP)],
+    "upperArm.LR": [("y", 46), ("z", -14)],
+    "lowerArm.LR": [("z", -42), ("y", 4)],
 }
 # a hand raised beside the head, above its middle, palm out
 ARM_WAVE = {"shoulder.L": [("y", -10)], "upperArm.L": [("y", -46), ("z", -6)], "lowerArm.L": [("y", -32)],
             "hand.L": [("y", 0)]}
 # the hand under the chin, the elbow forward and low
-ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -40), ("z", -80)],
-             "lowerArm.L": [("z", -80), ("y", 40)], "hand.L": [("z", 20)]}
+ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -30), ("z", -80)],
+             "lowerArm.L": [("z", -80), ("y", 0)], "hand.L": [("z", 20)]}
 # both hands held together in front of the belly
 HANDS_TOGETHER = {"shoulder.LR": [("z", -22)], "upperArm.LR": [("z", -62), ("y", 44)], "lowerArm.LR": [("z", -62)]}
 ARM_POINT_FORWARD = {"upperArm.L": [("z", -88), ("y", 0)], "lowerArm.L": [("z", -4)]}
@@ -668,7 +678,7 @@ def wave(t):
     """The right hand raised beside the head, waving three times."""
     up = ease_in_out(t, 0.0, 0.18) * (1 - ease_in_out(t, 0.82, 1.0))
     sw = math.sin((t - 0.18) / 0.64 * 3 * G.TAU) if 0.18 < t < 0.82 else 0.0
-    rest = right({**ARM_REST, "shoulder.L": [("y", 0)], "hand.L": [("y", 0)]})
+    rest = right({**ARM_REST, "hand.L": [("y", 0)]})
     raised = right(ARM_WAVE)
     p = blend_poses(rest, raised, up)
     p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("y", 9 * sw * up)])
@@ -700,7 +710,7 @@ def wind_down(t):
     shiver = math.sin(t * G.TAU * 6) * ease_in_out(t, 0.3, 0.4) * (1 - ease_in_out(t, 0.5, 0.62))
     droop = ease_in_out(t, 0.75, 1.0)
     stretched = {"upperArm.LR": [("y", -50), ("z", 6)], "lowerArm.LR": [("z", -8)], "shoulder.LR": [("y", -10)]}
-    base = {**STAND, "shoulder.LR": [("y", 0)]}
+    base = dict(STAND)
     p = blend_poses(base, stretched, up)
     p.update({"chest": [("x", -6 * up + 4 * droop)], "spine": [("x", -3 * up)],
               "head": [("x", -14 * up + 10 * droop + 1.5 * shiver), ("y", 4 * droop)],
@@ -741,7 +751,8 @@ def _walk_parts(t, state):
 
 # a quick, light-footed walk: two steps in 0.6 s
 WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.07, bob=0.055, sway=5,
-              twist=5, arm=24, arms={"upperArm.L": [("y", 64), ("z", -8)], "lowerArm.L": [("z", -16)]},
+              twist=5, arm=22, arms={"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 44), ("z", -12)],
+                                     "lowerArm.L": [("z", -18)]},
               extra=_walk_parts)
 walk = WALK
 
@@ -778,7 +789,7 @@ def hover(t):
         "upperLeg.LR": [("x", -12 - 4 * math.sin(ph + 0.6))],
         "lowerLeg.LR": [("x", 30 + 6 * math.sin(ph + 1.0))],
         "foot.LR": [("x", 28)],
-        "upperArm.LR": [("y", 46 + 4 * math.sin(ph)), ("z", -14)],
+        "shoulder.LR": [("y", 10)], "upperArm.LR": [("y", 38 + 4 * math.sin(ph)), ("z", -14)],
         "lowerArm.LR": [("z", -28)],
         "head": [("x", -4 - 2 * math.sin(ph + 0.4))],
         "wing-fore.LR.1": [("z", -BEAT_AMP * b)], "wing-hind.LR.1": [("z", -BEAT_AMP * 0.9 * b)],
@@ -831,7 +842,7 @@ STRESS = {
     "arms-up": {"shoulder.LR": [("y", -12)], "upperArm.LR": [("y", -56), ("z", -4)], "lowerArm.LR": [("z", -6)],
                 "head": [("x", -6)]},
     "arms-forward": {"upperArm.LR": [("z", -95), ("y", 0)], "lowerArm.LR": [("z", -4)]},
-    "arms-back": {"upperArm.LR": [("y", 64), ("z", 35)]},
+    "arms-back": {"shoulder.LR": [("y", family.SHOULDER_DROP)], "upperArm.LR": [("y", 50), ("z", 35)]},
     "wave-high": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -34)], "hand.L": [("y", -12)]}),
                   "head": [("y", 8), ("z", -10), ("x", -4)]},
     "wave-low": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -14)], "hand.L": [("y", 22)]}),
@@ -906,7 +917,9 @@ REVIEW_SHEETS = {"gestures": gestures_sheet, "walk-side": walk_sheet}
 ALLOW = [
     ("head", "body", ("neck", 0.62)), ("head", "face*", None),
     ("body", "ruff", None), ("ruff", "head", None),
-    ("arm.?", "body", ("upperArm.?", 0.42)), ("arm.?", "ruff", ("upperArm.?", 0.44)),
+    # the plush arm's root lies inside the upper body and comes out of its side
+    ("arm.?", "body", ("shoulder.?", 0.56)), ("arm.?", "body", ("upperArm.?", 0.42)),
+    ("arm.?", "ruff", ("upperArm.?", 0.44)),
     ("arm.?", "acc-scarf", ("upperArm.?", 0.44)),
     ("hand.?", "arm.?", ("hand.?", 0.22)),
     # a hand may rest on the belly, and an arm lie against it, but not sink in

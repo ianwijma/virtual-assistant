@@ -162,6 +162,18 @@ def squashed(w, h, lift=0.0, flat=0.0, top_k=1.0):
     return fn
 
 
+def oval(W, H, cy, top_flat=0.45):
+    """A round mouth whose top arc is flatter than its bottom."""
+    def fn(u, v):
+        su = math.sin(u * math.pi / 2)
+        c = math.sqrt(max(0.0, 1 - su * su))
+        x = W * su
+        top = cy + H * (top_flat + (1 - top_flat) * c) * c ** 0.5
+        bot = cy - H * c
+        return x, bot + (top - bot) * (v + 1) / 2
+    return fn
+
+
 def shifted(fn, dx, dy):
     def g(u, v):
         x, y = fn(u, v)
@@ -338,7 +350,7 @@ def eye_shapes(spec, side):
     closed = lid_line(w, -0.42 * h, 0.30 * h, 0.18 * w, widen=1.06)
     # Laugh: an arch high in the eye; its in-betweens are the eye pushed up
     # from below by the cheek.
-    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.27 * w, widen=1.08)
+    happy = lid_line(w, 0.30 * h, -0.78 * h, 0.33 * w, widen=1.08)
     open_ = ellipse(w, h)
     if getattr(spec, "lids", False):
         angry = sad = open_  # the lid comes down instead (lid_shapes)
@@ -410,14 +422,14 @@ def mouth_shapes(spec):
     M = {
         "neutral": ("d", dict(W=W, H=H, top=top)),
         "aa": ("d", dict(W=W * 1.15, H=H * 1.75, top=top * 1.4)),
-        "ih": ("d", dict(W=W * 1.32, H=H * 1.0, top=top * 1.05, curve=0.012)),
+        "ih": ("d", dict(W=W * 1.32, H=H * 1.06, top=top * 1.05, curve=0.012)),
         "ou": ("o", dict(W=W * 0.55, H=H * 0.66, cy=-0.02)),
-        "ee": ("d", dict(W=W * 1.38, H=H * 1.08, top=top * 1.1, curve=0.03)),
+        "ee": ("d", dict(W=W * 1.38, H=H * 1.22, top=top * 1.1, curve=0.03)),
         "oh": ("o", dict(W=W * 0.85, H=H * 0.95, cy=-0.035)),
         "happy": ("d", dict(W=W * 1.35, H=H * 1.25, top=top * 1.2, curve=0.045)),
         "smile": ("d", dict(W=W * 1.22, H=H * 1.0, top=top * 1.1, curve=0.04)),
         # a small pout, flat below and round above: speech opens it downwards
-        "sad": ("shout", dict(W=W * 0.85, H=H * 0.42, bottom=-0.035, droop=0.035)),
+        "sad": ("shout", dict(W=W * 1.0, H=H * 0.34, bottom=-0.035, droop=0.03)),
         "angry": ("shout", dict(W=W * 1.05, H=H * 0.55, bottom=-0.07, droop=0.03)),
         "surprised": ("o", dict(W=W * 0.62, H=H * 0.75, cy=-0.03)),
         "relaxed": ("arc", dict(R=0.09, span=math.pi * 0.6, thick=0.02, mid=-0.02, up=False)),
@@ -429,7 +441,9 @@ def mouth_shapes(spec):
             shapes[key] = mouth_d(p["W"], p["H"], p["top"], p.get("curve", 0.0))
             tongue[key] = ((0.0, p["top"] - p["H"] * 0.7, 1.0), dict(rx=0.52 * p["W"], ry=0.27 * p["H"]))
         elif kind == "o":
-            shapes[key] = ellipse(p["W"], p["H"], cy=p["cy"])
+            # an O with a flatter top, so on a mood's arched mouth it opens
+            # round instead of rising to a point
+            shapes[key] = oval(p["W"], p["H"], p["cy"])
             tongue[key] = ((0.0, p["cy"] - p["H"] * 0.55, 1.0), dict(rx=0.5 * p["W"], ry=0.3 * p["H"]))
         elif kind == "shout":
             shapes[key] = mouth_shout(p["W"], p["H"], p["bottom"], p["droop"])

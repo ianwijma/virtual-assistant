@@ -1,13 +1,14 @@
-# DRAFT. The first manifest of the butterfly, written while the figure
-# framework is a proposal (docs/design/technical/voice/character-control.md
-# and docs/design/technical/figure/). Fields marked "addition" are not in
-# those documents yet; they are what this figure needed. Numbers come from
-# figures/butterfly/build.py; keep the two in step.
+# DRAFT. The manifest of the butterfly, written while the figure framework
+# is a proposal (docs/design/technical/voice/character-control.md and
+# docs/design/technical/figure/). Fields marked "addition" are not in those
+# documents yet; they are what this figure needed. Numbers come from
+# figures/butterfly/build.py; keep the two in step. The [limits] section is
+# written by the export (common/manifest.py) between its two marker lines.
 
 format = 1
 id = "butterfly"
 name = "Butterfly"
-version = "0.1.0"
+version = "0.2.0"
 licence = "CC-BY-SA-4.0"
 model = "butterfly.vrm"
 parts = ["arms", "legs", "wings", "feelers"]
@@ -20,7 +21,17 @@ depth = [0.6, 1.0]
 # cut out of its texture's alpha (figure-data.md, options).
 optional = ["wings-round", "wings-tailed"]
 
+# Three materials (rendering.md's budget): "body" (one painted texture per
+# pattern: head, body with a darker underside, collar, arms, hands, legs,
+# feet, feelers, the blush), "face" (a 64 px atlas of the face's flat
+# colours, the same for every pattern) and "wing" (the pattern's texture
+# with alpha). The textures are painted by figures/butterfly/build.py and
+# wings.py into out/butterfly/textures/; the default pattern's are in
+# butterfly.vrm.
+
 # The mouth shapes are the VRM vowel presets in butterfly.vrm; loudness drives "aa".
+# They add onto every mood's mouth: no expression mutes the mouth, and only
+# the closed-eye ones (happy, relaxed) stop blinking.
 # Gaze is VRM look-at by expression; its range and origin are in butterfly.vrm.
 
 [look]
@@ -31,18 +42,18 @@ by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are pai
 
 [[tag]]
 name = "smile"
-does = "Smiles warmly"
+does = "Smiles warmly, eyes open"
 when = "Something is pleasant, or you are thanked"
 kind = "expression"
-expression = "happy"
-weight = 0.7
+expression = "smile"           # a custom expression in butterfly.vrm: open eyes pushed up by the cheeks, mouth corners up
+weight = 1.0
 
 [[tag]]
 name = "laugh"
 does = "Laughs with its eyes shut tight"
 when = "Something is funny"
 kind = "reaction"
-expression = "happy"
+expression = "happy"           # the closed-eye laugh, at full weight only
 weight = 1.0
 computed = "laugh-shake"       # the chest's quick shake, from animation.md
 set = { wing-flutter = 1.0 }   # addition: an expression may also set a driver
@@ -52,11 +63,10 @@ fallback = "smile"
 name = "think"
 does = "Rests its chin on its hand and looks up, thinking"
 when = "Working something out before answering"
-kind = "gesture"
-clip = "clips/think.vrma"
-expression = "lookUp"
-weight = 0.6
+kind = "reaction"
+clip = "clips/think.vrma"      # the clip's face looks up and aside (its gaze track); the hand pats the chin
 needs = ["arms"]
+fallback = "eye-roll"
 
 [[tag]]
 name = "surprised"
@@ -168,9 +178,14 @@ winding-down = "clips/wind-down.vrma"   # the clip yawns: "aa", the eyes half cl
 
 # addition: what each clip is, so the framework knows which loop. "parts" are
 # the driver values the clip's part tracks amount to. A clip's humanoid bones
-# and face are in clips/<name>.vrma; its part tracks (wings, feelers) are the
-# glTF animation of the same name in butterfly.vrm. Both start at 0 and have
-# the same length, which the files give.
+# and face are in clips/<name>.vrma; its part tracks (all four wing bones of
+# a side, the feelers' first bones) are the glTF animation of the same name
+# in butterfly.vrm. Both start at 0 and have the same length, which the
+# files give. The feelers' other bones belong to the springs: no clip keys
+# them. The wings' outer bones are not springs: the clips and the drivers'
+# `follow` turn them. walk: the figure moves `stride` metres in each `cycle`
+# seconds; the framework plays the cycle at the path's speed (stride /
+# cycle) so the planted foot does not slide.
 [clips]
 stand = { loops = false }
 idle = { loops = true, parts = { wings-open = 0.75, wing-flutter = 0.2 } }
@@ -178,7 +193,7 @@ listen = { loops = false, parts = { wings-open = 0.84 } }
 think = { loops = true, channels = ["right-arm", "head"], parts = { wings-open = 0.7 } }
 asleep = { loops = true, parts = { wings-open = 0.02 } }
 fly = { loops = true, parts = { wing-beat = 1.0 } }
-walk = { loops = true }
+walk = { loops = true, stride = 0.168, cycle = 0.5333 }
 wave = { loops = false, channels = ["right-arm", "head"] }
 wind-down = { loops = false, parts = { wings-open = 1.0 } }
 nod = { loops = false, channels = ["head"] }
@@ -195,7 +210,7 @@ flutter = { loops = true, parts = { wing-flutter = 1.0 } }
 # wing's plane and leans back with it: turning about z folds the wing back (+)
 # or spreads it (-), and both sides fold flat and parallel at the "from" end.
 # Degrees from the rest pose (wings swept 18 degrees back). The feeler
-# vectors are export.json's manifest_axes; regenerate them if bones move.
+# vector is export.json's manifest_axes; regenerate it if bones move.
 
 [[driver]]
 name = "wings-open"
@@ -233,52 +248,60 @@ follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hin
 [[driver]]
 name = "feeler-twitch"
 kind = "beat"
-bones = ["feeler.L.2", "feeler.R.2", "feeler.L.3", "feeler.R.3"]
-axis = { "feeler.L.2" = [0.033, 0.894, -0.446], "feeler.L.3" = [-0.969, 0.245, 0.021] }
+bones = ["feeler.L.1", "feeler.R.1"]   # the chains' roots; the springs carry the rest
+axis = [-0.035, 0.302, -0.953]   # the figure's x (a nod) in the node's axes, export.json manifest_axes
 amplitude = 8
 rate = 3.0
 
 # ---------------------------------------------------------------- limits
-# addition: joint limits in degrees, found with figures/common/validate.py so
-# that nothing passes through the head, the body or another wing. Axes as in
-# figures/README.md, "Axes in the manifest": humanoid bones in VRM's
-# normalised frame (x to the figure's left, y up, z forward): x pitches
-# forwards, y turns to the left or swings an arm back (+), z tilts the head to
-# the right (+) or raises an arm (+); wing bones by their own axes as above.
-# Values are for the left side; the right mirrors. The stress poses check:
-# arms resting, a wave with the hand at eye height, the hand under the chin,
-# pointing forward, to the side, high (70 degrees above level), across the
-# body and behind (under the wings, with the body turned), both hands
-# together, looking up 26 degrees (head 12, neck 4, chest 6, spine 4) with
-# and without a turn, each with the wings at rest, spread and folded.
-# Not safe on its own: an arm raised past 60 degrees (upperArm z above 54
-# with the shoulder) passes beside the head only with the head tilted about
-# 14 degrees away from it (head z, plus neck 5); the point-high pose does so.
+# Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
+# format is described in common/manifest.py and figures/README.md. Wing
+# bones use their own axes: z is the fold hinge (+ folds, - spreads), x the
+# raise in the wing's plane. Not safe on its own: an arm raised past 60
+# degrees passes beside the head only with the head tilted about 14 degrees
+# away from it (the point-high pose does so); [limits.combined] keeps the
+# arm low enough for any head turn.
 
-[limits]
-head = { x = [-12, 20], y = [-40, 40], z = [-15, 15] }
-neck = { x = [-4, 10], y = [-15, 15], z = [-5, 5] }
-chest = { x = [-6, 10], y = [-12, 12], z = [-4, 4] }
-spine = { x = [-4, 6], y = [-8, 8] }
-shoulder = { z = [0, 6], y = [-20, 0] }
-upperArm = { z = [-70, 64], y = [-110, 40] }
-lowerArm = { y = [-110, 0], z = [-4, 52] }
-upperLeg = { x = [-40, 30] }
-lowerLeg = { x = [0, 75] }
-wing-fore-1 = { z = [-23, 70], x = [0, 3] }
-wing-hind-1 = { z = [-23, 70], x = [0, 3] }
-wing-fore-2 = { z = [-15, 15] }
-wing-hind-2 = { z = [-15, 15] }
+# limits: begin
+[limits]                      # joint limits: one axis at a time, every other joint at rest
+head = [{ axis = "x", range = [-12, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+neck = [{ axis = "x", range = [-4, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-4, 4] }]
+spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }]
+upperArm = [{ axis = "z", range = [-70, 64] }, { axis = "y", range = [-110, 40] }]
+shoulder = [{ axis = "z", range = [0, 6] }, { axis = "y", range = [-20, 0] }]
+lowerArm = [{ axis = "y", range = [-110, 0] }, { axis = "z", range = [-4, 52] }]
+upperLeg = [{ axis = "x", range = [-40, 30] }]
+lowerLeg = [{ axis = "x", range = [0, 75] }]
+"wing-fore.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+"wing-hind.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+"wing-fore.2" = [{ axis = "z", range = [-15, 15] }]
+"wing-hind.2" = [{ axis = "z", range = [-15, 15] }]
+
+[limits.combined]             # safe together: any mix of these on all joints at once is clear
+head = [{ axis = "x", range = [-12, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+neck = [{ axis = "x", range = [-4, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+chest = [{ axis = "x", range = [-6, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-4, 4] }]
+spine = [{ axis = "x", range = [-4, 6] }, { axis = "y", range = [-8, 8] }]
+upperArm = [{ axis = "z", range = [-66, 20] }, { axis = "y", range = [-45, 6] }]
+shoulder = [{ axis = "z", range = [0, 6] }, { axis = "y", range = [-15, 0] }]
+lowerArm = [{ axis = "y", range = [-62, 0] }, { axis = "z", range = [0, 30] }]
+upperLeg = [{ axis = "x", range = [-40, 30] }]
+lowerLeg = [{ axis = "x", range = [0, 75] }]
+"wing-fore.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+"wing-hind.1" = [{ axis = "x", range = [0, 3] }, { axis = "z", range = [-23, 70] }]
+# limits: end
 
 # ---------------------------------------------------------------- options
 
 [[option]]
 name = "pattern"
 label = "Wing pattern"
-# Each choice is one texture for the "wing" material (1024 by 512, PNG with
-# alpha; the outline is cut out of the alpha), the wing set it shows and the
-# colours of the body.
-# The textures are painted by figures/butterfly/wings.py.
+# Each choice is one body texture (512 by 512: the body's colour with a
+# darker underside, the collar, feet, feelers and blush), one wing texture
+# (1024 by 512, PNG with alpha; the outline is cut out of the alpha) and
+# the wing set it shows. The textures are painted by
+# figures/butterfly/build.py and wings.py.
 # addition: "cutout" makes a material's alpha a hard cut-out at that
 # threshold (glTF alphaMode MASK); without it the alpha blends (BLEND,
 # sorted), which only the glasswing's clear panes need (rendering.md).
@@ -286,79 +309,69 @@ label = "Wing pattern"
 [[option.choice]]
 name = "own"
 label = "Own colours"
-textures = { wing = "textures/wing-own.png" }
+textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#FFBE98", foot = "#F0727F", feeler = "#1E3A44", collar = "#FFE2D1" }
 preview = "previews/pattern-own.png"
 
 [[option.choice]]
 name = "monarch"
 label = "Monarch"
-textures = { wing = "textures/wing-monarch.png" }
+textures = { body = "textures/body-monarch.png", wing = "textures/wing-monarch.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#FFA858", foot = "#F07A1A", feeler = "#1C1820", collar = "#FFD8B4" }
 
 [[option.choice]]
 name = "morpho"
 label = "Blue Morpho"
-textures = { wing = "textures/wing-morpho.png" }
+textures = { body = "textures/body-morpho.png", wing = "textures/wing-morpho.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#8CB8FF", foot = "#2F8BFF", feeler = "#0E1626", collar = "#CBDFFF" }
 
 [[option.choice]]
 name = "swallowtail"
 label = "Swallowtail"
-textures = { wing = "textures/wing-swallowtail.png" }
+textures = { body = "textures/body-swallowtail.png", wing = "textures/wing-swallowtail.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
-colours = { body = "#FFD95E", foot = "#FFC83B", feeler = "#1C1820", collar = "#FFEEB7" }
 
 [[option.choice]]
 name = "peacock"
 label = "Peacock"
-textures = { wing = "textures/wing-peacock.png" }
+textures = { body = "textures/body-peacock.png", wing = "textures/wing-peacock.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#F28E7A", foot = "#C8382E", feeler = "#3B2420", collar = "#F9CCC3" }
 
 [[option.choice]]
 name = "glasswing"
 label = "Glasswing"
-textures = { wing = "textures/wing-glasswing.png" }
+textures = { body = "textures/body-glasswing.png", wing = "textures/wing-glasswing.png" }
 show = ["wings-round"]
-colours = { body = "#DCC0AE", foot = "#3A2420", feeler = "#1E1414", collar = "#EFE3DB" }
 
 [[option.choice]]
 name = "emerald"
 label = "Emerald swallowtail"
-textures = { wing = "textures/wing-emerald.png" }
+textures = { body = "textures/body-emerald.png", wing = "textures/wing-emerald.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
-colours = { body = "#84DDB8", foot = "#2FD39A", feeler = "#10181A", collar = "#C8F0DF" }
 
 [[option.choice]]
 name = "emperor"
 label = "Purple Emperor"
-textures = { wing = "textures/wing-emperor.png" }
+textures = { body = "textures/body-emperor.png", wing = "textures/wing-emperor.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#EBC2C4", foot = "#6B3FB8", feeler = "#231A2A", collar = "#F6E4E4" }
 
 [[option.choice]]
 name = "sunset"
 label = "Sunset"
-textures = { wing = "textures/wing-sunset.png" }
+textures = { body = "textures/body-sunset.png", wing = "textures/wing-sunset.png" }
 cutout = { wing = 0.5 }
 show = ["wings-tailed"]
-colours = { body = "#FFA97C", foot = "#FF6A3D", feeler = "#15121C", collar = "#FFD8C4" }
 
 [[option.choice]]
 name = "orangetip"
 label = "Orange-tip"
-textures = { wing = "textures/wing-orangetip.png" }
+textures = { body = "textures/body-orangetip.png", wing = "textures/wing-orangetip.png" }
 cutout = { wing = 0.5 }
 show = ["wings-round"]
-colours = { body = "#FFE2BE", foot = "#FF8A2A", feeler = "#5A5F6A", collar = "#FFF2E2" }
