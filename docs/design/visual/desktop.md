@@ -45,10 +45,11 @@ Status: agreed.
   several kinds of view, so that a later feature can use the one that
   fits it.
 - **A notification appears at the top right of the desktop,** outside
-  the launcher, as a clear glass card. Three show, newest on top; when
-  there are more, the further ones lie stacked behind the third, and a
-  touch on the third opens them all into one long list anchored at the
-  top that scrolls past the foot of the screen. This is "Top-right stack" on
+  the launcher, as a clear glass card. Three show, newest on top; further
+  ones lie behind the third as a deck, shown by their edges alone, with no
+  count. A touch on the third opens them all as one long list anchored at
+  the top that scrolls off the foot of the screen; it closes with a touch
+  outside, Esc, or a "Show less" pill. This is "Top-right stack" on
   [the desktop notification board](examples/desktop-notification-board.html).
 - **The settings of the device are a view of the launcher.** They are
   opened from the launcher, as in Raycast, and the launcher shows them in

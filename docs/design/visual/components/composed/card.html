@@ -74,7 +74,7 @@
     <div class="opts">
       <div class="stack" style="width:340px"><span class="cap-under">A timer, in a list</span><div class="list float">
         <div class="row row-float glass card tap "><i data-i="bell"></i><span class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Reminder, 08:00</span></span><span class="row-end"><span class="row-time">now</span></span></div>
-        <div class="glass card card-big is-new"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">now</span></div><div class="card-num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">Stop</span></div></div>
+        <div class="glass card card-big is-new"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">now</span></div><div class="card-num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div>
         <div class="row row-float glass card tap "><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">Sam added milk</span></span><span class="row-end"><span class="row-time">1 h</span></span></div>
       </div></div>
       <div class="stack" style="width:340px"><span class="cap-under">A checklist, in a glass column</span><div class="glass col-g">
@@ -86,9 +86,16 @@
   </div>
 </section>
 
-<section class="spec undecided">
-  <h2>Which actions a timer shows in each state</h2>
-  <p>Pause and Stop are drawn as plain buttons only so that the card can be shown. Which buttons a running timer, a paused one and a ringing one have, and which is the one primary action, is an open question.</p>
+<section class="spec">
+  <h2>A timer in its three states</h2>
+  <p>The large card has three buttons in each state. <b>Running:</b> Pause, +1 minute and Cancel. <b>Paused:</b> Resume, +1 minute and Cancel. <b>Ringing:</b> Stop, +1 minute and Restart. While a timer rings, Stop is the one primary button. Cancel and Restart are quiet; Restart starts the timer again at its full time.</p>
+  <div class="demo" data-ground="bare">
+    <div class="opts">
+      <div class="stack" style="width:340px"><span class="cap-under">Running</span><div class="glass card card-big"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">now</span></div><div class="card-num">04:32</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div>
+      <div class="stack" style="width:340px"><span class="cap-under">Paused</span><div class="glass card card-big"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">paused</span></div><div class="card-num">04:32</div><div class="actions"><span class="btn">Resume</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div></div></div>
+      <div class="stack" style="width:340px"><span class="cap-under">Ringing</span><div class="glass card card-big"><div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">now</span></div><div class="card-num">00:00</div><div class="actions"><span class="btn btn-primary">Stop</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Restart</span></div></div></div>
+    </div>
+  </div>
 </section>
 
 <section class="spec">
@@ -108,9 +115,9 @@
   </div>
 </section>
 
-<section class="spec undecided">
+<section class="spec">
   <h2>The look of the waiting mark</h2>
-  <p>The card marks a change that has not reached home yet with a small crossed cloud and the words Waiting to send, in the second line, as the phone mockup draws it. The look of this mark is not decided: its icon, its words, and whether it is a line of text or a chip at the end of the row.</p>
+  <p>A change that has not reached home yet carries a second line with a small crossed cloud and the words <b>Waiting to send</b>, on rows and on settings alike. The second line is drawn on the row in the States section above.</p>
 </section>
 
 <section class="spec">

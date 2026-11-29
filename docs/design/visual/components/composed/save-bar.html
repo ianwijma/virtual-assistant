@@ -109,7 +109,7 @@
 
 <section class="spec undecided">
   <h2>While home cannot be reached</h2>
-  <p>A setting that needs home still looks as usual and can be changed. <b>Save keeps the change on the device</b> and marks it "Waiting to send"; the top bar counts what waits, and the marks go when it is sent. The bar has to say this somewhere. <b>Proposed:</b> the bar says what Save will do, on a second line. <b>Other reading:</b> the bar itself says "waiting to send" once saved. The look of the mark is not decided; it is drawn as the phone does, a small cloud icon with the words.</p>
+  <p>A setting that needs home still looks as usual and can be changed. <b>Save keeps the change on the device</b> and marks it "Waiting to send"; the top bar counts what waits, and the marks go when it is sent. The bar has to say this somewhere. <b>Proposed:</b> the bar says what Save will do, on a second line. <b>Other reading:</b> the bar itself says "waiting to send" once saved. The mark is decided: a second line with a small crossed cloud and the words "Waiting to send", which takes the place of the setting's second line while it waits.</p>
   <div class="demo" data-ground="bare">
     <div class="stack w-full" style="max-width:420px">
       <figure class="cell w-full"><div class="glass save-bar is-offline"><span class="save-text"><span class="save-count">2 changes</span><span class="save-sub"><i data-i="cloudoff"></i>Save keeps them on this device</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Proposed: before Save, the bar says where the changes will be kept</figcaption></figure>
@@ -125,27 +125,18 @@
   </div>
 </section>
 
-<section class="spec undecided">
+<section class="spec">
   <h2>Where the dot sits on a row with a value and on a heading</h2>
-  <p>On a setting and on a field the changed dot sits <b>after the label</b>. The mockups put it elsewhere on a row with a value (in the gutter before the row, as the core row does) and on a section heading. <b>Proposed:</b> after the title or the words everywhere, so one rule holds. The save bar counts the dots.</p>
-  <div class="demo" data-ground="plain" data-cap="proposed">
-    <div class="stack w-full" style="gap:var(--s-2)">
-      <div class="label"><span class="t-dot">Display <i class="dot accent"></i></span></div>
-      <div class="list">
-        <div class="row"><span class="row-main"><span class="row-title t-dot">Chat text size <i class="dot accent"></i></span></span><span class="row-end"><span class="row-val">Large</span></span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Language</span></span><span class="row-end"><span class="row-val">English</span></span></div>
-      </div>
-      <span class="cap-under" style="padding:0 var(--pad)">Proposed: after the title, before the value, and after a heading</span>
-    </div>
-  </div>
-  <div class="demo" data-ground="plain" data-cap="as the core row has it today">
+  <p>On a setting and on a field the changed dot sits <b>after the label</b>, and on a row with a value it sits after the title and before the value. <b>A heading carries no dot</b>: only the changed setting does. A part that holds a changed setting out of sight does carry it, after its name: a group that is folded shut, and a row that leads to a page with a change inside. The save bar counts the dots.</p>
+  <div class="demo" data-ground="plain">
     <div class="stack w-full" style="gap:var(--s-2)">
       <div class="label">Display</div>
       <div class="list">
-        <div class="row is-changed"><span class="row-main"><span class="row-title">Chat text size</span></span><span class="row-end"><span class="row-val">Large</span></span></div>
+        <div class="row"><span class="row-main"><span class="row-title t-dot">Chat text size <i class="dot accent"></i></span></span><span class="row-end"><span class="row-val">Large</span></span></div>
         <div class="row"><span class="row-main"><span class="row-title">Language</span></span><span class="row-end"><span class="row-val">English</span></span></div>
+        <div class="row tap"><span class="row-main"><span class="row-title t-dot">Night dimming <i class="dot accent"></i></span></span><span class="row-end"><span class="row-val">On</span><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
       </div>
-      <span class="cap-under" style="padding:0 var(--pad)">Today: in the gutter before the row; a heading has no dot</span>
+      <span class="cap-under" style="padding:0 var(--pad)">The heading has no dot; the changed row has it after its title, and so does the row that leads to a page with a change inside</span>
     </div>
   </div>
 </section>

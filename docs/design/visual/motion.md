@@ -59,6 +59,9 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **The line under the open area of the tab bar moves to the newly opened
   area.** How it moves is an open question; the options are on
   [the film](components/motion/tab-bar-line.html).
+- **The notification stack opens and folds as in the film.** The deck of
+  cards fans out into the long list and folds back; see
+  [the film](components/motion/notification-stack.html).
 - **The small movements have no tokens of their own yet.** The time
   between things that arrive one after another, and the distance of a
   nudge or a shake, are worked out from the timing and spacing tokens

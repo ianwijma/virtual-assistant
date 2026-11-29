@@ -117,6 +117,20 @@ composed from them are being built and shown to the owner four at a time.
   card grown large in place in its list or column, showing the content of
   its sheet. Nothing is dimmed and it is not modal. After the 10 seconds
   it folds back into a row. This is "A" of question 5 on [the first composed board](examples/composed-1-board.html).
+- **While a timer rings, Stop is the one primary button,** on its card
+  and in its sheet, in every client. This is option A of question 4 on
+  [the second composed board](examples/composed-2-board.html).
+- **A timer has three buttons in each state.** Running: Pause, +1 minute
+  and Cancel. Paused: Resume, +1 minute and Cancel. Ringing: Stop, +1
+  minute and Restart. Cancel and Restart are quiet buttons, and Restart
+  starts the timer again at its full time (a reading).
+- **A change that waits to be sent carries a second line with a crossed
+  cloud and the words "Waiting to send",** on rows and on settings alike.
+  On a setting it takes the place of the setting's second line while it
+  waits. This is option B of question 6 on
+  [the second composed board](examples/composed-2-board.html).
+- **The checklist's sheet ends with a row "Add an item".** It has no
+  button under the list, and there is no "Clear ticked" for now.
 - **The composed level holds 37 components,** built from the core ones,
   with the cards of the A2UI catalog last (timer and alarm, checklist,
   note, email, approval prompt, device picker, feedback preview and media
@@ -172,7 +186,10 @@ composed from them are being built and shown to the owner four at a time.
 - **The leave sheet names up to two changes and counts the rest:** "Wake
   word, Night dimming and 2 more have changed."
 - **The dot of a change sits after the name of the setting and before its
-  value, on every kind of line.**
+  value, on every kind of line.** A heading does not carry the dot; only
+  the changed setting does. A part that holds a changed setting out of
+  sight does carry it, after its name: a group that is folded shut, and a
+  row that leads to a page with a change inside.
 - **In the top bar the count of waiting changes is a chip.** At the root
   of an area it says "2 waiting"; drilled in it shows only the icon and
   the number.
@@ -196,12 +213,17 @@ composed from them are being built and shown to the owner four at a time.
   moves to the newly opened area. This is "E" of [the tab bar highlight
   board](examples/tab-bar-on-board.html). How the line moves is in
   [motion](motion.md).
-- **At the top right three notification cards show.** When there are more,
-  the further ones lie stacked behind the third, like a deck. A touch on
-  the third opens them all into one long list that stays anchored at the
-  top and runs down past the foot of the screen, where it scrolls. Opening
-  and closing are animated. How the list closes is not decided. This is a
-  reading of the owner's answer.
+- **At the top right three notification cards show.** Further ones lie
+  behind the third as a deck, shown by their edges alone, with no count. A
+  touch on the third opens them all as one long list that stays anchored
+  at the top and runs off the foot of the screen, where it scrolls. While
+  the list is open no card leaves by itself, and the 8 seconds start again
+  when it folds back. Opening and closing are animated. This is "D" of the
+  film [Notification stack](components/motion/notification-stack.html).
+- **The opened list of notification cards closes with a touch or click
+  outside the list, with Esc on a keyboard, or with a small "Show less"
+  pill above the first card.** There is no timeout. The pill stays in view
+  while the list scrolls.
 - **A snoozed notification says so in its second line,** as the kind of
   thing and the time, such as "Reminder snoozed until 8:00", with the
   small alarm icon in front. The same holds for every kind that can be
@@ -318,26 +340,19 @@ dark, built from [components.css](examples/components.css).
   their questions asked four at a time.
 - Reading: where a client cannot blur what is behind a sheet, it shows
   the dim layer without the blur.
-- Reading: the owner answered the stack of notification cards with "3
-  notifications, with the 3rd one having additional once stacked below
-  it, tapping on the 3rd one will expand all of them into a large list.
-  Not sure how to make them all collapse, maybe a timeout. Or maybe
-  another way. All should be animated as well when expanding it should
-  stay at the top and have the list just go below the screen." The
-  reading: at the top right three cards show; when there are more, the
-  further ones lie stacked behind the third, like a deck; a touch on the
-  third opens them all into one long list that stays anchored at the top
-  and runs down past the foot of the screen, where it scrolls; opening
-  and closing are animated.
 - Reading: the snoozed line names the kind of the notification in one
   word, taken from its source (Reminder, Email, Question, List), and the
   time in the person's own clock format.
-- Is Stop the main (primary) button on the timer card in the stage
-  column?
-  Suggested answer: Yes.
-- Which buttons does a timer have in each state?
-  Suggested answer: Running: Pause, Add 1 minute and Cancel. Ringing:
-  Stop as the main button.
+- Reading: the owner wrote the timer's buttons as "Running: pause, +1
+  minute, cancel; Paused: resume, +1 minute, cancel; Ringing: stop, +1
+  minute, restart; of course capitalised the first character of the
+  words." The reading: the button reads "+1 minute" with the plus sign,
+  not "Add 1 minute"; Cancel and Restart are quiet buttons, and Restart
+  starts the timer again at its full time.
+- Reading: "a setting group that expands" means any part that hides a
+  changed setting until it is opened: a folded group, and a row that
+  leads to a page with the change inside. Each carries the dot after its
+  name.
 - Does the stage column have a heading?
   Suggested answer: No. “Say something” is shown as a quiet empty line.
 - Does the colour wheel show hex values?
@@ -352,21 +367,9 @@ dark, built from [components.css](examples/components.css).
   the pane or under it?
   Suggested answer: A glass pane with Continue inside it, and a compact
   form in the admin panel.
-- Which mark shows that a change is waiting to be sent: a cloud with a
-  line through it or a clock, and is it a chip or a line of text?
-  Suggested answer: A cloud with a line through it, as a line of text,
-  on rows. On a setting page, a warning chip.
 - Are the account switch, the “Not Alex?” menu and the person and device
   pickers of A2UI one component, the person picker?
   Suggested answer: Yes, in two forms: a row of photos, and a menu.
-- The checklist sheet has two “Add an item” actions. Should one be
-  dropped?
-  Suggested answer: Keep the row, make “Clear ticked” quiet, and drop
-  the button.
-- How does the opened list of notification cards close again? The
-  owner's ideas: after a time by itself, or another way. Options are on
-  the film [Notification
-  stack](components/motion/notification-stack.html).
 - In the side bar of a personal device, the four areas a person pins are
   marked with a pencil, but no mockup draws it. How does editing them
   work there?
@@ -427,9 +430,6 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: The count, with a second line “Save keeps them on
   this device”. After Save the bar goes, and each changed setting
   carries the “Waiting to send” mark.
-- Does a heading carry the dot of a change when something under it
-  changed?
-  Suggested answer: Yes, after its text.
 - What happens to Discard while saving?
   Suggested answer: It is dimmed, and the count stays until saving is
   done.

@@ -37,15 +37,8 @@
 /* Folding back and leaving: quicker, no overshoot. */
 .fx-close .nc, .fx-leave .nc { transition: transform var(--tb) var(--ease), opacity var(--tb) var(--ease); }
 
-/* The count chip on the third card's corner. */
-.nchip-w { position: absolute; right: -8px; top: 0; z-index: 200; transform: translateY(var(--cy, 0px)); transition: transform var(--tb) var(--ease); }
-.chip.accent.nchip { zoom: 1.3; opacity: 0; box-shadow: var(--shadow-1);
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid);transition: opacity var(--tb) var(--ease); }
-.chip.accent.nchip.on { opacity: 1; }
 .nc > * { transition: opacity var(--tb) var(--ease); }
 .nc.peek > * { opacity: 0; }
-.nchip.pop { animation: chip-pop var(--tb) var(--spring); }
-@keyframes chip-pop { 0% { scale: .8; } 100% { scale: 1; } }
 
 /* "Show less": a quiet glass pill above the first card; it stays put while the list scrolls. */
 .nless-w { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; pointer-events: none; z-index: 150; }
@@ -79,26 +72,26 @@
   pointer-events: none; animation: tap-ring var(--ts) var(--ease) forwards; }
 @keyframes tap-ring { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(3); opacity: 0; } }
 
-.noanim .nc, .noanim .nchip, .noanim .nchip-w, .noanim .nless, .noanim .nlist { transition: none !important; }
+.noanim .nc, .noanim .nless, .noanim .nlist { transition: none !important; }
 
 /* Reduced motion: no springs and no travel; a card only fades (the places change at once). */
-.reduced-motion .nc, .reduced-motion .nchip, .reduced-motion .nless { transition: opacity 100ms linear !important; animation: none !important; }
+.reduced-motion .nc, .reduced-motion .nless { transition: opacity 100ms linear !important; animation: none !important; }
 .reduced-motion .nlist { transition: none !important; }
 .reduced-motion .nless, .reduced-motion .nless.on { transform: none; }
 .reduced-motion .tap-ring { animation-duration: 100ms; }
 @media (prefers-reduced-motion: reduce) {
-  .nc, .nchip, .nless { transition: opacity 100ms linear !important; animation: none !important; }
+  .nc, .nless { transition: opacity 100ms linear !important; animation: none !important; }
   .nlist { transition: none !important; }
 }
 </style></head>
 <body><div class="film backdrop accent-tide" id="film">
-<div class="film-head"><span class="t">Notification stack</span><span class="s">Wide screen</span></div>
+<div class="film-head"><span class="t">Notification stack</span><span class="s">Wide screen · D was chosen</span></div>
 <div class="arena" id="arena">
   <div class="lg" id="lg"><div class="lg-k"></div><div class="lg-l"></div><div class="lg-t"></div><p class="lg-p"></p>
     <div class="lg-tm" id="tm"><i class="dot"></i><span></span></div><div class="lg-bar" id="bar"><i></i></div><div class="lg-flag"></div></div>
   <div class="slice wallpaper compact accent-tide" id="slice"><div class="zw" id="zw">
     <div class="surface win" id="win"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="nstack" id="stack"><div class="nless-w"><span class="glass-thick nless" id="less"></span></div><div class="nlist" id="nlist"></div><span class="nchip-w" id="chipw"><span class="chip accent nchip" id="chip"><span class="chip-n"></span></span></span></div>
+    <div class="nstack" id="stack"><div class="nless-w"><span class="glass-thick nless" id="less"></span></div><div class="nlist" id="nlist"></div></div>
     <span class="kbd esc" id="esc">Esc</span>
   </div></div>
 </div>
@@ -108,7 +101,7 @@
 <script>
 function ic(n) { return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
 var $ = function (s) { return document.querySelector(s); };
-var film = $('#film'), f = Film, stack = $('#stack'), nlist = $('#nlist'), chip = $('#chip'), less = $('#less'), esc = $('#esc'), arena = $('#arena');
+var film = $('#film'), f = Film, stack = $('#stack'), nlist = $('#nlist'), less = $('#less'), esc = $('#esc'), arena = $('#arena');
 var Q = location.search, RUN = (Q.match(/run=(\w+)/) || [])[1], SLOWQ = /slow/.test(Q) && !RUN, K = SLOWQ ? 3 : 1;
 less.innerHTML = ic('caret-down') + 'Show less';
 if (SLOWQ) film.classList.add('slow');
@@ -142,9 +135,6 @@ function layout() {
     else o = { y: 2 * STEP + 2 * PK + 'px', sx: .86, sy: 1, op: r === 4 ? .6 : 0, z: 80 - r, x: '0px', d: '0s' };
     put(e, o); e.classList.toggle('peek', !open && r > 2);
   });
-  var cnt = Math.max(0, n - 3), txt = '+' + cnt;
-  var ct = chip.querySelector('.chip-n'); if (ct.textContent !== txt && cnt > 0) { chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop'); } ct.textContent = txt;
-  $('#chipw').style.setProperty('--cy', 2 * STEP + H - 12 + 'px'); chip.classList.toggle('on', !open && cnt > 0);
   less.classList.toggle('on', open && pill);
   nlist.style.setProperty('--scroll', -scroll + 'px');
   var tm = $('#tm'); tm.classList.toggle('paused', open); tm.querySelector('span').textContent = 'Leaving timers (8 s each): ' + (open ? 'paused while open' : 'running');
@@ -177,15 +167,15 @@ var third = function () { return shown[2]; };
 
 /* ---------- the scenes ---------- */
 async function s1() {
-  await scene(function () { fill(0); nextI = 0; pill = false; f.hide(); legend({ k: 'Scene 1 · arriving', l: '1', t: 'Cards arrive one by one', p: 'The newest card grows at the top and the others slide down. The fourth and fifth tuck behind the third like a deck.', flag: 'Choice: edges plus a small count chip (+2) on the third card, not edges alone.' }); });
+  await scene(function () { fill(0); nextI = 0; pill = false; f.hide(); legend({ k: 'Scene 1 · arriving', l: '1', t: 'Cards arrive one by one', p: 'The newest card grows at the top and the others slide down. The fourth and fifth tuck behind the third like a deck.', flag: 'Choice: edges alone, with no count.' }); });
   await f.say('A new card grows from its top edge; the cards under it slide down', 't-base · spring');
   await w(500);
   for (var i = 0; i < 3; i++) { await arrive(); await w(900); }
   await f.say('Three cards show; the next ones tuck behind the third', 't-base · spring · the deck edges are 12 px apart');
   await arrive(); await w(900); await arrive(); await w(700);
-  await f.say('Two edges peek out, each narrower and fainter; a small count says how many hide', 'edges + count chip · t-base');
+  await f.say('Two edges peek out, each narrower and fainter, and no count', 'edges only · t-base');
   await w(1900);
-  await f.say('More arrive: still two edges, the count grows', 'count pops · t-base · spring');
+  await f.say('More arrive: still two edges', 't-base · spring');
   for (var j = 0; j < 3; j++) { await arrive(); await w(800); }
   await w(1500);
 }
@@ -202,7 +192,7 @@ async function s2() {
 }
 async function s2b() {
   await scene(function () { fill(8); pill = false; f.hide(); f.touch(); legend({ k: 'Scene 2b · leaving', l: '2b', t: 'Leaving while folded and while open', p: 'Folded, each card leaves about 8 s after it came, the oldest first. Open, nothing leaves; the timers wait and run on when it folds again.', flag: 'Choice: timers pause while the list is open and restart from 8 s when it folds back.' }); });
-  await f.say('Folded: the oldest cards leave first (shortened here), the count ticks down', 'leaves by itself after about 8 s · t-base');
+  await f.say('Folded: the oldest cards leave first (shortened here)', 'leaves by itself after about 8 s · t-base');
   await w(900);
   for (var i = 0; i < 3; i++) { await leave(shown.length - 1); await w(700); }
   await f.say('Open the list: the 8 s timers wait; nothing leaves while it is open', 'timers paused');
@@ -236,9 +226,9 @@ async function sC() {
   await tap(less); closeDeck(); await w(1700); f.hide();
 }
 async function sD() {
-  await scene(function () { f.hide(); setOpenInstant(true); legend({ k: 'Scene 3 · closing, way D', l: 'D', t: 'Outside, Esc or the pill', p: 'All three, and no timeout: the list stays open until one of them. Touch outside, the Esc key on a keyboard, or the "Show less" pill.', flag: 'Choice: no timeout in D.' }); f.touch(); esc.classList.add('on'); });
+  await scene(function () { f.hide(); setOpenInstant(true); legend({ k: 'Scene 3 · closing, way D', l: 'D', t: 'Outside, Esc or the pill (chosen)', p: 'All three, and no timeout: the list stays open until one of them. Touch outside, the Esc key on a keyboard, or the "Show less" pill.', flag: 'D was chosen: no timeout.' }); f.touch(); esc.classList.add('on'); });
   f.show(); await w(500);
-  await f.say('D, one of three: a touch outside', 'no timeout');
+  await f.say('D was chosen. One of three: a touch outside', 'no timeout');
   await tap($('#win'), .55, .55); closeDeck(); await w(1000);
   await tap(third().querySelector('.hd'), .4, .5); openDeck(); await w(1100);
   await f.say('D, two of three: the Esc key', 'keyboard');

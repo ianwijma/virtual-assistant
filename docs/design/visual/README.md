@@ -66,11 +66,13 @@ One look for every screen the system has:
 - **The four areas are set per device,** on that device.
 - **A notification is the same card, placed by the width of the
   screen.** This follows the width and not the kind of device. On a wide screen it is a glass card at the top right, and
-  three show at the top right. When there are more, the further ones lie
-  stacked behind the third, like a deck. A touch on the third opens them
-  all into one long list that stays anchored at the top and runs down past
-  the foot of the screen, where it scrolls; opening and closing are
-  animated. On a narrow screen it enters the top of the Overview's list.
+  three show at the top right. Further ones lie behind the third as a deck,
+  shown by their edges alone, with no count. A touch on the third opens
+  them all as one long list that stays anchored at the top and runs off
+  the foot of the screen, where it scrolls. While it is open no card
+  leaves by itself, and the 8 seconds start again when it folds back. It
+  closes with a touch outside, Esc, or a "Show less" pill; opening and
+  closing are animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
   assistant. It is called "Notifications" on every device. It has three
@@ -276,8 +278,8 @@ The boards in `examples/`:
 | [pink-red-board.html](examples/pink-red-board.html) | Three pinks and three reds for the built-in accents | Chosen from |
 | [glance-bar-board.html](examples/glance-bar-board.html) | What fills the last place of the idle tablet's shelf, in three ways | To choose from |
 | [composed-1-board.html](examples/composed-1-board.html) | Ten questions on the first composed components, each with its options drawn | Chosen from |
-| [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | To choose from |
-| [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | To choose from |
+| [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | Chosen from |
+| [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | Chosen from |
 
 No board is waiting to be made. New ones are added here as subjects come
 up.

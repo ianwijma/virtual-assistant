@@ -75,7 +75,7 @@ Eight so far. The rest follow, four at a time.
 
 ## How the core components move
 
-Three films show the components being used: what a press, a choice, a
+Six films show the components being used: what a press, a choice, a
 drag and an opening look like, with the timing tokens at work named
 under each. A film is a page that plays by itself, over and over. Add
 `?reduced` to its address to see it with reduced motion. The rules they
@@ -87,6 +87,8 @@ follow are in [motion.md](../motion.md).
 | [Fields and menus](motion/fields-and-menus.html) | Text field, message field, search, code, select and menu, swatch, link | Approved |
 | [Menu opening](motion/menu-opening.html) | Four ways a menu can open, each also four times slower, chosen from | Chosen from |
 | [Lists and feedback](motion/lists-and-feedback.html) | Row, a row lifting into a sheet, bubble, banner, progress, badge and avatar | Approved |
+| [Tab bar line](motion/tab-bar-line.html) | Four ways the line under the open area of the tab bar moves | To choose from |
+| [Notification stack](motion/notification-stack.html) | The deck of cards, its opening into a list and four ways to close it | Chosen from |
 
 The sheet in the film Lists and feedback is drawn for the film only. It becomes a
 composed component of its own. [lib/film.js](lib/film.js) and
