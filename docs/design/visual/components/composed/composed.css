@@ -49,3 +49,12 @@
 @import url("audit-log.css");
 @import url("image-gallery.css");
 @import url("character-card.css");
+
+/* Desktop launcher, people, timeline */
+@import url("launcher-head.css");
+@import url("launcher-results.css");
+@import url("launcher-foot.css");
+@import url("action-panel.css");
+@import url("clipboard-item.css");
+@import url("person-picker.css");
+@import url("timeline.css");

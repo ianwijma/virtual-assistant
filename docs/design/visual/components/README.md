@@ -6,7 +6,7 @@ follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films.
 The five mockups are redrawn from them, and the owner has agreed to the
-redraw. Of the 37 composed components, twelve are approved; the rest are
+redraw. Of the 37 composed components, sixteen are approved; the rest are
 built four at a time.
 
 ## How it is built up
@@ -14,7 +14,7 @@ built four at a time.
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Twelve of 37 approved; the rest are built four at a time |
+| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md) | Sixteen of 37 approved; the rest are built four at a time |
 | 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
 
 A level is started when the owner has approved the level under it.
@@ -60,7 +60,7 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-Twelve of 37 are approved, and four more are to review. The rest follow, four at a time.
+Sixteen of 37 are approved, and four more are to review. The rest follow, four at a time.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
@@ -76,10 +76,14 @@ Twelve of 37 are approved, and four more are to review. The rest follow, four at
 | [Page head](composed/page-head.html) | Settings | The top of a settings page: the path, the title and one sentence. | Approved |
 | [Settings group](composed/settings-group.html) | Settings | A section of setting lines under a heading, on a plain surface. | Approved |
 | [Quiet states](composed/quiet-states.html) | States | The one pattern for waiting, nothing in it and home cannot be reached, built from the approved wait line, banner, count chip and empty sentence. | Approved |
-| [Notification card](composed/notification-card.html) | Notifications | The card that appears at the top right of a screen 600 wide and up, and the stack of them: a header line and one line of text, no buttons. | To review |
-| [Notification list](composed/notification-list.html) | Notifications | The hub "Notifications", with three sections: Needs attention, Being worked on and Settled. Every item is a card. | To review |
-| [Danger section](composed/danger-section.html) | Settings | The end of a settings page, "Dangerous actions": quiet danger-coloured rows that grow in place into a section asking for the action's word to be typed. | To review |
-| [Chat bar](composed/chat-bar.html) | Talking | The message field with its send button, in a floating glass pill at the foot of a chat. | To review |
+| [Notification card](composed/notification-card.html) | Notifications | The card that appears at the top right of a screen 600 wide and up, and the stack of them: a header line and one line of text, no buttons. | Approved |
+| [Notification list](composed/notification-list.html) | Notifications | The hub "Notifications", with three sections: Needs attention, Being worked on and Settled. Every item is a card. | Approved |
+| [Danger section](composed/danger-section.html) | Settings | The end of a settings page, "Dangerous actions": quiet danger-coloured rows that grow in place into a section asking for the action's word to be typed. | Approved |
+| [Chat bar](composed/chat-bar.html) | Talking | The message field with its send button, in a floating glass pill at the foot of a chat. | Approved |
+| [Conversation](composed/conversation.html) | Talking | The chat thread: the person's and the assistant's bubbles, cards in line between them, a line while the assistant listens or thinks, a bubble that was not sent, and one sentence when nothing has been said. | To review |
+| [Stage column](composed/stage-column.html) | Talking | The narrow glass column beside the figure on a wide screen: what was said, the cards in their plain form, and the chat bar at the foot. | To review |
+| [Call header](composed/call-header.html) | Talking | The assistant's name, a state line under it, and the chip of the person it is talking to, at the top of a call and of the stage. | To review |
+| [Call controls](composed/call-controls.html) | Talking | The round buttons at the foot of a call: Mute, Chat and End, with the captions button and the line of captions. The folded call, which shows the call above a chat, is part of this page. | To review |
 
 ## How the core components move
 

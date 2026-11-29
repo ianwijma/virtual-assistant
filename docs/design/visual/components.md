@@ -106,6 +106,12 @@ composed from them are being built and shown to the owner four at a time.
   the name of the action, such as Reset, before the danger button works,
   and Keep to go back. There is no sheet.** It then acts at once and does
   not go through the Save bar.
+- **At rest, dangerous actions are quiet rows with their titles in the
+  danger colour,** under the heading "Dangerous actions" with the
+  sentence "These cannot be undone." A touch on a row makes it grow in
+  place into a section of its own with an edge in the danger colour. It
+  says what will happen and has a field "Type Reset to confirm", Keep,
+  and the danger button, which works only once the word is typed.
 - **When changes that waited have been sent, their marks and the count go
   away.** A refused change is the one exception: it is in Notifications.
 - **The chat's history shows that a screen was composed, and which tools
@@ -223,6 +229,14 @@ composed from them are being built and shown to the owner four at a time.
   the list is open no card leaves by itself, and the 8 seconds start again
   when it folds back. Opening and closing are animated. This is "D" of the
   film [Notification stack](components/motion/notification-stack.html).
+  One or two edges show behind the third card.
+- **The chat bar is a glass pill above the tab bar** with the message
+  field and a round send button in the accent, which carries an arrow
+  pointing up. It grows upward, up to eight lines.
+- **On a wide screen the list of Notifications has a head "Notifications"
+  with a chip that counts what needs the person,** such as "3 need you".
+  A snoozed item and a change that waits to be sent sit in Being worked
+  on, the snoozed one dimmed. Settled items are dimmed.
 - **The opened list of notification cards closes with a touch or click
   outside the list, with Esc on a keyboard, or with a small "Show less"
   pill above the first card.** There is no timeout. The pill stays in view
@@ -350,12 +364,6 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Reading: the owner dictated of dangerous actions: "it should be in line
-  where it changes the reset section into it grows into a separate
-  section, which is where you need to enter the text reset to confirm
-  it". The reading: a dangerous action asks in place, its row grows into a
-  section of its own, the person types the action's word to confirm, Keep
-  cancels, and there is no sheet.
 - Reading: batches of four means four components per review round, with
   their questions asked four at a time.
 - Reading: where a client cannot blur what is behind a sheet, it shows
@@ -401,8 +409,6 @@ dark, built from [components.css](examples/components.css).
 - Should the tablet's welcome step have the languages and the language
   chip? The admin panel design says the language is chosen on the
   welcome step, but the tablet mockup has none.
-- How does the advanced mode of the chat history mark that an assistant
-  composed a screen? It is not drawn.
 - How large is the character in a card?
   Suggested answer: The whole figure is about 36 high, and about 29 when
   the card is compact.
@@ -503,10 +509,10 @@ dark, built from [components.css](examples/components.css).
   new one gains it.
 - Is the wait line shown while home cannot be reached?
   Suggested answer: No, the banner replaces it.
-- Does a chat say that home cannot be reached when the banner already
-  does?
-  Suggested answer: Yes, one line under the last bubble: “Juno cannot
-  reach home right now.”
+- How does a conversation say that home cannot be reached, when the
+  banner already does?
+  Suggested answer: One line in the danger colour after the last bubble,
+  “Juno cannot reach home right now.”, with the chat bar off.
 - Does the household tablet show the count of waiting changes?
   Suggested answer: No, only the banner.
 - What do empty places say?
@@ -546,11 +552,6 @@ dark, built from [components.css](examples/components.css).
 - How is a new notification marked in the Overview on a narrow screen?
   Suggested answer: A chip “New” at the end of its row, on a soft accent
   ground.
-- Where does a snoozed item sit in Notifications?
-  Suggested answer: In Being worked on, dimmed, and back in Needs
-  attention at its time.
-- Where does a change that waits to be sent sit in Notifications?
-  Suggested answer: In Being worked on.
 - What ground do the items of Notifications have?
   Suggested answer: Plain cards on the page on a wide screen, glass
   cards over the backdrop on a narrow one.
@@ -571,13 +572,10 @@ dark, built from [components.css](examples/components.css).
   changed. Sam changed it first, so Sam's value stands.”, with the two
   values “Yours” and “Stands” side by side and the buttons “Keep Sam's”
   and “Use mine”.
-- What is the head of Notifications on a wide screen?
-  Suggested answer: The page head with a bell, the title, the sentence
-  “Questions, reminders and what is running.” and a chip “3 need you”.
-- How do dangerous actions look at rest?
-  Suggested answer: Quiet rows with their titles in the danger colour
-  and a sentence each, with no box in the danger colour. The heading
-  says “These cannot be undone.”
+- What does the head of Notifications on a wide screen hold besides the
+  title and the chip that counts what needs the person?
+  Suggested answer: A bell in front of the title, and the sentence
+  “Questions, reminders and what is running.”
 - Does the word typed to confirm a dangerous action have to match in
   capitals?
   Suggested answer: No, “reset” works.
@@ -594,8 +592,70 @@ dark, built from [components.css](examples/components.css).
 - Does the chat bar have a microphone button that starts a call?
   Suggested answer: Yes, a small round button at the start of the bar,
   not in the accent.
-- Which icon is on the send button of the chat bar?
-  Suggested answer: An arrow pointing up.
-- What shape does the chat bar take with more than one line?
+- How does the chat bar's shape change when it grows past one line?
   Suggested answer: Its fully round ends become large round corners, and
   send stays at the foot.
+- Does a conversation mark the days?
+  Suggested answer: A small word between the bubbles for each day, Today
+  included.
+- How does a conversation show that the assistant listens?
+  Suggested answer: A quiet ear icon and “Listening…” under the person's
+  last bubble.
+- How is a message shown that was not sent?
+  Suggested answer: The bubble, the note “Not sent” and a small Try again
+  button under it, at the person's side.
+- How wide is a large card in a conversation?
+  Suggested answer: The full width of the thread.
+- What does an empty conversation say?
+  Suggested answer: “Say something, or type below.”
+- Does a long conversation fade at the top where it scrolls away?
+  Suggested answer: Yes, over 20.
+- How does the advanced mode show that a screen was composed and which
+  tools were used?
+  Suggested answer: A small line under the assistant's bubble: “Screen
+  composed. Tools: timers, clock”.
+- How wide is the stage column?
+  Suggested answer: 30 percent of the stage, at least 320 and at most 400.
+- How large is the text in the stage column on a tablet?
+  Suggested answer: The small size.
+- How much of the column may cards take?
+  Suggested answer: At most 45 percent of its height, then they scroll.
+- Where does the name of the recognised person show on the stage?
+  Suggested answer: A small chip under the figure, with the name or
+  “Guest”.
+- Where does the call header sit on a wide screen?
+  Suggested answer: At the top left of the stage, with the chip beside the
+  name. On a narrow screen it is centred, with the chip under the state
+  line.
+- Does the call header have a ground?
+  Suggested answer: A small glass ground only over a wallpaper, none over
+  our own backdrop.
+- Which colour has the dot of the state line?
+  Suggested answer: The accent while listening, speaking, thinking and
+  asking; grey while closing; the danger colour while muted.
+- Which states show the time of the call?
+  Suggested answer: Only Listening.
+- How large is the call header on a tablet?
+  Suggested answer: The name in the title size and the state line in the
+  body size.
+- Which size have the round buttons on each screen?
+  Suggested answer: Regular on a phone and on the voice page, large on a
+  tablet, small in the folded call. The captions button is the same size
+  as the others on its screen.
+- Which call buttons work while home cannot be reached?
+  Suggested answer: Only Chat. Mute, End and Captions are off.
+- How high is the folded call?
+  Suggested answer: 62, with the whole figure 44 high and small Mute and
+  End buttons. It takes the place of the top bar.
+- What does the line of captions look like?
+  Suggested answer: On a small glass ground between the figure and the
+  buttons, at most 320 wide, the words of the moment in full strength
+  and the words already said lighter.
+- What does a touch on the person's chip during a call offer? The tablet
+  design says a wrong match is only reported. Two ways are drawn: a list
+  of the other people and Guest to choose from, or one item “Carry on as
+  a guest”.
+- Does the stage of the household tablet have the captions button, and
+  where is it?
+  Suggested answer: Yes, since the household has the same controls, at
+  the top right of the figure's side.

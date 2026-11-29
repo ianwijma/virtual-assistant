@@ -99,8 +99,10 @@ Status: agreed.
 
 ## Open questions
 
-- Does the stage of the household tablet have the captions button?
-  Suggested answer: Yes, since the household has the same controls.
+- Does the stage of the household tablet have the captions button, and
+  where is it?
+  Suggested answer: Yes, since the household has the same controls, at
+  the top right of the figure's side.
 - Should the tablet's welcome step have the languages and the language
   chip? The admin panel design says the language is chosen on the
   welcome step, but the tablet mockup has none.
