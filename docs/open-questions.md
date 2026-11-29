@@ -56,12 +56,8 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. This one
-is new:
-
-a. Publishing our own generic crate needs the owner's approval. A
-   contribution to someone else's crate is for that crate's maintainers
-   to accept, and needs no approval from the owner. [repository]
+unless corrected. Earlier readings are confirmed by the owner. None is
+waiting.
 
 ## 1. Now
 
