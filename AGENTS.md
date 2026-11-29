@@ -51,7 +51,7 @@ this cycle. Run it until every question that is due in the thread is
 settled, or the owner says stop. These stay on the list and do not hold
 the thread up:
 
-- questions of other subjects, which have their own threads;
+- questions on other subjects, which have their own threads;
 - questions set aside for a later stage;
 - questions under "To research". The owner starts a research thread for
   those. In that thread the finding is put to the owner.
@@ -61,7 +61,10 @@ write suggested answers, and reports them to the lead.
 
 1. **Register.** Write every new question into `docs/open-questions.md`
    and its design file as soon as it comes up. Do this first, before
-   asking anything.
+   asking anything. A question that sits in several design files is
+   listed once in `docs/open-questions.md`. Update every design file that
+   holds it when you suggest an answer, note feedback or record the
+   decision.
 2. **Suggest answers.** Try to answer each question yourself. Where you
    are not sure, leave the question open. Where you are fairly sure:
    - In `docs/open-questions.md`, move the question under "To confirm".
@@ -70,8 +73,9 @@ write suggested answers, and reports them to the lead.
    - In the design file, the question stays under "Open questions" with
      the same "Suggested answer" line. Nothing goes into the design
      itself yet.
-3. **Ask the open questions.** Put the questions you could not answer to
-   the owner, in the list's order.
+3. **Ask the open questions.** Put the questions that are due in the
+   thread, and that you could not answer, to the owner, in the list's
+   order.
 4. **Have the suggested answers approved.** Then put the suggested answers
    to the owner. A suggested answer is not a decision until the owner
    approves it. Do not build on it before that. When the owner does not
