@@ -96,6 +96,9 @@ Status: agreed.
   recognised household member, not a guest, can also choose which
   household lists the glance bars show, by voice or in settings.
   Everything else is for an admin.
+- **The shelf has the dots that switch between the figures at its left and
+  up to three glance bars at its right.** A glance bar is a small flat
+  card with an icon and two lines. What fills the last place stays open.
 
 ## Open questions
 
@@ -110,10 +113,6 @@ Status: agreed.
 - What fills the last place of the idle tablet's shelf? The glance bar
   board shows three ways. Drawn on [the idle shelf
   page](components/composed/idle-shelf.html).
-- What shape is a glance bar?
-  Suggested answer: The card: a rectangle with the card's corners, an icon
-  and two lines, so a touch on it opens the card it is. The other choice
-  is a pill with one line of words and no icon.
 - How large is the text of a glance bar?
   Suggested answer: The title is 17 and the second line 13.
 - What does the bar of a ringing timer carry?

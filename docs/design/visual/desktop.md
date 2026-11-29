@@ -137,4 +137,108 @@ tried out in use.
 ## Open questions
 
 - Should the desktop launcher use the round chat bar with a send button?
+  Drawn on [the launcher head page](components/composed/launcher-head.html):
+  when talking to the assistant is chosen, the compact chat bar takes the
+  line's place, in its in-column look (a solid field on the control
+  ground), and the chips go. This conflicts with the desktop rules, which
+  put the field on the right under the conversation in the wide talking
+  layout; that layout is a screen of its own.
   Suggested answer: Yes, in its compact form.
+- How does the keyboard travel between the search line, the area chips
+  and the list of the launcher? Drawn on [the launcher head
+  page](components/composed/launcher-head.html).
+  Suggested answer: The keyboard stays in the line while Up and Down
+  move the highlight in the list, and they work from a chip too. Tab
+  goes from the line to the first chip and on through them, and from the
+  last chip, All, back to the line. Left and Right move between the
+  chips, with no wrap. Enter on a chip opens the area and the keyboard
+  goes back to the line. Esc steps back one level at a time: it clears
+  the words, then leaves the area, then closes the launcher.
+- What does the launcher show when a typed word matches nothing? Drawn
+  on [the launcher results
+  page](components/composed/launcher-results.html).
+  Suggested answer: One sentence, “Nothing matches “zxq”.”, and under it
+  one highlighted row, Ask Juno with the words and Enter on it, so the
+  keys do not change. The other choice is the sentence alone, saying
+  that Enter asks the assistant. When home cannot be reached the row is
+  off and says it needs home.
+- Does the highlighted row of the launcher keep its own key combination
+  beside Enter? Drawn on [the launcher results
+  page](components/composed/launcher-results.html).
+  Suggested answer: No. It shows Enter only, so the hint is one key and
+  never moves. The other choice shows both: the combination, then Enter.
+- Which hints does the foot of the launcher show in the settings and in
+  talking, and does Esc in talking go back to the search or close the
+  launcher? Drawn on [the launcher foot
+  page](components/composed/launcher-foot.html).
+  Suggested answer: In the settings: Enter Open and Esc Back, and while
+  a search is typed Esc Clear. In talking: Enter Send and Esc Back, to
+  the search, as the earlier mockup says. A new line in the field (Shift
+  with Enter) gets no hint.
+- Where does the count of changes waiting to be sent go in the launcher
+  while home cannot be reached? Drawn on [the launcher foot
+  page](components/composed/launcher-foot.html).
+  Suggested answer: In the foot, right after the person's name, as a
+  warning chip with a crossed cloud and “3 waiting”, so the person and
+  their state sit together and the hints keep the end. The other choice
+  is the same chip at the end of the search line in the head. The count
+  cannot be pressed and has no hint of its own; the words of a single
+  waiting change stay on its row.
+- What happens to the hints of the launcher's foot when the window is
+  too narrow for all of them? Drawn on [the launcher foot
+  page](components/composed/launcher-foot.html).
+  Suggested answer: They drop from the end, the least important first:
+  Esc, then Ctrl K, and Enter stays last. The name is cut with dots
+  before any hint drops. The other choice is to shorten a hint to its
+  key alone.
+- Where does the signed-in person sit in the foot of the launcher? Drawn
+  on [the launcher foot page](components/composed/launcher-foot.html).
+  Suggested answer: At the left of the foot in every view: the settings,
+  talking and the lists alike.
+- Does a search inside an area of the launcher, such as the clipboard,
+  fall back to asking the assistant when nothing matches? Drawn on [the
+  launcher results page](components/composed/launcher-results.html).
+  Suggested answer: No. It says “Nothing on the clipboard matches
+  “zxq”.” and offers no row. Only the main search falls back to the
+  assistant.
+- What does the banner for home out of reach say in the launcher? Drawn
+  on [the launcher head page](components/composed/launcher-head.html).
+  Suggested answer: The shortened “Home cannot be reached. Copy from
+  14:02.” with Try again, since the launcher is narrow. The other
+  clients say “Showing the copy from 14:02.”
+- Does the action panel have a search line? Drawn on [the action panel
+  page](components/composed/action-panel.html).
+  Suggested answer: Only where it holds more than eight actions, such as
+  a text with the actions that modules add: a line at the top, where
+  typing narrows the list and the first match is highlighted. With eight
+  or fewer there is no line. By touch the line is left out. The other
+  choice is a search line always.
+- How does the action panel show an action that cannot work now, such as
+  while home cannot be reached? Drawn on [the action panel
+  page](components/composed/action-panel.html).
+  Suggested answer: The action is dimmed, cannot be reached with the
+  arrow keys and its key does nothing, and a second line under its name
+  says why, with a crossed cloud: “Home cannot be reached”. The other
+  choice is the dimmed action alone, with no reason.
+- Which keys do the timer's own actions have in the action panel? Drawn
+  on [the action panel page](components/composed/action-panel.html).
+  Suggested answer: Ctrl and Space for Pause, which also resumes; Ctrl
+  and the plus sign for Add 1 minute; and Cancel the timer takes Ctrl
+  and Backspace, as Delete does. The wording of Cancel follows the timer
+  card.
+- How wide is the action panel? Drawn on [the action panel
+  page](components/composed/action-panel.html).
+  Suggested answer: 320 wide, and the menu of the tray icon, which is
+  the same menu, 256.
+- In which order are the groups of the action panel? Drawn on [the
+  action panel page](components/composed/action-panel.html).
+  Suggested answer: First the actions every item has, then the actions
+  of that kind of item, and Delete last, with a divider between the
+  groups.
+- What happens to a long action name in the action panel? Drawn on [the
+  action panel page](components/composed/action-panel.html).
+  Suggested answer: By touch a long name wraps onto a second line. With
+  a keyboard it is cut with dots on one line.
+- What does the All chip open in the launcher? The launcher head page
+  asks whether it is every area, as in the all-areas sheet. Drawn on
+  [the launcher head page](components/composed/launcher-head.html).

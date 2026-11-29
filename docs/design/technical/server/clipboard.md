@@ -66,5 +66,8 @@ The clipboard is a feature of the system. A
 - How copied HTML is drawn with its formatting, safely, on each platform.
   A browser can isolate it in a sandboxed frame; what the Rust desktop
   client and the phone apps can use has to be found out. This is research
-  still to do.
+  still to do. Until it is answered the preview shows the markup as plain
+  text with one line that says so, and nothing in it can act. Drawn on
+  [the clipboard item
+  page](../../visual/components/composed/clipboard-item.html).
 - How search stays fast over years of history.
