@@ -1,0 +1,64 @@
+/*
+  Checkbox: the round tick of a list item. See checkbox.html.
+  Parts:   .check  (the line: a tick and its text, as one touch target)
+           .tick   (the round box)   .check-t  (the text)
+  States:  :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus
+           [disabled]/.is-disabled  .is-on (or aria-checked="true")
+           The word of a ticked item is struck through and quiet.
+  Local custom property: none. The tick is --icon wide; its mark is 64% of that.
+*/
+.check {
+  display: flex; align-items: center; gap: var(--s-3); min-height: var(--control-h);
+  font: var(--type-body); color: var(--text); cursor: pointer; user-select: none; min-width: 0;
+}
+.tick {
+  width: var(--icon); height: var(--icon); flex: none; border-radius: var(--r-full);
+  border: var(--focus-ring) solid var(--text-3); color: var(--on-accent);
+  display: grid; place-items: center;
+  transition: background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--spring);
+}
+.tick svg.ic { width: calc(var(--icon) * .64); height: calc(var(--icon) * .64); opacity: 0; transform: scale(.6);
+  clip-path: inset(0 100% 0 0);   /* the mark is drawn in from the left, by opening this */
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-base) var(--spring), clip-path var(--t-base) var(--ease); }
+
+/* On */
+.tick.is-on, .check.is-on .tick, .check[aria-checked="true"] .tick { background: var(--accent); border-color: var(--accent); }
+.tick.is-on svg.ic, .check.is-on .tick svg.ic, .check[aria-checked="true"] .tick svg.ic { opacity: 1; transform: none; clip-path: inset(0); }
+
+/* The words: a line runs through them from left to right, then they dim. Both undo at once when unticked. */
+.check-t {
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 57% / 0% 1px;
+  transition: background-size var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.check.is-on .check-t, .check[aria-checked="true"] .check-t {
+  background-size: 100% 1px; color: var(--text-3);
+  transition: background-size var(--t-base) var(--ease), color var(--t-fast) var(--ease) var(--t-base);
+}
+
+/* Reduced motion: no drawing or running; the mark and the line are simply there. */
+.reduced-motion .tick svg.ic { clip-path: none; transform: none; }
+.reduced-motion .check-t { background: none; }
+.reduced-motion .check.is-on .check-t, .reduced-motion .check[aria-checked="true"] .check-t { text-decoration: line-through; }
+@media (prefers-reduced-motion: reduce) {
+  .tick svg.ic { clip-path: none; transform: none; }
+  .check-t { background: none; }
+  .check.is-on .check-t, .check[aria-checked="true"] .check-t { text-decoration: line-through; }
+}
+
+/* Pointed at */
+.check:hover .tick, .check.is-hover .tick, .tick.is-hover { border-color: var(--text-2); background-color: var(--control); }
+.check:hover .tick.is-on, .check.is-hover .tick.is-on, .check.is-hover.is-on .tick, .check.is-on:hover .tick,
+.tick.is-on.is-hover { border-color: var(--accent); background-color: color-mix(in srgb, var(--accent) 88%, var(--text)); }
+/* Pressed */
+.check:active .tick, .check.is-pressed .tick, .tick.is-pressed { transform: scale(.88); }
+
+/* Focus: the ring goes round the tick. The line keeps no outline of its own. */
+.check.is-focus, .check:focus-visible { outline: 0; }
+.check.is-focus .tick, .check:focus-visible .tick, .tick.is-focus {
+  outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+
+/* Disabled */
+.check[disabled], .check.is-disabled { pointer-events: none; color: var(--text-3); }
+.check.is-disabled .tick, .check[disabled] .tick, .tick.is-disabled { border-color: var(--line); background: transparent; }
+.check.is-disabled.is-on .tick, .tick.is-disabled.is-on { background: color-mix(in srgb, var(--accent) 30%, transparent); border-color: transparent; }
+.check.is-disabled .tick svg.ic, .tick.is-disabled svg.ic { color: color-mix(in srgb, var(--on-accent) 70%, transparent); }

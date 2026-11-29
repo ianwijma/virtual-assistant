@@ -487,6 +487,53 @@ are 25 November 2026 unless a section says otherwise.
 | 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
 | 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |
 | 462 | Every shared element gets its own drawn example, in a thread of its own after the visual design is merged | [components](design/visual/components.md) |
+| 463 | A slider is a thick track that fills, with no knob, on every client | [components](design/visual/components.md) |
+| 464 | There is no square checkbox: several things in settings are a toggle each, and the round tick marks a list item as done | [components](design/visual/components.md) |
+| 465 | The chosen accent swatch carries a small tick, and the swatch for an own colour is a ring of hues | [components](design/visual/components.md) |
+| 466 | A link is underlined in the text colour, and the back link is plain text with an arrow | [components](design/visual/components.md) |
+| 467 | A menu has no lines between its items, its groups are set apart by a divider, and its items arrive together | [components](design/visual/components.md) |
+| 468 | A select opens as a menu under its field on every client | [components](design/visual/components.md) |
+| 469 | A value that cannot be changed has a dashed outline, with a copy button at its end when it can be copied | [components](design/visual/components.md) |
+| 470 | A password is shown and hidden with the words Show and Hide | [components](design/visual/components.md) |
+| 471 | A muted microphone is slashed, in the danger colour on a solid ground, with the word Muted | [components](design/visual/components.md) |
+| 472 | The Talk button of the voice page is a pill with the word | [components](design/visual/components.md) |
+| 473 | The word under a round button always sits on a small glass ground | [components](design/visual/components.md) |
+| 474 | The dots of a set-up show what is done, the step now and what is to come | [components](design/visual/components.md) |
+| 475 | A banner has a line in the colour of its kind under it | [components](design/visual/components.md) |
+| 476 | A choice drawn as a card is shown as chosen by its outline alone | [components](design/visual/components.md) |
+| 477 | A part that grows in a state moves nothing around it, and the toggle's knob widens while pressed | [components](design/visual/components.md) |
+| 478 | A person's chip draws its own ring, and a photo in an avatar has a gap to its ring | [components](design/visual/components.md) |
+| 479 | The text of the chat is 13, 15 or 17 (12, 13 or 15 when compact) | [components](design/visual/components.md) |
+| 480 | The mockups are drawn again from the component library | [components](design/visual/components.md) |
+| 481 | There is a small control of 32 (24), a large control of 52 (40) and a small icon of 18 (14) | [tokens](design/visual/tokens.md) |
+| 482 | A size is shared between components where it can be, and a component may have a size of its own | [tokens](design/visual/tokens.md) |
+| 483 | A wrong sign-in code shakes its boxes once | [motion](design/visual/motion.md) |
+| 484 | The soft ground of a chosen radio slides to the row that is chosen | [motion](design/visual/motion.md) |
+| 485 | A loader keeps turning with reduced motion | [motion](design/visual/motion.md) |
+| 486 | A new notification row grows in place at the top of its list | [motion](design/visual/motion.md) |
+| 487 | A count that changes pops a little | [motion](design/visual/motion.md) |
+| 488 | The small movements get no tokens of their own yet | [motion](design/visual/motion.md) |
+| 489 | A menu unfolds out of its control, and grows from its edge where a toolkit cannot do that | [motion](design/visual/motion.md) |
+| 490 | A slider is clearly slimmer when compact | [components](design/visual/components.md) |
+| 491 | A component that is meant to grow with what it holds may grow, such as a text field | [components](design/visual/components.md) |
+| 492 | A small swatch carries the same tick as a regular one, and the focus ring of a chosen swatch runs behind the tick | [components](design/visual/components.md) |
+| 493 | A group in a menu may have a small heading, only where it needs explaining | [components](design/visual/components.md) |
+| 494 | After copying, the copy button shows a tick in the text colour | [components](design/visual/components.md) |
+| 495 | The Talk pill is as high as a control | [components](design/visual/components.md) |
+| 496 | The soft ground of a radio slides with the light overshoot | [motion](design/visual/motion.md) |
+| 497 | A multi-line field grows to eight lines and then scrolls inside | [components](design/visual/components.md) |
+| 498 | The compact slider is 12 at rest, 16 when pointed at and 20 while dragged | [components](design/visual/components.md) |
+| 499 | The core components pull request is merged once the components are approved, the mockups are redrawn and the questions on the core components are answered | [components](design/visual/components/README.md) |
+| 500 | The character is always shown as its whole body, never as a head alone | [assistant visuals](design/visual/assistant-visuals.md) |
+| 501 | The 25 core components and their films are approved | [component library](design/visual/components/README.md) |
+| 502 | The round button keeps three sizes; the mockups follow them | [components](design/visual/components.md) |
+| 503 | The banner has one form and wraps where it is narrow | [components](design/visual/components.md) |
+| 504 | The boxes of a code shrink evenly to share a narrow width | [components](design/visual/components.md) |
+| 505 | A chip keeps its capitals in a row | [components](design/visual/components.md) |
+| 506 | The whole character may stand out in a row | [components](design/visual/components.md) |
+| 507 | An avatar keeps four sizes; the mockups follow them | [components](design/visual/components.md) |
+| 508 | The five mockups redrawn from the component library are agreed | [mockups](design/visual/mockups/README.md) |
+| 509 | The banner loses its inset form and its two-line form; one form runs edge to edge and wraps | [components](design/visual/components.md) |
 
 ## From bringing the technical design in step
 
@@ -494,85 +541,85 @@ are 25 November 2026 unless a section says otherwise.
 
 | # | Decision | Written into |
 |---|---|---|
-| 463 | Undo is always offered for a change that can be undone, also after a later change, and sets the field back to its value before that change as the log holds it | [server](design/technical/server/README.md) |
-| 464 | "First" means the first change to reach the server | [data and sync](design/technical/server/data-and-sync.md) |
-| 465 | The other changes of a batch are applied when one is refused, and the refused one is reported | [settings](design/technical/server/settings.md) |
-| 466 | The first-run setup sets the household's language, which is the start for every device and sets the default assistant's language; a later device's setup sets that device's interface language only | [settings](design/technical/server/settings.md) |
-| 467 | Approvals travel with Notifications, settings through Sync, and glance bars are a small group of their own | [protocol](design/technical/server/protocol.md) |
-| 468 | Members add pictures where an admin allows it, for each gallery | [wallpapers](design/technical/server/wallpapers.md) |
-| 469 | The member who added a picture, and any admin, may remove it | [wallpapers](design/technical/server/wallpapers.md) |
-| 470 | A device shows one gallery, and one assigned to the device wins over one assigned to all household devices | [wallpapers](design/technical/server/wallpapers.md) |
-| 471 | An admin may change everything on another person's page | [identity and sharing](design/technical/server/identity-and-sharing.md) |
-| 472 | A person's name, photo and accent are kept in the household log, and the rest of their data in their own log | [identity and sharing](design/technical/server/identity-and-sharing.md) |
-| 473 | Guests are allowed at first, for the household and for a new household device | [identity and sharing](design/technical/server/identity-and-sharing.md) |
-| 474 | A guest changes no setting by voice | [settings](design/technical/server/settings.md) |
-| 475 | Both switches count: an unrecognised voice carries on as a guest only with a guest assistant, where guests are allowed on the device and in the household | [summoning](design/technical/voice/summoning.md) |
-| 476 | A wrong voice match is not corrected by choosing a person: a touch on the chip, or saying so, only reports it; the conversation carries on as a guest and the person and the admins are told the voice needs training | [speaker identification](design/technical/voice/speaker-identification.md) |
-| 477 | A report of a wrong voice match is not used to improve recognition, and is only logged | [speaker identification](design/technical/voice/speaker-identification.md) |
-| 478 | Any browser reaching the guest assistant is off at first, so a voice page is set up before use until an admin allows it | [pairing](design/technical/server/pairing.md) |
-| 479 | The person the request is for approves it, an admin approves for household things, and nobody else | [approvals](design/technical/server/approvals.md) |
-| 480 | An unanswered approval stays until answered; the assistant reminds in two ways, each an option that can be switched off; a personal approval that is ignored counts silently as No when the conversation stops | [approvals](design/technical/server/approvals.md) |
-| 481 | "Seen" is kept per person | [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 482 | The main action of a notification is kept for the person, and can also be set per device, which then wins on that device | [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 483 | The first release accepts the gap for a tablet too old for the app and a guest with only a browser, and says so | [voice](design/technical/voice/README.md) |
-| 484 | The device counts launcher use and orders its actions by it, and the counts are also sent to the server and kept as statistics | [desktop](design/technical/clients/desktop.md) |
-| 485 | The settings of a household tablet that are not comfort settings are changed in the admin panel only | [household tablet](design/technical/clients/household-tablet.md) |
-| 486 | A glance-bar pin is set for each device, and the household can set a default | [glance bars](design/technical/server/glance-bars.md) |
-| 487 | A household tablet's glance bars show household things only | [glance bars](design/technical/server/glance-bars.md) |
-| 488 | The time before a conversation closes is one setting for the whole server, and each device can differ from it | [settings](design/technical/server/settings.md) |
-| 489 | A person's second device starts with the default four areas | [settings](design/technical/server/settings.md) |
-| 490 | A reset asks the server to remove the device, and if home cannot be reached the record stays until an admin removes it | [settings](design/technical/server/settings.md) |
-| 491 | A change that waited and was then refused is an item in Notifications under needs attention, with the person's own value and the one that stands | [data and sync](design/technical/server/data-and-sync.md) |
-| 492 | The server keeps one scaled-down copy of a wallpaper picture and each device crops it to its screen | [wallpapers](design/technical/server/wallpapers.md) |
-| 493 | The accounts on a shared computer are those signed in on it, taken from the people of the server, and the passcode is kept on the computer as a hash | [identity and sharing](design/technical/server/identity-and-sharing.md) |
-| 494 | A device's kind cannot change; the device is set up again | [identity and sharing](design/technical/server/identity-and-sharing.md) |
-| 495 | A household device waits for approval after the last pane | [pairing](design/technical/server/pairing.md) |
-| 496 | Closing a conversation does not end its memory: the assistant remembers it for the person who started it, two minutes by default and at most one hour for now, and another person does not get it | [assistants](design/technical/voice/assistants.md) |
-| 497 | There is no separate importance: what needs an answer comes first, then the newest | [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 498 | Opening an item that needs no answer marks it seen only | [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 499 | A settled thing past its time leaves Notifications and stays in the history, under the history's own limit | [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 500 | A running timer is in Notifications under being worked on, a ringing timer or alarm under needs attention until stopped, and a reminder only when it is due | [timers](design/technical/server/timers.md) |
-| 501 | The device mutes and tells the server, which holds mute as a state of the conversation | [assistants](design/technical/voice/assistants.md) |
-| 502 | The device measures the level of the sound it plays and hears | [character](design/technical/voice/character.md) |
-| 503 | The Speech page sets the provider and the household's default language and voice, and an assistant's own language and voice win | [speech to text](design/technical/voice/speech-to-text.md) |
-| 504 | Wake word sensitivity is set per device, with a household default | [wake word](design/technical/voice/wake-word.md) |
-| 505 | "Send to a device" puts the item in the clipboard history of the other device, with a short notice; writing a phone's clipboard stays a research question | [clipboard](design/technical/server/clipboard.md) |
-| 506 | The server manages the glance bars, and they can be customised per device | [glance bars](design/technical/server/glance-bars.md) |
-| 507 | The working out of a token from the accent is one Rust function in a shared crate, called by the clients and by the generator | [design tokens](design/technical/design-tokens.md) |
-| 508 | Gallery pictures change in order | [wallpapers](design/technical/server/wallpapers.md) |
-| 509 | The admin panel draws the accent preview itself and sends nothing to the real devices | [protocol](design/technical/server/protocol.md) |
-| 510 | A pairing code is six digits, lasts 10 minutes, and five wrong tries cancel it; an invite code uses the same six boxes | [pairing](design/technical/server/pairing.md) |
-| 511 | An alarm or a timer that a person set always rings, and the sound setting covers the other sounds | [timers](design/technical/server/timers.md) |
-| 512 | The token source and the assets live under `design/`, and the generator is a crate under `crates/` | [design tokens](design/technical/design-tokens.md) |
-| 513 | The build checks a contrast of 4.5 to 1 as one of the few tests in CI | [design tokens](design/technical/design-tokens.md) |
-| 514 | English is the only language at first, so where translations live is looked into when a second language is added | [repository](design/technical/repository.md) |
-| 515 | The owner starts the research threads, each in a thread of its own | [repository](design/technical/repository.md) |
-| 516 | An approval is of one of three kinds by its matter: personal (only the person it is for), household and not important (anyone in the household) or admin (only an admin, never shown or asked on a household device) | [approvals](design/technical/server/approvals.md) |
-| 517 | An approval asked in a conversation arrives on the device the person is talking to; one asked from background work arrives on the person's own devices, stays until answered and blocks the work; a time-sensitive one that is not answered in time is marked expired and stays visible as expired | [approvals](design/technical/server/approvals.md) |
-| 518 | The two approval reminders are set for each person, starting from the end of every third answer and after 30 seconds of silence; when either is given, both counters start again; the numbers are settled while building | [approvals](design/technical/server/approvals.md), [settings](design/technical/server/settings.md) |
-| 519 | Guests are treated as one user and share one memory, which follows the same setting for how long a conversation is remembered as everyone else | [assistants](design/technical/voice/assistants.md) |
-| 520 | A household display shows a person's own data when that person asks: the assistant says it shows the list, may offer to read it out loud, and on Yes reads at most the first ten and asks whether to continue | [assistants](design/technical/voice/assistants.md) |
-| 521 | How long a conversation is remembered is set for the server, for each person, and by a person for each device, and the most specific setting wins | [settings](design/technical/server/settings.md), [assistants](design/technical/voice/assistants.md) |
-| 522 | Glance bars are for things worth a glance: alarms first, then urgent items such as approvals and notifications that need attention; lists are shown only when chosen for a tablet, one or two of them; a tablet shows its kinds, order and pinned bar as set for it | [glance bars](design/technical/server/glance-bars.md), [household tablet](design/technical/clients/household-tablet.md) |
-| 523 | Every report of a wrong voice match sends the notice | [speaker identification](design/technical/voice/speaker-identification.md) |
-| 524 | The notice of a wrong voice match goes to the admins only, with a short snippet of the wake word to listen to, and an admin can forward it to a person as a request to train their voice, or to train it for that device. This replaces decision 476, which sent the notice to the person the voice was matched to as well | [speaker identification](design/technical/voice/speaker-identification.md), [notifications and routing](design/technical/server/notifications-and-routing.md) |
-| 525 | A device orders the actions of its launcher by how often it uses them, with recent use weighing more, and sends nothing to the server; there are no statistics of launcher use. This replaces decision 484, which also kept the counts on the server | [desktop](design/technical/clients/desktop.md) |
-| 526 | The names of the folders in the repository are not decided; the layout as a monorepo of crates and applications is proposed by an agent when implementation starts. This replaces the folder names given in decision 512 | [repository](design/technical/repository.md), [design tokens](design/technical/design-tokens.md) |
-| 527 | An approval's kind is stated by the tool that asks; the server always makes it an admin matter when it touches devices, people, roles or server settings | [approvals](design/technical/server/approvals.md) |
-| 528 | A browser's storage is good enough for a voice page's credential; if it is cleared, the page is set up again with a code | [pairing](design/technical/server/pairing.md) |
-| 529 | To drive a character the server sends the state of the device and a few flags (muted, winding down, a notification arrived); events are added only when a behaviour needs them | [character](design/technical/voice/character.md) |
-| 530 | The server stores a character's assets with the assistant; a device fetches and keeps a copy so it draws the character while home cannot be reached; the size limit is set once the route for the figures is known | [character](design/technical/voice/character.md) |
-| 531 | The wake-word snippet of a wrong match is kept by default, removed with its notice or after 30 days at the latest; an admin can switch the keeping of snippets off for the household | [speaker identification](design/technical/voice/speaker-identification.md), [settings](design/technical/server/settings.md) |
-| 532 | Wallpapers have a limit on the size of one picture file, 20 MB to start with and tuned while building; there is no limit on how many pictures a gallery holds and none on total storage, unless it becomes a problem | [wallpapers](design/technical/server/wallpapers.md) |
-| 533 | The work that asks for a background approval may give a time by which it needs the answer; without one the approval never expires, and there is no general time | [approvals](design/technical/server/approvals.md) |
-| 534 | Guests get no memory time of their own; they follow the same setting as everyone | [assistants](design/technical/voice/assistants.md) |
-| 535 | Any recognised household member, not a guest, may change by voice which lists a tablet shows on its glance bars, and may also do it in settings; only household lists can be chosen | [glance bars](design/technical/server/glance-bars.md), [settings](design/technical/server/settings.md), [household tablet](design/technical/clients/household-tablet.md) |
-| 536 | The readings a to p, under To confirm in the open questions, were confirmed by the owner as written in the design | [technical](design/technical/README.md) |
-| 537 | Crates and binaries are prefixed with the product's name; until the name is final they use the neutral prefix `va-`, which is then replaced | [repository](design/technical/repository.md) |
-| 538 | Crates and binaries use the prefix `heem-`, after the name of the product; this replaces the placeholder `va-` of 537 | [repository](design/technical/repository.md) |
-| 539 | Existing crates come first, then a contribution to one; our own crate is the last resort. A generic crate of ours gets its own unique name without the `heem-` prefix and is published only with the owner's approval | [repository](design/technical/repository.md) |
-| 540 | A crate is not ruled out by its age: a complete crate that needs nothing new is fine. What rules it out is being abandoned, judged by issues and pull requests left unanswered for a long time; a maintainer who still replies is still there | [repository](design/technical/repository.md) |
-| 541 | The owner approves each contribution to someone else's crate and reviews its code before it is offered; for a crate of our own the owner approves it, reviews its code and decides whether it is published | [repository](design/technical/repository.md) |
-| 542 | "Heem" is the accepted name of the product; the trade mark search still comes before the name is used in public | [repository](design/technical/repository.md), [licensing](design/technical/licensing-and-hardware.md) |
-| 543 | Density on a household tablet is changed in the admin panel only; on other devices it is changed on the device or in the admin panel. This narrows 345 for tablets | [settings](design/technical/server/settings.md) |
-| 544 | The advanced mode of the chat's history is a setting of the person, off by default | [settings](design/technical/server/settings.md) |
+| 510 | Undo is always offered for a change that can be undone, also after a later change, and sets the field back to its value before that change as the log holds it | [server](design/technical/server/README.md) |
+| 511 | "First" means the first change to reach the server | [data and sync](design/technical/server/data-and-sync.md) |
+| 512 | The other changes of a batch are applied when one is refused, and the refused one is reported | [settings](design/technical/server/settings.md) |
+| 513 | The first-run setup sets the household's language, which is the start for every device and sets the default assistant's language; a later device's setup sets that device's interface language only | [settings](design/technical/server/settings.md) |
+| 514 | Approvals travel with Notifications, settings through Sync, and glance bars are a small group of their own | [protocol](design/technical/server/protocol.md) |
+| 515 | Members add pictures where an admin allows it, for each gallery | [wallpapers](design/technical/server/wallpapers.md) |
+| 516 | The member who added a picture, and any admin, may remove it | [wallpapers](design/technical/server/wallpapers.md) |
+| 517 | A device shows one gallery, and one assigned to the device wins over one assigned to all household devices | [wallpapers](design/technical/server/wallpapers.md) |
+| 518 | An admin may change everything on another person's page | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 519 | A person's name, photo and accent are kept in the household log, and the rest of their data in their own log | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 520 | Guests are allowed at first, for the household and for a new household device | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 521 | A guest changes no setting by voice | [settings](design/technical/server/settings.md) |
+| 522 | Both switches count: an unrecognised voice carries on as a guest only with a guest assistant, where guests are allowed on the device and in the household | [summoning](design/technical/voice/summoning.md) |
+| 523 | A wrong voice match is not corrected by choosing a person: a touch on the chip, or saying so, only reports it; the conversation carries on as a guest and the person and the admins are told the voice needs training | [speaker identification](design/technical/voice/speaker-identification.md) |
+| 524 | A report of a wrong voice match is not used to improve recognition, and is only logged | [speaker identification](design/technical/voice/speaker-identification.md) |
+| 525 | Any browser reaching the guest assistant is off at first, so a voice page is set up before use until an admin allows it | [pairing](design/technical/server/pairing.md) |
+| 526 | The person the request is for approves it, an admin approves for household things, and nobody else | [approvals](design/technical/server/approvals.md) |
+| 527 | An unanswered approval stays until answered; the assistant reminds in two ways, each an option that can be switched off; a personal approval that is ignored counts silently as No when the conversation stops | [approvals](design/technical/server/approvals.md) |
+| 528 | "Seen" is kept per person | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 529 | The main action of a notification is kept for the person, and can also be set per device, which then wins on that device | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 530 | The first release accepts the gap for a tablet too old for the app and a guest with only a browser, and says so | [voice](design/technical/voice/README.md) |
+| 531 | The device counts launcher use and orders its actions by it, and the counts are also sent to the server and kept as statistics | [desktop](design/technical/clients/desktop.md) |
+| 532 | The settings of a household tablet that are not comfort settings are changed in the admin panel only | [household tablet](design/technical/clients/household-tablet.md) |
+| 533 | A glance-bar pin is set for each device, and the household can set a default | [glance bars](design/technical/server/glance-bars.md) |
+| 534 | A household tablet's glance bars show household things only | [glance bars](design/technical/server/glance-bars.md) |
+| 535 | The time before a conversation closes is one setting for the whole server, and each device can differ from it | [settings](design/technical/server/settings.md) |
+| 536 | A person's second device starts with the default four areas | [settings](design/technical/server/settings.md) |
+| 537 | A reset asks the server to remove the device, and if home cannot be reached the record stays until an admin removes it | [settings](design/technical/server/settings.md) |
+| 538 | A change that waited and was then refused is an item in Notifications under needs attention, with the person's own value and the one that stands | [data and sync](design/technical/server/data-and-sync.md) |
+| 539 | The server keeps one scaled-down copy of a wallpaper picture and each device crops it to its screen | [wallpapers](design/technical/server/wallpapers.md) |
+| 540 | The accounts on a shared computer are those signed in on it, taken from the people of the server, and the passcode is kept on the computer as a hash | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 541 | A device's kind cannot change; the device is set up again | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 542 | A household device waits for approval after the last pane | [pairing](design/technical/server/pairing.md) |
+| 543 | Closing a conversation does not end its memory: the assistant remembers it for the person who started it, two minutes by default and at most one hour for now, and another person does not get it | [assistants](design/technical/voice/assistants.md) |
+| 544 | There is no separate importance: what needs an answer comes first, then the newest | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 545 | Opening an item that needs no answer marks it seen only | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 546 | A settled thing past its time leaves Notifications and stays in the history, under the history's own limit | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 547 | A running timer is in Notifications under being worked on, a ringing timer or alarm under needs attention until stopped, and a reminder only when it is due | [timers](design/technical/server/timers.md) |
+| 548 | The device mutes and tells the server, which holds mute as a state of the conversation | [assistants](design/technical/voice/assistants.md) |
+| 549 | The device measures the level of the sound it plays and hears | [character](design/technical/voice/character.md) |
+| 550 | The Speech page sets the provider and the household's default language and voice, and an assistant's own language and voice win | [speech to text](design/technical/voice/speech-to-text.md) |
+| 551 | Wake word sensitivity is set per device, with a household default | [wake word](design/technical/voice/wake-word.md) |
+| 552 | "Send to a device" puts the item in the clipboard history of the other device, with a short notice; writing a phone's clipboard stays a research question | [clipboard](design/technical/server/clipboard.md) |
+| 553 | The server manages the glance bars, and they can be customised per device | [glance bars](design/technical/server/glance-bars.md) |
+| 554 | The working out of a token from the accent is one Rust function in a shared crate, called by the clients and by the generator | [design tokens](design/technical/design-tokens.md) |
+| 555 | Gallery pictures change in order | [wallpapers](design/technical/server/wallpapers.md) |
+| 556 | The admin panel draws the accent preview itself and sends nothing to the real devices | [protocol](design/technical/server/protocol.md) |
+| 557 | A pairing code is six digits, lasts 10 minutes, and five wrong tries cancel it; an invite code uses the same six boxes | [pairing](design/technical/server/pairing.md) |
+| 558 | An alarm or a timer that a person set always rings, and the sound setting covers the other sounds | [timers](design/technical/server/timers.md) |
+| 559 | The token source and the assets live under `design/`, and the generator is a crate under `crates/` | [design tokens](design/technical/design-tokens.md) |
+| 560 | The build checks a contrast of 4.5 to 1 as one of the few tests in CI | [design tokens](design/technical/design-tokens.md) |
+| 561 | English is the only language at first, so where translations live is looked into when a second language is added | [repository](design/technical/repository.md) |
+| 562 | The owner starts the research threads, each in a thread of its own | [repository](design/technical/repository.md) |
+| 563 | An approval is of one of three kinds by its matter: personal (only the person it is for), household and not important (anyone in the household) or admin (only an admin, never shown or asked on a household device) | [approvals](design/technical/server/approvals.md) |
+| 564 | An approval asked in a conversation arrives on the device the person is talking to; one asked from background work arrives on the person's own devices, stays until answered and blocks the work; a time-sensitive one that is not answered in time is marked expired and stays visible as expired | [approvals](design/technical/server/approvals.md) |
+| 565 | The two approval reminders are set for each person, starting from the end of every third answer and after 30 seconds of silence; when either is given, both counters start again; the numbers are settled while building | [approvals](design/technical/server/approvals.md), [settings](design/technical/server/settings.md) |
+| 566 | Guests are treated as one user and share one memory, which follows the same setting for how long a conversation is remembered as everyone else | [assistants](design/technical/voice/assistants.md) |
+| 567 | A household display shows a person's own data when that person asks: the assistant says it shows the list, may offer to read it out loud, and on Yes reads at most the first ten and asks whether to continue | [assistants](design/technical/voice/assistants.md) |
+| 568 | How long a conversation is remembered is set for the server, for each person, and by a person for each device, and the most specific setting wins | [settings](design/technical/server/settings.md), [assistants](design/technical/voice/assistants.md) |
+| 569 | Glance bars are for things worth a glance: alarms first, then urgent items such as approvals and notifications that need attention; lists are shown only when chosen for a tablet, one or two of them; a tablet shows its kinds, order and pinned bar as set for it | [glance bars](design/technical/server/glance-bars.md), [household tablet](design/technical/clients/household-tablet.md) |
+| 570 | Every report of a wrong voice match sends the notice | [speaker identification](design/technical/voice/speaker-identification.md) |
+| 571 | The notice of a wrong voice match goes to the admins only, with a short snippet of the wake word to listen to, and an admin can forward it to a person as a request to train their voice, or to train it for that device. This replaces decision 523, which sent the notice to the person the voice was matched to as well | [speaker identification](design/technical/voice/speaker-identification.md), [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 572 | A device orders the actions of its launcher by how often it uses them, with recent use weighing more, and sends nothing to the server; there are no statistics of launcher use. This replaces decision 531, which also kept the counts on the server | [desktop](design/technical/clients/desktop.md) |
+| 573 | The names of the folders in the repository are not decided; the layout as a monorepo of crates and applications is proposed by an agent when implementation starts. This replaces the folder names given in decision 559 | [repository](design/technical/repository.md), [design tokens](design/technical/design-tokens.md) |
+| 574 | An approval's kind is stated by the tool that asks; the server always makes it an admin matter when it touches devices, people, roles or server settings | [approvals](design/technical/server/approvals.md) |
+| 575 | A browser's storage is good enough for a voice page's credential; if it is cleared, the page is set up again with a code | [pairing](design/technical/server/pairing.md) |
+| 576 | To drive a character the server sends the state of the device and a few flags (muted, winding down, a notification arrived); events are added only when a behaviour needs them | [character](design/technical/voice/character.md) |
+| 577 | The server stores a character's assets with the assistant; a device fetches and keeps a copy so it draws the character while home cannot be reached; the size limit is set once the route for the figures is known | [character](design/technical/voice/character.md) |
+| 578 | The wake-word snippet of a wrong match is kept by default, removed with its notice or after 30 days at the latest; an admin can switch the keeping of snippets off for the household | [speaker identification](design/technical/voice/speaker-identification.md), [settings](design/technical/server/settings.md) |
+| 579 | Wallpapers have a limit on the size of one picture file, 20 MB to start with and tuned while building; there is no limit on how many pictures a gallery holds and none on total storage, unless it becomes a problem | [wallpapers](design/technical/server/wallpapers.md) |
+| 580 | The work that asks for a background approval may give a time by which it needs the answer; without one the approval never expires, and there is no general time | [approvals](design/technical/server/approvals.md) |
+| 581 | Guests get no memory time of their own; they follow the same setting as everyone | [assistants](design/technical/voice/assistants.md) |
+| 582 | Any recognised household member, not a guest, may change by voice which lists a tablet shows on its glance bars, and may also do it in settings; only household lists can be chosen | [glance bars](design/technical/server/glance-bars.md), [settings](design/technical/server/settings.md), [household tablet](design/technical/clients/household-tablet.md) |
+| 583 | The readings a to p, under To confirm in the open questions, were confirmed by the owner as written in the design | [technical](design/technical/README.md) |
+| 584 | Crates and binaries are prefixed with the product's name; until the name is final they use the neutral prefix `va-`, which is then replaced | [repository](design/technical/repository.md) |
+| 585 | Crates and binaries use the prefix `heem-`, after the name of the product; this replaces the placeholder `va-` of 584 | [repository](design/technical/repository.md) |
+| 586 | Existing crates come first, then a contribution to one; our own crate is the last resort. A generic crate of ours gets its own unique name without the `heem-` prefix and is published only with the owner's approval | [repository](design/technical/repository.md) |
+| 587 | A crate is not ruled out by its age: a complete crate that needs nothing new is fine. What rules it out is being abandoned, judged by issues and pull requests left unanswered for a long time; a maintainer who still replies is still there | [repository](design/technical/repository.md) |
+| 588 | The owner approves each contribution to someone else's crate and reviews its code before it is offered; for a crate of our own the owner approves it, reviews its code and decides whether it is published | [repository](design/technical/repository.md) |
+| 589 | "Heem" is the accepted name of the product; the trade mark search still comes before the name is used in public | [repository](design/technical/repository.md), [licensing](design/technical/licensing-and-hardware.md) |
+| 590 | Density on a household tablet is changed in the admin panel only; on other devices it is changed on the device or in the admin panel. This narrows 345 for tablets | [settings](design/technical/server/settings.md) |
+| 591 | The advanced mode of the chat's history is a setting of the person, off by default | [settings](design/technical/server/settings.md) |

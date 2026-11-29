@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Select</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Select <span class="state">Approved</span></h1>
+  <p>A closed list of choices, for a setting with a few fixed answers, such as a model, a language or a wake word. It looks like a field with a caret down. Pressing it opens the list under it as a menu, with the chosen item ticked.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>States</h2>
+  <p>The closed field is the <a href="field.html">text field</a> with its value in words and a caret down at its end. Pointing at it lifts its ground. When it is <b>open</b> its border takes the accent and the caret turns up. A <b>changed</b> setting carries the small dot beside its label, as a text field does.</p>
+  <div class="demo">
+    <div class="cells top">
+<figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select "><span class="field-pick">Local model (small)</span><i data-i="caret-down"></i></div></div><figcaption>Rest</figcaption></figure><figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select is-hover"><span class="field-pick">Local model (small)</span><i data-i="caret-down"></i></div></div><figcaption>Pointed at</figcaption></figure><figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select is-focus"><span class="field-pick">Local model (small)</span><i data-i="caret-down"></i></div></div><figcaption>Focus</figcaption></figure><figure class="cell"><div class="field-wrap is-changed" style="width:215px"><span class="field-label">Speech model</span><div class="field field-select "><span class="field-pick">Local model (large)</span><i data-i="caret-down"></i></div></div><figcaption>Changed</figcaption></figure><figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select is-disabled"><span class="field-pick">Local model (small)</span><i data-i="caret-down"></i></div></div><figcaption>Disabled</figcaption></figure><figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select "><span class="field-pick ph">Choose a model</span><i data-i="caret-down"></i></div></div><figcaption>Nothing chosen yet</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Open</h2>
+  <p>The list is a <a href="menu.html">menu</a> the width of its field, a small space under it, with the chosen item ticked in a heavier weight. It covers what is under it; the field above it stays in view. A pointed-at item takes the soft ground of the accent.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells top">
+<figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Speech model</span><div class="field field-select is-open is-focus"><span class="field-pick">Local model (small)</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list" style=""><div class="menu-item is-chosen">Local model (small)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">Local model (large)</div><div class="menu-item ">Home server</div></div></div><figcaption>Open, the first one chosen</figcaption></figure><figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-item is-chosen">English (UK)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">English (US)</div><div class="menu-item is-hover">Dutch</div><div class="menu-item ">German</div></div></div><figcaption>Open, pointing at Dutch</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>A long list, and on a phone</h2>
+  <p>On a phone the list is the same menu under the field as everywhere else: there is no sheet. A long list scrolls inside the menu. It is cut off at half an item, so that the half item shows there is more, and a faint fade softens the cut. When the list is scrolled to its end the fade goes.</p>
+  <div class="demo" data-ground="bare">
+    <div class="cells top">
+<figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-scroll"><div class="menu-item is-chosen">English (UK)<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">English (US)</div><div class="menu-item ">Dutch</div><div class="menu-item ">German</div><div class="menu-item ">French</div><div class="menu-item ">Spanish</div><div class="menu-item ">Italian</div><div class="menu-item ">Polish</div></div></div></div><figcaption>Eight languages: the list scrolls inside the menu</figcaption></figure><figure class="cell"><div class="field-wrap" style="width:215px"><span class="field-label">Language</span><div class="field field-select is-open is-focus"><span class="field-pick">Polish</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-scroll is-end"><div class="menu-item ">German</div><div class="menu-item ">French</div><div class="menu-item ">Spanish</div><div class="menu-item ">Italian</div><div class="menu-item is-chosen">Polish<span class="menu-tick"><i data-i="check"></i></span></div></div></div></div><figcaption>Scrolled to the end: no fade</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Sizes and density</h2>
+  <p>As tall as a control. The list follows the density, so on the desktop both are smaller.</p>
+  <div class="demo" data-ground="plain">
+    <div class="cells top">
+<figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Language</span><div class="field field-select "><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><span class="field-hint">Used for the speech of Juno.</span></div><figcaption>Roomy, with a hint</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells top">
+<figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Language</span><div class="field field-select "><span class="field-pick">English (UK)</span><i data-i="caret-down"></i></div><span class="field-hint">Used for the speech of Juno.</span></div><figcaption>Compact</figcaption></figure><figure class="cell"><div class="field-wrap " style="width:215px"><span class="field-label">Wake word</span><div class="field field-select is-open"><span class="field-pick">Hey Juno</span><i data-i="caret-down"></i></div><div class="menu glass-thick select-list"><div class="menu-item is-chosen">Hey Juno<span class="menu-tick"><i data-i="check"></i></span></div><div class="menu-item ">Okay Juno</div></div></div><figcaption>Compact, open</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>How it opens</h2>
+  <p>The list unfolds out of its control: it starts as the control, in its size, place and corner, and opens downward over <code>t-slow</code> with a light overshoot. The items arrive together, fading in over <code>t-base</code>, once the shape is about half open. It closes quicker, back into the control, over <code>t-base</code> with no overshoot. With reduced motion it is a fade of 100 ms and nothing moves. Where a toolkit cannot do this, it grows from the control's edge instead (the fallback, <code>menu-grow</code>).</p>
+</section>
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Closed field</td><td>As the text field: <code>control-h</code>, <code>r-md</code>, <code>control</code> ground</td><td>44</td><td>32</td></tr>
+    <tr><td>Caret down</td><td><code>icon-sm</code>, <code>text-2</code></td><td>18</td><td>14</td></tr>
+    <tr><td>Open</td><td colspan="3">Border <code>accent</code>; caret turned up over <code>t-fast</code></td></tr>
+    <tr><td>List</td><td colspan="3">The menu, as wide as the field, <code>s-1</code> under it</td></tr>
+    <tr><td>Long list</td><td colspan="3">Scrolls inside the menu, cut off at 5.5 items (<code>control-h</code> times 5.5); fade over the last 0.6 item</td></tr>
+    <tr><td>Chosen item</td><td colspan="3">Weight 600 with a tick in <code>text</code></td></tr>
+    <tr><td>Opening</td><td colspan="3">Unfolds out of its control over <code>t-slow</code>, <code>spring</code>; the corner eases from the control's to <code>r-md</code></td></tr>
+    <tr><td>Items</td><td colspan="3">Fade in together over <code>t-base</code>,, once the shape is about half open (after <code>t-fast</code>)</td></tr>
+    <tr><td>Closing</td><td colspan="3">Back into the control over <code>t-base</code>, <code>ease</code>, no overshoot</td></tr>
+    <tr><td>Fallback</td><td colspan="3">Grows from the control's edge: scale from .92 and a fade over <code>t-base</code>, <code>spring</code>; leaves over <code>t-fast</code></td></tr>
+  </table>
+</section>
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel:</b> Speech model, Language, Wake word, the household each device belongs to.</li>
+    <li><b>The desktop settings:</b> the microphone, the sound output, the start-up behaviour.</li>
+    <li><b>Set-up:</b> the language of the assistant.</li>
+    <li><b>Not here:</b> two or three choices that should stay in view are a segmented control; a choice of colour is a swatch.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

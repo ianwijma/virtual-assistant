@@ -168,11 +168,13 @@ everywhere is written in the file of its subject, such as
    [the direction board](examples/direction-board.html).
 2. **The design language:** colour, type, shape, spacing and motion,
    written as [tokens](tokens.md). The first values are agreed.
-3. **Example components:** a few components that show the language in
-   use. See [components](components.md).
+3. **Components:** every shared element drawn on a page of its own, in
+   [the component library](components/README.md). The core components
+   are approved. See [components](components.md).
 4. **Low-fidelity mockups** of each client. They show layout and content,
    not polish, so that an agent can combine them with the design language.
-   The five are agreed. See [mockups](mockups/README.md).
+   The five are agreed, and are drawn from the component library. See
+   [mockups](mockups/README.md).
 
 ## How the work is done
 
@@ -199,6 +201,7 @@ everywhere is written in the file of its subject, such as
 | [assistant-visuals.md](assistant-visuals.md) | How an assistant appears and reacts to speech | Started |
 | [tokens.md](tokens.md) | The full set of tokens | A first set |
 | [components.md](components.md) | The shared components and how they behave | Started |
+| [components/](components/README.md) | The component library: every shared element on a page of its own | Core components approved |
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |
@@ -213,7 +216,7 @@ The boards in `examples/`:
 |---|---|---|
 | [direction-board.html](examples/direction-board.html) | Colour directions, glass strengths, backdrops and corners | Chosen from |
 | [typeface-board.html](examples/typeface-board.html) | Four typefaces | Chosen from |
-| [components.html](examples/components.html) | The example components, from [tokens.css](examples/tokens.css) and [components.css](examples/components.css) | To review |
+| [components.html](examples/components.html) | The example components, from [tokens.css](examples/tokens.css) and [components.css](examples/components.css) | Replaced by [the component library](components/README.md) |
 | [material-board.html](examples/material-board.html) | Four designs of the material: as first drawn, more glass, calmer, closer to Apple | Chosen from |
 | [launcher-board.html](examples/launcher-board.html) | The desktop launcher at four levels of see-through | Chosen from |
 | [tablet-board.html](examples/tablet-board.html) | Five arrangements of the tablet around the character, and one without a figure | Chosen from |
@@ -265,6 +268,7 @@ The boards in `examples/`:
 | [call-controls-board.html](examples/call-controls-board.html) | Muting and a line of text on the call screen, in four designs | Chosen from |
 | [idle-figures-board.html](examples/idle-figures-board.html) | Several assistants on the idle screen of a tablet, and the screen at night | Chosen from |
 | [welcome-board.html](examples/welcome-board.html) | Four designs of the welcome of the first-run setup | Chosen from |
+| [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |
 | [validate-1-board.html](examples/validate-1-board.html) to [validate-4-board.html](examples/validate-4-board.html) | A small drawing of each of the fifty decisions the agent made, in four groups | Approved, with five changes |
 | [pink-red-board.html](examples/pink-red-board.html) | Three pinks and three reds for the built-in accents | Chosen from |
 | [glance-bar-board.html](examples/glance-bar-board.html) | What fills the last place of the idle tablet's shelf, in three ways | To choose from |

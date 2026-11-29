@@ -1,0 +1,94 @@
+/*
+  Row: the list row, the most used part. See row.html.
+  Parts:  .list (the column of rows)  .row
+          .row-main (grows)  .row-title  .row-sub (the second line)
+          leading: an icon, or .row-ph (a plain stand-in for an avatar)
+          trailing: .row-end with .row-val, .row-time, .row-num, .row-chev, or a small .btn
+  Lists:  .list (hairlines between rows, inside a .surface)
+          .list.inset (no lines; a chosen row has its own round ground)
+          .list.float (a gap between rows; each row is .row-float with .glass)
+  Forms:  .row.is-inline (the second line beside the title, for the compact launcher)
+  States: :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus  [disabled]/.is-disabled
+          .is-selected  .is-dimmed (snoozed)  .is-new (a new notification)  .is-changed  .is-danger
+  A row you can touch is a, button or .tap.
+*/
+.list { display: flex; flex-direction: column; }
+.list.inset { padding: var(--s-1); gap: 2px; }
+.list.float { gap: var(--s-2); }
+
+.row {
+  position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: var(--row-h);
+  padding: var(--s-2) var(--pad); border-radius: 0; color: var(--text); font: var(--type-body);
+  text-align: left; text-decoration: none;
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring), opacity var(--t-base) var(--ease);
+}
+button.row { width: 100%; border: 0; background: transparent; }
+.list > .row + .row { border-top: 1px solid var(--line); }
+.list.inset > .row + .row, .list.float > .row + .row { border-top: 0; }
+.list.inset > .row { border-radius: var(--r-md); }
+.row > svg.ic { color: var(--text-2); }
+.row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row-title { font: var(--type-body); }
+.row-main:has(.row-sub) .row-title { font: var(--type-body-strong); }
+.row-sub { font: var(--type-label); color: var(--text-2); }
+.row-title, .row-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Trailing */
+.row-end { display: flex; align-items: center; gap: var(--s-2); flex: none; color: var(--text-2); }
+.row-val { font: var(--type-label); color: var(--text-2); white-space: nowrap; }
+.row-time { font: var(--type-caption); color: var(--text-2); white-space: nowrap; }
+.row-num { font: var(--type-body-strong); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row-chev { color: var(--text-3); display: flex; }
+.row-ph { width: var(--control-h-sm); height: var(--control-h-sm); border-radius: var(--r-full); flex: none;
+  background: linear-gradient(135deg, var(--accent) 50%, var(--accent-2) 50%); }
+
+/* Beside the title, in the compact launcher */
+.row.is-inline .row-main { flex-direction: row; align-items: baseline; gap: var(--s-2); }
+.row.is-inline .row-title { flex: none; max-width: 60%; font: var(--type-body); }
+.row.is-inline .row-sub { flex: 1; min-width: 0; }
+
+/* A row that can be touched */
+a.row, button.row, .row.tap { cursor: pointer; }
+
+/* States */
+a.row:hover, button.row:hover, .row.tap:hover, .row.is-hover { background: var(--control-hover); }
+a.row:active, button.row:active, .row.tap:active, .row.is-pressed { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.row.is-focus, .row:focus-visible { outline-offset: calc(var(--focus-ring) * -1); }
+.row.is-selected, .row.is-selected:hover { background: var(--accent-soft); }
+.row.is-selected > svg.ic { color: var(--text); }
+.row.is-dimmed { opacity: .55; }
+.row[disabled], .row.is-disabled { color: var(--text-3); pointer-events: none; }
+.row[disabled] .row-sub, .row.is-disabled .row-sub, .row.is-disabled .row-val, .row.is-disabled > svg.ic { color: var(--text-3); }
+
+/* A changed line carries a small dot in the accent, in the gutter before it. */
+.row.is-changed::before { content: ""; position: absolute; left: calc(var(--pad) / 2 - var(--s-1) + 1px); top: 50%; margin-top: calc(var(--s-1) * -1);
+  width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); }
+
+/* Danger: the words in the danger colour. On glass they sit on a solid ground. */
+.row.is-danger .row-title, .row.is-danger > svg.ic { color: var(--danger); }
+.glass .row.is-danger, .glass-thick .row.is-danger { background: var(--glass-solid); }
+
+/* The floating glass row: one card. Put .glass on it too. */
+.row-float { padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); min-height: var(--row-h); }
+.row-float:active, .row-float.is-pressed { transform: scale(.98); }
+a.row-float:hover, .row-float.tap:hover, .row-float.is-hover { background: var(--glass-thick); }
+.row-float.is-selected, .row-float.is-selected:hover { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass); }
+.row-float.is-new { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass); }
+.row-float.is-danger { background: var(--glass-solid); }
+/* A flush list in a plain surface keeps the corners of the surface. */
+.surface > .list { overflow: hidden; border-radius: inherit; }
+
+/* Motion. A plain row only changes its ground (t-fast, ease); only a floating glass row gives under a press.
+   A new row grows in where it belongs, from its top edge, and ends with the light overshoot. The rows under it
+   slide down with a transform (t-base, ease), which the page does; they are not removed and drawn again. */
+.row-float.is-entering { transform-origin: 50% 0; animation: row-grow var(--t-base) var(--spring) both; }
+@keyframes row-grow { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes row-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .row-float.is-entering { animation-name: row-fade; } .row-float:active { transform: none; } }
+.reduced-motion .row-float.is-entering { animation-name: row-fade; }
+.reduced-motion .row-float:active, .reduced-motion .row-float.is-pressed { transform: none; }
+/* A row that has lifted into a sheet leaves its place with a faint outline. */
+.row.is-lifted { background: transparent; border-color: var(--line); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.row.is-lifted > :not(.row-hold) { opacity: 0; }
+.row > :not(.row-hold) { transition: opacity var(--t-fast) var(--ease); }
+.row.glass { transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease); }

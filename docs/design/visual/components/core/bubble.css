@@ -1,0 +1,62 @@
+/*
+  Bubble: the chat bubble. See bubble.html.
+  Classes: .chat (the column of bubbles; .is-small and .is-large set the text size)
+           .bubble (the assistant's, on the control ground)  .bubble.me (the person's, in the accent)
+           .bubble .old (words already said, in secondary colour, while the assistant is still speaking)
+           .bubble.is-waiting (three dots: <i></i><i></i><i></i>)  .bubble.is-error (not sent)
+           .bubble-time (the time under a bubble; .is-error for the note "Not sent. Try again")
+           .words (the live line of a call: one glass strip with the words being heard; put .glass on it)
+  Local custom properties (needs a token, see the report): the three chat text sizes
+    --bubble-font and --bubble-pad, set by .chat, .chat.is-small, .chat.is-large.
+*/
+.chat { --bubble-font: var(--type-body); --bubble-pad: var(--s-2) var(--s-3); display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.chat.is-small { --bubble-font: var(--type-label); }
+.chat.is-large { --bubble-font: var(--type-heading); --bubble-pad: var(--s-3) var(--s-4); }
+.chat.is-large .bubble { font-weight: 400; }
+
+.bubble {
+  align-self: flex-start; max-width: 80%; padding: var(--bubble-pad, var(--s-2) var(--s-3));
+  border-radius: var(--r-md); background: var(--control); color: var(--text);
+  font: var(--bubble-font, var(--type-body)); overflow-wrap: anywhere;
+}
+.bubble.me { align-self: flex-end; background: var(--accent); color: var(--on-accent); }
+/* A change of side gets a little more room. */
+.bubble.me + .bubble:not(.me), .bubble:not(.me) + .bubble.me { margin-top: var(--s-2); }
+.bubble .old { color: var(--text-2); }
+
+/* The time under a bubble, on its side. */
+.bubble-time { font: var(--type-caption); color: var(--text-2); padding: 0 var(--s-1); align-self: flex-start; }
+.bubble.me + .bubble-time { align-self: flex-end; }
+
+/* Waiting: the assistant is thinking. */
+.bubble.is-waiting { display: flex; gap: var(--s-1); align-items: center; height: calc(var(--s-4) + var(--s-3)); }
+.bubble.is-waiting i { width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--text-2);
+  animation: bubble-dot 1200ms ease-in-out infinite; }
+.bubble.is-waiting i:nth-child(2) { animation-delay: 160ms; }
+.bubble.is-waiting i:nth-child(3) { animation-delay: 320ms; }
+@keyframes bubble-dot { 0%, 70%, 100% { opacity: .35; transform: none; } 35% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .bubble.is-waiting i { animation: none; opacity: .7; } }
+.reduced-motion .bubble.is-waiting i { animation: none; opacity: .7; }
+
+/* Error: the message did not go. A solid ground, so the danger words never sit on glass. */
+.bubble.is-error { background: var(--glass-solid); color: var(--text); border: 1px solid var(--danger); }
+.bubble-time.is-error { color: var(--danger); background: var(--glass-solid); border-radius: var(--r-xs); padding: 1px var(--s-2); font-weight: 600; }
+
+/* The live line of a call: the words being heard, centred, on one glass strip. Earlier words are in secondary colour. */
+.words { padding: var(--s-3) var(--s-4); text-align: center; font: var(--type-body); font-weight: 500; color: var(--text); border-radius: var(--r-lg); }
+.words .old { color: var(--text-2); }
+
+/* Motion. A bubble arrives from the corner on its own side and ends with the light overshoot (t-base, spring).
+   Earlier bubbles slide up to make room: the page moves them with a transform (t-base, ease).
+   The waiting bubble changes into the answer by growing to its size (.is-sizing, t-base, ease); the words of the
+   answer appear one by one (.w, then .is-heard), and the ones already said take .old. */
+.bubble.is-in { transform-origin: 0 100%; animation: bubble-in var(--t-base) var(--spring) both; }
+.bubble.me.is-in { transform-origin: 100% 100%; }
+@keyframes bubble-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes bubble-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bubble.is-in { animation-name: bubble-fade; } }
+.reduced-motion .bubble.is-in { animation-name: bubble-fade; }
+.bubble.is-sizing { transition: width var(--t-base) var(--ease), height var(--t-base) var(--ease); overflow: hidden; }
+.bubble .w { opacity: 0; transition: opacity var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.bubble .w.is-heard { opacity: 1; }
+.bubble.is-waiting i { transition: opacity var(--t-fast) var(--ease); }

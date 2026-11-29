@@ -1,0 +1,41 @@
+/*
+  Every core component, in one file to link. Each component has a file of
+  its own beside this one, with the same name as its example page.
+*/
+@import url("../../examples/tokens.css");
+@import url("base.css");
+@import url("surface.css");
+
+/* Actions */
+@import url("button.css");
+@import url("round-button.css");
+@import url("link.css");
+
+/* Input */
+@import url("field.css");
+@import url("search.css");
+@import url("code.css");
+@import url("select.css");
+@import url("toggle.css");
+@import url("checkbox.css");
+@import url("radio.css");
+@import url("segmented.css");
+@import url("slider.css");
+@import url("swatch.css");
+
+/* Display */
+@import url("icon.css");
+@import url("chip.css");
+@import url("badge.css");
+@import url("key.css");
+@import url("avatar.css");
+@import url("label.css");
+
+/* Feedback */
+@import url("progress.css");
+@import url("banner.css");
+
+/* Parts of a list, a menu and a chat */
+@import url("row.css");
+@import url("menu.css");
+@import url("bubble.css");

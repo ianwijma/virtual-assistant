@@ -1,0 +1,38 @@
+/*
+  Label. See label.html. The small pieces of text that give a screen its structure.
+  Label:   .label (a section label, uppercase)  .label.form (the label of a field)  .label.day (a day, sentence case)
+  Path:    .path  with .sep between its parts; the last part is the page you are on
+  Divider: .divider  .divider.inset  .divider.word (a word in it)  .divider.tool (a button at its end)
+  Empty:   .empty-line      Notes: .note-ok  .note-error
+*/
+.label {
+  display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--pad) var(--s-1);
+  font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2);
+  transition: color var(--t-fast) var(--ease), opacity var(--t-base) var(--ease);
+}
+.label svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.label.form { padding: 0; font: var(--type-label); letter-spacing: 0; text-transform: none; }
+.label.day { letter-spacing: 0; text-transform: none; }
+
+.path { display: flex; align-items: center; gap: var(--s-1); font: var(--type-label); color: var(--text-2); white-space: nowrap; }
+.path .sep { color: var(--text-3); display: flex; }
+.path .sep svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.path b { color: var(--text); font-weight: 600; }
+
+.divider { display: block; height: 1px; border: 0; margin: 0; background: var(--line); }
+.divider.inset { margin: 0 var(--pad); }
+.divider.word, .divider.tool { display: flex; align-items: center; gap: var(--s-2); height: auto; background: none; }
+.divider.word, .divider.tool { font: var(--type-caption); color: var(--text-2); }
+.divider.word::before, .divider.word::after, .divider.tool::before { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+.empty-line { padding: var(--pad); font: var(--type-body); color: var(--text-2); }
+
+.note-ok, .note-error { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); width: fit-content; }
+.note-ok { color: var(--text-2); }
+.note-ok svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--success); }
+.note-error { color: var(--danger); font-weight: 600; }
+/* A coloured word never sits straight on glass. */
+.glass .note-error, .glass-thick .note-error { background: var(--glass-solid); padding: var(--s-1) var(--s-2); border-radius: var(--r-xs); }
+
+/* Motion. A label is still text: when it changes, or a note arrives, it fades (t-base, ease). Nothing moves. */
+.note-ok, .note-error { transition: opacity var(--t-base) var(--ease), color var(--t-fast) var(--ease); }

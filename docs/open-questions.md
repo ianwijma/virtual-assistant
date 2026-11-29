@@ -282,37 +282,41 @@ detail.
 
 ### Assistant visuals
 
-40. Where the character is shown as a small head today, such as in a
-   list row or in the header of the folded call, is that the character
-   far away, or a picture of it apart from the room? [assistant visuals]
-41. With reduced motion, how does the character get from one place to
-   another without walking? [assistant visuals]
-42. How much power does a three-dimensional figure use on an old tablet
-   that is on all day? No figures were found. [assistant visuals]
-43. In which style are the full figures drawn, when they are redesigned
-   later? Five styles are on the figure style board. [assistant visuals]
-44. Does a figure have a mouth that moves when it talks, and arms? Both
-   are ideas for the thread on the figures. [assistant visuals]
-45. Is the figure of the first release a rendered three-dimensional one,
-   or the flat one for now? [assistant visuals]
-46. Who draws the figures, and how many are there in the first release?
+40. Where the character is shown small, such as in a list row or in
+   the header of the folded call, is that the character far away, or a
+   picture of it apart from the room? [assistant visuals]
+41. How does the character show that the microphone is muted? The owner
+   does not want it to change colour. Ideas: a pose, such as looking
+   around, or the figure going darker as if the lights went off.
    [assistant visuals]
-47. How does a person give their own assistant a look: by choosing from
+42. With reduced motion, how does the character get from one place to
+   another without walking? [assistant visuals]
+43. How much power does a three-dimensional figure use on an old tablet
+   that is on all day? No figures were found. [assistant visuals]
+44. In which style are the full figures drawn, when they are redesigned
+   later? Five styles are on the figure style board. [assistant visuals]
+45. Does a figure have a mouth that moves when it talks, and arms? Both
+   are ideas for the thread on the figures. [assistant visuals]
+46. Is the figure of the first release a rendered three-dimensional one,
+   or the flat one for now? [assistant visuals]
+47. Who draws the figures, and how many are there in the first release?
+   [assistant visuals]
+48. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-48. How playful is the default household assistant: cute, friendly, or
+49. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-49. May a person bring their own figure, such as a character they like
+50. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-50. From the research: which of the three routes above do the first
+51. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-51. How does the character look while home cannot be reached? This is
+52. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-52. How does a person reach the settings of the voice page, which has no
+53. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -322,7 +326,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-53. Before the name is used in public: a search of the trade mark
+54. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

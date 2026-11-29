@@ -1,0 +1,29 @@
+/*
+  Banner: a message across the top of a screen or of a part. See banner.html.
+  Plain, never glass. A dot in its colour, the words, and at most one small button at the end.
+  One form: it runs edge to edge, and its words (.grow) wrap where it is narrow, so they are kept short.
+  Classes: .banner
+           .banner-warn (out of reach)  .banner-error  (neutral without a kind class)
+  Every banner has the line in the colour of its kind under it. The end button is .btn .btn-sm.
+  The colour of the dot and the line is the local custom property --kind.
+*/
+.banner {
+  --kind: var(--text-3);
+  display: flex; align-items: center; gap: var(--s-2); width: 100%;
+  min-height: calc(var(--control-h-sm) + var(--s-2)); padding: var(--s-1) var(--pad);
+  background: var(--surface-2); color: var(--text); font: var(--type-label);
+  border-bottom: 2px solid var(--kind);
+}
+.banner::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--kind); flex: none; }
+.banner > .grow { flex: 1; min-width: 0; }
+.banner .btn { flex: none; }
+.banner-warn { --kind: var(--warning); }
+.banner-error { --kind: var(--danger); }
+
+/* Motion. A banner is not a sheet and is not pressed, so it has no overshoot. It grows down and pushes the content
+   down (height and fade, t-base, ease) and leaves quicker (t-fast). Put it in .banner-slot, and add .is-open to the slot. */
+.banner-slot { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.banner-slot > * { min-height: 0; overflow: hidden; }
+.banner-slot.is-open { grid-template-rows: 1fr; opacity: 1; transition-duration: var(--t-base); }
+.reduced-motion .banner-slot, .reduced-motion .banner-slot.is-open { transition-property: opacity; }
+@media (prefers-reduced-motion: reduce) { .banner-slot, .banner-slot.is-open { transition-property: opacity; } }

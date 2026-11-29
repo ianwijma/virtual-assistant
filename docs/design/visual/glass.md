@@ -65,8 +65,8 @@ Status: agreed.
   keeps long lists fast.
 - **Text on glass is kept readable without thickening the glass.**
   Secondary text is firmer than on a plain surface. A coloured word, such
-  as a status or a link in the accent, never sits straight on glass: it
-  sits in a small solid chip. The backdrop of the Graphite accent is
+  as a status, never sits straight on glass: it sits in a small solid
+  chip. A link is underlined in the text colour, so it needs no chip. The backdrop of the Graphite accent is
   drawn from its grey, not from its near black or near white. This is
   "Thin glass, firmer text" on
   [the readability board](examples/readability-board.html).

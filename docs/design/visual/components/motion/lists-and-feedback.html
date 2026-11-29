@@ -1,0 +1,392 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lists and feedback</title>
+<meta name="viewport" content="width=1280">
+<link rel="stylesheet" href="../core/core.css"><link rel="stylesheet" href="../lib/film.css">
+<style>
+/* The frame of this film only. Every part drawn inside it is a real component. */
+.scene { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none;
+  transition: opacity var(--t-base) var(--ease); }
+.scene.on { opacity: 1; }
+.z15 { zoom: 1.5; }
+.z16 { zoom: 1.6; }
+.row-end svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.hide-title .row-title { visibility: hidden; }
+
+/* Scene 1 */
+.s1 { display: flex; gap: 40px; align-items: flex-start; }
+.s1 .col { width: 300px; height: 250px; display: flex; flex-direction: column; gap: 4px; }
+.s1 .row.glass { cursor: pointer; }
+
+/* Scene 2: the sheet. It is a composed component still to be made: only these few rules live here. */
+.s2 { position: relative; width: 760px; height: 340px; }
+.s2-list { position: absolute; left: 220px; top: 20px; width: 320px; }
+.s2-scrim { position: fixed; inset: 0; z-index: 1; opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.s2-scrim.is-open { opacity: 1; transition-duration: var(--t-base); }
+.s2-sheet { position: absolute; left: 130px; top: 0; width: 500px; height: 340px; z-index: 2; opacity: 0; transform-origin: 0 0;
+  transform: translate(var(--cx, 0), var(--cy, 0)) scale(var(--sx, 1), var(--sy, 1));
+  border-radius: var(--rx, 20px) / var(--ry, 20px);
+  transition: transform var(--t-base) var(--ease), border-radius var(--t-base) var(--ease), opacity var(--t-fast) var(--ease) calc(var(--t-base) - var(--t-fast)); }
+.s2-sheet.is-open { opacity: 1; transform: none; border-radius: var(--r-xl);
+  transition: transform var(--t-slow) var(--spring), border-radius var(--t-slow) var(--ease), opacity var(--t-fast) var(--ease); }
+.s2-sheet.measure { transform: none !important; transition: none !important; }
+.s2-in { position: absolute; inset: 0; padding: 76px 16px 16px; opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.s2-sheet.is-open .s2-in { opacity: 1; transition: opacity var(--t-base) var(--ease) calc(var(--t-slow) * .4); }
+.s2-sub { position: absolute; left: 24px; top: 46px; font: var(--type-label); color: var(--text-2); opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.s2-sheet.is-open .s2-sub { opacity: 1; transition: opacity var(--t-base) var(--ease) calc(var(--t-slow) * .4); }
+.s2-title { position: absolute; left: 154px; top: 16px; z-index: 3; font: var(--type-title); white-space: nowrap; transform-origin: 0 50%;
+  transform: translate(var(--tx, 0), var(--ty, 0)) scale(var(--ts, 1)); transition: transform var(--t-base) var(--ease); }
+.s2-title.is-open { transform: none; transition: transform var(--t-slow) var(--spring); }
+.s2-title.measure { transform: none !important; transition: none !important; }
+/* Reduced motion: the sheet fades in and nothing moves; the row keeps its own title. */
+.reduced-motion .s2-sheet, .reduced-motion .s2-sheet.is-open { transform: none; transition: opacity var(--t-base) var(--ease); }
+.reduced-motion .s2-title, .reduced-motion .s2-title.is-open { transform: none; opacity: 0; transition: opacity var(--t-base) var(--ease); }
+.reduced-motion .s2-title.is-open { opacity: 1; }
+.reduced-motion .hide-title .row-title { visibility: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .s2-sheet, .s2-sheet.is-open { transform: none; transition: opacity var(--t-base) var(--ease); }
+  .s2-title, .s2-title.is-open { transform: none; opacity: 0; transition: opacity var(--t-base) var(--ease); }
+  .s2-title.is-open { opacity: 1; }
+  .hide-title .row-title { visibility: visible; }
+}
+
+/* Scene 3 */
+.s3 { width: 440px; height: 330px; padding: 16px 20px 20px; display: flex; flex-direction: column; }
+.s3 .chat { flex: 1; justify-content: flex-end; overflow: hidden; padding: 4px; margin: -4px; }
+.s3 .label { padding-left: 0; }
+
+/* Scene 4 */
+.s4 { width: 520px; height: 300px; overflow: hidden; display: flex; flex-direction: column; }
+.s4 .bar { height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad);
+  border-radius: 0; border-width: 0 0 1px; font: var(--type-body-strong); }
+.s4 .holder { height: 3px; flex: none; margin-top: -3px; position: relative; z-index: 1; }
+.s4 .holder .wait-line { width: 100%; }
+.gone { display: none !important; }
+
+/* Scene 5 */
+.s5 { display: grid; grid-template-columns: repeat(3, 250px); gap: 16px; }
+.s5 .cell { padding: 8px 12px 16px; opacity: .55; transition: opacity var(--t-base) var(--ease); display: flex; flex-direction: column; gap: 14px; height: 130px; }
+.s5 .cell.on { opacity: 1; }
+.s5 .cell.wide { grid-column: span 2; }
+.s5 .cell .label { padding-left: 0; padding-right: 0; }
+.s5 .mid { flex: 1; display: flex; align-items: center; justify-content: center; }
+.s5 .mockbar { width: 100%; height: 40px; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--control); display: flex; align-items: center; padding: 0 12px; font: var(--type-body-strong); }
+
+/* Scene 6 */
+.s6 { display: flex; gap: 32px; align-items: stretch; }
+.s6 > .glass { padding: 8px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+.s6 .bells { display: flex; gap: 48px; padding: 24px 24px 8px; }
+.s6 .bells .has-badge svg.ic { width: 40px; height: 40px; }
+.s6 .accts { display: flex; gap: 4px; }
+.s6 .label { padding-left: 0; }
+</style></head>
+<body class="va"><div class="film backdrop">
+<div class="film-head"><span class="t">Row</span><span class="s">Lists and feedback</span></div>
+<div class="film-stage">
+
+<!-- 1. Row -->
+<div class="scene" id="sc1"><div class="z16"><div class="s1">
+  <div class="col"><div class="label">In a list</div>
+    <div class="surface"><div class="list inset" id="plain">
+      <div class="row tap" id="p1"><i data-i="timer"></i><div class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></div><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+      <div class="row tap" id="p2"><i data-i="lists"></i><div class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">6 items</span></div><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+      <div class="row tap" id="p3"><i data-i="clipboard-text"></i><div class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Copied 2 minutes ago</span></div><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+    </div></div></div>
+  <div class="col"><div class="label">Floating</div>
+    <div class="list float" id="fl">
+      <div class="row row-float glass tap is-new gone" id="fnew"><i data-i="bell"></i><div class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Juno, just now</span></div></div>
+      <div class="row row-float glass tap" id="f1"><i data-i="timer"></i><div class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></div></div>
+      <div class="row row-float glass tap" id="f2"><i data-i="lists"></i><div class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">6 items</span></div></div>
+      <div class="row row-float glass tap" id="f3"><i data-i="clipboard-text"></i><div class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Copied 2 minutes ago</span></div></div>
+    </div></div>
+</div></div></div>
+
+<!-- 2. A row lifts into a sheet -->
+<div class="scene" id="sc2"><div class="z15"><div class="s2" id="s2">
+  <div class="list float s2-list">
+    <div class="row row-float glass tap"><i data-i="timer"></i><div class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></div></div>
+    <div class="row row-float glass tap hide-title" id="s2row"><i data-i="lists"></i><div class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">6 items</span></div></div>
+    <div class="row row-float glass tap"><i data-i="clipboard-text"></i><div class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Copied 2 minutes ago</span></div></div>
+  </div>
+  <div class="scrim s2-scrim" id="s2scrim"></div>
+  <div class="glass-thick s2-sheet" id="s2sheet">
+    <span class="s2-sub">6 items, shared with Sam</span>
+    <div class="s2-in"><div class="list inset">
+      <div class="row"><div class="row-main"><span class="row-title">Milk</span></div><span class="row-val">2</span></div>
+      <div class="row"><div class="row-main"><span class="row-title">Eggs</span></div><span class="row-val">6</span></div>
+      <div class="row"><div class="row-main"><span class="row-title">Tomatoes</span></div><span class="row-val">1 kg</span></div>
+      <div class="row"><div class="row-main"><span class="row-title">Parmesan</span></div><span class="row-val">1</span></div>
+    </div></div>
+  </div>
+  <span class="s2-title" id="s2title">Shopping list</span>
+</div></div></div>
+
+<!-- 3. Bubble -->
+<div class="scene" id="sc3"><div class="z15"><div class="glass-thick s3">
+  <div class="label day">Today</div>
+  <div class="chat" id="chat"><div class="bubble">Good morning, Alex. Bin day is tomorrow.</div></div>
+</div></div></div>
+
+<!-- 4. Banner -->
+<div class="scene" id="sc4"><div class="z16"><div class="surface s4">
+  <div class="glass bar"><span>Kitchen tablet</span><i data-i="home"></i></div>
+  <div class="holder"><div class="wait-line gone" id="wl4"></div></div>
+  <div class="banner-slot" id="slot"><div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:32.</span><span class="btn btn-sm" id="try">Try again</span></div></div></div>
+  <div class="list">
+    <div class="row"><i data-i="timer"></i><div class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">7 minutes left</span></div></div>
+    <div class="row"><i data-i="lists"></i><div class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">6 items</span></div></div>
+    <div class="row"><i data-i="clipboard-text"></i><div class="row-main"><span class="row-title">Clipboard</span><span class="row-sub">Copied 2 minutes ago</span></div></div>
+  </div>
+</div></div></div>
+
+<!-- 5. Progress -->
+<div class="scene" id="sc5"><div class="z15"><div class="s5">
+  <div class="glass cell wide" id="c1"><div class="label">Waiting line</div><div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end"><div class="mockbar">Kitchen tablet</div><div class="wait-line gone" id="wl5"></div></div></div>
+  <div class="glass cell" id="c2"><div class="label">Loader</div><div class="mid"><span class="loader lg"></span></div></div>
+  <div class="glass cell" id="c3"><div class="label">Set-up steps</div><div class="mid"><span class="steps" id="steps"><i class="now"></i><i></i><i></i><i></i><i></i></span></div></div>
+  <div class="glass cell" id="c4"><div class="label">Known amount</div><div class="mid"><div class="bar-track" id="bar"><div class="bar-fill" id="fill" style="--v:0%"></div></div></div></div>
+  <div class="glass cell" id="c5"><div class="label">Voice level</div><div class="mid"><span class="level" id="lvl" style="--h:70%"><i style="--h:45%"></i><i style="--h:85%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:55%"></i><i style="--h:80%"></i><i style="--h:40%"></i></span></div></div>
+</div></div></div>
+
+<!-- 6. Badge and avatar -->
+<div class="scene" id="sc6"><div class="z15"><div class="s6">
+  <div class="glass"><div class="label">Badge</div><div class="bells">
+    <span class="has-badge" id="bellA"><i data-i="bell"></i><i class="dot accent gone" id="dotA"></i></span>
+    <span class="has-badge" id="bellB"><i data-i="bell"></i><span class="count" id="cnt">2</span></span>
+  </div></div>
+  <div class="glass"><div class="label">Account switch</div><div class="accts">
+    <span class="acct accent-tide is-on" id="a1"><span class="avatar lg accent-tide">A</span>Alex</span>
+    <span class="acct accent-ember" id="a2"><span class="avatar lg accent-ember">S</span>Sam</span>
+    <span class="acct accent-aurora" id="a3"><span class="avatar lg accent-aurora">J</span>Jo</span>
+    <span class="acct accent-moss" id="a4"><span class="avatar lg accent-moss">K</span>Kit</span>
+  </div></div>
+</div></div></div>
+
+</div>
+<div class="film-foot"><span class="film-cap"></span><span class="film-tok"></span></div></div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/film.js"></script>
+<script>
+var $ = function (s) { return document.querySelector(s); };
+document.querySelectorAll('i[data-i]').forEach(function (n) {
+  n.outerHTML = '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[n.dataset.i] || '') + '</svg>';
+});
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function reduced() { return document.documentElement.classList.contains('reduced-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function zoomOf(e) { return e.getBoundingClientRect().width / e.offsetWidth || 1; }
+function restart(e, c) { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); }
+
+/* The rows (or bubbles) that were there slide to their new places with a transform (t-base, ease). They are not removed. */
+function slide(box, change) {
+  var kids = [].slice.call(box.children).filter(function (k) { return k.offsetParent; });
+  var tops = kids.map(function (k) { return k.getBoundingClientRect().top; });
+  change();
+  if (reduced()) return;
+  var Z = zoomOf(box), moved = [];
+  kids.forEach(function (k, i) {
+    var d = (tops[i] - k.getBoundingClientRect().top) / Z;
+    if (Math.abs(d) > .5) { k.style.transition = 'none'; k.style.transform = 'translateY(' + d + 'px)'; moved.push(k); }
+  });
+  void box.offsetHeight;
+  moved.forEach(function (k) { k.style.transition = 'transform var(--t-base) var(--ease)'; k.style.transform = ''; });
+  setTimeout(function () { moved.forEach(function (k) { k.style.transition = ''; }); }, 400);
+}
+
+/* Scenes */
+var NAMES = ['Row', 'Row into a sheet', 'Bubble', 'Banner', 'Progress', 'Badge and avatar'];
+var scenes = [1, 2, 3, 4, 5, 6].map(function (n) { return $('#sc' + n); });
+async function show(n) {
+  scenes.forEach(function (s, i) { if (i !== n) s.classList.remove('on'); });
+  await sleep(200);
+  $('.film-head .t').textContent = NAMES[n];
+  scenes[n].classList.add('on');
+  await sleep(200);
+}
+
+/* Scene 2: measure where the row and its title are, and where the sheet and its title will be (a FLIP between the two). */
+function prepSheet() {
+  var s2 = $('#s2'), sheet = $('#s2sheet'), title = $('#s2title'), row = $('#s2row');
+  var hold = row.querySelector('.row-title');
+  sheet.classList.add('measure'); title.classList.add('measure');
+  var Z = zoomOf(s2), R = row.getBoundingClientRect(), S = sheet.getBoundingClientRect();
+  var sx = R.width / S.width, sy = R.height / S.height;
+  s2.style.setProperty('--sx', sx); s2.style.setProperty('--sy', sy);
+  s2.style.setProperty('--cx', (R.left - S.left) / Z + 'px'); s2.style.setProperty('--cy', (R.top - S.top) / Z + 'px');
+  s2.style.setProperty('--rx', Math.min(20 / sx, 250) + 'px'); s2.style.setProperty('--ry', Math.min(20 / sy, 170) + 'px');
+  var T = title.getBoundingClientRect(), H = hold.getBoundingClientRect();
+  title.style.setProperty('--ts', 15 / 22);
+  title.style.setProperty('--tx', (H.left - T.left) / Z + 'px');
+  title.style.setProperty('--ty', ((H.top + H.height / 2) - (T.top + T.height / 2)) / Z + 'px');
+  void sheet.offsetWidth;
+  sheet.classList.remove('measure'); title.classList.remove('measure');
+}
+function sheetOpen(on) {
+  ['#s2sheet', '#s2title', '#s2scrim'].forEach(function (s) { $(s).classList.toggle('is-open', on); });
+  $('#s2row').classList.toggle('is-lifted', on);
+}
+
+/* Scene 3 */
+async function morph(b, text) {
+  var dots = b.querySelectorAll('i'); dots.forEach(function (d) { d.style.opacity = 0; });
+  await sleep(150);
+  var w0 = b.offsetWidth, h0 = b.offsetHeight;
+  b.classList.remove('is-waiting');
+  b.innerHTML = text.split(' ').map(function (w) { return '<span class="w">' + w + '</span>'; }).join(' ');
+  b.style.width = ''; b.style.height = '';
+  var w1 = b.offsetWidth, h1 = b.offsetHeight;
+  b.style.width = w0 + 'px'; b.style.height = h0 + 'px'; void b.offsetWidth;
+  b.classList.add('is-sizing'); b.style.width = w1 + 'px'; b.style.height = h1 + 'px';
+  await sleep(300);
+  b.classList.remove('is-sizing'); b.style.width = ''; b.style.height = '';
+}
+async function speak(b) {
+  var ws = [].slice.call(b.querySelectorAll('.w'));
+  for (var i = 0; i < ws.length; i++) {
+    ws[i].classList.add('is-heard');
+    if (i >= 2) ws[i - 2].classList.add('old');
+    await sleep(210);
+  }
+  await sleep(700);
+  ws.forEach(function (w) { w.classList.remove('old'); });
+}
+function addBubble(cls, html) {
+  var chat = $('#chat'), b = document.createElement('div');
+  b.className = 'bubble ' + cls; b.innerHTML = html;
+  slide(chat, function () { chat.appendChild(b); b.classList.add('is-in'); });
+  return b;
+}
+
+/* Scene 4 */
+async function t(el, ms) { await sleep(ms); }
+
+function setActive(id) { document.querySelectorAll('.s5 .cell').forEach(function (c) { c.classList.toggle('on', c.id === id); }); }
+
+window.reset = function () {
+  /* 1 */
+  $('#fnew').classList.add('gone'); $('#fnew').classList.remove('is-entering');
+  ['p1', 'p2', 'p3', 'f1', 'f2', 'f3'].forEach(function (id) { $('#' + id).classList.remove('is-hover', 'is-pressed', 'is-selected'); });
+  /* 2 */
+  sheetOpen(false); prepSheet();
+  /* 3 */
+  var chat = $('#chat'); while (chat.children.length > 1) chat.removeChild(chat.lastChild);
+  /* 4 */
+  $('#slot').classList.remove('is-open'); $('#wl4').classList.add('gone'); $('#wl4').classList.remove('is-leaving');
+  $('#try').classList.remove('is-hover', 'is-pressed');
+  /* 5 */
+  $('#wl5').classList.add('gone'); $('#wl5').classList.remove('is-leaving');
+  document.querySelectorAll('#steps i').forEach(function (d, i) { d.className = i === 0 ? 'now' : ''; });
+  $('#fill').style.setProperty('--v', '0%'); $('#lvl').classList.remove('is-speaking'); setActive('');
+  /* 6 */
+  $('#dotA').classList.add('gone'); $('#dotA').classList.remove('is-pop'); $('#cnt').textContent = '2'; $('#cnt').classList.remove('is-bump');
+  document.querySelectorAll('.acct').forEach(function (a) { a.classList.remove('is-hover', 'is-pressed', 'is-on'); }); $('#a1').classList.add('is-on');
+  scenes.forEach(function (s, i) { s.classList.toggle('on', i === 0); });
+  $('.film-head .t').textContent = NAMES[0];
+};
+
+Film.play(async function (f) {
+  window.reset();
+  await (document.fonts ? document.fonts.ready : sleep(0));
+  prepSheet();
+
+  /* 1. Row */
+  await show(0); f.touch();
+  await f.say('Pointed at: the ground of the row comes up', 't-fast · ease');
+  await f.move('#p1'); f.hover('#p1'); await f.wait(500);
+  await f.say('Pressed: the ground darkens, and a row in a list does not shrink', 't-fast · ease');
+  await f.press('#p1', 500); await f.wait(300);
+  await f.say('Chosen: the soft accent ground arrives', 't-fast · ease');
+  f.on('#p1', 'is-selected'); f.hover('#p1', false); await f.wait(900);
+  await f.say('A floating glass row does give a little under a press', 't-fast · spring');
+  await f.move('#f2'); f.hover('#f2'); await f.wait(400);
+  await f.press('#f2', 650); f.hover('#f2', false); await f.wait(500);
+  await f.say('A new notification grows in at the top; the rows under it slide down', 't-base · spring, ease');
+  await f.move('#f1', .9, .1); await f.wait(300);
+  slide($('#fl'), function () { var n = $('#fnew'); n.classList.remove('gone'); n.classList.add('is-entering'); });
+  await f.wait(1500);
+
+  /* 2. A row lifts into a sheet */
+  await show(1);
+  await f.say('Touching a row: it swells out of its own place into a sheet', 't-slow · spring');
+  await f.move('#s2row'); f.hover('#s2row'); await f.wait(400);
+  await f.press('#s2row', 200); f.hover('#s2row', false);
+  sheetOpen(true);
+  await f.say('The rest dims, the row keeps a faint outline, and its title moves to the sheet', 't-slow · spring, t-base · ease');
+  await f.wait(1700);
+  await f.say('A touch on the dimmed part: the sheet shrinks back into the row, quicker', 't-base · ease');
+  await f.move('#s2scrim', .08, .45); await f.wait(300);
+  await f.press('#s2scrim', 150);
+  sheetOpen(false);
+  await f.wait(1100);
+
+  /* 3. Bubble */
+  await show(2);
+  await f.say('A bubble from Alex grows from its bottom corner', 't-base · spring');
+  await f.wait(400); f.hide();
+  addBubble('me', 'Is the pasta timer still running?');
+  await f.wait(1000);
+  await f.say('Juno is thinking: the dots pulse one after another, and the bubbles above slide up', 't-base · ease');
+  var w = addBubble('is-waiting', '<i></i><i></i><i></i>');
+  await f.wait(1800);
+  await f.say('The dots turn into the answer, and the words appear as they are said', 't-base · ease, t-fast');
+  await morph(w, 'Seven minutes left. I will tell you when it is done.');
+  await speak(w);
+  await f.wait(300);
+  f.show();
+
+  /* 4. Banner */
+  await show(3);
+  await f.say('A banner grows down under the top bar and pushes the content down', 't-base · ease, no overshoot');
+  $('#slot').classList.add('is-open');
+  await f.wait(1300);
+  await f.say('Try again is pressed: the small button gives', 't-fast · spring');
+  await f.move('#try'); f.hover('#try'); await f.wait(300);
+  await f.press('#try', 280); f.hover('#try', false);
+  await f.say('The waiting line runs under the top bar, after half a second', '--wait-delay 500 ms');
+  $('#wl4').classList.remove('gone');
+  await f.wait(2300);
+  await f.say('Home answers: the banner leaves, quicker', 't-fast · ease');
+  $('#wl4').classList.add('is-leaving'); $('#slot').classList.remove('is-open');
+  await f.wait(900);
+  $('#wl4').classList.add('gone'); $('#wl4').classList.remove('is-leaving');
+
+  /* 5. Progress */
+  f.hide();
+  await show(4);
+  setActive('c1');
+  await f.say('The waiting line shows only after half a second, then sweeps', '--wait-delay 500 ms');
+  await f.wait(300);
+  $('#wl5').classList.remove('gone'); await f.wait(2000);
+  $('#wl5').classList.add('is-leaving'); await f.wait(300); $('#wl5').classList.add('gone'); $('#wl5').classList.remove('is-leaving');
+  setActive('c2');
+  await f.say('The loader turns, and keeps turning with reduced motion', '800 ms · linear');
+  await f.wait(1100);
+  setActive('c3');
+  await f.say('The set-up moves on one step at a time: the long dot moves on at once and the done one fills', 't-base · ease (colour only)');
+  var d = [].slice.call(document.querySelectorAll('#steps i'));
+  for (var k = 0; k < 2; k++) { d[k].className = 'done'; d[k + 1].className = 'now'; await f.wait(1000); }
+  setActive('c4');
+  await f.say('A bar with a known amount fills smoothly', 't-base · ease');
+  for (var v = 12; v <= 100; v += 11) { $('#fill').style.setProperty('--v', Math.min(v, 100) + '%'); await f.wait(170); }
+  await f.wait(500);
+  setActive('c5');
+  await f.say('The voice level bars rest, then move as someone speaks', 't-base · ease');
+  await f.wait(700); $('#lvl').classList.add('is-speaking'); await f.wait(1800);
+  $('#lvl').classList.remove('is-speaking'); await f.wait(800);
+
+  /* 6. Badge and avatar */
+  setActive('');
+  await show(5); f.show();
+  await f.say('A new notification: the dot pops onto the bell', 't-base · spring');
+  await f.wait(400);
+  $('#dotA').classList.remove('gone'); restart($('#dotA'), 'is-pop');
+  await f.wait(1100);
+  await f.say('A count goes from 2 to 3: the number changes with a small pop', 't-base · spring');
+  $('#cnt').textContent = '3'; restart($('#cnt'), 'is-bump');
+  await f.wait(1100);
+  await f.say('Pointed at a person: their ground lifts', 't-fast · ease');
+  await f.move('#a2'); f.hover('#a2'); await f.wait(700);
+  await f.say('Chosen: the soft accent ground arrives and the ring grows a little', 't-fast · ease, t-base · spring');
+  await f.press('#a2', 200);
+  f.off('#a1', 'is-on'); f.on('#a2', 'is-on'); f.hover('#a2', false);
+  await f.wait(1300);
+});
+</script>
+</body></html>
