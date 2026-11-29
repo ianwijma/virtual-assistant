@@ -244,7 +244,9 @@ product, not a complete study.
    [repository]
 37. Creating a crate against reusing one: per need, which existing crates
    are used, where a contribution to one is needed, and where our own
-   crate is the only way. Also how publishing our own generic crate
+   crate is the only way. For each candidate, whether it is abandoned:
+   recent commits, and issues or pull requests left open for a long
+   time without a reply from a maintainer. Also how publishing our own generic crate
    works: the name, the account that owns it on crates.io, who keeps it
    up, and what it costs the project. [repository]
 
