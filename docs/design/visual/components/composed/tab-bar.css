@@ -1,6 +1,11 @@
 /*
   Tab bar: the floating glass bar at the foot of a narrow screen. See tab-bar.html.
   On medium and wide screens there is no tab bar: the side bar lists the areas.
+  Open:   the area that is open (.tab.is-on) has no ground: its icon and word are in the accent, the word semibold, and ONE accent
+          line sits under the word. The line is a single element of the bar, .tab-line, put as the last child of .tab-bar. It is not
+          a part of a button, so it can travel from one button to the next. Its place is the custom property --tab-line-x on the bar
+          (the left edge of the line, in px, from the bar's padding edge); the client measures the open button and sets it. Without
+          .tab-line nothing is drawn. How the line travels is in motion/tab-bar-line.html.
   Parts:  .tab-dock (the client sets its place: floating over the foot of the screen; the screen carries .has-tab-bar)
           .tab-bar (thick glass, large round corners; put .glass-thick on it)
           .tab (a button: icon over a word)  .tab.is-on (the area that is open)
@@ -16,7 +21,8 @@
           --tab-inset     the space under the bar and at its sides (s-3 under, s-2 at the sides)
           --tab-bar-h     the height of the bar: button (s-12 + s-1), the bar's padding twice (s-1) and its edge (2) = 62
           --tab-bar-space the bar and its inset under it: the room other floating things keep above it = 74
-          --save-tabs     set from --tab-bar-space, as the save bar expects
+          --tab-line-x    on .tab-bar: where the line is (px). --tab-line-w the line's width (s-4), --tab-line-h its height (s-1 less 1)
+  --save-tabs     set from --tab-bar-space, as the save bar expects
 */
 .has-tab-bar {
   --tab-inset: var(--s-3);
@@ -30,7 +36,7 @@
 .tab-bar { display: flex; align-items: stretch; padding: var(--s-1); border-radius: var(--r-xl); }
 .tab {
   flex: 1; min-width: 0; height: calc(var(--s-12) + var(--s-1)); position: relative;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); padding-bottom: calc(var(--s-1) * 2 - 1px);
   border: 1px solid transparent; border-radius: var(--r-md);
   font: var(--type-caption); letter-spacing: -.01em; text-transform: none; color: var(--text-2); cursor: pointer; user-select: none;
   transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
@@ -40,8 +46,11 @@
 .tab-ic svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
 .tab:hover, .tab.is-hover { background: var(--control-hover); color: var(--text); }
 .tab:active, .tab.is-pressed { background: var(--control-hover); color: var(--text); opacity: .7; }
-.tab.is-on { background: var(--accent-soft); color: var(--accent); }
-.tab.is-on:hover, .tab.is-on.is-hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.tab.is-on, .tab.is-on:hover, .tab.is-on.is-hover, .tab.is-on:active, .tab.is-on.is-pressed { color: var(--accent); font-weight: 600; }
+/* The one line of the bar. The touch ring and the hover ground stay in the button, so the line is never clipped by them. */
+.tab-bar { position: relative; --tab-line-w: var(--s-4); --tab-line-h: calc(var(--s-1) - 1px); }
+.tab-line { position: absolute; left: 0; bottom: calc(var(--s-1) * 2 - 1px); width: var(--tab-line-w); height: var(--tab-line-h);
+  border-radius: var(--r-full); background: var(--accent); pointer-events: none; transform: translateX(var(--tab-line-x, 0px)); }
 .tab:focus-visible, .tab.is-focus { outline-offset: calc(var(--focus-ring) * -1); }
 .tab-div { width: 1px; flex: none; background: var(--line); margin: var(--s-2) var(--s-1); }
 

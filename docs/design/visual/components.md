@@ -191,6 +191,26 @@ composed from them are being built and shown to the owner four at a time.
   on [the first composed board](examples/composed-1-board.html).
 - **On a narrow screen the title of the top bar is centred,** and the back
   link names the level above. This is "A" of question 10 on [the first composed board](examples/composed-1-board.html).
+- **The tab bar marks the open area without a ground.** Its icon and word
+  are in the accent, with a short accent line under the word. The line
+  moves to the newly opened area. This is "E" of [the tab bar highlight
+  board](examples/tab-bar-on-board.html). How the line moves is in
+  [motion](motion.md).
+- **At the top right three notification cards show.** When there are more,
+  the further ones lie stacked behind the third, like a deck. A touch on
+  the third opens them all into one long list that stays anchored at the
+  top and runs down past the foot of the screen, where it scrolls. Opening
+  and closing are animated. How the list closes is not decided. This is a
+  reading of the owner's answer.
+- **A snoozed notification says so in its second line,** as the kind of
+  thing and the time, such as "Reminder snoozed until 8:00", with the
+  small alarm icon in front. The same holds for every kind that can be
+  snoozed: "Email snoozed until 8:00", "Question snoozed until 8:00". The
+  kind is one word taken from its source, and the time follows the
+  person's own clock format (a reading).
+- **The Settled section of Notifications is open at every width,** with a
+  label for each day. This is "C" of question 3 on
+  [the second composed board](examples/composed-2-board.html).
 - **The text of the chat has three sizes,** small, medium and large, with
   medium at first. Small fits more on the screen; large can be read
   without glasses.
@@ -298,16 +318,20 @@ dark, built from [components.css](examples/components.css).
   their questions asked four at a time.
 - Reading: where a client cannot blur what is behind a sheet, it shows
   the dim layer without the blur.
-- How many notification cards stack at the top right, and what happens
-  to the rest?
-  Suggested answer: Three at most. The rest go only to the Notifications
-  list.
-- How is a snoozed notification marked: with a chip at the end of the
-  row, or with a line of text under it?
-  Suggested answer: A line of text under it, with an alarm icon.
-- Is the Settled section of Notifications folded at every width, or only
-  on a narrow screen?
-  Suggested answer: At every width.
+- Reading: the owner answered the stack of notification cards with "3
+  notifications, with the 3rd one having additional once stacked below
+  it, tapping on the 3rd one will expand all of them into a large list.
+  Not sure how to make them all collapse, maybe a timeout. Or maybe
+  another way. All should be animated as well when expanding it should
+  stay at the top and have the list just go below the screen." The
+  reading: at the top right three cards show; when there are more, the
+  further ones lie stacked behind the third, like a deck; a touch on the
+  third opens them all into one long list that stays anchored at the top
+  and runs down past the foot of the screen, where it scrolls; opening
+  and closing are animated.
+- Reading: the snoozed line names the kind of the notification in one
+  word, taken from its source (Reminder, Email, Question, List), and the
+  time in the person's own clock format.
 - Is Stop the main (primary) button on the timer card in the stage
   column?
   Suggested answer: Yes.
@@ -339,11 +363,10 @@ dark, built from [components.css](examples/components.css).
   dropped?
   Suggested answer: Keep the row, make “Clear ticked” quiet, and drop
   the button.
-- How does the tab bar show which area is open? The owner approved the
-  tab bar but said the highlight of the open area looks weird. Drawn
-  now: a soft accent ground behind the button with the icon and word in
-  the accent. Options are on [the tab bar highlight
-  board](examples/tab-bar-on-board.html).
+- How does the opened list of notification cards close again? The
+  owner's ideas: after a time by itself, or another way. Options are on
+  the film [Notification
+  stack](components/motion/notification-stack.html).
 - In the side bar of a personal device, the four areas a person pins are
   marked with a pencil, but no mockup draws it. How does editing them
   work there?

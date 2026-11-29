@@ -66,8 +66,11 @@ One look for every screen the system has:
 - **The four areas are set per device,** on that device.
 - **A notification is the same card, placed by the width of the
   screen.** This follows the width and not the kind of device. On a wide screen it is a glass card at the top right, and
-  several stack downward. On a narrow screen it enters the top of the
-  Overview's list.
+  three show at the top right. When there are more, the further ones lie
+  stacked behind the third, like a deck. A touch on the third opens them
+  all into one long list that stays anchored at the top and runs down past
+  the foot of the screen, where it scrolls; opening and closing are
+  animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
   assistant. It is called "Notifications" on every device. It has three
@@ -81,7 +84,8 @@ One look for every screen the system has:
   or a person has started goes to being worked on. A snoozed thing
   returns to needs attention. A person can also move any item.
 - **Within a section, what needs an answer is first, then the newest.**
-- **Settled things are shown per day.**
+- **Settled things are shown per day,** open at every width, with a label
+  for each day.
   These are the tablet of "The same stack, at the top" and the phone of
   "Into the Overview" on
   [the app notification board](examples/app-notification-board.html).

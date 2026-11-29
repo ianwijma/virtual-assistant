@@ -37,8 +37,7 @@ Status: agreed.
   [the second phone bar board](examples/phone-bar-board-2.html).
 - **The Overview has no greeting.** Under the top bar is the card of the
   assistant and then the list, which scrolls.
-- **"Settled" is folded.** It is one line with a count, such as "Settled
-  today, 4", and opens on a touch.
+- **"Settled" is open,** as at every width, with a label for each day.
 - **A notification enters the top of the Overview's list.** See
   [the visual design](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it

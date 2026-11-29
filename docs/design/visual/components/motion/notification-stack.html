@@ -1,0 +1,266 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Notification stack</title>
+<link rel="stylesheet" href="../core/core.css"><link rel="stylesheet" href="../lib/film.css">
+<style>
+/*
+  The notification stack on a wide screen: three cards, the rest in a deck behind the third, one
+  tap opens all into a long list, and four ways to close it again (the open question).
+  Every duration is a token times --slow (1, or 3 for the third-speed run). Film-only styles live here.
+  Needs no new token: the time between cards fanning out is t-fast / 4; the list's scroll is t-slow x 2.
+  ?slow  one third speed     ?reduced  fades only     ?run=main  scenes 1, 2, 2b at real speed, then third speed
+  ?run=closing  scenes 3A to 3D     (no ?run: every scene, in order)     ?once  one run, then window.filmDone
+*/
+.film { --slow: 1; --tf: calc(var(--t-fast) * var(--slow)); --tb: calc(var(--t-base) * var(--slow)); --ts: calc(var(--t-slow) * var(--slow)); }
+.film.slow { --slow: 3; }
+.reduced-motion .film.slow { --slow: 1; }
+
+/* The frame: a legend on the left, a slice of a wide screen on the right (its right part). */
+.arena { position: absolute; left: 40px; right: 40px; top: 96px; bottom: 96px; transition: opacity var(--tb) var(--ease); }
+.slice { position: absolute; right: 0; top: 0; width: 845px; height: 528px; border-radius: var(--r-lg); overflow: hidden;
+  box-shadow: var(--shadow-2); border: 1px solid var(--glass-edge); }
+.zw { position: absolute; inset: 0; zoom: 1.35; }
+.win { position: absolute; left: 20px; top: 20px; bottom: 20px; width: 232px; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); border-radius: var(--r-lg); }
+.win i { display: block; height: 10px; border-radius: 5px; background: var(--control); }
+.win i:nth-child(1) { width: 55%; height: 14px; } .win i:nth-child(3) { width: 80%; } .win i:nth-child(5) { width: 65%; } .win i:nth-child(7) { width: 90%; }
+
+/* The stack. Cards are placed with --y --sx --sy --x --op --z --d, set by the script. */
+.nstack { position: absolute; right: 12px; top: 12px; width: 340px; height: 0; }
+.nlist { position: absolute; left: 0; top: 0; width: 340px; transform: translateY(var(--scroll, 0px));
+  transition: transform var(--tb) var(--ease); }
+.nstack.fx-scroll .nlist { transition: transform calc(var(--ts) * 2) var(--ease); }
+.ncard { padding: var(--s-3); display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; }
+.ncard .hd { display: flex; align-items: center; gap: var(--s-2); }
+.nc { position: absolute; left: 0; top: 0; width: 340px; transform-origin: 50% 0;
+  transform: translate(var(--x, 0px), var(--y, 0px)) scale(var(--sx, 1), var(--sy, 1)); opacity: var(--op, 1); z-index: var(--z, 1);
+  transition: transform var(--tb) var(--spring), opacity var(--tb) var(--ease); }
+/* Opening: t-slow with the spring; the cards past the third follow one after another. */
+.fx-open .nc { transition: transform var(--ts) var(--spring) var(--d, 0s), opacity var(--ts) var(--ease) var(--d, 0s); }
+/* Folding back and leaving: quicker, no overshoot. */
+.fx-close .nc, .fx-leave .nc { transition: transform var(--tb) var(--ease), opacity var(--tb) var(--ease); }
+
+/* The count chip on the third card's corner. */
+.nchip-w { position: absolute; right: -8px; top: 0; z-index: 200; transform: translateY(var(--cy, 0px)); transition: transform var(--tb) var(--ease); }
+.chip.accent.nchip { zoom: 1.3; opacity: 0; box-shadow: var(--shadow-1);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid);transition: opacity var(--tb) var(--ease); }
+.chip.accent.nchip.on { opacity: 1; }
+.nc > * { transition: opacity var(--tb) var(--ease); }
+.nc.peek > * { opacity: 0; }
+.nchip.pop { animation: chip-pop var(--tb) var(--spring); }
+@keyframes chip-pop { 0% { scale: .8; } 100% { scale: 1; } }
+
+/* "Show less": a quiet glass pill above the first card; it stays put while the list scrolls. */
+.nless-w { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; pointer-events: none; z-index: 150; }
+.nless { height: 28px; padding: 0 var(--s-3) 0 var(--s-2); display: inline-flex; align-items: center; gap: var(--s-1); border-radius: var(--r-full);
+  font: var(--type-label); color: var(--text-2); opacity: 0; transform: translateY(-6px); transition: opacity var(--tb) var(--ease), transform var(--tb) var(--ease); }
+.nless svg.ic { width: var(--icon-sm); height: var(--icon-sm); transform: rotate(180deg); }
+.nless.on { opacity: 1; transform: none; }
+.nless.is-pressed { color: var(--text); background: var(--glass-thick); }
+
+/* The Esc key, drawn only where a scene uses it. */
+.esc { position: absolute; left: 24px; bottom: 24px; zoom: 2; opacity: 0; transition: opacity var(--tb) var(--ease); }
+.esc.on { opacity: 1; }
+.esc.is-pressed { background: var(--accent-soft); color: var(--accent); transform: translateY(1px); }
+
+/* The legend: the film's own notes, not part of the screen. */
+.lg { position: absolute; left: 0; top: 0; width: 330px; display: flex; flex-direction: column; gap: var(--s-3); }
+.lg-k { font: var(--type-caption); letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.lg-l { font: 700 96px/1 var(--font-sans); letter-spacing: -.03em; color: var(--accent); }
+.lg-t { font: var(--type-title); }
+.lg-p { margin: 0; font: var(--type-body); color: var(--text-2); }
+.lg-tm { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
+.lg-tm .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); transition: background var(--tb) var(--ease); }
+.lg-tm.paused .dot { background: var(--warning); }
+.lg-bar { height: 6px; border-radius: 3px; background: var(--control); overflow: hidden; opacity: 0; transition: opacity var(--tb) var(--ease); }
+.lg-bar.on { opacity: 1; }
+.lg-bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.lg-flag { font: var(--type-label); color: var(--text); padding: var(--s-2) var(--s-3); border-radius: var(--r-sm); background: var(--accent-soft); }
+
+/* The tap ring: opens out and fades at the point of each touch or click. */
+.tap-ring { position: absolute; z-index: 98; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 3px solid var(--accent);
+  pointer-events: none; animation: tap-ring var(--ts) var(--ease) forwards; }
+@keyframes tap-ring { 0% { transform: scale(.5); opacity: .9; } 100% { transform: scale(3); opacity: 0; } }
+
+.noanim .nc, .noanim .nchip, .noanim .nchip-w, .noanim .nless, .noanim .nlist { transition: none !important; }
+
+/* Reduced motion: no springs and no travel; a card only fades (the places change at once). */
+.reduced-motion .nc, .reduced-motion .nchip, .reduced-motion .nless { transition: opacity 100ms linear !important; animation: none !important; }
+.reduced-motion .nlist { transition: none !important; }
+.reduced-motion .nless, .reduced-motion .nless.on { transform: none; }
+.reduced-motion .tap-ring { animation-duration: 100ms; }
+@media (prefers-reduced-motion: reduce) {
+  .nc, .nchip, .nless { transition: opacity 100ms linear !important; animation: none !important; }
+  .nlist { transition: none !important; }
+}
+</style></head>
+<body><div class="film backdrop accent-tide" id="film">
+<div class="film-head"><span class="t">Notification stack</span><span class="s">Wide screen</span></div>
+<div class="arena" id="arena">
+  <div class="lg" id="lg"><div class="lg-k"></div><div class="lg-l"></div><div class="lg-t"></div><p class="lg-p"></p>
+    <div class="lg-tm" id="tm"><i class="dot"></i><span></span></div><div class="lg-bar" id="bar"><i></i></div><div class="lg-flag"></div></div>
+  <div class="slice wallpaper compact accent-tide" id="slice"><div class="zw" id="zw">
+    <div class="surface win" id="win"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="nstack" id="stack"><div class="nless-w"><span class="glass-thick nless" id="less"></span></div><div class="nlist" id="nlist"></div><span class="nchip-w" id="chipw"><span class="chip accent nchip" id="chip"><span class="chip-n"></span></span></span></div>
+    <span class="kbd esc" id="esc">Esc</span>
+  </div></div>
+</div>
+<div class="film-foot"><span class="film-cap"></span><span class="film-tok"></span></div></div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/film.js"></script>
+<script>
+function ic(n) { return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+var $ = function (s) { return document.querySelector(s); };
+var film = $('#film'), f = Film, stack = $('#stack'), nlist = $('#nlist'), chip = $('#chip'), less = $('#less'), esc = $('#esc'), arena = $('#arena');
+var Q = location.search, RUN = (Q.match(/run=(\w+)/) || [])[1], SLOWQ = /slow/.test(Q) && !RUN, K = SLOWQ ? 3 : 1;
+less.innerHTML = ic('caret-down') + 'Show less';
+if (SLOWQ) film.classList.add('slow');
+var w = function (ms) { return f.wait(ms * K); };
+
+/* The notifications, oldest first: icon, title, text. */
+var DATA = [['shield-check', 'Backup', 'Finished without errors.'], ['alarm', 'Reminder', 'Water the plants.'], ['chat', 'Message', 'Mia: Running late.'],
+  ['bell', 'Front door', 'Someone rang the bell.'], ['clock', 'Calendar', 'Dentist at 15:30.'], ['lists', 'Shopping list', 'Sam added milk.'],
+  ['mail', 'New email', 'From Jo: Saturday plans.'], ['timer', 'Pasta timer', 'Eight minutes are up.']];
+var AGE = ['now', '1 m', '2 m', '4 m', '6 m', '9 m', '12 m', '15 m'];
+var shown = [], mode = 'closed', pill = false, scroll = 0, STEP = 72, H = 64, PK = 12, PILL = 36, nextI = 0;
+
+function mk(d) { var e = document.createElement('div'); e.className = 'glass ncard nc';
+  e.innerHTML = '<div class="hd">' + ic(d[0]) + '<span class="t-strong grow ell">' + d[1] + '</span><span class="row-time"></span></div><span class="t-label t-2">' + d[2] + '</span>'; return e; }
+function put(e, o) { for (var k in o) e.style.setProperty('--' + k, o[k]); }
+function fx(c) { stack.classList.remove('fx-open', 'fx-close', 'fx-leave', 'fx-scroll'); if (c) stack.classList.add(c); }
+function now() { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); }); }
+var depth = 0;
+function instant(fn) { depth++; film.classList.add('noanim'); fn(); void film.offsetWidth; if (--depth === 0) film.classList.remove('noanim'); }
+
+/* Where every card stands, from its rank (0 is the newest) and the mode. */
+function layout() {
+  var open = mode === 'open', off = open && pill ? PILL : 0, n = shown.length;
+  shown.forEach(function (e, r) {
+    var o;
+    e.querySelector('.row-time').textContent = AGE[Math.min(r, 7)];
+    if (e.dataset.leaving) { return; }
+    if (open) o = { y: off + r * STEP + 'px', sx: 1, sy: 1, op: 1, z: 100 - r, x: '0px', d: r > 2 ? 'calc(var(--t-fast) * var(--slow) / 4 * ' + (r - 2) + ')' : '0s' };
+    else if (r <= 2) o = { y: r * STEP + 'px', sx: 1, sy: 1, op: 1, z: 100 - r, x: '0px', d: '0s' };
+    else if (r === 3) o = { y: 2 * STEP + PK + 'px', sx: .93, sy: 1, op: .85, z: 90, x: '0px', d: '0s' };
+    else o = { y: 2 * STEP + 2 * PK + 'px', sx: .86, sy: 1, op: r === 4 ? .6 : 0, z: 80 - r, x: '0px', d: '0s' };
+    put(e, o); e.classList.toggle('peek', !open && r > 2);
+  });
+  var cnt = Math.max(0, n - 3), txt = '+' + cnt;
+  var ct = chip.querySelector('.chip-n'); if (ct.textContent !== txt && cnt > 0) { chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop'); } ct.textContent = txt;
+  $('#chipw').style.setProperty('--cy', 2 * STEP + H - 12 + 'px'); chip.classList.toggle('on', !open && cnt > 0);
+  less.classList.toggle('on', open && pill);
+  nlist.style.setProperty('--scroll', -scroll + 'px');
+  var tm = $('#tm'); tm.classList.toggle('paused', open); tm.querySelector('span').textContent = 'Leaving timers (8 s each): ' + (open ? 'paused while open' : 'running');
+}
+async function arrive() {
+  var e = mk(DATA[nextI++]); nlist.appendChild(e); shown.unshift(e); fx(null);
+  put(e, { y: '0px', sy: .6, sx: 1, op: 0, z: 101, x: '0px', d: '0s' }); void e.offsetWidth; await now(); layout();
+}
+function openDeck(sc) { mode = 'open'; fx('fx-open'); layout(); }
+function closeDeck() { mode = 'closed'; scroll = 0; fx('fx-close'); layout(); }
+async function leave(i) { var e = shown[i]; e.dataset.leaving = 1; fx('fx-leave'); put(e, { x: '70px', op: 0 }); shown.splice(i, 1); layout();
+  await w(240); e.remove(); }
+function setScroll(v) { scroll = v; fx('fx-scroll'); layout(); }
+function fill(n) { instant(function () { nlist.innerHTML = ''; shown = []; nextI = 8 - n; for (var i = 0; i < n; i++) { var e = mk(DATA[nextI++]); nlist.appendChild(e); shown.unshift(e); } mode = 'closed'; scroll = 0; fx(null); layout(); }); }
+function setOpenInstant(p) { instant(function () { fill(8); mode = 'open'; pill = p; fx(null); layout(); }); }
+
+/* The legend on the left, and the head and caption. */
+function legend(o) { var l = $('#lg'); l.querySelector('.lg-k').textContent = o.k; l.querySelector('.lg-l').textContent = o.l; l.querySelector('.lg-t').textContent = o.t;
+  l.querySelector('.lg-p').textContent = o.p; l.querySelector('.lg-flag').textContent = o.flag; l.querySelector('.lg-flag').style.display = o.flag ? '' : 'none';
+  $('.film-head .t').textContent = o.l + ' · ' + o.t; $('.film-head .s').textContent = o.k + (film.classList.contains('slow') ? ' · one third speed' : ' · real speed'); }
+async function scene(setup) { arena.style.opacity = 0; await f.wait(320); instant(setup); arena.style.opacity = 1; await f.wait(320); }
+
+/* Pointer helpers: a tap leaves a ring. */
+var ptrEl = null;
+function ring() { ptrEl = ptrEl || $('.film-ptr'); var r = ptrEl.getBoundingClientRect(), fr = film.getBoundingClientRect(); var d = document.createElement('div'); d.className = 'tap-ring';
+  d.style.left = r.left - fr.left + 'px'; d.style.top = r.top - fr.top + 'px'; film.appendChild(d); setTimeout(function () { d.remove(); }, 1400 * K); }
+async function mv(e, fx_, fy_, ms) { await f.move(e, fx_, fy_, (ms || 520) * K); }
+async function tap(e, fx_, fy_) { await mv(e, fx_, fy_); await w(120); ring(); await f.press(e, 150 * K); }
+var third = function () { return shown[2]; };
+
+/* ---------- the scenes ---------- */
+async function s1() {
+  await scene(function () { fill(0); nextI = 0; pill = false; f.hide(); legend({ k: 'Scene 1 · arriving', l: '1', t: 'Cards arrive one by one', p: 'The newest card grows at the top and the others slide down. The fourth and fifth tuck behind the third like a deck.', flag: 'Choice: edges plus a small count chip (+2) on the third card, not edges alone.' }); });
+  await f.say('A new card grows from its top edge; the cards under it slide down', 't-base · spring');
+  await w(500);
+  for (var i = 0; i < 3; i++) { await arrive(); await w(900); }
+  await f.say('Three cards show; the next ones tuck behind the third', 't-base · spring · the deck edges are 12 px apart');
+  await arrive(); await w(900); await arrive(); await w(700);
+  await f.say('Two edges peek out, each narrower and fainter; a small count says how many hide', 'edges + count chip · t-base');
+  await w(1900);
+  await f.say('More arrive: still two edges, the count grows', 'count pops · t-base · spring');
+  for (var j = 0; j < 3; j++) { await arrive(); await w(800); }
+  await w(1500);
+}
+async function s2() {
+  await scene(function () { fill(8); pill = false; f.show(); f.touch(); legend({ k: 'Scene 2 · opening', l: '2', t: 'A tap on the third card opens the list', p: 'All cards fan out into one long list. The first card stays at the top; the list runs down past the foot of the screen and scrolls.', flag: 'Choice: the first card stays put, the rest spread downward; scrolling happens inside the list.' }); });
+  await f.say('Tap the third card', 'a touch or a click');
+  await tap(third().querySelector('.hd'), .4, .5);
+  openDeck(); await f.say('The deck fans out: the cards after the third follow one after another', 't-slow · spring · t-fast / 4 apart');
+  await w(1700);
+  await f.say('The list runs below the screen and scrolls', 'scroll · t-slow x 2 · ease');
+  await mv($('#slice'), .72, .6, 600); setScroll(210); await w(1500);
+  await f.say('While it is open nothing leaves: the 8 s timers wait', 'proposal · timers paused');
+  await w(2200); f.hide(); await w(300);
+}
+async function s2b() {
+  await scene(function () { fill(8); pill = false; f.hide(); f.touch(); legend({ k: 'Scene 2b · leaving', l: '2b', t: 'Leaving while folded and while open', p: 'Folded, each card leaves about 8 s after it came, the oldest first. Open, nothing leaves; the timers wait and run on when it folds again.', flag: 'Choice: timers pause while the list is open and restart from 8 s when it folds back.' }); });
+  await f.say('Folded: the oldest cards leave first (shortened here), the count ticks down', 'leaves by itself after about 8 s · t-base');
+  await w(900);
+  for (var i = 0; i < 3; i++) { await leave(shown.length - 1); await w(700); }
+  await f.say('Open the list: the 8 s timers wait; nothing leaves while it is open', 'timers paused');
+  f.show(); await tap(third().querySelector('.hd'), .4, .5); openDeck(); await w(2600); f.hide();
+}
+async function open3(p) { setOpenInstant(p); f.show(); f.touch(); await w(600); }
+async function sA() {
+  await scene(function () { f.hide(); setOpenInstant(false); legend({ k: 'Scene 3 · closing, way A', l: 'A', t: 'By itself', p: 'No touch and no pointer over the list for about 8 s: it folds back into the deck.', flag: 'Choice: any touch or pointer over the list starts the 8 s again.' }); f.mouse(); });
+  f.show(); await w(500);
+  await f.say('A: the pointer is over the list, so it stays open', 'pointer over it: the wait does not start');
+  await mv($('#slice'), .78, .35, 700); await w(1000); await mv($('#slice'), .8, .6, 700); await w(700);
+  await f.say('The pointer leaves; after about 8 s idle it folds (shown as 2.5 s)', 'real wait 8 s · shown shortened');
+  await mv($('#win'), .5, .8, 700); var b = $('#bar'); b.classList.add('on'); var bi = b.querySelector('i'); bi.style.transition = 'none'; bi.style.width = '0'; void bi.offsetWidth;
+  bi.style.transition = 'width ' + 2500 * K + 'ms linear'; bi.style.width = '100%'; await w(2500);
+  closeDeck(); await f.say('It folds back into the deck, quicker than it opened', 't-base · ease'); await w(1500); b.classList.remove('on'); bi.style.width = '0'; await w(300); f.hide();
+}
+async function sB() {
+  await scene(function () { f.hide(); setOpenInstant(false); legend({ k: 'Scene 3 · closing, way B', l: 'B', t: 'Touch outside', p: 'A touch or click anywhere outside the list folds it back. A touch inside the list does not.', flag: '' }); f.touch(); });
+  f.show(); await w(500);
+  await f.say('B: scrolling inside the list keeps it open', 'a touch inside the list does nothing');
+  await mv($('#slice'), .8, .6, 600); setScroll(120); await w(1300);
+  await f.say('A touch outside the list folds it back', 't-base · ease');
+  await tap($('#win'), .55, .55); closeDeck(); await w(1700); f.hide();
+}
+async function sC() {
+  await scene(function () { f.hide(); setOpenInstant(true); legend({ k: 'Scene 3 · closing, way C', l: 'C', t: '"Show less" control', p: 'A quiet pill above the first card. The first card moves down a little to make room. The pill stays in view while the list scrolls.', flag: 'Choice: the pill stays at the top while scrolling, not scrolling away.' }); f.touch(); });
+  f.show(); await w(500);
+  await f.say('C: a "Show less" pill sits above the first card', 'quiet glass pill · stays while scrolling');
+  await mv($('#slice'), .8, .6, 600); setScroll(120); await w(1300);
+  await f.say('A tap on the pill folds the list back', 't-base · ease');
+  await tap(less); closeDeck(); await w(1700); f.hide();
+}
+async function sD() {
+  await scene(function () { f.hide(); setOpenInstant(true); legend({ k: 'Scene 3 · closing, way D', l: 'D', t: 'Outside, Esc or the pill', p: 'All three, and no timeout: the list stays open until one of them. Touch outside, the Esc key on a keyboard, or the "Show less" pill.', flag: 'Choice: no timeout in D.' }); f.touch(); esc.classList.add('on'); });
+  f.show(); await w(500);
+  await f.say('D, one of three: a touch outside', 'no timeout');
+  await tap($('#win'), .55, .55); closeDeck(); await w(1000);
+  await tap(third().querySelector('.hd'), .4, .5); openDeck(); await w(1100);
+  await f.say('D, two of three: the Esc key', 'keyboard');
+  await mv(esc, .5, .5, 600); await w(150); ring(); await f.press(esc, 200 * K); closeDeck(); await w(1000);
+  await tap(third().querySelector('.hd'), .4, .5); openDeck(); await w(1100);
+  await f.say('D, three of three: the "Show less" pill', 'it never closes on its own');
+  await tap(less); closeDeck(); await w(1500); esc.classList.remove('on'); f.hide();
+}
+
+window.reset = function () { film.classList.remove('slow'); if (SLOWQ) film.classList.add('slow'); K = SLOWQ ? 3 : 1; };
+f.play(async function () {
+  var main = !RUN || RUN === 'main', closing = !RUN || RUN === 'closing';
+  STEP = null; instant(function () { var t = mk(DATA[0]); nlist.appendChild(t); H = t.offsetHeight; t.remove(); STEP = H + 8; });
+  if (main) {
+    var passes = RUN === 'main' ? [1, 3] : [K];
+    for (var p = 0; p < passes.length; p++) {
+      K = passes[p]; film.classList.toggle('slow', K === 3);
+      await s1(); await s2(); await s2b();
+    }
+  }
+  if (closing) { K = SLOWQ ? 3 : 1; film.classList.toggle('slow', SLOWQ); await sA(); await sB(); await sC(); await sD(); }
+  arena.style.opacity = 0; await f.wait(400);
+});
+</script>
+</body></html>

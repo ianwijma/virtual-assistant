@@ -56,6 +56,9 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **A part that grows in a state moves nothing around it.** The room for
   its largest state is always kept. What is meant to grow with its
   content, such as a text field, may push what is below it.
+- **The line under the open area of the tab bar moves to the newly opened
+  area.** How it moves is an open question; the options are on
+  [the film](components/motion/tab-bar-line.html).
 - **The small movements have no tokens of their own yet.** The time
   between things that arrive one after another, and the distance of a
   nudge or a shake, are worked out from the timing and spacing tokens
@@ -97,3 +100,7 @@ added to its address. The owner has approved them.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
+
+- How does the line under the open area of the tab bar move to the next
+  one? Options are on the film [Tab bar
+  line](components/motion/tab-bar-line.html).
