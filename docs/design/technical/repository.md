@@ -7,7 +7,9 @@ until the technical details are clear.
 
 ## Layout
 
-One monorepo, with one shared Rust core used by every binary:
+One monorepo, with one shared Rust core used by every binary. The tree
+below shows the parts and how they are split; the folders and their
+names are not fixed, see the open questions:
 
 ```text
 crates/
