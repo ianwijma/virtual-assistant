@@ -87,8 +87,9 @@ Status: agreed.
   in Notifications, under what needs attention, until it is answered.
   See [approvals](../technical/server/approvals.md).
 - **A voice that is not recognised carries on as a guest,** with a Guest
-  chip, unless guests are not allowed on that device or in the household.
-  Then the assistant says that it cannot help.
+  chip, only when the assistant is a guest assistant and guests are
+  allowed on that device and in the household. Otherwise the assistant
+  says that it cannot help.
 - **Anyone at the tablet can change the comfort settings:** volume,
   brightness, the size of the chat's text and how dark it gets. A
   recognised household member, not a guest, can also choose which
