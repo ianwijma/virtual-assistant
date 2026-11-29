@@ -34,12 +34,13 @@ devices and assistants.
 - **The accent** is one of the built-in ones or the person's own, a pair
   of colours. It is set per person, and wins over a device's and the
   household's. See [settings](settings.md).
-- **A person changes their own page.** What an admin may change on
-  someone else's page is a question below. An admin alone changes a
-  role.
+- **A person changes their own page.** An admin may change everything
+  on another person's page. An admin alone changes a role.
 - **Name, photo and accent are shown on household devices,** so they
   are readable by the whole household, unlike the rest of a person's
-  data. Where they are kept for that is a question below.
+  data. They are kept in the household log, so that a household device,
+  which follows only that log, has them. The rest of a person's data
+  stays in the person's own log. See [data and sync](data-and-sync.md).
 
 ## Signing in
 
@@ -72,6 +73,9 @@ There are two kinds of device:
   set it up as a personal device or as a household device. Each choice has
   its own sign-in flow.
 - A personal device is paired to one person.
+- **A device's kind cannot change** after it was set up. The device is
+  set up again, since personal and household devices follow different
+  logs.
 - **Only an admin adds a household device.** A device announces itself to
   the server it finds on the network, or is set up with an invite the
   admin created: a code or a QR code that can be saved and passed on, for
@@ -93,8 +97,11 @@ There are two kinds of device:
   when the computer is unlocked. The accounts can be different people in
   one household, or one person's accounts on different servers.
 - **The account switch** shows the people as photos in their rings, and
-  then asks for the passcode. Where the accounts on a shared computer
-  come from, and where the passcode is kept, is a question below.
+  then asks for the passcode. The accounts offered are those signed in
+  on that computer, taken from the people of the server, so that a photo
+  and an accent are already there. The passcode is chosen on that
+  computer and kept there as a hash, never sent to the server, so the
+  switch works while home is out of reach.
 - A personal device still receives household events, such as a "dinner is
   ready" broadcast.
 - A personal device can be a direct target, such as a call to one person's
@@ -131,11 +138,13 @@ general question, ask for a joke, report a bug.
 - **A voice that is not recognised carries on as a guest,** unless
   guests are not allowed. Guests can be switched off for the household
   or for one device, and either switch is enough. Where guests are not
-  allowed the assistant says that it cannot help. Whether guests are
-  allowed at first is a question below.
-- **A guest cannot add pictures to a gallery.** Whether a guest may
-  change a setting is a question in [settings](settings.md).
-- **A wrong match is corrected** by the person, by touch or by voice. See
+  allowed the assistant says that it cannot help. Guests are allowed at
+  first, for the household and for a new household device, since the
+  default assistant starts as a guest assistant.
+- **A guest cannot add pictures to a gallery,** and changes no setting
+  by voice. See [settings](settings.md).
+- **A wrong match is reported,** by touch or by voice, not corrected.
+  The conversation carries on as a guest. See
   [speaker identification](../voice/speaker-identification.md).
 - **Whether any browser may reach the guest assistant** is a household
   setting. See [pairing](pairing.md).
@@ -225,23 +234,4 @@ The settings model is in [settings](settings.md).
 
 ## Open questions
 
-- What an admin may change on another person's page, apart from the
-  role: their name, photo, accent and device settings. Recommendation:
-  the name, role and devices, and not the photo or accent.
-- How household devices get a person's name, photo and accent, which
-  they show, while they follow only the household log. Recommendation:
-  that small public part of a person's profile is kept in the household
-  log, and the rest of the person's data stays in theirs.
-- Where the list of accounts on a shared computer comes from: the
-  people of the household's server, the computer's own users, or a list
-  made on the computer; whether it may also offer people who have not
-  signed in on it; and where the passcode is kept. Recommendation: the
-  accounts signed in on that computer, from the people of the server so
-  that a photo and an accent are already there; the passcode chosen on
-  that computer and kept there as a hash, never sent to the server.
-- Whether guests are allowed at first, for the household and for a new
-  household device. Recommendation: allowed, since the default assistant
-  starts as a guest assistant.
-- Whether a device's kind can change after it was set up. Recommendation:
-  no, it is set up again.
 - What a restricted role for children may do, once it is added.
