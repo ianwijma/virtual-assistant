@@ -25,6 +25,10 @@ Status: draft. How a wallpaper looks is in
 
 ## Pictures
 
+- **A picture file may be up to 20 MB** to start with, tuned while
+  building. A gallery has no limit on how many pictures it holds, and
+  there is none on total storage, unless that turns out to be a
+  problem.
 - **Photos in the common formats can be added.** The server keeps one
   scaled-down copy, and each device crops it to its own screen, with the
   centre kept, since tablets differ in shape.
@@ -44,5 +48,4 @@ Status: draft. How a wallpaper looks is in
 
 ## Open questions
 
-- The limits on pictures: their size, how many a gallery holds, and the
-  storage they may take. This can be settled while building.
+None at the moment.
