@@ -23,9 +23,10 @@ and a work server. See
 [identity and sharing](../server/identity-and-sharing.md).
 
 The switch shows the people as their photos, each in a ring in the
-person's accent, and then asks for the passcode. Where the list of
-accounts on a shared computer comes from is a question in
-[identity and sharing](../server/identity-and-sharing.md#open-questions).
+person's accent, and then asks for the passcode. The accounts are those
+signed in on that computer, taken from the people of the server, and the
+passcode is kept on the computer as a hash. See
+[identity and sharing](../server/identity-and-sharing.md).
 
 ## The launcher
 
@@ -63,9 +64,11 @@ in that area.
 
 Before anything is typed, the launcher lists every action. What is running
 now, such as a timer, is on top. Under it are all the actions, ordered by
-how often this person uses them. Suggestions that follow what the person
-is doing may come later. Where the count of use is kept is an open
-question below.
+how often this person uses them. The device counts the use and orders
+its actions by its own count, which is kept on the device, like the
+shortcuts, since each computer is used differently. The counts are also
+sent to the server and kept as statistics. Suggestions that follow what
+the person is doing may come later.
 
 Talking to an assistant is an action like any other, chosen from the
 list. It has no shortcut at first. Tab is not its key, since Tab moves
@@ -259,10 +262,8 @@ are not gates.
 
 ## Open questions
 
-- Is the count of how often an action is used kept on the device, or does
-  it follow the person to their other devices? Recommendation: on the
-  device, like the shortcuts, since it needs no sync and each computer is
-  used differently.
+- Who may see the statistics of launcher use that the server keeps: the
+  person only, or an admin too.
 - How do notifications, clipboard access, global hotkeys and window
   control work across Linux desktops on X11 and Wayland? This is research
   still to do, and the limits on Wayland are a known risk. It includes
