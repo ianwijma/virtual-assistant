@@ -50,16 +50,24 @@ against voices enrolled per person.
   word. The conversation carries on as a guest, under the rules for
   guests, and the report is logged with the [summoning](summoning.md)
   decisions.
-- **A report starts a separate flow.** The person the voice was matched
-  to, and the admins, get an item in
-  [Notifications](../server/notifications-and-routing.md) that says the
-  person should train their voice for that device, or train it again.
-  Nothing in the report changes the voiceprint.
+- **A report starts a separate flow.** Every report sends a notice to
+  the admins only, as an item in
+  [Notifications](../server/notifications-and-routing.md). The person the
+  voice was matched to is not told. A short voice snippet of the wake
+  word, from the utterance that was wrongly matched, is kept with the
+  notice, so that an admin can listen and tell who it was.
+- **An admin can forward the notice to a person** as a request to train
+  their voice again, or to train their voice for that specific device
+  when it keeps happening there. Nothing in the report changes the
+  voiceprint.
+- **The snippet is kept only with its notice,** and is removed with it.
+  Only admins can listen to it.
 - **A report is not a security check.** Recognition is a convenience, so
   a touch must not open what a sensitive action protects. See
   [identity and sharing](../server/identity-and-sharing.md).
-- **A report is only logged; it is not used to improve recognition.**
-  Voice data is only what a person recorded themselves.
+- **A report is logged; it is not used to improve recognition.** The
+  snippet is not used to train a voiceprint. Voice data is what a person
+  recorded themselves, and the snippet kept with a notice.
 
 ## Verified and assumed
 
@@ -75,5 +83,6 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- How often a match must be reported wrong before the person and the
-  admins are notified: every report, or after several.
+- How the wake-word snippet of a wrong match is kept, since a person's
+  own recordings are the only voice data kept otherwise: for how long,
+  and whether the household must switch this on.
