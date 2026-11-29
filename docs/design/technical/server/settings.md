@@ -62,14 +62,15 @@ stored, at which scope and what it starts as.
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Not decided | 2 minutes | Up to one hour for now. Where it is set is a question in [assistants](../voice/assistants.md#open-questions). See [assistants](../voice/assistants.md) |
-| A reminder that an approval is waiting, at the end of an answer | Not decided | | An option that can be switched off. Where it is set is a question in [approvals](approvals.md#open-questions) |
-| A reminder that an approval is waiting, after silence | Not decided | | An option that can be switched off. Where it is set is a question in [approvals](approvals.md#open-questions) |
+| How long a conversation is remembered | Household, person, device | 2 minutes | Up to one hour for now. A person can set it for themselves and for one device. The most specific wins: the person's value for the device, then the person's, then the household's. Guests follow the household's, or the device's. See [assistants](../voice/assistants.md) |
+| A reminder that an approval is waiting, at the end of an answer | Person | | An option that can be switched off. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, after silence | Person | | An option that can be switched off. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
 | A household device's wallpaper gallery | One household device, or all of them | None | A device shows one gallery. One assigned to the device wins over one assigned to all household devices. See [wallpapers](wallpapers.md) |
 | The pinned glance bar | Household, device | None | Set by an admin for each device, and the household can set a default so that it need not be set on each device. See [glance bars](glance-bars.md) |
+| The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. See [glance bars](glance-bars.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Not decided | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
