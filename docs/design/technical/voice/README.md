@@ -46,7 +46,8 @@ Steps 1 to 3 are [summoning](summoning.md).
   [licensing and hardware](../licensing-and-hardware.md).
 - **The first release has a gap.** Without the voice page, a tablet too
   old for the app, and a guest who has only a browser, cannot talk to an
-  assistant by voice. See the open question below.
+  assistant by voice. The first release accepts this gap and says so,
+  since the voice page comes after it.
 - **A screen is optional.** A device with a screen can also show the
   answer. A device without one gets it by voice. See [A2UI](../a2ui.md).
 
@@ -105,11 +106,6 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-- What the first release offers to a tablet too old for the app, and to
-  a guest who has only a browser, since the voice page comes after the
-  first release. Options: accept the gap and say so; a typed chat in the
-  browser as a smaller first piece; or bring the voice page forward.
-  Recommendation: accept the gap for the first release.
 - Echo: how a device ignores its own voice while it speaks and still
   hears another voice, so that "stop" works. This is research still to
   do.
