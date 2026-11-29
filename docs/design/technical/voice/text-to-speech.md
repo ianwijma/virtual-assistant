@@ -10,8 +10,8 @@ assistant, where this part works. It is to be confirmed in Rust.
 - Providers are modular and configurable: local voices and cloud ones
   behind one interface, chosen on the Speech page of the
   [admin panel](../clients/web-admin.md), where a voice can be tested.
-  How that page relates to each assistant's own voice is a question in
-  [speech to text](speech-to-text.md).
+  The page sets the household's default voice. An assistant's own voice
+  wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
 - **The default is a small local voice,** even if it does not sound
   great. Set-up then suggests a better local voice or a cloud provider.
