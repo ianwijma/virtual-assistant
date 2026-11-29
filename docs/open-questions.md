@@ -10,7 +10,7 @@ once here.
 
 | Part | What is in it | Who moves it forward |
 |---|---|---|
-| [To confirm](#to-confirm) | Readings of earlier answers | The owner, only if a reading is wrong |
+| [To confirm](#to-confirm) | Readings of earlier answers, and answers an agent suggests | The owner. A reading stands unless it is wrong. A suggested answer needs approval |
 | [1. Now](#1-now) | Questions that shape the data, the protocol, who may do what, or what the first release contains. A late answer means rework | The owner |
 | [2. Next](#2-next) | Questions that shape one part. Each is needed before that part is designed in detail | The owner |
 | [3. Later](#3-later) | Details and numbers that can be settled while building | The owner |
@@ -35,16 +35,26 @@ This is how a question moves from open to decided.
 5. **Follow-ups are added here.** If the answer raises a new question, it
    is added to this list and to its design document. If the answer had to
    be interpreted, the reading goes under "To confirm".
-6. **Nothing is asked in conversation.** The owner is not asked to clarify
-   an answer. They find follow-ups in this list the next time they answer.
+6. **Nothing is asked in the thread.** The owner is not asked to clarify
+   an answer in conversation. Follow-ups go into this list first. The
+   lead agent then puts them to the owner through the question input, as
+   [AGENTS.md](../AGENTS.md#open-questions) describes.
 7. **The change is committed** as one change: the design, this list and
    the decisions log together.
 
 Rules that go with the flow:
 
 - A question is never decided by anyone but the owner.
-- A reading under "To confirm" stands as written in the design until the
-  owner corrects it. No reply means it is accepted.
+- Two kinds of item sit under "To confirm". Each is marked "Reading" or
+  "Suggested answer".
+- A reading is how an earlier answer was understood. It stands as written
+  in the design until the owner corrects it. No reply means it is
+  accepted.
+- A suggested answer is an agent's proposal for an open question. It is
+  not written into the design. It is decided only when the owner approves
+  it, and nothing is built on it before that. No reply does not mean it
+  is accepted. How it is recorded and put to the owner is in
+  [AGENTS.md](../AGENTS.md#open-questions).
 - A question that needs investigation, not an opinion, stays in the list
   until the research is done and the owner has agreed to the outcome.
 - Numbers are for answering by number. They change when the list changes,
@@ -55,9 +65,10 @@ comes after that.
 
 ## To confirm
 
-These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. None is
-waiting.
+These are readings of earlier answers and answers an agent suggests. A
+reading stands as written in the design unless corrected. A suggested
+answer waits for the owner's approval. Earlier readings are confirmed by
+the owner. None is waiting.
 
 ## 1. Now
 
@@ -115,16 +126,20 @@ the owner to agree to or correct. None of those is waiting.
 
 ## 5. To research
 
-These need investigation. An agent does the work
-and writes the outcome into the design; the owner then agrees or
-corrects it. They are grouped by area.
+These need investigation. An agent researches the question and records
+what it finds. Where the findings point to a choice, the choice is put to
+the owner as a suggested answer. The choice goes into the design when
+the owner agrees. The questions below are grouped by area.
 
 This work is done in separate threads, after the planning pull request is
 merged. It is not started from the planning thread.
 
 The owner starts the research threads, each in a thread of its own, by
-area. Each does its research, raises a pull request that updates the
-design, and puts anything that needs the owner's answer into this list.
+area. Each does its research and raises a pull request. Findings that
+need no choice go into the design, and the owner agrees to or corrects
+them in that pull request. A choice goes into this list as a suggested
+answer, and into the design once the owner approves it. Both happen
+before the pull request is merged.
 
 Research is kept as small as possible. It is done online, from
 documentation and other projects. A small prototype is made only when a
