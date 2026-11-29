@@ -17,25 +17,50 @@ Status: draft.
 - **It stays until it is answered or dismissed.** When the conversation
   ends or the card closes, the item stays in Notifications under needs
   attention. A person can answer it there, from any of their devices, or
-  dismiss it. A personal approval that was ignored is the exception,
-  see below.
-- **Who may approve.** The person the request is for approves it. An
-  admin approves for household things. Nobody else does, and not someone
-  else at a household device.
+  dismiss it. A personal approval that was ignored in a conversation is
+  the exception, see below.
+- **There are three kinds, by the matter they are about.** Who may give
+  an approval follows the kind:
+  1. **A personal matter:** only the person the request is for may
+     approve.
+  2. **A household matter that is not important,** such as adding
+     something to a household list that needs approval: anyone in the
+     household may approve.
+  3. **An admin matter,** such as a device, an admin setting or something
+     an admin must change: only an admin may approve. Such an approval is
+     never shown or asked on a household device.
+
+  Nobody else approves, and not someone else at a household device for a
+  personal matter. A household or admin approval stays until it is
+  answered.
+- **Where it arrives depends on where it was asked.** An approval asked
+  inside a conversation arrives on the device the person is talking to.
+  One asked from background work, such as a scheduled task or anything
+  that does not come from a conversation, arrives on the person's own
+  devices: their desktop client and their phone. It stays until it is
+  answered, and the background work is blocked until then.
+- **A time-sensitive approval can expire.** If the work is time
+  sensitive and no answer comes in time, the request is marked as
+  expired. It stays visible as expired in Notifications, in the settled
+  section, so the person knows it was asked and ran out.
 - **An approval is not turned into No by time.** It stays until it is
-  answered. While the person keeps talking with the assistant that
-  asked, the assistant reminds them. There are two kinds of reminder,
-  each its own option that can be switched off:
+  answered, except as the two rules above and below say. While the person
+  keeps talking with the assistant that asked, the assistant reminds
+  them. There are two kinds of reminder, each its own option that can be
+  switched off, and both set for each person:
   1. at the end of an answer, every so often and not with every message,
      such as "Hey, I'm still waiting for approval or denial of this
-     request";
-  2. by itself, when there has been silence for a while or no reply.
+     request". It starts from the end of every third answer;
+  2. by itself, when there has been silence for a while or no reply. It
+     starts from 30 seconds of silence.
 
-  Reminding stops when the conversation stops.
-- **A personal approval that is ignored counts silently as No** once the
-  conversation stops. A personal approval is one that only the person
-  the request is for may give. Any other approval, such as one for
-  household things that an admin may give, stays.
+  When either reminder is given, both counters start again. The numbers
+  are settled while building. Reminding stops when the conversation
+  stops.
+- **A personal approval asked in a conversation that is ignored counts
+  silently as No** once the conversation stops. A personal approval is
+  one that only the person the request is for may give. A household or
+  admin approval, and a personal approval from background work, stays.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
@@ -46,10 +71,7 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Where the two reminder options are set: for the person, for the
-  household or for each assistant; how many messages lie between two
-  reminders at the end of an answer; and how long the silence lasts
-  before the assistant reminds by itself.
-- What happens to a personal approval that an assistant asks for outside
-  a conversation, such as from work it does in the background: it has no
-  conversation whose end could make it No.
+- Which approvals are household matters and which are admin matters, and
+  who says so: the tool that asks, or a rule on the server.
+- Which background work counts as time sensitive, and who sets the time
+  after which its approval expires.
