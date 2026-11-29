@@ -56,8 +56,17 @@ comes after that.
 ## To confirm
 
 These are readings of earlier answers. Each stands as written in the design
-unless corrected. Earlier readings are confirmed by the owner. None is
-waiting.
+unless corrected. Earlier readings are confirmed by the owner. These
+are new:
+
+a. Density on a household tablet is changed in the admin panel only.
+   An earlier decision said density is changed on the device, tablets
+   included; a later one said every tablet setting that is not a
+   comfort setting is changed in the admin panel only. The later one is
+   followed. [settings]
+b. The advanced mode of the chat's history, which shows that a screen
+   was composed and which tools were used, is a setting of the person.
+   [settings]
 
 ## 1. Now
 
