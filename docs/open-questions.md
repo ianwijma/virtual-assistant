@@ -69,8 +69,10 @@ None at the moment.
 
 The research behind these is in
 [UI toolkits for each client](reference/ui-toolkits.md),
-[GPUI, and A2UI on it](reference/gpui.md) and
-[a JavaScript front end](reference/javascript-front-end.md).
+[GPUI, and A2UI on it](reference/gpui.md),
+[a JavaScript front end](reference/javascript-front-end.md),
+[Tauri 2 as the shell](reference/tauri.md) and
+[the Rust core in a browser](reference/core-in-the-browser.md).
 
 1. Which toolkit draws the desktop client: Slint, GPUI, or whichever
    does better when the first build task is made on both? GPUI through its
@@ -122,7 +124,8 @@ The research behind these is in
    WebGL slowly. Electron avoids that, but has no layer-shell and no
    way to blur the desktop behind the launcher without patching
    Chromium, and we carry its security updates on hardware that is
-   sold. [desktop], [clients]
+   sold. The alpha Tauri runtime with its own Chromium runs through
+   XWayland only, which makes the window itself worse. [desktop], [clients]
 10. Which is the lowest version of Android the app supports, now that
    a household tablet is at most about four years old? Android 12 came
    out in 2021. With it as the lowest, the blur works on every tablet,
@@ -134,10 +137,37 @@ The research behind these is in
    the launcher in a shell on Linux, and the talking screen with the
    figure and the glass on a tablet? No measurement of a list, a blur
    or a figure on a tablet was found for any JavaScript route. [desktop], [mobile]
+12. In which framework is the one component library written, if the
+   UI is a web UI: React, Solid, Svelte, or web components with Lit? One
+   library then serves every product, and every product must use the
+   same framework. Official A2UI renderers exist for React, Lit and
+   Angular. React has the most ready-made parts; Solid and Svelte redraw
+   a row faster; web components work inside any framework. [clients]
+13. Is the core written from the first commit so that it can also run
+   in a browser? That means it does no input or output itself: storage,
+   network, clock and sound are interfaces that each platform fills in,
+   there is one message interface for every UI, and CI builds the core
+   for the browser. It costs some care now and keeps a browser client
+   on the same core possible after the first release. See
+   [the Rust core in a browser](reference/core-in-the-browser.md). [clients], [repository]
+14. Is the voice service on Android designed as its own piece in
+   Kotlin over the Rust core, apart from the shell that draws the
+   screens? Listening with the screen off, kiosk mode, push without
+   Google, sound routing and the light sensor are Kotlin of our own in
+   Tauri and in Capacitor alike, and the core needs an entry point that
+   works without the screens. See
+   [Tauri 2 as the shell](reference/tauri.md). [mobile], [household tablet]
+15. If Tauri is the shell on Linux, is it accepted that the glass and
+   the figure have weaker forms there, switched by a setting? The blur
+   runs on the processor, a transparent window with blur is unreliable
+   on NVIDIA cards and becomes the flat tint, and the figure can be
+   drawn slowly without the app knowing. The owner's own machine has an
+   older WebKitGTK that looks frozen. See
+   [Tauri 2 as the shell](reference/tauri.md). [desktop], [glass]
 
 ### Described screens, tokens and the repository
 
-12. Which version of A2UI do we build against? Version 1.0 is the stable
+16. Which version of A2UI do we build against? Version 1.0 is the stable
    one. The official Android renderer is an alpha that draws version
    0.9.1 only, with 1.0 "coming soon". The official iOS renderer draws
    1.0. [a2ui]
@@ -146,39 +176,44 @@ The research behind these is in
 
 ### Data and settings
 
-13. Sealed data and a password manager, after the first release: data
+17. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
 
 ### Identity and guests
 
-14. What a restricted role for children may do, once it is added.
+18. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-15. Long-term memory after the first release: what is kept, when it is
+19. Long-term memory after the first release: what is kept, when it is
    forgotten, and how conversations are compacted. [assistants]
 
 ### Clients
 
-16. The App Store's terms conflict with the GPL. How is the project's own
+20. The App Store's terms conflict with the GPL. How is the project's own
    iOS build published? To be worked out before iOS is built. [mobile]
 
 ### Described screens, tokens and the repository
 
-17. Where the translations live, when a second language is added. English
+21. Where the translations live, when a second language is added. English
    is the only language at first, so this is not worked out now: one
    folder at the root with a text direction for each language, or in each
    crate and app that uses them. [repository]
-18. The build order of the parts. There is no roadmap yet; it is decided
+22. The build order of the parts. There is no roadmap yet; it is decided
    after the technical details are clear. [repository]
-19. The layout of the repository as a monorepo of crates and applications,
+23. The layout of the repository as a monorepo of crates and applications,
    with the names of its folders. An agent proposes it when
    implementation starts, since the owner is not a Rust developer and
-   wants guidance. [repository]
-20. Which of the listed crates that could be published are published
+   wants guidance. With a TypeScript UI it becomes two workspaces
+   side by side: Cargo for `crates/` and the Rust apps, and pnpm for
+   `packages/` (components, screens, the TypeScript side of the bridge,
+   tokens as CSS) and the TypeScript apps. `crates/ui` then goes away,
+   the desktop and phone apps can be one Tauri project, and the message
+   types are generated from Rust into TypeScript. [repository]
+24. Which of the listed crates that could be published are published
    after the first release, and how publishing works then: the name, the
    account that owns it on crates.io, who keeps it up, and what it costs
    the project. [repository]
@@ -208,45 +243,45 @@ product, not a complete study.
 
 ### Data and settings
 
-21. Which database the server uses, and how search stays fast over years
+25. Which database the server uses, and how search stays fast over years
    of history. The owner leans towards PostgreSQL, for being open source
    and for its extensions such as time series, unless there is a strong
    case for SQLite. Also whether following several logs is simple enough,
    checked together with the choice. [server], [data], [clipboard]
-22. How the server program replaces itself and restarts safely, and how it
+26. How the server program replaces itself and restarts safely, and how it
    is rolled back when a new version fails to start. [server]
-23. How a vendor's command-line tool is installed and signed in to from
+27. How a vendor's command-line tool is installed and signed in to from
    the admin panel, including inside a container. [ai providers]
-24. How the vault encrypts its secrets, so that control of the running
+28. How the vault encrypts its secrets, so that control of the running
    server does not expose them, and where that key is kept. Kept small;
    if it slows the work, the first release relies on disk encryption.
    [vault]
-25. Whether audio on the device's connection is fast enough, and whether
+29. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
 
 ### Identity and guests
 
-26. Whether finding the server by mDNS works reliably from the Android and
+30. Whether finding the server by mDNS works reliably from the Android and
    iOS apps, and on home networks that separate Wi-Fi clients.
    [pairing]
 
 ### Notifications and approvals
 
-27. How notifications reach a phone when the app is closed. To compare:
+31. How notifications reach a phone when the app is closed. To compare:
    what works on Android without Google's push service, what iOS allows,
    and simply accepting Google's and Apple's push services with a small
    relay if one is needed. Include what happens when the connection is
    lost. [mobile]
-28. Signing in with Google or Microsoft for email, after the first
+32. Signing in with Google or Microsoft for email, after the first
    release: who registers the application with each company, and what
    Google's review of applications that read mail involves. [email]
-29. Whether a notification can open the email in the person's own email
+33. Whether a notification can open the email in the person's own email
    application, on a phone and on a desktop. [email]
 
 ### Voice and the character
 
-30. Which wake word detector to use, and whether a detection is confirmed
+34. Which wake word detector to use, and whether a detection is confirmed
    by transcribing the same audio. Wake words are typed in freely, so the
    detector must accept any word. Finding the wake word in the transcript
    is the fallback, though transcripts can get the word wrong. Also:
@@ -254,17 +289,17 @@ product, not a complete study.
    improves detection. Found on 29 November 2026: the ready-made models
    of openWakeWord are under a non-commercial licence, so they cannot
    ship in hardware that is sold. [wake word]
-31. Which small local speech-to-text model and small local voice are the
+35. Which small local speech-to-text model and small local voice are the
    defaults, which better ones are suggested in set-up, and which of them
    have licences that allow selling hardware. [speech to text],
    [text to speech], [licensing]
-32. Echo: how a device ignores its own voice while it speaks and still
+36. Echo: how a device ignores its own voice while it speaks and still
    hears another voice, so that "stop" works. [voice]
-33. How a desktop that listens always knows that it is being spoken to,
+37. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
-34. How a reply tag is lined up with the moment in the speech where it
+38. How a reply tag is lined up with the moment in the speech where it
    stands. [reply tags]
-35. Whether the nine expression tags are enough to animate the simple
+39. Whether the nine expression tags are enough to animate the simple
    figure, or whether the character needs more, such as a look in a
    direction, a gesture or a walk. Behaviours such as a drum roll or a
    light bulb may instead follow from what happens, and not from a tag.
@@ -272,28 +307,28 @@ product, not a complete study.
 
 ### Clients
 
-36. How notifications, clipboard access, global hotkeys and window control
+40. How notifications, clipboard access, global hotkeys and window control
    work across Linux desktops on X11 and Wayland. The limits on Wayland
    are a known risk. It includes two things that Wayland keeps from an
    ordinary window: placing the stack of notification cards at the top
    right, and knowing which screen holds the pointer. [desktop]
-37. How our own Wayland code reaches the window that Slint makes, to ask
+41. How our own Wayland code reaches the window that Slint makes, to ask
    for the blur behind it, and whether it can be made to work in the
    renderers that have the blur. [desktop]
-38. Whether the desktop of the owner's machine, from before COSMIC,
+42. Whether the desktop of the owner's machine, from before COSMIC,
    supports the blur protocol at all. [desktop]
-39. Whether an iPad can read the light in the room, as the dark setting
+43. Whether an iPad can read the light in the room, as the dark setting
    needs. Without it, an iPad uses the hours. [household tablet]
-40. Whether the shared Rust core can be compiled for the browser, so that
+44. Whether the shared Rust core can be compiled for the browser, so that
    a later voice page reuses the core and the components, as the admin
    panel already does with Rust and Leptos. Researched on 29 November 2026: the tools exist and
    storage works through SQLite in the browser; it was not built. See
    [UI toolkits for each client](reference/ui-toolkits.md). The
    alternative is a small page that only relays audio. [voice page]
-41. How copied HTML is drawn with its formatting, safely, on each
+45. How copied HTML is drawn with its formatting, safely, on each
    platform: a sandboxed frame in a browser, and whatever the Rust
    desktop client and the phone apps can use. [clipboard]
-42. How the admin panel and the voice page get HTTPS that a browser
+46. How the admin panel and the voice page get HTTPS that a browser
    trusts, for a non-technical person. To compare: certificates through
    Tailscale, a proxy domain per installation that the project provides,
    the person's own certificates, accepting the browser's warning at
@@ -301,35 +336,35 @@ product, not a complete study.
    found. The proxy domain depends on the project's web address, which is
    not chosen. An AI assistant could also walk a person through the
    set-up. [networking]
-43. How glass is drawn over the character on Android. The blur
+47. How glass is drawn over the character on Android. The blur
    library for Compose cannot blur one kind of GPU surface, and the other
    kind is not confirmed. [mobile]
-44. Whether the official A2UI web components work inside a
+48. Whether the official A2UI web components work inside a
    Leptos page. [admin panel], [a2ui]
 
 ### Described screens, tokens and the repository
 
-45. How each AI provider produces A2UI screens, including through a
+49. How each AI provider produces A2UI screens, including through a
    command-line tool. [ai providers], [a2ui]
-46. Whether we build our Rust renderer on an existing A2UI core library,
+50. Whether we build our Rust renderer on an existing A2UI core library,
    and whether the A2UI project would list a renderer under GPLv3.
    Researched: community Rust libraries exist, none official, and the
    project lists renderers "typically" under Apache 2.0 or MIT. See
    [GPUI, and A2UI on it](reference/gpui.md). [a2ui]
-47. Whether A2UI suits screens our own code defines locally, and what it
+51. Whether A2UI suits screens our own code defines locally, and what it
    costs in latency. [a2ui]
-48. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
+52. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
    that each of the four toolkits can bundle without conversion that
    their licences forbid. [design tokens]
-49. Which licence our own icons, logo and sounds carry, and how the logo,
+53. Which licence our own icons, logo and sounds carry, and how the logo,
    as a mark of the product, sits with the GPLv3. [licensing]
-50. Which of the services the system suggests have a referral programme,
+54. Which of the services the system suggests have a referral programme,
    and on what terms. [licensing]
-51. Can the development virtual machine run an Android emulator with sound
+55. Can the development virtual machine run an Android emulator with sound
    and virtual machines inside it? Both need virtualisation inside a
    virtual machine. The Rust toolchain is not installed on it yet either.
    [repository]
-52. Creating a crate against reusing one: per need, which existing crates
+56. Creating a crate against reusing one: per need, which existing crates
    are used, where a contribution to one is needed, and where our own
    crate is the only way. For each candidate, whether it is abandoned:
    recent commits, and issues or pull requests left open for a long
@@ -345,12 +380,12 @@ detail.
 
 ### The feel and the name
 
-53. Which web address does the project use? heem.com, heem.app, heem.nl
+57. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. [visual identity], [repository]
 
 ### The glass
 
-54. Can the launcher find out how bright the windows behind it are? This
+58. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -370,41 +405,41 @@ detail.
 
 ### Assistant visuals
 
-55. Where the character is shown small, such as in a list row or in
+59. Where the character is shown small, such as in a list row or in
    the header of the folded call, is that the character far away, or a
    picture of it apart from the room? [assistant visuals]
-56. How does the character show that the microphone is muted? The owner
+60. How does the character show that the microphone is muted? The owner
    does not want it to change colour. Ideas: a pose, such as looking
    around, or the figure going darker as if the lights went off.
    [assistant visuals]
-57. With reduced motion, how does the character get from one place to
+61. With reduced motion, how does the character get from one place to
    another without walking? [assistant visuals]
-58. How much power does a three-dimensional figure use on a tablet
+62. How much power does a three-dimensional figure use on a tablet
    that is on all day? No figures were found. [assistant visuals]
-59. In which style are the full figures drawn, when they are redesigned
+63. In which style are the full figures drawn, when they are redesigned
    later? Five styles are on the figure style board. [assistant visuals]
-60. Does a figure have a mouth that moves when it talks, and arms? Both
+64. Does a figure have a mouth that moves when it talks, and arms? Both
    are ideas for the thread on the figures. [assistant visuals]
-61. Is the figure of the first release a rendered three-dimensional one,
+65. Is the figure of the first release a rendered three-dimensional one,
    or the flat one for now? [assistant visuals]
-62. Who draws the figures, and how many are there in the first release?
+66. Who draws the figures, and how many are there in the first release?
    [assistant visuals]
-63. How does a person give their own assistant a look: by choosing from
+67. How does a person give their own assistant a look: by choosing from
    a set of figures, by adjusting parts such as colour and clothing, or
    by supplying their own drawing? [assistant visuals]
-64. How playful is the default household assistant: cute, friendly, or
+68. How playful is the default household assistant: cute, friendly, or
    calm? [assistant visuals]
-65. May a person bring their own figure, such as a character they like
+69. May a person bring their own figure, such as a character they like
    from elsewhere? The project cannot ship characters that belong to
    others. [assistant visuals]
-66. From the research: which of the three routes above do the first
+70. From the research: which of the three routes above do the first
    figures take? [assistant visuals]
 
 ### The clients
 
-67. How does the character look while home cannot be reached? This is
+71. How does the character look while home cannot be reached? This is
    for the thread on the character. [visual phone]
-68. How does a person reach the settings of the voice page, which has no
+72. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups

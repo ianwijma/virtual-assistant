@@ -238,3 +238,16 @@ system features are untouched.
   the launcher in a shell on Linux, and the talking screen with the
   figure and the glass on a tablet? No measurement of a list, a blur
   or a figure on a tablet was found for any JavaScript route.
+- In which framework is the one component library written, if the
+  UI is a web UI: React, Solid, Svelte, or web components with Lit? One
+  library then serves every product, and every product must use the
+  same framework. Official A2UI renderers exist for React, Lit and
+  Angular. React has the most ready-made parts; Solid and Svelte redraw
+  a row faster; web components work inside any framework.
+- Is the core written from the first commit so that it can also run
+  in a browser? That means it does no input or output itself: storage,
+  network, clock and sound are interfaces that each platform fills in,
+  there is one message interface for every UI, and CI builds the core
+  for the browser. It costs some care now and keeps a browser client
+  on the same core possible after the first release. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).

@@ -10,6 +10,10 @@ Researched on 29 November 2026 from documentation, release notes, issue
 trackers and engineering articles. Nothing was built or measured. A claim
 is verified where a source is named, and assumed where it says so.
 
+Since this research a household tablet is at most about four years old
+(decision 594), so what it says about tablets on Android 8 to 11 no
+longer weighs.
+
 ## In short
 
 - **React Native does not cover every platform.** It has no maintained

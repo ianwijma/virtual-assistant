@@ -124,7 +124,12 @@ before.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
-  wants guidance.
+  wants guidance. With a TypeScript UI it becomes two workspaces side by
+  side: Cargo for `crates/` and the Rust apps, and pnpm for `packages/`
+  (components, screens, the TypeScript side of the bridge, tokens as
+  CSS) and the TypeScript apps. `crates/ui` then goes away, the desktop
+  and phone apps can be one Tauri project, and the message types are
+  generated from Rust into TypeScript.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

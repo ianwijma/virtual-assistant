@@ -118,3 +118,10 @@ builds their own version publishes it themselves.
 - How glass is drawn over the character on Android. The blur
   library for Compose cannot blur one kind of GPU surface, and the other
   kind is not confirmed.
+- Is the voice service on Android designed as its own piece in
+  Kotlin over the Rust core, apart from the shell that draws the
+  screens? Listening with the screen off, kiosk mode, push without
+  Google, sound routing and the light sensor are Kotlin of our own in
+  Tauri and in Capacitor alike, and the core needs an entry point that
+  works without the screens. See
+  [Tauri 2 as the shell](../../../reference/tauri.md).

@@ -290,3 +290,10 @@ are not gates.
   list of 100,000 items? Slint has no component that can contain itself,
   and the one A2UI renderer for Slint that exists cuts a screen off at
   seven levels.
+- If Tauri is the shell on Linux, is it accepted that the glass and
+  the figure have weaker forms there, switched by a setting? The blur
+  runs on the processor, a transparent window with blur is unreliable
+  on NVIDIA cards and becomes the flat tint, and the figure can be
+  drawn slowly without the app knowing. The owner's own machine has an
+  older WebKitGTK that looks frozen. See
+  [Tauri 2 as the shell](../../../reference/tauri.md).
