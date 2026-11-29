@@ -487,3 +487,63 @@ are 25 November 2026 unless a section says otherwise.
 | 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
 | 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |
 | 462 | Every shared element gets its own drawn example, in a thread of its own after the visual design is merged | [components](design/visual/components.md) |
+
+## From bringing the technical design in step
+
+29 November 2026.
+
+| # | Decision | Written into |
+|---|---|---|
+| 463 | Undo is always offered for a change that can be undone, also after a later change, and sets the field back to its value before that change as the log holds it | [server](design/technical/server/README.md) |
+| 464 | "First" means the first change to reach the server | [data and sync](design/technical/server/data-and-sync.md) |
+| 465 | The other changes of a batch are applied when one is refused, and the refused one is reported | [settings](design/technical/server/settings.md) |
+| 466 | The first-run setup sets the household's language, which is the start for every device and sets the default assistant's language; a later device's setup sets that device's interface language only | [settings](design/technical/server/settings.md) |
+| 467 | Approvals travel with Notifications, settings through Sync, and glance bars are a small group of their own | [protocol](design/technical/server/protocol.md) |
+| 468 | Members add pictures where an admin allows it, for each gallery | [wallpapers](design/technical/server/wallpapers.md) |
+| 469 | The member who added a picture, and any admin, may remove it | [wallpapers](design/technical/server/wallpapers.md) |
+| 470 | A device shows one gallery, and one assigned to the device wins over one assigned to all household devices | [wallpapers](design/technical/server/wallpapers.md) |
+| 471 | An admin may change everything on another person's page | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 472 | A person's name, photo and accent are kept in the household log, and the rest of their data in their own log | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 473 | Guests are allowed at first, for the household and for a new household device | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 474 | A guest changes no setting by voice | [settings](design/technical/server/settings.md) |
+| 475 | Both switches count: an unrecognised voice carries on as a guest only with a guest assistant, where guests are allowed on the device and in the household | [summoning](design/technical/voice/summoning.md) |
+| 476 | A wrong voice match is not corrected by choosing a person: a touch on the chip, or saying so, only reports it; the conversation carries on as a guest and the person and the admins are told the voice needs training | [speaker identification](design/technical/voice/speaker-identification.md) |
+| 477 | A report of a wrong voice match is not used to improve recognition, and is only logged | [speaker identification](design/technical/voice/speaker-identification.md) |
+| 478 | Any browser reaching the guest assistant is off at first, so a voice page is set up before use until an admin allows it | [pairing](design/technical/server/pairing.md) |
+| 479 | The person the request is for approves it, an admin approves for household things, and nobody else | [approvals](design/technical/server/approvals.md) |
+| 480 | An unanswered approval stays until answered; the assistant reminds in two ways, each an option that can be switched off; a personal approval that is ignored counts silently as No when the conversation stops | [approvals](design/technical/server/approvals.md) |
+| 481 | "Seen" is kept per person | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 482 | The main action of a notification is kept for the person, and can also be set per device, which then wins on that device | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 483 | The first release accepts the gap for a tablet too old for the app and a guest with only a browser, and says so | [voice](design/technical/voice/README.md) |
+| 484 | The device counts launcher use and orders its actions by it, and the counts are also sent to the server and kept as statistics | [desktop](design/technical/clients/desktop.md) |
+| 485 | The settings of a household tablet that are not comfort settings are changed in the admin panel only | [household tablet](design/technical/clients/household-tablet.md) |
+| 486 | A glance-bar pin is set for each device, and the household can set a default | [glance bars](design/technical/server/glance-bars.md) |
+| 487 | A household tablet's glance bars show household things only | [glance bars](design/technical/server/glance-bars.md) |
+| 488 | The time before a conversation closes is one setting for the whole server, and each device can differ from it | [settings](design/technical/server/settings.md) |
+| 489 | A person's second device starts with the default four areas | [settings](design/technical/server/settings.md) |
+| 490 | A reset asks the server to remove the device, and if home cannot be reached the record stays until an admin removes it | [settings](design/technical/server/settings.md) |
+| 491 | A change that waited and was then refused is an item in Notifications under needs attention, with the person's own value and the one that stands | [data and sync](design/technical/server/data-and-sync.md) |
+| 492 | The server keeps one scaled-down copy of a wallpaper picture and each device crops it to its screen | [wallpapers](design/technical/server/wallpapers.md) |
+| 493 | The accounts on a shared computer are those signed in on it, taken from the people of the server, and the passcode is kept on the computer as a hash | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 494 | A device's kind cannot change; the device is set up again | [identity and sharing](design/technical/server/identity-and-sharing.md) |
+| 495 | A household device waits for approval after the last pane | [pairing](design/technical/server/pairing.md) |
+| 496 | Closing a conversation does not end its memory: the assistant remembers it for the person who started it, two minutes by default and at most one hour for now, and another person does not get it | [assistants](design/technical/voice/assistants.md) |
+| 497 | There is no separate importance: what needs an answer comes first, then the newest | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 498 | Opening an item that needs no answer marks it seen only | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 499 | A settled thing past its time leaves Notifications and stays in the history, under the history's own limit | [notifications and routing](design/technical/server/notifications-and-routing.md) |
+| 500 | A running timer is in Notifications under being worked on, a ringing timer or alarm under needs attention until stopped, and a reminder only when it is due | [timers](design/technical/server/timers.md) |
+| 501 | The device mutes and tells the server, which holds mute as a state of the conversation | [assistants](design/technical/voice/assistants.md) |
+| 502 | The device measures the level of the sound it plays and hears | [character](design/technical/voice/character.md) |
+| 503 | The Speech page sets the provider and the household's default language and voice, and an assistant's own language and voice win | [speech to text](design/technical/voice/speech-to-text.md) |
+| 504 | Wake word sensitivity is set per device, with a household default | [wake word](design/technical/voice/wake-word.md) |
+| 505 | "Send to a device" puts the item in the clipboard history of the other device, with a short notice; writing a phone's clipboard stays a research question | [clipboard](design/technical/server/clipboard.md) |
+| 506 | The server manages the glance bars, and they can be customised per device | [glance bars](design/technical/server/glance-bars.md) |
+| 507 | The working out of a token from the accent is one Rust function in a shared crate, called by the clients and by the generator | [design tokens](design/technical/design-tokens.md) |
+| 508 | Gallery pictures change in order | [wallpapers](design/technical/server/wallpapers.md) |
+| 509 | The admin panel draws the accent preview itself and sends nothing to the real devices | [protocol](design/technical/server/protocol.md) |
+| 510 | A pairing code is six digits, lasts 10 minutes, and five wrong tries cancel it; an invite code uses the same six boxes | [pairing](design/technical/server/pairing.md) |
+| 511 | An alarm or a timer that a person set always rings, and the sound setting covers the other sounds | [timers](design/technical/server/timers.md) |
+| 512 | The token source and the assets live under `design/`, and the generator is a crate under `crates/` | [design tokens](design/technical/design-tokens.md) |
+| 513 | The build checks a contrast of 4.5 to 1 as one of the few tests in CI | [design tokens](design/technical/design-tokens.md) |
+| 514 | English is the only language at first, so where translations live is looked into when a second language is added | [repository](design/technical/repository.md) |
+| 515 | The owner starts the research threads, each in a thread of its own | [repository](design/technical/repository.md) |
