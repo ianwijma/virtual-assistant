@@ -5,7 +5,9 @@ Part of [the visual design](../README.md). The rules the components
 follow are in [components.md](../components.md).
 
 Status: the core components are drawn and wait for the owner's review.
-None is approved yet.
+None is approved yet. The pull request that adds this library is merged
+once the core components are approved, the mockups are redrawn from them
+and the questions on the core components are answered.
 
 ## How it is built up
 

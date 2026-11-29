@@ -58,10 +58,7 @@ comes after that.
 These are readings of earlier answers. Each stands as written in the design
 unless corrected.
 
-- "Thinner when compact" for the slider is drawn as a track of 12 at
-  rest, 16 when pointed at and 20 while dragged, inside a bar of 32. The
-  roomy slider is unchanged at 36, 40 and 44. See [the slider
-  page](design/visual/components/core/slider.html). [components]
+Nothing is waiting here at the moment.
 
 ## 1. Now
 

@@ -63,6 +63,8 @@ input.field-text::placeholder { color: var(--text-3); opacity: 1; }
 .field-num .field-text { text-align: right; font-variant-numeric: tabular-nums; }
 .field-unit { color: var(--text-2); white-space: nowrap; }
 .field-multi { height: auto; min-height: calc(var(--control-h) * 2); align-items: flex-start; padding: var(--s-3); }
+/* It grows with its text up to eight lines, then scrolls inside. */
+.field-multi { max-height: calc(8lh + var(--s-3) * 2 + 2px); overflow-y: auto; }
 .field-multi .field-text { white-space: pre-wrap; overflow: visible; }
 .field-sm { height: var(--control-h-sm); padding: 0 var(--s-2); border-radius: var(--r-sm); }
 

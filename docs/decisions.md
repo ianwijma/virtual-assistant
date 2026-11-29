@@ -521,3 +521,6 @@ are 25 November 2026 unless a section says otherwise.
 | 494 | After copying, the copy button shows a tick in the text colour | [components](design/visual/components.md) |
 | 495 | The Talk pill is as high as a control | [components](design/visual/components.md) |
 | 496 | The soft ground of a radio slides with the light overshoot | [motion](design/visual/motion.md) |
+| 497 | A multi-line field grows to eight lines and then scrolls inside | [components](design/visual/components.md) |
+| 498 | The compact slider is 12 at rest, 16 when pointed at and 20 while dragged | [components](design/visual/components.md) |
+| 499 | The core components pull request is merged once the components are approved, the mockups are redrawn and the questions on the core components are answered | [components](design/visual/components/README.md) |

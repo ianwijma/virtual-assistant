@@ -107,10 +107,11 @@ What is decided about each is drawn on its page in
   its largest state is always kept. The knob of a toggle widens while it
   is pressed, inside its track. A component that is meant to grow with
   what it holds is the exception: a text field gets taller as more is
-  typed.
+  typed, up to eight lines, and then scrolls inside.
 - **A slider is a thick track that fills with the accent,** with no
   separate knob, on every client. It is clearly slimmer when compact,
-  where it is used with a mouse.
+  where it is used with a mouse: 12 at rest, 16 when pointed at and 20
+  while dragged, where roomy is 36, 40 and 44.
 - **There is no square checkbox.** Where several things can be chosen in
   settings, each has a toggle. The round tick marks an item of a list as
   done.

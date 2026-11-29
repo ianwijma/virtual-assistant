@@ -69,7 +69,7 @@
 
 <section class="spec">
   <h2>With an icon, a button, a unit</h2>
-  <p>An icon before the value says what the field is for. A small quiet button at the end acts on the value: <b>Show</b> for a password, a cross to clear. A number is aligned to the right and its unit sits after it, so the unit is never typed. A <b>multi-line</b> field is the same field grown taller, with its text starting at the top. It grows taller as more is typed, up to a limit, and then scrolls. This is the allowed exception to the rule that a growing part pushes nothing: the field is meant to grow with what it holds, so it may push what is below it.</p>
+  <p>An icon before the value says what the field is for. A small quiet button at the end acts on the value: <b>Show</b> for a password, a cross to clear. A number is aligned to the right and its unit sits after it, so the unit is never typed. A <b>multi-line</b> field is the same field grown taller, with its text starting at the top. It grows taller as more is typed, up to eight lines, and then scrolls inside. This is the allowed exception to the rule that a growing part pushes nothing: the field is meant to grow with what it holds, so it may push what is below it.</p>
   <div class="demo">
     <div class="cells top">
       <figure class="cell" style="width:215px"><div class="field-wrap"><span class="field-label">Wi-Fi network</span><div class="field"><i data-i="globe"></i><span class="field-text">Home</span></div></div><figcaption>Icon before</figcaption></figure>
@@ -148,6 +148,7 @@
     <tr><td>Icon in the field</td><td><code>icon-sm</code></td><td>18</td><td>14</td></tr>
     <tr><td>Changed dot</td><td><code>s-2</code> in <code>accent</code></td><td>8</td><td>8</td></tr>
     <tr><td>Multi-line</td><td>Twice <code>control-h</code> at least; padding <code>s-3</code></td><td>88</td><td>64</td></tr>
+    <tr><td>Multi-line, tallest</td><td>Eight lines of <code>type-body</code>, then it scrolls inside</td><td>176 + padding</td><td>144 + padding</td></tr>
     <tr><td>Send button</td><td><code>control-h-sm</code>, a round <code>accent</code> ground</td><td>32</td><td>24</td></tr>
     <tr><td>Ground</td><td colspan="3"><code>control</code> with <code>line</code>; pointed at <code>control-hover</code>; read-only none, dashed outline</td></tr>
     <tr><td>Focus</td><td colspan="3">A ring of 2 in <code>accent</code>, 2 away; the caret is the accent, 2 wide</td></tr>
