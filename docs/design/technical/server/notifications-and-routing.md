@@ -21,11 +21,11 @@ approvals and questions from an assistant. How it looks is in
 
 | Part | Meaning |
 |---|---|
-| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant |
+| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant, a timer, a change that was refused, a notice that a voice needs training |
 | Time | When it arrived |
 | Section | Needs attention, being worked on, or settled |
 | Needs an answer | Whether it asks for a reply or a yes or no, or only informs |
-| Seen | Whether the person has seen it |
+| Seen | Whether the person has seen it. It is kept per person, so that seeing an item on the phone clears the dot on the desktop |
 | Snoozed until | When a snoozed item returns, if it is snoozed |
 
 ### The three sections
@@ -43,24 +43,37 @@ approvals and questions from an assistant. How it looks is in
 - **A person can also move any item by hand.** The server stores the
   section, so a move on one device shows on all of them.
 - **Within a section, what needs an answer comes first, then the
-  newest.**
+  newest.** An item has no separate importance. Its kind only decides
+  whether it needs an answer.
 - **Settled things are kept for a month by default.** The household can
-  change the time. What happens to an older settled thing is a question
-  below. A client shows them per day.
+  change the time. A settled thing older than that leaves Notifications
+  and stays in the history, under the history's own limit. Nothing is
+  erased by this setting. A client shows them per day.
+- **A running timer is under being worked on.** A ringing timer or alarm
+  is under needs attention until it is stopped. A reminder appears only
+  when it is due. See [timers](timers.md).
+- **A change that was refused after it waited** is an item under needs
+  attention, with the person's own value and the one that stands. See
+  [data and sync](data-and-sync.md).
+- **A report of a wrong voice match** gives an item to the person the
+  voice was matched to and to the admins, saying the voice needs
+  training. See
+  [speaker identification](../voice/speaker-identification.md).
 
 ### Actions
 
 | Action | What it does |
 |---|---|
-| Open | Shows the whole item to read. It marks the item seen |
+| Open | Shows the whole item to read. It marks the item seen only: an item that needs no answer is settled by acknowledging it |
 | Acknowledge | Settles an item that needs no answer |
 | Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
 | Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
 | Delete | Removes the item |
 
 - **A person can choose what the main action is,** opening or
-  acknowledging. Opening is the default. Where the choice is kept is a
-  question below. See [settings](settings.md).
+  acknowledging. Opening is the default. The choice is kept for the
+  person, with the rest of their settings, and it can also be set for a
+  device, which then wins on that device. See [settings](settings.md).
 - **A notification is answered in Notifications, not on its card on the
   desktop.** The card does not take input.
 - **A reminder is an item that arrives at its time,** see
@@ -159,23 +172,4 @@ to personal devices.
 
 ## Open questions
 
-- Whether "seen" is kept per person or per device. Per person means
-  that seeing an item on the phone clears the dot on the desktop; per
-  device means each device keeps its own. Recommendation: per person,
-  since the state of an item is shared between a person's devices.
-- How the order inside a section is settled. One rule says what needs
-  an answer comes first and then the newest; another says importance;
-  another says kind and then age. The design uses the first. Whether
-  items also carry an importance, or the kind is only used to tell what
-  needs an answer, is open. Recommendation: no separate importance,
-  the order is needs an answer first and then the newest, and kind only
-  decides what needs an answer.
-- Whether opening an item that needs no answer settles it, or it waits
-  for an acknowledgement. Recommendation: opening marks it seen only.
-- Where the choice of a notification's main action is kept: for the
-  person, or for each device. Recommendation: for the person, with the
-  rest of their settings.
-- What happens to a settled thing older than the time it is kept:
-  it is erased, or it only leaves Notifications and stays in the
-  history, which is kept forever by default. Recommendation: it leaves
-  Notifications and stays in the history, under the history's own limit.
+None at the moment.
