@@ -19,6 +19,13 @@ timing of its own, and a component uses tokens only. See
 - **A small generator of our own, written in Rust, is a build step.** It
   reads the source and writes the theme of each toolkit. No existing
   tool writes Slint.
+- **The token source and the assets live under `design/`.** The
+  generator is a crate under `crates/`, since it is Rust code. See
+  [repository](repository.md).
+- **The build checks the contrast.** Text on each accent, status colour
+  and background must reach a contrast of at least 4.5 to 1. It is one
+  of the few tests in CI, a small calculation that guards every later
+  change of a colour.
 - **The generator is published as a crate** if others can use it, as
   [the overarching design](../README.md) says of anything we build that
   does not exist yet.
@@ -65,6 +72,10 @@ person it recognises, and an accent is previewed before it is saved. So
 the working out is not only a build step. The same rule gives the same
 colour in every toolkit.
 
+The working out is one Rust function in a shared crate, called by the
+clients and by the generator. Every device agrees, and it works without
+the server. The native shells reach it through the generated bindings.
+
 ## Bundled assets
 
 Every client carries these. Every one must allow use in hardware that
@@ -107,24 +118,6 @@ Assumed:
 
 ## Open questions
 
-- Where do the token source, the generator and the bundled fonts, icons,
-  sounds and logo live in the repository? Options: the existing
-  `design/tokens/` folder for the source, with the generator as a crate
-  under `crates/`, and the assets in a folder beside the tokens; or
-  everything under one `design/` folder. Recommendation: the source and
-  assets under `design/`, the generator as a crate, since it is Rust
-  code.
-- Where does the code live that works out a token from the accent, since
-  it must run on the server or on every client at run time as well as at
-  build time? Options: one Rust function in a shared crate that the
-  clients call, and that the generator calls too; or the server works
-  out the tokens and sends them to the devices. Recommendation: one
-  shared crate, so every device agrees and works without the server.
-  The native shells then reach it through the generated bindings.
-- Should the build check that text on each accent, status colour and
-  background has a contrast of at least 4.5 to 1? The values were
-  checked by calculation once. Recommendation: yes, as one of the few
-  tests in CI.
 - Do Inter and JetBrains Mono, and the Phosphor set, come in a form that
   each of the four toolkits can bundle without conversion that their
   licences forbid? This is for research.
