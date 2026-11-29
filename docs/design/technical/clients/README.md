@@ -200,11 +200,15 @@ system features are untouched.
   native side of the phone app only draws? This is the architecture of
   Crux. It makes more of the app Rust, and one core then serves the phones
   and the browser.
-- Does the admin panel stay on Leptos, or become a JavaScript
-  framework over the Rust core compiled to WebAssembly? Leptos keeps the
-  web in Rust, has one main maintainer and thin component libraries, and
-  starts slower. The JavaScript way has mature accessible parts and the
-  official A2UI renderers.
+- Is the admin panel a TypeScript front end that talks straight to
+  the server, with no Rust in the browser? The owner leans to this if
+  the other clients move to a TypeScript UI. The admin panel is served
+  by the server and is only used while the server is reachable, so it
+  does not need the core's local storage and sync. The other ways are
+  Leptos, as decided now, and a TypeScript front end over the Rust
+  core compiled to WebAssembly, which a browser client that works
+  without the server would need. It needs the message types generated
+  from Rust into TypeScript.
 - Is the UI layer one web UI in TypeScript over the Rust core, the
   same for the desktop, the phones, the admin panel and the voice page,
   in place of Slint or GPUI, native screens and Leptos? It is one UI in

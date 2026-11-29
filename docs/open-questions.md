@@ -90,11 +90,15 @@ The research behind these is in
    native side of the phone app only draws? This is the architecture of
    Crux. It makes more of the app Rust, and one core then serves the phones
    and the browser. [mobile], [clients]
-5. Does the admin panel stay on Leptos, or become a JavaScript
-   framework over the Rust core compiled to WebAssembly? Leptos keeps the
-   web in Rust, has one main maintainer and thin component libraries, and
-   starts slower. The JavaScript way has mature accessible parts and the
-   official A2UI renderers. [admin panel], [clients]
+5. Is the admin panel a TypeScript front end that talks straight to
+   the server, with no Rust in the browser? The owner leans to this if
+   the other clients move to a TypeScript UI. The admin panel is served
+   by the server and is only used while the server is reachable, so it
+   does not need the core's local storage and sync. The other ways are
+   Leptos, as decided now, and a TypeScript front end over the Rust
+   core compiled to WebAssembly, which a browser client that works
+   without the server would need. It needs the message types generated
+   from Rust into TypeScript. [admin panel], [clients]
 6. Is a nested described screen added to the first build task of the
    desktop client, beside the list of 100,000 items? Slint has no
    component that can contain itself, and the one A2UI renderer for
