@@ -68,3 +68,7 @@ every tool call passes is where it would be added.
   the admin panel, including inside a container. This is research still
   to do.
 - How each provider produces A2UI screens. See [A2UI](../a2ui.md).
+- Whether a Claude subscription is offered from day one and whether an
+  API key is offered beside it, and whether a ChatGPT plan is used
+  through the Codex tool. See [the agent runtime](agent-runtime.md),
+  which also proposes how a model calls tools.
