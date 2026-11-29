@@ -17,8 +17,8 @@ Status: agreed.
   is large at the top left, on the photo. The rest of the photo stays
   clear. This is "Shelf with bars, clock above" on
   [the third tablet idle board](examples/tablet-idle-board-3.html).
-- **A glance bar is a small, flat rectangle** with one fact: a running
-  timer, the next reminder, the number of items on the shopping list. It
+- **A glance bar is a small, flat rectangle** with one fact worth a
+  glance: an alarm, a running timer, an urgent item, a chosen list. It
   is a [card](components.md) in its closed form.
 - **A tablet with several assistants shows one figure at a time.** Small
   dots under it show that there are others. This is "One at a time" on
@@ -66,8 +66,8 @@ Status: agreed.
 - **The character shows that the conversation is about to close,** by
   winding down.
 - **The shelf holds up to three glance bars, the most pressing ones:**
-  what is running now, then the next reminder, then one more. An admin can
-  pin a bar that always shows.
+  alarms first, then urgent items, then the lists chosen for this tablet.
+  An admin can pin a bar that always shows.
 - **The conversation column is empty until something is said,** with one
   quiet line. A muted microphone is a microphone with a slash on a pressed
   button, and the character looks muted.
