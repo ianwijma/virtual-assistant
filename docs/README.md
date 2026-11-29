@@ -10,6 +10,7 @@
 | [reference/existing-voice-assistant.md](reference/existing-voice-assistant.md) | Findings from the earlier voice assistant project | Rarely |
 | [reference/gpui.md](reference/gpui.md) | Research into GPUI as a toolkit, and into A2UI on it | Rarely |
 | [reference/ui-toolkits.md](reference/ui-toolkits.md) | A survey of UI toolkits for the desktop, the phones and the web | Rarely |
+| [reference/javascript-front-end.md](reference/javascript-front-end.md) | Research into a JavaScript front end over the Rust core: React Native, web shells, long lists and the character | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents

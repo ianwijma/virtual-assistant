@@ -205,3 +205,31 @@ system features are untouched.
   web in Rust, has one main maintainer and thin component libraries, and
   starts slower. The JavaScript way has mature accessible parts and the
   official A2UI renderers.
+- Is the UI layer one web UI in TypeScript over the Rust core, the
+  same for the desktop, the phones, the admin panel and the voice page,
+  in place of Slint or GPUI, native screens and Leptos? It is one UI in
+  place of four, and the browser is the most mature place to draw a VRM
+  figure. It costs more memory, and the look is drawn by a browser
+  engine that differs per platform. See
+  [a JavaScript front end](../../../reference/javascript-front-end.md).
+- Is React Native ruled out as the one framework? It has no
+  maintained way onto the Linux desktop, its macOS and web ports lag,
+  and a 3D figure and glass over it are immature there. It would leave
+  a second UI for Linux and the web.
+- If the UI is a web UI, what holds it on the Linux desktop:
+  Electron with its own Chromium, Tauri on the system's WebKitGTK, or a
+  launcher kept in Rust with only the other windows as web? WebKitGTK
+  blurs on the processor, is blank on recent NVIDIA cards and can draw
+  WebGL slowly. Electron avoids that, but has no layer-shell and no
+  way to blur the desktop behind the launcher without patching
+  Chromium, and we carry its security updates on hardware that is
+  sold.
+- If the phone app is a web UI in the system web view, are
+  household tablets on Android 8 and 9 still supported? Their web view
+  stays on version 138 and gets no more security updates. React Native
+  and native screens do not have this limit.
+- Is the first build task also made as a web UI before the choice:
+  the launcher in a shell on Linux, and the talking screen with the
+  figure and the glass on an old tablet? No measurement of a list, a
+  blur or a figure on an Android 8 to 11 tablet was found for any
+  JavaScript route.
