@@ -49,8 +49,8 @@ Apple ecosystem, but local and self-owned, and installable on any device.
    Rust libraries for new technologies. Depend on public crates, and
    contribute to an existing one before creating a new one. When
    something does not exist yet and we build it as a generic crate, it
-   can be published for others to use, once the owner has reviewed it
-   and agreed.
+   goes on the [list of crates that could be
+   published](technical/repository.md#crates-that-could-be-published).
 8. **A screen for every setting.** No configuration files for users.
 9. **One look.** Every app is recognisable as ours.
 10. **A clean rewrite.** The earlier voice assistant is a
