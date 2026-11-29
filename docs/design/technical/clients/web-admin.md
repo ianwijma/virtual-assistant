@@ -66,9 +66,9 @@ are a plain list under the search field.
   before anyone is signed in. It uses the compact density.
 - **Choosing an accent shows a preview.** The household's accent is
   previewed on the phone app, the tablet, the desktop and the admin panel.
-  The accent of one device is previewed on that device only. Whether the
-  panel draws the preview or the real devices show it is a question in
-  [protocol](../server/protocol.md#open-questions).
+  The accent of one device is previewed on that device only. The panel
+  draws the preview itself, and nothing is sent to the real devices. See
+  [protocol](../server/protocol.md).
 
 ### Pages
 
