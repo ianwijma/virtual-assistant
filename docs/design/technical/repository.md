@@ -73,9 +73,9 @@ into when a second language is added.
 - Pull requests go into `develop`. `main` receives releases.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - "Virtual Assistant" is a working title. The product name is "Heem",
-  and crates and binaries carry it. Its trade mark search waits until
-  the name is used in public, so app identifiers and the web address
-  are provisional until then.
+  and crates and binaries carry it. Its trade mark search is done
+  before the name is used in public, so app identifiers and the web
+  address are provisional until then.
 
 ## Review and testing
 
