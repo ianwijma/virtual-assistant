@@ -113,15 +113,16 @@ as a service, and the same thing as a container image.
   an approval, anything that was sent and deleted data cannot, and the
   entry says why. The log is filtered by person, by kind of change and by
   date.
+- **Undo is always offered for a change that can be undone,** also when
+  the thing has been changed again since. It sets the field back to the
+  value it had before that change, as the log holds it. An Undo is itself
+  a change in the log, and can be undone.
 - **Only admins open the request timeline,** which shows each request
   step by step, with the first words a person said. It also records a
   screen that an assistant composed.
 
 ## Open questions
 
-- Whether Undo is still offered when the thing has been changed again
-  since. Recommendation: only when the current value is still the one
-  that change set.
 - How the program replaces itself and restarts safely, and how it is
   rolled back when a new version fails to start. This is research still
   to do.
