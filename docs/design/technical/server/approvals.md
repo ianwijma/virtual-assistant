@@ -17,7 +17,8 @@ Status: draft.
 - **It stays until it is answered or dismissed.** When the conversation
   ends or the card closes, the item stays in Notifications under needs
   attention. A person can answer it there, from any of their devices, or
-  dismiss it.
+  dismiss it. A personal approval that was ignored is the exception,
+  see below.
 - **Who may approve.** The person the request is for approves it. An
   admin approves for household things. Nobody else does, and not someone
   else at a household device.
