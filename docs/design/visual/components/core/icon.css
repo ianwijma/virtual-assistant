@@ -17,6 +17,8 @@
   display: grid; place-items: center;
   border-radius: var(--r-sm); background: var(--control); color: var(--text-2);
 }
+/* A box with a badge keeps its icon in the middle (.has-badge would otherwise lay it out as a row). */
+.icon-box.has-badge { display: inline-grid; }
 .icon-box svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
 .icon-box.l { width: var(--control-h); height: var(--control-h); border-radius: var(--r-md); }
 .icon-box.l svg.ic { width: var(--icon); height: var(--icon); }
