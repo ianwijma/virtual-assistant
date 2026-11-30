@@ -19,9 +19,9 @@ mockups.
   [glass](glass.md).
 - **A card is a row by default.** A card is what an assistant or the
   system shows for one thing: a timer, a notification, a list, a question
-  to approve. It is a compact row with an icon or the character, two
-  lines of text and one or two small buttons, and several are shown as a
-  list, one under another. This is "Row cards" on
+  to approve. It is a compact row with an icon or, where the full figure
+  is not on the screen, the head view, two lines of text and one or two
+  small buttons, and several are shown as a list, one under another. This is "Row cards" on
   [the card board](examples/card-board.html).
 - **A card that was asked for shows large for a moment.** When a person
   asks for something, such as a timer, its card is shown larger for a

@@ -1,8 +1,8 @@
 # Rendering
 
 How the figure is drawn: wgpu on each platform, where the picture goes,
-the passes of the art style, see-through wings, frame rate and power, and
-the budget. Part of [the figure framework](README.md).
+the passes, where an art style would go, see-through wings, frame rate
+and power, and the budget. Part of [the figure framework](README.md).
 
 Status: draft. Every section headed "Proposal" is written for the owner
 to review and is not decided.
@@ -11,10 +11,11 @@ to review and is not decided.
 
 - **The shared Rust core draws the figure, through wgpu.** (To confirm.)
   See [character control](../voice/character-control.md).
-- **The first release draws one look, the chosen art style.** A switch
-  between looks, such as a filter that makes the figure flat, comes after
-  it, as an option of the renderer on the same model and clips.
-  (To confirm.) The style is not chosen yet; see
+- **The first release draws the figures as they are built,** in their
+  painted colours with ordinary soft shading. No art style is chosen. An
+  art style, or a switch between looks such as a filter that makes the
+  figure flat, is an option of the renderer on the same model and clips,
+  and comes after the first release. See
   [assistant visuals](../../visual/assistant-visuals.md).
 - **The voice page uses the same renderer, compiled to WebAssembly,** on
   WebGPU, or WebGL2 where a browser has no WebGPU. It comes after the
@@ -81,8 +82,10 @@ and at what cost, is research still to do; see "Open questions".
 
 ## Proposal: the passes
 
-The art style is not chosen, so the passes are described in general.
-The candidates on
+The first release draws the figures in their painted colours with
+ordinary soft shading, and no art style is chosen. The passes are
+described in general, as the places where a style, added later, goes. The
+candidates on
 [the style board](../../visual/examples/character-style-board.html) all
 fit them: a material with light and shade, an outline, and a pass over
 the finished picture.
@@ -90,10 +93,10 @@ the finished picture.
 | Pass | What it draws | Note |
 |---|---|---|
 | 1. Contact shadow | A soft dark patch on the floor under the figure | One flat shape. No real shadows |
-| 2. Solid | The body and the face, in MToon's manner: a lit colour, a shade colour, a soft or hard edge between them, a rim of light | The style sets the edge, the rim and the light |
-| 3. Outline | The mesh again, pushed out along its normals, back faces only, in the outline colour | MToon's own method. The width is set on the screen, so the line stays the same as the figure walks away, unless the style wants it otherwise |
+| 2. Solid | The body and the face, in MToon's manner: a lit colour, a shade colour, a soft or hard edge between them, a rim of light | A style sets the edge, the rim and the light |
+| 3. Outline | The mesh again, pushed out along its normals, back faces only, in the outline colour | MToon's own method. The width is set on the screen, so the line stays the same as the figure walks away, unless a style wants it otherwise |
 | 4. See-through | Wings and other see-through parts, last | See below |
-| 5. Screen pass | Whatever the style asks of the whole picture: lines found from depth and normals for a drawn look, a paper grain, a colour grade | Left out when the style needs none |
+| 5. Screen pass | Whatever a style asks of the whole picture: lines found from depth and normals for a drawn look, a paper grain, a colour grade | Left out when there is no style, as in the first release |
 
 - **One light,** from above and in front, and an even fill. It is fixed
   per view, not per figure. In dark mode the fill is lower and cooler, so
@@ -117,7 +120,7 @@ the finished picture.
 | Alpha to coverage | Multisampling turns transparency into a fine pattern | No sorting; soft edges | Only with multisampling, and only a few steps of transparency |
 
 **Recommended: cut-out for the outline of every wing, and see-through,
-sorted, only where the style wants wings to be seen through,** such as a
+sorted, only where a style wants wings to be seen through,** such as a
 bee's small, glassy wings. A butterfly's patterned wings are mostly solid
 and need only the cut-out edge. Four pieces are cheap to sort.
 
@@ -163,10 +166,10 @@ outlines and the shadow, and a third texture for wing patterns.
 | Triangles | 10,000 | VRChat's "Good" for phones. A chibi needs fewer, and it is small on the screen |
 | Bones | 75, springs included | VRChat's "Excellent". The three figures need 31 to 35 |
 | Spring joints | 30 | The springs run 60 times a second |
-| Meshes with a skin | 1 | |
+| Meshes with a skin | 2: the body, and one more for see-through parts such as wings, as built (To confirm.) | The bee and the butterfly draw see-through wings apart from the body |
 | Materials | 3: body, face, see-through parts | The butterfly's wings need their own. A face of swapped pictures adds one for the eyes |
 | Draw calls | 8, outlines and the shadow included | Three materials with outlines, the shadow, and a prop |
-| Textures | 3 of at most 1024 by 1024, and a small mask | Body, face, wings. About 5.5 MB each on the card, with their smaller copies |
+| Textures | 3 of at most 1024 by 1024 | Body, face, wings. About 5.5 MB each on the card, with their smaller copies |
 | Shapes on the face | About 40 | VRM's 18 presets and the figure's own |
 | Shapes active at once | 8 | Keeps the mixing on the processor small |
 | Package on disk | 10 MB | |
@@ -233,6 +236,3 @@ Assumed:
   that needs a `TextureView` rather than a `SurfaceView`; on Linux, Slint
   blurring a texture from wgpu; in a browser, glass over a canvas. This
   is research still to do.
-- The budget allows one skinned mesh. The bee and the butterfly draw the
-  body and, apart from it, the see-through wings. Is the budget "one, and
-  one more for see-through parts"?

@@ -186,14 +186,14 @@ label = "Colour"
 [[option.choice]]
 name = "gold"
 label = "Gold"
-colours = { body = "#F2C230", gills = "#F28A1E", belly = "#FBE7A1" }
+textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
 ```
 
 **What the three figures ask of the framework.**
 
 | Figure | Parts beyond a person's body | Own tags it could have | Options |
 |---|---|---|---|
-| Bee | Wings, feelers, a striped body | Buzz its wings, hover, a waggle dance | Not decided; the kind of bee and an accessory are proposed |
+| Bee | Wings, feelers, a striped body | Buzz its wings, hover, a waggle dance | Seven kinds of bee and one accessory, as built |
 | Axolotl | Gills, a finned tail | Flare its gills, swish its tail, float | Colours |
 | Butterfly | Four large wings, feelers | Flutter, fold its wings, spread them wide | Wing pattern |
 
@@ -499,10 +499,13 @@ How the crate is split, what each client gives it, and how the figure is
 animated and drawn are proposed in
 [the figure framework](../figure/README.md).
 
-**The two-dimensional look** is an option of the renderer, not another
-figure: MToon's flat shading and outlines, flat light, and a pose that
-changes on every other frame, as in drawn animation. The same model and
-clips are used. It comes after the first release. (To confirm.)
+**An art style, such as the two-dimensional look,** is an option of the
+renderer, not another figure: for the two-dimensional look, MToon's flat
+shading and outlines, flat light, and a pose that changes on every other
+frame, as in drawn animation. The same model and clips are used. The
+first release chooses no style and draws the figures in their painted
+colours with ordinary soft shading; a style can be added later.
+(To confirm.)
 
 ## Prior art
 
@@ -598,7 +601,7 @@ Assumed:
 - Agree to the proposal: the manifest, import, the prompt, the timing of
   tags, the mouth, the layers, the format and the renderer. The proposal
   for [the figure framework](../figure/README.md) adds to the manifest
-  (drivers, a mask, the `part` tag kind) and refines the layers and the
+  (drivers, the `part` tag kind) and refines the layers and the
   budget. The answers
   under "To confirm" settle parts of it: the mouth by loudness first,
   tags timed by estimate at first, the VRM 1.0 format, the formats and

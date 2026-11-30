@@ -4,9 +4,9 @@ How an assistant appears and reacts to speech. Part of
 [the visual design](README.md). What an assistant is, is in
 [assistants](../technical/voice/assistants.md).
 
-Status: the character is being designed. Its form and the three figures
-of the first release are decided; its style, face and proportions are
-not yet chosen.
+Status: the first release has three figures, finished as built, with
+their face and proportions. No art style is chosen; one can be added
+later. The figures can be improved later.
 
 Points marked "(To confirm.)" were answered by an agent at the owner's
 request of 29 November 2026. Each is under "To confirm" in
@@ -18,8 +18,11 @@ corrects it.
 - **Each assistant is a character with its own look,** the same on every
   device that shows it. "Character" is the word for it; "figure" is used
   for its drawn body.
-- **A character has its own configuration.** Its colour is set there,
-  with what else belongs to its look.
+- **A character has its own configuration,** which is its look: a person
+  picks a figure and one of its kinds, colours or patterns, and that is
+  the whole configuration of its look. An assistant has no colour of its
+  own to set. The bee's "own colours" kind keeps the fixed colours it is
+  built with. (To confirm.)
 - **A character is an illustrated figure.** Each assistant has its own
   drawn figure, with eyes and a head, so that it can wink, roll its eyes,
   nod and shake its head.
@@ -32,21 +35,31 @@ corrects it.
   much movement as possible. The three are also what the figure
   framework is developed on: the package, its manifest and the tags in
   [character control](../technical/voice/character-control.md). More
-  figures are added later. The art style is still to be chosen.
+  figures are added later. No art style is chosen; see below.
 - **Each of the three figures can be configured.**
   - The axolotl's colours can be set. The colour kinds of the axolotl in
     Minecraft are the reference for combinations that work, such as pink,
     brown, gold, cyan and blue.
   - The butterfly has several wing patterns to choose from, each taken
     from a real, colourful butterfly.
-  - What can be set on the bee is not decided; see the open questions.
+  - The bee is set by kind and by one accessory, as built. There are
+    seven kinds: own colours, honey bee, bumblebee, red-tailed bumblebee,
+    carpenter bee, orchid bee and blue-banded bee. The accessory is none,
+    a flower, a crown, a scarf or pollen baskets. No more are added now.
+  - The butterfly's wings are about 2.4 head widths across, as built.
   The options are shown on
   [the first figures board](examples/character-first-figures-board.html)
   and can be tried in [the viewer](examples/character-viewer.html).
-- **Its look is chosen from rough pictures first.** A full model is
+- **The three figures share one face and one build,** as built. The face
+  is the family's: big glossy eyes, a small mouth and a painted blush.
+  The build is a large head, a small body and short plump limbs with
+  mitten hands. The short arms are accepted; pointing uses a turn or lean
+  of the body, the arm and a pointing hand.
+- **Its look was chosen from rough pictures first.** A full model is
   built only after the owner is happy with a picture of it. Blender is
-  on hand for the model. The first pictures are four boards, drawn from simple
-  three-dimensional parts by
+  on hand for the model. The first pictures were four boards, the
+  exploration for the style, the designs, the faces and the proportions,
+  drawn from simple three-dimensional parts by
   [a small kit](examples/chibi-kit.js):
   [styles](examples/character-style-board.html),
   [designs](examples/character-design-board.html),
@@ -120,25 +133,28 @@ corrects it.
 - **Every assistant can have a design of its own.** In the first release
   it is one of the three figures, with the options that figure has, set
   in the assistant's configuration. More designs follow.
-- **The project's own characters share one style,** the art style that
-  is chosen first, so that they look like one family. An imported
-  character keeps its own look. (To confirm.)
+- **The project's own characters share one look,** the plain look as
+  built, with the family's face and proportions, so that they look like
+  one family. An imported character keeps its own look. (To confirm.)
 - **The mouth moves when the character talks.** At first it opens with
   the loudness of the voice as it plays, on the device. Mouth shapes from
   the voice's timings come later. See
   [character control](../technical/voice/character-control.md).
   (To confirm.)
-- **The first release draws the figure in one look, the chosen art
-  style.** If that style is a drawn one, the renderer draws it so from
-  the start. A switch between looks, such as a filter that makes a
-  three-dimensional look flat, comes after the first release. It is an
-  option of the renderer on the same model and clips, so nothing is
-  redone when it comes. (To confirm.)
+- **The first release draws the figures as they are built,** in their
+  painted colours with ordinary soft shading. No art style is chosen. An
+  art style is an option of the renderer on the same model and clips, and
+  can be added later, so nothing is redone when it comes. The
+  twenty-three styles on
+  [the style board](examples/character-style-board.html) stay as
+  candidates. A switch between looks, such as a filter that makes a
+  three-dimensional look flat, comes after the first release.
+  (To confirm.)
 - **The figure is built in the project, in Blender,** from the chosen
   rough picture. An agent builds it through Blender's Python interface,
   starting from the simple parts of the kit, and the owner checks and
-  adjusts it. No outside artist is needed for the first release; one may
-  be asked for the full redesign later. (To confirm.)
+  adjusts it. No artist is asked for before the first release. The figures
+  can be improved later, by an artist or not. (To confirm.)
 - **A person gives their own assistant a look by choosing a figure and
   setting its options:** one of the three figures, with its colours or
   its pattern. Importing a model comes after the first release.
@@ -169,6 +185,11 @@ corrects it.
   draws the head live, with its state and its mouth: the head-only view
   of [character control](../technical/voice/character-control.md).
   (To confirm.)
+- **There is one character per screen, always.** No character is drawn
+  inside an A2UI screen, and several on one screen are not used. A small
+  live view is the head view: framed on the face, with its face animated
+  and its mouth moving. It is used only where the full figure is not on
+  the same screen. See [A2UI](../technical/a2ui.md).
 - **With reduced motion the character fades to its new place.** It fades
   out where it stands and in where it needs to be, each fade at most
   100 ms, as in [motion](motion.md). It does not walk. Its face still
@@ -228,30 +249,18 @@ These are for the thread on the character.
 - How much power does a three-dimensional figure use on an old tablet
   that is on all day? No figures were found. It can only be measured on
   a real tablet, once the figure is built.
-- In which style is the character rendered? Twenty-three styles are on
-  [the character style board](examples/character-style-board.html), and
-  each can be tried on the three figures in
-  [the viewer](examples/character-viewer.html).
 - Which of the three figures is the default household assistant: the
   bee, the axolotl or the butterfly?
-- What can be configured on the bee? Proposed on
-  [the first figures board](examples/character-first-figures-board.html):
-  the kind of bee, such as a honey bee or a bumblebee, and a small
-  accessory, such as a flower or a crown.
-- A character has a colour of its own, used around the interface. How
-  does it relate to a figure's options? A gold axolotl or a blue
-  butterfly already has colours. Either the assistant's colour follows
-  from the chosen option, or it is set apart from it.
-- Which face does the character have? Twelve faces are on
-  [the character face board](examples/character-face-board.html).
-- Which proportions does the figure have? Eight builds are on
-  [the character proportion board](examples/character-proportion-board.html).
-- The butterfly's wings are about 2.4 head widths across, seen from the
-  front. Larger wings make the face smaller in a small picture: at 64
-  pixels the eye is 7 pixels and the mouth 6, the least that reads.
-  Bigger wings, or a face that reads at a small size?
-- Five rounds of review by an agent put the three figures at 7 or 8 out
-  of 10 on every point. The shapes of the bodies stay at 7: they are
-  balls and tubes joined together, and a sculpted body by an artist is
-  the way past that, with an animator for the walks and the pointing.
-  Is an artist asked for before the first release, after it, or not?
+- An assistant no longer has a colour of its own. Where the interface
+  used that colour, what does it use: a colour taken from the figure's
+  chosen kind, colour or pattern, or the interface's own accent? The
+  places that used it are:
+  - [colour](colour.md): the bullet on a character's colour, where the
+    figure is drawn in its chosen look and the screen follows the
+    person's accent;
+  - [identity](identity.md): the candidate "An assistant's colour", where
+    the backdrop takes the colour of the assistant that is active;
+  - [the assistant colour board](examples/assistant-colour-board.html),
+    which shows whose colour a shared screen takes;
+  - [the admin mockup](mockups/admin.html), whose page of a character has
+    a form with two colours, set with the picker of an accent.

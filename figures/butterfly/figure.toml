@@ -12,7 +12,7 @@ version = "0.2.0"
 licence = "CC-BY-SA-4.0"
 model = "butterfly.vrm"
 parts = ["arms", "legs", "wings", "feelers"]
-moves = "walk"                 # it can also fly; see the open question in animation.md
+moves = "walk"                 # it walks, and can also fly as a tag of its own
 depth = [0.6, 1.0]
 
 # addition: two sets of wing meshes on the same four wing bones, one trimmed

@@ -23,6 +23,9 @@ scratch export of its model as it then stood).
 - **If another engine draws, the posing still comes from the Rust core.**
   The `figure` crate works out the bones and the face's weights each
   frame and hands them to whatever draws. (To confirm.)
+- **Springs own the feelers, gills and tails.** Clips and drivers move
+  only the first bone of each such chain, as built, and the spring swings
+  the rest. (To confirm.)
 
 ## What a figure is, in standard terms
 
@@ -161,13 +164,13 @@ Add-on's own check (no errors, no warnings) did that.
 | Bone map, expressions, look-at, licence | `.vrm` | `VRMC_vrm` 1.0 | three-vrm, UniVRM, bevy_vrm1, the VRM Add-on | Standard already. Fix the look-at origin |
 | Springs | `.vrm`; the axolotl's manifest repeats them | `VRMC_springBone` 1.0 | The same | Keep them in the `.vrm` only. Drop the copy in the manifest |
 | Limits on swinging parts | Not built | `VRMC_springBone_limit` 1.0, marked complete | The VRM Add-on 4.10.5 writes it; three-vrm 3.6.0 reads it | Use it when the butterfly's wing tips swing |
-| The toon material | Not built; plain PBR now | `VRMC_materials_mtoon` 1.0 | The VRM Add-on writes it; three-vrm reads it; our renderer would implement it | Use it once the style is chosen |
+| The toon material | Not built; plain PBR now | `VRMC_materials_mtoon` 1.0 | The VRM Add-on writes it; three-vrm reads it; our renderer would implement it | Use it if a style that needs it is added later |
 | Humanoid clips | `.vrma` | `VRMC_vrm_animation` 1.0, marked complete | three-vrm-animation (checked); UniVRM, bevy_vrm1 | Standard already |
 | Part motion of a clip | `.glb` | glTF animations | Every reader | Move it into the `.vrm`. See the pose proposal below |
 | The face of each state | Manifest, `[state-faces]` | Expression tracks in the state's `.vrma` | The VRM Add-on writes them; three-vrm plays them | Move it into the clip |
 | The bee kinds' body shapes | Morph targets on 9 meshes; the manifest's `shapes` | VRM custom expressions, such as `bodySlim` and `bodyRound`, each binding all 9 meshes | Every VRM 1.0 reader | Move: a choice then sets an expression by name |
 | Which parts a choice shows | Manifest `show` and `optional`, by node name | `KHR_node_visibility`, ratified | Blender 5.3's exporter does not write it; three.js and the `gltf` crate do not read it; gltf-transform does | Keep ours. Node names are standard; revisit when readers catch up |
-| Colours of a choice | Manifest `colours`, by material name | `KHR_materials_variants`, ratified | Blender's exporter writes it; the VRM Add-on does not; the `gltf` crate and gltf-transform read it; three.js only through a plugin | Keep ours. Colours are set freely, the mask needs them, and the add-on cannot write variants |
+| Colours of a choice | Manifest `textures` of each choice, by material name | `KHR_materials_variants`, ratified | Blender's exporter writes it; the VRM Add-on does not; the `gltf` crate and gltf-transform read it; three.js only through a plugin | Keep ours. Each colour, kind or pattern is one painted texture, and the add-on cannot write variants |
 | Wing patterns | `textures/`, named by the manifest; the default inside the `.vrm` | `KHR_materials_variants`, a material per pattern | As above | Keep ours. Only the chosen texture is loaded; ten in one file would add about 5 MB |
 | Opacity of a choice | Manifest `alpha` | `KHR_materials_variants` | As above | Keep ours, with the colours |
 | Drivers | Manifest | None fits. `KHR_animation_pointer` animates stored values, not computed motion; `KHR_interactivity` could, but nothing we use reads it | | Keep ours. State the axes in the file's terms, below |
@@ -378,11 +381,6 @@ Assumed:
   end. This is read as: if another engine draws, the pose still comes
   from the Rust core, which hands it bones and weights each frame. Is
   that the intent?
-- On feelers, gills and a tail, a clip moves the same bones that a
-  spring swings, and a reader such as three-vrm lets the spring win. Which
-  owns those bones: the spring, with clips and drivers moving only the
-  root bone of each chain, or the clip, with the spring switched off while
-  it plays?
 - Agree to the proposal in this file: way 3 for poses and clips, with
   the parts inside the `.vrm` and the face of each state in its clip;
   the moves to standards in the table (springs and gaze range from the

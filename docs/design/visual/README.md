@@ -289,7 +289,7 @@ this work is merged. These decisions reach into it:
 | The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
 | Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |
 | Wallpaper galleries made by an admin, with members adding pictures later | [data and sync](../technical/server/data-and-sync.md) |
-| A person has a photo and an accent; a character has two colours and its own configuration | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
+| A person has a photo and an accent; a character has its own configuration: a figure and its kind, colour or pattern | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
 | Only admins open the request timeline; the audit log offers Undo where it is safe | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |

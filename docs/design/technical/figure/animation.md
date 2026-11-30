@@ -26,6 +26,16 @@ rules.
   authored; the rest is computed: walking to stay in view, turning to a
   card and looking at it, reacting to what is shown, and fitting each
   view.
+- **A figure sleeps standing, with its head bowed,** as built. Its sleep
+  clip is that pose, for all three figures.
+- **The arms are short, as built,** and that is accepted. Pointing uses a
+  turn or lean of the body, the arm and a pointing hand.
+- **The bee's wings beat five times a second, with no blur,** as built, so
+  that they never strobe at 30 or 15 frames a second. A blur on the wing
+  may come later.
+- **All three figures walk on their legs,** as built. Hovering, for the
+  bee, and flying, for the butterfly, are tags of their own. Whether
+  they fly from place to place is left for later. (To confirm.)
 
 ## Proposal: the layers
 
@@ -36,7 +46,7 @@ the face. Each layer works on the result of the layers before it.
  bones                                   face (weights of shapes)
  ─────                                   ────────────────────────
  1 base        state clip or pose        a  expression   from the state,
- 2 locomotion  walk or fly, by speed                     a tag or a reaction
+ 2 locomotion  walk, by speed                            a tag or a reaction
  3 action      gestures and reactions,   b  blink        automatic, gives way
                from tags and events      c  gaze         eyes, from look-at
  4 life        breathing, sway (added)   d  mouth        loudness of the voice
@@ -52,7 +62,7 @@ the face. Each layer works on the result of the layers before it.
 | Layer | Driven by | Examples | Blends as |
 |---|---|---|---|
 | 1. Base | The state of the device | Idle, listening, thinking, asleep | A cross-fade between clips |
-| 2. Locomotion | The behaviour layer's place, and the path to it | Walking to a free place, flying to it | Over the base, on the legs and the root |
+| 2. Locomotion | The behaviour layer's place, and the path to it | Walking to a free place | Over the base, on the legs and the root |
 | 3. Action | Tags and system events | A wave, a laugh, pointing at a ringing timer | Over the layers below, on its channels only |
 | 4. Life | The device, always | Breathing, a slight sway | Added on top |
 | 5. Aim | The behaviour layer's targets | Looking at a card, turning to it, pointing at it | Computed from the pose so far |
@@ -142,7 +152,7 @@ made by the framework from a few numbers, each frame.
 | Turning | Computed | The root turns towards where it walks, to a card that appears, and back to the person |
 | Pointing | Computed | The shoulder and upper arm aim at the target, the lower arm nearly straight |
 | Walking | Authored cycle, computed path | The cycle plays at the speed of the path, so the feet do not slide |
-| Flying and hovering | Authored pose, computed path and bob | A slow rise and fall while it hovers; the wings beat faster as it flies faster |
+| Hovering and flying, where a figure has them as tags | Authored pose, computed bob | A slow rise and fall while it hovers, with the wings beating |
 | Wings, gills, tail | Computed | Drivers; see [figure data](figure-data.md) |
 | Breathing, blinking | Computed | A slow swell of the chest; a blink every few seconds, at random |
 | Swinging parts | Computed | VRM spring bones |
@@ -166,8 +176,8 @@ made by the framework from a few numbers, each frame.
 - **A beat is kept slower than the frames.** A wing that beats faster
   than a third of the frame rate would seem to stand still or run
   backwards. At 30 frames a second a beat is at most 10 a second, and at
-  15 at most 5. A bee's buzz is drawn as a beat at that limit with a
-  blur on the wing, not as two hundred beats a second.
+  15 at most 5. A bee's buzz is drawn as a beat at that limit, five a
+  second, with no blur, not as two hundred beats a second.
 - **Springs run at a fixed step** of 60 a second, whatever the frame
   rate, so they swing the same on every device. They are measured from
   the hips, so that walking does not whip them, and they are reset to
@@ -265,12 +275,12 @@ The first release needs few authored clips. Everything else is computed.
 
 | Clip | Kind | Bee | Axolotl | Butterfly |
 |---|---|---|---|---|
-| Stand | Pose | Standing or hovering; see the open question | Standing | Standing or hovering; see the open question |
+| Stand | Pose | Standing | Standing | Standing |
 | Idle | Loop | A small shift of weight | A small shift of weight | Slow wing beats |
 | Listen | Pose | Leaning in | Leaning in | Leaning in |
 | Think | Loop | A hand at the chin | A hand at the chin | A hand at the chin |
-| Asleep | Loop | Curled up | Curled up | Wings folded |
-| Walk or fly | Loop | Fly | Walk | Fly |
+| Asleep | Loop | Standing, head bowed | Standing, head bowed | Standing, head bowed |
+| Walk | Loop | Walk | Walk | Walk |
 | Wave | Gesture | One arm | One arm | One arm |
 | Wind down | Gesture | A yawn and a stretch | A yawn and a stretch | A yawn and a stretch |
 
@@ -320,18 +330,3 @@ Assumed:
 - Agree to the proposal in this file: the layers, the finer channels,
   blending and interruption, what is authored and what computed, the
   behaviour layer, and the eight clips a figure.
-- How do the bee and the butterfly get from place to place: by flying,
-  by walking on their legs, or both, such as standing on the tablet's
-  shelf and flying across the stage? The axolotl walks.
-- How does a figure sleep: standing with its head bowed, as built, or
-  sitting curled up? The reviewers of the models would choose curled up,
-  with the butterfly's wings folded upright, since a standing figure
-  with a bowed head reads as sad at a small size.
-- The bee's wings beat five times a second and have no blur, so that
-  they never strobe at 30 or 15 frames a second. This file proposes a
-  beat at the limit with a blur on the wing. Which is kept?
-- The arms of the three figures are short, by choice: charm was put
-  before reach. Pointing is done with a turn or lean of the body, the
-  arm and a pointing hand, and "point forward" still reads weakly on all
-  three. Is that accepted for the first release, or do the figures need
-  longer arms or another way to point, such as a look and a nod?

@@ -12,7 +12,7 @@ version = "0.2.0"
 licence = "CC-BY-SA-4.0"
 model = "bee.vrm"
 parts = ["arms", "legs", "wings", "feelers"]
-moves = "walk"                 # it can also hover; see the open question in animation.md
+moves = "walk"                 # it walks, and can also hover as a tag of its own
 depth = [0.6, 1.0]
 
 # addition: meshes in bee.vrm besides the figure itself ("bee"). Each is

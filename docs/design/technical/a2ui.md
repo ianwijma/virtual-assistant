@@ -132,8 +132,12 @@ first release. Each has a spoken form.
 | Settings fields | A group of settings |
 | Feedback preview | A report as it will be sent |
 | Media player | Audio and video |
-| Character | The assistant's character, driven by [reply tags](voice/reply-tags.md) |
 
+- **The catalog has no Character component.** There is one character per
+  screen, always, and it is not drawn inside an A2UI screen. The client
+  shows the character around the screen the assistant composed, as in
+  [the figure framework](figure/README.md). Where the full figure is not
+  on the screen, a small view focused on the face stands in. (To confirm.)
 - **The catalog is modular.** A larger component, such as the media
   player, is one thing everywhere, so it looks and behaves the same on
   every device.

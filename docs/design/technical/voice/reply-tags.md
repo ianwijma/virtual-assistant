@@ -69,6 +69,10 @@ in normal speech and is easy to cut out of text that is still arriving.
 | A figure's own tags | What the figure declares | The device shows a character |
 
 - A tag the system does not know is removed and logged.
+- `[[smile]]` shows the figure's open-eyed `smile`. `[[laugh]]` uses
+  `happy`, a laugh with closed eyes. The figures add expressions of their
+  own, such as `yawn`, the bee's body shapes and a pointing hand; see
+  [figure data](../figure/figure-data.md).
 - The nine expressions above are the first list. Which tags a figure
   has, and what each does, is declared by the figure. See
   [character control](character-control.md).

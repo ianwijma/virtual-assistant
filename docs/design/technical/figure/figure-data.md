@@ -21,6 +21,16 @@ to review and is not decided.
   [character control](../voice/character-control.md).
 - **The project's own figures are published under CC BY-SA 4.0,** with
   their Blender files in the repository. (To confirm.)
+- **Each colour, kind or pattern is one small painted texture,** as built.
+  There is no colour mask and no shader of our own, and an assistant has
+  no colour of its own to set. A person picks a figure and one of its
+  kinds, colours or patterns.
+- **The figures add expressions of their own,** as built: an open-eyed
+  `smile`, a `yawn`, the bee's body shapes, and a pointing hand on each
+  side. The `smile` tag shows the open-eyed `smile`. `happy` is a laugh
+  with closed eyes, and the laugh tag uses it.
+- **The blush is painted into the body texture,** as built, and is not a
+  see-through part.
 
 ## Proposal: the skeleton
 
@@ -144,16 +154,17 @@ hold = 2.0                  # seconds
 
 ## Proposal: meshes and materials
 
-- **One skinned mesh,** in up to three parts with their own material:
-  the body, the face, and see-through parts such as wings. A prop, such
-  as a light bulb, is a small mesh on a `prop-` bone, hidden until a
-  reaction shows it.
+- **One skinned mesh, and one more for see-through parts** such as wings,
+  as built, in up to three parts with their own material: the body, the
+  face, and the see-through parts. (To confirm.) A prop, such as a light
+  bulb, is a small mesh on a `prop-` bone, hidden until a reaction shows
+  it.
 - **The material is a part of MToon,** VRM's toon material: a lit colour
   and a shade colour with a soft or hard edge between them, a rim light,
   and an outline. MToon's matcap and moving textures are left out at
-  first. The look of the chosen style is added by the light and the
-  screen pass in [rendering](rendering.md), so the figure's file stays
-  plain VRM and the VRM Add-on writes it.
+  first. A style added later is a light and a screen pass in
+  [rendering](rendering.md), so the figure's file stays plain VRM and the
+  VRM Add-on writes it.
 - **Vertex colours are not used:** MToon ignores them.
 - **Textures are at most 1024 by 1024,** in PNG inside the file at first.
 
@@ -167,11 +178,9 @@ A chibi's face does most of its acting. There are three ways to move it:
 | Swapped pictures | Eyes and mouths are drawings in one texture, and an expression moves the texture to another drawing, through VRM's texture transform | Crisp drawn eyes and mouths; cheap; typical of chibi faces | Whole steps only, so the loudness mouth has three or four openings; a texture move shifts every texture of its material, so the eyes and the mouth each need a material of their own |
 | Bones in the face | Eyelids, brows and a jaw are bones | Clips can move them | VRM's expressions cannot move bones, so the tags would need a route of our own, and imported figures would behave differently |
 
-**Recommended: shapes,** with swapped pictures allowed for the eyes if
-the face chosen on
-[the face board](../../visual/examples/character-face-board.html) is a
-drawn one. Each such part costs a material and a draw call. Bones in the
-face are not used.
+**Recommended: shapes,** as built. Swapped pictures for the eyes would
+cost a material and a draw call each, and are not used. Bones in the face
+are not used.
 
 **Expressions use VRM's presets and overrides:** a closed-eye expression
 blocks blinking, and a laugh damps the speaking mouth. See
@@ -183,9 +192,8 @@ An option changes colours, textures, or which parts are shown, as in
 [character control](../voice/character-control.md). It is applied once
 when the figure is loaded, never per frame.
 
-**A choice may also set a shape of the body.** The kinds of bee proposed
-on [the first figures board](../../visual/examples/character-first-figures-board.html)
-differ in build: a honey bee is slim and a bumblebee is round. That is a
+**A choice may also set a shape of the body.** The kinds of bee, as
+built, differ in build: a honey bee is slim and a bumblebee is round. That is a
 shape key held at a fixed weight, not another skeleton, so every clip
 still fits. A butterfly's wing outline, such as a swallowtail's tails, is
 cut out of the pattern's texture, so it needs no shape.
@@ -195,21 +203,16 @@ cut out of the pattern's texture, so it needs no shape.
 | Way | How | Gains | Costs |
 |---|---|---|---|
 | A material per region | The body, the gills and the belly each have their own material, and a choice sets each one's colours | Plain VRM; the add-on writes it | A draw call per region, two with outlines |
-| A mask | One small texture marks up to four regions in its colour channels; the material tints each region with the choice's colour | One material; any colour, including the assistant's own colour later | An addition of ours; an imported figure does not have it |
-| A texture per choice | Each choice has its own painted texture | Anything a painter can do | Made by hand for each choice; colours fixed when the figure is built |
+| A mask | One small texture marks up to four regions in its colour channels; the material tints each region with the choice's colour | One material; any colour | An addition of ours; an imported figure does not have it |
+| A texture per choice | Each choice has its own painted texture | Anything a painter can do; standard glTF | Made by hand for each choice; colours fixed when the figure is built |
 
-**Recommended:** a mask for the axolotl's colours, a texture per choice
-for the butterfly's wing patterns, and parts shown or hidden for an
-accessory, such as the one proposed for the bee. Only the chosen texture
-is loaded. A
-mask also keeps open both answers to the open question of how an
-assistant's own colour relates to its figure's options.
+**Kept: a texture per choice,** as built, for the axolotl's colours, the
+bee's kinds and the butterfly's wing patterns. Each colour, kind or
+pattern is one small painted texture, so there is no mask and no shader of
+our own. Parts are shown or hidden for an accessory, such as the bee's.
+Only the chosen texture is loaded.
 
 ```toml
-[mask]
-texture = "textures/axolotl-mask.png"
-regions = { body = "r", gills = "g", belly = "b" }
-
 [[option]]
 name = "colour"
 label = "Colour"
@@ -217,7 +220,7 @@ label = "Colour"
 [[option.choice]]
 name = "gold"
 label = "Gold"
-colours = { body = "#F2C230", gills = "#F28A1E", belly = "#FBE7A1" }
+textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
 preview = "previews/colour-gold.png"
 ```
 
@@ -289,7 +292,7 @@ figures/
   axolotl/
     axolotl.blend        the model, its shapes and every clip as an action
     figure.toml          the manifest, written by hand
-    textures/            masks and pattern textures
+    textures/            the painted texture of each choice
     LICENCE              CC BY-SA 4.0
     package/             the built package, committed
 ```
@@ -394,16 +397,5 @@ Assumed:
 ## Open questions
 
 - Agree to the proposal in this file: the bones, the naming rule, drivers
-  before part tracks, the face by shapes, the options by mask and by
-  texture, the package as one zip, the build and the check tool.
-- The three figures as built give each colour, kind or pattern one small
-  painted texture, and no mask. This file proposes a mask for colours.
-  A texture per choice is standard glTF and needs no shader of our own,
-  but an assistant's own colour would then need a texture made on the
-  device. Which of the two is kept?
-- The figures as built add custom expressions of their own: an open-eyed
-  `smile`, a `yawn`, the bee's body shapes, and a pointing hand on each
-  side. The `smile` tag then uses `smile`, and `happy` is kept for a
-  laugh with closed eyes. Is that the intended meaning of the two tags?
-- The blush is painted into the body texture and is not a separate
-  see-through part. Is that accepted?
+  before part tracks, the face by shapes, the options by texture, the
+  package as one zip, the build and the check tool.

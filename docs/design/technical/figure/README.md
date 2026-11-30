@@ -27,8 +27,16 @@ only as the ground the proposals stand on.
 - **The figure is a VRM 1.0 model made in Blender,** with extra bones for
   parts a person does not have, drawn by our own renderer in the shared
   Rust core, through wgpu. (To confirm.)
-- **The first release draws one art style,** moves the mouth by loudness,
-  and estimates a tag's time from the text. (To confirm.)
+- **The first release draws the figures as they are built,** in their
+  painted colours with ordinary soft shading. No art style is chosen. An
+  art style is an option of the renderer, on the same model and clips,
+  and can be added later.
+- **The first release moves the mouth by loudness** and estimates a tag's
+  time from the text. (To confirm.)
+- **There is one character per screen, always.** It is never drawn inside
+  an A2UI screen. Where the full figure is not on the screen, a small
+  view focused on the face stands in: the head view, with its face
+  animated and its mouth moving.
 - **Movement is partly computed.** Besides a few authored clips, the
   character moves in answer to the content and the screen it is on: it
   walks to stay in view, turns to a card and looks at it, reacts to what
@@ -41,7 +49,7 @@ only as the ground the proposals stand on.
 |---|---|
 | [figure-data.md](figure-data.md) | What a figure is made of at run time: bones, meshes, materials, expressions and options; how a package is loaded, kept and checked; how a figure is made |
 | [animation.md](animation.md) | The layers of movement, authored clips and computed motion, and the small behaviour layer that turns the screen and the conversation into goals |
-| [rendering.md](rendering.md) | Drawing with wgpu on each platform, the passes of the style, frame rate and power, and the budget |
+| [rendering.md](rendering.md) | Drawing with wgpu on each platform, the passes, where a style would go, frame rate and power, and the budget |
 | [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, the checks of the exported files, whether Rust can draw in every client, and the fallback |
 
 ## Proposal: where the framework sits
@@ -125,7 +133,7 @@ struct FigureView {
 enum ViewKind {
     Stage,     // the whole figure, with room to walk: the tablet, the phone's call
     Standing,  // the whole figure, no room to walk: the desktop launcher
-    Head,      // a live head: the header of the folded call
+    Head,      // a live head, only where the full figure is not on the screen: the header of the folded call
     Portrait,  // a still head, made once: a list row
 }
 
@@ -156,10 +164,10 @@ struct FrameResult {
   core knows that the card it was told about is the rectangle it is now
   given. Fixed parts of a screen have fixed names, such as `column`,
   `controls` and `sheet`.
-- **One live figure per screen.** A screen that shows the figure on a
+- **One character per screen.** A screen that shows the figure on a
   stage does not also draw a live head. A list row uses a still portrait.
-  The A2UI catalog's Character component is read as a portrait view, live
-  or still; this is an open question below.
+  The A2UI catalog has no Character component, so a screen the assistant
+  composed never holds a figure; see [A2UI](../a2ui.md). (To confirm.)
 - **The admin panel shows still pictures** in the first release, made
   when the package is built, one for each choice of an option. A live
   view in the admin panel comes with the renderer in WebAssembly, after
@@ -193,10 +201,9 @@ still talk, and the controls on the screen still show the state.
   with a fade out where the character stands and in at its new place,
   each at most 100 ms, as in
   [assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
-  The face still changes, blinks and speaks. This proposal keeps
-  gestures, wing beats and swinging parts, but slower and smaller, and
-  stops idle wandering. Whether they should stop too is an open question
-  below.
+  The face still changes, blinks and speaks. Gestures, wing beats and
+  swinging parts move slower and smaller, and idle wandering stops.
+  (To confirm.)
 - **The springs are reset at a fade,** so that a figure that appears in
   a new place does not swing as if it had been thrown there.
 - **Nothing is said by the figure alone.** Every state the character
@@ -252,13 +259,14 @@ Each step ends in something that can be seen.
    old tablet here.
 4. **In the launcher and the phone's call.** The standing view in Slint,
    the whole figure on the phone, and the live head in the folded call.
-5. **The art style.** Once it is chosen, its material, outline and screen
-   pass replace the plain light.
-6. **All three figures, in full.** The bee and the butterfly bring flying,
-   wing beats, see-through wings and patterns; the options; the still
-   pictures; the check tool in CI.
-7. **Failure and power.** The ladder of fallbacks, the budget checks at
+5. **All three figures, in full.** The bee and the butterfly bring
+   hovering and flying as tags, wing beats, see-through wings and
+   patterns; the options; the still pictures; the check tool in CI.
+6. **Failure and power.** The ladder of fallbacks, the budget checks at
    load, and the slower frame rates.
+7. **An art style, later and optional.** An option of the renderer: its
+   material, outline and screen pass replace the plain light. It needs
+   no change to a figure.
 
 The axolotl comes first because it walks and has no see-through parts:
 its gills and tail test the springs, and nothing else is new. The bee
@@ -324,11 +332,5 @@ Assumed:
   rates? The proposal assumes an Android tablet of about 2016 with an
   OpenGL ES 3.0 graphics chip. If the owner has one, it is the one to
   measure on.
-- The A2UI catalog has a Character component. Is it the same live figure,
-  moved into the screen the assistant composed, or a portrait of it? The
-  proposal reads it as a portrait, live or still, and keeps one live
-  figure per screen. See [A2UI](../a2ui.md).
-- With reduced motion, do gestures, wing beats and swinging parts still
-  move, slower and smaller as proposed, or does only the face move?
 - What does a touch on the figure do: nothing, a small reaction, or does
   it start a conversation?

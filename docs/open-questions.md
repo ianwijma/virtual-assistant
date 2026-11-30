@@ -110,18 +110,18 @@ corrects it. The reason follows each answer.
 10. With reduced motion the character fades out and in at its new place,
    at most 100 ms each, and its face still moves. This is the short fade
    that reduced motion already allows. [assistant visuals]
-11. The project's own characters share one style, as one family; an
-   imported character keeps its own. The art style is chosen once,
-   first. [assistant visuals]
+11. The project's own characters share one look, as one family: the
+   plain look as built, with the family's face and proportions. An
+   imported character keeps its own. The three figures are built
+   together, so they already share it. [assistant visuals]
 12. The mouth moves when the character talks, by the loudness of the
    voice at first. A character that talks with a still mouth looks wrong,
    and loudness works with every voice. [assistant visuals]
-13. The first release draws the figure in one look, the chosen art
-   style, also when that style is a drawn one; a switch between looks,
-   such as a filter that makes it flat, comes after the first release.
-   The art style is chosen first, so the first release must show it, and
-   a switch is an option of the renderer that can come later.
-   [assistant visuals]
+13. The first release draws the figures in one look, as built; a switch
+   between looks, such as a filter that makes it flat, comes after the
+   first release. No art style is chosen, so the first release shows the
+   plain look, and a switch is an option of the renderer that can come
+   later. [assistant visuals]
 14. The figure is built in the project, in Blender: an agent builds it
    through Blender's Python interface and the owner checks it; no artist
    is paid for the first release. This is the quickest way to one
@@ -150,40 +150,62 @@ corrects it. The reason follows each answer.
    behaves the same on every client, whatever draws it.
    [figure standards]
 
+The items below are readings of the owner's answer of 30 November 2026
+that the three figures are finished as built. None is confirmed by the
+owner. Each is written into its design file, marked there as to
+confirm, and stands until the owner corrects it.
+
+20. "Assistant colour is gone" is read as: an assistant has no colour of
+   its own to set. A person picks a figure and one of its kinds,
+   colours or patterns, and that is the whole configuration of its look.
+   The bee's "own colours" kind keeps the fixed colours it is built
+   with. [assistant visuals]
+21. Springs own the feelers, gills and tails: clips and drivers move only
+   the first bone of each such chain, as built. A spring that no clip
+   fights swings freely. [figure standards]
+22. The budget is one skinned mesh, and one more for see-through parts
+   such as wings, as built. [figure rendering]
+23. As built, all three figures walk on their legs; hovering, for the bee,
+   and flying, for the butterfly, are tags of their own. Whether they
+   fly from place to place is left for later. [figure animation]
+24. Reduced motion stays as the framework proposes: gestures, wing beats
+   and swinging parts move slower and smaller, walking is a fade, and
+   there is no idle wandering. [figure framework]
+25. No artist is asked for before the first release; the figures can be
+   improved later, by an artist or not. [assistant visuals]
+26. "There is only one character per screen, and none inside an A2UI
+   screen" is read as: the A2UI catalog has no Character component, and
+   the client draws the character around the screen the assistant
+   composed. The small live view is the head view, framed on the face,
+   with its face animated and its mouth moving, used only where the full
+   figure is not on the same screen; a card's row shows an icon or, there,
+   the head view. [a2ui], [figure framework], [components]
+
 ## 1. Now
 
 Nothing is waiting here at the moment.
 
 ## 2. Next
 
-20. Which tablet is the reference "old tablet" for the figure's budget
+27. Which tablet is the reference "old tablet" for the figure's budget
    and frame rates? The proposal assumes an Android tablet of about 2016
    with an OpenGL ES 3.0 graphics chip. If the owner has one, it is the
    one to measure on. [figure framework]
-21. The A2UI catalog has a Character component. Is it the same live
-   figure, moved into the screen the assistant composed, or a portrait of
-   it? The figure framework reads it as a portrait, live or still, and
-   keeps one live figure per screen. [figure framework], [a2ui]
-22. On feelers, gills and a tail, a clip moves the same bones that a
-   spring swings, and a reader such as three-vrm lets the spring win.
-   Which owns those bones: the spring, with clips and drivers moving only
-   the root bone of each chain, or the clip, with the spring switched off
-   while it plays? [figure standards]
 
 ## 3. Later
 
-23. The App Store's terms conflict with the GPL. How is the project's
+28. The App Store's terms conflict with the GPL. How is the project's
    own iOS build published? To be worked out before iOS is built.
    [mobile]
-24. What a restricted role for children may do, once it is added.
+29. What a restricted role for children may do, once it is added.
    [identity]
-25. The build order of the parts. There is no roadmap yet; it is decided
+30. The build order of the parts. There is no roadmap yet; it is decided
     after the technical details are clear. [repository]
-26. Sealed data and a password manager, after the first release: data
+31. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-27. How the research threads are run after the merge: one thread that
+32. How the research threads are run after the merge: one thread that
    starts several others by area, each raising a pull request?
    [repository]
 
@@ -192,16 +214,16 @@ Nothing is waiting here at the moment.
 A proposal is a section headed "Proposal" in a design file, written for
 the owner to agree to or correct.
 
-28. Agree to the proposal for character control: the figure's manifest,
+33. Agree to the proposal for character control: the figure's manifest,
    importing a figure, what the model is told, the timing of tags, the
    mouth, how the model's tags and the system's behaviour are layered,
    the format and the renderer. Answers 6, 7, 8, 10, 12, 13, 15, 16 and
    17 under "To confirm" settle parts of it. [character control]
-29. Agree to the proposal for the figure framework: the two crates of the
+34. Agree to the proposal for the figure framework: the two crates of the
    core, what each client gives and gets, the fallbacks, accessibility,
    the tests and the order of the build; the figure's bones, the naming
    of extra bones, drivers for the parts before authored part tracks,
-   the face by shapes, options by mask and by texture, the package and
+   the face by shapes, options by texture, the package and
    the check tool; the layers, the finer channels, the computed movement
    and the behaviour layer, with eight clips a figure; the renderer
    within WebGL2's limits, a picture the size of the figure, see-through
@@ -210,7 +232,7 @@ the owner to agree to or correct.
    the parts are moved by drivers first, not by animations in the file.
    [figure framework], [figure data], [figure animation],
    [figure rendering]
-30. Agree to the proposal for the figure's standards: poses and clips as
+35. Agree to the proposal for the figure's standards: poses and clips as
    VRM Animation for the humanoid and the face, with the parts as glTF
    animations inside the `.vrm`; the face of each state in its clip;
    what moves from the manifest to the standards, and the axes stated in
@@ -237,79 +259,79 @@ documentation and other projects. A small prototype is made only when a
 question cannot be settled otherwise. The aim is a quick first working
 product, not a complete study.
 
-31. Which database the server uses, and how search stays fast over years
+36. Which database the server uses, and how search stays fast over years
    of history. The owner leans towards PostgreSQL, for being open source
    and for its extensions such as time series, unless there is a strong
    case for SQLite. [server], [data], [clipboard]
-32. Does our own wgpu renderer draw a skinned, morphing figure inside
+37. Does our own wgpu renderer draw a skinned, morphing figure inside
    the Compose app on the reference old tablet through OpenGL ES 3.0,
    survive the app going to the background and back, and stay under
    8 ms a frame? And does Slint show it with a correct transparent edge
    on Linux? Two small experiments answer it; if OpenGL ES fails, the
    same is tried with Filament. [figure standards]
-33. How notifications, clipboard access, global hotkeys and window
+38. How notifications, clipboard access, global hotkeys and window
     control work across Linux desktops on X11 and Wayland. The limits on
     Wayland are a known risk. [desktop]
-34. How notifications reach a phone when the app is closed. To compare:
+39. How notifications reach a phone when the app is closed. To compare:
    what works on Android without Google's push service, what iOS allows,
    and simply accepting Google's and Apple's push services with a small
    relay if one is needed. Include what happens when the connection is
    lost. [mobile]
-35. Which wake word detector to use, and whether a detection is confirmed
+40. Which wake word detector to use, and whether a detection is confirmed
    by transcribing the same audio. Wake words are typed in freely, so
    the detector must accept any word. Finding the wake word in the
    transcript is the fallback, though transcripts can get the word
    wrong. Also: whether training a device per person, from several
    places in the room, improves detection. [wake word]
-36. Which small local speech-to-text model and small local voice are the
+41. Which small local speech-to-text model and small local voice are the
    defaults, which better ones are suggested in set-up, and which of
    them have licences that allow selling hardware. [speech to text],
    [text to speech], [licensing]
-37. Which of the services the system suggests have a referral programme,
+42. Which of the services the system suggests have a referral programme,
    and on what terms. [licensing]
-38. Echo: how a device ignores its own voice while it speaks and still
+43. Echo: how a device ignores its own voice while it speaks and still
    hears another voice, so that "stop" works. [voice]
-39. How each AI provider produces A2UI screens, including through a
+44. How each AI provider produces A2UI screens, including through a
     command-line tool. [ai providers], [a2ui]
-40. Whether any Rust implementation of A2UI exists, and whether the A2UI
+45. Whether any Rust implementation of A2UI exists, and whether the A2UI
     project would accept or list one. [a2ui]
-41. Whether A2UI suits screens our own code defines locally, and what it
+46. Whether A2UI suits screens our own code defines locally, and what it
     costs in latency. [a2ui]
-42. How copied HTML is drawn with its formatting, safely, on each
+47. How copied HTML is drawn with its formatting, safely, on each
    platform: a sandboxed frame in a browser, and whatever the Rust
    desktop client and the phone apps can use. [clipboard]
-43. How the admin panel and the voice page get HTTPS that a browser
+48. How the admin panel and the voice page get HTTPS that a browser
    trusts, for a non-technical person. To compare: certificates through
    Tailscale, a proxy domain per installation that the project provides,
    the person's own certificates, accepting the browser's warning at
    first, and any other way found. An AI assistant could also walk a
    person through the set-up. [networking]
-44. Signing in with Google or Microsoft for email, after the first
+49. Signing in with Google or Microsoft for email, after the first
    release: who registers the application with each company, and what
    Google's review of applications that read mail involves. [email]
-45. Can the development virtual machine run an Android emulator with
+50. Can the development virtual machine run an Android emulator with
    sound and virtual machines inside it? Both need virtualisation inside
    a virtual machine. The Rust toolchain is not installed on it yet
    either. [repository]
-46. How a vendor's command-line tool is installed and signed in to from
+51. How a vendor's command-line tool is installed and signed in to from
    the admin panel, including inside a container. [ai providers]
-47. Whether a notification can open the email in the person's own email
+52. Whether a notification can open the email in the person's own email
    application, on a phone and on a desktop. [email]
-48. How the vault encrypts its secrets, so that control of the running
+53. How the vault encrypts its secrets, so that control of the running
    server does not expose them, and where that key is kept. Kept small;
    if it slows the work, the first release relies on disk encryption.
    [vault]
-49. Whether finding the server by mDNS works reliably from the Android
+54. Whether finding the server by mDNS works reliably from the Android
    and iOS apps, and on home networks that separate Wi-Fi clients.
    [pairing]
-50. Whether audio on the device's connection is fast enough, and whether
+55. Whether audio on the device's connection is fast enough, and whether
    JSON is fast enough for syncing large histories. To be measured when
    the first devices exist. [protocol]
-51. How a desktop that listens always knows that it is being spoken to,
+56. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
-52. How the server program replaces itself and restarts safely, and how
+57. How the server program replaces itself and restarts safely, and how
    it is rolled back when a new version fails to start. [server]
-53. Can glass blur the character's figure on each client, and at what
+58. Can glass blur the character's figure on each client, and at what
    cost? On Android that needs a `TextureView` rather than a
    `SurfaceView`; on Linux, Slint blurring a texture from wgpu; in a
    browser, glass over a canvas. [figure rendering]
@@ -324,13 +346,13 @@ detail.
 
 ### The feel and the name
 
-54. Which web address does the project use? heem.com, heem.app, heem.nl
+59. Which web address does the project use? heem.com, heem.app, heem.nl
    and heem.dev are taken. A prefix is likely, such as getheem.com. This
    is decided after the trade mark search. [visual identity]
 
 ### The glass
 
-55. Can the launcher find out how bright the windows behind it are? This
+60. Can the launcher find out how bright the windows behind it are? This
    is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -350,73 +372,21 @@ detail.
 
 ### Assistant visuals
 
-56. How much power does a three-dimensional figure use on an old tablet
+61. How much power does a three-dimensional figure use on an old tablet
    that is on all day? No figures were found. It can only be measured on
    a real tablet, once the figure is built. [assistant visuals]
-57. In which style is the character rendered? Twenty-three styles are on the
-   character style board, and each can be tried on the three figures in
-   the character viewer. [assistant visuals]
-58. Which of the three figures is the default household assistant: the
+62. Which of the three figures is the default household assistant: the
    bee, the axolotl or the butterfly? [assistant visuals]
-59. What can be configured on the bee? Proposed on the first figures
-   board: the kind of bee, such as a honey bee or a bumblebee, and a
-   small accessory, such as a flower or a crown. [assistant visuals]
-60. A character has a colour of its own, used around the interface. How
-   does it relate to a figure's options? A gold axolotl or a blue
-   butterfly already has colours. Either the assistant's colour follows
-   from the chosen option, or it is set apart from it.
-   [assistant visuals]
-61. Which face does the character have? Twelve faces are on the
-   character face board. [assistant visuals]
-62. Which proportions does the figure have? Eight builds are on the
-   character proportion board. [assistant visuals]
-63. How does a figure sleep: standing with its head bowed, as built, or
-   sitting curled up? The reviewers of the models would choose curled
-   up, with the butterfly's wings folded upright; a standing figure with
-   a bowed head reads as sad at a small size. [figure animation]
-64. The butterfly's wings are about 2.4 head widths across. Larger wings
-   make the face smaller in a small picture: at 64 pixels the eye is 7
-   pixels and the mouth 6, the least that reads. Bigger wings, or a face
-   that reads at a small size? [assistant visuals]
-65. The three figures score 7 or 8 out of 10 on every point after five
-   rounds of review by an agent. The shapes of the bodies stay at 7, and
-   a sculpted body by an artist is the way past that, with an animator
-   for the walks and the pointing. Is an artist asked for before the
-   first release, after it, or not? [assistant visuals]
-66. The arms of the three figures are short, by choice: charm was put
-   before reach. Pointing uses a turn or lean of the body, the arm and a
-   pointing hand, and "point forward" still reads weakly. Is that
-   accepted for the first release, or do the figures need longer arms or
-   another way to point? [figure animation]
-67. Each colour, kind or pattern of a figure is one small painted
-   texture, as built, where figure data proposes a mask for colours. A
-   texture needs no shader of our own, but an assistant's own colour
-   would need a texture made on the device. Which is kept? [figure data]
-68. The figures add expressions of their own: an open-eyed `smile`, a
-   `yawn`, the bee's body shapes and a pointing hand. The `smile` tag
-   uses `smile`, and `happy` is a laugh with closed eyes. Is that the
-   intended meaning of the two tags? [figure data], [reply tags]
-69. The bee's wings beat five times a second with no blur, where figure
-   animation proposes a faster beat with a blur on the wing. Which is
-   kept? [figure animation]
-70. The blush is painted into the body texture and is not a see-through
-   part. Is that accepted? [figure data]
-71. The budget allows one skinned mesh; the bee and the butterfly also
-   draw see-through wings apart from the body. Is the budget "one, and
-   one more for see-through parts"? [figure rendering]
-72. How do the bee and the butterfly get from place to place: by flying,
-   by walking on their legs, or both, such as standing on the tablet's
-   shelf and flying across the stage? The axolotl walks.
-   [figure animation]
-73. With reduced motion, do the character's gestures, wing beats and
-   swinging parts still move, slower and smaller as the figure framework
-   proposes, or does only the face move? [figure framework]
-74. What does a touch on the character's figure do: nothing, a small
+63. An assistant no longer has a colour of its own. Where the interface
+   used that colour, what does it use: a colour taken from the figure's
+   chosen kind, colour or pattern, or the interface's own accent? The
+   places that used it are listed in the design file. [assistant visuals]
+64. What does a touch on the character's figure do: nothing, a small
    reaction, or does it start a conversation? [figure framework]
 
 ### The clients
 
-75. How does a person reach the settings of the voice page, which has no
+65. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -426,7 +396,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-76. Before the name is used in public: a search of the trade mark
+66. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the
