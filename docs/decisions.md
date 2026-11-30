@@ -487,8 +487,8 @@ are 25 November 2026 unless a section says otherwise.
 | 460 | The voice page's set-up pane is the same third step as on any device | [voice page](design/visual/voice-page.md) |
 | 461 | The chat's text has three sizes, medium by default | [components](design/visual/components.md) |
 | 462 | Every shared element gets its own drawn example, in a thread of its own after the visual design is merged | [components](design/visual/components.md) |
-| 463 | The character is a cute chibi figure in three dimensions, with arms, legs and a face; a filter that makes it look two-dimensional stays possible | [assistant visuals](design/visual/assistant-visuals.md) |
-| 464 | The character's look is chosen from rough pictures before a full model is built, and Blender is on hand for the model | [assistant visuals](design/visual/assistant-visuals.md) |
+| 700 | The character is a cute chibi figure in three dimensions, with arms, legs and a face; a filter that makes it look two-dimensional stays possible | [assistant visuals](design/visual/assistant-visuals.md) |
+| 701 | The character's look is chosen from rough pictures before a full model is built, and Blender is on hand for the model | [assistant visuals](design/visual/assistant-visuals.md) |
 
 ## From the thread on the character
 
@@ -496,10 +496,10 @@ are 25 November 2026 unless a section says otherwise.
 
 | # | Decision | Written into |
 |---|---|---|
-| 465 | The AI model controls the character, through the reply tags | [character control](design/technical/voice/character-control.md), [reply tags](design/technical/voice/reply-tags.md) |
-| 466 | Not every character has the same tags: a figure declares which tags it has and what each does, and the AI model is told this so that it can choose well which tag to use, where and when | [character control](design/technical/voice/character-control.md), [reply tags](design/technical/voice/reply-tags.md), [assistant visuals](design/visual/assistant-visuals.md) |
-| 467 | A person can import a character into the system; this may come after the first release | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 468 | The character is designed in a fixed order: the art style, then the kind of character, then one character worked out in full for as many tags and movements as possible; more characters come later | [assistant visuals](design/visual/assistant-visuals.md) |
+| 702 | The AI model controls the character, through the reply tags | [character control](design/technical/voice/character-control.md), [reply tags](design/technical/voice/reply-tags.md) |
+| 703 | Not every character has the same tags: a figure declares which tags it has and what each does, and the AI model is told this so that it can choose well which tag to use, where and when | [character control](design/technical/voice/character-control.md), [reply tags](design/technical/voice/reply-tags.md), [assistant visuals](design/visual/assistant-visuals.md) |
+| 704 | A person can import a character into the system; this may come after the first release | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 705 | The character is designed in a fixed order: the art style, then the kind of character, then one character worked out in full for as many tags and movements as possible; more characters come later | [assistant visuals](design/visual/assistant-visuals.md) |
 
 ## Answered by an agent, to confirm
 
@@ -511,26 +511,26 @@ correction, records the owner's view.
 
 | # | Decision | Written into |
 |---|---|---|
-| 469 | To confirm: the model chooses what the character means to do, through movement tags a figure can declare, and the system chooses where on the screen | [character control](design/technical/voice/character-control.md) |
-| 470 | To confirm: the project's own figures are published under CC BY-SA 4.0, with their Blender files in the repository | [character control](design/technical/voice/character-control.md) |
-| 471 | To confirm: a character tag does not change the voice in the first release; it may later, where the voice can | [character control](design/technical/voice/character-control.md) |
-| 472 | To confirm: in the first release a tag's time is estimated from its place in the text, for every voice; timings from the voice come later | [reply tags](design/technical/voice/reply-tags.md), [character control](design/technical/voice/character-control.md) |
-| 473 | To confirm: local voices give no timings in the first release; Piper's alignments through its own library are tried first later | [text to speech](design/technical/voice/text-to-speech.md), [character control](design/technical/voice/character-control.md) |
-| 474 | To confirm: the voice page draws the character with the shared renderer in WebAssembly, on WebGPU or WebGL2, with three-vrm as the fallback | [voice page](design/technical/clients/web-voice.md), [character control](design/technical/voice/character-control.md) |
-| 475 | To confirm: a small head is a portrait apart from the room, still in a list and live in the folded call | [assistant visuals](design/visual/assistant-visuals.md) |
-| 476 | To confirm: with reduced motion the character fades to its new place instead of walking | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 477 | Every assistant can have a design of its own; in the first release it is one of the three figures of decision 487 | [assistant visuals](design/visual/assistant-visuals.md) |
-| 478 | To confirm: the project's own characters share one style | [assistant visuals](design/visual/assistant-visuals.md) |
-| 479 | To confirm: the mouth moves when the character talks, by loudness at first | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 480 | To confirm: the first release draws the figure in one look, the chosen art style; a switch between looks, such as a two-dimensional filter, comes after it | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 481 | To confirm: the figure is built in the project, in Blender, by an agent through its Python interface and checked by the owner | [assistant visuals](design/visual/assistant-visuals.md) |
-| 482 | In the first release a person gives an assistant a look by choosing one of the three figures and setting its options, as in decision 488 | [assistant visuals](design/visual/assistant-visuals.md) |
-| 483 | To confirm: importing a character comes after the first release | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 484 | To confirm: VRM 1.0 and VRM 0.x can be imported, 0.x converted on import; plain glTF cannot | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 485 | To confirm: the figure is a VRM 1.0 model, made in Blender and drawn by our own renderer, with parts a person does not have as extra bones with their own animations | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 486 | To confirm: while home cannot be reached the character looks as usual, does not listen, and reacts when opened | [phone](design/visual/phone.md) |
-| 487 | The first release has three figures, each worked out in full: a bee, an axolotl and a butterfly with large, beautiful wings. The figure framework is developed on them. This replaces "one character" in decision 468 | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 488 | Each of the three figures can be configured: the axolotl's colours, with the colour kinds of the Minecraft axolotl as the reference, and the butterfly's wing pattern, from real colourful butterflies. What can be set on the bee is open | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 706 | To confirm: the model chooses what the character means to do, through movement tags a figure can declare, and the system chooses where on the screen | [character control](design/technical/voice/character-control.md) |
+| 707 | To confirm: the project's own figures are published under CC BY-SA 4.0, with their Blender files in the repository | [character control](design/technical/voice/character-control.md) |
+| 708 | To confirm: a character tag does not change the voice in the first release; it may later, where the voice can | [character control](design/technical/voice/character-control.md) |
+| 709 | To confirm: in the first release a tag's time is estimated from its place in the text, for every voice; timings from the voice come later | [reply tags](design/technical/voice/reply-tags.md), [character control](design/technical/voice/character-control.md) |
+| 710 | To confirm: local voices give no timings in the first release; Piper's alignments through its own library are tried first later | [text to speech](design/technical/voice/text-to-speech.md), [character control](design/technical/voice/character-control.md) |
+| 711 | To confirm: the voice page draws the character with the shared renderer in WebAssembly, on WebGPU or WebGL2, with three-vrm as the fallback | [voice page](design/technical/clients/web-voice.md), [character control](design/technical/voice/character-control.md) |
+| 712 | To confirm: a small head is a portrait apart from the room, still in a list and live in the folded call | [assistant visuals](design/visual/assistant-visuals.md) |
+| 713 | To confirm: with reduced motion the character fades to its new place instead of walking | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 714 | Every assistant can have a design of its own; in the first release it is one of the three figures of decision 724 | [assistant visuals](design/visual/assistant-visuals.md) |
+| 715 | To confirm: the project's own characters share one style | [assistant visuals](design/visual/assistant-visuals.md) |
+| 716 | To confirm: the mouth moves when the character talks, by loudness at first | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 717 | To confirm: the first release draws the figure in one look, the chosen art style; a switch between looks, such as a two-dimensional filter, comes after it | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 718 | To confirm: the figure is built in the project, in Blender, by an agent through its Python interface and checked by the owner | [assistant visuals](design/visual/assistant-visuals.md) |
+| 719 | In the first release a person gives an assistant a look by choosing one of the three figures and setting its options, as in decision 725 | [assistant visuals](design/visual/assistant-visuals.md) |
+| 720 | To confirm: importing a character comes after the first release | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 721 | To confirm: VRM 1.0 and VRM 0.x can be imported, 0.x converted on import; plain glTF cannot | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 722 | To confirm: the figure is a VRM 1.0 model, made in Blender and drawn by our own renderer, with parts a person does not have as extra bones with their own animations | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 723 | To confirm: while home cannot be reached the character looks as usual, does not listen, and reacts when opened | [phone](design/visual/phone.md) |
+| 724 | The first release has three figures, each worked out in full: a bee, an axolotl and a butterfly with large, beautiful wings. The figure framework is developed on them. This replaces "one character" in decision 705 | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 725 | Each of the three figures can be configured: the axolotl's colours, with the colour kinds of the Minecraft axolotl as the reference, and the butterfly's wing pattern, from real colourful butterflies. What can be set on the bee is open | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
 
 ## From the owner's answers on the three figures
 
@@ -541,19 +541,19 @@ improved later.
 
 | # | Decision | Written into |
 |---|---|---|
-| 489 | No art style is chosen. The first release draws the figures as they are built, in their painted colours with ordinary soft shading. An art style is an option of the renderer on the same model and clips, and can be added later; the 23 styles on the style board stay as candidates. This replaces the chosen art style in decisions 468, 478 and 480 | [assistant visuals](design/visual/assistant-visuals.md), [figure framework](design/technical/figure/README.md), [rendering](design/technical/figure/rendering.md), [character control](design/technical/voice/character-control.md) |
-| 490 | The bee is set by kind, of which there are seven (own colours, honey bee, bumblebee, red-tailed bumblebee, carpenter bee, orchid bee, blue-banded bee), and by one accessory (none, flower, crown, scarf, pollen baskets), as built. No more are added now. This closes the open part of decision 488 | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
-| 491 | An assistant has no colour of its own to set. A person picks a figure and its kind, colour or pattern, and that is the whole configuration of its look | [assistant visuals](design/visual/assistant-visuals.md), [colour](design/visual/colour.md), [figure data](design/technical/figure/figure-data.md) |
-| 492 | The face is the family's, as built: big glossy eyes, a small mouth and a painted blush. The face board was the exploration | [assistant visuals](design/visual/assistant-visuals.md) |
-| 493 | The proportions are as built: a large head, a small body, and short plump limbs with mitten hands. The proportion board was the exploration | [assistant visuals](design/visual/assistant-visuals.md) |
-| 494 | A figure sleeps standing with its head bowed, as built | [animation](design/technical/figure/animation.md) |
-| 495 | The butterfly's wings stay about 2.4 head widths across, as built | [assistant visuals](design/visual/assistant-visuals.md) |
-| 496 | The figures' arms stay short, as built. Pointing uses a turn or lean of the body, the arm and a pointing hand | [animation](design/technical/figure/animation.md), [assistant visuals](design/visual/assistant-visuals.md) |
-| 497 | Each colour, kind or pattern is one small painted texture, as built: no colour mask and no shader of our own | [figure data](design/technical/figure/figure-data.md), [character control](design/technical/voice/character-control.md) |
-| 498 | The `smile` tag shows the open-eyed `smile`; `happy` is a laugh with closed eyes, used by the laugh tag. The figures keep their own expressions: `smile`, `yawn`, the bee's body shapes and the pointing hand | [figure data](design/technical/figure/figure-data.md), [reply tags](design/technical/voice/reply-tags.md) |
-| 499 | The bee's wings beat five times a second with no blur, as built; a blur may come later | [animation](design/technical/figure/animation.md) |
-| 500 | The blush is painted into the body texture, as built | [figure data](design/technical/figure/figure-data.md) |
-| 501 | There is one character per screen, always. No character is drawn inside an A2UI screen. The small live view is the head view: framed on the face, face animated and mouth moving, used only where the full figure is not on the same screen | [figure framework](design/technical/figure/README.md), [A2UI](design/technical/a2ui.md), [assistant visuals](design/visual/assistant-visuals.md) |
+| 726 | No art style is chosen. The first release draws the figures as they are built, in their painted colours with ordinary soft shading. An art style is an option of the renderer on the same model and clips, and can be added later; the 23 styles on the style board stay as candidates. This replaces the chosen art style in decisions 705, 715 and 717 | [assistant visuals](design/visual/assistant-visuals.md), [figure framework](design/technical/figure/README.md), [rendering](design/technical/figure/rendering.md), [character control](design/technical/voice/character-control.md) |
+| 727 | The bee is set by kind, of which there are seven (own colours, honey bee, bumblebee, red-tailed bumblebee, carpenter bee, orchid bee, blue-banded bee), and by one accessory (none, flower, crown, scarf, pollen baskets), as built. No more are added now. This closes the open part of decision 725 | [assistant visuals](design/visual/assistant-visuals.md), [character control](design/technical/voice/character-control.md) |
+| 728 | An assistant has no colour of its own to set. A person picks a figure and its kind, colour or pattern, and that is the whole configuration of its look | [assistant visuals](design/visual/assistant-visuals.md), [colour](design/visual/colour.md), [figure data](design/technical/figure/figure-data.md) |
+| 729 | The face is the family's, as built: big glossy eyes, a small mouth and a painted blush. The face board was the exploration | [assistant visuals](design/visual/assistant-visuals.md) |
+| 730 | The proportions are as built: a large head, a small body, and short plump limbs with mitten hands. The proportion board was the exploration | [assistant visuals](design/visual/assistant-visuals.md) |
+| 731 | A figure sleeps standing with its head bowed, as built | [animation](design/technical/figure/animation.md) |
+| 732 | The butterfly's wings stay about 2.4 head widths across, as built | [assistant visuals](design/visual/assistant-visuals.md) |
+| 733 | The figures' arms stay short, as built. Pointing uses a turn or lean of the body, the arm and a pointing hand | [animation](design/technical/figure/animation.md), [assistant visuals](design/visual/assistant-visuals.md) |
+| 734 | Each colour, kind or pattern is one small painted texture, as built: no colour mask and no shader of our own | [figure data](design/technical/figure/figure-data.md), [character control](design/technical/voice/character-control.md) |
+| 735 | The `smile` tag shows the open-eyed `smile`; `happy` is a laugh with closed eyes, used by the laugh tag. The figures keep their own expressions: `smile`, `yawn`, the bee's body shapes and the pointing hand | [figure data](design/technical/figure/figure-data.md), [reply tags](design/technical/voice/reply-tags.md) |
+| 736 | The bee's wings beat five times a second with no blur, as built; a blur may come later | [animation](design/technical/figure/animation.md) |
+| 737 | The blush is painted into the body texture, as built | [figure data](design/technical/figure/figure-data.md) |
+| 738 | There is one character per screen, always. No character is drawn inside an A2UI screen. The small live view is the head view: framed on the face, face animated and mouth moving, used only where the full figure is not on the same screen | [figure framework](design/technical/figure/README.md), [A2UI](design/technical/a2ui.md), [assistant visuals](design/visual/assistant-visuals.md) |
 
 ## Readings of the owner's answers on the three figures, to confirm
 
@@ -564,10 +564,10 @@ stands until the owner corrects it.
 
 | # | Decision | Written into |
 |---|---|---|
-| 502 | To confirm: "Assistant colour is gone" means that the bee's "own colours" kind keeps the fixed colours it is built with | [assistant visuals](design/visual/assistant-visuals.md) |
-| 503 | To confirm: springs own the feelers, gills and tails; clips and drivers move only the first bone of each chain, as built | [standards](design/technical/figure/standards.md) |
-| 504 | To confirm: the budget is one skinned mesh, and one more for see-through parts such as wings, as built | [rendering](design/technical/figure/rendering.md) |
-| 505 | To confirm: as built, all three figures walk on their legs; hovering, for the bee, and flying, for the butterfly, are tags of their own; flying from place to place is left for later | [animation](design/technical/figure/animation.md) |
-| 506 | To confirm: with reduced motion, gestures, wing beats and swinging parts move slower and smaller, walking is a fade, and there is no idle wandering | [figure framework](design/technical/figure/README.md) |
-| 507 | To confirm: no artist is asked for before the first release; the figures can be improved later, by an artist or not | [assistant visuals](design/visual/assistant-visuals.md) |
-| 508 | To confirm: the A2UI catalog has no Character component, and a card's row shows an icon or, where the full figure is not on the screen, the head view | [A2UI](design/technical/a2ui.md), [components](design/visual/components.md) |
+| 739 | To confirm: "Assistant colour is gone" means that the bee's "own colours" kind keeps the fixed colours it is built with | [assistant visuals](design/visual/assistant-visuals.md) |
+| 740 | To confirm: springs own the feelers, gills and tails; clips and drivers move only the first bone of each chain, as built | [standards](design/technical/figure/standards.md) |
+| 741 | To confirm: the budget is one skinned mesh, and one more for see-through parts such as wings, as built | [rendering](design/technical/figure/rendering.md) |
+| 742 | To confirm: as built, all three figures walk on their legs; hovering, for the bee, and flying, for the butterfly, are tags of their own; flying from place to place is left for later | [animation](design/technical/figure/animation.md) |
+| 743 | To confirm: with reduced motion, gestures, wing beats and swinging parts move slower and smaller, walking is a fade, and there is no idle wandering | [figure framework](design/technical/figure/README.md) |
+| 744 | To confirm: no artist is asked for before the first release; the figures can be improved later, by an artist or not | [assistant visuals](design/visual/assistant-visuals.md) |
+| 745 | To confirm: the A2UI catalog has no Character component, and a card's row shows an icon or, where the full figure is not on the screen, the head view | [A2UI](design/technical/a2ui.md), [components](design/visual/components.md) |

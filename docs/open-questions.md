@@ -126,7 +126,7 @@ corrects it. The reason follows each answer.
    through Blender's Python interface and the owner checks it; no artist
    is paid for the first release. This is the quickest way to one
    simple figure. [assistant visuals]
-15. Importing a character comes after the first release. Decision 467
+15. Importing a character comes after the first release. Decision 704
    allows it, and it is not needed for a first working product.
    [assistant visuals]
 16. VRM 1.0 and VRM 0.x can be imported, 0.x converted on import; plain
