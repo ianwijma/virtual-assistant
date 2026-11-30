@@ -94,23 +94,73 @@ the owner.
    before updates are removed, and can switch that removal off. [server],
    [visual admin panel]
 
+5. Reading: planning is finished far enough for code to start. The rule
+   "no code before planning is finished" in the repository layout ends
+   when the implementation plan is agreed. [plan], [repository]
+
+6. Does the first build task still come before everything else?
+   Suggested answer: no. It runs beside the set-up and the contracts,
+   since only the glass layer and the launcher wait for its outcome.
+   (from 1. Now) [plan], [repository]
+
+7. The layout of the repository as a monorepo of crates and
+   applications, with the names of its folders. Suggested answer: the
+   tree in the repository layout with its names made final, and four
+   additions: `crates/figure/`, `packages/figure-view/`, `apps/gallery/`
+   for development, and `tokens/`, `assets/`, `figures/` and `tools/` at
+   the root. Drawn in [the implementation
+   plan](implementation-plan.md#the-layout). (from 3. Later) [plan],
+   [repository]
+
+8. Which tools does the project use where the design names none?
+   Suggested answer: Vite and React 19; Vitest for the few TypeScript
+   tests; Biome for TypeScript formatting and lint; rustfmt and Clippy
+   for Rust; `cargo-deny` for the licence check; GitHub Actions for CI;
+   our own gallery page in place of Storybook. (from 1. Now) [plan]
+
+9. May the React components import the approved CSS of the component
+   pages as it is? Suggested answer: yes. The CSS files move into the
+   component library and the example pages point at them there, so the
+   look is the approved one and exists once. (from 1. Now) [plan],
+   [components]
+
+10. How is each program packaged and published for the first release?
+    Suggested answer: all from GitHub releases. The server as one
+    program for x86-64 and ARM64 with a systemd unit, and as a container
+    image. The desktop app as an AppImage and a `.deb`. The Android app
+    as a signed APK. No app store for the first release. (from 1. Now)
+    [plan]
+
+11. How many threads build at once on the development machine?
+    Suggested answer: eight at most, with full builds in CI, and fewer
+    if the machine slows down. (from 1. Now) [plan]
+
+12. What does the walking skeleton use for AI before the agent runtime
+    (pull request 9) is decided? Suggested answer: one provider,
+    OpenRouter or Ollama, called with `genai` behind the `AiProvider`
+    interface. It is kept or replaced when the agent runtime is decided.
+    (from 1. Now) [plan], [ai providers]
+
 ## 1. Now
 
-None at the moment.
+13. How does the first build task reach the owner's Linux machine? The
+    threads run on the development machine. Either the owner's machine
+    is linked so that a thread runs on it, or a thread builds the
+    program and the owner downloads and starts it. [plan], [desktop]
 
 ## 2. Next
 
 ### Described screens
 
-5. Which base components does the catalog hold at the first release, and
+14. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-6. How is what a person enters in a composed card checked and sent back to
+15. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-7. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+16. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -118,7 +168,7 @@ None at the moment.
 
 ### Data and settings
 
-8. Sealed data and a password manager, after the first release: data
+17. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -134,18 +184,13 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-9. Where the translations live, when a second language is added. English
+18. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-10. The layout of the repository as a monorepo of crates and applications,
-    with the names of its folders. An agent proposes it when
-    implementation starts, since the owner is not a Rust developer and
-    wants guidance. The owner wants this worked out when implementation
-    starts, not in the design phase. [repository]
-11. Which web address does the project use? heem.com, heem.app, heem.nl
+19. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -154,7 +199,9 @@ None at the moment.
 A proposal is a section headed "Proposal" in a design file, written for
 the owner to agree to or correct.
 
-None at the moment.
+20. Agree to [the implementation plan](implementation-plan.md): the
+    stages, the three milestones, and the rules for working at the same
+    time. [plan]
 
 ## 5. To research
 
@@ -180,7 +227,7 @@ product, not a complete study.
 
 ### Data and settings
 
-12. Whether audio on the same connection is fast enough, or needs a
+21. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -193,7 +240,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-13. How is a tag lined up with the moment in the speech where it stands,
+22. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -207,14 +254,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-14. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+23. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-15. Do passkeys work with the server's own certificate? They need a secure
+24. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-16. What does the renderer cost in time against plain React? This is
+25. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -230,7 +277,7 @@ detail.
 
 ### The glass
 
-17. Can the launcher find out how bright the windows behind it are? This
+26. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -241,7 +288,7 @@ detail.
 
 ### Shape, spacing and icons
 
-18. Which icons are added to the set? Builders missed: a phone (a call),
+27. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -251,18 +298,18 @@ detail.
 
 ### Tokens and components
 
-19. Email, note, feedback preview and media player cards
+28. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-20. Should the tablet's welcome step have the languages and the language
+29. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-21. Should a bar over text be more solid where glass cannot be blurred?
+30. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-22. What does a touch on the person's chip during a call offer? The tablet
+31. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -272,13 +319,13 @@ detail.
 
 ### The clients
 
-23. How does a person reach the settings of the voice page, which has no
+32. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-24. What fills the last place of the idle tablet's shelf? The glance bar
+33. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-25. What does the All chip open in the launcher? The launcher head page
+34. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -331,6 +378,7 @@ detail.
 [figure standards]: design/technical/figure/standards.md
 [household tablet]: design/technical/clients/household-tablet.md
 [design tokens]: design/technical/design-tokens.md
+[plan]: implementation-plan.md
 [visual]: design/visual/README.md
 [visual identity]: design/visual/identity.md
 [glass]: design/visual/glass.md

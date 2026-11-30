@@ -223,6 +223,17 @@ Assumed:
   implementation starts, since the owner is not a Rust developer and
   wants guidance. The owner wants this worked out when implementation
   starts, not in the design phase.
+  Suggested answer: the tree above with its names made final, and four
+  additions: `crates/figure/`, `packages/figure-view/`, `apps/gallery/`
+  for development, and `tokens/`, `assets/`, `figures/` and `tools/` at
+  the root. Drawn in
+  [the implementation plan](../../implementation-plan.md#the-layout).
+- Reading: planning is finished far enough for code to start. The rule
+  "no code before planning is finished" ends when
+  [the implementation plan](../../implementation-plan.md) is agreed.
+- Does the first build task still come before everything else?
+  Suggested answer: no. It runs beside the set-up and the contracts,
+  since only the glass layer and the launcher wait for its outcome.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
