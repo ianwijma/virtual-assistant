@@ -115,18 +115,32 @@ the owner.
     the first release, when the owner has reviewed it, as for our
     crates. (from 2. Next) [repository]
 
+9. The layout of the repository as a monorepo of crates and
+      applications, with the names of its folders. Suggested answer:
+    the tree recommended in [repository
+    layouts](reference/repository-layouts.md#a-the-layout): `crates/`, `packages/` and `apps/`, as
+    six of the nine projects looked at have it. Folders keep short names
+    and the packages carry the prefix. The Tauri project sits inside
+    `apps/client`. The tokens and the bundled assets are packages. A Rust
+    build step goes in `xtask/`. Drawn in [the implementation
+    plan](implementation-plan.md#the-layout).
+      (from 1. Now) [plan], [repository]
+
+10. Which tools does the project use for Rust? Suggested answer:
+    rustfmt; Clippy with the lint levels set once for
+    the workspace; cargo-nextest for tests; a pinned Rust version;
+    `just` as the one place for commands; cargo-deny for licences and
+    advisories; cargo-shear for unused dependencies; sccache between
+    worktrees and rust-cache in CI; wasm-bindgen with wasm-opt for the
+    browser build; GitHub's ARM runners for the ARM64 server; Tauri's own
+    Android build; tauri-action for releases; plain pnpm with no task
+    orchestrator. The table with reasons is in [repository
+    layouts](reference/repository-layouts.md#b-rust-tooling).
+      (from 1. Now) [plan], [repository]
+
 ## 1. Now
 
-9. The layout of the repository as a monorepo of crates and
-    applications, with the names of its folders. Feedback: before
-    agreeing, the owner wants to see how similar repositories that mix
-    Rust and TypeScript are laid out. The research is in [repository
-    layouts](reference/repository-layouts.md). [plan], [repository]
-10. Which tools does the project use for Rust: lint, tests, tasks, the
-    licence check, caching, building for the browser, for ARM and for
-    Android, and releases? The owner is new to Rust and wants them
-    researched and picked for him. The research is in [repository
-    layouts](reference/repository-layouts.md). [plan], [repository]
+None at the moment.
 
 ## 2. Next
 

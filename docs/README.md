@@ -15,6 +15,7 @@
 | [reference/javascript-front-end.md](reference/javascript-front-end.md) | Research into a JavaScript front end over the Rust core: React Native, web shells, long lists and the character | Rarely |
 | [reference/tauri.md](reference/tauri.md) | Research into Tauri 2 as the shell on Linux and Android, checked against the design language | Rarely |
 | [reference/core-in-the-browser.md](reference/core-in-the-browser.md) | Research into the Rust core compiled to WebAssembly, and what a page cannot do | Rarely |
+| [reference/repository-layouts.md](reference/repository-layouts.md) | Research into how nine projects lay out a repository of Rust and TypeScript, and which Rust tools they use | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents

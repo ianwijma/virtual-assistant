@@ -70,9 +70,9 @@ Design: [repository](design/technical/repository.md).
 
 A building thread.
 
-- Biome for TypeScript, and the Rust tools the owner approves.
+- Biome for TypeScript; rustfmt and Clippy for Rust.
 - The pinned Rust version.
-- One command that runs every check.
+- One command, `just check`, that runs every check.
 
 Needs: The tools.
 
@@ -99,7 +99,7 @@ A building thread.
 
 - A script that installs the Rust tools, Node, pnpm and the Tauri libraries.
 - Later the Android tools and the emulator.
-- A shared build cache for all worktrees.
+- A build cache shared between worktrees.
 
 Needs: Nothing.
 

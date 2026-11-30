@@ -86,8 +86,8 @@ so it is kept small.
   threads do not have to.
 - **The development machine.** A script that installs what a thread
   needs: the Rust tools, Node and pnpm, the Tauri libraries, and later
-  the Android tools and emulator. A shared build cache, so that many
-  worktrees do not each compile everything.
+  the Android tools and emulator. A build cache shared between
+  worktrees, so that each does not compile every dependency again.
 - **Rules for agents.** `AGENTS.md` gets a section for implementation:
   how to run the checks, which folders a thread owns, how a contract is
   changed, and that a subagent runs only the tests of the part it
@@ -196,29 +196,33 @@ merged.
 
 ## The layout
 
-The tree in [the repository layout](design/technical/repository.md#layout),
-with the folder names made final and three additions. It is a
-suggestion; the owner decides after the research into similar
-repositories:
+The tree that the research into nine similar repositories recommends.
+See [repository layouts](reference/repository-layouts.md). It is a
+suggestion until the owner agrees.
 
 ```text
-crates/
-  protocol/  core/  modules/  voice/  ai/  tailnet/
-  figure/        # loads, poses and moves the character
-  bridge/  bridge-wasm/
-packages/
-  ui/  screens/  bridge/  tokens/
-  figure-view/   # draws the figure with three.js
+Cargo.toml  pnpm-workspace.yaml  package.json  justfile
+rust-toolchain.toml  rustfmt.toml  deny.toml  biome.json
+crates/        # Rust; folder `core` holds the package `heem-core`
+  protocol/  core/  modules/  ai/  figure/
+  bridge/  bridge-wasm/      # these seven also build for the browser
+  voice/  tailnet/           # native only; the core does not depend on them
+packages/      # TypeScript
+  ui/  screens/  bridge/  figure-view/
+  tokens/  assets/           # the token source and the bundled assets
 apps/
-  server/  client/  web-admin/
-tokens/          # the token source, apart from the code
-assets/          # fonts, icons, sounds and the logo
-figures/         # the figure build scripts, as now
-tools/           # the token generator and other build steps
+  server/
+  client/      # the web app, with the Tauri project in src-tauri/
+  web-admin/
+figures/       # the figure build scripts, as now
+xtask/         # Rust build steps, created when the first one is needed
 docs/
 ```
 
-`apps/web-voice/` is created after the first release.
+`apps/web-voice/` is created after the first release. Storybook lives
+in `packages/ui`. The browser build of `bridge-wasm` is written into
+`packages/bridge` and is not kept in git. The generated TypeScript
+types are kept in git, and CI checks that they are current.
 
 ## Rules for working at the same time
 
@@ -301,11 +305,13 @@ Each is also in [the open questions list](open-questions.md).
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
 - The layout of the repository, with the names of its folders.
-  Feedback: before agreeing, the owner wants to see how similar
-  repositories that mix Rust and TypeScript are laid out. The research
-  is in [repository layouts](reference/repository-layouts.md).
-- Which tools does the project use for Rust? The owner wants them
-  researched and picked for him. The research is in the same file.
+  Suggested answer: [the layout](#the-layout) above, from the research
+  in [repository layouts](reference/repository-layouts.md).
+- Which tools does the project use for Rust? Suggested answer: the
+  picks in [repository layouts](reference/repository-layouts.md#b-rust-tooling):
+  rustfmt, Clippy, cargo-nextest, a pinned Rust version, `just`,
+  cargo-deny, cargo-shear, sccache, wasm-bindgen, GitHub's ARM runners,
+  Tauri's Android build, tauri-action, and plain pnpm.
 - Where and when are the component library and its Storybook
   published? Suggested answer: CI publishes the Storybook as a web page
   with every release candidate. The library goes to npm after the first

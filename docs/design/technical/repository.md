@@ -250,14 +250,26 @@ Assumed:
   implementation starts, since the owner is not a Rust developer and
   wants guidance. The owner wants this worked out when implementation
   starts, not in the design phase.
-  Feedback: before agreeing, the owner wants to see how similar
-  repositories that mix Rust and TypeScript are laid out. The research
-  is in [repository layouts](../../reference/repository-layouts.md).
+  Suggested answer: the tree recommended in [repository
+  layouts](../../reference/repository-layouts.md#a-the-layout): `crates/`, `packages/` and `apps/`, as
+  six of the nine projects looked at have it. Folders keep short names
+  and the packages carry the prefix. The Tauri project sits inside
+  `apps/client`. The tokens and the bundled assets are packages. A Rust
+  build step goes in `xtask/`. Drawn in [the implementation
+  plan](../../implementation-plan.md#the-layout).
 - Which tools does the project use for Rust: lint, tests, tasks, the
   licence check, caching, building for the browser, for ARM and for
   Android, and releases? The owner is new to Rust and wants them
-  researched and picked for him. The research is in
-  [repository layouts](../../reference/repository-layouts.md).
+  researched and picked for him. Suggested answer:
+  rustfmt; Clippy with the lint levels set once for
+  the workspace; cargo-nextest for tests; a pinned Rust version;
+  `just` as the one place for commands; cargo-deny for licences and
+  advisories; cargo-shear for unused dependencies; sccache between
+  worktrees and rust-cache in CI; wasm-bindgen with wasm-opt for the
+  browser build; GitHub's ARM runners for the ARM64 server; Tauri's own
+  Android build; tauri-action for releases; plain pnpm with no task
+  orchestrator. The table with reasons is in [repository
+  layouts](../../reference/repository-layouts.md#b-rust-tooling).
 - Reading: "reuse TLS" in the owner's answer on the tools is read as
   Tailwind CSS. It is not adopted, since the approved CSS of the
   components is written by hand on the tokens. The owner corrects this
