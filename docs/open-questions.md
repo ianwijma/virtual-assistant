@@ -69,15 +69,11 @@ These are readings of earlier answers and answers an agent suggests. A
 reading stands as written in the design unless corrected. A suggested
 answer waits for the owner's approval.
 
-1. Reading: the oldest supported tablet is read as one from about 2021;
-   no single model is named as the one to measure on. (from 2. Next)
-   [figure framework]
-2. Now that the oldest supported tablet is about five years old, do the
-   limits chosen for a tablet of 2016 stay (within WebGL2 and OpenGL ES
-   3.0, the budget as it is), or are they relaxed?
-   Suggested answer: they stay for the first release; they cost little
-   and also serve the browser. (from 2. Next) [figure framework],
-   [figure rendering]
+1. Does the rule of one character on a screen apply to the admin panel,
+   whose page of an assistant lists the assistants with their figures
+   beside the character card?
+   Suggested answer: the rule applies to live characters; a list of
+   assistants in the admin panel may show still pictures. [components]
 
 ## 1. Now
 
@@ -85,30 +81,32 @@ None at the moment.
 
 ## 2. Next
 
-3. Which base components does the catalog hold at the first release, and
+2. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-4. How is what a person enters in a composed card checked and sent back to
+3. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ## 3. Later
 
 ### Data and settings
 
-5. Sealed data and a password manager, after the first release: data
+4. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
 
 ### Identity and guests
 
-6. What a restricted role for children may do, once it is added.
+5. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-7. Long-term memory after the first release: what is kept, when it is
+6. Long-term memory after the first release: what is kept, when it is
    forgotten, and how conversations are compacted. [assistants]
+7. How much power does the figure use on a tablet that is on all day? It
+   is measured once the figure runs on a tablet. [figure rendering]
 
 ### Clients
 
@@ -216,7 +214,7 @@ product, not a complete study.
 25. How a desktop that listens always knows that it is being spoken to,
    and not a colleague or a call. [summoning]
 26. Does our own wgpu renderer draw a skinned, morphing figure inside
-   the Compose app on a tablet of about five years old through OpenGL ES 3.0,
+   the Compose app on a tablet through OpenGL ES 3.0,
    survive the app going to the background and back, and stay under
    8 ms a frame? And does Slint show it with a correct transparent edge
    on Linux? Two small experiments answer it; if OpenGL ES fails, the
@@ -336,41 +334,18 @@ detail.
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
-50. How are the approved components that draw the character brought in
-   line with decisions 747 and 748? A card shows an icon, never the
-   character, so the card page and the rows of the launcher results
-   that draw the assistant's figure are redrawn. The folded call's header and the list rows
-   draw the whole figure small: do they change to the face view that
-   decision 747 allows? And does "one character on a screen" hold in the
-   admin panel, whose page of an assistant shows the list of assistants
-   with their figures small beside the character card? This is work for
-   the components thread. [components], [assistant visuals]
 
 ### Assistant visuals
 
-51. How does the character show that the microphone is muted? The owner
-   does not want it to change colour. Ideas: a pose, such as looking
-   around, or the figure going darker as if the lights went off.
-   [assistant visuals]
-52. How much power does a three-dimensional figure use on a tablet of about
-   five years old that is on all day? No figures were found. It can only be measured on
-   a real tablet, once the figure is built. [assistant visuals]
-53. An assistant has no colour of its own. Where the interface used that
-   colour, what does it use: a colour taken from the figure's chosen
-   kind, colour or pattern, or the interface's own accent? The places
-   that used it, among them approved components and mockups that still
-   draw a character's colours, are listed in the design file. Redrawing
-   them is work for the components thread. [assistant visuals]
-
 ### The clients
 
-54. How does a person reach the settings of the voice page, which has no
+50. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
-55. What fills the last place of the idle tablet's shelf? The glance bar
+51. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-56. What does the All chip open in the launcher? The launcher head page
+52. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual

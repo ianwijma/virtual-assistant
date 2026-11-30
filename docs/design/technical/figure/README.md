@@ -30,6 +30,10 @@ rest of this file stands on.
   painted colours with ordinary soft shading. No art style is chosen. An
   art style is an option of the renderer, on the same model and clips,
   and can be added later.
+- **Old tablets are not a concern for the first release.** No reference
+  tablet is named and nothing is measured on one beforehand. A problem on
+  a tablet is fixed when it shows up. The design stays as written: the
+  budget, 30 frames a second and graphics within what a browser can do.
 - **The first release moves the mouth by loudness** and estimates a tag's
   time from the text.
 - **There is never more than one character on a screen.** It is never
@@ -37,7 +41,8 @@ rest of this file stands on.
   row or notification draws it a second time; it reacts itself instead.
   Where the full figure is not on the screen, for example when a chat
   covers it, a small view framed on the face stands in: the head view,
-  with its face animated and its mouth moving. See
+  with its face animated and its mouth moving, as in the folded call.
+  A card or a row shows an icon. See
   [character](../voice/character.md).
 - **A touch on the character gives a small reaction,** such as a smile or
   a wave. It does not start listening or a conversation.
@@ -138,7 +143,7 @@ enum ViewKind {
     Stage,     // the whole figure, with room to walk: the tablet, the phone's call
     Standing,  // the whole figure, no room to walk: the desktop launcher
     Head,      // a live view framed on the face, only where the full figure is not on the screen
-    Portrait,  // a still view framed on the face, made once: a list row on a screen with no character
+    Portrait,  // a still view framed on the face, made once, where a still picture is wanted
 }
 
 // From the client, whenever it changes.
@@ -327,8 +332,4 @@ Assumed:
 
 ## Open questions
 
-- Now that the oldest supported tablet is about five years old, do the
-  limits chosen for a tablet of 2016 stay (within WebGL2 and OpenGL ES
-  3.0, the budget as it is), or are they relaxed? Suggested answer: they
-  stay for the first release; they cost little and also serve the
-  browser.
+None at the moment.

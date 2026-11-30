@@ -17,7 +17,12 @@ later. The figures can be improved later.
   picks a figure and one of its kinds, colours or patterns, and that is
   the whole configuration of its look. An assistant has no colour of its
   own to set. The bee's "own colours" kind keeps the fixed colours it is
-  built with.
+  built with. Nothing in the interface takes a colour from the figure or
+  the assistant: wherever the interface used an assistant's colour, it
+  uses the person's accent.
+- **A muted microphone makes the figure go darker,** as if the lights
+  went off, and stand still. It does not change colour otherwise. The
+  pressed Mute button shows the state too.
 - **A character is an illustrated figure.** Each assistant has its own
   drawn figure, with eyes and a head, so that it can wink, roll its eyes,
   nod and shake its head.
@@ -80,9 +85,10 @@ later. The figures can be improved later.
   are redesigned in full later.
 - **A small view may be framed on the character's face,** with the face
   animated and talking, where the full figure is not on the screen.
-  Elsewhere the character is shown as its whole body. The approved
-  folded call and list rows still draw the whole figure small; this is
-  read as standing until the components thread takes it up.
+  Elsewhere the character is shown as its whole body. The folded call
+  shows the animated face view, not the small whole figure, and cards
+  and rows show an icon. The approved pages that still draw the whole
+  figure small are redrawn in the components thread.
 - **A figure can grow over time.** Later it can move across the
   screen. A plain form, such as a sound wave, is possible for an
   assistant without a figure.
@@ -178,12 +184,12 @@ later. The figures can be improved later.
   person's bones, the expressions and the gaze; this was checked on the
   exported figures.
 - **A small view is a portrait, apart from the room.** Where the
-  character is shown small, such as in a list row or in the header of
-  the folded call, it is the same figure framed close, not the figure
-  far away in the room. A list row shows a still portrait, made once
-  from the figure. Where the small view stands in for the figure, as in
-  the folded call, it is drawn live, with its state and its mouth: the
-  head view of [the figure framework](../technical/figure/README.md).
+  character is shown small, such as in the header of the folded call, it
+  is the same figure framed close, not the figure far away in the room.
+  Where the small view stands in for the figure, as in the folded call,
+  it is drawn live, with its state and its mouth: the head view of
+  [the figure framework](../technical/figure/README.md). A card or a row
+  shows an icon, not a portrait.
 - **There is never more than one character on a screen.** While the
   character is on the screen nothing else shows it: no card, row or
   notification draws a second one, and the character on the screen
@@ -246,50 +252,4 @@ Assumed:
 
 ## Open questions
 
-These are for the thread on the character.
-
-- How does the character show that the microphone is muted? The owner
-  does not want it to change colour. Ideas: a pose, such as looking
-  around, or the figure going darker as if the lights went off.
-- How much power does a three-dimensional figure use on a tablet of about
-  five years old that is on all day? No figures were found. It can only be measured on
-  a real tablet, once the figure is built.
-- An assistant no longer has a colour of its own. Where the interface
-  used that colour, what does it use: a colour taken from the figure's
-  chosen kind, colour or pattern, or the interface's own accent? The
-  places that used it are:
-  - [colour](colour.md): the bullet on a character's colour, where the
-    figure is drawn in its chosen look and the screen follows the
-    person's accent;
-  - [identity](identity.md): the candidate "An assistant's colour", where
-    the backdrop takes the colour of the assistant that is active;
-  - [the assistant colour board](examples/assistant-colour-board.html),
-    which shows whose colour a shared screen takes;
-  - [the admin mockup](mockups/admin.html), whose page of a character has
-    a form with two colours, set with the picker of an accent;
-  - the approved page of
-    [the accent picker](components/composed/accent-picker.html), with a
-    section "Its two colours" for a character;
-  - the approved page of
-    [the colour wheel](components/composed/colour-wheel.html), whose
-    switch "One colour only" was drawn to give a character a single
-    colour; whether the switch stays for an accent is open;
-  - the approved pages of
-    [the character card](components/composed/character-card.html) and
-    [the launcher results](components/composed/launcher-results.html),
-    which draw the figure in its own two colours;
-  - [the tablet](mockups/tablet.html), [phone](mockups/phone.html) and
-    [desktop](mockups/desktop.html) mockups, whose notes say the figure
-    keeps its own two colours.
-
-  Redrawing these is work for the components thread.
-- How are the approved components that draw the character brought in
-  line with "never more than one character on a screen" and the face
-  view? A card shows an icon, never the character, so the card page
-  and the rows of the launcher results that draw the assistant's figure
-  are redrawn. The
-  folded call's header and the list rows draw the whole figure small: do
-  they change to the face view? And does the rule hold in the admin
-  panel, whose page of an assistant shows the list of assistants with
-  their figures small beside the character card? This is work for the
-  components thread.
+None at the moment.

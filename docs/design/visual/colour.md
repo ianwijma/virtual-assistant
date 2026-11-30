@@ -103,8 +103,9 @@ focus. It also colours our own [backdrop](glass.md).
 - **A character has no colour of its own to set.** Its figure is drawn in
   its chosen kind, colour or pattern everywhere, whoever it talks to.
   Nothing is done when the figure's colours and the person's accent are
-  alike. The backdrop and the buttons around it follow the accent as
-  above. This is "Figure in its own colour, screen in the person's" on
+  alike. Nothing in the interface takes a colour from the figure or the
+  assistant; the backdrop and the buttons around it follow the person's
+  accent as above. This is "Figure in its own colour, screen in the person's" on
   [the assistant colour board](examples/assistant-colour-board.html),
   with the chip of the design beside it.
 

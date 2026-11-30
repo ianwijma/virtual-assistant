@@ -208,8 +208,8 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **A card shows an icon, never the character,** as in
   [A2UI](../technical/a2ui.md). The approved page still draws the whole
-  character in a card, about 36 high and about 29 when compact; this is
-  read as redrawn with an icon in the components thread.
+  character in a card, about 36 high and about 29 when compact; the
+  components thread redraws it with an icon.
 - **Inside a glass column a card has the ground of a control with a
   hairline,** not glass on glass.
 - **Inline in a chat a card sits on a plain surface,** at most 80% of the
@@ -463,7 +463,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **The call controls are Mute, Chat and End at the foot, with their
   words.** The Captions button at the top right turns on a line of the
   assistant's words above the buttons. The folded call is a glass header
-  with the small whole figure, the name and small Mute and End buttons.
+  with the animated face view, the name and small Mute and End buttons.
 - **The round buttons are regular on a phone and on the voice page, large on
   a tablet and small in the folded call.** The captions button is the same
   size as the others on its screen.
@@ -477,8 +477,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Folded call
 
-- **The folded call is 62 high,** with the whole figure 44 high and small
-  Mute and End buttons. It takes the place of the top bar.
+- **The folded call is 62 high,** with the animated face view 44 high
+  in place of the small whole figure, and small Mute and End buttons. It
+  takes the place of the top bar.
 
 ### Conversation
 
@@ -569,9 +570,10 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **The colour wheel is one ring with two handles.** The two colours are
   shown under it with their names and no colour codes, and there is a
-  switch "One colour only". A character has no colours to set; whether
-  the switch stays for an accent is open, see
-  [assistant visuals](assistant-visuals.md).
+  switch "One colour only". A character has no colours to set: the
+  wheel sets accents. Whether the switch stays is for the components
+  thread, which redraws the page; see "Work for the components thread"
+  below.
 - **The ring is 176 across (136 compact),** on every screen.
 - **The arrow keys move a handle 5 degrees,** or 20 with Shift.
 
@@ -788,9 +790,9 @@ What is decided about each is drawn on its page in
   wraps where it is narrow, so its words are kept short. It has no form
   with round corners and no form with two set lines.
 - **A chip keeps its capitals in a row.** The title beside it gives way.
-- **Where a row shows the character, the whole character may stand
-  out.** It is taller and wider than the icons of the rows around it. A
-  row does not show it while the character is on the screen.
+- **A row shows an icon, not the character.** It is the same size as
+  the icons of the rows around it. The approved rows that draw the
+  character are redrawn by the components thread.
 - **A slider is a thick track that fills with the accent,** with no
   separate knob, on every client. It is clearly slimmer when compact,
   where it is used with a mouse: 12 at rest, 16 when pointed at and 20
@@ -881,24 +883,20 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- How are the approved components that draw the character brought in
-  line with "never more than one character on a screen" and the face
-  view? A card shows an icon, never the character, so the card page
-  and the rows of the launcher results that draw the assistant's figure
-  are redrawn. The
-  folded call's header and the list rows draw the whole figure small: do
-  they change to the face view? And does the rule hold in the admin
-  panel, whose page of an assistant shows the list of assistants with
-  their figures small beside the character card? This is work for the
-  components thread. See [assistant visuals](assistant-visuals.md).
+- Does the rule of one character on a screen apply to the admin panel,
+  whose page of an assistant lists the assistants with their figures
+  beside the character card? Suggested answer: the rule applies to live
+  characters; a list of assistants in the admin panel may show still
+  pictures. See [assistant visuals](assistant-visuals.md).
 - Reading: "approve all as drawn" means that where a written size and the
   approved drawing differ, the drawing stands; applied to the page head's
   compact sizes.
-- Reading: the folded call's header and the list rows that draw the
-  whole figure small stay as drawn until the components thread takes up
-  the face view.
-- Reading: a card always shows an icon and never draws the character,
-  also where the character is not visible; the small view framed on the
-  face is drawn by the client, outside any card. The approved cards drawn
-  with the character are redrawn with an icon in the components
-  thread.
+
+### Work for the components thread
+
+The approved component pages and mockups that still draw a character
+or a character's colours are redrawn in the components thread: cards
+and launcher result rows with an icon, the folded call with the animated
+face view, the character card and the colour wheel without a character's
+colours, and the admin, tablet, phone and desktop mockups. Where the
+interface used an assistant's colour, it uses the person's accent.

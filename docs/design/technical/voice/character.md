@@ -36,8 +36,9 @@ the same on every device that shows it.
   See [colour](../../visual/colour.md).
 - **The figure is drawn in its chosen look** everywhere, whoever it talks
   to. The backdrop and the buttons follow the accent, not the character.
-  Nothing is done when the two are alike. What the interface uses where
-  it used an assistant's colour is an open question in
+  Nothing is done when the two are alike. Nothing in the interface takes
+  a colour from the figure or the assistant; wherever the interface
+  used an assistant's colour, it uses the person's accent. See
   [assistant visuals](../../visual/assistant-visuals.md).
 - **An assistant without a figure shows a sound wave,** driven by the
   level of the sound. It has no expressions, so character tags are not
@@ -75,7 +76,7 @@ when a notification comes in. These are its inputs.
 | Input | Comes from |
 |---|---|
 | The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted, winding down and a notification arrived |
-| Muted | The person, with the Mute button. The character looks muted. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
+| Muted | The person, with the Mute button. The character looks muted: it goes darker, as if the lights went off, and stands still. It does not change colour otherwise. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
 | An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent as a tag event with the clause it stands in and its time within that clause. The device fires it by its own clock as the clause plays. In the first release the time is estimated from the tag's place in the text. |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |

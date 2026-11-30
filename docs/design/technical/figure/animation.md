@@ -295,7 +295,7 @@ Eight clips a figure. How the states use them:
 | Follow-up | Listen | Attentive, eyes on the person |
 | Thinking | Think | Eyes up |
 | Speaking | Stand and idle, with tags | The mouth |
-| Muted | Stand | A closed mouth |
+| Muted | Stand, held still: no idle shifts or wandering | A closed mouth. The renderer dims the whole figure, as if the lights went off |
 | Waiting | Think, at part weight | Eyes on the column |
 | Not recognised, home not reachable | Stand, with a computed tilt of the head | Puzzled |
 | Refusing | Stand, with a computed shake of the head | Sad |

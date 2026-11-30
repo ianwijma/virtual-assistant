@@ -377,7 +377,7 @@ Assumed:
 ## Open questions
 
 - Does our own wgpu renderer draw a skinned, morphing figure inside the
-  Compose app on a tablet of about five years old through OpenGL ES 3.0, survive
+  Compose app on a tablet through OpenGL ES 3.0, survive
   the app's lifecycle, and stay under 8 ms a frame; and does Slint show
   it with a correct transparent edge on Linux? The two experiments above
   answer this.

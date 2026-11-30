@@ -101,7 +101,9 @@ the finished picture.
 - **One light,** from above and in front, and an even fill. It is fixed
   per view, not per figure. In dark mode the fill is lower and cooler, so
   the figure sits in the dark backdrop. When the tablet darkens with the
-  room, the figure darkens with it.
+  room, the figure darkens with it. The renderer also dims the figure
+  while the muted flag is set, as if the lights went off; its colours
+  do not change otherwise.
 - **Smooth edges by multisampling,** four samples, which WebGL2 and
   OpenGL ES 3.0 have. On a tablet of about five years old the figure is drawn at a lower
   resolution if it must be, three quarters of the screen's, and the
@@ -224,16 +226,12 @@ Assumed:
 - That glass over a picture the size of the figure costs less than over
   one the size of the screen.
 - That 8 ms a frame on a tablet of about five years old keeps it cool. The power a figure
-  uses all day is an open question in
-  [assistant visuals](../../visual/assistant-visuals.md), to be measured.
+  uses all day is an open question below, to be measured.
 
 ## Open questions
 
-- Now that the oldest supported tablet is about five years old, do the
-  limits chosen for a tablet of 2016 stay (within WebGL2 and OpenGL ES
-  3.0, the budget as it is), or are they relaxed? Suggested answer: they
-  stay for the first release; they cost little and also serve the
-  browser.
+- How much power does the figure use on a tablet that is on all day? No
+  figures were found. It is measured once the figure runs on a tablet.
 - Can glass blur the figure on each client, and at what cost? On Android
   that needs a `TextureView` rather than a `SurfaceView`; on Linux, Slint
   blurring a texture from wgpu; in a browser, glass over a canvas. This
