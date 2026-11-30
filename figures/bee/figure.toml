@@ -33,11 +33,19 @@ optional = ["wings-clear", "wings-long", "wings-short",
 
 # The mouth shapes are the VRM vowel presets in bee.vrm; loudness drives "aa".
 # They add onto every mood's mouth: no expression mutes the mouth, and only
-# the closed-eye ones (happy, relaxed, and the custom yawn) stop blinking.
+# the closed-eye ones (happy and the custom yawn) stop blinking.
 # Moods crossfade directly: every mix of two is a drawn in-between (the
 # highlights stay until the lid covers them, an open mouth keeps its tongue
 # until it is nearly closed), so the runtime needs no sequencing rule.
+# A blink closes the eye whatever else is on (moods, looks): the blinks
+# blend look-at out (overrideLookAt "blend": the player scales the look-at
+# expressions by 1 - blink), and the face closes cleanly over every mood.
 # Gaze is VRM look-at by expression; its range and origin are in bee.vrm.
+#
+# addition: the pointing mitten. Custom expressions handPointLeft and
+# handPointRight in bee.vrm close that hand's mitten into a soft fist with
+# one round pointing lobe. A pointing gesture sets the one for the pointing
+# hand to 1.0 while it points (like any expression, eased in and out).
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md

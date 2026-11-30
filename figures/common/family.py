@@ -79,8 +79,25 @@ def plush_arm_radius(q, shoulder=0.4, **taper):
     return arm_taper((q - shoulder) / max(1e-6, 1 - shoulder), **taper)
 
 
+# the pointing mitten's shape keys (R3-05, R4-04), one a hand: each becomes
+# a custom VRM expression of the same name (export.py) that a pointing
+# gesture switches on (common.gesture puts it in the gesture's "face")
+HAND_POINT = {"L": "handPointLeft", "R": "handPointRight"}
+
+
+class HandVerts(list):
+    """The mitten's vertices, carrying its pointing shape: geom.Part.add
+    picks up `shape_keys`, so every figure's hand gets the key."""
+    shape_keys = {}
+
+
 def hand(wrist, along, front, size=1.0, **over):
-    """The family mitten at a wrist (see geom.mitten)."""
+    """The family mitten at a wrist (see geom.mitten), with its pointing
+    shape key (HAND_POINT; the side from the wrist's x: + is the left)."""
     p = {k: (v * size if k != "thumb" else v) for k, v in HAND.items()}
     p.update(over)
-    return geom.mitten(wrist, along, front, **p)
+    v, f = geom.mitten(wrist, along, front, **p)
+    out = HandVerts(v)
+    key = HAND_POINT["L" if wrist[0] >= 0 else "R"]
+    out.shape_keys = {key: geom.mitten_point(wrist, along, front, **p)}
+    return out, f

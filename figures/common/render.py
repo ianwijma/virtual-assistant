@@ -396,6 +396,11 @@ def review(fig, out, quick=False, only=None, scale=1.0):
         rig.apply_pose(arm, stand)
         written.append(face_inbetweens(fig, tile, head_frame, os.path.join(rd, "face-inbetweens.png")))
 
+    if want("blink-combos"):
+        pipeline.apply_option(fig, k0, "none")
+        rig.apply_pose(arm, stand)
+        written.append(blink_combos(fig, tile, head_frame, os.path.join(rd, "blink-combos.png")))
+
     if want("crossfades"):
         pipeline.apply_option(fig, k0, "none")
         rig.apply_pose(arm, stand)
@@ -545,6 +550,27 @@ def face_inbetweens(fig, tile, head_frame, out):
         for az, v in ((0, "front"), (-35, "35")):
             set_face(wts)
             paths.append(tile(f"combo-{label}-{v}", f"{label} {v}", frame=head_frame, az=az, w=220, h=220))
+    set_face({})
+    return montage(paths, 8, out)
+
+
+# R4-01: a blink on top of every mood and look, at 0.5 and 1, as a VRM
+# player plays it (the blinks blend look-at out: a look is scaled by
+# 1 - blink); every 1.0 tile must show the same bold closed arc
+BLINK_BASES = ["neutral", "smile", "surprised", "relaxed", "sad", "angry", "lookLeft", "lookRight", "lookUp",
+               "lookDown"]
+
+
+def blink_combos(fig, tile, head_frame, out):
+    paths = []
+    for base in BLINK_BASES:
+        for az, v in ((0, "front"), (-35, "35")):
+            for b in (0.5, 1.0):
+                w = {"blink": b}
+                if base != "neutral":
+                    w[base] = (1 - b) if base.startswith("look") else 1.0
+                set_face(w)
+                paths.append(tile(f"bc-{base}-{v}-{b}", f"{base}+blink {b} {v}", frame=head_frame, az=az, w=200, h=200))
     set_face({})
     return montage(paths, 8, out)
 

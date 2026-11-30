@@ -323,6 +323,37 @@ EYE_NU = 24
 # the mood lid lies this much above the open eye: over the highlights
 # (eye_lift + 0.005) and the closed stroke, as flush as that allows (R2-02)
 LID_LIFT = 0.006
+# rows of an eye's grid: enough that the patch hugs the head
+EYE_NV = 3
+
+# R4-01: a blink always closes, whatever else is on. VRM adds expressions
+# vertex by vertex, so a mood that moves the open eye (surprised, smile, a
+# look) moves a blink's closed stroke as well and leaves a slit. Three more
+# patches per eye (blink_layers) make the closed eye independent of them:
+# - the blink stroke (dark): at rest a hairline on the stroke's middle line
+#   under the open eye; the blink widens it into the closed stroke;
+# - the blink lids (the head's colour, one above and one below the
+#   stroke): at rest sunk in the head right where they close; the blink
+#   lifts them out over the eye, so whatever the moods left of the open eye
+#   is covered, and the stroke alone shows.
+# Under the blink alone the lids stay under the closing eye until about
+# 85 %, so the in-betweens are the same narrowing lens as before (R1-01). The three follow only the eye's translation (the looks,
+# surprised's raise, the smile's lift), so a look added onto a blink moves
+# the closed eye whole. The VRM blinks also blend look-at out (export.py).
+BLINK_STROKE_LIFT = (-0.005, 0.004)  # at rest under the open eye; closed over its own closed stroke (CLOSED_LIFT)
+BLINK_STROKE_ROWS = 2  # so its middle does not chord below the eye's own stroke
+# the blink lids: over the mood lid (both are the head's colour), so a
+# figure's lashes that ride on the closed eye must lie higher still
+BLINK_LID_LIFT = 0.0075
+# where the blink lids wait: this far inside the head (kit units, about
+# 9 mm), so they come out over the eye only late in a blink (about 85 %)
+BLINK_LID_SINK = -0.03
+BLINK_LID_COVER = (0.40, 0.65)  # how far the closed lids reach beyond the stroke (of h): upper, lower
+BLINK_LID_EXT = 0.45            # and past the stroke's ends (of w)
+# rows of the lids (upper, lower), so their normals follow the head and they
+# shade as the head does, and the step through the eye's columns
+BLINK_LID_ROWS = (2, 3)
+BLINK_LID_STEP = 2
 
 
 # the lid lines of the moods: y of the upper lid at x, in the eye's frame
@@ -332,6 +363,14 @@ def ANGRY_CUT(x, side, s=1.0):
 
 def SAD_CUT(x, side, s=1.0):
     return 0.05 - 0.5 * (x * side)
+
+
+# relaxed (R3-15): the mood lid lowered to this curve (of h, x of the lid's
+# half width): a soft arch over the eye's lower half, high in the middle and
+# down at the corners, so it reads as content and drowsy, not a flat,
+# bored half-lid; the lower lid pushed up a little by the cheek
+RELAXED_LID = (0.26, 0.42)
+RELAXED_EYE = (1.02, 0.20, 0.30)  # width, cheek lift (of h), flatness of the lower lid
 
 
 # surprised (R3-15): the eye this much wider and taller, and raised by this
@@ -367,9 +406,11 @@ def lid_shapes(spec, side, size):
             edge = t - 0.002 if cut is None else max(-h * 0.85, min(t - 0.002, cut(x)))
             return x + dx, edge + (t - edge) * (v + 1) / 2 + dy
         return fn
+    ra, rb = RELAXED_LID
     return {"neutral": make(None),
             "sad": make(lambda x: SAD_CUT(x, side)),
             "angry": make(lambda x: ANGRY_CUT(x, side)),
+            "relaxed": make(lambda x: h * (ra - rb * (x / W) ** 2)),
             "surprised": make(None, SURPRISED[0], SURPRISED[1], dy=SURPRISED[2] * h),
             "smile": make(None, SMILE_EYE[0], SMILE_EYE[3]),
             "lookLeft": make(None, dx=gx), "lookRight": make(None, dx=-gx),
@@ -400,13 +441,15 @@ def eye_shapes(spec, side):
     open_ = ellipse(w, h)
     if getattr(spec, "lids", False):
         angry = sad = open_  # the lid comes down instead (lid_shapes)
+        # relaxed (R3-15): the mood lid comes down in a soft arch
+        # (RELAXED_LID) and the cheek lifts the lower lid a little
+        relaxed = squashed(w * RELAXED_EYE[0], h, lift=RELAXED_EYE[1], flat=RELAXED_EYE[2])
     else:
         angry = ellipse(w, h, cut=lambda x: ANGRY_CUT(x, side, s))
         sad = ellipse(w, h, cut=lambda x: SAD_CUT(x, side, s))
-    # content (R3-15): the upper lid lowered over the eye's top half but
-    # curved like a smile's cheek-pushed eye (high in the middle, low at
-    # the corners), the lower lid a little up; not a flat, bored half-lid
-    relaxed = ellipse(w, h * 0.92, cy=0.03 * h, cut=lambda x: 0.10 * h - 0.50 * h * (x / w) ** 2)
+        # without lids: the upper lid lowered over the eye's top half,
+        # curved (high in the middle, low at the corners)
+        relaxed = ellipse(w, h * 0.92, cy=0.03 * h, cut=lambda x: 0.10 * h - 0.50 * h * (x / w) ** 2)
     sx, sy, sdy = SURPRISED
     surprised = ellipse(w * sx, h * sy, cy=sdy * h)
     # the open-eyed smile: the lower lid pushed up and straighter by the
@@ -433,9 +476,12 @@ def eye_shapes(spec, side):
 # slide onto the closed stroke's middle line, so every in-between of a
 # blink, the laugh or the yawn is an eye with its highlights; they pass
 # under the dark (it lies CLOSED_LIFT higher) only at about 83 % closed,
-# and the stroke then covers them. The blink keeps less, because a blink
-# added onto the open-eyed smile closes into a thinner stroke.
-HIDE_K = {"happy": (1.0, 1.0), "yawn": (0.8, 0.9), "blink": (0.62, 0.8)}
+# and the stroke then covers them. The blink's shrink to nothing (R4-01):
+# a mood's highlights move by their own offsets (sad and angry drop them
+# under the lid), and on the curved head that sum lifts them off it, over
+# the blink lids; at no size they cannot show, and a mood's smaller ones
+# (relaxed, smile) turn inside out and face away.
+HIDE_K = {"happy": (1.0, 1.0), "yawn": (0.8, 0.9), "blink": (0.0, 0.0)}
 
 
 def highlight_shapes(spec, side, size):
@@ -480,10 +526,12 @@ def highlight_shapes(spec, side, size):
             # a smaller mood size a blink on top would shrink them past nothing
             "angry": keep(c, dy=-0.115 if is_main else 0.0),
             "sad": keep(c, dy=-0.09 if is_main else 0.0),
-            "relaxed": keep(c, dy=-0.12 if is_main else 0.02, k=0.7 if is_main else 0.8),
+            # under the relaxed lid's arch (RELAXED_LID), in the eye's lower half
+            # (their size kept: a blink on top shrinks them to nothing, HIDE_K)
+            "relaxed": keep(c, dy=-0.45 * h if is_main else 0.10 * h),
             # bigger highlights in the bigger, higher eye (R3-15)
             "surprised": keep(c, dx=c[0] * (sx - 1), dy=c[1] * (sy - 1) + sdy * h, k=1.35),
-            "smile": keep(c, dy=-0.02 * h if is_main else 0.10 * h, k=0.95),
+            "smile": keep(c, dy=-0.02 * h if is_main else 0.10 * h),
             "lookLeft": keep(c, dx=gx), "lookRight": keep(c, dx=-gx),
             "lookUp": keep(c, dy=gy), "lookDown": keep(c, dy=-gy),
         }
@@ -573,6 +621,90 @@ def rim_shape(fn, d):
     return g
 
 
+def strip_patch(head, fr, shapes, lift, base="neutral", nv=1):
+    """A strip of quads between two rows of points, nv rows of quads high.
+    shapes maps a key name to (columns, lift or None), columns a list of
+    ((x, y) of the lower row, (x, y) of the upper row), the same length for
+    every key. Returns verts, faces and per-key verts, as grid_patch."""
+    n = len(shapes[base][0])
+    r = nv + 1
+    faces = [(i * r + j, (i + 1) * r + j, (i + 1) * r + j + 1, i * r + j + 1) for i in range(n - 1) for j in range(nv)]
+
+    def make(spec):
+        cols, lf = spec
+        lf = lift if lf is None else lf
+        return [head.place(fr, lo[0] + (hi[0] - lo[0]) * j / nv, lo[1] + (hi[1] - lo[1]) * j / nv, lf)
+                for lo, hi in cols for j in range(r)]
+
+    out = {name: make(spec) for name, spec in shapes.items()}
+    return out.pop(base), faces, out
+
+
+def blink_layers(head, fr, spec, side, S, size):
+    """The blink stroke and the two blink lids of one eye (R4-01; see
+    BLINK_STROKE_LIFT): [(verts, faces, keys, what)], what being "stroke"
+    or "lid". S: the eye's shapes per key (filled), size: eye_shapes' size.
+    Empty if the eye has no blink of its own side."""
+    kb = "blinkLeft" if side > 0 else "blinkRight"
+    if kb not in S:
+        return []
+    closed, neutral = S[kb], S["neutral"]
+    us = [-1 + 2 * i / EYE_NU for i in range(EYE_NU + 1)]
+    w = size.get("w") or max(abs(neutral(u, 0.0)[0]) for u in us)
+    h = size.get("h") or max(neutral(u, 1.0)[1] for u in us)
+    c0 = neutral(0.0, 0.0)
+    shift = {}
+    for k, fn in S.items():
+        c = fn(0.0, 0.0)
+        shift[k] = (0.0, 0.0) if k in CLOSED_KEYS or k == "neutral" else (c[0] - c0[0], c[1] - c0[1])
+    moods = [k for k in S if k not in CLOSED_KEYS]
+    # how far beyond the stroke the lids reach when closed: past whatever a
+    # mood added onto the open eye's edge (surprised's growth, the cheek's lift)
+    rise = max(S[k](u, 1.0)[1] - neutral(u, 1.0)[1] - shift[k][1] for k in moods for u in us)
+    drop = max(neutral(u, -1.0)[1] - S[k](u, -1.0)[1] + shift[k][1] for k in moods for u in us)
+    up = max(BLINK_LID_COVER[0] * h, rise + 0.15 * h)
+    down = max(BLINK_LID_COVER[1] * h, drop + 0.2 * h)
+    ends = (closed(-1.0, 0.0), closed(1.0, 0.0))
+    # every other column of the eye: the lids' edges are chords of two of
+    # the stroke's, too small to see
+    ul = us[::BLINK_LID_STEP]
+    xs = [ends[0][0] - BLINK_LID_EXT * w] + [closed(u, 1.0)[0] for u in ul] + [ends[1][0] + BLINK_LID_EXT * w]
+    upper_edge = [ends[0]] + [closed(u, 1.0) for u in ul] + [ends[1]]
+    lower_edge = [ends[0]] + [closed(u, -1.0) for u in ul] + [ends[1]]
+    lower_edge = [(xs[i], p[1]) for i, p in enumerate(lower_edge)]
+    upper_edge = [(xs[i], p[1]) for i, p in enumerate(upper_edge)]
+
+    def moved(cols, k):
+        dx, dy = shift[k]
+        return [((a[0] + dx, a[1] + dy), (b[0] + dx, b[1] + dy)) for a, b in cols]
+
+    # the lids wait where they close, sunk in the head (BLINK_LID_SINK), and
+    # the blink only lifts them out: they never slide across the head, so
+    # an in-between does not cut a chord through it, and a mood added onto
+    # the blink cannot lift them off their place
+    lid_up = [((x, y), (x, y + up)) for x, y in upper_edge]
+    lid_lo = [((x, y - down), (x, y)) for x, y in lower_edge]
+    lift_lid = spec.eye_lift + BLINK_LID_LIFT
+    out = []
+    for shut, nv in ((lid_up, BLINK_LID_ROWS[0]), (lid_lo, BLINK_LID_ROWS[1])):
+        shapes = {k: ((shut, lift_lid) if k == kb else (moved(shut, k), BLINK_LID_SINK)) for k in S}
+        out.append(strip_patch(head, fr, shapes, lift_lid, nv=nv) + ("lid",))
+
+    # the stroke: at rest a hairline on its middle line, a little shorter
+    # than the open eye so its ends stay under it
+    def stroke_rest(k):
+        dx, dy = shift[k]
+
+        def fn(u, v):
+            x, y = closed(u, 0.0)
+            return 0.85 * x + dx, y + 0.001 * v + dy
+        return fn
+    lo, hi = BLINK_STROKE_LIFT
+    shapes = {k: ((closed, spec.eye_lift + hi) if k == kb else (stroke_rest(k), None)) for k in S}
+    out.append(grid_patch(head, fr, shapes, spec.eye_lift + lo, nu=EYE_NU, nv=BLINK_STROKE_ROWS) + ("stroke",))
+    return out
+
+
 def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highlight_fn=None):
     """The face as one Part with a shape key per expression and gaze
     direction. mats names the materials: dark (eyes, mouth), light
@@ -603,16 +735,27 @@ def build_face(head, spec, mats, bone="head", eye_fn=None, mouth_fn=None, highli
             return lift + CLOSED_LIFT if k in CLOSED_KEYS and k in own else None
         S = fill(S)
         base, faces, kv = grid_patch(head, fr, {k: (v, closed_lift(k, spec.eye_lift)) for k, v in S.items()},
-                                     spec.eye_lift, nu=EYE_NU, nv=6)
+                                     spec.eye_lift, nu=EYE_NU, nv=EYE_NV)
         part.add(base, faces, mats["dark"], kv)
         if spec.rim > 0 and "rim" in mats:
             R = {k: (rim_shape(v, spec.rim), closed_lift(k, spec.eye_lift - 0.004)) for k, v in S.items()}
-            base, faces, kv = grid_patch(head, fr, R, spec.eye_lift - 0.004, nu=EYE_NU, nv=6)
+            base, faces, kv = grid_patch(head, fr, R, spec.eye_lift - 0.004, nu=EYE_NU, nv=EYE_NV)
             part.add(base, faces, mats["rim"], kv)
         for HS, lift in highlight_fn(spec, side, size):
             HS = fill(HS)
             base, faces, kv = ring_patch(head, fr, HS, lift, n=14, rings=2)
             part.add(base, faces, mats["light"], kv)
+        # R4-01: the blink closes whatever else is on (blink_layers); the
+        # lids need the head's colour, so only a face with mood lids has them
+        kb = "blinkLeft" if side > 0 else "blinkRight"
+        for verts, faces, kv, what in (blink_layers(head, fr, spec, side, S, size) if kb in own else []):
+            if what == "stroke":
+                part.add(verts, faces, mats["dark"], kv)
+            elif getattr(spec, "lids", False):
+                mat = f"{mats.get('lid', 'lid')}.{'L' if side > 0 else 'R'}"
+                off = part.add(verts, faces, mat, kv)
+                # their colour: the head's under them where they lie closed (uv.OnHead)
+                part.uv_keys = getattr(part, "uv_keys", []) + [(off, off + len(verts), (kb,))]
         if getattr(spec, "lids", False):
             # over the eye and its highlights, in the head's colour: material
             # mats["lid"] + ".L" / ".R" (the figure points each at the head's

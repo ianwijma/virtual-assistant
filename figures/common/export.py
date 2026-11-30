@@ -37,16 +37,21 @@ ADDON = "bl_ext.blender_org.vrm"
 # expression -> (shape keys, overrides) ; overrides as (blink, lookAt, mouth).
 # The moods never mute the mouth (the visemes are made to add onto every
 # mood's mouth, face.mouth_shapes) and the open-eyed moods never stop a
-# blink; only the closed-eye ones (happy, relaxed) block it (R1-17).
+# blink; only the closed-eye laugh (happy) blocks it (R1-17). Relaxed's eyes
+# are open under a lowered lid, and a blink closes them (R4-01). The blinks
+# blend look-at out (overrideLookAt "blend": a VRM player scales the look-at
+# expressions by 1 - blink), so a blink is never a sideways slit; the face's
+# blink lids close it cleanly even without that (face.blink_layers).
+BLINK_OVERRIDES = ("none", "blend", "none")
 PRESETS = {
     "happy": (["happy"], ("block", "none", "none")),
     "angry": (["angry"], ("none", "none", "none")),
     "sad": (["sad"], ("none", "none", "none")),
-    "relaxed": (["relaxed"], ("block", "none", "none")),
+    "relaxed": (["relaxed"], ("none", "none", "none")),
     "surprised": (["surprised"], ("none", "none", "none")),
     "aa": (["aa"], None), "ih": (["ih"], None), "ou": (["ou"], None), "ee": (["ee"], None), "oh": (["oh"], None),
-    "blink": (["blinkLeft", "blinkRight"], None),
-    "blinkLeft": (["blinkLeft"], None), "blinkRight": (["blinkRight"], None),
+    "blink": (["blinkLeft", "blinkRight"], BLINK_OVERRIDES),
+    "blinkLeft": (["blinkLeft"], BLINK_OVERRIDES), "blinkRight": (["blinkRight"], BLINK_OVERRIDES),
     "lookUp": (["lookUp"], None), "lookDown": (["lookDown"], None),
     "lookLeft": (["lookLeft"], None), "lookRight": (["lookRight"], None),
 }
@@ -353,6 +358,20 @@ def setup_vrm(fig, arm, meshes, version="0.1.0"):
             b.node.mesh_object_name = ob.name
             b.index = key
             b.weight = 1.0
+    # the pointing mittens (family.HAND_POINT), each binding every mesh it moves
+    from . import family as family_mod
+    for key in family_mod.HAND_POINT.values():
+        obs = [ob for ob in meshes.values() if ob and ob.data.shape_keys
+               and ob.data.shape_keys.key_blocks.get(key) and shape_moves(ob, key)]
+        if obs:
+            ex = v1.expressions.custom.add()
+            ex.custom_name = key
+            for ob in obs:
+                b = ex.morph_target_binds.add()
+                b.node.mesh_object_name = ob.name
+                b.index = key
+                b.weight = 1.0
+            custom[key] = obs
     # the face's own expressions (face.CUSTOM: smile), named as their keys
     from . import face as face_mod
     for key in getattr(fig, "FACE_CUSTOM", face_mod.CUSTOM):

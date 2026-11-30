@@ -265,7 +265,14 @@ class OnHead:
         self.yaw_range, self.pitch_range = yaw_range, pitch_range
 
     def uv(self, part, i):
-        ps = [part.keys[k][i] for k in self.keys if k in part.keys] or [part.verts[i]]
+        keys = self.keys
+        # a patch may name its own keys (part.uv_keys: [(first, end, keys)]),
+        # such as the blink lids, which lie where the blink puts them (R4-01)
+        for a, b, ks in getattr(part, "uv_keys", ()):
+            if a <= i < b:
+                keys = ks
+                break
+        ps = [part.keys[k][i] for k in keys if k in part.keys] or [part.verts[i]]
         d = sum((Vector(p) for p in ps), Vector()) / len(ps) - self.centre
         yaw = math.degrees(math.atan2(d.x, d.z))
         pitch = math.degrees(math.atan2(d.y, math.hypot(d.x, d.z)))

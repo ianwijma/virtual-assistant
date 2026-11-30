@@ -405,33 +405,48 @@ def finish(W, col, alpha=1.0, edge=0.0, scallop=0.0, streak=0.07):
 # --------------------------------------------------------------------------
 # The patterns. Each returns (rgb, alpha) for one wing.
 
-# the default "own colours": a warm coral rose near the body running out
-# through a pale dawn band to a deep teal edge (two colours, A and B)
-OWN_A, OWN_B = "#F0727F", "#126A73"
+# the default "own colours": a coral rose near the body running out through
+# a pale dawn band to a luminous aqua field and a soft teal rim (R4-02: light
+# and fresh in true colour; the rim darker than the field but never near
+# black). A and B are the assistant's two colours; the rim is B deepened.
+OWN_A, OWN_B, OWN_RIM = "#E96A80", "#3C9EA6", "#1F5A68"
 
 
-def p_own(W, A=OWN_A, B=OWN_B):
-    cream = "#FFF3E4"
-    dark = mix(B, "#0B1630", .55)
+def perimeter(P):
+    return sum(math.dist(P[i], P[(i + 1) % len(P)]) for i in range(len(P)))
+
+
+def lace(W, lobe, rmin, out=.026, depth=(.05, .034)):
+    """A pale scalloped band along the rim (R2-11): continuous, so at 64 px
+    it melts into an even, lighter line instead of a speckle of dots, with
+    round lobes on its inner side every `lobe` that read as a lace edge from
+    128 px up. A thin line of the rim stays outside it; it fades in away
+    from the root (rmin)."""
+    n = max(6, round(perimeter(W.P) / lobe))
+    bump = (0.5 + 0.5 * np.cos(2 * math.pi * n * W.s)) ** 1.5
+    inner = depth[0] + depth[1] * bump
+    return W.border(inner) * (1 - W.border(out)) * smoothstep(rmin - .2, rmin, W.r)
+
+
+def p_own(W, A=OWN_A, B=OWN_B, rim=OWN_RIM):
+    cream = "#FFF7EC"
     fore = W.which == "fore"
-    col = T.ramp(W.rf, [(0, mix(A, "#7A1E3C", .3)), (.14, A), (.36, mix(A, cream, .6)), (.5, mix(B, cream, .72)),
-                        (.7, mix(B, "#FFFFFF", .18)), (.86, B), (1.0, mix(B, "#0B1630", .3))])
+    band = mix(B, "#F4FBF6", .86)          # the pale dawn band, about #E2F0F0
+    col = T.ramp(W.rf, [(0, mix(A, "#A8324C", .35)), (.13, A), (.3, mix(A, cream, .55)), (.44, band),
+                        (.58, mix(B, "#FFFFFF", .42)), (.78, B), (1.0, mix(B, rim, .3))])
     col = T.over(col, mix(A, cream, .5), 0.22 * smoothstep(.2, .45, W.rf) * smoothstep(.6, .4, W.rf) * W.noise(0.3, 4))
-    col = T.over(col, mix(B, "#0B1630", .35), 0.45 * W.veins(.016, .007))
-    col = T.over(col, dark, W.border([(0, .06), (.2, .11), (.5, .14), (.8, .11), (1, .06)] if fore else .11, soft=.012))
-    # few, large rim dots, a little softer than the cream, so they hold as
-    # dots down to 128 px and blend into an even, lighter rim at 64 px rather
-    # than a speckle (R2-11)
-    col = T.over(col, mix(cream, dark, .18), W.dots(.068 if fore else .062, .30, .05, rmin=1.15 if fore else .62))
-    # one soft spot a wing: a cream halo round a coral heart set off-centre,
+    col = T.over(col, mix(B, rim, .6), 0.4 * W.veins(.016, .007))
+    col = T.over(col, rim, W.border([(0, .06), (.2, .11), (.5, .14), (.8, .11), (1, .06)] if fore else .11, soft=.012))
+    col = T.over(col, "#F7F3EA", lace(W, .2, 1.0 if fore else .55))
+    # one soft spot a wing: a cream halo round a rose heart set off-centre,
     # no dark ring and no pupil, so it reads as a mark, not an eye
     if fore:
-        halo = T.disc(W.X, W.Y, (1.22, 1.0), .15, .035)
-        col = T.over(col, cream, 0.85 * halo)
+        halo = T.disc(W.X, W.Y, (1.22, 1.0), .15, .03)
+        col = T.over(col, cream, 0.9 * halo)
         col = W.eye(col, (1.22, 1.0), [(.15, None), (.085, A)], shift=(.4, .3))
     else:
-        halo = T.disc(W.X, W.Y, (.74, -.6), .11, .03)
-        col = T.over(col, cream, 0.85 * halo)
+        halo = T.disc(W.X, W.Y, (.74, -.6), .11, .025)
+        col = T.over(col, cream, 0.9 * halo)
         col = W.eye(col, (.74, -.6), [(.11, None), (.06, A)], shift=(.35, -.35))
     return finish(W, col)
 
@@ -452,9 +467,12 @@ def p_monarch(W):
         col = T.over(col, "#F8B34A", W.stamp([(1.30, 1.42), (1.42, 1.33), (1.54, 1.22), (1.63, 1.1)], .045))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.47), (1.66, 1.38), (1.74, 1.27), (1.2, 1.5)], .03))
     col = T.over(col, K, W.border(.15 if fore else .13, soft=.01))
+    # two rows of white dots, fewer and bigger than a real monarch's and a
+    # little softer than white, so they hold as dots to 128 px and blend into
+    # a lighter rim at 64 px rather than a speckle (R2-11)
     rmin = 1.0 if fore else .5
-    col = T.over(col, "#F4F0EA", W.dots(.05, .2, .034, rmin=rmin))
-    col = T.over(col, "#F4F0EA", W.dots(.114, .24, .038, rmin=rmin + .05))
+    col = T.over(col, "#EEE7DC", W.dots(.058, .3, .046, rmin=rmin))
+    col = T.over(col, "#EEE7DC", W.dots(.112, .36, .034, rmin=rmin + .1))
     if not fore:
         col = T.over(col, "#3A1E14", 0.6 * smoothstep(.2, .05, W.rf))
     return finish(W, col)
@@ -470,10 +488,10 @@ def p_morpho(W):
     if fore:
         col = T.over(col, K, W.border([(0, .06), (.12, .1), (.3, .2), (.42, .3), (.55, .2), (.75, .1), (1, .05)], soft=.02))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.36), (1.66, 1.22), (1.72, 1.06), (1.38, 1.42)], .036))
-        col = T.over(col, "#EEF4FF", W.dots(.05, .26, .034, rmin=1.25))
+        col = T.over(col, "#E4ECFA", W.dots(.062, .4, .048, rmin=1.25))
     else:
         col = T.over(col, K, W.border(.1, soft=.015))
-        col = T.over(col, "#DDEEFF", W.dots(.05, .27, .034, rmin=.65))
+        col = T.over(col, "#D6E6FA", W.dots(.055, .38, .044, rmin=.65))
     return finish(W, col)
 
 
@@ -517,11 +535,11 @@ def p_peacock(W):
         # crescent along its inner side only, a few pale flecks; no dark
         # middle and no ring round it
         c, ang = (1.3, 1.12), -0.62
-        col = T.over(col, "#E8C08A", 0.8 * W.ellipse((c[0] - .1, c[1] - .07), .34, .16, ang, soft=.05)
-                     * (1 - W.ellipse((c[0] + .02, c[1] + .02), .32, .16, ang, soft=.04)))
-        blot = W.ellipse(c, .33, .15, ang, soft=.04) * (0.85 + 0.15 * W.noise(.08, 13))
+        col = T.over(col, "#F3D27A", W.ellipse((c[0] - .1, c[1] - .07), .34, .16, ang, soft=.012)
+                     * (1 - W.ellipse((c[0] + .02, c[1] + .02), .32, .16, ang, soft=.012)))
+        blot = W.ellipse(c, .33, .15, ang, soft=.012)
         col = T.over(col, T.ramp(W.along, [(.55, "#4A62B8"), (.85, "#7E94E0")]), blot)
-        col = T.over(col, "#D8E0FF", 0.8 * W.stamp([(1.22, 1.2), (1.38, 1.08), (1.48, 1.2)], .028) * blot)
+        col = T.over(col, "#D8E0FF", W.stamp([(1.22, 1.2), (1.38, 1.08), (1.48, 1.2)], .028) * blot)
         col = T.over(col, "#3B2420", W.border(.07, soft=.01))
     else:
         col = T.ramp(W.rf, [(0, "#3A1E1A"), (.3, "#4E2622"), (.7, "#6A2C26"), (1, "#4A2420")])
@@ -576,19 +594,18 @@ def p_glasswing(W):
 
 
 def p_emerald(W):
-    K = "#1D2B2A"
+    K = "#1C4038"
     fore = W.which == "fore"
     dust = W.noise(.012, 11, octaves=2)
-    col = np.empty(W.X.shape + (3,))
-    col[...] = rgb(K)
-    col = T.over(col, "#2A7A5E", (0.4 + 0.5 * smoothstep(.75, .1, W.rf)) * smoothstep(.35, .7, dust))
+    col = T.ramp(W.rf, [(0, "#12302A"), (.5, K)])
+    col = T.over(col, "#3A9A78", (0.4 + 0.5 * smoothstep(.75, .1, W.rf)) * smoothstep(.35, .7, dust))
     if fore:
         b, d, s = W.band([(.62, 1.42), (.85, 1.0), (1.02, .62), (1.12, .22)], (.15, .12), soft=.03)
     else:
         b, d, s = W.band([(.12, -.1), (.45, -.26), (.82, -.38)], (.16, .1), soft=.03)
-    glow = T.ramp(d / .16, [(0, "#7FF5C8"), (.45, "#34DCA4"), (1, "#1CA27A")])
+    glow = T.ramp(d / .16, [(0, "#9CFFDA"), (.45, "#3FE3A6"), (1, "#22B488")])
     col = col + (glow - col) * (b * (0.75 + 0.25 * smoothstep(.3, .7, dust)))[..., None]
-    col = T.over(col, "#142020", 0.7 * W.veins(.016, .01))
+    col = T.over(col, "#12302A", 0.7 * W.veins(.016, .01))
     if not fore:
         blue = W.dots(.15, .11, .05, rmin=.5) * (0.5 + 0.5 * dust)
         col = T.over(col, "#2A9BE8", 0.75 * blue)
@@ -600,9 +617,9 @@ def p_emerald(W):
 
 def p_emperor(W):
     fore = W.which == "fore"
-    col = T.ramp(W.rf, [(0, "#1E1622"), (.3, "#2E2238"), (.8, "#2A2030"), (1, "#231A2A")])
+    col = T.ramp(W.rf, [(0, "#2A1C48"), (.3, "#3A2766"), (.8, "#46307E"), (1, "#3A2868")])
     sheen = smoothstep(.15, .45, W.rf) * smoothstep(.9, .55, W.rf) * (0.45 + 0.55 * W.noise(.4, 5))
-    col = T.over(col, "#7A4CD0", 0.7 * sheen)
+    col = T.over(col, "#8C62E0", 0.7 * sheen)
     col = T.over(col, "#B08CF0", 0.25 * sheen * smoothstep(.5, .9, W.noise(.12, 8)))
     if fore:
         spots = [(1.0, 1.36, .07, .045), (1.08, 1.2, .07, .045), (1.12, 1.02, .065, .042), (1.06, .84, .06, .04),
@@ -616,8 +633,8 @@ def p_emperor(W):
         b, _, _ = W.band([(.12, -.2), (.5, -.32), (.95, -.42)], (.12, .08), soft=.012)
         col = T.over(col, "#F6F2F8", b)
         col = W.eye(col, (.86, -.66), [(.13, "#1A1420"), (.115, "#F09030"), (.065, "#1A1420")], shift=(.3, -.25))
-    col = T.over(col, "#2A2030", 0.85 * W.veins(.014, .008))
-    col = T.over(col, "#1A1420", W.border(.06, soft=.012))
+    col = T.over(col, "#2E2050", 0.85 * W.veins(.014, .008))
+    col = T.over(col, "#22183A", W.border(.06, soft=.012))
     col = T.over(col, "#9A88B8", 0.8 * W.dots(.1, .19, .026, rmin=1.1 if fore else .55))
     return finish(W, col)
 
@@ -648,7 +665,8 @@ def p_sunset(W):
         if W.shape == "tailed":
             col = T.over(col, "#FFFFFF", T.disc(W.X, W.Y, tailed_hind((.82, -1.46)), .07, W.aa * 2))
     col = T.over(col, K, 0.7 * W.veins(.012, .007))
-    edge = W.border(.04, soft=.008) * (np.sin(W.s * 2 * math.pi * (10 if fore else 8)) > 0)
+    dash = smoothstep(-.3, .3, np.sin(W.s * 2 * math.pi * (10 if fore else 8)))
+    edge = W.border(.016 + .026 * dash, soft=.008)
     col = T.over(col, "#FFFFFF", edge * smoothstep(.9, 1.1, W.r / (1.2 if fore else .6)))
     return finish(W, col)
 

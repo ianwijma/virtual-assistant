@@ -33,6 +33,10 @@ optional = ["wings-round", "wings-tailed"]
 # They add onto every mood's mouth: no expression mutes the mouth, and only
 # the closed-eye ones (happy, relaxed) stop blinking.
 # Gaze is VRM look-at by expression; its range and origin are in butterfly.vrm.
+# addition: "handPointLeft" and "handPointRight" are custom expressions in
+# butterfly.vrm that close each mitten into a soft fist with one pointing
+# lobe (common/family.py, the family's pointing hand). A pointing gesture
+# sets the one on the pointing side at 1.0 while it holds (R3-05, R4-04).
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md

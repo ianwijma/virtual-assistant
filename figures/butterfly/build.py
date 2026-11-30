@@ -64,13 +64,13 @@ COLLAR_V = ((1.38 - BODY["y0"]) / (BODY["y1"] - BODY["y0"]), (1.56 - BODY["y0"])
 ARM_Y = 1.30
 ARM_ROOT = 0.18                        # where the arm's tube starts, inside the body
 SHOULDER_X, ELBOW_X, WRIST_X = 0.44, 0.70, 0.92
-ARM_TAPER = dict(upper=0.16, wrist=0.12, swell=0.006)
+ARM_TAPER = dict(upper=0.17, wrist=0.125, swell=0.006)
 HAND_SIZE = 1.15                       # the family mitten (about a quarter wider than the wrist)
 HAND_X = 0.155                         # the mitten's centre beyond the wrist
 HIP = (0.20, 0.58, 0.0)
 KNEE = (0.20, 0.35, 0.0)
 ANKLE = (0.20, 0.13, 0.0)
-LEG_R = 0.135
+LEG_R = (0.150, 0.127)                 # thigh and ankle: a plump thigh, the ankle slim over the foot
 FOOT_C, FOOT_R = (0.20, 0.09, 0.07), (0.15, 0.09, 0.21)
 
 
@@ -124,22 +124,24 @@ LASH_W = 0.026
 # it lies inside, as a resting butterfly's does; the hind wing sits lower,
 # its top edge kept under the fore wing's lower edge so neither crosses the
 # other at any fold. Outline points are the concept's (wings.py), turned by
-# `turn` in the plane and scaled. The span is about 2.5 widths of the head
-# (R3-07): the fore wings hinge high and a little wide, rise above the head
-# with their tips just under the feelers' and sweep back only 22 degrees, so
-# most of each shows round the head from the front, while the 64 px framing
-# (set by the span by only 3 %) keeps the face at its size.
+# `turn` in the plane and scaled. The fore wings' visible span from the
+# front is 2.4 widths of the head (R3-07; the std outline through the front
+# camera, where the wings behind the head come out about 7 % smaller than
+# in kit units): they hinge high and a little wide, rise above the head with
+# their tips level with the feelers' and sweep back only 22 degrees, so most
+# of each shows round the head from the front. The span sets the 64 px
+# framing, so it is as large as keeps the eye at 7 px and the mouth at 6.
 SWEEP = 22.0          # degrees: how far back the wings sweep at rest
 SPREAD = -SWEEP       # turn from rest for fully spread (flat)
 FOLD = 88.0 - SWEEP   # turn from rest for fully folded (88 degrees back: upright, together)
 WING = {
-    "fore": dict(hinge=(0.11, 1.38, -0.74), tilt=-15.0, turn=0.22, scale=1.48, joint=1.30, blend=0.40, cup=0.03),
+    "fore": dict(hinge=(0.11, 1.38, -0.74), tilt=-15.0, turn=0.19, scale=1.63, joint=1.30, blend=0.40, cup=0.03),
     "hind": dict(hinge=(0.17, 1.12, -0.63), tilt=24.0, turn=0.18, scale=1.12, joint=0.74, blend=0.27, cup=0.03),
 }
 # the round pad on the back the wings hinge on, its front half sunk in the
 # back; painted the colour of the wings' base (each pattern's root), so from the
 # side it reads as where the wings join, not as a hump
-WING_ROOT = ((0.0, 1.23, -0.47), (0.14, 0.24, 0.28))
+WING_ROOT = ((0.0, 1.23, -0.47), (0.10, 0.17, 0.28))
 
 # --------------------------------------------------------------------------
 # Wing patterns (the manifest's option is written from these)
@@ -153,13 +155,17 @@ def mix(a, b, t):
     return "#%02X%02X%02X" % tuple(ch)
 
 
-def pattern(id_, name, body, foot, feeler, root, note):
+def pattern(id_, name, body, accent, note):
     """A wing pattern: its wing texture (wings.py), the wing set it shows,
-    and the colours painted into its body texture: body (with a darker
-    underside), collar, feet, feelers, and the pad the wings hinge on in
-    the colour of the wings' base, so from the side it reads as the wings'
-    root rather than a hump on the back."""
-    paint_ = {"body": body, "foot": foot, "feeler": feeler, "collar": mix(body, "#FFFFFF", 0.5), "root": root}
+    and the colours painted into its body texture. The body is a pale, soft
+    colour chosen against the wings, so the two never fuse and the face and
+    blush read (R4-02, R4-03); the accent colours of the wings go on the
+    small parts: accent = (feet, feelers, collar, root). The root is the pad
+    the wings hinge on, between the body's colour and the wings' base, so
+    from the side and back it reads as where the wings join rather than a
+    hump or a dark blob (R4-09)."""
+    foot, feeler, collar, root = accent
+    paint_ = {"body": body, "foot": foot, "feeler": feeler, "collar": collar, "root": root}
     # the outline is a hard cut-out (glTF alphaMode MASK, rendering.md) on every
     # pattern; the glasswing's panes are cut out clear too, so nothing blends,
     # sorts or dithers
@@ -167,30 +173,33 @@ def pattern(id_, name, body, foot, feeler, root, note):
                 wing_alpha=1.0, shapes={}, cutout={"wing": 0.5})
 
 
-# Bodies are clear warm or saturated colours, never near white, so they hold
-# their own beside strong wings; each is painted a shade darker underneath.
+# Bodies are pale and soft (the wing's own hue or a harmonious one at low
+# saturation, light), so every pattern's body stands apart from its wings and
+# the blush shows; each is painted only a little deeper underneath. Feet,
+# feelers and the collar carry the wings' accent colours.
 KINDS = [
-    pattern("own", "Own colours", "#FF9A66", WG.OWN_A, "#1E3A44", "#B04A5C",
+    pattern("own", "Own colours", "#FFC9A6", (WG.OWN_A, WG.OWN_RIM, "#D8F0EC", mix("#FFC9A6", WG.OWN_A, 0.45)),
             "The pattern in the assistant's two colours: a coral rose near the body, running out through a pale "
-            "dawn band to a deep teal edge with cream dots and one soft spot a wing."),
-    pattern("monarch", "Monarch", "#FF9C45", "#E8690F", "#1C1820", "#8A3A16",
+            "dawn band to a luminous aqua field and a soft teal rim with a pale scalloped lace and one soft spot "
+            "a wing."),
+    pattern("monarch", "Monarch", "#FFE4C4", ("#E8690F", "#1C1820", "#FFC27A", "#E9A26A"),
             "Orange with heavy black veins, a black rim with two rows of white dots, and a black tip."),
-    pattern("morpho", "Blue Morpho", "#78A8F8", "#2F7BEF", "#0E1626", "#173A86",
+    pattern("morpho", "Blue Morpho", "#D2E2FF", ("#2F7BEF", "#0E1626", "#A9CCFF", "#93B4EE"),
             "Large round wings of bright electric blue with a black edge and a few white spots."),
-    pattern("swallowtail", "Swallowtail", "#FFCB3E", "#F2A91C", "#1C1820", "#2A2418",
+    pattern("swallowtail", "Swallowtail", "#FFF4C8", ("#4C7BE8", "#1C1820", "#FFDF73", "#D9C894"),
             "Yellow and black with long tails, a blue band and a red spot by each tail."),
-    pattern("peacock", "Peacock", "#F27C66", "#C8382E", "#3B2420", "#4A2420",
+    pattern("peacock", "Peacock", "#FFDCD0", ("#C8382E", "#3B2420", "#F3D7A6", "#D99A8C"),
             "Rust red with four big eye spots of yellow, blue and black."),
-    pattern("glasswing", "Glasswing", "#D6A486", "#3A2420", "#1E1414", "#2A1A16",
+    pattern("glasswing", "Glasswing", "#F9EBDA", ("#7A4A34", "#2A1A16", "#F1C7A2", "#CFB8A6"),
             "Clear glass panes in a dark brown frame with fine veins and a ring of white dots."),
-    pattern("emerald", "Emerald swallowtail", "#5ACC9F", "#1FB07E", "#10181A", "#1D2B2A",
+    pattern("emerald", "Emerald swallowtail", "#D2F5E4", ("#1FB07E", "#10181A", "#8FE9C5", "#8CCDB2"),
             "Velvet black dusted green, with a glowing green band, blue on the lower wings and tails."),
-    pattern("emperor", "Purple Emperor", "#E296A6", "#6B3FB8", "#231A2A", "#241A2C",
+    pattern("emperor", "Purple Emperor", "#E8DDFF", ("#6B3FB8", "#231A2A", "#C9B3F7", "#B5A0DE"),
             "Dark purple with a white band across both wings and an orange-ringed eye."),
-    pattern("sunset", "Sunset", "#FF9A66", "#FF5E2E", "#15121C", "#15121C",
+    pattern("sunset", "Sunset", "#FFDDC4", ("#FF5E2E", "#15121C", "#93EBD0", "#D9A890"),
             "Black with shimmering green bands and rainbow lower wings with white-tipped tails "
             "(after the sunset moth)."),
-    pattern("orangetip", "Orange-tip", "#FFC27E", "#FF8A2A", "#5A5F6A", "#9AA0AA",
+    pattern("orangetip", "Orange-tip", "#FFD9A8", ("#FF8A2A", "#5A5F6A", "#FFFFFF", "#D8D2C8"),
             "Clean white wings with bright orange tips, a small black dot and soft green-mottled lower wings."),
 ]
 ACCESSORIES = [dict(id="none", name="None", show=[])]
@@ -232,8 +241,9 @@ FACE_COLOURS = {"dark": DARK, "light": LIGHT, "tongue": PINK, "blush": PINK, "mo
 
 
 def underside(c):
-    """The body's colour underneath: a shade darker and a little warmer."""
-    return P.mix(P.darker(c, 0.8), "#B4452E", 0.14)
+    """The body's colour underneath: only a little deeper and warmer, so the
+    pale bodies keep their softness (the lights shade the rest)."""
+    return P.mix(P.darker(c, 0.93), "#E07A64", 0.12)
 
 
 def paint(texdir):
@@ -263,7 +273,7 @@ def paint(texdir):
         # the body: lightest at the chest, darker towards the underside
         cv.fill("body", base)
         _, v = cv.grid("body")
-        cv.over("body", under, 0.9 * T.smoothstep(0.75, 0.05, v))
+        cv.over("body", under, 0.75 * T.smoothstep(0.75, 0.05, v))
         # a soft pale collar painted round the top of the body, under the head
         # (a separate collar ring met the head whenever it turned, R1-24)
         cv.over("body", c["collar"], T.smoothstep(COLLAR_V[0] - 0.04, COLLAR_V[0], v)
@@ -441,7 +451,7 @@ def build_parts():
         Ps.append(p)
         p = G.Part(f"leg.{side}", group="always")
         path = [(s * HIP[0], HIP[1] - 0.04, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] + 0.01, 0)]
-        v, f = G.tube(path, lambda q: LEG_R * (1.06 - 0.12 * q), ring=12, seg=8, cap_rings=3)
+        v, f = G.tube(path, lambda q: LEG_R[0] + (LEG_R[1] - LEG_R[0]) * q, ring=12, seg=8, cap_rings=3)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("leg"), path))
         Ps.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
@@ -536,13 +546,14 @@ def clamp_root(which, outline, xmin=0.03):
 
 def add_lashes(part, head, spec):
     """Two lashes at the outer top of each eye. They ride on the eye's top in
-    every expression (open, closed, smiling), as strokes on the head. In sad
-    and angry, where face.lid_shapes lowers a lid of the head's colour over
+    every expression (open, closed, smiling), as strokes on the head. In sad,
+    angry and relaxed, where face.lid_shapes lowers a lid of the head's colour over
     the eye, they fold away to nothing in place (their width goes to zero)
     and lie under the lid, so a blink on top of a mood still closes cleanly:
     the two moves never add up on the lashes."""
     keys = list(F.EXPRESSIONS)
-    folded = ("sad", "angry") if getattr(spec, "lids", False) else ()
+    # relaxed lowers the mood lid too (R3-15), so its lashes fold away as well
+    folded = ("sad", "angry", "relaxed") if getattr(spec, "lids", False) else ()
     for side in (1, -1):
         fr = head.frame(side * spec.eye_x, spec.eye_y)
         S, _ = F.eye_shapes(spec, side)
@@ -550,7 +561,7 @@ def add_lashes(part, head, spec):
         for at, length, turn in LASHES:
             shapes = {k: (lash_shape(S["neutral"] if k in folded else fn, side, at, length, turn,
                                      width=0.0 if k in folded else 1.0), None) for k, fn in S.items()}
-            base, faces, kv = F.grid_patch(head, fr, shapes, spec.eye_lift + 0.0015, nu=8, nv=2)
+            base, faces, kv = F.grid_patch(head, fr, shapes, spec.eye_lift + F.BLINK_LID_LIFT + 0.0005, nu=8, nv=2)
             part.add(base, faces, "face-dark", kv)
 
 
@@ -745,27 +756,51 @@ WAVE_WAG = (10, 16)        # degrees each way of the forearm and the hand as it 
 # leaning away from a raised right hand tips the wings with the chest; the
 # low side's wings fold up a little so their tips stay above the floor
 WING_LIFT = {"wing-fore.L.1": [("lz", 20)], "wing-hind.L.1": [("lz", 30)]}
+# pointing high bends towards the raised right arm: the right wings are low
+WING_LIFT_R = {"wing-fore.R.1": [("lz", -20)], "wing-hind.R.1": [("lz", -30)]}
 # thinking: the mitten at the cheek beside the mouth, the head tipped into it
 ARM_CHEEK = {"shoulder.L": [("z", -5), ("y", -10)], "upperArm.L": [("y", -18), ("z", -8)],
              "lowerArm.L": [("z", -34), ("y", -16)], "hand.L": [("y", -16)]}
-THINK_HEAD = {"head": [("x", 5), ("y", -7), ("z", -12)], "chest": [("x", 7)]}   # for the right hand
-ARM_POINT_FWD = {"shoulder.L": [("z", -10)], "upperArm.L": [("y", 4), ("z", -80)], "lowerArm.L": [("z", -3)]}
+# the head tilts well into the hand and lifts a little, turned only a little
+# so the face shows from the front; the clip's face looks up (R3-03)
+THINK_HEAD = {"head": [("x", 2), ("y", -10), ("z", -7)], "chest": [("x", 7)]}   # for the right hand
+# pointing forward, at the viewer (common.gesture.point_forward, R4-04): the
+# arm reaching forward and up, 26 above level and 48 out from straight ahead,
+# nearly straight, so the pointing mitten stands out at the collar's height
+# beside the body instead of on the belly; the chest turns the shoulder
+# forward and leans in, the head nods towards the viewer
+ARM_POINT_FWD = {"shoulder.L": [("z", -10), ("y", -8)], "upperArm.L": [("y", -26), ("z", -42)], "lowerArm.L": [("z", -4)],
+                 "hand.L": [("y", 10)]}
+POINT_FORWARD_G = gesture.point_forward(ARM_POINT_FWD, turn=8, lean=6, nod=5, tilt=4)
+POINT_FORWARD = gesture.pose_only(POINT_FORWARD_G)
 ARM_POINT_SIDE = {"upperArm.L": [("y", 6), ("z", -6)], "lowerArm.L": [("z", -4)]}
-# pointing high (common.gesture.point_high, R3-05): the shoulder shrugged,
-# the arm straight up and out beside the head, the spine and chest leaning
-# away from it by 20 between them, the neck and head tilting further and
-# turning to the hand, looking up
-ARM_POINT_HIGH = {"shoulder.L": [("y", -23)], "upperArm.L": [("y", -14), ("z", 5)], "lowerArm.L": [("y", -6)],
-                  "hand.L": [("y", -10)]}
-POINT_HIGH = compose(gesture.pose_only(gesture.point_high(ARM_POINT_HIGH, lean=20, spine_share=0.5, look_up=(0, 0, 8),
-                                                          turn_to_hand=10, head_tilt=12)),
-                     {"neck": [("y", 4)]})
-# pointing across the body (common.gesture.point_across): the arm swung
-# forward and across, nearly straight, the spine and chest turned 20 to the
-# target and the head 10 further. The hand passes the middle and stands
-# out in front of the chest; arms this short cannot clear the far side.
-ARM_POINT_ACROSS = {"shoulder.L": [("z", -25)], "upperArm.L": [("y", -5), ("z", -82)], "lowerArm.L": [("z", -26)]}
-POINT_ACROSS = gesture.pose_only(gesture.point_across(ARM_POINT_ACROSS, turn=20, look=30))
+# pointing high (common.gesture.point_high, R3-03), unlike the wave (a bent
+# arm, the forearm upright beside the face, the body leaning away from it):
+# the arm straight and raised as far as it goes while the mitten stays clear
+# of the head (about 36 degrees above level in the chest's frame; any higher
+# and the short arm ends behind the big head from the front), the mitten
+# tipped up; the body stretches up on its toes, the spine and chest arching
+# back and leaning a little towards the arm, and the head tilts against the
+# lean, turned to the hand and looking up at it (the head's own tilt and
+# look-up stay inside what is clear with the wings spread or folded)
+ARM_POINT_HIGH = {"shoulder.L": [("y", -10)], "upperArm.L": [("y", -26)], "lowerArm.L": [("y", 0)],
+                  "hand.L": [("y", -25)]}
+TIPTOE_PITCH = 30      # degrees the feet pitch toe-down
+TIPTOE_LIFT = 0.07     # kit: the hips rise so the toes stay on the floor at that pitch
+TIPTOE = {"foot.LR": [("x", TIPTOE_PITCH)], "loc": {"hips": (0, TIPTOE_LIFT, 0)}}
+POINT_HIGH_G = gesture.point_high(ARM_POINT_HIGH, lean=-3, spine_share=0.45, look_up=(8, 2, 16), turn_to_hand=16,
+                                  head_tilt=8)
+POINT_HIGH = compose(gesture.pose_only(POINT_HIGH_G), {"neck": [("y", 3)], "spine": [("x", -6)]})     # with TIPTOE
+# pointing across the body (common.gesture.point_across, R3-05): the arm
+# swung forward to its limit, nearly straight at chest height, and the whole
+# figure turning towards the target, a step from the hips (26; the feet stay
+# put), the spine and chest 20 further and the head further still, so the
+# arm points along the figure's own front and the pointing mitten leaves the
+# far side of the body as the viewer sees it, instead of resting on the chest
+ARM_POINT_ACROSS = {"shoulder.L": [("z", -25), ("y", -4)], "upperArm.L": [("y", -8), ("z", -82)],
+                    "lowerArm.L": [("z", -4)], "hand.L": [("z", 6)]}
+POINT_ACROSS_G = gesture.point_across(ARM_POINT_ACROSS, turn=20, lean=6, look=48, spine_share=0.4, hips=26)
+POINT_ACROSS = gesture.pose_only(POINT_ACROSS_G)
 # pointing behind: the arm back and down under the wings, the body and head turned
 ARM_POINT_BEHIND = {"upperArm.L": [("y", 34), ("z", 30)], "lowerArm.L": [("z", -4)]}
 BEHIND_TURN = {"chest": [("z", -12)], "spine": [("z", -8)], "head": [("z", -32)], "neck": [("z", -12)]}   # right hand
@@ -823,7 +858,7 @@ def think(t):
     p = expand(STAND)
     p.update(right(arm))
     p.update({"chest": [("x", 7), ("y", -2)], "spine": [("x", 2)],
-              "head": [("x", 5 + 1.2 * a), ("y", -7), ("z", -12)],
+              "head": [("x", 2 + 1.2 * a), ("y", -10), ("z", -7)],
               "feeler.L.1": [("x", 6 * a)], "feeler.R.1": [("x", -4 * a)]})
     p.update(wings(4 + 6 * math.sin(t * G.TAU + 0.5), bend=3 * a))
     return p
@@ -989,12 +1024,12 @@ STRESS = {
     "think": _one(ARM_CHEEK, THINK_HEAD),
     "think-pat": think(0.125),
     "think-pat-up": think(0.375),
-    "think-left": _one(ARM_CHEEK, {"head": [("x", 5), ("y", 7), ("z", 12)], "chest": [("x", 7)]}, side="L"),
-    "point-forward": _one(ARM_POINT_FWD),
+    "think-left": _one(ARM_CHEEK, {"head": [("x", 2), ("y", 10), ("z", 7)], "chest": [("x", 7)]}, side="L"),
+    "point-forward": _layer(POINT_FORWARD),
     "point-side": compose({k.replace(".L", ".LR"): v for k, v in ARM_POINT_SIDE.items()}),
-    "point-high": _layer(POINT_HIGH, WING_LIFT),
-    "point-high-spread": _layer(POINT_HIGH, wings(SPREAD)),
-    "point-high-folded": _layer(POINT_HIGH, wings(FOLD)),
+    "point-high": _layer(POINT_HIGH, TIPTOE, WING_LIFT_R),
+    "point-high-spread": _layer(POINT_HIGH, TIPTOE, wings(SPREAD)),
+    "point-high-folded": _layer(POINT_HIGH, TIPTOE, wings(FOLD)),
     "point-across": _layer(POINT_ACROSS),
     "point-behind": _one(ARM_POINT_BEHIND, BEHIND_TURN),
     "point-behind-spread": _one(ARM_POINT_BEHIND, BEHIND_TURN, wings(SPREAD)),
@@ -1079,8 +1114,17 @@ def _no_wings(pose):
     return {k: v for k, v in pose.items() if not k.startswith("wing-")}
 
 
+# the face each gesture shows on the sheet: the gaze and the pointing mitten
+# (family.HAND_POINT) that common.gesture suggests
+GESTURE_FACE = {"point-forward": gesture.face_of(POINT_FORWARD_G), "point-across": gesture.face_of(POINT_ACROSS_G),
+                "point-high": dict(gesture.face_of(POINT_HIGH_G), lookRight=0.4),
+                "point-behind": {family.HAND_POINT["R"]: 1.0, "lookRight": 0.8},
+                "think": {"lookUp": 0.6, "lookRight": 0.25}}
+
+
 def gestures_sheet(ctx):
     from common import pipeline, rig
+    from common import render as RN
     pipeline.apply_option(sys.modules[__name__], KINDS[0]["id"])
     paths = []
     for n in GESTURES:
@@ -1088,7 +1132,9 @@ def gestures_sheet(ctx):
         for label, pose, az in (("front", base, 0), ("3/4", base, -35), ("3/4, wings spread", compose(base, wings(SPREAD)), -35),
                                 ("3/4, wings folded", compose(base, wings(FOLD)), -35)):
             rig.apply_pose(ctx["arm"], pose)
+            RN.set_face(GESTURE_FACE.get(n, {}))
             paths.append(ctx["tile"](f"gesture-{n}-{label}", f"{n}, {label}", az=az, w=300, h=340))
+    RN.set_face({})
     return [ctx["montage"](paths, 8, os.path.join(ctx["rd"], "gestures.png"))]
 
 

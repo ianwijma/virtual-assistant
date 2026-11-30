@@ -46,6 +46,11 @@ down, hands together, wave), `limits` (each declared joint limit),
 floor line), `parts` (wings, gills, tail at their extremes), `clips-still`
 and one strip per clip.
 
+The renderer jitters every shadow, casts 3 shadow rays through a soft
+filter, and draws see-through (non cut-out) materials blended in their
+faces' order, as glTF `BLEND` does, so neither shadow grain nor dithered
+wings look like texture noise (R4-11).
+
 Tiles are cached by the `.blend`'s modification time, so `--steps pack`
 on an unchanged build is quick, and a rebuild renders everything again.
 Blender has crashed late in long render runs on the development machine;

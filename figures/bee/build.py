@@ -27,7 +27,7 @@ from common import geom as G  # noqa: E402
 from common import gesture as GS  # noqa: E402
 from common import paint as P  # noqa: E402
 from common import uv as U  # noqa: E402
-from common.rig import Bone, blend_poses, chain, flat_chain, mirror_turns, mirrored  # noqa: E402
+from common.rig import Bone, blend_poses, chain, expand_pose, flat_chain, mirror_turns, mirrored  # noqa: E402
 
 ID = "bee"
 NAME = "Bee"
@@ -69,17 +69,35 @@ def arm_v(x):
 HIP = (0.24, 0.56, 0.0)
 KNEE = (0.24, 0.33, 0.0)
 ANKLE = (0.24, 0.11, 0.0)
-# the leg tapers about 20 % from the thigh to the ankle into a rounder boot
-# of a foot (round 3 review: no stick-straight legs)
+# the leg tapers about a quarter from the thigh to just above the ankle,
+# then flares a little into the boot's cuff, over a rounded boot of a foot
+# 1.4 times as long as it is wide, toe forward (R4-06: no stick legs on
+# disc feet); the standing pose bends the knees a few degrees (STAND)
 LEG_R = 0.115
 
 
 def leg_radius(q):
     """The leg's radius, q = 0 at the hip (inside the body), 1 at the ankle."""
-    return 0.113 - 0.022 * G.smoothstep(min(1.0, max(0.0, (q - 0.2) / 0.8)))
+    t = G.smoothstep(min(1.0, max(0.0, (q - 0.15) / 0.7)))
+    return 0.12 - 0.032 * t + 0.012 * G.smoothstep(min(1.0, max(0.0, (q - 0.82) / 0.18)))
 
 
-FOOT_C, FOOT_R = (0.24, 0.085, 0.045), (0.135, 0.085, 0.165)
+FOOT_C, FOOT_R = (0.24, 0.0685, 0.06), (0.115, 0.09, 0.165)
+FOOT_SOLE_FLAT, FOOT_TOE = 0.75, 0.12   # the sole's squash, the toe's widening (the heel narrows as much)
+
+
+def boot(c, r, nu=14, nv=8):
+    """The foot: an ellipsoid with a flatter sole, a rounder, wider toe and
+    a narrower heel."""
+    v, f = G.ellipsoid(c, r, nu=nu, nv=nv)
+    out = []
+    for x, y, z in v:
+        dx, dy, dz = x - c[0], y - c[1], z - c[2]
+        if dy < 0:
+            dy *= FOOT_SOLE_FLAT
+        k = 1.0 + FOOT_TOE * max(-1.0, min(1.0, dz / r[2]))
+        out.append((c[0] + dx * k, c[1] + dy, c[2] + dz))
+    return out, f
 # the wing hinge high on the back, just under the neck (R1-05), so the wings
 # frame the head
 WING_HINGE = (0.10, 1.06, -0.36)
@@ -559,7 +577,7 @@ def build_parts():
         Ps.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
         c = (s * FOOT_C[0], FOOT_C[1], FOOT_C[2])
-        v, f = G.ellipsoid(c, FOOT_R, nu=14, nv=8)
+        v, f = boot(c, FOOT_R)
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("foot"), c))
         Ps.append(p)
         fp = feeler_points(s)
@@ -760,16 +778,26 @@ STAND = {
     "shoulder.LR": [("y", family.SHOULDER_DROP)],
     "upperArm.LR": [("y", 46), ("z", -14)],
     "lowerArm.LR": [("z", -42), ("y", 4)],
+    # soft knees (R4-06): a few degrees, the feet flat
+    "upperLeg.LR": [("x", -4)], "lowerLeg.LR": [("x", 8)], "foot.LR": [("x", -4)],
 }
+LEGS_SOFT = {k: v for k, v in STAND.items() if "Leg" in k or k.startswith("foot")}
 # a hand raised beside the head, above its middle, palm out
 ARM_WAVE = {"shoulder.L": [("y", -10)], "upperArm.L": [("y", -46), ("z", -6)], "lowerArm.L": [("y", -32)],
             "hand.L": [("y", 0)]}
-# the hand under the chin, the elbow forward and low
-ARM_THINK = {"shoulder.L": [("z", -15)], "upperArm.L": [("y", -34), ("z", -82)],
-             "lowerArm.L": [("z", -80), ("y", 0)], "hand.L": [("z", 20)]}
+# the mitten against the lower jaw on its own side (R4-07: not on the
+# chest), the shoulder up and forward, the head tilted into it (THINK_HEAD);
+# found by a search that keeps the mitten touching the jaw, not in it
+ARM_THINK = {"shoulder.L": [("z", -10), ("y", -14)], "upperArm.L": [("y", -22), ("z", -48)],
+             "lowerArm.L": [("z", -75), ("y", -30)], "hand.L": [("z", 20)]}
+THINK_HEAD = {"head": [("y", -8), ("x", -2), ("z", 4)], "neck": [("y", -3)], "chest": [("x", 3), ("y", -3)]}
 # both hands held together in front of the belly
 HANDS_TOGETHER = {"shoulder.LR": [("z", -22)], "upperArm.LR": [("z", -62), ("y", 44)], "lowerArm.LR": [("z", -62)]}
-ARM_POINT_FORWARD = {"upperArm.L": [("z", -88), ("y", 0)], "lowerArm.L": [("z", -4)]}
+# pointing at the viewer (R4-04): the arm forward and up, the mitten at the
+# lower face's height and out beside it, clear of the belly, the elbow
+# nearly straight, the wrist bent down so the pointing lobe aims ahead
+ARM_POINT_FORWARD = {"shoulder.L": [("z", -14), ("y", -8)], "upperArm.L": [("y", -28), ("z", -58)],
+                     "lowerArm.L": [("z", -6)], "hand.L": [("y", 12)]}
 ARM_POINT_SIDE = {"upperArm.L": [("y", -6), ("z", -10)], "lowerArm.L": [("z", -4)]}
 # pointing at something high (R1-04): the arm up beside the head, the
 # shoulder shrugged, and the spine and chest leaning away from the arm, so
@@ -783,9 +811,14 @@ LEAN_FROM_RIGHT = {"spine": [("y", 6)], "chest": [("x", -6), ("y", 8)], "neck": 
 # the shoulder forward, nearly straight at chest height, and the body
 # turning towards the target (common.gesture.point_across), so the arm's
 # line runs across the far side of the body instead of ending on the belly
-ARM_POINT_ACROSS = {"shoulder.L": [("z", -25), ("y", -4)], "upperArm.L": [("z", -82), ("y", -10)],
+ARM_POINT_ACROSS = {"shoulder.L": [("z", -25), ("y", -4)], "upperArm.L": [("y", -8), ("z", -82)],
                     "lowerArm.L": [("z", -4)], "hand.L": [("z", 6)]}
-POINT_ACROSS = GS.point_across(ARM_POINT_ACROSS, turn=18, lean=5, look=30, spine_share=0.4)
+# R3-05: the whole bee turns towards the target, a step from the hips (the
+# feet stay put), the spine and chest further, the head further still, so
+# the arm points along its own front and the mitten leaves the far side of
+# the body as the viewer sees it
+POINT_ACROSS = GS.point_across(ARM_POINT_ACROSS, turn=20, lean=6, look=48, spine_share=0.4, hips=26)
+POINT_FORWARD = GS.point_forward(ARM_POINT_FORWARD, turn=6, lean=6, nod=5, tilt=4)
 POINT_HIGH = GS.point_high(ARM_POINT_HIGH, lean=13, spine_share=0.45)
 ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 35)], "lowerArm.L": [("z", -4)]}
 LOOK_UP = {"head": [("x", -18)], "neck": [("x", -8)], "chest": [("x", -6)]}
@@ -794,6 +827,15 @@ LOOK_UP = {"head": [("x", -18)], "neck": [("x", -8)], "chest": [("x", -6)]}
 def right(pose_l):
     """Write a one-sided pose in the left side's terms and put it on the right."""
     return {k.replace(".L", ".R"): mirror_turns(v) for k, v in pose_l.items()}
+
+
+def layered(*poses):
+    """Poses added one over the other, bone by bone (a bone's turns join)."""
+    out = {}
+    for p in poses:
+        for k, v in expand_pose(p).items():
+            out[k] = out.get(k, []) + v
+    return out
 
 
 ease_in_out = A.ease
@@ -810,6 +852,7 @@ def wave(t):
     p["hand.R"] = mirror_turns([("y", (6 - 18 * sw) * up)])
     p["upperArm.R"] = p["upperArm.R"] + mirror_turns([("z", 4 * sw * up)])
     p.update({k: list(v) for k, v in ARM_REST.items()})
+    p.update(LEGS_SOFT)
     p.update({"head": [("y", 8 * up), ("z", -10 * up), ("x", -4 * up)], "chest": [("y", 4 * up)],
               "spine": [("y", 2 * up)], "feeler.LR.1": [("x", 6 * sw * up)]})
     return p
@@ -821,11 +864,14 @@ def think(t):
     a = math.sin(t * G.TAU)
     pat = max(0.0, math.sin(t * G.TAU * 3)) ** 2
     p = {k: list(v) for k, v in ARM_REST.items()}
+    p.update(LEGS_SOFT)
     p.update(right(ARM_THINK))
     p["hand.R"] = p["hand.R"] + mirror_turns([("z", -3 * pat)])
     p["lowerArm.R"] = p["lowerArm.R"] + mirror_turns([("z", -2 * pat)])
-    p.update({"head": [("y", -3 + 1.5 * a), ("x", -2), ("z", 4)], "chest": [("x", 1)],
-              "feeler.LR.1": [("x", -6 + 3 * a)]})
+    p.update({k: list(v) for k, v in THINK_HEAD.items()})
+    # the head rocks a little against the hand
+    p["head"] = [("y", -8 + 1.5 * a), ("x", -2), ("z", 4)]
+    p["feeler.LR.1"] = [("x", -6 + 3 * a)]
     return p
 
 
@@ -880,7 +926,7 @@ idle = A.Idle(STAND, HIP, ANKLE, cycle=120, chest=4.0, spine=2.5, shift=0.04, he
               accents=[(0.30, 0.12, _wing_shiver), (0.74, 0.10, _feeler_twitch)])
 
 # the foot's underside, (forward, up) from the ankle at rest, for the walk
-SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - FOOT_R[1] * math.cos(a))
+SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - FOOT_SOLE_FLAT * FOOT_R[1] * math.cos(a))
         for a in [math.radians(x) for x in range(-90, 91, 10)]]
 
 
@@ -899,7 +945,7 @@ WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.62, cycle=18, duty=0.56, lift=0.0
               twist=4, arm=18, arms={"shoulder.L": [("y", family.SHOULDER_DROP)], "upperArm.L": [("y", 44), ("z", -14)],
                                      "lowerArm.L": [("z", -30)]},
               extra=_walk_parts, lean=4, bounce=0.035, head_bob=3, arm_style="pump", pump=18,
-              hip_shift=0.035, hip_roll=3.5, chest_counter=1.5, head_tilt=1.5, narrow=0.15)
+              hip_shift=0.04, hip_roll=5, chest_counter=2.5, head_tilt=2, narrow=0.15)
 walk = WALK
 
 
@@ -997,13 +1043,13 @@ STRESS = {
                   "head": [("y", 8), ("z", -10), ("x", -4)]},
     "wave-low": {**ARM_REST, **right({**ARM_WAVE, "lowerArm.L": [("y", -14)], "hand.L": [("y", 22)]}),
                  "head": [("y", 8), ("z", -10)]},
-    "think": {**ARM_REST, **right(ARM_THINK), "head": [("y", -4.5), ("x", -2), ("z", 4)]},
+    "think": {**ARM_REST, **LEGS_SOFT, **right(ARM_THINK), **THINK_HEAD},
     "hands-together": dict(HANDS_TOGETHER),
-    "point-forward": {**ARM_REST, **right(ARM_POINT_FORWARD)},
+    "point-forward": layered(ARM_REST, LEGS_SOFT, GS.pose_only(POINT_FORWARD)),
     "point-side": {**ARM_REST, **right(ARM_POINT_SIDE)},
     "point-both-sides": {**ARM_POINT_SIDE, **right(ARM_POINT_SIDE)},
     "point-high": {**ARM_REST, **GS.pose_only(POINT_HIGH)},
-    "point-across": {**ARM_REST, **GS.pose_only(POINT_ACROSS)},
+    "point-across": layered(ARM_REST, LEGS_SOFT, GS.pose_only(POINT_ACROSS)),
     "point-behind": {**ARM_REST, **right(ARM_POINT_BEHIND), "head": [("z", -40)], "neck": [("z", -15)]},
     "crouch": {**STAND, "upperLeg.LR": [("x", -50)], "lowerLeg.LR": [("x", 85)], "foot.LR": [("x", -35)],
                "chest": [("x", 10)], "loc": {"hips": (0, -0.09, 0.05)}},
@@ -1021,16 +1067,24 @@ STRESS = {
 
 GESTURES = ["arms-rest", "wave-high", "think", "hands-together", "point-forward", "point-side", "point-high",
             "point-across", "point-behind", "arms-up", "head-up", "head-tilt-left"]
+# the face each gesture shows on the sheet: the gaze and the pointing mitten
+# (family.HAND_POINT) that common.gesture suggests
+GESTURE_FACE = {"point-forward": GS.face_of(POINT_FORWARD), "point-across": GS.face_of(POINT_ACROSS),
+                "point-high": GS.face_of(POINT_HIGH), "point-side": {family.HAND_POINT["R"]: 1.0},
+                "point-behind": {family.HAND_POINT["R"]: 1.0, "lookRight": 0.8}, "think": {"lookUp": 0.6, "lookRight": 0.25}}
 
 
 def gestures_sheet(ctx):
     """The gestures the arm range is for, front and three-quarter, larger than the stress sheet."""
+    from common import render as RN
     from common import rig as R
     paths = []
     for n in GESTURES:
         R.apply_pose(ctx["arm"], STRESS[n])
+        RN.set_face(GESTURE_FACE.get(n, {}))
         for az, v in ((0, "front"), (-35, "3/4")):
             paths.append(ctx["tile"](f"gesture-{n}-{v}", f"{n}, {v}", az=az, w=300, h=360))
+    RN.set_face({})
     return [ctx["montage"](paths, 6, os.path.join(ctx["rd"], "gestures.png"))]
 
 

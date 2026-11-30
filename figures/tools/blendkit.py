@@ -580,6 +580,23 @@ class Renderer:
         self.band.parent = self.cam
         self.code = hashlib.sha1(open(__file__, "rb").read() + open(sys.argv[sys.argv.index("--python") + 1] if "--python" in sys.argv else __file__, "rb").read()).hexdigest()[:8]
         self.blend_stamp = str(os.path.getmtime(bpy.data.filepath)) if bpy.data.filepath else ""
+        # R4-11: less render grain. More shadow rays and a wider soft filter
+        # on top of the jitter (the grain under a big head looked like
+        # texture noise), and see-through materials (wings) blended in their
+        # faces' order, as glTF BLEND draws them, instead of dithered speckle.
+        # (The tools read the built .blend; materials.set_texture names the
+        # cut-out node "cutout".)
+        for attr, val in (("shadow_ray_count", 3), ("shadow_step_count", 12)):
+            if hasattr(sc.eevee, attr):
+                setattr(sc.eevee, attr, val)
+        for m in bpy.data.materials:
+            node = m.node_tree.nodes.get("Principled BSDF") if m.use_nodes and m.node_tree else None
+            # a hard cut-out (glTF MASK, the "cutout" node) has no speckle; it stays
+            if node and node.inputs["Alpha"].is_linked and m.surface_render_method == "DITHERED" \
+                    and not m.node_tree.nodes.get("cutout"):
+                m.surface_render_method = "BLENDED"
+                if hasattr(m, "use_transparency_overlap"):
+                    m.use_transparency_overlap = True
 
     def light(self, name, loc, energy, size, colour=(1, 1, 1)):
         ld = bpy.data.lights.new("review-tools-" + name, "AREA")
@@ -590,6 +607,8 @@ class Renderer:
             ld.use_shadow_jitter = True  # soft shadows without grain (R3-11)
         except AttributeError:
             pass
+        if hasattr(ld, "shadow_filter_radius"):
+            ld.shadow_filter_radius = 2.0  # R4-11
         ob.location = loc
         d = Vector((0, 0, 0.4)) - Vector(loc)
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()

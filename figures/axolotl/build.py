@@ -112,14 +112,15 @@ EYE = "#0E0C12"                   # the family's near-black for the eyes and the
 PINK = "#FF7D92"                  # tongue and blush
 
 
-def preset(id_, name, body, belly, gills, fringe, fin, eye=EYE, top=None, under=0.84, note=""):
+def preset(id_, name, body, belly, gills, fringe, fin, eye=EYE, top=None, under=0.84, muzzle=None, note=""):
     """A colour preset: body, a belly (None: a soft lighter tint of the
     body, R2-10), gills clearly deeper than the body, a lighter fringe on
     them and a fin a shade deeper; top: a colour the top of the head fades
     to (pale presets: so the light does not wash it out); under: how much
-    darker the underside of the head and body is, or the shadow's colour."""
+    darker the underside of the head and body is, or the shadow's colour;
+    muzzle: a paler soft patch round the eyes and the mouth (dark presets)."""
     colours = {"body": body, "belly": belly or P.mix(body, "#FFFFFF", BELLY_TINT), "gills": gills,
-               "fringe": fringe, "fin": fin, "eye": eye, "top": top,
+               "fringe": fringe, "fin": fin, "eye": eye, "top": top, "muzzle": muzzle,
                "under": under if isinstance(under, str) else P.darker(body, under)}
     return dict(id=id_, name=name, note=note, show=[], colours=colours, wing_alpha=1.0, shapes={})
 
@@ -131,10 +132,13 @@ KINDS = [
            note="Leucistic: soft pastel pink, a lighter belly, deeper pink gills and fin, a rosier top."),
     preset("wild", "Wild", "#94724F", "#C2A47E", "#5C5A2C", "#857C42", "#7D5E40", eye="#1A1512", under=0.86,
            note="Warm brown with olive gills and a sandy belly."),
-    preset("gold", "Gold", "#F3BA36", None, "#E85C1C", "#F28A38", "#E69626", under=0.86,
-           note="Yellow-gold with orange gills."),
-    preset("cyan", "Cyan", "#8CCFE4", None, "#0E9CC0", "#F27AA8", "#62B8D4", top="#68B6D4",
-           note="Icy pale cyan with cyan gills fringed in pink."),
+    # R4-05: a light butter gold with a cream belly, not a heavy mustard
+    preset("gold", "Gold", "#FFD877", "#FFEFC2", "#FF9A3C", "#FFBA6A", "#F5BE58", top="#F8C85C", under=0.88,
+           note="Light butter gold with a cream belly and orange gills."),
+    # R4-05: very pale, nearly white, with a cool blue shadow so the form
+    # still shows, cyan gills fringed in pink
+    preset("cyan", "Cyan", "#E9F6FA", "#F7FCFD", "#45C6E0", "#F08AAE", "#B4E0EC", top="#CBE8F1",
+           under="#A9D2E0", note="Very pale, nearly white, with cyan gills fringed in pink."),
     preset("blue", "Blue", "#4A68DA", "#7C94EC", "#FF8420", "#FFB04E", "#3550C2", eye="#121630", under=0.86,
            note="The rare one: deep blue with orange gills."),
     preset("lavender", "Lavender", "#B39AEC", None, "#7440D8", "#9B72EA", "#9276E0", top="#9C80E2",
@@ -144,9 +148,12 @@ KINDS = [
     # near-white, so its shading is a warm rosy shadow, not grey
     preset("albino", "Albino", "#F4E2DA", "#FAF0EA", "#DE2848", "#EC5672", "#F2B6C0", eye="#561424",
            top="#EACABF", under="#D8A99E", note="White with a warm blush, red gills and deep red eyes."),
-    # charcoal: a lighter top and a deeper underside, so the form shows
-    preset("melanoid", "Melanoid", "#5C546A", "#6A627C", "#7B6E92", "#9286A8", "#4A4358", eye="#110F15",
-           top="#6E6682", under=0.74, note="Soft charcoal all over, gills a shade lighter."),
+    # charcoal: a lighter top and a deeper underside, so the form shows; a
+    # paler muzzle round the eyes and the mouth keeps the face readable at
+    # 64 px (R4-05, as the dark bee kinds' face patch)
+    preset("melanoid", "Melanoid", "#5F596F", "#6E6780", "#8C80A8", "#A397BC", "#4C4559", eye="#110F15",
+           top="#6E6682", under=0.74, muzzle="#9A93AA",
+           note="Soft charcoal all over with a paler muzzle, gills a shade lighter."),
 ]
 ACCESSORIES = [dict(id="none", name="None", show=[])]
 VALIDATE_KINDS = ["pink"]         # the presets differ only in their textures: one pass checks them all
@@ -195,6 +202,9 @@ ATLAS = body_atlas()
 # BELLY_T of the body's height, BELLY_U turns round and BELLY_H high (half
 # sizes), with a soft edge BELLY_SOFT wide (R1-09)
 BELLY_T, BELLY_U, BELLY_H, BELLY_SOFT = 0.34, 0.15, 0.27, 0.45
+# the muzzle patch (R4-05): pitch of its middle, half width and half height
+# and the soft edge, degrees on the head: round both eyes and the mouth
+MUZZLE = (-10.0, 46.0, 25.0, 9.0)
 
 
 def paint(texdir):
@@ -219,6 +229,8 @@ def paint(texdir):
         cv.over("head", c["under"], 0.5 * T.smoothstep(-38.0, -88.0, Pt))
         if c["top"]:
             cv.over("head", c["top"], T.smoothstep(14.0, 70.0, Pt))
+        if c["muzzle"]:
+            cv.patch("head", 0, MUZZLE[0], MUZZLE[1], MUZZLE[2], c["muzzle"], soft=MUZZLE[3])
         # the blush, a soft tint on each cheek (no see-through face material)
         for s in (1, -1):
             yaw = s * (FACE.eye_x + FACE.blush_at[0])
@@ -245,9 +257,11 @@ def paint(texdir):
         bot = np.array([p["bot"] for p in prof])[None, :]
         y = TAIL_V[0] + Yt * (TAIL_V[1] - TAIL_V[0])
         lim = np.where(y >= 0, top, bot)
+        # (R3-08: no dark rim; the membrane pales towards its rounded edge,
+        # as a real fin is thinner and lighter there)
         fin = T.smoothstep(0.80, 1.45, np.abs(y) / np.maximum(hb, 1e-4))
-        cv.over("tail", c["fin"], fin)
-        cv.over("tail", P.darker(c["fin"], 0.92), fin * T.smoothstep(0.65, 1.0, np.abs(y) / np.maximum(lim, 1e-4)))
+        cv.over("tail", c["fin"], 0.85 * fin)
+        cv.over("tail", P.mix(c["fin"], "#FFFFFF", 0.22), 0.6 * fin * T.smoothstep(0.6, 1.0, np.abs(y) / np.maximum(lim, 1e-4)))
         cv.over("tail", c["under"], 0.30 * T.smoothstep(-0.2, -1.0, y / np.maximum(hb, 1e-4)) * (1 - fin))
         body_png = cv.finish(os.path.join(texdir, f"body-{k['id']}.png"))
         k["textures"] = {"body": body_png, "face": face_png}
@@ -348,7 +362,7 @@ def tail_profile(s):
     if q < 0:
         ft = ridge
     else:
-        top_t = (0.285 + 0.075 * G.smoothstep((q - 0.1) / 0.6)) * (1 - 0.25 * G.smoothstep((q - 0.7) / 0.3))
+        top_t = (0.285 + 0.075 * G.smoothstep((q - 0.1) / 0.6)) * (1 - 0.32 * G.smoothstep((q - 0.68) / 0.32))
         ft = max(0.045, top_t - hb)
     fb = 0.11 * G.smoothstep((q - 0.25) / 0.45) * (1 - 0.3 * G.smoothstep((q - 0.7) / 0.3))
     k = 1.0
@@ -357,7 +371,10 @@ def tail_profile(s):
     k *= math.sqrt(G.smoothstep(s / 0.05))   # closed deep in the rump
     hb, w, ft, fb = hb * k, w * k, ft * k, fb * k
     # the crests are a soft plush membrane, thicker where they meet the body
-    wf = 0.040 + 0.015 * (1 - G.smoothstep((q + 0.1) / 0.5))
+    # and towards the root, thinning gradually to a rounded edge (R3-08)
+    # (the ridge on the rump keeps its old thickness: it lies close to the
+    # back when the spine bends forward)
+    wf = 0.040 + 0.015 * (1 - G.smoothstep((q + 0.1) / 0.5)) + 0.012 * G.smoothstep((q - 0.05) / 0.25)
     return dict(q=q, hb=hb, w=w, top=hb + ft, bot=hb + fb, wf=min(wf, 0.8 * w))
 
 
@@ -377,7 +394,13 @@ def _tail_contour(p, ring):
         body = w * math.sqrt(max(0.0, 1 - (y / hb) ** 2)) if abs(y) < hb else 0.0
         if lim <= hb * 1.02:
             return body
-        fin = wf * math.sqrt(max(0.0, 1 - (y / lim) ** 2)) ** 0.6
+        # a wedge that thins towards its edge and rounds off there (R3-08:
+        # no flat plate of even thickness, which read as a hard-edged shell)
+        # The ridge on the rump keeps the fuller section it had, so it
+        # meets the back as before.
+        e = max(0.0, 1 - (y / lim) ** 2)
+        k_w = G.smoothstep(p["q"] / 0.3)
+        fin = wf * ((1 - k_w) * e ** 0.3 + k_w * (0.35 * math.sqrt(e) + 0.65 * e))
         kk = 0.07 * min(1.0, (lim - abs(y)) / 0.06)
         h = min(1.0, max(0.0, 0.5 + 0.5 * (body - fin) / kk)) if kk > 0 else float(body > fin)
         return fin + (body - fin) * h + kk * h * (1 - h)
@@ -633,12 +656,24 @@ def _wider(fn, k):
     return g
 
 
-def grin(w, up, thick, mid=0.0):
+GRIN_BOOST = 0.4                 # R4-12: the stroke this much thicker at its middle than face.arc's, easing to the corners
+
+
+def grin(w, up, thick, mid=0.0, boost=GRIN_BOOST):
     """A closed smile: a stroke along an arc w half-wide, its corners up
-    above its middle (face.arc, a U)."""
+    above its middle (face.arc, a U), thickened towards its middle by
+    boost so it holds at 64 px (R4-12)."""
     a = 2 * math.atan2(up, w)            # half the arc's angle
     R = w / math.sin(a)
-    return F.arc(R, 2 * a, thick, mid, up=False)
+    base = F.arc(R, 2 * a, thick, mid, up=False)
+    centre = F.arc(R, 2 * a, 0.0, mid, up=False)
+
+    def fn(u, v):
+        x, y = base(u, v)
+        cx, cy = centre(u, v)
+        k = 1 + boost * (1 - u * u)
+        return cx + (x - cx) * k, cy + (y - cy) * k
+    return fn
 
 
 def mouth_shapes(spec):
@@ -836,7 +871,16 @@ THINK_L = {"shoulder.L": [("z", -8), ("y", 0)], "upperArm.L": [("y", -36), ("z",
            "lowerArm.L": [("z", -50), ("y", 0)], "hand.L": [("y", -10)]}
 THINK_BODY = {"spine": [("x", 3), ("y", -3)], "chest": [("x", 5)], "neck": [("y", -2)],
               "head": [("y", -4), ("z", -8)]}   # right hand up
-POINT_FWD_L = {"upperArm.L": [("y", 4), ("z", -66)], "lowerArm.L": [("z", -4)], "shoulder.L": [("z", -16)]}
+# pointing forward, at the viewer (R4-04): the arm reaching forward and up
+# ("y" before "z" lifts the forward arm), the mitten out beside the chin
+# under the broad head, clear of the belly, the elbow nearly straight, the
+# pointing mitten (family.HAND_POINT); the chest turns the shoulder forward
+# and leans in (common.gesture)
+POINT_FWD_L = {"shoulder.L": [("z", -14), ("y", -10)], "upperArm.L": [("y", -26), ("z", -42)],
+               "lowerArm.L": [("z", -6)], "hand.L": [("y", 10)]}
+# (the broad head sits low over the raised mitten: it nods only a little and
+# tilts away from the hand, not towards it)
+POINT_FORWARD = GS.point_forward(POINT_FWD_L, turn=6, lean=4, nod=2, tilt=-4)
 POINT_SIDE_L = {"upperArm.L": [("y", 8), ("z", -15)], "lowerArm.L": [("z", -4)]}
 # both hands resting on the tummy (the arms are too short to meet in front)
 HANDS_L = {"shoulder.L": [("z", -16)], "upperArm.L": [("y", 20), ("z", -55)], "lowerArm.L": [("z", -30), ("y", -10)]}
@@ -849,12 +893,16 @@ LOOK_UP = {"head": [("x", -20)], "neck": [("x", -6)], "chest": [("x", -6)]}
 POINT_HIGH_L = {"shoulder.L": [("z", -8), ("y", -30)], "upperArm.L": [("y", -30), ("z", 0)], "lowerArm.L": [("y", 0)]}
 LEAN_FROM_L = {"head": [("y", -10)], "neck": [("y", -6)], "spine": [("y", -6)]}
 LEAN_FROM_R = {k: [(a, -d) for a, d in v] for k, v in LEAN_FROM_L.items()}
-# pointing across (R3-05): the arm swung forward past the front at chest
-# height, the elbow nearly straight, the spine and chest turning towards the
-# target (common.gesture), so the arm's line leaves the body
-POINT_ACROSS_L = {"shoulder.L": [("z", -16), ("y", -6)], "upperArm.L": [("y", 0), ("z", -62)],
-                  "lowerArm.L": [("z", -14)]}
-POINT_ACROSS = GS.point_across(POINT_ACROSS_L, turn=8, lean=4, look=30, spine_share=0.4)
+# pointing across (R3-05): the arm swung forward to its limit at the upper
+# chest, a little raised and nearly straight, with the pointing mitten; the
+# whole figure turns from the hips towards the target (the feet stay put)
+# and the spine and chest turn on, so the arm's line runs across the front
+# of the body and the head and eyes lead (common.gesture). The short arm
+# cannot reach past the far side of the broad body from the front; the turn
+# and the gaze carry it.
+POINT_ACROSS_L = {"shoulder.L": [("z", -16), ("y", -8)], "upperArm.L": [("y", -10), ("z", -62)],
+                  "lowerArm.L": [("z", -6)], "hand.L": [("y", 6)]}
+POINT_ACROSS = GS.point_across(POINT_ACROSS_L, turn=8, lean=4, look=50, spine_share=0.4, hips=28)
 POINT_BEHIND_L = {"shoulder.L": [("z", 0)], "upperArm.L": [("y", 10), ("z", 50)], "lowerArm.L": [("z", 0)]}
 # both arms up and out (the stretch in wind-down), the hands beside the head
 ARMS_UP = {"shoulder.LR": [("z", -10), ("y", -20)], "upperArm.LR": [("y", -20), ("z", 0)],
@@ -865,9 +913,10 @@ def REVIEW_POSES():
     """Poses for the assistant's reach, with the face each shows (iteration renders)."""
     return {
         "look-up": (merge(STAND, LOOK_UP), {"lookUp": 1.0}),
-        "point-high": (STRESS["point-high-look"], {"lookUp": 1.0, "lookRight": 0.5}),
-        "point-across": (STRESS["point-across"], POINT_ACROSS["face"]),
-        "point-behind": (STRESS["point-behind"], {"lookRight": 1.0}),
+        "point-high": (STRESS["point-high-look"], GESTURE_FACE["point-high-look"]),
+        "point-forward": (STRESS["point-forward"], GS.face_of(POINT_FORWARD)),
+        "point-across": (STRESS["point-across"], GS.face_of(POINT_ACROSS)),
+        "point-behind": (STRESS["point-behind"], GESTURE_FACE["point-behind"]),
         "wave": (merge(STRESS["wave"], gills(0.35)), {"smile": 0.85}),
         "think": (STRESS["think"], {"lookUp": 0.6, "lookRight": 0.25}),
         "elbow-max": (STRESS["elbow-max"], {}),
@@ -959,32 +1008,71 @@ SOLE = [(FOOT_C[2] - ANKLE[2] + FOOT_R[2] * math.sin(a), FOOT_C[1] - ANKLE[1] - 
         for a in [math.radians(x) for x in range(-90, 91, 10)]]
 
 
-# the waddle's weight from the front (R3-10): the hips shift over the planted
-# foot and roll, the chest counter-rolls and the head counter-tilts, the
-# tail swings the other way as a counterweight
-WADDLE_ROLL, WADDLE_TAIL = 7.0, 15.0
-WADDLE_SHIFT, WADDLE_HIP_ROLL = 0.045, 6.0   # a 7 degree hip roll brings a swinging foot into the belly's bottom
+# The waddle (R2-08, R3-10): a penguin's rock rather than a person's walk.
+# The whole figure tips over the planted foot as one soft mass: the hips
+# shift over it and the pelvis tips the same way (a negative hip_roll: the
+# planted hip lowers, the swinging hip lifts, which carries the swinging
+# foot clear of the belly), the chest leans on over it. The big head rides
+# the rock a beat late and counter-tilts part of it back. The arms are
+# held a little out; the one on the swinging side lifts out for balance and
+# both dip and spring back with each landing. The tail swings wide against
+# the rock in an S, and the gills and the tail droop on each landing and
+# spring back after it, a beat behind the body.
+WADDLE_ROLL, WADDLE_CHEST = 9.0, 3.0      # the upper body's rock over the planted foot: 12 degrees in all
+WADDLE_SHIFT, WADDLE_HIP_ROLL = 0.05, -5.0  # 1.5 cm over the planted foot; the pelvis tips with the rock
+WADDLE_HEAD = dict(follow=0.55, lag=0.55)  # the head's share of the rock (the rest counter-tilted) and its lag, radians
+WADDLE_ARMS = dict(out=5.0, balance=9.0, dip=3.5, lag=0.07)   # degrees; lag in cycles after each landing
+WADDLE_TAIL = dict(swing=(15.0, 21.0), wave=1.2, droop=(6.0, 9.0))   # tail.1, tail.2; wave: radians down the tail
+WADDLE_GILLS = dict(droop=8.0, lag=0.09, flick=5.0)
+WADDLE_SQUASH = 2.5                       # degrees the chest dips forward on each landing
+_LAND = 0.035                             # the body's lowest point after each landing (the bounce's dip), cycles
 
 
 def _walk_parts(t, state):
-    """The waddle (R2-08): the tail swishes in an S against the body's roll
-    (to the right as the body rolls left), its second bone a little behind
-    the first; the gills bob twice a cycle and flick back at each push-off."""
-    ph = G.TAU * (t - WALK.duty / 2)          # the roll's phase (anim.Walk)
+    """The waddle's own layer over anim.Walk (whose head counter-tilt is
+    off here): the head's lagging rock, the arms out and balancing, the
+    tail swinging wide in an S against the rock and drooping on each
+    landing, the gills drooping a beat after each landing and flicking back
+    at each push-off."""
+    ph = G.TAU * (t - WALK.duty / 2)          # the rock's phase (anim.Walk): + over the left foot
+    rock = WALK.sway + WALK.chest_counter     # the chest's roll in the world, degrees
+    H = WADDLE_HEAD
+    head = H["follow"] * rock * math.cos(ph - H["lag"]) - rock * math.cos(ph)
+    # the landing's squash: the chest dips forward just after each contact
+    # and the head nods after it (anim.Walk's head_bob), then both spring back
+    land = math.cos(2 * G.TAU * (t - _LAND - 0.02))
+    p = {"head": [("y", head)], "chest": [("x", WADDLE_SQUASH * land)]}
+    # the arms: a little out, the swinging side's lifting out for balance,
+    # both dipping just after each landing and springing back
+    Aw = WADDLE_ARMS
+    dip = math.cos(2 * G.TAU * (t - _LAND - Aw["lag"]))
+    bal = math.cos(ph - 0.4)
+    for side, s in (("L", 1), ("R", -1)):
+        out = Aw["out"] + Aw["balance"] * (0.5 - 0.5 * s * bal) - Aw["dip"] * dip
+        p[f"upperArm.{side}"] = [("y", -s * out)]
+    # the tail: wide against the rock, the second bone behind the first (an
+    # S), and a droop on each landing sent down it
+    Tw = WADDLE_TAIL
+    for i in range(2):
+        sw = Tw["swing"][i] * math.cos(ph - Tw["wave"] * i)
+        droop = Tw["droop"][i] * math.cos(2 * G.TAU * (t - _LAND - 0.06 - 0.05 * i))
+        p[f"tail.{i + 1}"] = [(TURN, sw), (LIFT, droop)]
+    # the gills: down a beat after each landing, up after it (top a little
+    # later than low), flicked back at each push-off
+    Gw = WADDLE_GILLS
     flick = WALK.push_off(t)
-    p = {"tail.1": [(TURN, WADDLE_TAIL * 0.8 * math.cos(ph))],
-         "tail.2": [(TURN, WADDLE_TAIL * 1.1 * math.cos(ph - 1.0))]}
-    bob = {f"gill-{g}.LR.1": [(SWING, 5 * flick), (SPREAD, 3 * math.sin(2 * G.TAU * t + i * 0.7))]
-           for i, g in enumerate(GILL_NAMES)}
-    return merge(p, bob)
+    for i, g in enumerate(("low", "mid", "top")):
+        d = Gw["droop"] * math.cos(2 * G.TAU * (t - _LAND - Gw["lag"] - 0.025 * i))
+        p[f"gill-{g}.LR.1"] = [(SWING, Gw["flick"] * flick), (SPREAD, d)]
+    return p
 
 
-# a waddle: short quick steps, the body rocking side to side, a small
-# bounce, the stubby arms flapping out a little with each step
-WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.36, cycle=24, duty=0.6, lift=0.045, bob=0.025, sway=WADDLE_ROLL,
-              twist=3, arm=8, arms=ARM_REST, bounce=0.018, head_bob=2.5, arm_style="flap", arm_out=8,
-              hip_shift=WADDLE_SHIFT, hip_roll=WADDLE_HIP_ROLL, chest_counter=3.0, head_tilt=3.0, narrow=-0.15,
-              extra=_walk_parts)
+# a waddle: short quick steps, the body rocking side to side over the
+# planted foot, a bounce on each landing, the arms out
+WALK = A.Walk(HIP, KNEE, ANKLE, SOLE, stride=0.36, cycle=24, duty=0.6, lift=0.045, bob=0.035, sway=WADDLE_ROLL,
+              twist=4, arm=9, arms=ARM_REST, bounce=0.024, head_bob=5.0, arm_style="swing", lean=2.0,
+              hip_shift=WADDLE_SHIFT, hip_roll=WADDLE_HIP_ROLL, chest_counter=WADDLE_CHEST, head_counter=0.0,
+              head_tilt=0.0, narrow=-0.15, extra=_walk_parts)
 walk = WALK
 
 
@@ -1077,7 +1165,7 @@ STRESS = {
     "wave-out": merge(WAVE_FREE_L, right({**WAVE_L, "lowerArm.L": [("y", 0), ("z", WAVE_SWING["depth"])],
                                           "hand.L": [("y", WAVE_SWING["hand"])]}), WAVE_BODY),
     "think": merge(ARMS_DOWN_L, right(THINK_L), THINK_BODY, {"head": [("x", 1)]}),
-    "point-forward": merge(ARMS_DOWN_L, right(POINT_FWD_L)),
+    "point-forward": merge(ARMS_DOWN_L, GS.pose_only(POINT_FORWARD)),
     "point-left": merge(right(ARMS_DOWN_L), POINT_SIDE_L, {"head": [("z", 25)]}),
     "point-right": merge(ARMS_DOWN_L, right(POINT_SIDE_L), {"head": [("z", -25)]}),
     "hands-together": dict(HANDS_TOGETHER),
@@ -1113,18 +1201,26 @@ STRESS = {
     "tail-up": with_stand(tail(lift=15, full=True)),
 }
 
+# the face each gesture shows on the sheet: the gaze and the pointing mitten
+GESTURE_FACE = {"point-forward": GS.face_of(POINT_FORWARD), "point-across": GS.face_of(POINT_ACROSS),
+                "point-behind": {family.HAND_POINT["R"]: 1.0, "lookRight": 0.8},
+                "point-high-look": {family.HAND_POINT["R"]: 1.0, "lookUp": 1.0, "lookRight": 0.5},
+                "think": {"lookUp": 0.6, "lookRight": 0.25}, "wave": {"smile": 0.85}}
 GESTURES = ["arms-rest", "wave", "think", "hands-together", "point-forward", "point-high-look", "point-across",
             "point-behind", "look-up", "arms-up", "gills-flared", "head-tilt-left"]
 
 
 def gestures_sheet(ctx):
     """The gestures the arm range is for, front and three-quarter, larger than the stress sheet."""
+    from common import render as RN
     from common import rig as R
     paths = []
     for n in GESTURES:
         R.apply_pose(ctx["arm"], STRESS[n])
+        RN.set_face(GESTURE_FACE.get(n, {}))
         for az, v in ((0, "front"), (-35, "3/4")):
             paths.append(ctx["tile"](f"gesture-{n}-{v}", f"{n}, {v}", az=az, w=300, h=360))
+    RN.set_face({})
     return [ctx["montage"](paths, 6, os.path.join(ctx["rd"], "gestures.png"))]
 
 

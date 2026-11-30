@@ -73,7 +73,8 @@ class Part:
         face_uvs, if given, is a tuple of (u, v) per corner of each face, for
         UVs with seams (common.uv makes them). Parts with any UVs get a UV
         map "UVMap"; chunks without UVs get (0, 0)."""
-        keys = keys or {}
+        # vertices may carry shape keys of their own (family.hand's pointing mitten)
+        keys = {**getattr(verts, "shape_keys", {}), **(keys or {})}
         off = len(self.verts)
         if face_uvs is not None or self.face_uvs is not None:
             if self.face_uvs is None:
@@ -565,3 +566,41 @@ def mitten(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0,
         v += tv
         f += [tuple(i + o for i in fc) for fc in tf]
     return v, f
+
+
+# The pointing mitten (R3-05, R4-04): the paddle closes into a soft fist and
+# its front, on the thumb's side, stretches into one round lobe (lobe: how
+# far past the fist's end, of the paddle's length), narrower and thinner
+# (finger: its width and thickness, of the paddle's), the thumb tucked in.
+POINT = dict(fist=0.78, lobe=0.95, finger=(0.42, 0.62), at=0.28, spread=0.5)
+
+
+def mitten_point(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0, nu=16, nv=10, **over):
+    """The mitten of mitten() with the same vertices, pointing: use it as
+    the hand's pointing shape key. Arguments as mitten(); over: POINT's."""
+    P = {**POINT, **over}
+    A = Vector(along).normalized()
+    Fr = (Vector(front) - A * Vector(front).dot(A)).normalized()
+    T = A.cross(Fr).normalized()
+    c = Vector(wrist) + A * (length * 0.9)
+    v, f = mitten(wrist, along, front, length, width, thick, thumb, nu, nv)
+    n_paddle = len(ellipsoid((0, 0, 0), (1, 1, 1), nu, nv)[0])
+    fw, ft = P["finger"]
+    out = []
+    for i, p in enumerate(v):
+        d = Vector(p) - c
+        x, y, z = d.dot(A) / length, d.dot(Fr) / width, d.dot(T) / thick
+        if i < n_paddle:
+            # the fist: shorter and a little fuller; the lobe grows out of
+            # its front on the thumb's side, a round-ended finger
+            g = smoothstep((x + 0.1) / 1.1) * math.exp(-((y - P["at"]) / P["spread"]) ** 2)
+            x = x * P["fist"] - (1 - P["fist"]) * 0.3 + g * P["lobe"]
+            y = P["at"] + (y - P["at"]) * (1 - (1 - fw) * g)
+            y *= 0.97
+            z = z * (1.08 - (1.08 - ft) * g)
+        else:
+            # the thumb folds in against the fist
+            x = x * 0.85 - 0.18
+            y = y * 0.82
+        out.append(tuple(c + A * (x * length) + Fr * (y * width) + T * (z * thick)))
+    return out

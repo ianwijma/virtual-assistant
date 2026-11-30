@@ -25,8 +25,12 @@ depth = [0.6, 1.0]
 
 # The mouth shapes are the VRM vowel presets in axolotl.vrm; loudness drives "aa".
 # They add onto every mood's mouth: no expression mutes the mouth, and only
-# the closed-eye ones (happy, relaxed) stop blinking.
+# the closed-eye laugh (happy) stops blinking.
 # Gaze is VRM look-at by expression; its range and origin are in axolotl.vrm.
+# The blink closes the eye over every mood and look (overrideLookAt "blend").
+# addition: handPointLeft and handPointRight are custom expressions in
+# axolotl.vrm that close a mitten into a soft fist with one pointing lobe;
+# the pointing gestures (and a clip's face) set them.
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
@@ -174,7 +178,7 @@ idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }   # with a
 listen = { loops = false, parts = { gills-flare = 0.75 } }
 think = { loops = true, channels = ["right-arm", "head", "spine"], parts = { gill-sway = 0.6 } }   # the mitten on the cheek, leaning into it
 asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, the tail's root swung round to its right
-walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the hips shift and roll over the planted foot, the tail swings against them
+walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the whole figure tips over the planted foot, the head a beat late, the swinging side's arm out for balance, the tail swinging wide against the rock
 wave = { loops = false, channels = ["right-arm", "left-arm", "head", "spine"], parts = { gills-flare = 0.7 } }   # leaning away from the raised arm
 wind-down = { loops = false }
 nod = { loops = false, channels = ["head"] }

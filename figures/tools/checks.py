@@ -28,6 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # ---------------------------------------------------------------------- thresholds
 # id: (what, comparison, threshold, unit, source, provisional)
 PALETTE_PX = 64
+# the blinks, which may blend look-at out (face.override-look-at, R4-01)
+BLINK_EXPRESSIONS = ("blink", "blinkLeft", "blinkRight")
 THRESHOLDS = {
     "proportions.head-share": ("Head height as a share of standing height (to the top of the head; feelers, gills and wing tips left out)", "<=", 0.55, "share", "R1-04: head 52 to 55 % of height", True),
     "reach.hand-above-head-centre": ("Highest hand reach within the declared limits, above the head's middle, in head heights", ">=", 0.0, "head heights", "R1 bar 3: a hand reaches above the head's equator", True),
@@ -49,7 +51,7 @@ THRESHOLDS = {
     "budget.face-shapes": ("Morph targets on the face mesh", "<=", 40, "shapes", "rendering.md budget: about 40 (proposal)", False),
     "face.override-mouth": ("Expressions whose overrideMouth is not none (they mute speech)", "<=", 0, "expressions", "R1-17 / bar 2: speech moves the mouth under every mood", True),
     "face.override-blink": ("Expressions whose overrideBlink is not none", "<=", 0, "expressions", "R1-17 / bar 2: blinking under every mood", True),
-    "face.override-look-at": ("Expressions whose overrideLookAt is not none", "<=", 0, "expressions", "R1-17 (gaze is an expression here)", True),
+    "face.override-look-at": ("Expressions whose overrideLookAt is not none (a blink blending it out is intended)", "<=", 0, "expressions", "R1-17 (gaze is an expression here); R4-01 the blinks blend it", True),
     "face.eye-px-64": ("One eye's height in pixels (what changes when it blinks), the whole figure 64 px tall, front", ">=", 7.0, "px", "R1-02: between the axolotl (6 px here, judged unreadable) and the bee (8 px, readable)", True),
     "face.mouth-px-64": ("Open mouth width in pixels (what changes at aa), the whole figure 64 px tall, front", ">=", 6.0, "px", "R1-02: the bee's mouth (6 px here) reads; the axolotl's (5 px) disappears", True),
     "limits.overlaps-single": ("Joint limits (each end, alone) with new mesh contacts", "<=", 0, "poses", "R1-24 / bar 7: limits safe", True),
@@ -329,7 +331,10 @@ def evaluate(out_dir, inv, meas, toml):
     # face overrides
     ex = inv["expressions"]
     for cid, key in (("face.override-mouth", "override_mouth"), ("face.override-blink", "override_blink"), ("face.override-look-at", "override_look_at")):
-        bad = {k: e[key] for k, e in ex.items() if e[key] != "none"}
+        # R4-01: a blink that blends look-at out is intended (a blink must
+        # close the eye, not leave a sideways slit), so it does not count
+        bad = {k: e[key] for k, e in ex.items() if e[key] != "none"
+               and not (key == "override_look_at" and k in BLINK_EXPRESSIONS and e[key] == "blend")}
         put(cid, len(bad), ", ".join(f"{k} {v}" for k, v in bad.items()) or "none")
     f64 = (meas or {}).get("face64") or {}
     put("face.eye-px-64", f64["eye"]["h"] if f64.get("eye") else None, f"eye box {f64['eye']['w']} x {f64['eye']['h']} px, {f64['eye']['pixels']} px changed" if f64.get("eye") else "",
