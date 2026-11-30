@@ -4,12 +4,12 @@ Every shared element, drawn on a page of its own in each of its states.
 Part of [the visual design](../README.md). The rules the components
 follow are in [components.md](../components.md).
 
-Status: the owner has approved the 25 core components and the films.
-The five mockups are redrawn from them, and the owner has agreed to the
-redraw. All 37 composed components are drawn (the folded call counts as its
-own, drawn on the Call controls page) and approved. The cards of the A2UI
-catalog that have no page yet, and the films of the composed components
-beyond the two made, are still to come.
+Status: the owner has approved the 25 core components and the films, and
+all 37 composed components (the folded call counts as its own, drawn on
+the Call controls page). The five mockups are drawn from both levels, and
+the owner has agreed to the redraw. Level 3, the screens, is next. The
+cards of the A2UI catalog that have no page yet, and the films of the
+composed components beyond the two made, are still to come.
 
 ## How it is built up
 
@@ -17,11 +17,12 @@ beyond the two made, are still to come.
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
 | 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts | Not started |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed | Next |
 
 A level is started when the owner has approved the level under it.
-The five mockups were drawn again from the approved core components,
-to check that everything still fits.
+The five mockups were drawn again from the approved core components and
+again from the approved composed components, to check that everything
+still fits. The owner agreed to both redraws.
 
 ## The core components
 

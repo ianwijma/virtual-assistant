@@ -183,8 +183,8 @@ first release. Each has a spoken form.
   project would accept or list one.
 - Whether A2UI suits screens our own code defines locally, and what it
   costs in latency.
-- How each AI provider produces A2UI, including through a command-line
-  tool.
+- How each AI provider produces A2UI screens, including through a
+  command-line tool.
 - Email, note, device picker, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?

@@ -4,8 +4,9 @@ How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
 Status: agreed for the first release, apart from the character, which
-has a thread of its own. The mockups of each client are agreed. The core
-components and the 37 composed components are approved.
+has a thread of its own. The core components and the 37 composed
+components are approved. The mockups of each client are drawn from them
+and agreed. The screens (level 3 of the component library) are next.
 
 ## What is being designed
 
@@ -177,11 +178,11 @@ everywhere is written in the file of its subject, such as
 3. **Components:** every shared element drawn on a page of its own, in
    [the component library](components/README.md). The core components
    and the 37 composed components are approved. See
-   [components](components.md).
+   [components](components.md). The third level, the screens, is next.
 4. **Low-fidelity mockups** of each client. They show layout and content,
    not polish, so that an agent can combine them with the design language.
-   The five are agreed, and are drawn from the component library. See
-   [mockups](mockups/README.md).
+   The five are agreed, and are drawn from the core and the composed
+   components of the library. See [mockups](mockups/README.md).
 
 ## How the work is done
 

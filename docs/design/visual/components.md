@@ -814,8 +814,10 @@ What is decided about each is drawn on its page in
 - **The text of the chat is 13, 15 or 17,** and 12, 13 or 15 when
   compact.
 - **The mockups are drawn from the component library.** They were drawn
-  again from it once the core components were approved, and the owner
-  agreed to the redraw.
+  again from it once the core components were approved, and again once
+  the composed components were approved. The owner agreed to both
+  redraws. What stays local to a mockup is the layout of whole screens
+  and the frames, which belong to level 3.
 
 ## A page for every shared element
 
@@ -824,7 +826,8 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core components are approved.
+and the screens. The core and composed components are approved. The
+screens are next.
 
 ## The examples
 
