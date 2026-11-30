@@ -160,7 +160,8 @@ A desktop offers several ways, and a person uses whichever suits:
 A shortcut also mutes the microphone for the assistant.
 
 - **Push-to-talk with the global shortcut is the default way to start on
-  a desktop.** Always listening is switched on by the person.
+  a desktop.** No keys are set for it at first; a person chooses them in
+  the settings of the desktop client. Always listening is switched on by the person.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).

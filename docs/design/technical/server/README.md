@@ -112,6 +112,11 @@ as a service, and the same thing as a container image.
 - **The database copies made before updates are kept,** so that a fault
   found days later can still be rolled back to a known working state. A
   broken database with no way back must never happen.
+- **The admin panel has a backup overview of these copies.** It shows
+  when each copy was made, for which version, and its size. An admin
+  removes a copy there. A copy is removed by itself after 90 days; an
+  admin can set another period, or switch the removal off. The admin's
+  own backups are apart from these, and the server never removes them.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back

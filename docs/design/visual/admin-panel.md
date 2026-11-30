@@ -104,6 +104,11 @@ Status: agreed.
 - **An admin is told that an update is ready,** and can accept it or skip
   this version. See
   [the server](../technical/server/README.md#installing-and-updating).
+- **A backup overview lists the database copies made before updates:**
+  when each was made, for which version, and its size. An admin removes
+  a copy there, and sets after how long copies are removed by
+  themselves. See
+  [the server](../technical/server/README.md#installing-and-updating).
 - **Signing in to a Claude subscription states two risks.** A
   subscription is meant for ordinary, individual use, so shared household
   use can put the account at risk. And Anthropic's terms do not allow

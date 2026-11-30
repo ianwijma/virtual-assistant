@@ -35,8 +35,9 @@ Status: agreed.
   from the list, and a person can give it a shortcut, as for any action.
   The "Talk" row has no key of its own at first. Tab is not its key, since
   Tab moves between the chips.
-- **Push-to-talk has a global shortcut by default,** and is the default
-  way to start talking. Always listening, answering only its owner and
+- **Push-to-talk with a global shortcut is the default way to start
+  talking.** No keys are set for it at first; a person chooses them in
+  the settings of the desktop client. Always listening, answering only its owner and
   pausing while another application records are in
   [summoning](../technical/voice/summoning.md#ways-to-start-talking-on-a-desktop).
 - **The launcher opens on the screen that holds the pointer.** On Wayland

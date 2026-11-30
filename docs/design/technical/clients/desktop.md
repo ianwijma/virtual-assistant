@@ -78,8 +78,8 @@ what the person is doing may come later.
 Talking to an assistant is an action like any other, chosen from the
 list. Its "Talk" row has no key of its own at first. Tab is not its key,
 since Tab moves between the chips. Apart from that row, push-to-talk with
-a global shortcut exists by default and is the default way to start
-talking. See [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
+a global shortcut is the default way to start talking. No keys are set
+for it at first; a person chooses them in the settings of the client. See [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
 
 ### Keys
 
@@ -347,4 +347,3 @@ are not gates.
 - How is the GNOME Shell extension built, and installed from the app, and
   for which GNOME versions? The extension format changed in GNOME 45, from
   memory, which was not checked. This is for research.
-- Which keys is the default push-to-talk shortcut of the desktop?
