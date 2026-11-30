@@ -207,3 +207,5 @@ before.
   page and a domain name in the browser. This is for research.
 - Which kind of bindings do the native Kotlin parts on Android use to reach
   the Rust core? This is for research.
+
+  Suggested answer: UniFFI, Mozilla's generator of Kotlin bindings for Rust (MPL-2.0), behind the same message interface the Tauri app uses.

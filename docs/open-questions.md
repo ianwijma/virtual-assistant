@@ -86,6 +86,14 @@ the owner.
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
 
+3. How many update copies of the database are kept and for how long, and how this sits with the admin's own backups. [server]
+
+   Suggested answer: the copies made before the last three updates are kept, and none for longer than 90 days. They are apart from the admin's own backups, which the server never removes. (from 3. Later)
+
+4. Which kind of bindings do the native Kotlin parts on Android use to reach the Rust core? [repository]
+
+   Suggested answer: UniFFI, Mozilla's generator of Kotlin bindings for Rust (MPL-2.0), behind the same message interface the Tauri app uses. (from 5. To research)
+
 ## 1. Now
 
 None at the moment.
@@ -94,7 +102,7 @@ None at the moment.
 
 ### Clients
 
-3. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+5. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -102,50 +110,48 @@ None at the moment.
 
 ### Data and settings
 
-4. Sealed data and a password manager, after the first release: data
+6. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-5. How many update copies of the database are kept and for how long, and
-   how this sits with the admin's own backups. [server]
-6. A name per household with a public certificate, for browsers, so that
+7. A name per household with a public certificate, for browsers, so that
    nobody has to trust the server's own certificate authority. It needs
    the project's web address and a small DNS service run by the project.
    [networking]
 
 ### Identity and guests
 
-7. What a restricted role for children may do, once it is added.
+8. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-8. Long-term memory after the first release: what is kept, when it is
+9. Long-term memory after the first release: what is kept, when it is
     forgotten, and how conversations are compacted. [assistants]
-9. Which detector replaces the transcript route for the wake word, and
+10. Which detector replaces the transcript route for the wake word, and
     whether training per person or per room helps. [wake word]
 
 ### Clients
 
-10. The App Store's terms conflict with the GPL. How is the project's own
+11. The App Store's terms conflict with the GPL. How is the project's own
     iOS build published? To be worked out before iOS is built. [mobile]
-11. How notifications reach an iPhone. Apple's push needs a relay run by
+12. How notifications reach an iPhone. Apple's push needs a relay run by
     the project; Apple's Local Push Connectivity works at home only and
     needs an entitlement. [mobile]
-12. Which keys is the default push-to-talk shortcut of the desktop?
+13. Which keys is the default push-to-talk shortcut of the desktop?
     [desktop]
 
 ### Described screens, tokens and the repository
 
-13. Where the translations live, when a second language is added. English
+14. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now: one
     folder at the root with a text direction for each language, or in each
     crate and app that uses them. [repository]
-14. The layout of the repository as a monorepo of crates and applications,
+15. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. [repository]
-15. Which web address does the project use? heem.com, heem.app, heem.nl
+16. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -178,9 +184,9 @@ product, not a complete study.
 
 ### Data and settings
 
-16. May a phone write its clipboard when another device sends it an item,
+17. May a phone write its clipboard when another device sends it an item,
     and how? [clipboard]
-17. Whether audio on the device's connection is fast enough, and whether
+18. Whether audio on the device's connection is fast enough, and whether
     JSON is fast enough for syncing large histories. To be measured when
     the first devices exist. [protocol]
 
@@ -192,7 +198,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-18. Whether the nine expression tags are enough to animate the simple
+19. Whether the nine expression tags are enough to animate the simple
     figure, or whether the character needs more, such as a look in a
     direction or a gesture. Behaviours such as a drum roll or a
     light bulb may instead follow from what happens, and not from a tag.
@@ -200,27 +206,25 @@ product, not a complete study.
     own behaviour model, so the question is about what the model itself
     should be able to ask for. Done with the thread on the character.
     [reply tags]
-19. Which Moonshine model and which decoding path in sherpa-onnx give
+20. Which Moonshine model and which decoding path in sherpa-onnx give
     interim words and an early end of turn? sherpa-onnx runs Moonshine
     through its offline recogniser. [speech to text]
 
 ### Clients
 
-20. How is the GNOME Shell extension built, and installed from the app,
+21. How is the GNOME Shell extension built, and installed from the app,
     and for which GNOME versions? The extension format changed in GNOME
     45, from memory, which was not checked. [desktop]
 
 ### Described screens, tokens and the repository
 
-21. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+22. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) good enough to build the Express compiler
     on, or do we write the compiler and the checking ourselves? [a2ui]
-22. What does the renderer cost in time against plain React? This is
+23. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
-23. Do passkeys work with the server's own certificate? They need a secure
+24. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. [repository]
-24. Which kind of bindings do the native Kotlin parts on Android use to
-    reach the Rust core? [repository]
 
 ## 6. Visual design
 

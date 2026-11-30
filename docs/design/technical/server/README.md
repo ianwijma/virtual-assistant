@@ -155,3 +155,5 @@ when a service is ready (`sd_notify`).
 
 - How many update copies of the database are kept and for how long, and
   how this sits with the admin's own backups.
+
+  Suggested answer: the copies made before the last three updates are kept, and none for longer than 90 days. They are apart from the admin's own backups, which the server never removes.
