@@ -55,8 +55,8 @@ These are needed before code starts. They are listed under
 [Open questions](#open-questions), most with a suggested answer:
 
 - that code may start now;
-- the layout and names of the repository;
-- the tools for Rust.
+- how the tokens reach Tailwind;
+- the plan itself.
 
 One decision sits in another thread and holds part of stage 3:
 [pull request 9](https://github.com/ianwijma/virtual-assistant/pull/9),
@@ -68,7 +68,7 @@ provider, OpenRouter or Ollama, behind the `AiProvider` interface.
 One thread, one pull request. Nothing else builds until it is merged,
 so it is kept small.
 
-- **The two workspaces.** A Cargo workspace and a pnpm workspace, with
+- **The two workspaces.** A Cargo workspace and a Bun workspace, with
   every crate, package and app of [the layout](#the-layout) created
   empty. Creating them all at once means later threads add code inside
   their own folder and rarely touch a shared file.
@@ -85,7 +85,7 @@ so it is kept small.
   licence check of every dependency. CI does the full builds, so
   threads do not have to.
 - **The development machine.** A script that installs what a thread
-  needs: the Rust tools, Node and pnpm, the Tauri libraries, and later
+  needs: the Rust tools, Node and Bun, the Tauri libraries, and later
   the Android tools and emulator. A build cache shared between
   worktrees, so that each does not compile every dependency again.
 - **Rules for agents.** `AGENTS.md` gets a section for implementation:
@@ -102,7 +102,7 @@ and gives every interface a fake that other threads can build against.
 |---|---|
 | C1 Protocol and core interfaces | The message envelope, hello and welcome, the capability record, and the first messages. The interfaces a platform fills in: storage, network, clock, sound. The interfaces between parts: the event log, the permission check, the tool, the AI provider, speech to text, text to speech, the wake word, the speaker match, the audio frame and the figure's pose. In-memory fakes for each. TypeScript types generated from Rust |
 | C2 The bridge | The one message interface of the UI, in Rust, built natively and for the browser. The TypeScript package with three adapters: Tauri, the browser worker and a mock with fixture data. One message goes the whole way round |
-| C3 Tokens, assets and the UI base | The token source and its generator, the contrast check in CI, the bundled fonts, icons and sounds, the empty component library with the approved CSS wired in, and Storybook with a first story |
+| C3 Tokens, assets and the UI base | The token source and its generator, the contrast check in CI, the bundled fonts, icons and sounds, the Tailwind theme made from the tokens, the empty component library, and Storybook with a first story |
 
 Running beside them:
 
@@ -196,33 +196,9 @@ merged.
 
 ## The layout
 
-The tree that the research into nine similar repositories recommends.
-See [repository layouts](reference/repository-layouts.md). It is a
-suggestion until the owner agrees.
-
-```text
-Cargo.toml  pnpm-workspace.yaml  package.json  justfile
-rust-toolchain.toml  rustfmt.toml  deny.toml  biome.json
-crates/        # Rust; folder `core` holds the package `heem-core`
-  protocol/  core/  modules/  ai/  figure/
-  bridge/  bridge-wasm/      # these seven also build for the browser
-  voice/  tailnet/           # native only; the core does not depend on them
-packages/      # TypeScript
-  ui/  screens/  bridge/  figure-view/
-  tokens/  assets/           # the token source and the bundled assets
-apps/
-  server/
-  client/      # the web app, with the Tauri project in src-tauri/
-  web-admin/
-figures/       # the figure build scripts, as now
-xtask/         # Rust build steps, created when the first one is needed
-docs/
-```
-
-`apps/web-voice/` is created after the first release. Storybook lives
-in `packages/ui`. The browser build of `bridge-wasm` is written into
-`packages/bridge` and is not kept in git. The generated TypeScript
-types are kept in git, and CI checks that they are current.
+The layout is decided and is in
+[the repository layout](design/technical/repository.md#layout), with
+the tools.
 
 ## Rules for working at the same time
 
@@ -278,8 +254,8 @@ pull request (1 to 13) on 1 December 2026:
 
 - No design file gives message shapes or database tables. Each part
   designs its own while it is built.
-- The component pages are HTML examples. Their CSS is class-based, uses
-  only tokens, and can be imported by React components as it is.
+- The component pages are HTML examples with hand-written CSS on the
+  tokens. They are the picture each component is checked against.
 - Nothing in Rust or TypeScript exists yet. `figures/` holds the Blender
   build scripts; the built figure files are not in git.
 - The Rust tools, the Android tools and the emulator are not installed
@@ -304,19 +280,8 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
-- The layout of the repository, with the names of its folders.
-  Suggested answer: [the layout](#the-layout) above, from the research
-  in [repository layouts](reference/repository-layouts.md).
-- Which tools does the project use for Rust? Suggested answer: the
-  picks in [repository layouts](reference/repository-layouts.md#b-rust-tooling):
-  rustfmt, Clippy, cargo-nextest, a pinned Rust version, `just`,
-  cargo-deny, cargo-shear, sccache, wasm-bindgen, GitHub's ARM runners,
-  Tauri's Android build, tauri-action, and plain pnpm.
-- Where and when are the component library and its Storybook
-  published? Suggested answer: CI publishes the Storybook as a web page
-  with every release candidate. The library goes to npm after the first
-  release, when the owner has reviewed it, as for our crates.
-- May the React components import the approved CSS of the component
-  pages as it is? Suggested answer: yes. The CSS files move into the
-  component library and the example pages point at them there, so the
-  look is the approved one and exists once.
+- How do the tokens reach Tailwind, and what happens to the approved
+  CSS of the component pages? Suggested answer: the generator writes
+  the CSS custom properties and a Tailwind theme that points at them.
+  The component pages stay in `docs/` as the approved picture each
+  component is checked against, and are not shipped.

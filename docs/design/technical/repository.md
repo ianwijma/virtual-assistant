@@ -8,28 +8,41 @@ until the technical details are clear.
 ## Layout
 
 One monorepo with two workspaces side by side: a Cargo workspace for
-the Rust parts and a pnpm workspace for the TypeScript parts. One shared
-Rust core is used by every binary. The tree below shows the parts and how
-they are split; the folders and their names are not fixed, see the open
-questions:
+the Rust parts and a Bun workspace for the TypeScript parts. One shared
+Rust core is used by every binary. The split into `crates/`, `packages/`
+and `apps/` is the one most similar projects use; see
+[repository layouts](../../reference/repository-layouts.md).
 
 ```text
-crates/        # Rust (Cargo workspace)
-  protocol/  core/  modules/  voice/  ai/  tailnet/
+Cargo.toml  package.json  justfile
+rust-toolchain.toml  rustfmt.toml  deny.toml  biome.json
+crates/        # Rust (Cargo workspace); folder `core` holds `heem-core`
+  protocol/  core/  modules/  ai/  figure/
   bridge/      # the one message interface the UI talks to
   bridge-wasm/ # the same interface built for the browser (WebAssembly)
-packages/      # TypeScript (pnpm workspace, React)
-  ui/          # the component library
+               # the seven above also build for the browser
+  voice/  tailnet/   # native only; the core does not depend on them
+packages/      # TypeScript (Bun workspace, React)
+  ui/          # the component library, with its Storybook
   screens/     # the shared screens
   bridge/      # the TypeScript side of the bridge, types generated from Rust
-  tokens/      # CSS generated from the token source
+  figure-view/ # draws the figure with three.js
+  tokens/      # the token source and what is generated from it
+  assets/      # the bundled fonts, icons, sounds and logo
 apps/
   server/      # Rust
-  client/      # one Tauri 2 project: Linux desktop and Android
+  client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript, later
+figures/       # the figure build scripts
+xtask/         # Rust build steps, created when the first one is needed
 docs/
 ```
+
+A folder keeps a short name and its package carries the prefix. The
+browser build of `bridge-wasm` is written into `packages/bridge` and is
+not kept in git. The generated TypeScript types are kept in git, and CI
+checks that they are current.
 
 The component library and the shared screens are written in React.
 
@@ -46,13 +59,42 @@ into when a second language is added.
 
 ## Tools
 
-- **The UI** is built with Vite, React and TypeScript. Its few tests run
-  in Vitest. Biome formats and checks the TypeScript.
+For TypeScript:
+
+- **Bun** installs the packages and runs the scripts, as a Bun
+  workspace. Plain npm is the fallback where a tool does not work with
+  Bun, and Yarn only if nothing else does. pnpm is not used.
+- **Vite, React and TypeScript** build the UI. Its few tests run in
+  Vitest. Biome formats and checks the TypeScript.
+- **Tailwind CSS** styles most of the components, with its theme made
+  from the tokens. **Motion** (once Framer Motion, MIT) moves them.
 - **Components are developed in isolation, in Storybook.** Each
   component of the library has its stories, which is how a component is
   checked against its approved page. The library is written so that
   other people can use it to build on top of the project.
-- The tools for Rust are an open question below.
+- **Publishing.** CI publishes the Storybook as a web page with every
+  release candidate. The library goes to npm after the first release,
+  when the owner has reviewed it, as for our crates.
+
+For Rust:
+
+| Need | Tool |
+|---|---|
+| Format and lint | rustfmt, and Clippy with the lint levels set once for the workspace |
+| Tests | cargo-nextest |
+| Rust version | Pinned in `rust-toolchain.toml` |
+| One place for commands | `just`, for Rust and TypeScript alike |
+| Licences and advisories | cargo-deny |
+| Unused dependencies | cargo-shear |
+| Build cache | sccache between worktrees, rust-cache in CI |
+| Browser build | wasm-bindgen with wasm-opt |
+| Server for ARM64 | GitHub's ARM runners |
+| Android | Tauri's own build |
+| Releases | tauri-action, and a plain workflow for the server |
+
+No task orchestrator such as Turborepo is used. The reasons for each
+pick are in
+[repository layouts](../../reference/repository-layouts.md#b-rust-tooling).
 
 ## Packaging
 
@@ -142,6 +184,7 @@ building.
 | Self-update | `self-replace`, `minisign-verify` | Apache-2.0; MIT |
 | HTML cleaning | `ammonia` | MIT or Apache-2.0 |
 | A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
+| Styling and motion | `tailwindcss` and `motion` (TypeScript) | MIT |
 | Drawing the figure | `three` and `@pixiv/three-vrm` (TypeScript) | MIT |
 
 PostgreSQL clients are not needed.
@@ -245,39 +288,19 @@ Assumed:
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.
-- The layout of the repository as a monorepo of crates and applications,
-  with the names of its folders. An agent proposes it when
-  implementation starts, since the owner is not a Rust developer and
-  wants guidance. The owner wants this worked out when implementation
-  starts, not in the design phase.
-  Suggested answer: the tree recommended in [repository
-  layouts](../../reference/repository-layouts.md#a-the-layout): `crates/`, `packages/` and `apps/`, as
-  six of the nine projects looked at have it. Folders keep short names
-  and the packages carry the prefix. The Tauri project sits inside
-  `apps/client`. The tokens and the bundled assets are packages. A Rust
-  build step goes in `xtask/`. Drawn in [the implementation
-  plan](../../implementation-plan.md#the-layout).
-- Which tools does the project use for Rust: lint, tests, tasks, the
-  licence check, caching, building for the browser, for ARM and for
-  Android, and releases? The owner is new to Rust and wants them
-  researched and picked for him. Suggested answer:
-  rustfmt; Clippy with the lint levels set once for
-  the workspace; cargo-nextest for tests; a pinned Rust version;
-  `just` as the one place for commands; cargo-deny for licences and
-  advisories; cargo-shear for unused dependencies; sccache between
-  worktrees and rust-cache in CI; wasm-bindgen with wasm-opt for the
-  browser build; GitHub's ARM runners for the ARM64 server; Tauri's own
-  Android build; tauri-action for releases; plain pnpm with no task
-  orchestrator. The table with reasons is in [repository
-  layouts](../../reference/repository-layouts.md#b-rust-tooling).
-- Reading: "reuse TLS" in the owner's answer on the tools is read as
-  Tailwind CSS. It is not adopted, since the approved CSS of the
-  components is written by hand on the tokens. The owner corrects this
-  if another tool was meant.
-- Where and when are the component library and its Storybook
-  published? Suggested answer: CI publishes the Storybook as a web page
-  with every release candidate. The library goes to npm after the first
-  release, when the owner has reviewed it, as for our crates.
+- Reading: the Rust tools are approved as suggested. The owner's answer
+  changed only pnpm.
+- Reading: Bun is the first choice and is used unless a tool we need
+  does not work with it.
+- Reading: "most of it" in Tailwind means that the glass and the few
+  styles Tailwind cannot express stay as hand-written CSS.
+- How do the tokens reach Tailwind, and what happens to the approved
+  CSS of the component pages? Suggested answer: the generator writes
+  the CSS custom properties, as now, and a Tailwind theme that points
+  at them, from the same source. The components use Tailwind classes
+  that resolve to tokens. The component pages with their CSS stay in
+  `docs/` as the approved picture each component is checked against,
+  and are not shipped.
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" ends when
   [the implementation plan](../../implementation-plan.md) is agreed.

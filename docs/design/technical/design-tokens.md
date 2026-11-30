@@ -37,6 +37,10 @@ The output is one theme, a style sheet of CSS custom properties, used by
 every client: the desktop client, the phone and tablet app, the admin
 panel and the voice page.
 
+The components are styled with Tailwind CSS, whose theme is made from
+the same tokens. How the generator writes that theme is an open
+question in [the repository layout](repository.md#open-questions).
+
 - **Every colour token has a light and a dark value,** and the output
   carries both.
 - **Density has a roomy and a compact value** for the tokens that depend

@@ -23,28 +23,28 @@ Done when: The reading stands or is corrected.
 
 Design: [open-questions](open-questions.md).
 
-### Layout of the repository
+### Tokens and Tailwind
 
 Needs the owner.
 
-- The final names of the folders for crates, packages and apps.
+- How the tokens reach Tailwind.
+- What happens to the approved CSS of the component pages.
 
-Needs: The research into similar repositories.
+Needs: Nothing.
 
-Done when: A layout is approved.
+Done when: The suggested answer is approved or changed.
 
-Design: [implementation-plan](implementation-plan.md), [repository](design/technical/repository.md).
+Design: [repository](design/technical/repository.md), [design-tokens](design/technical/design-tokens.md).
 
-### Tools for Rust
+### The plan
 
 Needs the owner.
 
-- Lint, tests, tasks, the licence check, caching, and building for the browser, ARM and Android.
-- Researched and picked for the owner.
+- Agree to the stages, the three milestones and the rules for working at the same time.
 
-Needs: The research into similar repositories.
+Needs: Nothing.
 
-Done when: The picked tools are approved or changed.
+Done when: The plan is approved or changed.
 
 Design: [implementation-plan](implementation-plan.md).
 
@@ -56,13 +56,13 @@ Design: [implementation-plan](implementation-plan.md).
 
 A building thread.
 
-- A Cargo workspace and a pnpm workspace.
+- A Cargo workspace and a Bun workspace.
 - Every crate, package and app of the layout, created empty.
 - Every dependency and version declared once at the root.
 
-Needs: The layout and the tools.
+Needs: Nothing.
 
-Done when: `cargo check` and `pnpm build` pass on the empty workspace.
+Done when: `just check` passes on the empty workspace.
 
 Design: [repository](design/technical/repository.md).
 
@@ -74,7 +74,7 @@ A building thread.
 - The pinned Rust version.
 - One command, `just check`, that runs every check.
 
-Needs: The tools.
+Needs: Nothing.
 
 Done when: The one command passes.
 
@@ -97,7 +97,7 @@ Design: [repository](design/technical/repository.md), [licensing-and-hardware](d
 
 A building thread.
 
-- A script that installs the Rust tools, Node, pnpm and the Tauri libraries.
+- A script that installs the Rust tools, Node, Bun and the Tauri libraries.
 - Later the Android tools and the emulator.
 - A build cache shared between worktrees.
 
@@ -113,7 +113,7 @@ A building thread.
 
 - A section in `AGENTS.md` for implementation: how to run the checks, which folders a thread owns, how a contract changes, which tests a subagent runs.
 
-Needs: The layout.
+Needs: Nothing.
 
 Done when: A new thread can start from `AGENTS.md` and its brief alone.
 
@@ -159,7 +159,8 @@ A building thread.
 - The token source and its generator.
 - The contrast check in CI.
 - The bundled fonts, icons and sounds.
-- The empty component library with the approved CSS wired in.
+- The Tailwind theme made from the tokens.
+- The empty component library, with Motion for its animations.
 - Storybook, in which every component is developed on its own.
 
 Needs: The set-up.
@@ -314,7 +315,7 @@ Design: [desktop](design/technical/clients/desktop.md), [clients](design/technic
 
 A building thread.
 
-- The 25 core components in React, from the approved pages.
+- The 25 core components in React with Tailwind, built to match the approved pages.
 - Each with its stories in Storybook, in every state.
 
 Needs: C3.
@@ -551,7 +552,7 @@ Design: [feedback](design/technical/server/feedback.md).
 
 A building thread.
 
-- The 37 composed components in React, in three or four threads by group.
+- The 37 composed components in React with Tailwind, in three or four threads by group.
 
 Needs: S5.
 
