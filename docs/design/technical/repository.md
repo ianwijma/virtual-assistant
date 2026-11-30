@@ -171,7 +171,9 @@ Speed to a first working product comes before thorough testing.
 ## Test machines
 
 Testing happens on the development virtual machine, for now, with one
-exception: the first build task runs on the owner's Linux machine. The
+exception: the first build task runs on the owner's Linux machine. CI
+builds the programs and publishes them as a release candidate on
+GitHub's releases page, and the owner downloads them from there. The
 virtual machine can run an Android emulator, to test the app including
 sound, and virtual machines inside it, to test other things such as
 Linux desktops. `/dev/kvm` exists and nested virtualisation is passed
@@ -182,14 +184,15 @@ Sound is PipeWire with a null sink (assumed until built).
 
 ## Build order
 
-1. The first build task on the owner's machine.
-2. The core, the bridge and the message types.
-3. The server, with pairing.
-4. The component library and the admin panel.
-5. The desktop app.
-6. Voice.
-7. The Android app.
-8. The features.
+1. The set-up of the repository, then the core, the bridge and the
+   message types. The first build task runs beside them, since only
+   the glass layer and the launcher wait for its outcome.
+2. The server, with pairing.
+3. The component library and the admin panel.
+4. The desktop app.
+5. Voice.
+6. The Android app.
+7. The features.
 
 It can change as we learn.
 
@@ -231,9 +234,6 @@ Assumed:
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" ends when
   [the implementation plan](../../implementation-plan.md) is agreed.
-- Does the first build task still come before everything else?
-  Suggested answer: no. It runs beside the set-up and the contracts,
-  since only the glass layer and the launcher wait for its outcome.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

@@ -35,6 +35,9 @@ need the owner are under [Open questions](#open-questions).
 | 5 | Milestone 3: the rest of the first release | 10 to 12 | Every piece in [the first release table](design/technical/README.md#first-release) works |
 | 6 | The release | 2 to 3 | Builds are published and `develop` is merged into `main` |
 
+What each part of a stage builds, what it needs and when it is done is
+in [the work packages](implementation-packages.md).
+
 The stages overlap. A thread of stage 4 starts as soon as what it needs
 is merged, not when stage 3 is declared done.
 
@@ -55,13 +58,12 @@ These are needed before code starts. They are listed under
 - the layout and names of the repository;
 - the tools the design does not name yet;
 - how each program is packaged and published;
-- how the first build task reaches the owner's machine;
 - how many threads build at once.
 
 One decision sits in another thread and holds part of stage 3:
 [pull request 9](https://github.com/ianwijma/virtual-assistant/pull/9),
-the agent runtime. Until it is merged, the AI thread builds only behind
-the `AiProvider` interface.
+the agent runtime. Until it is decided, the first working path uses one
+provider, OpenRouter or Ollama, behind the `AiProvider` interface.
 
 ## Stage 1: the set-up
 
@@ -77,6 +79,9 @@ so it is kept small.
   new dependency adds one line there.
 - **Tools.** Formatting and lint for Rust and TypeScript, the pinned
   Rust version, and one command that runs every check.
+- **Release candidates.** A CI job that builds the programs and
+  publishes them as a release candidate on GitHub's releases page. The
+  owner downloads builds for their own machine from there.
 - **CI.** On every pull request: formatting, lint, the tests, the
   TypeScript type check, the core built for the browser, and the
   licence check of every dependency. CI does the full builds, so
@@ -106,7 +111,9 @@ Running beside them:
 - **The first build task,** on the owner's machine: the launcher with
   the glass in two forms, the figure and a long list. See
   [desktop](design/technical/clients/desktop.md#the-first-build-task).
-  It ends with the owner's choice of glass. Only the glass layer and
+  CI builds it and publishes it as a release candidate on GitHub's
+  releases page, where the owner downloads it. It ends with the
+  owner's choice of glass. Only the glass layer and
   the launcher wait for it.
 - **Research threads,** each started by the owner:
   - the agent runtime (pull request 9, already open);
@@ -291,17 +298,13 @@ Assumed:
 Each is also in [the open questions list](open-questions.md).
 
 - Agree to this proposal: the stages, the three milestones, and the
-  rules for working at the same time.
-- How does the first build task reach the owner's Linux machine? The
-  threads run on the development machine. Either the owner's machine is
-  linked so that a thread runs on it, or a thread builds the program
-  and the owner downloads and starts it.
+  rules for working at the same time. Feedback: before agreeing, the
+  owner wants a report in which each part of a stage can be opened to
+  see what is expected of it. That is
+  [the work packages](implementation-packages.md).
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
-- Does the first build task still come before everything else?
-  Suggested answer: no. It runs beside stages 1 and 2, since only the
-  glass layer and the launcher wait for its outcome.
 - The layout of the repository, with the names of its folders.
   Suggested answer: [the layout](#the-layout) above.
 - Which tools does the project use where the design names none?
@@ -321,7 +324,3 @@ Each is also in [the open questions list](open-questions.md).
 - How many threads build at once on the development machine? Suggested
   answer: eight at most, with full builds in CI, and fewer if the
   machine slows down.
-- What does the walking skeleton use for AI before pull request 9 is
-  decided? Suggested answer: one provider, OpenRouter or Ollama, called
-  with `genai` behind the `AiProvider` interface. It is kept or
-  replaced when the agent runtime is decided.

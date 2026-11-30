@@ -20,6 +20,13 @@ Providers supported from day one:
 | OpenRouter | Any model, paid per request |
 | Ollama | Local and private; on the server or elsewhere on the home network |
 
+### The first working path
+
+Until the agent runtime is decided, the first working path uses one
+provider, OpenRouter or Ollama, called with `genai` behind the
+`AiProvider` interface. It is kept or replaced when the agent runtime
+is decided.
+
 ## What the model is told about the device
 
 Each request carries the [capabilities](protocol.md) of the device it
