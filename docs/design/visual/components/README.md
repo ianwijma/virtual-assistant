@@ -8,8 +8,11 @@ Status: the owner has approved the 25 core components and the films, and
 all 37 composed components (the folded call counts as its own, drawn on
 the Call controls page). The five mockups are drawn from both levels, and
 the owner has agreed to the redraw. Level 3, the screens, is next. The
-cards of the A2UI catalog that have no page yet, and the films of the
-composed components beyond the two made, are still to come.
+cards of the A2UI catalog that have no page yet (note, email, feedback
+preview and media player) and the base components inside a card are
+designed next, in a thread of their own after this pull request, starting
+with several designs of each. The films of the composed components beyond
+the two made are still to come.
 
 ## How it is built up
 
@@ -101,7 +104,7 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Launcher foot](composed/launcher-foot.html) | Desktop launcher | The bottom bar of the desktop launcher. At its start the signed-in person, a small avatar and the name, which opens the account switch. At its end the key hints of the view that is open, such as Enter, Ctrl K and Esc. Compact, used with the keyboard. | Approved |
 | [Action panel](composed/action-panel.html) | Desktop launcher | The more actions of the highlighted thing, as one menu. With a keyboard it opens with Ctrl and K and every action ends in its key. By touch or right click it is the same actions as the menu of a held row, with no keys. The tray icon's menu is this same menu. It also serves the phone, as the menu of a held row. | Approved |
 | [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | Approved |
-| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; whether it is one is not decided. | Approved |
+| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
 
 ## How the core components move

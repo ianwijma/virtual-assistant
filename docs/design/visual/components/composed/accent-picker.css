@@ -1,25 +1,26 @@
 /*
   Accent picker: chooses the accent of the household, of a device or of a person, and the two colours of a character. See accent-picker.html.
   It is built from the core swatch, radio choices, button, link and label, the colour wheel and the device preview; this file lays them out.
-  Parts:  .apick (the picker; a container)  .apick-main (the choosing part)  .apick-side (the preview, beside it or under it)
+  Parts:  .apick (the picker; the query container)  .apick-in (its inner wrapper, which takes the column or the row)  .apick-main (the choosing part)  .apick-side (the preview, beside it or under it)
           .apick-follow (the choice "Follow the household": a .choices with .choice rows)  .apick-dot (a swatch dot and a word, in a choice's second line)
           .apick-sw (the seven built-in accents, a .swrow grid of .swi; a bare .sw row without names is .apick-sw.is-bare)
           .apick-sec (a section: a core .label, then its content)  .apick-actions (Shuffle and the link, on one line)
           the readability line is the core .note-ok (text stays readable); .apick-note.is-warn is the warning (hard to read, allowed)
           .apick-two (a character's two colours: two core wells with names)  .apick-fig (a character's figure, whole, in its two colours)
-  Forms:  wide: .apick holds .apick-main and .apick-side in two columns when it is at least 620 wide; narrower, the preview goes under.
+  Forms:  wide: .apick-in holds .apick-main and .apick-side in two columns when .apick is at least 620 wide; narrower, the preview goes under.
           .apick.is-following (the household's accent is shown, dimmed, while "Follow the household" is chosen)
   States: .field-wrap.is-changed on the label (the accent dot after "Accent"); the save bar is the page's, not the picker's.
   Local custom properties: none.
 */
-.apick { container-type: inline-size; width: 100%; display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.apick { container-type: inline-size; width: 100%; min-width: 0; }
+.apick-in { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
 .apick-main { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; flex: 1; }
 .apick-side { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .apick-side .field-label { color: var(--text-2); }
 .apick-sec { display: flex; flex-direction: column; min-width: 0; }
 .apick-sec > .label { padding-left: 0; padding-right: 0; }
 @container (min-width: 620px) {
-  .apick { flex-direction: row; gap: var(--s-8); align-items: flex-start; }
+  .apick-in { flex-direction: row; gap: var(--s-8); align-items: flex-start; }
   .apick-main { max-width: 440px; }
   .apick-side { flex: none; }
 }

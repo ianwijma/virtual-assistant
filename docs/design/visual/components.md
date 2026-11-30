@@ -137,6 +137,10 @@ small points, are approved by the owner. They are drawn in
   [the second composed board](examples/composed-2-board.html).
 - **The checklist's sheet ends with a row "Add an item".** It has no
   button under the list, and there is no "Clear ticked" for now.
+- **The cards of the catalog that are not drawn yet (note, email,
+  feedback preview and media player), and the base components inside a
+  card, come next, in a thread of their own after this pull request.** The
+  thread starts with several designs of each.
 - **The composed level holds 37 components,** built from the core ones,
   with the cards of the A2UI catalog last (timer and alarm, checklist,
   note, email, approval prompt, device picker, feedback preview and media
@@ -331,7 +335,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **A narrow screen keeps no icon box, avatar or character in the page
   head.**
 - **The title of a page is 34 when roomy and 22 when compact.**
-- **What stands in front of the title of a page is 44.**
+- **What stands in front of the title of a page is 44 when roomy.**
+  Compact, the icon box is 32, the avatar 44 and the character 40.
 
 ### Settings group
 
@@ -508,8 +513,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **The stage column is a glass column at the right of the stage,** about
   a third of it: 30 percent, at least 320 and at most 400. It holds what
   was said in the small text size, then the cards as rows, and the field to
-  type at its foot. It has no heading. The recognised person shows as a
-  small chip under the figure.
+  type at its foot. It has no heading. It does not name the
+  person: the recognised person shows only in the call header, in a chip
+  beside the assistant's name at the top left.
 - **The cards take at most 45 percent of the height of the column,** then
   they scroll.
 
@@ -850,9 +856,12 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Email, note, device picker, feedback preview and media player cards of
+- Email, note, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?
+- What does the All chip open in the launcher? The launcher head page
+  asks whether it is every area, as in the all-areas sheet. Drawn on
+  [the launcher head page](components/composed/launcher-head.html).
 - Should the tablet's welcome step have the languages and the language
   chip? The admin panel design says the language is chosen on the welcome
   step, but the tablet mockup has none. Drawn on [the set-up pane
@@ -864,8 +873,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- On a wide stage, where is the chip of the recognised person: beside the
-  assistant's name in the call header at the top left, or under the
-  figure? Two approved pages draw it differently. Suggested answer: beside
-  the assistant's name in the call header, in one place only; the stage
-  column page drops its chip under the figure. (from 6. Visual design)
+- Reading: "approve all as drawn" means that where a written size and the
+  approved drawing differ, the drawing stands; applied to the page head's
+  compact sizes.

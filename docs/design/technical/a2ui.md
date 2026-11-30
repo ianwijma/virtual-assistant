@@ -185,18 +185,9 @@ first release. Each has a spoken form.
   costs in latency.
 - How each AI provider produces A2UI screens, including through a
   command-line tool.
-- Email, note, device picker, feedback preview and media player cards of
+- Email, note, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?
-- Reading: the catalog of described screens holds base components as well
-  as ready-made cards: text field, select, toggle, slider, segmented
-  control, radio choices, button and label, drawn as the core components.
-  Which base components, and what limits apply, is settled in the
-  technical design.
-- Reading: the cards of the catalog that are not drawn yet (note, email,
-  feedback preview, media player) and the base components inside a card
-  are designed in a thread of their own, after this pull request, starting
-  with several designs of each.
 - Which base components does the catalog hold at the first release, and
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to

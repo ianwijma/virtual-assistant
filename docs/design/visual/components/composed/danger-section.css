@@ -15,7 +15,7 @@
           .danger-note (what followed, in words, after it has acted; it takes the place of the open section)
   States: the danger button is .is-disabled until the word is typed; once it is live it takes the danger fill. .is-waiting while it works
           (then Keep and the field are .is-disabled). .field.is-error when a whole word is typed that does not match.
-  Forms:  .danger-section.is-boxed (the alternative: one box in a danger-coloured outline; not decided)
+  Forms:  .danger-section.is-boxed (the alternative: one box in a danger-coloured outline; not used, the rows grow in place)
   Inside glass: the open section and the note take a solid ground; the rows are the core danger rows.
   Local custom property: --danger-edge on .danger-open and .is-boxed, the edge of the open section: danger at 40% over the hairline.
 */

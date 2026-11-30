@@ -198,11 +198,11 @@ body { background: var(--bg); }
   function deviceAccent() {
     return side('Devices') + devList('Kitchen tablet', '--lcol-w:250px') +
       page(pghead('', ['Devices', 'Kitchen tablet', 'Accent'], 'Accent', 'Only this device. A person who is recognised still gets their own.') +
-        sgroup(null, null, line('<div class="apick"><div class="apick-main"><div class="field-wrap is-changed"><span class="field-label">Accent</span></div>' +
+        sgroup(null, null, line('<div class="apick"><div class="apick-in"><div class="apick-main"><div class="field-wrap is-changed"><span class="field-label">Accent</span></div>' +
           '<div class="choices apick-follow"><div class="choice"><span class="radio"></span><div class="grow"><span class="choice-t">Follow the household</span><span class="choice-s"><span class="apick-dot"><span class="sw sw-xs accent-tide"></span>Tide</span></span></div></div>' +
           '<div class="choice is-selected"><span class="radio"></span><div class="grow"><span class="choice-t">Its own</span><span class="choice-s">Set for this device</span></div></div></div>' +
           built('ember') + pairs(-1) + ACTIONS + OK + '</div>' +
-          '<div class="apick-side"><span class="field-label">Preview, on this device only</span>' + dpvTab('accent-ember') + '</div></div>')),
+          '<div class="apick-side"><span class="field-label">Preview, on this device only</span>' + dpvTab('accent-ember') + '</div></div></div>')),
         savebar(1));
   }
 
@@ -236,7 +236,7 @@ body { background: var(--bg); }
     var form =
       sgroup('Identity', null, '<div class="sgroup-grid">' + fld('Name', 'Juno') + fld('Wake words', 'Hey Juno') + fld('Voice', 'Warm, calm (local)') + fld('Language', 'English (UK)') + '</div>') +
       sgroup('Its two colours', null, line('<div class="field-wrap is-changed"><span class="field-label">Main and second</span><div class="apick-two accent-own" style="' + aur + '"><span class="well"><span class="well-c" style="--c:var(--accent)"></span><span class="well-n">Main colour</span></span><span class="well"><span class="well-c" style="--c:var(--accent-2)"></span><span class="well-n">Second colour</span></span></div></div>' +
-        '<div class="apick">' + pairs(3) + '</div>' + ACTIONS)) +
+        '<div class="apick"><div class="apick-in">' + pairs(3) + '</div></div>' + ACTIONS)) +
       sgroup('Abilities', null, abil) +
       sgroup('Brain', null, line(sel('AI provider', 'Local model (small)'))) +
       sgroup('Scope and guests', null, line(seg('Scope', ['Household', 'One person'], 0, 1)) + setting('Answers guests', 1));
@@ -251,8 +251,8 @@ body { background: var(--bg); }
     return side('Appearance') +
       page(pghead('', ['Appearance'], 'Appearance', 'How every device looks, unless a device or a person has chosen their own.') +
         sgroup('Accent', 'Used on every device unless a device or a person sets their own.',
-          line('<div class="apick"><div class="apick-main"><div class="field-wrap is-changed"><span class="field-label">Household accent</span></div>' + built('ember') + pairs(-1) + ACTIONS + OK + '</div>' +
-            '<div class="apick-side"><span class="field-label">Preview, on all four devices</span>' + dpv('accent-ember') + '</div></div>')),
+          line('<div class="apick"><div class="apick-in"><div class="apick-main"><div class="field-wrap is-changed"><span class="field-label">Household accent</span></div>' + built('ember') + pairs(-1) + ACTIONS + OK + '</div>' +
+            '<div class="apick-side"><span class="field-label">Preview, on all four devices</span>' + dpv('accent-ember') + '</div></div></div>')),
         savebar(1));
   }
 
@@ -261,10 +261,10 @@ body { background: var(--bg); }
     var a = 'light-dark(oklch(.58 .19 5),oklch(.76 .15 5))', b = 'light-dark(oklch(.80 .14 75),oklch(.78 .13 75))';
     return side('Appearance') +
       page(pghead('', ['Appearance', 'Your own accent'], 'Your own accent', 'The wheel sets the colour only. How light and how strong it is, is ours to set.') +
-        sgroup(null, null, line('<div class="apick"><div class="apick-main">' +
+        sgroup(null, null, line('<div class="apick"><div class="apick-in"><div class="apick-main">' +
           '<div class="cwheel" style="--h1:5;--h2:75"><div class="cw-body"><div class="cw-stage"><div class="cw-ring"></div><span class="cw-hdl is-2" role="slider" tabindex="0" aria-label="Second colour" aria-valuemin="0" aria-valuemax="359" aria-valuenow="75" style="--h:75;">2</span><span class="cw-hdl is-1" role="slider" tabindex="0" aria-label="Main colour" aria-valuemin="0" aria-valuemax="359" aria-valuenow="5" style="--h:5;">1</span><span class="cw-mid"></span></div>' +
           '<div class="cw-side"><div class="cw-wells"><span class="well is-1"><span class="well-c" style="--c:var(--c1)">1</span><span class="well-n">Main colour</span></span><span class="well is-2"><span class="well-c" style="--c:var(--c2)">2</span><span class="well-n">Second colour</span></span></div><span class="cw-hint">Drag a handle round the ring, or use the arrow keys.</span></div></div>' + OK + '</div></div>' +
-          '<div class="apick-side"><span class="field-label">Preview, on all four devices</span>' + dpv('accent-own" style="--accent:' + a + ';--accent-2:' + b + ';') + '</div></div>')),
+          '<div class="apick-side"><span class="field-label">Preview, on all four devices</span>' + dpv('accent-own" style="--accent:' + a + ';--accent-2:' + b + ';') + '</div></div></div>')),
         savebar(2));
   }
 

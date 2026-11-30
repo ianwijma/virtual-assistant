@@ -13,7 +13,7 @@
             .btn.btn-primary.btn-lg.btn-block (Continue: the one primary button of the step)
           The welcome: .setup-pane.is-welcome with the whole figure, .setup-hello, the sentence and a .chip.pick for the language
           .setup-words (the greeting in a few languages, faint, around the pane; for show; not on a narrow screen)
-  Forms:  .setup-pane.is-plain (put .surface on it, not glass) with Continue under it in .setup-go (the other choice, not decided)
+  Forms:  .setup-pane.is-plain (put .surface on it, not glass) with Continue under it in .setup-go (the other choice; the approved pane keeps Continue inside it)
   States: Continue off: .btn.is-disabled (until the step can go on)   Continue waiting: .btn.is-waiting
           wrong or expired code: .code.is-error with .field-msg in .code-under (no motion on the page; the shake is in the films)
           a chosen answer: .choice.is-selected

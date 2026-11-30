@@ -13,11 +13,11 @@
           .nl-snz (the second line of a snoozed item: the small alarm icon, then "Reminder snoozed until 8:00"; the row is .is-dimmed)
           the second line "Waiting to send" is the card's own, .card-wait with .is-waiting on the row
           Settled rows are .is-dimmed (55%).
-  Wide:   .nl-page (the plain page that holds the list, beside the side bar; scrolls)  with a .pghead above the list (not decided)
+  Wide:   .nl-page (the plain page that holds the list, beside the side bar; scrolls)  with a .pghead above the list
           .nl-body (the list's width, at most --nl-w)
-  Refused change (not decided, a proposal): .card.card-big in Needs attention with .nl-vs, two boxes (.nl-box: .nl-box-k the small word
+  Refused change: .card.card-big in Needs attention with .nl-vs, two boxes (.nl-box: .nl-box-k the small word
           "Yours" or "Stands", then the value) and an .actions row under them
-  Menu (not decided, a proposal): the core .menu.glass-thick under the held or right-clicked row, and its "Move to" menu beside it
+  Menu: the core .menu.glass-thick under the held or right-clicked row, and its "Move to" menu beside it
   States: the row's own: .is-hover  .is-pressed  .is-focus (the focus ring inside the row; its keys are Enter, Ctrl D, Ctrl L)
           .is-new  .is-dimmed  .is-waiting  .is-selected (the row a menu belongs to)
   Local custom properties: --nl-w  the widest the list is on a wide page: s-16 ten times = 640

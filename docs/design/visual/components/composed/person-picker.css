@@ -1,7 +1,7 @@
 /*
   Person picker: people (or devices) to choose from, as avatars in their own accent rings. See person-picker.html.
   One component in two forms: a row of large avatars (the account switch, the A2UI cards) and a menu (a list with small avatars:
-  "Not Alex?" in the call header, the person at the foot of the side bar). Whether the two are one component, or three, is not decided.
+  "Not Alex?" in the call header, the person at the foot of the side bar). They are one component (decision 692).
   Parts:  .pp (a row of choices; wraps; centred)  .pp.is-start (left aligned)  .pp.is-many (a long row: three rows high, then it scrolls)
           Each choice is the core .acct (avatar.css): avatar.lg over a name. Put the person's accent class on it.
           .pp-name (the name; one line, cut with dots)  .pp-sub (the second line: a dot and "Signed in", or "Offline")

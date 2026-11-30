@@ -17,8 +17,8 @@
           .tl-item.is-past (happened: the dot is solid grey, the card .is-dimmed at 55%)
   Ends:   .tl-item.is-first and .is-last (the line starts at the dot or stops at it, at the top and the foot of the stream)
   Wide:   the plain page of the notification list (.nl-page, .nl-body: one column of at most 640 beside the side bar)
-  Not decided: .tl-day.is-wide (the day label across the whole width, the rail starting again under it)
-               .tl.is-inline-time (no time column: the time sits at the end of the card, as in the notification list)
+  Not used (the day label stays in the card column): .tl-day.is-wide (the day label across the whole width, the rail starting again under it)
+               .tl.is-inline-time (not used; no time column: the time sits at the end of the card, as in the notification list)
   States: the card's own: .is-hover  .is-pressed  .is-focus  .is-lifted  .is-waiting
   Local custom properties (set on .tl):
           --tl-t     the width of the time column: s-10 and s-1 = 44, wide enough for 18:40 in caption type
@@ -72,7 +72,7 @@
 .tl-empty-row .tl-rail::before { top: 0; bottom: 0; opacity: .5; }
 
 .tl-day.is-first .tl-rail::before { display: none; }
-/* Not decided: the time at the end of the card, as the notification list does, and no column for it. */
+/* Not used: the time at the end of the card, as the notification list does, and no column for it. */
 .tl.is-inline-time { --tl-t: 0px; }
 .tl.is-inline-time .tl-t { visibility: hidden; overflow: hidden; padding: 0; }
 .tl.is-inline-time .tl-now > .tl-t { visibility: hidden; }

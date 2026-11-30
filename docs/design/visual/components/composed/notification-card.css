@@ -13,7 +13,7 @@
           .nstack.is-open (all cards as one long list, anchored at the top; set --ncard-count to the number of cards;
              nothing carries .is-deck-* then)  .nstack.is-open.has-pill (room above the first card for the pill)
           .nless-w (the pill's place, first child of .nstack)  .nless (the "Show less" pill: put .glass-thick on it, a caret and the words)
-  Needs an answer / expired (not decided, a proposal): .ncard.is-asking (a .chip.warning with a .dot at the header's end in place of the
+  Needs an answer / expired: .ncard.is-asking (a .chip.warning with a .dot at the header's end in place of the
           time; the card stays until answered)  .ncard.is-expired (a neutral .chip "Expired"; the whole card at 55%, as a dimmed row)
   States: .ncard.is-new is not needed: every card in the stack is new. .nless takes .is-hover  .is-pressed  .is-focus beside the real ones.
   Local custom properties (set on .nstack and inherited):

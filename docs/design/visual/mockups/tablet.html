@@ -10,7 +10,7 @@
 <style>
   /* Layout only. Every frame is a true 1280 by 800 tablet, shown at 75% (the minis smaller); the zoom is the one local scale. */
   .grid { display: flex; flex-direction: column; gap: 40px; }
-  .frame.tab { width: 1280px; height: 800px; border-radius: 28px; zoom: var(--z, .75); align-items: stretch; }
+  .frame.kiosk { width: 1280px; height: 800px; border-radius: 28px; zoom: var(--z, .75); align-items: stretch; }
   .shadow { text-shadow: 0 2px 18px var(--bg), 0 0 4px var(--bg); }
   .dim { opacity: .5; }
   .night { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) 72%, transparent); }
@@ -39,7 +39,7 @@
   .sheet-layer.is-stage { --sheet-bottom: 176px; padding-right: calc(var(--stage-col-w) + var(--stage-col-inset) * 2); }
 
   /* Set-up: the pane in a frame */
-  .frame.tab > .setup { flex: 1; }
+  .frame.kiosk > .setup { flex: 1; }
 
   /* Dark and low power, and the smaller copies */
   .minis { display: flex; flex-wrap: wrap; gap: 16px; }
@@ -159,7 +159,7 @@ var SAY = 'The pasta timer has 7 minutes left';
 function sheet(inner) {
   return '<div class="sheet-layer is-call is-stage"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close">' + ic('x') + '</span>' + inner + '</div></div>';
 }
-function frame(cls, inner) { return '<div class="frame tab stage-room has-col ' + cls + '">' + inner + '</div>'; }
+function frame(cls, inner) { return '<div class="frame kiosk stage-room has-col ' + cls + '">' + inner + '</div>'; }
 function dframe(cap, inner, z) { return '<div class="mini"><span class="cp">' + cap + '</span><div class="box" style="--z:' + z + '">' + inner + '</div></div>'; }
 
 var S = [];
@@ -183,7 +183,7 @@ S.push({ h: 'Listening (the stage)', p: 'When an assistant is active the screen 
   f: frame('backdrop dark accent-tide', stage({ state: 'Listening', figCls: 'listening' })) +
     '<div class="minis">' + dframe('Mute pressed', frame('backdrop dark accent-tide', stage({ state: 'Muted', figCls: 'eyes-half', figWrap: 'sleepy', muted: 1 })), .42) + '</div>',
   n: ['Figure (left): has most of the room; the whole screen is the character’s room, and it walks into view when something appears. It has a soft floor shadow. It keeps its own two colours; the backdrop and the buttons follow the accent, here the household’s. The name and the state are at the top left, the call header in its wide form. Not decided: the header at the top left of a wide stage.',
-    'Controls (under the figure): Mute, Chat and End, large, the same as on a personal device. The captions button is at the top right of the figure’s side, not of the whole screen, since the column holds the right (suggested, not decided). Column (right, thick glass, narrower than before): one quiet line, “Say something, or type below.”, until something is said; then what was said, growing as the person speaks. The chat bar is under it. A touch on Chat or the field brings the on-screen keyboard. On a wide screen the column is shown at first, so Chat is on; the Chat button hides it (4).',
+    'Controls (under the figure): Mute, Chat and End, large, the same as on a personal device. The captions button is at the top right of the figure’s side, not of the whole screen, since the column holds the right. Column (right, thick glass, narrower than before): one quiet line, “Say something, or type below.”, until something is said; then what was said, growing as the person speaks. The chat bar is under it. A touch on Chat or the field brings the on-screen keyboard. On a wide screen the column is shown at first, so Chat is on; the Chat button hides it (4).',
     'A wake word opens the stage; the idle screen is the call’s closed form. Muted (second frame): the microphone has a slash, in the danger colour on a solid ground, with the word Muted under it, and the character is dimmed, as muted. Not decided: how the character shows it (for the thread on the character).'] });
 
 /* 4 */
@@ -272,7 +272,7 @@ S.push({ h: 'Home cannot be reached', p: 'A banner across the top, and the rest 
 function sbItem(i, t, on) { return '<a class="row tap sb-item' + (on ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(i) + '</span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
 function lcItem(i, t, on) { return '<a class="row tap lc-item' + (on ? ' is-selected' : '') + '"><span class="icon-box">' + ic(i) + '</span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
 S.push({ wide: 1, h: 'The tablet’s settings', p: 'Three levels side by side, because the width allows it: areas, the settings list, the page.',
-  f: '<div class="frame tab backdrop light accent-tide"><div class="set">' +
+  f: '<div class="frame kiosk backdrop light accent-tide"><div class="set">' +
     '<aside class="sidebar glass"><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass', 14) + '<span class="field-text"><span class="ph">Search settings</span></span></div></div>' +
       '<div class="sidebar-body"><div class="sidebar-group"><div class="list inset">' +
         sbItem('assistant', 'Juno') + sbItem('lists', 'Lists') + sbItem('timeline', 'Timeline') + sbItem('chat', 'Chat') +
