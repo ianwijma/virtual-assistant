@@ -98,41 +98,35 @@ the owner.
    "no code before planning is finished" in the repository layout ends
    when the implementation plan is agreed. [plan], [repository]
 
-6. The layout of the repository as a monorepo of crates and
-   applications, with the names of its folders. Suggested answer: the
-   tree in the repository layout with its names made final, and four
-   additions: `crates/figure/`, `packages/figure-view/`, `apps/gallery/`
-   for development, and `tokens/`, `assets/`, `figures/` and `tools/` at
-   the root. Drawn in [the implementation
-   plan](implementation-plan.md#the-layout). (from 3. Later) [plan],
-   [repository]
-
-7. Which tools does the project use where the design names none?
-   Suggested answer: Vite and React 19; Vitest for the few TypeScript
-   tests; Biome for TypeScript formatting and lint; rustfmt and Clippy
-   for Rust; `cargo-deny` for the licence check; GitHub Actions for CI;
-   our own gallery page in place of Storybook. (from 1. Now) [plan]
-
-8. May the React components import the approved CSS of the component
+6. May the React components import the approved CSS of the component
    pages as it is? Suggested answer: yes. The CSS files move into the
    component library and the example pages point at them there, so the
    look is the approved one and exists once. (from 1. Now) [plan],
    [components]
 
-9. How is each program packaged and published for the first release?
-    Suggested answer: all from GitHub releases. The server as one
-    program for x86-64 and ARM64 with a systemd unit, and as a container
-    image. The desktop app as an AppImage and a `.deb`. The Android app
-    as a signed APK. No app store for the first release. (from 1. Now)
-    [plan]
+7. Reading: "reuse TLS" in the owner's answer on the tools is read as
+    Tailwind CSS. It is not adopted, since the approved CSS of the
+    components is written by hand on the tokens. The owner corrects
+    this if another tool was meant. [repository]
 
-10. How many threads build at once on the development machine?
-    Suggested answer: eight at most, with full builds in CI, and fewer
-    if the machine slows down. (from 1. Now) [plan]
+8. Where and when are the component library and its Storybook
+    published? Suggested answer: CI publishes the Storybook as a web
+    page with every release candidate. The library goes to npm after
+    the first release, when the owner has reviewed it, as for our
+    crates. (from 2. Next) [repository]
 
 ## 1. Now
 
-None at the moment.
+9. The layout of the repository as a monorepo of crates and
+    applications, with the names of its folders. Feedback: before
+    agreeing, the owner wants to see how similar repositories that mix
+    Rust and TypeScript are laid out. The research is in [repository
+    layouts](reference/repository-layouts.md). [plan], [repository]
+10. Which tools does the project use for Rust: lint, tests, tasks, the
+    licence check, caching, building for the browser, for ARM and for
+    Android, and releases? The owner is new to Rust and wants them
+    researched and picked for him. The research is in [repository
+    layouts](reference/repository-layouts.md). [plan], [repository]
 
 ## 2. Next
 

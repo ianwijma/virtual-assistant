@@ -44,6 +44,30 @@ the code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
 
+## Tools
+
+- **The UI** is built with Vite, React and TypeScript. Its few tests run
+  in Vitest. Biome formats and checks the TypeScript.
+- **Components are developed in isolation, in Storybook.** Each
+  component of the library has its stories, which is how a component is
+  checked against its approved page. The library is written so that
+  other people can use it to build on top of the project.
+- The tools for Rust are an open question below.
+
+## Packaging
+
+Everything of the first release is published on GitHub's releases page.
+No app store is used for the first release.
+
+| Program | Package |
+|---|---|
+| Server | One program for x86-64 and for ARM64, with a systemd unit; and a container image |
+| Desktop app | An AppImage and a `.deb` |
+| Android app | A signed APK |
+
+CI builds the same packages for the release candidates that the owner
+downloads.
+
 ## Rules
 
 - Message types live in the `protocol` crate, which every Rust binary
@@ -226,11 +250,22 @@ Assumed:
   implementation starts, since the owner is not a Rust developer and
   wants guidance. The owner wants this worked out when implementation
   starts, not in the design phase.
-  Suggested answer: the tree above with its names made final, and four
-  additions: `crates/figure/`, `packages/figure-view/`, `apps/gallery/`
-  for development, and `tokens/`, `assets/`, `figures/` and `tools/` at
-  the root. Drawn in
-  [the implementation plan](../../implementation-plan.md#the-layout).
+  Feedback: before agreeing, the owner wants to see how similar
+  repositories that mix Rust and TypeScript are laid out. The research
+  is in [repository layouts](../../reference/repository-layouts.md).
+- Which tools does the project use for Rust: lint, tests, tasks, the
+  licence check, caching, building for the browser, for ARM and for
+  Android, and releases? The owner is new to Rust and wants them
+  researched and picked for him. The research is in
+  [repository layouts](../../reference/repository-layouts.md).
+- Reading: "reuse TLS" in the owner's answer on the tools is read as
+  Tailwind CSS. It is not adopted, since the approved CSS of the
+  components is written by hand on the tokens. The owner corrects this
+  if another tool was meant.
+- Where and when are the component library and its Storybook
+  published? Suggested answer: CI publishes the Storybook as a web page
+  with every release candidate. The library goes to npm after the first
+  release, when the owner has reviewed it, as for our crates.
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" ends when
   [the implementation plan](../../implementation-plan.md) is agreed.

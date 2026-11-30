@@ -29,45 +29,22 @@ Needs the owner.
 
 - The final names of the folders for crates, packages and apps.
 
-Needs: Nothing.
+Needs: The research into similar repositories.
 
-Done when: The suggested layout is approved or changed.
+Done when: A layout is approved.
 
 Design: [implementation-plan](implementation-plan.md), [repository](design/technical/repository.md).
 
-### Tools
+### Tools for Rust
 
 Needs the owner.
 
-- The bundler, the test runner, lint and formatting, the licence check and CI.
+- Lint, tests, tasks, the licence check, caching, and building for the browser, ARM and Android.
+- Researched and picked for the owner.
 
-Needs: Nothing.
+Needs: The research into similar repositories.
 
-Done when: The suggested tools are approved or changed.
-
-Design: [implementation-plan](implementation-plan.md).
-
-### Packaging
-
-Needs the owner.
-
-- How the server, the desktop app and the Android app are packaged and published.
-
-Needs: Nothing.
-
-Done when: The suggested packaging is approved or changed.
-
-Design: [implementation-plan](implementation-plan.md).
-
-### Threads at once
-
-Needs the owner.
-
-- The most threads that build at the same time on the development machine.
-
-Needs: Nothing.
-
-Done when: A number is agreed.
+Done when: The picked tools are approved or changed.
 
 Design: [implementation-plan](implementation-plan.md).
 
@@ -93,7 +70,7 @@ Design: [repository](design/technical/repository.md).
 
 A building thread.
 
-- rustfmt and Clippy for Rust, Biome for TypeScript.
+- Biome for TypeScript, and the Rust tools the owner approves.
 - The pinned Rust version.
 - One command that runs every check.
 
@@ -183,11 +160,11 @@ A building thread.
 - The contrast check in CI.
 - The bundled fonts, icons and sounds.
 - The empty component library with the approved CSS wired in.
-- A gallery page that shows every component.
+- Storybook, in which every component is developed on its own.
 
 Needs: The set-up.
 
-Done when: The gallery shows one component in light and dark, in both densities, from generated tokens.
+Done when: Storybook shows one component in light and dark, in both densities, from generated tokens.
 
 Design: [design-tokens](design/technical/design-tokens.md), [tokens](design/visual/tokens.md), [components](design/visual/components/README.md).
 
@@ -338,11 +315,11 @@ Design: [desktop](design/technical/clients/desktop.md), [clients](design/technic
 A building thread.
 
 - The 25 core components in React, from the approved pages.
-- Each shown in the gallery in every state.
+- Each with its stories in Storybook, in every state.
 
 Needs: C3.
 
-Done when: The gallery matches the approved pages.
+Done when: The stories match the approved pages.
 
 Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
 
@@ -578,7 +555,7 @@ A building thread.
 
 Needs: S5.
 
-Done when: The gallery matches the approved pages.
+Done when: The stories match the approved pages.
 
 Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
 
@@ -836,8 +813,8 @@ Design: [server](design/technical/server/README.md).
 
 A building thread.
 
-- The server for x86-64 and ARM64, and its container image.
-- The desktop app and the Android app.
+- The server for x86-64 and ARM64 with a systemd unit, and its container image.
+- The desktop app as an AppImage and a `.deb`; the Android app as an APK.
 - A key to sign them.
 
 Needs: Milestone 3.

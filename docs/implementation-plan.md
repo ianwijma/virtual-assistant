@@ -25,7 +25,7 @@ need the owner are under [Open questions](#open-questions).
 
 ## The stages
 
-| Stage | What | Threads at once | Ends when |
+| Stage | What | Threads that can run at once | Ends when |
 |---|---|---|---|
 | 0 | The owner's decisions | 1 (this one) | The questions below are answered |
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
@@ -56,9 +56,7 @@ These are needed before code starts. They are listed under
 
 - that code may start now;
 - the layout and names of the repository;
-- the tools the design does not name yet;
-- how each program is packaged and published;
-- how many threads build at once.
+- the tools for Rust.
 
 One decision sits in another thread and holds part of stage 3:
 [pull request 9](https://github.com/ianwijma/virtual-assistant/pull/9),
@@ -104,7 +102,7 @@ and gives every interface a fake that other threads can build against.
 |---|---|
 | C1 Protocol and core interfaces | The message envelope, hello and welcome, the capability record, and the first messages. The interfaces a platform fills in: storage, network, clock, sound. The interfaces between parts: the event log, the permission check, the tool, the AI provider, speech to text, text to speech, the wake word, the speaker match, the audio frame and the figure's pose. In-memory fakes for each. TypeScript types generated from Rust |
 | C2 The bridge | The one message interface of the UI, in Rust, built natively and for the browser. The TypeScript package with three adapters: Tauri, the browser worker and a mock with fixture data. One message goes the whole way round |
-| C3 Tokens, assets and the UI base | The token source and its generator, the contrast check in CI, the bundled fonts, icons and sounds, the empty component library with the approved CSS wired in, and a gallery page that shows every component |
+| C3 Tokens, assets and the UI base | The token source and its generator, the contrast check in CI, the bundled fonts, icons and sounds, the empty component library with the approved CSS wired in, and Storybook with a first story |
 
 Running beside them:
 
@@ -156,8 +154,7 @@ shows. Eight threads, each owning its own folders.
 S7 and S8 are not on the skeleton's path. They start here because
 nothing holds them, and stage 4 needs them.
 
-The lead thread joins the parts, runs the path from end to end, and
-keeps [the status](#keeping-track) current.
+One thread joins the parts and runs the path from end to end.
 
 ## Stage 4: milestone 2, voice and the first features
 
@@ -200,7 +197,9 @@ merged.
 ## The layout
 
 The tree in [the repository layout](design/technical/repository.md#layout),
-with the folder names made final and four additions:
+with the folder names made final and three additions. It is a
+suggestion; the owner decides after the research into similar
+repositories:
 
 ```text
 crates/
@@ -212,7 +211,6 @@ packages/
   figure-view/   # draws the figure with three.js
 apps/
   server/  client/  web-admin/
-  gallery/       # shows every component; for development only
 tokens/          # the token source, apart from the code
 assets/          # fonts, icons, sounds and the logo
 figures/         # the figure build scripts, as now
@@ -224,29 +222,28 @@ docs/
 
 ## Rules for working at the same time
 
+The owner starts and manages the threads himself, and decides how many
+run at once and how tests are limited on the machine. This plan gives
+the order and what can run at the same time. Each thread gets its brief
+from [the work packages](implementation-packages.md).
+
 - **A thread owns folders.** Its brief names them. It does not edit
   another thread's folders; it asks for a contract change instead.
 - **Small pull requests, merged often.** A thread that runs for days
   merges its work in parts. Long-lived branches are what make parallel
   work collide.
 - **Build against the fake.** A thread does not wait for another
-  thread's real part. It uses the fake from stage 2, and the lead
-  swaps the real part in.
+  thread's real part. It uses the fake from stage 2, and the real part
+  is swapped in when it is merged.
 - **The machine is shared.** A thread checks and tests only the part it
-  touched. Full builds run in CI. The lead runs a full build locally
-  only when CI cannot.
-- **One lead.** The lead thread writes each brief from this plan and
-  the design files, merges, runs the path from end to end, and puts
-  questions to the owner. Every other thread reports its questions to
-  the lead.
+  touched. Full builds run in CI.
 - **Design questions do not stop code.** Where a screen or card has no
   approved design, the thread builds the logic and leaves the look to
   the design thread.
 
 ## Keeping track
 
-The lead keeps one table at the end of this document while the work
-runs: each thread, its pull requests, and whether it is waiting,
+One table at the end of this document is kept while the work runs: each thread, its pull requests, and whether it is waiting,
 building or merged. It is the only place the state of the build is
 written down.
 
@@ -286,8 +283,6 @@ pull request (1 to 13) on 1 December 2026:
 
 Assumed:
 
-- The development machine (16 processors, 46 GB) carries eight building
-  threads when full builds run in CI.
 - A mock bridge is enough to build screens against. The design does not
   say so, but it follows from the UI being a presentation layer.
 - The Android emulator is enough for stage 4 until a real device is
@@ -306,21 +301,16 @@ Each is also in [the open questions list](open-questions.md).
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
 - The layout of the repository, with the names of its folders.
-  Suggested answer: [the layout](#the-layout) above.
-- Which tools does the project use where the design names none?
-  Suggested answer: Vite and React 19; Vitest for the few TypeScript
-  tests; Biome for TypeScript formatting and lint; rustfmt and Clippy
-  for Rust; `cargo-deny` for the licence check; GitHub Actions for CI;
-  our own gallery page in place of Storybook.
+  Feedback: before agreeing, the owner wants to see how similar
+  repositories that mix Rust and TypeScript are laid out. The research
+  is in [repository layouts](reference/repository-layouts.md).
+- Which tools does the project use for Rust? The owner wants them
+  researched and picked for him. The research is in the same file.
+- Where and when are the component library and its Storybook
+  published? Suggested answer: CI publishes the Storybook as a web page
+  with every release candidate. The library goes to npm after the first
+  release, when the owner has reviewed it, as for our crates.
 - May the React components import the approved CSS of the component
   pages as it is? Suggested answer: yes. The CSS files move into the
   component library and the example pages point at them there, so the
   look is the approved one and exists once.
-- How is each program packaged and published for the first release?
-  Suggested answer: all from GitHub releases. The server as one program
-  for x86-64 and ARM64 with a systemd unit, and as a container image.
-  The desktop app as an AppImage and a `.deb`. The Android app as a
-  signed APK. No app store for the first release.
-- How many threads build at once on the development machine? Suggested
-  answer: eight at most, with full builds in CI, and fewer if the
-  machine slows down.
