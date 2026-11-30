@@ -51,6 +51,9 @@ is in [design tokens](design-tokens.md).
   needs a signed release licence, and Spine needs every user of the
   product to hold an editor licence. See
   [assistant visuals](../visual/assistant-visuals.md).
+- The figures are drawn with three.js and `@pixiv/three-vrm`, both under
+  the MIT licence. The project's own figures are under CC BY-SA 4.0. See
+  [the figure framework](figure/README.md).
 - The product name is "Heem".
 
 ## Speech models and voices
@@ -96,12 +99,19 @@ Verified:
   2026.
 - Live2D and Spine do not fit GPLv3 and hardware that is sold, as checked
   on 28 November 2026 from each project's own pages.
+- `@pixiv/three-vrm` 3.6 is under the MIT licence, as checked from
+  documentation on 29 November 2026 in
+  [a JavaScript front end](../../reference/javascript-front-end.md).
 
 Known traps, from the earlier voice assistant:
 
 - Its default local voices are for non-commercial use only.
 - Some speech recognition models have no clear licence.
 - The free weather service it uses is for non-commercial use.
+
+Assumed:
+
+- three.js is under the MIT licence. It is checked when it is added.
 
 ## Open questions
 

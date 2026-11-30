@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character viewer</title>
+<!--
+  One character at a time on the whole screen, drawn by chibi-kit.js (more
+  designs in chibi-designs-*.js), to look at closely: pick the design (and its
+  variant and accessory when it has them) and the
+  art style, light or dark, drag to turn it round, wheel or pinch to come
+  closer, double-click to reset. The view is kept in the address, so it can
+  be linked. Nothing here is decided. See ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body.dark { background: radial-gradient(120% 80% at 50% 0%, #2A2F3B 0%, transparent 70%), #171A21; }
+  body.light { background: radial-gradient(120% 80% at 50% 0%, #FFFFFF 0%, transparent 70%), #E6EAF1; }
+  #view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; cursor: grab; }
+  #view.drag { cursor: grabbing; }
+  .top { position: fixed; top: var(--s-3); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; padding: 0 var(--s-4); }
+  .bar {
+    pointer-events: auto; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px;
+    padding: 5px; border-radius: var(--r-full); background: var(--glass-thick); box-shadow: var(--shadow-1);
+    outline: 1px solid var(--glass-edge); outline-offset: -1px;
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  }
+  .grp { display: flex; align-items: center; gap: 2px; }
+  .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+  .bar button, .bar select {
+    font: var(--type-label); color: var(--text); background: var(--control); border: 0; border-radius: var(--r-full);
+    height: 32px; padding: 0 12px; cursor: pointer;
+  }
+  .bar button:hover, .bar select:hover { background: var(--control-hover); }
+  .bar button.i { width: 32px; padding: 0; font-size: 15px; line-height: 1; }
+  .bar select { max-width: 46vw; }
+  .note { font: var(--type-caption); color: var(--text-2); text-align: center; max-width: 60ch; }
+  .help { position: fixed; bottom: var(--s-3); left: 0; right: 0; text-align: center; font: var(--type-caption); color: var(--text-3); pointer-events: none; }
+  @media (max-width: 560px) { .sep { display: none; } .help { display: none; } }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va dark">
+<canvas id="view"></canvas>
+<div class="top">
+  <div class="bar">
+    <div class="grp">
+      <button class="i" id="dPrev" title="Previous character (left arrow)" aria-label="Previous character">‹</button>
+      <select id="design" aria-label="Character"></select>
+      <button class="i" id="dNext" title="Next character (right arrow)" aria-label="Next character">›</button>
+    </div>
+    <span class="sep" id="vSep"></span>
+    <div class="grp" id="vGrp">
+      <button class="i" id="vPrev" title="Previous variant" aria-label="Previous variant">‹</button>
+      <select id="variant" aria-label="Variant"></select>
+      <button class="i" id="vNext" title="Next variant" aria-label="Next variant">›</button>
+    </div>
+    <span class="sep" id="aSep"></span>
+    <div class="grp" id="aGrp">
+      <button class="i" id="aPrev" title="Previous accessory" aria-label="Previous accessory">‹</button>
+      <select id="accessory" aria-label="Accessory"></select>
+      <button class="i" id="aNext" title="Next accessory" aria-label="Next accessory">›</button>
+    </div>
+    <span class="sep"></span>
+    <div class="grp">
+      <button class="i" id="sPrev" title="Previous style (up arrow)" aria-label="Previous style">‹</button>
+      <select id="style" aria-label="Art style"></select>
+      <button class="i" id="sNext" title="Next style (down arrow)" aria-label="Next style">›</button>
+    </div>
+    <span class="sep"></span>
+    <button id="theme" title="Light or dark (L)">Light</button>
+    <button id="move" title="Stop or start the idle motion (space)">Pause</button>
+  </div>
+  <div class="note" id="note"></div>
+</div>
+<div class="help">Drag to turn · wheel or pinch to zoom · double-click to reset · arrows change character and style · L light or dark</div>
+<script>
+(function () {
+  var D = Chibi.designs, S = Chibi.styles;
+  var YAW = -.3, PITCH = Math.atan(.12), ZOOM = .88;
+  var PMIN = -20 * Math.PI / 180, PMAX = 60 * Math.PI / 180, ZMIN = .5, ZMAX = 3;
+  var $ = function (id) { return document.getElementById(id); };
+  var canvas = $('view'), selD = $('design'), selS = $('style'), selV = $('variant'), selA = $('accessory');
+  function des() { return D.filter(function (d) { return d.id === st.design; })[0]; }
+  function vars() { return des().variants || []; }
+  function accs() { return des().accessories || []; }
+
+  D.forEach(function (d, i) { selD.add(new Option('D' + (i + 1) + ' · ' + d.name, d.id)); });
+  S.forEach(function (s, i) { selS.add(new Option('S' + (i + 1) + ' · ' + s.name, s.id)); });
+
+  /* the view, read from and kept in the hash */
+  var st = { design: D[0].id, variant: '', accessory: '', style: 'soft', theme: 'dark', yaw: YAW, pitch: PITCH, zoom: ZOOM, still: false };
+  var q = {};
+  location.hash.slice(1).split('&').forEach(function (p) { var kv = p.split('='); if (kv[0]) q[kv[0]] = decodeURIComponent(kv[1] || ''); });
+  if (D.some(function (d) { return d.id === q.design; })) st.design = q.design;
+  if (S.some(function (s) { return s.id === q.style; })) st.style = q.style;
+  if (q.variant) st.variant = q.variant;
+  if (q.accessory) st.accessory = q.accessory;
+  if (q.theme === 'light') st.theme = 'light';
+  if (isFinite(parseFloat(q.yaw))) st.yaw = parseFloat(q.yaw);
+  if (isFinite(parseFloat(q.pitch))) st.pitch = clamp(parseFloat(q.pitch), PMIN, PMAX);
+  if (isFinite(parseFloat(q.zoom))) st.zoom = clamp(parseFloat(q.zoom), ZMIN, ZMAX);
+  if (q.still === '1') st.still = true;
+
+  function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+  var hashT = 0;
+  function saveHash() {
+    clearTimeout(hashT);
+    hashT = setTimeout(function () {
+      var h = 'design=' + st.design + (st.variant ? '&variant=' + st.variant : '') + (st.accessory && st.accessory !== 'none' ? '&accessory=' + st.accessory : '') + '&style=' + st.style + '&theme=' + st.theme;
+      if (Math.abs(st.yaw - YAW) > 1e-3 || Math.abs(st.pitch - PITCH) > 1e-3 || Math.abs(st.zoom - ZOOM) > 1e-3)
+        h += '&yaw=' + st.yaw.toFixed(2) + '&pitch=' + st.pitch.toFixed(2) + '&zoom=' + st.zoom.toFixed(2);
+      if (st.still) h += '&still=1';
+      history.replaceState(null, '', '#' + h);
+    }, 250);
+  }
+
+  /* how much larger the flat effects are drawn than on a board tile, so pixels, dots and lines keep
+     their size against the figure (a board tile shows the figure about 320 px tall) */
+  function fxScale() { return Math.max(1, Math.min(innerHeight, innerWidth * 1.3) / 320); }
+
+  fitOptions();
+  var tile = Chibi.mount(canvas, { design: st.design, variant: st.variant, accessory: st.accessory, style: st.style, yaw: st.yaw, pitch: st.pitch, zoom: st.zoom,
+    still: st.still, fxScale: fxScale(), maxPx: 1400 });
+
+  /* the variant and accessory lists follow the design; they are hidden when it has none */
+  function fitOptions() {
+    var V = vars(), A = accs();
+    if (!V.some(function (v) { return v.id === st.variant; })) st.variant = V.length ? V[0].id : '';
+    if (!A.some(function (a) { return a.id === st.accessory; })) st.accessory = A.length ? A[0].id : '';
+    selV.innerHTML = ''; V.forEach(function (v) { selV.add(new Option(v.name, v.id)); });
+    selA.innerHTML = ''; A.forEach(function (a) { selA.add(new Option(a.name, a.id)); });
+    $('vGrp').style.display = $('vSep').style.display = V.length ? '' : 'none';
+    $('aGrp').style.display = $('aSep').style.display = A.length ? '' : 'none';
+  }
+  function show() {
+    fitOptions();
+    document.body.className = 'va ' + st.theme;
+    selD.value = st.design; selS.value = st.style; selV.value = st.variant; selA.value = st.accessory;
+    var vn = vars().filter(function (v) { return v.id === st.variant; })[0];
+    $('note').textContent = (vn ? vn.name + ': ' + vn.note + ' · ' : '') + S.filter(function (s) { return s.id === st.style; })[0].note;
+    $('theme').textContent = st.theme === 'dark' ? 'Light' : 'Dark';
+    $('move').textContent = st.still ? 'Move' : 'Pause';
+    tile.set({ design: st.design, variant: st.variant, accessory: st.accessory, style: st.style, yaw: st.yaw, pitch: st.pitch, zoom: st.zoom, still: st.still });
+    saveHash();
+  }
+  function step(list, key, n) {
+    var i = list.findIndex(function (x) { return x.id === st[key]; });
+    st[key] = list[(i + n + list.length) % list.length].id; show();
+  }
+  selD.onchange = function () { st.design = selD.value; show(); selD.blur(); };
+  selS.onchange = function () { st.style = selS.value; show(); selS.blur(); };
+  selV.onchange = function () { st.variant = selV.value; show(); selV.blur(); };
+  selA.onchange = function () { st.accessory = selA.value; show(); selA.blur(); };
+  $('vPrev').onclick = function () { step(vars(), 'variant', -1); };
+  $('vNext').onclick = function () { step(vars(), 'variant', 1); };
+  $('aPrev').onclick = function () { step(accs(), 'accessory', -1); };
+  $('aNext').onclick = function () { step(accs(), 'accessory', 1); };
+  $('dPrev').onclick = function () { step(D, 'design', -1); };
+  $('dNext').onclick = function () { step(D, 'design', 1); };
+  $('sPrev').onclick = function () { step(S, 'style', -1); };
+  $('sNext').onclick = function () { step(S, 'style', 1); };
+  $('theme').onclick = function () { st.theme = st.theme === 'dark' ? 'light' : 'dark'; show(); };
+  $('move').onclick = function () { st.still = !st.still; show(); };
+
+  addEventListener('keydown', function (e) {
+    if (e.target.tagName === 'SELECT' || e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key;
+    if (k === 'ArrowLeft') step(D, 'design', -1);
+    else if (k === 'ArrowRight') step(D, 'design', 1);
+    else if (k === 'ArrowUp') step(S, 'style', -1);
+    else if (k === 'ArrowDown') step(S, 'style', 1);
+    else if (k === 'l' || k === 'L') { st.theme = st.theme === 'dark' ? 'light' : 'dark'; show(); }
+    else if (k === ' ') { st.still = !st.still; show(); }
+    else return;
+    e.preventDefault();
+  });
+
+  /* orbit: one pointer turns, two pinch */
+  var ptrs = {}, pinch0 = 0, zoom0 = 1;
+  function dist() { var p = Object.keys(ptrs).map(function (k) { return ptrs[k]; }); return Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y); }
+  canvas.addEventListener('pointerdown', function (e) {
+    canvas.setPointerCapture(e.pointerId); ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+    if (Object.keys(ptrs).length === 2) { pinch0 = dist(); zoom0 = st.zoom; }
+    canvas.classList.add('drag');
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    var p = ptrs[e.pointerId]; if (!p) return;
+    var n = Object.keys(ptrs).length, dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (n === 1) {
+      st.yaw += dx * .01;
+      st.pitch = clamp(st.pitch + dy * .006, PMIN, PMAX);
+    } else if (n === 2 && pinch0) {
+      st.zoom = clamp(zoom0 * dist() / pinch0, ZMIN, ZMAX);
+    }
+    tile.set({ yaw: st.yaw, pitch: st.pitch, zoom: st.zoom }); saveHash();
+  });
+  function up(e) {
+    delete ptrs[e.pointerId]; pinch0 = 0;
+    if (!Object.keys(ptrs).length) canvas.classList.remove('drag');
+  }
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    st.zoom = clamp(st.zoom * Math.exp(-e.deltaY * (e.deltaMode ? .05 : .0015)), ZMIN, ZMAX);
+    tile.set({ zoom: st.zoom }); saveHash();
+  }, { passive: false });
+  canvas.addEventListener('dblclick', function () {
+    st.yaw = YAW; st.pitch = PITCH; st.zoom = ZOOM;
+    tile.set({ yaw: st.yaw, pitch: st.pitch, zoom: st.zoom }); saveHash();
+  });
+
+  addEventListener('resize', function () { tile.set({ fxScale: fxScale() }); tile.resize(); });
+  /* replaceState does not fire this, so it is a pasted or edited link: start again from it */
+  addEventListener('hashchange', function () { location.reload(); });
+  show();
+})();
+</script>
+</body>
+</html>

@@ -64,7 +64,6 @@ combined.
 | The colour | An accent and a tint that Apple does not use |
 | The backdrop | Our own soft, moving colour behind the glass, the same on every device |
 | The assistants | The characters are the face of the product, and the interface around them stays quiet |
-| An assistant's colour | The backdrop takes the colour of the assistant that is active, so the screen shows who is listening |
 | The shape | A corner and a control shape that are our own |
 
 ## Verified and assumed

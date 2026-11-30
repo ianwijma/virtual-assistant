@@ -82,8 +82,8 @@ Status: agreed.
   for it.
 - **The conversation column is empty until something is said,** with one
   quiet line. A muted microphone is slashed, in the danger colour on a solid
-  ground, with the word Muted under it. How the character shows it is
-  for the thread on the character.
+  ground, with the word Muted under it. The character goes darker, as if the
+  lights went off, and stands still.
 - **The column shows as many rows as fit and then scrolls.** A card has
   one primary action and at most one other; the rest is in its sheet.
 - **A wrong match of a voice is reported by touch or by voice.** A touch

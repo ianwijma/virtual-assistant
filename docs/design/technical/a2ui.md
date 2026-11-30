@@ -198,13 +198,13 @@ first release. Each has a spoken form.
 | Settings fields | A group of settings |
 | Feedback preview | A report as it will be sent |
 | Media player | Audio and video |
-| Character | The assistant's character, driven by [reply tags](voice/reply-tags.md) |
 
 - **A card has a compact and an opened form.** The description of a
-  card holds both. The compact form is a row with an icon or the
-  character, two lines of text and at most two buttons; the rest is in
-  the opened form. On a touch, the card opens into a sheet over the
-  dimmed screen, which has room for the whole content.
+  card holds both. The compact form is a row with an icon, two lines of
+  text and at most two buttons; the rest is in the opened form. On a
+  touch, the card opens into a sheet over the dimmed screen, which has
+  room for the whole content. A card does not draw the character; see
+  the Character component below.
 - **A card is small by default and large for a moment when asked for.**
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the
@@ -214,6 +214,15 @@ first release. Each has a spoken form.
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
+- **The catalog has no Character component.** There is never more than
+  one character on a screen, and it is not drawn inside an A2UI screen.
+  The client shows the character around the screen the assistant
+  composed, as in [the figure framework](figure/README.md). While the
+  character is on the screen, no card, row or notification draws it a
+  second time; the character on the screen reacts instead, also to a
+  notification. Only when it is not visible, for example when a chat
+  covers it, the client shows a small view framed on its face, animated
+  and talking. See [character](voice/character.md).
 - **The catalog is modular.** A larger component, such as the media
   player, is one thing everywhere, so it looks and behaves the same on
   every device.

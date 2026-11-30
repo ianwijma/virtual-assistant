@@ -49,6 +49,9 @@ as a typed chat in the browser.
   word. The page stays small. See [wake word](../voice/wake-word.md).
 - **It shows the assistant's figure and any screen the assistant
   presents,** as the app does.
+- **The character is drawn as in every client,** with three.js and
+  `@pixiv/three-vrm` on a canvas, through WebGL 2, with the pose from the
+  Rust core. See [the figure framework](../figure/README.md).
 - **It works only while the page is visible.**
 - **Browsers require HTTPS** for the microphone. See
   [networking](../server/networking.md).
@@ -59,6 +62,8 @@ Assumed, needing a build to confirm:
 
 - Detecting the wake word on the server scales to several pages on a
   low-power box.
+- The figure runs well enough through WebGL 2 in the browser of a tablet
+  of about four years old.
 
 ## Personal or household
 

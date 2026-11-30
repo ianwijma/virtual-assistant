@@ -249,6 +249,13 @@ The boards in `examples/`:
 | [admin-layout-board-3.html](examples/admin-layout-board-3.html) | The admin panel between the Mac's Settings and three columns | Chosen from |
 | [card-board-3.html](examples/card-board-3.html) | Closed cards as rows or pills, lifting into a sheet | Chosen from |
 | [figure-style-board.html](examples/figure-style-board.html) | The assistant's figure in five drawing styles | Chosen from |
+| [character-style-board.html](examples/character-style-board.html) | The character in twenty-three art styles | To choose from |
+| [character-design-board.html](examples/character-design-board.html) | Fifty-five designs of the character, cute and not, in any of the art styles | To choose from |
+| [character-face-board.html](examples/character-face-board.html) | Twelve faces on the same head | To choose from |
+| [character-proportion-board.html](examples/character-proportion-board.html) | Eight builds of the same figure, at one scale | To choose from |
+| [character-first-figures-board.html](examples/character-first-figures-board.html) | The three figures of the first release, the bee, the axolotl and the butterfly, with every option of each | To choose from |
+| [character-viewer.html](examples/character-viewer.html) | One character at a time on the whole screen, in any art style, light or dark, to turn round and look at closely | A sketching tool |
+| [chibi-kit.js](examples/chibi-kit.js) | With `chibi-designs-2.js` to `-4.js`, which hold the later designs: the kit that draws the character boards from simple three-dimensional parts, with [character-board.css](examples/character-board.css). It loads three.js from the network | A sketching tool |
 | [logo-board-2.html](examples/logo-board-2.html) | Four variants each of two logo marks, with the name and as app icons | Chosen from |
 | [voice-page-board.html](examples/voice-page-board.html) | Four designs of the voice page for a guest | Chosen from |
 | [desktop-notification-board.html](examples/desktop-notification-board.html) | Five ways a notification appears on the desktop | Chosen from |
@@ -302,7 +309,7 @@ this work is merged. These decisions reach into it:
 | The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
 | Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |
 | Wallpaper galleries made by an admin, where members add pictures only in a gallery the admin allows | [data and sync](../technical/server/data-and-sync.md) |
-| A person has a photo and an accent; a character has two colours and its own configuration | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
+| A person has a photo and an accent; a character has no colours to set: a person picks its figure and the figure's kind, colour or pattern | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md), [character](../technical/voice/character.md) |
 | Only admins open the request timeline; the audit log offers Undo for every change that can be undone | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |

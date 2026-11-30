@@ -15,6 +15,12 @@ Status: draft.
     rolling its eyes, or laughing after a joke;
   - "keep listening", when the model expects the person to answer.
 - **The model is told which tags exist,** so it can use them.
+- **The AI model controls the character through these tags.** See
+  [character control](character-control.md).
+- **Each figure has its own character tags.** Not every character has
+  the same tags. A figure declares which tags it has and what each one
+  does, and the model is told this, so that it can choose well which tag
+  to use, where and when.
 - **Tags are never spoken and never shown.** They are removed before the
   text goes to [text to speech](text-to-speech.md), and from an answer
   that is shown as text.
@@ -25,11 +31,14 @@ Status: draft.
   character tags. If it sends one anyway, the tag is removed. The same
   holds for an assistant that has no figure and so shows a sound wave.
   See [character](character.md).
-- **A tag takes effect where it stands.** Every tag cuts the reply into a
-  new clause, and the device fires the tag when the first audio of that
-  clause starts to play. No timestamps from the voice engine are needed. A
-  cut in the middle of a sentence may sound slightly broken, and that is
-  accepted.
+- **A tag takes effect where it stands, and the speech is never
+  compromised for it.** A tag does not cut the reply into a new clause,
+  so the voice is never cut or broken by a tag. Speech is produced clause
+  by clause, and a tag's time within its clause is estimated from its
+  place in the text, as a share of the clause's length in audio, for
+  every voice in the first release. Exact timings from the voice are used
+  later, where a voice gives them. The device fires the tag at that
+  moment by its own clock as the clause plays.
 - **A tag with no audio after it still fires.** A tag at the end of a
   reply fires when the last clause has finished playing. In a silent
   typed chat a tag fires when its place in the text is shown, and "keep
@@ -67,22 +76,32 @@ in normal speech and is easy to cut out of text that is still arriving.
 | `[[listen]]` | Keep listening for an answer | Always |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
 | `[[pause:ms]]` | A silence of that length | The device speaks |
-| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character |
+| `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
+| A figure's own tags | What the figure declares | The device shows a character |
 
 - A tag the system does not know is removed and logged.
-- The expressions are the nine the visual design names. They drive the
-  figure's eyes and head. Whether they are enough for the simple figure
-  is in the questions below. See [character](character.md).
+- `[[smile]]` shows the figure's open-eyed `smile`. `[[laugh]]` uses
+  `happy`, a laugh with closed eyes. The figures add expressions of their
+  own, such as `yawn`, the bee's body shapes and a pointing hand; see
+  [figure data](../figure/figure-data.md).
+- The nine expressions above are the first list, the nine the visual
+  design names. Which tags a figure has, and what each does, is declared
+  by the figure, and the model says what the character does while the
+  system says where. Walking about, looking around and sleeping come from
+  the character's own behaviour model, not from tags. See
+  [character control](character-control.md) and
+  [character](character.md).
 - **Timing:** see "A tag takes effect where it stands" and "A tag with
-  no audio after it still fires" above.
+  no audio after it still fires" above, and
+  [character control](character-control.md).
 
 ## Open questions
 
-- Whether the nine expression tags are enough to animate the simple
-  figure, or whether the character needs more, such as a look in a
-  direction or a gesture. Behaviours such as a drum roll or a light
-  bulb may instead follow from what happens, and not from a tag. Walking
-  about, looking around and sleeping come from the character's own
-  behaviour model and not from tags, so the question is about what the
-  model itself should be able to ask for. This is for research, done with
-  the thread on the character.
+- How is a tag lined up with the moment in the speech where it stands,
+  so that it is reliable and the voice does not sound cut? The owner
+  wants the two to line up for certain. One way he proposes: split the
+  spoken text at the tags, so that the text of each part is known, and
+  use the length of each part's audio to know when a tag fires. This is
+  research, to be compared with other ways, such as timings from the
+  voice engine and lining the text up with the audio afterwards. Until
+  then the moment is estimated from the tag's place in the text.

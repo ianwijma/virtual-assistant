@@ -118,6 +118,7 @@ building.
 | Self-update | `self-replace`, `minisign-verify` | Apache-2.0; MIT |
 | HTML cleaning | `ammonia` | MIT or Apache-2.0 |
 | A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
+| Drawing the figure | `three` and `@pixiv/three-vrm` (TypeScript) | MIT |
 
 PostgreSQL clients are not needed.
 
@@ -133,7 +134,9 @@ Our own code, where no crate fits:
 - a thin WebSocket wrapper over native and browser;
 - the server's update flow;
 - a small crate that asks a Linux desktop to blur what is behind a window.
-  See [desktop](clients/desktop.md#glass-over-the-desktop).
+  See [desktop](clients/desktop.md#glass-over-the-desktop);
+- the `figure` crate, which loads, poses and moves the character. See
+  [the figure framework](figure/README.md).
 
 ### Crates that could be published
 

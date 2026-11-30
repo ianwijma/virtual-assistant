@@ -94,10 +94,6 @@ the owner.
    before updates are removed, and can switch that removal off. [server],
    [visual admin panel]
 
-5. Reading: "approve all as drawn" means that where a written size and the
-   approved drawing differ, the drawing stands; applied to the page head's
-   compact sizes. (from 6. Visual design) [components]
-
 ## 1. Now
 
 None at the moment.
@@ -106,15 +102,15 @@ None at the moment.
 
 ### Described screens
 
-6. Which base components does the catalog hold at the first release, and
+5. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-7. How is what a person enters in a composed card checked and sent back to
+6. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-8. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+7. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -122,7 +118,7 @@ None at the moment.
 
 ### Data and settings
 
-9. Sealed data and a password manager, after the first release: data
+8. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -132,30 +128,33 @@ None at the moment.
 
 ### Voice and the character
 
+
 ### Clients
 
 
 ### Described screens, tokens and the repository
 
-10. Where the translations live, when a second language is added. English
+9. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-11. The layout of the repository as a monorepo of crates and applications,
+10. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. The owner wants this worked out when implementation
     starts, not in the design phase. [repository]
-12. Which web address does the project use? heem.com, heem.app, heem.nl
+11. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
 ## 4. Proposals to review
 
 A proposal is a section headed "Proposal" in a design file, written for
-the owner to agree to or correct. None of those is waiting.
+the owner to agree to or correct.
+
+None at the moment.
 
 ## 5. To research
 
@@ -181,7 +180,7 @@ product, not a complete study.
 
 ### Data and settings
 
-13. Whether audio on the same connection is fast enough, or needs a
+12. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -194,27 +193,28 @@ product, not a complete study.
 
 ### Voice and the character
 
-14. Whether the nine expression tags are enough to animate the simple
-    figure, or whether the character needs more, such as a look in a
-    direction or a gesture. Behaviours such as a drum roll or a light
-    bulb may instead follow from what happens, and not from a tag.
-    Walking about, looking around and sleeping come from the character's
-    own behaviour model and not from tags, so the question is about what
-    the model itself should be able to ask for. This is for research, done
-    with the thread on the character. [reply tags]
+13. How is a tag lined up with the moment in the speech where it stands,
+    so that it is reliable and the voice does not sound cut? The owner
+    wants the two to line up for certain. One way he proposes: split the
+    spoken text at the tags, so that the text of each part is known, and
+    use the length of each part's audio to know when a tag fires. The
+    research compares this with other ways, such as timings from the
+    voice engine and lining the text up with the audio afterwards. Until
+    then decisions 839 and 840 stand: the moment is estimated from the
+    tag's place in the text. [reply tags], [text to speech]
 
 ### Clients
 
 ### Described screens, tokens and the repository
 
-15. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+14. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-16. Do passkeys work with the server's own certificate? They need a secure
+15. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-17. What does the renderer cost in time against plain React? This is
+16. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -230,7 +230,7 @@ detail.
 
 ### The glass
 
-18. Can the launcher find out how bright the windows behind it are? This
+17. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -241,7 +241,7 @@ detail.
 
 ### Shape, spacing and icons
 
-19. Which icons are added to the set? Builders missed: a phone (a call),
+18. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -251,65 +251,34 @@ detail.
 
 ### Tokens and components
 
-20. Email, note, feedback preview and media player cards
+19. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-21. Should the tablet's welcome step have the languages and the language
+20. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-22. Should a bar over text be more solid where glass cannot be blurred?
+21. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-23. What does a touch on the person's chip during a call offer? The tablet
+22. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
 
 ### Assistant visuals
 
-24. Where the character is shown small, such as in a list row or in
-    the header of the folded call, is that the character far away, or a
-    picture of it apart from the room? [assistant visuals]
-25. How does the character show that the microphone is muted? The owner
-    does not want it to change colour. Ideas: a pose, such as looking
-    around, or the figure going darker as if the lights went off.
-    [assistant visuals]
-26. With reduced motion, how does the character get from one place to
-    another without walking? [assistant visuals]
-27. How much power does a three-dimensional figure use on a tablet
-    that is on all day? No figures were found. [assistant visuals]
-28. In which style are the full figures drawn, when they are redesigned
-    later? Five styles are on the figure style board. [assistant visuals]
-29. Does a figure have a mouth that moves when it talks, and arms? Both
-    are ideas for the thread on the figures. [assistant visuals]
-30. Is the figure of the first release a rendered three-dimensional one,
-    or the flat one for now? [assistant visuals]
-31. Who draws the figures, and how many are there in the first release?
-    [assistant visuals]
-32. How does a person give their own assistant a look: by choosing from
-    a set of figures, by adjusting parts such as colour and clothing, or
-    by supplying their own drawing? [assistant visuals]
-33. How playful is the default household assistant: cute, friendly, or
-    calm? [assistant visuals]
-34. May a person bring their own figure, such as a character they like
-    from elsewhere? The project cannot ship characters that belong to
-    others. [assistant visuals]
-35. From the research: which of the three routes above do the first
-    figures take? [assistant visuals]
 
 ### The clients
 
-36. How does the character look while home cannot be reached? This is
-    for the thread on the character. [visual phone]
-37. How does a person reach the settings of the voice page, which has no
+23. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-38. What fills the last place of the idle tablet's shelf? The glance bar
+24. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-39. What does the All chip open in the launcher? The launcher head page
+25. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -354,6 +323,12 @@ detail.
 [approvals]: design/technical/server/approvals.md
 [glance bars]: design/technical/server/glance-bars.md
 [character]: design/technical/voice/character.md
+[character control]: design/technical/voice/character-control.md
+[figure framework]: design/technical/figure/README.md
+[figure data]: design/technical/figure/figure-data.md
+[figure animation]: design/technical/figure/animation.md
+[figure rendering]: design/technical/figure/rendering.md
+[figure standards]: design/technical/figure/standards.md
 [household tablet]: design/technical/clients/household-tablet.md
 [design tokens]: design/technical/design-tokens.md
 [visual]: design/visual/README.md

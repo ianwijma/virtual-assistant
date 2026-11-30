@@ -23,10 +23,13 @@ small points, are approved by the owner. They are drawn in
   [glass](glass.md).
 - **A card is a row by default.** A card is what an assistant or the
   system shows for one thing: a timer, a notification, a list, a question
-  to approve. It is a compact row with an icon or the character, two
-  lines of text and one or two small buttons, and several are shown as a
-  list, one under another. This is "Row cards" on
-  [the card board](examples/card-board.html).
+  to approve. It is a compact row with an icon, two lines of text and one
+  or two small buttons, and several are shown as a list, one under
+  another. This is "Row cards" on
+  [the card board](examples/card-board.html). A card does not draw the
+  character: there is never more than one character on a screen, and the
+  character on the screen reacts to what a card shows. See
+  [A2UI](../technical/a2ui.md).
 - **A card that was asked for shows large for a moment.** When a person
   asks for something, such as a timer, its card is shown larger for a
   short time and then returns to its small form. A card is small
@@ -213,8 +216,10 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Card
 
-- **The whole character in a card is about 36 high,** and about 29 when the
-  card is compact.
+- **A card shows an icon, never the character,** as in
+  [A2UI](../technical/a2ui.md). The approved page still draws the whole
+  character in a card, about 36 high and about 29 when compact; the
+  components thread redraws it with an icon.
 - **Inside a glass column a card has the ground of a control with a
   hairline,** not glass on glass.
 - **Inline in a chat a card sits on a plain surface,** at most 80% of the
@@ -473,7 +478,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **The call controls are Mute, Chat and End at the foot, with their
   words.** The Captions button at the top right turns on a line of the
   assistant's words above the buttons. The folded call is a glass header
-  with the small whole figure, the name and small Mute and End buttons.
+  with the animated face view, the name and small Mute and End buttons.
 - **The round buttons are regular on a phone and on the voice page, large on
   a tablet and small in the folded call.** The captions button is the same
   size as the others on its screen.
@@ -487,8 +492,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Folded call
 
-- **The folded call is 62 high,** with the whole figure 44 high and small
-  Mute and End buttons. It takes the place of the top bar.
+- **The folded call is 62 high,** with the animated face view 44 high
+  in place of the small whole figure, and small Mute and End buttons. It
+  takes the place of the top bar.
 
 ### Conversation
 
@@ -578,8 +584,11 @@ rules above hold for all of them. Each is drawn on its page in
 ### Colour wheel
 
 - **The colour wheel is one ring with two handles.** The two colours are
-  shown under it with their names and no colour codes, and a switch "One
-  colour only" gives a character a single colour.
+  shown under it with their names and no colour codes, and there is a
+  switch "One colour only". A character has no colours to set: the
+  wheel sets accents. Whether the switch stays is for the components
+  thread, which redraws the page; see "Work for the components thread"
+  below.
 - **The ring is 176 across (136 compact),** on every screen.
 - **The arrow keys move a handle 5 degrees,** or 20 with Shift.
 
@@ -796,8 +805,9 @@ What is decided about each is drawn on its page in
   wraps where it is narrow, so its words are kept short. It has no form
   with round corners and no form with two set lines.
 - **A chip keeps its capitals in a row.** The title beside it gives way.
-- **The whole character may stand out in a row.** It is taller and wider
-  than the icons of the rows around it.
+- **A row shows an icon, not the character.** It is the same size as
+  the icons of the rows around it. The approved rows that draw the
+  character are redrawn by the components thread.
 - **A slider is a thick track that fills with the accent,** with no
   separate knob, on every client. It is clearly slimmer when compact,
   where it is used with a mouse: 12 at rest, 16 when pointed at and 20
@@ -888,6 +898,12 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Reading: "approve all as drawn" means that where a written size and the
-  approved drawing differ, the drawing stands; applied to the page head's
-  compact sizes.
+
+### Work for the components thread
+
+The approved component pages and mockups that still draw a character
+or a character's colours are redrawn in the components thread: cards
+and launcher result rows with an icon, the folded call with the animated
+face view, the character card and the colour wheel without a character's
+colours, and the admin, tablet, phone and desktop mockups. Where the
+interface used an assistant's colour, it uses the person's accent.

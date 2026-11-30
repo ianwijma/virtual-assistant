@@ -99,7 +99,14 @@ Status: agreed.
 - **On an empty day the Timeline keeps the Now mark** with one sentence under
   it, opens at Now, and runs newest first on each side.
 
+- **While home cannot be reached the character looks as usual.** It is
+  drawn from the figure kept on the phone, in its chosen look, and is not
+  greyed out. It does not listen, since speech needs home. When the
+  person opens the assistant, the character shows its reaction to the
+  event "home not reachable", such as a puzzled tilt of the head, beside
+  the one line that says it cannot reach home. This follows "As quiet as
+  possible" in [components](components.md).
+
 ## Open questions
 
-- How does the character look while home cannot be reached? This is for
-  the thread on the character.
+None at the moment.

@@ -33,7 +33,8 @@ Status: draft. Nothing here is built yet.
 | Area | Start here | Documents |
 |---|---|---|
 | Server | [server/README.md](server/README.md) | [protocol](server/protocol.md), [pairing](server/pairing.md), [data and sync](server/data-and-sync.md), [identity and sharing](server/identity-and-sharing.md), [notifications and routing](server/notifications-and-routing.md), [AI providers](server/ai-providers.md), [networking](server/networking.md), [feedback](server/feedback.md), [email](server/email.md), [clipboard](server/clipboard.md), [lists](server/lists.md), [timers](server/timers.md), [vault](server/vault.md), [settings](server/settings.md), [wallpapers](server/wallpapers.md), [approvals](server/approvals.md), [glance bars](server/glance-bars.md) |
-| Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md) |
+| Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md), [character control](voice/character-control.md) |
+| Figure | [figure/README.md](figure/README.md) | [figure data](figure/figure-data.md), [animation](figure/animation.md), [rendering](figure/rendering.md), [standards](figure/standards.md) |
 | Modules | [modules/README.md](modules/README.md) | None yet; the first five are named there |
 | Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | |
@@ -51,6 +52,9 @@ What some of these documents hold:
   household tablet.
 - [character](voice/character.md): the character as a system, the states
   and events that drive it, and what its configuration holds.
+- [figure framework](figure/README.md): how a figure is loaded, posed
+  and moved in the Rust core, and drawn with three.js and three-vrm in
+  the web UI.
 - [household tablet](clients/household-tablet.md): what is particular to
   a household tablet, such as the idle screen, glance bars, dark by light
   or by hours, and comfort settings.

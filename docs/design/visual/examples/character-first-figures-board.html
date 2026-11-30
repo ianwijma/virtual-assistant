@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First figures board</title>
+<!--
+  The three figures of the first release (Bee, Axolotl, Butterfly) with their
+  presets: kinds and accessories for the bee, colours for the axolotl, wing
+  patterns after real butterflies for the butterfly. Then a turnaround (front,
+  three-quarter, side, back) and a 64 pixel render of each default. Built by
+  chibi-kit.js and chibi-designs-4.js. The wings, feelers, gills and tails
+  are separate hinged parts. Nothing here is decided. See
+  ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="character-board.css">
+<style>
+  .g5 { grid-template-columns: repeat(5, 1fr); }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr) .62fr; gap: 10px; }
+  canvas.v { aspect-ratio: 5 / 6; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; }
+  .small { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .small canvas { width: 64px !important; height: 64px; margin: 0 auto 8px; }
+  h3 { font: var(--type-label); font-weight: 700; margin: 16px 0 6px; }
+  .pick select { font: var(--type-label); color: var(--text); background: var(--control); border: 0; border-radius: 999px; padding: 6px 12px; }
+  @media (max-width: 760px) { .row, .g5 { grid-template-columns: repeat(2, 1fr); } }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va">
+<div class="page">
+  <h1>The first three figures</h1>
+  <p class="lead">Bee, Axolotl and Butterfly. Each is one design with named presets to choose from: kinds of bee with an accessory that goes with any kind, colours of axolotl, and wing patterns taken from real butterflies. Below the presets is a turnaround of the first preset and how it looks at 64 pixels. Only that three-quarter view moves. The wings, feelers, gills and tails are separate parts on hinges, so they can move on their own later.</p>
+  <div class="pick">
+    <i>Style</i><select id="style" aria-label="Style"></select>
+    <i style="margin-left:12px">Background</i><button id="bgDark" class="on">Dark</button><button id="bgLight">Light</button>
+  </div>
+  <div id="figs"></div>
+</div>
+<script>
+  var start = (location.hash || '#soft').slice(1), bg = 'on-dark';
+  var byId = {}; Chibi.designs.forEach(function (d) { byId[d.id] = d; });
+  var sel = document.getElementById('style');
+  Chibi.styles.forEach(function (s) {
+    var o = document.createElement('option'); o.value = s.id; o.textContent = s.name; if (s.id === start) o.selected = true; sel.appendChild(o);
+  });
+  sel.onchange = function () { Chibi.setAll('style', sel.value); history.replaceState(null, '', '#' + sel.value); };
+  function setBg(c) {
+    bg = c;
+    [].forEach.call(document.querySelectorAll('.tile'), function (t) { t.classList.remove('on-dark', 'on-light'); t.classList.add(c); });
+    document.getElementById('bgDark').className = c === 'on-dark' ? 'on' : '';
+    document.getElementById('bgLight').className = c === 'on-light' ? 'on' : '';
+  }
+  document.getElementById('bgDark').onclick = function () { setBg('on-dark'); };
+  document.getElementById('bgLight').onclick = function () { setBg('on-light'); };
+
+  var figs = document.getElementById('figs');
+  function el(tag, cls, html, parent) { var e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; (parent || figs).appendChild(e); return e; }
+  /* one preset tile: a three-quarter view, and a back view too when back is set */
+  function tile(parent, opts, title, note, back) {
+    var t = el('div', 'tile ' + bg, (back ? '<div class="pair"><canvas class="v"></canvas><canvas class="v"></canvas></div>' : '<canvas class="v"></canvas>') +
+      '<div class="cap"><b>' + title + '</b><span>' + note + '</span></div>', parent);
+    var c = t.querySelectorAll('canvas');
+    function m(cv, yaw) { var o = { style: start, still: true, yaw: yaw }; for (var k in opts) o[k] = opts[k]; Chibi.mount(cv, o); }
+    m(c[0], -0.6); if (back) m(c[1], Math.PI);
+  }
+  function turnaround(id, frame) {
+    el('h3', '', 'Turnaround of the first preset, and at 64 pixels');
+    var row = el('div', 'row');
+    [['Front', 0], ['Three-quarter', -0.6], ['Side', -Math.PI / 2], ['Back', Math.PI]].forEach(function (w, i) {
+      var t = el('div', 'tile ' + bg, '<canvas class="v"></canvas><div class="cap"><span>' + w[0] + (i === 1 ? ' (moving)' : '') + '</span></div>', row);
+      Chibi.mount(t.querySelector('canvas'), { design: id, style: start, frame: frame, yaw: w[1], still: i !== 1 });
+    });
+    var s = el('div', 'tile small ' + bg, '<canvas></canvas><div class="cap"><span>64 px</span></div>', row);
+    Chibi.mount(s.querySelector('canvas'), { design: id, style: start, yaw: -0.3, still: true });
+  }
+
+  /* Bee: kinds, then accessories on a few kinds */
+  var bee = byId.bee;
+  el('h2', '', 'Bee');
+  el('h3', '', 'Kind');
+  var g = el('div', 'grid g4');
+  bee.variants.forEach(function (v) { tile(g, { design: 'bee', variant: v.id, frame: 4.6 }, v.name, v.note); });
+  el('h3', '', 'Accessory (goes with any kind)');
+  g = el('div', 'grid g5');
+  var on = { crown: 'honey', pollen: 'bumble' };
+  bee.accessories.forEach(function (a) {
+    var k = on[a.id] || 'own', kn = bee.variants.filter(function (v) { return v.id === k; })[0].name;
+    tile(g, { design: 'bee', variant: k, accessory: a.id, frame: 4.6 }, a.name, 'Shown on: ' + kn + '.');
+  });
+  turnaround('bee', 4.6);
+
+  /* Axolotl: colours */
+  el('h2', '', 'Axolotl');
+  el('h3', '', 'Colour');
+  g = el('div', 'grid g5');
+  byId.axolotl.variants.forEach(function (v) { tile(g, { design: 'axolotl', variant: v.id, frame: 4.6 }, v.name, v.note); });
+  turnaround('axolotl', 4.6);
+
+  /* Butterfly: wing patterns, each from the three-quarter view and the back */
+  el('h2', '', 'Butterfly');
+  el('h3', '', 'Wing pattern (three-quarter and back)');
+  g = el('div', 'grid g3');
+  byId.butterfly.variants.forEach(function (v) { tile(g, { design: 'butterfly', variant: v.id, frame: 6 }, v.name, v.note, true); });
+  turnaround('butterfly', 6);
+</script>
+</body>
+</html>

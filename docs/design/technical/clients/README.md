@@ -174,7 +174,8 @@ is in [settings](../server/settings.md).
 Talking is one design that follows the width. On a narrow screen it is a
 call: the figure has the screen, with three buttons, Mute, Chat and End.
 Chat folds the call into a conversation as text, with a field to type
-in, and the figure shrinks into a header. On a wide screen the call opens
+in, and a small view framed on the character's face, animated and
+talking, takes the figure's place in the header. On a wide screen the call opens
 out into the stage: the figure on one side and a column beside it with
 what was said and any card. The column is shown at first, and Chat hides
 it so that the figure has the whole stage. A household device has the
@@ -220,6 +221,9 @@ what holds the UI.
   run the Rust core.
 - **Some parts of the Android app stay native Kotlin,** whatever draws
   the screens. See [phone and tablet app](mobile.md).
+- **The figure is drawn in the web UI** with three.js and
+  `@pixiv/three-vrm`, on a canvas, the same in every client. The Rust
+  core decides its pose. See [the figure framework](../figure/README.md).
 - **The theme is generated from one set of tokens,** as CSS. See
   [design tokens](../design-tokens.md).
 - **The research** behind this is in

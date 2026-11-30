@@ -44,8 +44,9 @@ Status: agreed. The exact values are in the tokens.
   has the focus. There is no field to type a value in.
 - **An accent is chosen in the admin panel and on the device itself,** in
   its settings.
-- **A character's colour is picked with the same picker as the accent,**
-  by whoever may change the character.
+- **A character has no colour to pick.** A person picks a figure and one
+  of its kinds, colours or patterns. See
+  [assistant visuals](assistant-visuals.md).
 - **A new household tablet follows the light in the room,** and the time
   of day where it cannot measure the light.
 
@@ -99,12 +100,12 @@ focus. It also colours our own [backdrop](glass.md).
   as beside an item they added to a shared list. Their name or initial
   is always with it. A person without a photo shows their initial in
   the ring, on a soft fill of their accent.
-- **A character has two colours of its own,** like an accent. Its figure
-  is drawn in them everywhere, whoever it talks to. Both can be set to
-  the same colour, which gives a figure of one colour. Nothing is done
-  when a character's colours and the person's accent are alike. The backdrop and the buttons
-  around it follow the accent as above. This is "Figure in its own
-  colour, screen in the person's" on
+- **A character has no colour of its own to set.** Its figure is drawn in
+  its chosen kind, colour or pattern everywhere, whoever it talks to.
+  Nothing is done when the figure's colours and the person's accent are
+  alike. Nothing in the interface takes a colour from the figure or the
+  assistant; the backdrop and the buttons around it follow the person's
+  accent as above. This is "Figure in its own colour, screen in the person's" on
   [the assistant colour board](examples/assistant-colour-board.html),
   with the chip of the design beside it.
 
@@ -130,7 +131,6 @@ tokens.
 | Text | Primary, secondary and disabled text, readable on glass |
 | Accent | The colour for the main action, for selection and for focus |
 | Status | Success, warning and danger |
-| Assistant colours | One per assistant, for its figure |
 
 ## Open questions
 
