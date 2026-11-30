@@ -95,6 +95,8 @@ Status: agreed.
   dangerous actions at the end of its page.
 - **The page of an assistant has the character card beside its
   settings,** which stays in view while they scroll.
+- **The list of assistants may show a still picture of each figure.**
+  The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
   search field.**
 - **A new device is set up in five short steps:** a welcome; finding the

@@ -883,11 +883,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Does the rule of one character on a screen apply to the admin panel,
-  whose page of an assistant lists the assistants with their figures
-  beside the character card? Suggested answer: the rule applies to live
-  characters; a list of assistants in the admin panel may show still
-  pictures. See [assistant visuals](assistant-visuals.md).
 - Reading: "approve all as drawn" means that where a written size and the
   approved drawing differ, the drawing stands; applied to the page head's
   compact sizes.
