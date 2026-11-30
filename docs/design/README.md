@@ -35,8 +35,10 @@ Apple ecosystem, but local and self-owned, and installable on any device.
 1. **The server is the default home for data.** Data lives on a device only
    if it is tied to that machine or must respond within a frame.
 2. **Never blocked by the server.** The desktop client and the phone and
-   tablet app write locally first, then sync. The browser pages store
-   nothing and need the server.
+   tablet app write locally first, then sync. The browser pages need the
+   server and have no offline data store. The admin panel keeps only
+   preferences of the page itself, and the voice page keeps its pairing
+   credential and set-up.
 3. **Private by default.** Nothing is shared until its owner shares it.
 4. **Rust first.** Another language is allowed only for UI and platform
    glue, when an integration is impossible or clearly worse from Rust. Each

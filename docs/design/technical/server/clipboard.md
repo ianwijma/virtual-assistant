@@ -45,8 +45,14 @@ The clipboard is a feature of the system. A
 - **Send to a device** carries an item to another of the person's
   devices on request, besides the automatic sharing of the newest item.
   The item is put in the clipboard history of the other device, with a
-  short notice. Whether a phone may write its clipboard this way is for
-  research.
+  short notice.
+- **The Android app writes an item that arrives from another device to
+  the phone's clipboard at once,** also in the background. A setting
+  changes this to a notification the person taps. From the phone to
+  other devices needs an action by the person: sharing to Heem, a "Send
+  clipboard" button in the app's notification, or the app reading the
+  clipboard when it is opened. Sensitive items are marked so that
+  Android hides their preview.
 - **On the desktop the launcher shows a preview of the highlighted item.**
   The clipboard is the only view with a preview for now.
 - **On a phone a touch on an item copies it to the phone's clipboard,**
@@ -80,7 +86,16 @@ The clipboard is a feature of the system. A
 
 Assumed, needing a build to confirm: the same holds in every engine.
 
+## Verified and assumed
+
+Verified from documentation and source code on 30 November 2026:
+
+- Android allows writing the clipboard without focus and has blocked
+  reading it from the background since Android 10. KDE Connect works the
+  same way. See
+  <https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/clipboard/ClipboardService.java>,
+  <https://developer.android.com/privacy-and-security/risks/secure-clipboard-handling>.
+
 ## Open questions
 
-- May a phone write its clipboard when another device sends it an item,
-  and how? This is for research.
+None at the moment.

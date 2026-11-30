@@ -106,15 +106,17 @@ Status: agreed.
   [the server](../technical/server/README.md#installing-and-updating).
 - **A backup overview lists the database copies made before updates:**
   when each was made, for which version, and its size. An admin removes
-  a copy there, and sets after how long copies are removed by
-  themselves. See
+  a copy there. A copy is removed by itself after 90 days; an admin can
+  set another period, or switch the removal off. See
   [the server](../technical/server/README.md#installing-and-updating).
-- **Signing in to a Claude subscription states two risks.** A
-  subscription is meant for ordinary, individual use, so shared household
-  use can put the account at risk. And Anthropic's terms do not allow
-  another application to offer the sign-in of a Claude plan or to send
-  requests through it. See
+- **Signing in to a vendor's subscription, Claude or Codex, warns** that
+  shared household use can lead to the vendor closing the account.
+- **The Claude sign-in also states Anthropic's own rule:** its terms do
+  not allow another application to offer the sign-in of a Claude plan or
+  to send requests through it. See
   [AI providers](../technical/server/ai-providers.md#where-a-subscription-runs).
 
 ## Open questions
 
+- Reading: an admin can set after how long the database copies made
+  before updates are removed, and can switch that removal off.

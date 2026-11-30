@@ -59,6 +59,19 @@ English model trained on GigaSpeech, whose terms are for non-commercial
 research. The ready-made models of openWakeWord are non-commercial too.
 So neither can ship in hardware that is sold.
 
+Verified from documentation and source code on 30 November 2026:
+
+- The ready-made models of openWakeWord are under CC BY-NC-SA and cannot
+  be shipped. See
+  <https://github.com/dscripka/openWakeWord>.
+- microWakeWord is under the Apache-2.0 licence but needs a second
+  runtime, TensorFlow Lite. See
+  <https://github.com/kahrendt/microWakeWord>.
+- The keyword spotting of sherpa-onnx takes a wake word as text. The
+  GigaSpeech data set is for non-commercial research. See
+  <https://k2-fsa.github.io/sherpa/onnx/kws/index.html>,
+  <https://huggingface.co/datasets/speechcolab/gigaspeech>.
+
 From the earlier voice assistant:
 
 - It has no wake-word detector. It transcribes all audio and matches the

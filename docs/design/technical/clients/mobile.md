@@ -130,19 +130,18 @@ available by then; until then a macOS build can be made in GitHub's CI.
 The project publishes its own builds for each platform. Someone who
 builds their own version publishes it themselves.
 
+**Notifications reach an iPhone through a small relay run by the
+project,** once iOS is built, after the first release. The relay sends a
+wake-up without content through Apple's push. The iPhone then fetches
+the notification from the home server itself, so the relay never sees
+what it says.
+
+**The project's own iOS build is published through the App Store under an
+additional permission** of the licence, under section 7 of the GPLv3,
+that allows distribution through app stores. The iOS build uses no
+dependency under the GPL that lacks such a permission. See
+[licensing](../licensing-and-hardware.md#licence).
+
 ## Open questions
 
-- The App Store's terms conflict with the GPL. How the project's own iOS
-  build is published is still to be worked out, before iOS is built.
-
-  Suggested answer: the licence gets an additional permission under section
-  7 of the GPLv3 that allows distribution through app stores. It is added
-  before the first outside contribution, so that all code carries it. The
-  iOS build uses no dependency under the GPL that lacks such a permission.
-- How notifications reach an iPhone. Apple's push needs a relay run by
-  the project; Apple's Local Push Connectivity works at home only and
-  needs an entitlement.
-
-  Suggested answer: a small relay run by the project sends a wake-up without
-  content through Apple's push. The iPhone then fetches the notification
-  from the home server itself, so the relay never sees what it says.
+None at the moment.

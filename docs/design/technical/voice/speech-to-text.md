@@ -18,9 +18,10 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **The default is Moonshine** (MIT), a small local model, run through
   the sherpa-onnx library (Apache-2.0), which has a Rust crate. A small
   footprint makes the system easy to adopt, even if accuracy is modest.
-  That this pairing gives interim words and an early end of turn is to be
-  confirmed: sherpa-onnx runs Moonshine through its offline recogniser.
-  See [open questions](#open-questions).
+  One model is used. It transcribes a turn once the person has finished,
+  and the pauses that end a turn are found by voice activity detection.
+- **The words are not shown while a person speaks.** Only the final text
+  of a turn is shown, since words that still change would confuse.
 - **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs
   attribution) for bigger machines, then the cloud options. Whisper is
   allowed (MIT) but does not stream.
@@ -42,7 +43,7 @@ and returns a stream of events:
 | Event | Meaning |
 |---|---|
 | Speech started | The person began to talk |
-| Interim | The words so far, which may still change |
+| Interim | The words so far, which may still change. A provider may leave it out, and no client shows it |
 | Early end of turn | A short silence: the person has probably finished |
 | Turn resumed | The person kept talking after all |
 | End of turn | The person has finished |
@@ -90,6 +91,16 @@ From its documents only:
   audio and a simulated AI model, never with a real microphone.
 - Word error rates of 13% to 34% on phone-like audio.
 
+Verified from documentation and source code on 30 November 2026:
+
+- sherpa-onnx runs Moonshine and Moonshine v2 only through its offline
+  recogniser. See
+  <https://github.com/k2-fsa/sherpa-onnx/tree/master/sherpa-onnx/csrc>.
+- Moonshine's own streaming models are under the MIT licence for
+  English, but need Moonshine's own library. Its older models for
+  languages other than English are under a non-commercial licence. See
+  <https://github.com/moonshine-ai/moonshine/blob/main/docs/models/available-models.md>.
+
 Assumed, needing a build to confirm:
 
 - The default model is fast enough on a small ARM box. It can change when
@@ -104,6 +115,4 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which Moonshine model and which decoding path in sherpa-onnx give interim
-  words and an early end of turn? sherpa-onnx runs Moonshine through its
-  offline recogniser. This is for research.
+None at the moment.

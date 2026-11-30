@@ -19,6 +19,13 @@ The first release has these two roles only. A restricted role, for
 children, comes later. A guest is not a role: it is a voice the system
 does not recognise.
 
+**What a child may do,** once that role is added, after the first
+release: a child may talk to the assistants, use the household's lists,
+timers and broadcasts, and has their own chats. A child has no email, no
+clipboard history and no settings beyond their own look, gives no
+approvals, and cannot add devices or people. An admin can loosen each of
+these per child.
+
 An admin invites a person with an email address and a role. The person
 signs in with a one-time code like anyone else.
 
@@ -236,10 +243,7 @@ The settings model is in [settings](settings.md).
 
 ## Open questions
 
-- What a restricted role for children may do, once it is added.
-
-  Suggested answer: a child may talk to the assistants, use the household's
-  lists, timers and broadcasts, and has their own chats. A child has no
-  email, no clipboard history and no settings beyond their own look, gives
-  no approvals, and cannot add devices or people. An admin can loosen each
-  of these per child.
+- Reading: a desktop that always listens does so only while the computer
+  is unlocked. Where a computer holds several accounts, the passcode is
+  asked at each unlock, unless a person chooses to keep their account
+  unlocked, which is off by default.

@@ -101,7 +101,7 @@ building.
 | Migrations | `rusqlite_migration` | Apache-2.0 |
 | mDNS | `mdns-sd` | Apache-2.0 or MIT |
 | TLS | `rustls`, `rcgen` | Apache-2.0, ISC or MIT |
-| Passwords and passkeys | `argon2`, `webauthn-rs` | MIT or Apache-2.0; MPL-2.0 |
+| Passcodes and passkeys | `argon2`, `webauthn-rs` | MIT or Apache-2.0; MPL-2.0 |
 | Device keys | `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305` | BSD-3-Clause; BSD-3-Clause; Apache-2.0 or MIT |
 | Audio | `cpal`, `rodio` | Apache-2.0; MIT or Apache-2.0 |
 | Opus | `opus` | MIT or Apache-2.0 |
@@ -193,24 +193,38 @@ It can change as we learn.
 The Cargo workspace and CI are created when planning is finished, not
 before.
 
+## Verified and assumed
+
+Verified from documentation and source code on 30 November 2026:
+
+- WebAuthn refuses an IP address as the relying party, and Chromium
+  accepts any host name equal to the page's host, with a certificate
+  from a trusted root. See
+  <https://www.w3.org/TR/webauthn-3/>,
+  <https://chromium.googlesource.com/chromium/src/+/main/components/webauthn/core/browser/webauthn_security_utils.cc>.
+- WebKitGTK has no released WebAuthn support. See
+  <https://bugs.webkit.org/show_bug.cgi?id=205350>.
+
+Assumed:
+
+- Safari and Firefox with a user-installed root behave as Chromium does.
+
 ## Open questions
 
+- Reading: UniFFI is used for the Kotlin bindings if it works in the
+  build. If it does not, the bindings are written by hand over JNI.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
-  wants guidance.
-
-  Suggested answer: the layout drawn in the repository design is the
-  starting layout: `crates/`, `packages/` and `apps/`, with the folders
-  shown there. It may change as the code grows.
+  wants guidance. The owner wants this worked out when implementation
+  starts, not in the design phase.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
-  each language, or in each crate and app that uses them.
-
-  Suggested answer: one folder at the root, with one file per language that
-  states its text direction, read by both the Rust and the TypeScript parts.
+  each language, or in each crate and app that uses them. The owner does
+  not want this worked out before a second language is added.
 - Which web address does the project use? heem.com, heem.app, heem.nl
   and heem.dev are taken. A prefix is likely, such as getheem.com.
 - Do passkeys work with the server's own certificate? They need a secure
-  page and a domain name in the browser. This is for research.
+  page and a domain name in the browser. The owner
+  does not want this worked out now.

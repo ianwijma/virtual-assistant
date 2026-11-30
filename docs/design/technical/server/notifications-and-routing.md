@@ -90,8 +90,10 @@ approvals and questions from an assistant. How it looks is in
 - **A narrow screen shows a dot on the Overview button** while there is
   an unseen item and another area is open.
 - **A card at the top right of a wide screen leaves by itself after about
-  8 seconds,** unless the item needs an answer; then it stays until the
-  item is answered. The item is in Notifications either way. Showing and
+  8 seconds,** unless the item needs an answer; then it stays until
+  someone answers or its deadline passes. On expiry the card goes, and
+  the item is kept as settled. See [approvals](approvals.md).
+  The item is in Notifications either way. Showing and
   removing the card is the client's work. The item carries whether it
   needs an answer.
 
@@ -179,8 +181,9 @@ to personal devices.
 - **There is no Google push and no relay in the first release.** Away from
   home without Tailscale a phone gets nothing until it reconnects, and the
   app says so. UnifiedPush can come later.
-- **How notifications reach an iPhone** is a question in
-  [the phone and tablet app](../clients/mobile.md#open-questions).
+- **On an iPhone, after the first release,** a small relay run by the
+  project wakes the phone. See
+  [the phone and tablet app](../clients/mobile.md#ios-and-macos).
 
 ## When the server is down
 

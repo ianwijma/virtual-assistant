@@ -31,10 +31,12 @@ folded into that of the app.
   reset from the page.
 - **The page is set up before it is used.** A browser that is not set up
   shows the choice screen first. The exception is a household that
-  allows any browser to reach its guest assistant: there a guest can
-  talk at once.
-- **Where a guest can talk at once, a quiet link on the page leads to the
-  set-up.**
+  allows any browser to reach its guest assistant: there a guest gets in
+  without pairing. The microphone also needs HTTPS that the browser
+  trusts; without it the guest can type. See
+  [networking](../technical/server/networking.md).
+- **Where a guest gets in without pairing, a quiet link on the page leads
+  to the set-up.**
 - **On a wide screen the page is the stage,** as the one folding design
   gives.
 - **The set-up pane is the same third step as on any device.**

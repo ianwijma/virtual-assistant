@@ -130,8 +130,10 @@ as a service, and the same thing as a container image.
 - **A full backup of the system is made outside it,** with whatever the
   admin already uses to back up a machine. The server does not make one
   itself.
-- **There are no snapshots. Every change to a setting is in an audit
-  log:** who changed what, when, and from what to what. When someone
+- **Settings are put back from an audit log, not from snapshots.** The
+  database snapshot made before an update is a separate thing, for
+  [updates](#installing-and-updating) only. Every change to a setting is
+  in the log: who changed what, when, and from what to what. When someone
   breaks their settings or an assistant, an admin uses the log to put
   things back, for that one person. The log covers changes made from any
   client and by anyone. A single change can be undone from it, by an
@@ -158,4 +160,5 @@ when a service is ready (`sd_notify`).
 
 ## Open questions
 
-None at the moment.
+- Reading: an admin can set after how long the database copies made
+  before updates are removed, and can switch that removal off.

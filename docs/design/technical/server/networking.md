@@ -38,16 +38,17 @@ in the browser and says that the server cannot be reached. See [data and sync](d
   pairing.
 - **Browsers** need HTTPS to use the microphone. For now the browser
   pages use the server's own certificate authority, which each browser
-  device trusts once and which needs no internet. A name per household
-  with a public certificate, as Plex does, can be added later. It would
-  need the project's web address and a small DNS service run by the
-  project.
+  device trusts once and which needs no internet. After the first
+  release, and once the web address is chosen, a household can get a
+  name of its own with a public certificate, as Plex does. The project
+  runs the small DNS service this needs. It is optional for a household,
+  and the server's own certificate authority stays the way without it.
 - **A browser that is not set up** can reach the guest assistant when the
   household setting allows guest access. Voice is a separate condition:
   it needs HTTPS that the browser already trusts, which means the
   server's own certificate installed on that device. A guest on a browser
   without it gets no microphone. A certificate that browsers already
-  trust, which the public name per household would give, lifts that. See
+  trust, which the public name per household gives, lifts that. See
   [pairing](pairing.md).
 
 ## Verified and assumed
@@ -64,12 +65,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- A name per household with a public certificate, for browsers, so that
-  nobody has to trust the server's own certificate authority. It needs
-  the project's web address and a small DNS service run by the project.
-  This is for after the first release.
-
-  Suggested answer: yes, after the first release and once the web address is
-  chosen. The project runs the small DNS service. It is optional for a
-  household, and the server's own certificate authority stays the way
-  without it.
+None at the moment.

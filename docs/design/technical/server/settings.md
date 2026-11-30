@@ -19,9 +19,12 @@ A setting is kept at one or more of three scopes:
 - **The most specific value wins.** Where a setting can be kept at more
   than one scope, a person's value wins over the device's, and the
   device's wins over the household's.
-- **Guests allowed is the exception.** Guests are refused where either
+- **Guests allowed is an exception.** Guests are refused where either
   the household or the device does not allow them. See
   [identity and sharing](identity-and-sharing.md).
+- **The main action of a notification is the other exception.** A value
+  set for a device wins over the person's on that device. See
+  [notifications and routing](notifications-and-routing.md).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -29,8 +32,11 @@ A setting is kept at one or more of three scopes:
   with the conversation. An unrecognised voice changes nothing. See
   [identity and sharing](identity-and-sharing.md).
 - **The server stores each value at its own scope.** A device holds the
-  values that apply to it and uses the most specific one. It does this
-  from its saved copy, so settings work while home cannot be reached. A
+  values that apply to it and uses the most specific one. On the desktop
+  client and the phone and tablet app it does this from a saved copy,
+  and keeps edits made offline, so settings work while home cannot be
+  reached. The admin panel loads system settings from the server each
+  time. A
   household device is given a person's value when it recognises that
   person, for the length of the conversation.
 - **Where a value lives:** a household value in the household log, a

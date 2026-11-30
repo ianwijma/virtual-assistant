@@ -79,7 +79,12 @@ Talking to an assistant is an action like any other, chosen from the
 list. Its "Talk" row has no key of its own at first. Tab is not its key,
 since Tab moves between the chips. Apart from that row, push-to-talk with
 a global shortcut is the default way to start talking. No keys are set
-for it at first; a person chooses them in the settings of the client. See [summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
+for it at first. Where the desktop lets an application register a
+global shortcut, a person chooses them in the settings of the client. On
+desktops that do not, the settings show the command to bind in the
+desktop's own keyboard settings. See [Linux desktops](#linux-desktops)
+and
+[summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
 
 ### Keys
 
@@ -233,6 +238,12 @@ screen that holds the pointer. On Wayland each is different:
   placement is open to an app. So we ship our own GNOME Shell extension
   for them, with a good way to install it from the app. A desktop client
   without clipboard history is broken.
+- **The extension supports every GNOME version the client runs on,**
+  those before GNOME 45 as well as 45 and later. The two need separate
+  builds of the extension, since the format changed in GNOME 45. The
+  app unpacks the fitting build into the person's extensions folder,
+  enables it, and asks the person to log out once, which Wayland needs.
+  The extension and the app talk over D-Bus.
 - **Until the extension is there,** GNOME shows the system's own
   notifications.
 
@@ -328,6 +339,16 @@ Assumed, needing a build to confirm:
 - The crate that asks the desktop for the blur works. Nobody has confirmed
   it.
 
+Verified from documentation on 30 November 2026:
+
+- GNOME 45 moved extensions to ES modules, and one extension cannot
+  serve both sides of that change. An extension loads in the next
+  session. See
+  <https://gjs.guide/extensions/upgrading/gnome-shell-45.html>,
+  <https://blogs.gnome.org/shell-dev/2023/09/02/extensions-in-gnome-45/>.
+- The Kando project ships an extension with its app this way. See
+  <https://github.com/kando-menu/gnome-shell-integration>.
+
 ## Speed targets
 
 These are targets to tune against, measured with a simple benchmark. They
@@ -341,9 +362,10 @@ are not gates.
 
 ## Open questions
 
+- Reading: a desktop that always listens does so only while the computer
+  is unlocked. Where a computer holds several accounts, the passcode is
+  asked at each unlock, unless a person chooses to keep their account
+  unlocked, which is off by default.
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
   or one canvas that draws the blur on the graphics card? The owner
   chooses after the first build task.
-- How is the GNOME Shell extension built, and installed from the app, and
-  for which GNOME versions? The extension format changed in GNOME 45, from
-  memory, which was not checked. This is for research.

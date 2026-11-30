@@ -121,6 +121,19 @@ Verified on 29 November 2026, in
 
 - Version 1.0 of A2UI is the stable specification.
 
+Verified from documentation and source code on 30 November 2026:
+
+- The `a2ui-express` crate is a Rust port of the A2UI project's own
+  Express compiler, under the Apache-2.0 licence. It passes the upstream
+  conformance suite for A2UI 1.0, checks against a catalogue given at
+  run time, depends only on `serde_json` and `thiserror`, and builds for
+  WebAssembly. It has one maintainer and was first published on 22
+  November 2026. See
+  <https://github.com/Niach/a2ui-express-compiler-rust>.
+- The official grammar of Express is `Express.g4` in the A2UI
+  repository. See
+  <https://github.com/a2ui-project/a2ui>.
+
 Assumed, needing a build to confirm:
 
 - Surface templates can be kept and reused with new data.
@@ -206,9 +219,17 @@ first release. Each has a spoken form.
 
 ## Open questions
 
+- Reading: lists and timers work in full while the server cannot be
+  reached, in the clients that store data: the desktop client and the
+  phone and tablet app. A running timer keeps running on the device, a
+  list the device knows is kept on the device, and at the next sync
+  independent changes are all kept, while for two changes to the same
+  item the first one accepted stands. For that, the layouts of our own
+  feature screens ship inside those client builds, and the client keeps
+  any newer layout the server sends. The admin panel stores nothing in
+  the browser.
 - Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
   published 26 November 2026) good enough to build the Express compiler
-  on, or do we write the compiler and the checking ourselves? This is for
-  research.
+  on, or do we write the compiler and the checking ourselves?
 - What does the renderer cost in time against plain React? This is
   measured when it is built.

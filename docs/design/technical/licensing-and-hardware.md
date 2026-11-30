@@ -13,8 +13,11 @@ Status: draft.
   sold.
 - Buyers of hardware must be able to install modified software on it. This
   fits "own your own assistant".
-- Apple's App Store terms conflict with the GPL. Publishing there needs a
-  contributor agreement for outside contributions.
+- Apple's App Store terms conflict with the GPL. So the licence gets an
+  additional permission under section 7 of the GPLv3 that allows
+  distribution through app stores. It is added before the first outside
+  contribution, so that all code carries it. The iOS build uses no
+  dependency under the GPL that lacks such a permission.
 
 ## Hardware goal
 
@@ -59,6 +62,7 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Model or voice | Licence | Use |
 |---|---|---|
 | Moonshine | MIT | Default speech to text |
+| Moonshine, the older models for languages other than English | Non-commercial | Not used |
 | Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
 | Whisper | MIT | Allowed; it does not stream |
 | Piper voice "ljspeech" | Public domain: [its publisher](https://brycebeattie.com/files/tts/) releases the LJSpeech medium and high model files as public domain | Default voice |

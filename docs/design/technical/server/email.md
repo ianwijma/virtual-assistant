@@ -45,9 +45,10 @@ reader, and it does not mirror a mailbox.
   own sign-in there, so Outlook.com is not supported in the first
   release. "Sign in with Google" is added after the first release. "Sign in
   with Microsoft" is an idea for later.
-- **Signing in with Google, and later with Microsoft: each household
-  registers its own app** with each company, with guided steps, as Home Assistant and
-  Paperless-ngx do. A project-wide app is not planned for now: for Gmail
+- **For signing in with Google, each household registers its own app**
+  with Google, with guided steps, as Home Assistant and Paperless-ngx
+  do. The same holds for Microsoft if that idea is taken up.
+  A project-wide app is not planned for now: for Gmail
   it needs Google's verification and a yearly security assessment
   (verified from documentation).
 - **The credential is kept on the server, in the
