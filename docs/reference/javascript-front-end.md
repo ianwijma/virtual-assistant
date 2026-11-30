@@ -11,12 +11,12 @@ trackers and engineering articles. Nothing was built or measured. A claim
 is verified where a source is named, and assumed where it says so.
 
 Since this research a household tablet is at most about four years old
-(decision 594), so what it says about tablets on Android 8 to 11 no
+(decision 700), so what it says about tablets on Android 8 to 11 no
 longer weighs.
 
 Since this research Tauri 2 was chosen as the shell, with Electron as a
 possible fallback on the Linux desktop and no bundled Chromium by default
-(decision 596).
+(decision 702).
 
 ## In short
 

@@ -12,7 +12,7 @@ verified where a source is named, and assumed where it says so.
 
 The Android research was briefed with tablets on Android 8 to 11 in
 scope. Since then a household tablet is at most about four years old
-(decision 594), so those findings are kept short.
+(decision 700), so those findings are kept short.
 
 ## In short
 
