@@ -376,11 +376,6 @@ Assumed:
 
 ## Open questions
 
-- The scripts in `figures/` only make the models, and rendering and
-  posing are done in Rust or, where Rust cannot draw, by another front
-  end. This is read as: if another engine draws, the pose still comes
-  from the Rust core, which hands it bones and weights each frame. Is
-  that the intent?
 - Does our own wgpu renderer draw a skinned, morphing figure inside the
   Compose app on a tablet of about five years old through OpenGL ES 3.0, survive
   the app's lifecycle, and stay under 8 ms a frame; and does Slint show
