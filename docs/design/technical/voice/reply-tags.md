@@ -83,9 +83,7 @@ in normal speech and is easy to cut out of text that is still arriving.
   a tag's time within its clause is estimated from its place in the
   text, as a share of the clause's length in audio, for every voice.
   Timings from the voice are used later. See
-  [character control](character-control.md). This was answered by an
-  agent at the owner's request and is under "To confirm" in
-  [the open questions](../../../open-questions.md).
+  [character control](character-control.md).
 
 ## Open questions
 

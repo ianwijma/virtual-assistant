@@ -12,9 +12,8 @@ to review and is not decided. Nothing here is built yet.
 
 ## Design
 
-These are decided, or stand as answers under "To confirm" in
-[the open questions](../../../open-questions.md). They are repeated here
-only as the ground the proposals stand on.
+These are decided. They are repeated here only as the ground the
+proposals stand on.
 
 - **The character is a cute chibi figure in three dimensions,** with
   arms, legs and a face. See
@@ -26,13 +25,13 @@ only as the ground the proposals stand on.
   [character control](../voice/character-control.md).
 - **The figure is a VRM 1.0 model made in Blender,** with extra bones for
   parts a person does not have, drawn by our own renderer in the shared
-  Rust core, through wgpu. (To confirm.)
+  Rust core, through wgpu.
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
   art style is an option of the renderer, on the same model and clips,
   and can be added later.
 - **The first release moves the mouth by loudness** and estimates a tag's
-  time from the text. (To confirm.)
+  time from the text.
 - **There is never more than one character on a screen.** It is never
   drawn inside an A2UI screen, and while it is on the screen no card,
   row or notification draws it a second time; it reacts itself instead.
@@ -172,7 +171,6 @@ struct FrameResult {
   the character. A list row on a screen with no character uses a still
   portrait. The A2UI catalog has no Character component, so a screen the
   assistant composed never holds a figure; see [A2UI](../a2ui.md).
-  (To confirm.)
 - **The admin panel shows still pictures** in the first release, made
   when the package is built, one for each choice of an option. A live
   view in the admin panel comes with the renderer in WebAssembly, after
@@ -205,10 +203,9 @@ still talk, and the controls on the screen still show the state.
 - **Reduced motion,** from the device's setting or ours, replaces walking
   with a fade out where the character stands and in at its new place,
   each at most 100 ms, as in
-  [assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
+  [assistant visuals](../../visual/assistant-visuals.md).
   The face still changes, blinks and speaks. Gestures, wing beats and
   swinging parts move slower and smaller, and idle wandering stops.
-  (To confirm.)
 - **The springs are reset at a fade,** so that a figure that appears in
   a new place does not swing as if it had been thrown there.
 - **Nothing is said by the figure alone.** Every state the character
@@ -235,7 +232,7 @@ ones a change needs to be trusted:
 | Manifest | A good manifest reads; a bad one gives a clear error; an unknown field is ignored | A handful of small manifests in the `figure` crate |
 | Figure check | Each of the three figures passes the check tool | The check tool runs in CI over the packages in the repository. See [figure data](figure-data.md) |
 | Layers | The rules of [animation](animation.md) hold: a gesture is dropped while walking but its expression plays, a change of state wins over a tag, blinking pauses during a wink | A script of timed inputs is fed to the layers with a fixed step and a fixed seed; the goals and a few bone angles are compared, within a small tolerance |
-| Behaviour | A card that appears where the character stands makes it walk to a free place; a ringing timer makes it point at the timer's card | The same kind of script, with a made-up layout |
+| Behaviour | A card that appears where the character stands leaves it standing still; a sheet that covers it makes it walk to a free place; a ringing timer makes it point at the timer's card | The same kind of script, with a made-up layout |
 
 Not in the first release:
 

@@ -13,11 +13,8 @@ follows it. How a figure is loaded, animated and drawn on a device is in
 Status: draft. The first section is decided. Every section headed
 "Proposal" is written for the owner to review and is not decided.
 
-Points marked "(To confirm.)" were answered by an agent at the owner's
-request of 29 November 2026. Each is under "To confirm" in
-[the open questions](../../../open-questions.md) and stands until the
-owner corrects it. Where such an answer settles part of a proposal, the
-proposal says so; the proposal as a whole still waits for the owner.
+Where a decided answer settles part of a proposal, the proposal says so;
+the proposal as a whole still waits for the owner.
 
 ## Design
 
@@ -27,13 +24,11 @@ proposal says so; the proposal as a whole still waits for the owner.
   tags it has and what each one does. The model is told this, so that it
   can choose well which tag to use, where and when.
   This is read as: a figure may have tags of its own beyond the nine of
-  the first list, and may leave some of the nine out. The reading is
-  under "To confirm" as well.
+  the first list, and may leave some of the nine out.
 - **The model controls what the character does within a reply.** The
   states that follow from the system, such as listening and thinking,
   and the character's automatic life, such as blinking, are driven by
-  the system. This is a reading of the owner's answer, under "To
-  confirm" in [the open questions](../../../open-questions.md).
+  the system.
 - **A person can import a character into the system.** This may come
   after the first release. See
   [assistant visuals](../../visual/assistant-visuals.md).
@@ -46,7 +41,7 @@ proposal says so; the proposal as a whole still waits for the owner.
   tag the system moves the character itself: it walks to stay in view
   and turns to a card as it appears. The three figures of the first
   release have these tags, as they are made to support as many tags and
-  movements as possible. (To confirm.)
+  movements as possible.
 - **The framework for figures is developed on the three figures of the
   first release:** a bee, an axolotl and a butterfly. Between them they
   have what a framework must handle beyond a person's body: wings,
@@ -58,15 +53,15 @@ proposal says so; the proposal as a whole still waits for the owner.
   Creative Commons lists CC BY-SA 4.0 as compatible one way with GPLv3,
   so a figure can ship inside the GPLv3 project and in hardware that is
   sold. The figure's VRM meta says the same: commercial use, passing on
-  and changes allowed, with credit and the same licence. (To confirm.)
+  and changes allowed, with credit and the same licence.
 - **A character tag does not change the voice in the first release.** The
   default local voices cannot laugh, and of the cloud voices only
   Cartesia's streaming connection takes a laughter tag. Later a figure's
   tag may name a voice tag that is sent along where the assistant's
-  voice supports it. (To confirm.)
+  voice supports it.
 - **In the first release a tag's time is estimated from the text,** for
   every voice, as in the proposal on timing below. Timings from the voice
-  are used later. (To confirm.)
+  are used later.
 - **No local voice gives timings through sherpa-onnx today.** Its
   interface returns only the samples and the sample rate. Piper's own
   engine gives the samples of each phoneme, as an experiment, once a
@@ -74,13 +69,12 @@ proposal says so; the proposal as a whole still waits for the owner.
   and an end. Neither is needed in the first release: tags are placed by
   estimate and the mouth follows loudness. When timings are wanted,
   Piper's alignments through its own library are the first to try. See
-  [text to speech](text-to-speech.md). (To confirm.)
+  [text to speech](text-to-speech.md).
 - **The voice page uses the shared renderer, compiled to WebAssembly,**
   through wgpu's WebGPU backend, or WebGL2 in a browser without WebGPU.
   Whether it runs well enough on an old tablet's browser is measured
   when the voice page is built, after the first release; three-vrm is
   the fallback. See [voice page](../clients/web-voice.md).
-  (To confirm.)
 
 ## Proposal: three sources of control
 
@@ -233,7 +227,7 @@ made elsewhere, comes without our manifest. The system then makes one.
 
 **What can be imported.** Importing comes after the first release, and
 VRM 1.0 and VRM 0.x are imported; plain glTF is not. This is answered in
-[assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
+[assistant visuals](../../visual/assistant-visuals.md).
 What each file would give:
 
 | File | What it gives without a manifest |
@@ -339,7 +333,7 @@ cuts out each tag, as now, and then:
 
 This is a proposal for lining a tag up with the speech, from
 [reply tags](reply-tags.md). The first release uses the estimate from the
-text for every voice; timings from the voice come later. (To confirm.)
+text for every voice; timings from the voice come later.
 
 - **When the voice gives timings,** the server turns the tag's place in
   the clause into a time from the clause's start. Cartesia gives the
@@ -366,7 +360,7 @@ text for every voice; timings from the voice come later. (To confirm.)
 
 The mouth moves when the character talks, by loudness first, as below.
 This is answered in
-[assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
+[assistant visuals](../../visual/assistant-visuals.md).
 
 | Way | How | Gains | Costs |
 |---|---|---|---|
@@ -432,12 +426,13 @@ finer detail, with the channels and the computed movement, in
   an expression with closed eyes; gaze pauses during an eye roll. VRM's
   override settings describe exactly this.
 - **Walking is the layout's.** When a card appears where the character
-  stands, the layout gives it a free place and a depth, and the
-  character walks there. The manifest says how it walks and how far into
-  the room it may go; the screen says where. A figure that cannot walk
-  floats, or stays where it is. This differs from decisions 357 and 358,
-  that the character stands still when a card appears and a card never
-  covers its head; see the open questions.
+  stands, the character stands still and the card is placed so that it
+  never covers its head, as decisions 357 and 358 say. When something
+  other than a card, such as a sheet or a change of layout, leaves the
+  character out of view, the layout gives it a free place and a depth,
+  and the character walks there. The manifest says how it walks and how
+  far into the room it may go; the screen says where. A figure that
+  cannot walk floats, or stays where it is.
 - **System events are a fixed list** that the system owns. They come
   from what the server already sends, the state of the device and its
   flags, such as a notification arrived and ringing, and from what the
@@ -448,7 +443,7 @@ finer detail, with the channels and the computed movement, in
   [character](character.md) says.
 - **With reduced motion,** the character fades out where it stands and in
   at its new place, instead of walking. See
-  [assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
+  [assistant visuals](../../visual/assistant-visuals.md).
 
 ## Proposal: the figure format and the renderer
 
@@ -467,7 +462,7 @@ What VRM gives that plain glTF does not:
 
 Plain glTF would need all of this invented by us, in the manifest. VRM
 1.0 is the route, as answered in
-[assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
+[assistant visuals](../../visual/assistant-visuals.md).
 
 **The Blender pipeline:**
 
@@ -492,7 +487,7 @@ client that shows the character:
   Vulkan, Metal, OpenGL ES or the browser's graphics.
 - Hand the picture to each client: Slint on the desktop, a surface in
   the Android shell, a canvas in a browser. The voice page uses this
-  renderer too, compiled to WebAssembly. (To confirm.)
+  renderer too, compiled to WebAssembly.
 
 Own code on wgpu is proposed, with three-vrm and bevy_vrm as references
 for how VRM is read. Bevy with bevy_vrm is the fallback if our own
@@ -516,7 +511,6 @@ shading and outlines, flat light, and a pose that changes on every other
 frame, as in drawn animation. The same model and clips are used. The
 first release chooses no style and draws the figures in their painted
 colours with ordinary soft shading; a style can be added later.
-(To confirm.)
 
 ## Prior art
 
@@ -613,16 +607,6 @@ Assumed:
   tags, the mouth, the layers, the format and the renderer. The proposal
   for [the figure framework](../figure/README.md) adds to the manifest
   (drivers, the `part` tag kind) and refines the layers and the
-  budget. The answers
-  under "To confirm" settle parts of it: the mouth by loudness first,
-  tags timed by estimate at first, the VRM 1.0 format, the formats and
-  timing of import, reduced motion, and the renderer in the browser.
-- When a card appears where the character stands, does the character
-  stand still with the card placed so that it never covers its head, as
-  decisions 357 and 358 say, or walk to a free place, as this proposal
-  and the behaviour layer in [animation](../figure/animation.md) say?
-  Suggested answer: the character stands still, and the card is placed
-  so that it never covers the character's head, as decisions 357 and 358
-  say. The character walks only when something other than a card, such
-  as a sheet or a change of layout, leaves it out of view. The proposal
-  is changed to match.
+  budget. Decided answers settle parts of it: the mouth by loudness
+  first, tags timed by estimate at first, the VRM 1.0 format, the formats
+  and timing of import, reduced motion, and the renderer in the browser.

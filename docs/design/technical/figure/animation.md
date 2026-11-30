@@ -14,14 +14,13 @@ rules.
 
 - **The character walks; it never jumps.** When something appears on
   the screen, it walks to where it is in view again. With reduced motion
-  it fades to its new place instead. (To confirm.) See
+  it fades to its new place instead. See
   [assistant visuals](../../visual/assistant-visuals.md).
 - **It becomes smaller by walking away,** deeper into the room, and
   larger by coming closer.
 - **The model chooses what the character means to do, and the system
   chooses where.** A movement tag, such as coming closer or looking at
-  what it shows, is turned into a place and a path that fit the screen.
-  (To confirm.) See [character control](../voice/character-control.md).
+  what it shows, is turned into a place and a path that fit the screen. See [character control](../voice/character-control.md).
 - **Movement follows the content and the screen.** A few clips are
   authored; the rest is computed: walking to stay in view, turning to a
   card and looking at it, reacting to what is shown, and fitting each
@@ -35,7 +34,7 @@ rules.
   may come later.
 - **All three figures walk on their legs,** as built. Hovering, for the
   bee, and flying, for the butterfly, are tags of their own. Whether
-  they fly from place to place is left for later. (To confirm.)
+  they fly from place to place is left for later.
 
 ## Proposal: the layers
 
@@ -221,8 +220,8 @@ enum Target {
 
 | When | Goals |
 |---|---|
-| Something is shown, such as a card | Look at it for about 1.5 seconds, turning a little towards it. If it covers where the character stands, first walk to a free place. This differs from decisions 357 and 358; see the open questions |
-| Where the character stands becomes covered | Walk to the nearest free place |
+| Something is shown, such as a card | Look at it for about 1.5 seconds, turning a little towards it. The character stands still, and a card never covers its head (decisions 357 and 358) |
+| Where the character stands is left out of view by something other than a card, such as a sheet or a change of layout | Walk to the nearest free place |
 | A timer or alarm rings | Point at its card while it rings, and look between the card and the person |
 | The assistant speaks | Face the person and look at them; glance at the card shown in this reply as the reply starts |
 | The device listens | Face the person, lean in, look at them |
@@ -335,11 +334,3 @@ Assumed:
 - Agree to the proposal in this file: the layers, the finer channels,
   blending and interruption, what is authored and what computed, the
   behaviour layer, and the eight clips a figure.
-- When a card appears where the character stands, does the character
-  stand still with the card placed so that it never covers its head, as
-  decisions 357 and 358 say, or walk to a free place, as the behaviour
-  layer above proposes? Suggested answer: the character stands still,
-  and the card is placed so that it never covers the character's head,
-  as decisions 357 and 358 say. The character walks only when something
-  other than a card, such as a sheet or a change of layout, leaves it
-  out of view. The proposal is changed to match.

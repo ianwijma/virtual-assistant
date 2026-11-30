@@ -150,7 +150,7 @@ first release. Each has a spoken form.
   text and at most two buttons; the rest is in the opened form. On a
   touch, the card opens into a sheet over the dimmed screen, which has
   room for the whole content. A card does not draw the character; see
-  the Character component below. (To confirm.)
+  the Character component below.
 - **A card is small by default and large for a moment when asked for.**
   When a person asks for something, its card shows large for 10 seconds
   by default, and then returns to its small form. The time is set for the

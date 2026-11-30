@@ -9,7 +9,7 @@ to review and is not decided.
 
 ## Design
 
-- **The shared Rust core draws the figure, through wgpu.** (To confirm.)
+- **The shared Rust core draws the figure, through wgpu.**
   See [character control](../voice/character-control.md).
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
@@ -19,7 +19,7 @@ to review and is not decided.
   [assistant visuals](../../visual/assistant-visuals.md).
 - **The voice page uses the same renderer, compiled to WebAssembly,** on
   WebGPU, or WebGL2 where a browser has no WebGPU. It comes after the
-  first release. (To confirm.) See [voice page](../clients/web-voice.md).
+  first release. See [voice page](../clients/web-voice.md).
 
 ## Proposal: the graphics backends
 
@@ -166,7 +166,7 @@ outlines and the shadow, and a third texture for wing patterns.
 | Triangles | 10,000 | VRChat's "Good" for phones. A chibi needs fewer, and it is small on the screen |
 | Bones | 75, springs included | VRChat's "Excellent". The three figures need 31 to 35 |
 | Spring joints | 30 | The springs run 60 times a second |
-| Meshes with a skin | 2: the body, and one more for see-through parts such as wings, as built (To confirm.) | The bee and the butterfly draw see-through wings apart from the body |
+| Meshes with a skin | 2: the body, and one more for see-through parts such as wings, as built | The bee and the butterfly draw see-through wings apart from the body |
 | Materials | 3: body, face, see-through parts | The butterfly's wings need their own. A face of swapped pictures adds one for the eyes |
 | Draw calls | 8, outlines and the shadow included | Three materials with outlines, the shadow, and a prop |
 | Textures | 3 of at most 1024 by 1024 | Body, face, wings. About 5.5 MB each on the card, with their smaller copies |

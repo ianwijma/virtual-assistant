@@ -11,10 +11,6 @@ controlled, as a proposal of that thread, is in
 tags, their timing and the renderer. How a figure is loaded, animated
 and drawn is in [the figure framework](../figure/README.md).
 
-Points marked "(To confirm.)" stand as written until the owner corrects
-them. Each is under "To confirm" in
-[the open questions](../../../open-questions.md).
-
 ## Words
 
 - **Character** is an assistant's look and behaviour.
@@ -54,7 +50,7 @@ the same on every device that shows it.
 
 The figure is a three-dimensional model in the VRM 1.0 format, made in
 Blender and drawn by our own renderer in the shared Rust core, through
-wgpu. (To confirm.) The other routes that fit the licence, drawn parts in
+wgpu. The other routes that fit the licence, drawn parts in
 layers and dotLottie animations, are compared in
 [assistant visuals](../../visual/assistant-visuals.md). Live2D and Spine
 are ruled out, because their licences do not fit GPLv3 and hardware that
@@ -81,7 +77,7 @@ when a notification comes in. These are its inputs.
 | The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted, winding down and a notification arrived |
 | Muted | The person, with the Mute button. The character looks muted. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
-| An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent as a tag event with the clause it stands in and its time within that clause. The device fires it by its own clock as the clause plays. In the first release the time is estimated from the tag's place in the text. (To confirm.) |
+| An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent as a tag event with the clause it stands in and its time within that clause. The device fires it by its own clock as the clause plays. In the first release the time is estimated from the tag's place in the text. |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
@@ -95,7 +91,8 @@ when a notification comes in. These are its inputs.
   into the room.
 - **It stands still when a card appears,** and a card never covers its
   head. The client holds this, since only it knows what is on screen.
-  The figure framework proposes otherwise; see the open questions.
+  The character walks only when something other than a card, such as a
+  sheet or a change of layout, leaves it out of view.
 - **There is never more than one character on a screen.** While the
   character is on the screen nothing else shows it: no card, row or
   notification draws a second one, and the character on the screen
@@ -104,7 +101,7 @@ when a notification comes in. These are its inputs.
 - **Where the full figure is not on the screen,** for example when a
   chat covers it or the assistant is not the subject, a small view
   framed on the character's face is shown, with the face animated and
-  talking. It is drawn by the client, outside any card. (To confirm.)
+  talking. It is drawn by the client, outside any card.
   Where this is shown is in the visual design.
 - **The backdrop reacts too.** Our own backdrop has a movement for each
   state of the assistant and reacts to the sound of the voice. It is
@@ -135,12 +132,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- When a card appears where the character stands, does the character
-  stand still with the card placed so that it never covers its head, as
-  this file says, or walk to a free place, as the figure framework's
-  behaviour layer proposes in [animation](../figure/animation.md)?
-  Suggested answer: the character stands still, and the card is placed
-  so that it never covers the character's head, as decisions 357 and 358
-  say. The character walks only when something other than a card, such
-  as a sheet or a change of layout, leaves it out of view. The figure
-  framework's proposal is changed to match.
+None at the moment.

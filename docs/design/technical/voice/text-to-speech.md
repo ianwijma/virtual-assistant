@@ -32,9 +32,7 @@ assistant, where this part works. It is to be confirmed in Rust.
   does not need them: tags are placed by estimate and the character's
   mouth follows loudness. When timings are wanted, Piper's alignments
   through its own library are the first to try. See
-  [character control](character-control.md). This was answered by an
-  agent at the owner's request and is under "To confirm" in
-  [the open questions](../../../open-questions.md).
+  [character control](character-control.md).
 
 ## Starting point from the earlier voice assistant
 

@@ -22,10 +22,10 @@ scratch export of its model as it then stood).
   poses follow published standards that any implementation can read.
 - **If another engine draws, the posing still comes from the Rust core.**
   The `figure` crate works out the bones and the face's weights each
-  frame and hands them to whatever draws. (To confirm.)
+  frame and hands them to whatever draws.
 - **Springs own the feelers, gills and tails.** Clips and drivers move
   only the first bone of each such chain, as built, and the spring swings
-  the rest. (To confirm.)
+  the rest.
 
 ## What a figure is, in standard terms
 

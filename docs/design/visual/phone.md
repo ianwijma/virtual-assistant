@@ -102,9 +102,7 @@ Status: agreed.
   person opens the assistant, the character shows its reaction to the
   event "home not reachable", such as a puzzled tilt of the head, beside
   the one line that says it cannot reach home. This follows "As quiet as
-  possible" in [components](components.md). It was answered by an agent
-  at the owner's request and is under "To confirm" in
-  [the open questions](../../open-questions.md).
+  possible" in [components](components.md).
 
 ## Open questions
 

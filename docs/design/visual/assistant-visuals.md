@@ -8,11 +8,6 @@ Status: the first release has three figures, finished as built, with
 their face and proportions. No art style is chosen; one can be added
 later. The figures can be improved later.
 
-Points marked "(To confirm.)" were answered by an agent at the owner's
-request of 29 November 2026. Each is under "To confirm" in
-[the open questions](../../open-questions.md) and stands until the owner
-corrects it.
-
 ## Design
 
 - **Each assistant is a character with its own look,** the same on every
@@ -22,7 +17,7 @@ corrects it.
   picks a figure and one of its kinds, colours or patterns, and that is
   the whole configuration of its look. An assistant has no colour of its
   own to set. The bee's "own colours" kind keeps the fixed colours it is
-  built with. (To confirm.)
+  built with.
 - **A character is an illustrated figure.** Each assistant has its own
   drawn figure, with eyes and a head, so that it can wink, roll its eyes,
   nod and shake its head.
@@ -86,7 +81,6 @@ corrects it.
   Elsewhere the character is shown as its whole body. The approved
   folded call and list rows still draw the whole figure small; this is
   read as standing until the components thread takes it up.
-  (To confirm.)
 - **A figure can grow over time.** Later it can move across the
   screen. A plain form, such as a sound wave, is possible for an
   assistant without a figure.
@@ -141,12 +135,11 @@ corrects it.
   in the assistant's configuration. More designs follow.
 - **The project's own characters share one look,** the plain look as
   built, with the family's face and proportions, so that they look like
-  one family. An imported character keeps its own look. (To confirm.)
+  one family. An imported character keeps its own look.
 - **The mouth moves when the character talks.** At first it opens with
   the loudness of the voice as it plays, on the device. Mouth shapes from
   the voice's timings come later. See
   [character control](../technical/voice/character-control.md).
-  (To confirm.)
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
   art style is an option of the renderer on the same model and clips, and
@@ -155,21 +148,20 @@ corrects it.
   [the style board](examples/character-style-board.html) stay as
   candidates. A switch between looks, such as a filter that makes a
   three-dimensional look flat, comes after the first release.
-  (To confirm.)
 - **The figure is built in the project, in Blender,** from the chosen
   rough picture. An agent builds it through Blender's Python interface,
   starting from the simple parts of the kit, and the owner checks and
   adjusts it. No artist is asked for before the first release. The figures
-  can be improved later, by an artist or not. (To confirm.)
+  can be improved later, by an artist or not.
 - **A person gives their own assistant a look by choosing a figure and
   setting its options:** one of the three figures, with its colours or
   its pattern. Importing a model comes after the first release.
-- **Importing a character comes after the first release.** (To confirm.)
+- **Importing a character comes after the first release.**
 - **VRM 1.0 and VRM 0.x files can be imported.** A VRM 0.x file is
   converted to 1.0 on import; many existing models are in that older
   version. Plain glTF and other formats are not imported: without VRM's
   bone names and expressions a figure cannot walk or take the common
-  tags. (To confirm.)
+  tags.
 - **The figure is a VRM 1.0 model, made in Blender and drawn by our own
   renderer.** It is exported from Blender with the VRM Add-on for
   Blender, and the shared Rust core draws it. This is the second route
@@ -182,7 +174,7 @@ corrects it.
   leaves, are extra bones, and their movements are kept as ordinary
   animations in the same file. VRM's own animation files carry only a
   person's bones, the expressions and the gaze; this was checked on the
-  exported figures. (To confirm.)
+  exported figures.
 - **A small view is a portrait, apart from the room.** Where the
   character is shown small, such as in a list row or in the header of
   the folded call, it is the same figure framed close, not the figure
@@ -190,7 +182,6 @@ corrects it.
   from the figure. Where the small view stands in for the figure, as in
   the folded call, it is drawn live, with its state and its mouth: the
   head view of [the figure framework](../technical/figure/README.md).
-  (To confirm.)
 - **There is never more than one character on a screen.** While the
   character is on the screen nothing else shows it: no card, row or
   notification draws a second one, and the character on the screen
@@ -203,12 +194,12 @@ corrects it.
   out where it stands and in where it needs to be, each fade at most
   100 ms, as in [motion](motion.md). It does not walk. Its face still
   changes, blinks and speaks; only movement across the screen is
-  replaced. (To confirm.)
+  replaced.
 
 ## The routes for the first figures
 
 Research found three routes that fit the licence. The second, VRM, is
-chosen; see the design above. (To confirm.)
+chosen; see the design above.
 
 | Route | Gains | Costs |
 |---|---|---|

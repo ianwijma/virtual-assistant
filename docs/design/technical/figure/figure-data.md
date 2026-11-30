@@ -12,15 +12,15 @@ to review and is not decided.
 ## Design
 
 - **A figure is a VRM 1.0 model, made in Blender,** exported with the VRM
-  Add-on for Blender. (To confirm.)
+  Add-on for Blender.
 - **Parts a person does not have are extra bones,** such as wings,
-  feelers, gills and a tail. (To confirm.)
+  feelers, gills and a tail.
 - **An option never changes the bones,** so every clip and tag works with
   every choice. The chosen values are kept in the assistant's
   configuration, not in the figure. From
   [character control](../voice/character-control.md).
 - **The project's own figures are published under CC BY-SA 4.0,** with
-  their Blender files in the repository. (To confirm.)
+  their Blender files in the repository.
 - **Each colour, kind or pattern is one small painted texture,** as built.
   There is no colour mask and no shader of our own, and an assistant has
   no colour of its own to set. A person picks a figure and one of its
@@ -112,7 +112,7 @@ to move the parts:
 later** where an authored part motion is wanted. Waving, beating, folding
 and swishing are all simple motions, and they must follow the speed of
 walking and the moment in speech, which a fixed clip cannot. This is a
-change to the answer under "To confirm" that keeps the parts'
+change to the decided answer that keeps the parts'
 movements "as ordinary animations in the same file": that route stays
 open, as part tracks, but is not needed first.
 
@@ -156,7 +156,7 @@ hold = 2.0                  # seconds
 
 - **One skinned mesh, and one more for see-through parts** such as wings,
   as built, in up to three parts with their own material: the body, the
-  face, and the see-through parts. (To confirm.) A prop, such as a light
+  face, and the see-through parts. A prop, such as a light
   bulb, is a small mesh on a `prop-` bone, hidden until a reaction shows
   it.
 - **The material is a part of MToon,** VRM's toon material: a lit colour
@@ -302,7 +302,7 @@ figures/
 1. **Model** the figure in Blender from the chosen rough picture, as in
    [assistant visuals](../../visual/assistant-visuals.md): an agent
    builds it through Blender's Python interface from the kit's simple
-   parts, and the owner checks it. (To confirm.) It gets the humanoid
+   parts, and the owner checks it. It gets the humanoid
    bones, the extra bones by the naming rule, the shape keys, the
    springs and the MToon materials, through the VRM Add-on.
 2. **Animate** each clip as a Blender action on the humanoid bones and the

@@ -209,7 +209,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **A card shows an icon, never the character,** as in
   [A2UI](../technical/a2ui.md). The approved page still draws the whole
   character in a card, about 36 high and about 29 when compact; this is
-  read as redrawn with an icon in the components thread. (To confirm.)
+  read as redrawn with an icon in the components thread.
 - **Inside a glass column a card has the ground of a control with a
   hairline,** not glass on glass.
 - **Inline in a chat a card sits on a plain surface,** at most 80% of the

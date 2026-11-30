@@ -48,9 +48,7 @@ them a way in, such as a typed chat in the browser.
   WebAssembly, through wgpu's WebGPU backend, or WebGL2 in a browser
   without WebGPU. Whether it runs well enough on an old tablet's browser
   is measured when the page is built; three-vrm is the fallback. See
-  [character control](../voice/character-control.md). This was answered
-  by an agent at the owner's request and is under "To confirm" in
-  [the open questions](../../../open-questions.md).
+  [character control](../voice/character-control.md).
 - **It works only while the page is visible.**
 - **Browsers require HTTPS** for the microphone. See
   [networking](../server/networking.md).
