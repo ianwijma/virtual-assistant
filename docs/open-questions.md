@@ -111,7 +111,13 @@ None at the moment.
 ### Voice and the character
 
 8. Long-term memory after the first release: what is kept, when it is
-   forgotten, and how conversations are compacted. [assistants]
+   forgotten, and how conversations are compacted. The research on
+   Hermes Agent gives a starting point: a small profile per person that
+   the model writes and that has a fixed size, search over past
+   conversations, and approval of what is written; or a separate memory
+   layer that the server calls with the person's identity, such as
+   Hindsight (MIT) or Mem0 (Apache-2.0), both of which work with a local
+   model. [assistants], [agent runtime]
 
 ### Clients
 

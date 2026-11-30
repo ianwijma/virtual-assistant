@@ -185,6 +185,26 @@ message being sent to the first word of the answer. The charts are in
   stripped Claude Code uses 200 MB. Goose with Claude Code behind it
   uses 760 MB in six processes.
 
+## Hermes Agent, looked at for long-term memory
+
+Hermes Agent, by Nous Research, was looked at on 1 December 2026 as a
+possible base, for its long-term memory. It is not proposed as the base:
+
+- **It is a whole assistant product in Python,** with its own gateway,
+  scheduler and message channels. It is under the MIT licence.
+- **Its memory is not kept per person.** Everyone who talks to one
+  profile shares one memory. Our memory must be per person, see
+  [assistants](../voice/assistants.md).
+- **Its own prompt cannot be replaced in full,** and is about 11,000
+  tokens. It is ready in about 1.5 seconds and uses 177 MB.
+- **Its Claude route reuses the sign-in of Claude Code,** and works only
+  with extra usage that is paid for.
+- **Its reputation for memory is not backed by a measurement.** The
+  scores that go around belong to memory layers that plug into it.
+
+What is worth taking is in the long-term memory question of
+[assistants](../voice/assistants.md).
+
 ## Verified and assumed
 
 Verified from the vendors' own documentation and code, on 30 November
