@@ -370,19 +370,53 @@ detail.
    character face board. [assistant visuals]
 62. Which proportions does the figure have? Eight builds are on the
    character proportion board. [assistant visuals]
-63. How do the bee and the butterfly get from place to place: by flying,
+63. How does a figure sleep: standing with its head bowed, as built, or
+   sitting curled up? The reviewers of the models would choose curled
+   up, with the butterfly's wings folded upright; a standing figure with
+   a bowed head reads as sad at a small size. [figure animation]
+64. The butterfly's wings are about 2.4 head widths across. Larger wings
+   make the face smaller in a small picture: at 64 pixels the eye is 7
+   pixels and the mouth 6, the least that reads. Bigger wings, or a face
+   that reads at a small size? [assistant visuals]
+65. The three figures score 7 or 8 out of 10 on every point after five
+   rounds of review by an agent. The shapes of the bodies stay at 7, and
+   a sculpted body by an artist is the way past that, with an animator
+   for the walks and the pointing. Is an artist asked for before the
+   first release, after it, or not? [assistant visuals]
+66. The arms of the three figures are short, by choice: charm was put
+   before reach. Pointing uses a turn or lean of the body, the arm and a
+   pointing hand, and "point forward" still reads weakly. Is that
+   accepted for the first release, or do the figures need longer arms or
+   another way to point? [figure animation]
+67. Each colour, kind or pattern of a figure is one small painted
+   texture, as built, where figure data proposes a mask for colours. A
+   texture needs no shader of our own, but an assistant's own colour
+   would need a texture made on the device. Which is kept? [figure data]
+68. The figures add expressions of their own: an open-eyed `smile`, a
+   `yawn`, the bee's body shapes and a pointing hand. The `smile` tag
+   uses `smile`, and `happy` is a laugh with closed eyes. Is that the
+   intended meaning of the two tags? [figure data], [reply tags]
+69. The bee's wings beat five times a second with no blur, where figure
+   animation proposes a faster beat with a blur on the wing. Which is
+   kept? [figure animation]
+70. The blush is painted into the body texture and is not a see-through
+   part. Is that accepted? [figure data]
+71. The budget allows one skinned mesh; the bee and the butterfly also
+   draw see-through wings apart from the body. Is the budget "one, and
+   one more for see-through parts"? [figure rendering]
+72. How do the bee and the butterfly get from place to place: by flying,
    by walking on their legs, or both, such as standing on the tablet's
    shelf and flying across the stage? The axolotl walks.
    [figure animation]
-64. With reduced motion, do the character's gestures, wing beats and
+73. With reduced motion, do the character's gestures, wing beats and
    swinging parts still move, slower and smaller as the figure framework
    proposes, or does only the face move? [figure framework]
-65. What does a touch on the character's figure do: nothing, a small
+74. What does a touch on the character's figure do: nothing, a small
    reaction, or does it start a conversation? [figure framework]
 
 ### The clients
 
-66. How does a person reach the settings of the voice page, which has no
+75. How does a person reach the settings of the voice page, which has no
    menu? [visual voice page]
 
 ### The mockups
@@ -392,7 +426,7 @@ detail.
 
 An agent does this work and the owner agrees to the outcome.
 
-67. Before the name is used in public: a search of the trade mark
+76. Before the name is used in public: a search of the trade mark
    registers of the EU, the Benelux, the UK and the US for "Heem", in
    the classes for software and devices. It waits until then, since this
    is an open source project. The registers could not be reached in the

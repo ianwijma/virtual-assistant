@@ -323,3 +323,15 @@ Assumed:
 - How do the bee and the butterfly get from place to place: by flying,
   by walking on their legs, or both, such as standing on the tablet's
   shelf and flying across the stage? The axolotl walks.
+- How does a figure sleep: standing with its head bowed, as built, or
+  sitting curled up? The reviewers of the models would choose curled up,
+  with the butterfly's wings folded upright, since a standing figure
+  with a bowed head reads as sad at a small size.
+- The bee's wings beat five times a second and have no blur, so that
+  they never strobe at 30 or 15 frames a second. This file proposes a
+  beat at the limit with a blur on the wing. Which is kept?
+- The arms of the three figures are short, by choice: charm was put
+  before reach. Pointing is done with a turn or lean of the body, the
+  arm and a pointing hand, and "point forward" still reads weakly on all
+  three. Is that accepted for the first release, or do the figures need
+  longer arms or another way to point, such as a look and a nod?

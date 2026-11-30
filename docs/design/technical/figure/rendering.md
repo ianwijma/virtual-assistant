@@ -233,3 +233,6 @@ Assumed:
   that needs a `TextureView` rather than a `SurfaceView`; on Linux, Slint
   blurring a texture from wgpu; in a browser, glass over a canvas. This
   is research still to do.
+- The budget allows one skinned mesh. The bee and the butterfly draw the
+  body and, apart from it, the see-through wings. Is the budget "one, and
+  one more for see-through parts"?

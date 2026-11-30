@@ -396,3 +396,14 @@ Assumed:
 - Agree to the proposal in this file: the bones, the naming rule, drivers
   before part tracks, the face by shapes, the options by mask and by
   texture, the package as one zip, the build and the check tool.
+- The three figures as built give each colour, kind or pattern one small
+  painted texture, and no mask. This file proposes a mask for colours.
+  A texture per choice is standard glTF and needs no shader of our own,
+  but an assistant's own colour would then need a texture made on the
+  device. Which of the two is kept?
+- The figures as built add custom expressions of their own: an open-eyed
+  `smile`, a `yawn`, the bee's body shapes, and a pointing hand on each
+  side. The `smile` tag then uses `smile`, and `happy` is kept for a
+  laugh with closed eyes. Is that the intended meaning of the two tags?
+- The blush is painted into the body texture and is not a separate
+  see-through part. Is that accepted?

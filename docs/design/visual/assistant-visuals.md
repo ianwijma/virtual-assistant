@@ -246,3 +246,12 @@ These are for the thread on the character.
   [the character face board](examples/character-face-board.html).
 - Which proportions does the figure have? Eight builds are on
   [the character proportion board](examples/character-proportion-board.html).
+- The butterfly's wings are about 2.4 head widths across, seen from the
+  front. Larger wings make the face smaller in a small picture: at 64
+  pixels the eye is 7 pixels and the mouth 6, the least that reads.
+  Bigger wings, or a face that reads at a small size?
+- Five rounds of review by an agent put the three figures at 7 or 8 out
+  of 10 on every point. The shapes of the bodies stay at 7: they are
+  balls and tubes joined together, and a sculpted body by an artist is
+  the way past that, with an animator for the walks and the pointing.
+  Is an artist asked for before the first release, after it, or not?
