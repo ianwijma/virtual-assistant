@@ -86,13 +86,12 @@ the owner.
    their account unlocked, which is off by default. [summoning],
    [desktop], [identity]
 
-3. How many update copies of the database are kept and for how long, and how this sits with the admin's own backups. [server]
+3. Reading: UniFFI is used for the Kotlin bindings if it works in the
+   build. If it does not, the bindings are written by hand over JNI.
+   [repository]
 
-   Suggested answer: the copies made before the last three updates are kept, and none for longer than 90 days. They are apart from the admin's own backups, which the server never removes. (from 3. Later)
-
-4. Which kind of bindings do the native Kotlin parts on Android use to reach the Rust core? [repository]
-
-   Suggested answer: UniFFI, Mozilla's generator of Kotlin bindings for Rust (MPL-2.0), behind the same message interface the Tauri app uses. (from 5. To research)
+4. Reading: an admin can set after how long the database copies made
+   before updates are removed, and can switch that removal off. [server]
 
 ## 1. Now
 
@@ -138,20 +137,18 @@ None at the moment.
 12. How notifications reach an iPhone. Apple's push needs a relay run by
     the project; Apple's Local Push Connectivity works at home only and
     needs an entitlement. [mobile]
-13. Which keys is the default push-to-talk shortcut of the desktop?
-    [desktop]
 
 ### Described screens, tokens and the repository
 
-14. Where the translations live, when a second language is added. English
+13. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now: one
     folder at the root with a text direction for each language, or in each
     crate and app that uses them. [repository]
-15. The layout of the repository as a monorepo of crates and applications,
+14. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. [repository]
-16. Which web address does the project use? heem.com, heem.app, heem.nl
+15. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -184,9 +181,9 @@ product, not a complete study.
 
 ### Data and settings
 
-17. May a phone write its clipboard when another device sends it an item,
+16. May a phone write its clipboard when another device sends it an item,
     and how? [clipboard]
-18. Whether audio on the device's connection is fast enough, and whether
+17. Whether audio on the device's connection is fast enough, and whether
     JSON is fast enough for syncing large histories. To be measured when
     the first devices exist. [protocol]
 
@@ -198,7 +195,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-19. Whether the nine expression tags are enough to animate the simple
+18. Whether the nine expression tags are enough to animate the simple
     figure, or whether the character needs more, such as a look in a
     direction or a gesture. Behaviours such as a drum roll or a
     light bulb may instead follow from what happens, and not from a tag.
@@ -206,24 +203,24 @@ product, not a complete study.
     own behaviour model, so the question is about what the model itself
     should be able to ask for. Done with the thread on the character.
     [reply tags]
-20. Which Moonshine model and which decoding path in sherpa-onnx give
+19. Which Moonshine model and which decoding path in sherpa-onnx give
     interim words and an early end of turn? sherpa-onnx runs Moonshine
     through its offline recogniser. [speech to text]
 
 ### Clients
 
-21. How is the GNOME Shell extension built, and installed from the app,
+20. How is the GNOME Shell extension built, and installed from the app,
     and for which GNOME versions? The extension format changed in GNOME
     45, from memory, which was not checked. [desktop]
 
 ### Described screens, tokens and the repository
 
-22. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+21. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) good enough to build the Express compiler
     on, or do we write the compiler and the checking ourselves? [a2ui]
-23. What does the renderer cost in time against plain React? This is
+22. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
-24. Do passkeys work with the server's own certificate? They need a secure
+23. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. [repository]
 
 ## 6. Visual design
@@ -239,7 +236,7 @@ detail.
 
 ### The glass
 
-25. Can the launcher find out how bright the windows behind it are? This
+24. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -259,41 +256,41 @@ detail.
 
 ### Assistant visuals
 
-26. Where the character is shown small, such as in a list row or in
+25. Where the character is shown small, such as in a list row or in
     the header of the folded call, is that the character far away, or a
     picture of it apart from the room? [assistant visuals]
-27. How does the character show that the microphone is muted? The owner
+26. How does the character show that the microphone is muted? The owner
     does not want it to change colour. Ideas: a pose, such as looking
     around, or the figure going darker as if the lights went off.
     [assistant visuals]
-28. With reduced motion, how does the character get from one place to
+27. With reduced motion, how does the character get from one place to
     another without walking? [assistant visuals]
-29. How much power does a three-dimensional figure use on a tablet
+28. How much power does a three-dimensional figure use on a tablet
     that is on all day? No figures were found. [assistant visuals]
-30. In which style are the full figures drawn, when they are redesigned
+29. In which style are the full figures drawn, when they are redesigned
     later? Five styles are on the figure style board. [assistant visuals]
-31. Does a figure have a mouth that moves when it talks, and arms? Both
+30. Does a figure have a mouth that moves when it talks, and arms? Both
     are ideas for the thread on the figures. [assistant visuals]
-32. Is the figure of the first release a rendered three-dimensional one,
+31. Is the figure of the first release a rendered three-dimensional one,
     or the flat one for now? [assistant visuals]
-33. Who draws the figures, and how many are there in the first release?
+32. Who draws the figures, and how many are there in the first release?
     [assistant visuals]
-34. How does a person give their own assistant a look: by choosing from
+33. How does a person give their own assistant a look: by choosing from
     a set of figures, by adjusting parts such as colour and clothing, or
     by supplying their own drawing? [assistant visuals]
-35. How playful is the default household assistant: cute, friendly, or
+34. How playful is the default household assistant: cute, friendly, or
     calm? [assistant visuals]
-36. May a person bring their own figure, such as a character they like
+35. May a person bring their own figure, such as a character they like
     from elsewhere? The project cannot ship characters that belong to
     others. [assistant visuals]
-37. From the research: which of the three routes above do the first
+36. From the research: which of the three routes above do the first
     figures take? [assistant visuals]
 
 ### The clients
 
-38. How does the character look while home cannot be reached? This is
+37. How does the character look while home cannot be reached? This is
     for the thread on the character. [visual phone]
-39. How does a person reach the settings of the voice page, which has no
+38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

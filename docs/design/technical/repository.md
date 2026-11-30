@@ -56,8 +56,10 @@ into when a second language is added.
   [the Rust core in a browser](../../reference/core-in-the-browser.md).
 - There is one message interface for every UI. CI builds the core for the
   browser from the first commit.
-- Native Kotlin parts on Android reach the core through bindings. Which
-  kind of bindings is not chosen.
+- Native Kotlin parts on Android reach the core through bindings generated
+  by UniFFI (MPL-2.0), behind the same message interface the screens
+  use. If UniFFI proves not to work in the build, the bindings are
+  written by hand over JNI with the `jni` crate.
 - A language other than Rust is allowed only in the UI and platform-glue
   layer. See principle 4 in [the overarching design](../README.md).
 
@@ -205,7 +207,3 @@ before.
   and heem.dev are taken. A prefix is likely, such as getheem.com.
 - Do passkeys work with the server's own certificate? They need a secure
   page and a domain name in the browser. This is for research.
-- Which kind of bindings do the native Kotlin parts on Android use to reach
-  the Rust core? This is for research.
-
-  Suggested answer: UniFFI, Mozilla's generator of Kotlin bindings for Rust (MPL-2.0), behind the same message interface the Tauri app uses.
