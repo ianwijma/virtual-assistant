@@ -53,7 +53,7 @@ which screen it opens on, in the settings of the app on that device.
   and End. A line of text under the figure can be switched on with a
   button, and the app remembers it. Chat folds the call into the
   conversation without leaving it. What an assistant shows pops up as a
-  sheet over the lower part of the screen. See
+  sheet low on the screen, with everything behind it dimmed. See
   [the clients](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was

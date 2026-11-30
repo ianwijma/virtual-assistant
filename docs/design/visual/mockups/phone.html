@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heem on the phone, personal use</title>
-<link rel="stylesheet" href="../components/core/core.css">
-<link rel="stylesheet" href="parts.css">
+<link rel="stylesheet" href="../components/composed/composed.css">
+
 <link rel="stylesheet" href="mockup.css">
 <style>
-  /* Layout only. Icons are Phosphor (MIT), regular weight, outlined, inlined by the script at the end.
-     The frames are drawn at 236 wide, so the phone scales the library's roomy sizes down a little, here and in
-     the rules below that say so: the tokens on .frame.pm, the code boxes, the fold, the menu, the save bar. */
+  /* Layout of the screens and of the frames only. Every part inside a frame is its composed component.
+     Icons are Phosphor (MIT), regular weight, outlined, inlined by the script at the end.
+     The frames are drawn at 236 wide, so the phone scales the library's roomy sizes down a little: the tokens on .frame.pm. */
   .mock-page { padding: 8px 2px; gap: 28px; }
   .grid { display: grid; grid-template-columns: repeat(5, 236px); column-gap: 10px; row-gap: 28px; align-items: start; }
   .grid .screen { min-width: 0; }
@@ -18,127 +18,67 @@
   .grid .notes { gap: 4px; }
   .grid .note { font-size: 11px; line-height: 15px; }
   .frame.pm { width: 236px; height: 520px; border-radius: 32px;
-    --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 42px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+    --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
     --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
-    --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans); }
+    --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+    --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+    --type-caption: 500 9px/12px var(--font-sans);
+    --top-inset: var(--s-3); }
+  .frame.pm .row { padding-inline: 10px; gap: 6px; }
+  /* Scaling for the narrow frame: parts whose fixed sizes need more than 212 of room. */
+  .frame.pm .top-bar { --top-title-w: 46cqw; }
+  .frame.pm .tab-all { flex: .75; }
+  .frame.pm .tab { letter-spacing: -.02em; }
+  .frame.pm .tab-div { margin-inline: 0; }
+  .frame.pm .tab-n { min-width: 13px; height: 13px; font-size: 8px; line-height: 13px; top: 0; inset-inline-start: 0; }
+  .frame.pm .call-fold { gap: 6px; padding-inline: 8px; }
+  .frame.pm .call-fold .rb { --rb: 28px; }
+  .frame.pm .call-fold .call-state { gap: 4px; font-size: 10px; }
+  .frame.pm .save-bar { padding-left: 12px; gap: 4px; }
+  .frame.pm .save-bar .btn { padding-inline: 6px; font-size: 12px; }
+  .frame.pm .apick-sw { grid-template-columns: repeat(3, 1fr); }
+  .frame.pm .pairs { --pw: 20px; grid-template-columns: repeat(6, 20px); gap: 8px; }
+  .frame.pm .cwheel { --cw: 136px; --cw-ring: 22px; --cw-hdl: 26px; }
+  .frame.pm .banner { font-size: 11px; line-height: 14px; padding: 6px 8px; gap: 6px; }
+  .frame.pm .banner .btn { padding-inline: 8px; }
 
+  /* The status bar of the frame, and the room of the screen under it. */
   .sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
-  .pb { flex: 1; min-height: 0; padding: var(--s-2) 12px 0; display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
-  .pb.tabs { padding-bottom: 78px; }
-  .pb.tabs.sv { padding-bottom: 134px; }
-  .top { display: flex; align-items: center; gap: var(--s-2); padding: 6px 8px 6px 12px; border-radius: var(--r-full); flex: none; }
-  .top .grow { font: var(--type-body-strong); }
-  .top .back { flex: none; margin-left: -6px; }
-  .top .ttl { flex: 1; min-width: 0; text-align: center; font: var(--type-body-strong); }
-  .top .bal { width: 30px; flex: none; }
-  .top .chip { height: 22px; padding: 0 7px; font-size: 9.5px; letter-spacing: 0; text-transform: none; gap: 4px; }
-  .top .chip svg.ic { width: 12px; height: 12px; }
-  .spacer { flex: 1; }
-  .pb > * { min-width: 0; max-width: 100%; }
-  .surface { overflow: hidden; }
-  .stack { display: flex; flex-direction: column; gap: var(--s-2); }
-  .ell { display: block; }
-  .pb > .row-float { gap: var(--s-2); padding: 6px 10px; }
-  .pb > .surface, .pb > .row-float { flex: none; }
-  .list > .row { gap: var(--s-2); padding-left: 10px; padding-right: 10px; }
-  .list .chip { padding: 0 8px; gap: 4px; }
-  .frame.pm .banner { gap: 6px; padding-left: 10px; padding-right: 8px; font-size: 11px; line-height: 14px; }
-  .frame.pm .banner .btn { padding: 0 8px; }
-  .pb > .label { padding: var(--s-1) 4px 0; }
-  .dim { opacity: .45; }
-  .pb.ov { gap: 4px; }
-  .pb.ov > *, .pb.ov .stack > * { flex: none; }
-  .pb.ov .row-float { min-height: 36px; padding: 2px 8px; gap: 6px; align-self: stretch; }
-  .pb.ov .chip { padding: 0 8px; }
-  .pb.ov .row-float.one { min-height: 30px; }
-  .pb.ov .row-sub.wt { font-size: 9.5px; gap: 2px; }
-  .pb.ov { overflow: hidden; -webkit-mask-image: linear-gradient(#000 calc(100% - 100px), transparent calc(100% - 66px)); mask-image: linear-gradient(#000 calc(100% - 100px), transparent calc(100% - 66px)); }
-  .pb.ov > .label { padding: 3px 4px 0; }
-  .menu.pop { position: absolute; left: 12px; right: 12px; top: 232px; min-width: 0; }
-  .menu.pop .menu-item { white-space: normal; height: auto; min-height: var(--control-h); padding-top: 6px; padding-bottom: 6px; line-height: 16px; }
-  .wt, .row-sub.wt { display: flex; align-items: center; gap: 3px; }
-  .wt svg.ic { width: 12px; height: 12px; }
+  .pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+  .pb.tabs { padding-bottom: var(--tab-bar-space); }
+  .pb.tabs.save-room { padding-bottom: calc(var(--tab-bar-space) + 56px); }
+  .pb > * { min-width: 0; max-width: 100%; flex: none; }
+  .pb.setup-host { padding: 0; gap: 0; }
+  .pb.setup-host > .setup { flex: 1; min-height: 0; }
+  /* The docks float over the frame; the status bar of the frame is 30 high, so they start under it. */
+  .frame.pm .top-dock, .frame.pm .call-fold-dock { top: 30px; }
+  .frame.pm .call-cc-dock { top: 34px; }
+  /* The narrow setting of the timeline: the time column is a little narrower in a frame this small. */
+  .frame.pm .tl { --tl-t: 32px; }
 
-  /* The tab bar: four buttons the person sets, a divider, the fixed All button. */
-  .tb { position: absolute; left: 8px; right: 8px; bottom: 10px; display: flex; align-items: stretch; padding: 5px; border-radius: var(--r-xl); }
-  .tb > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 5px; border-radius: var(--r-md); font: var(--type-caption); font-size: 9.5px; letter-spacing: -.01em; text-transform: none; color: var(--text-2); position: relative; }
-  .tb > div.on { background: var(--accent-soft); color: var(--accent); }
-  .tb > i { width: 1px; background: var(--line); margin: 6px 3px; flex: none; }
-  .tb .ib { position: relative; }
-  .tb > div.slot { outline: 1.5px dashed var(--text-3); outline-offset: -2px; }
-  .tb > div.slot.sel { outline: 2px solid var(--accent); background: var(--accent-soft); color: var(--text); }
-  .tb .nb { position: absolute; left: 2px; top: 1px; min-width: 14px; height: 14px; font-size: 9px; line-height: 14px; padding: 0; }
+  /* The figure of an assistant screen and of a call: the room that is left, centred. */
+  .center-col { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .stage-fill { flex: 1 !important; justify-content: center; }
+  .pb.call { padding-top: var(--s-2); padding-bottom: 118px; }
+  .pb.call.has-line { padding-bottom: 180px; }
+  .pb.call > .call-head { margin-top: var(--s-2); }
 
-  /* Timeline */
-  .tl { display: flex; gap: var(--s-2); }
-  .tl .t { width: 32px; flex: none; font: var(--type-caption); color: var(--text-2); padding-top: 1px; font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
-  .tl .rail { width: 12px; flex: none; position: relative; }
-  .tl .rail::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 2px; background: var(--line); }
-  .tl .rail b { position: absolute; left: 1px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); }
-  .tl.now .rail b { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-  .tl .body { flex: 1; min-width: 0; padding-bottom: var(--s-3); }
-  .tl .body > span { display: block; }
+  /* A card held: lifted over the dim layer at its own place, the menu under it. */
+  .held { position: absolute; left: var(--s-3); right: var(--s-3); top: 191px; z-index: 6; }
+  .phone-menu { position: absolute; left: var(--s-3); right: var(--s-3); top: 248px; z-index: 6; }
+  .phone-menu .apanel { width: 100%; }
 
-  /* Chat and call */
-  .thread { flex: 1; min-height: 0; overflow: hidden; }
-  .pb > .field-bar { flex: none; margin-bottom: 12px; }
-  .pb > .rb-row { padding-bottom: 20px; flex: none; }
-  .cc { position: absolute; top: 40px; right: 14px; --rb: 34px; }
-  .pb > .words { margin: 0 2px 10px; flex: none; }
-  .center-col { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; }
-  .fold { display: flex; align-items: center; gap: var(--s-2); padding: 8px 10px; border-radius: var(--r-xl); flex: none; }
-  .fold .rb { --rb: 32px; }
-  .thread .surface .check { min-height: 30px; }
-
-  /* The sheet over the middle of a dimmed screen. */
-  .sheet { position: absolute; left: 14px; right: 14px; top: 150px; padding: 14px; display: flex; flex-direction: column; gap: var(--s-2); }
-  .sheet .hd { display: flex; align-items: center; gap: var(--s-2); }
-  .sheet .actions .btn { padding: 0 6px; font-size: 12px; }
-  .sheet .check { min-height: 30px; }
-  .sheet .plus { width: var(--icon); display: grid; place-items: center; flex: none; }
-
-  /* All areas */
-  .ag { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 4px; height: 226px; overflow: hidden; position: relative; padding-top: 4px; }
-  .ag::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, var(--glass-solid)); pointer-events: none; }
-  .scrollbar { position: absolute; right: 2px; top: 52px; width: 3px; height: 86px; border-radius: 2px; background: var(--text-3); }
-  .at { display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; }
-  .at .nm { font: var(--type-label); font-size: 10px; line-height: 11px; height: 22px; text-align: center; }
-  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--text-3); margin: 0 auto var(--s-2); }
-
-  /* Settings */
-  .swr { display: flex; justify-content: space-between; padding: 4px 3px; }
-  .frame.pm .pairs { --pw: 24px; gap: 8px 7px; padding: 4px 3px; }
-  .pv { width: 52px; height: 92px; border-radius: 10px; position: relative; overflow: hidden; flex: none; box-shadow: 0 0 0 1px var(--line); }
-  .pv .glass { position: absolute; left: 6px; right: 6px; top: 16px; padding: 5px; display: flex; flex-direction: column; gap: 4px; border-radius: 7px; }
-  .pv .glass i { display: block; height: 3px; border-radius: 2px; background: var(--text-2); }
-  .pv .glass i + i { width: 60%; background: var(--text-3); }
-  .pv .glass b { display: block; height: 9px; border-radius: 3px; background: var(--accent); }
-  .pv .bt { position: absolute; left: 5px; right: 5px; bottom: 5px; height: 12px; border-radius: 5px; }
-  .link.go { display: inline-flex; align-items: center; gap: 3px; }
-  .link.go svg.ic { width: 12px; height: 12px; }
-  .savebar { position: absolute; left: 8px; right: 8px; bottom: 72px; display: flex; align-items: center; gap: var(--s-2); padding: 7px 8px 7px 12px; border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--shadow-2); }
-  .savebar .grow { font: var(--type-label); font-size: 10.5px; line-height: 13px; font-weight: 600; display: flex; align-items: center; gap: 5px; }
-  .savebar .btn { padding: 0 7px; font-size: 12px; }
-  .wheel { position: relative; width: 132px; height: 132px; margin: 4px auto; }
-  .ring { position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(hsl(0 80% 55%), hsl(60 80% 50%), hsl(120 70% 45%), hsl(180 75% 45%), hsl(240 80% 60%), hsl(300 75% 55%), hsl(360 80% 55%));
-    -webkit-mask: radial-gradient(circle, transparent 60%, black 61%); mask: radial-gradient(circle, transparent 60%, black 61%); }
-  .hdl { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 3px solid var(--glass-solid); box-shadow: var(--shadow-2), 0 0 0 1px var(--line); display: grid; place-items: center; font: 700 10px/1 var(--font-sans); color: var(--on-accent); }
-  .wells { display: flex; gap: var(--s-2); }
-  .wells .well { flex: 1; }
-
-  /* Set-up, out of reach */
-  .code { gap: 6px; }
-  .code-box { height: 44px; font: var(--type-heading); }
-  .cgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .cgrid .btn { height: auto; min-height: 34px; padding: 4px 6px; font-size: 11px; gap: 5px; white-space: normal; text-align: left; line-height: 13px; justify-content: flex-start; }
+  /* A plain box around a picker, a wheel or a sample. */
+  .pbox { padding: var(--s-3); }
+  .sample { padding: var(--s-3); }
+  .sheet-layer .sheet-scroll { overflow: hidden; }
 </style>
 </head>
 <body class="va">
 <div class="mock-page">
 <header>
   <h1>Heem on the phone, personal use</h1>
-  <p>The phone as one person's device. Twenty-eight screens, five to a row. The tab bar has four buttons the person sets (Overview, Juno, Timeline and Chat to begin with) and the fixed All button, with a grid icon and the word. Roomy density, touch sized. Icons are Phosphor, outlined.</p>
+  <p>The phone as one person’s device. Twenty-eight screens, five to a row. The tab bar has four buttons the person sets (Overview, Juno, Timeline and Chat to begin with) and the fixed All button, with a grid icon and the word. Roomy density, touch sized. Icons are Phosphor, outlined. Every part of a screen is its composed component.</p>
 </header>
 
 <div class="grid">
@@ -146,21 +86,12 @@
 <!-- 1 -->
 <figure class="screen">
   <figcaption><h2>1. Set-up choice</h2><p>Step 3 of 5: what the device is for.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light">
+  <div class="frames"><div class="frame pm backdrop light ">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb">
-      <div class="steps" style="margin-top:14px"><i class="done"></i><i class="done"></i><i class="now"></i><i></i><i></i></div>
-      <div style="margin-top:var(--s-4)"><div class="t-caption">Heem</div><h1 class="t-title">Use this device as</h1></div>
-      <div class="stack" style="margin-top:var(--s-3)">
-        <div class="opt is-selected"><span class="opt-h">Personal</span><span class="opt-s">My phone. My notifications, clipboard and assistants.</span></div>
-        <div class="opt"><span class="opt-h">Household</span><span class="opt-s">A shared device in a room, for everyone.</span></div>
-      </div>
-      <div class="spacer"></div>
-      <span class="btn btn-primary btn-lg btn-block" style="margin-bottom:16px">Continue</span>
-    </div>
+    <div class="pb setup-host"><div class="setup"><div class="setup-top"><span class="back"><i data-i="back"></i><span>Back</span></span><div class="steps"><i class="done"></i><i class="done"></i><i class="now"></i><i class=""></i><i class=""></i></div><span></span></div><div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym"><i data-i="users"></i></span><div class="setup-title">Use this device as</div><div class="setup-lead">What the device is for.</div><div class="setup-body"><div class="choices"><div class="choice is-selected"><span class="radio"></span><div class="grow"><div class="choice-t">Personal</div><div class="choice-s">My phone. My notifications, clipboard and assistants.</div></div></div><div class="choice"><span class="radio"></span><div class="grow"><div class="choice-t">Household</div><div class="choice-s">A shared device in a room, for everyone.</div></div></div></div></div><span class="btn btn-primary btn-lg btn-block">Continue</span></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">This is step 3 of five short steps: a welcome; finding the home server; personal or household; signing in or an invite code; name, room and microphone. Five dots at the top, the third current. Two plain options, one selected with an accent outline, and one primary button.</div>
+    <div class="note">This is step 3 of five short steps: a welcome; finding the home server; personal or household; signing in or an invite code; name, room and microphone. The set-up pane is thick glass: five dots and a Back link above it, a round symbol, the title, one sentence, two choice cards (one selected, with an accent outline) and Continue inside the pane as the one primary button.</div>
     <div class="note">Personal goes on to sign-in. Household goes on to an invite code.</div>
   </div>
 </figure>
@@ -168,138 +99,76 @@
 <!-- 2 -->
 <figure class="screen">
   <figcaption><h2>2. Sign in</h2><p>An email address, then a one-time code.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark">
+  <div class="frames"><div class="frame pm backdrop dark ">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb">
-      <div style="margin-top:var(--s-6)"><h1 class="t-title">Sign in to Heem</h1><p class="t-label t-2" style="margin-top:var(--s-1)">We will send a code to your email address.</p></div>
-      <div class="field-wrap" style="margin-top:var(--s-3)"><label class="field-label">Email address</label><div class="field is-focus"><span class="field-text">alex@example.com<span class="field-caret"></span></span></div></div>
-      <div class="spacer"></div>
-      <span class="btn btn-primary btn-lg btn-block" style="margin-bottom:16px">Send code</span>
-    </div>
+    <div class="pb setup-host"><div class="setup"><div class="setup-top"><span class="back"><i data-i="back"></i><span>Back</span></span><div class="steps"><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i class=""></i></div><span></span></div><div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym"><i data-i="mail"></i></span><div class="setup-title">Sign in to Heem</div><div class="setup-lead">We will send a code to your email address.</div><div class="setup-body"><div class="field-wrap"><span class="field-label">Email address</span><div class="field is-focus"><span class="field-text">alex@example.com<span class="field-caret"></span></span></div></div></div><span class="btn btn-primary btn-lg btn-block">Send code</span></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">A plain form: one field, one primary button. The next step is the code (screen 3).</div>
+    <div class="note">A plain form in the same set-up pane: one field, one primary button inside the pane. The next step is the code (screen 3).</div>
   </div>
 </figure>
 
 <!-- 3 -->
 <figure class="screen">
   <figcaption><h2>3. The code</h2><p>Six boxes for the one-time code.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark">
+  <div class="frames"><div class="frame pm backdrop dark ">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb">
-      <div style="margin-top:var(--s-6)"><h1 class="t-title">Enter the code</h1><p class="t-label t-2" style="margin-top:var(--s-1)">We sent a code to alex@example.com.</p></div>
-      <div class="code" style="margin-top:var(--s-3)"><span class="code-box">4</span><span class="code-box">8</span><span class="code-box">1</span><span class="code-box">6</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box"></span></div>
-      <div style="margin-top:var(--s-2)"><span class="link">Send a new code</span></div>
-      <div class="spacer"></div>
-      <span class="btn btn-primary btn-lg btn-block" style="margin-bottom:16px">Sign in</span>
-    </div>
+    <div class="pb setup-host"><div class="setup"><div class="setup-top"><span class="back"><i data-i="back"></i><span>Back</span></span><div class="steps"><i class="done"></i><i class="done"></i><i class="done"></i><i class="now"></i><i class=""></i></div><span></span></div><div class="setup-main"><div class="glass-thick setup-pane"><span class="icon-sym"><i data-i="mail"></i></span><div class="setup-title">Enter the code</div><div class="setup-lead">We sent a code to alex@example.com.</div><div class="setup-body"><div class="code"><span class="code-box">4</span><span class="code-box">8</span><span class="code-box">1</span><span class="code-box">6</span><span class="code-box is-focus"><span class="field-caret"></span></span><span class="code-box"></span></div><div class="code-under"></div></div><span class="link">Send a new code</span><span class="btn btn-primary btn-lg btn-block is-disabled">Sign in</span></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Six boxes, one digit each. Four are filled and the fifth has the focus. A quiet link, Send a new code, sits under them.</div>
+    <div class="note">Six boxes, one digit each. Four are filled and the fifth has the focus. A quiet link, Send a new code, sits under them. Sign in stays off until all six are filled.</div>
   </div>
 </figure>
 
 <!-- 4 -->
 <figure class="screen">
   <figcaption><h2>4. Overview</h2><p>What needs an answer, what is running, then the rest.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-tide">
+  <div class="frames"><div class="frame pm backdrop light accent-tide has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs ov" style="-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px));mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px))">
-      <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-      <div class="glass row row-float" style="min-height:48px"><span class="figure" style="--size:22px"><span class="character" style="--size:22px"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div>
-      <div class="label">Needs attention</div>
-      <div class="glass row row-float"><span class="figure accent-aurora" style="--size:20px"><span class="character" style="--size:20px"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-primary btn-sm">Yes</span></span></div>
-      <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      <div class="glass row row-float"><i data-i="alarm" data-s="20"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub wt"><i data-i="alarm" data-s="11"></i><span class="ell">Snoozed until 08:00, back now</span></span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      <div class="label">Being worked on</div>
-      <div class="glass row row-float"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running</span></span><span class="row-end"><span class="row-num">07:42</span></span></div>
-      <div class="glass row row-float"><i data-i="lists" data-s="20"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      <div class="glass row row-float one"><span class="row-main"><span class="row-title" style="color:var(--text-2)">Settled today · 4</span></span><span class="row-end"><span class="row-chev"><i data-i="caretdown" data-s="14"></i></span></span></div>
-    </div>
-    <nav class="glass-thick tb" data-on="0"></nav>
+    <div class="pb top-room tabs"><div class="nl"><div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div><div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float"><div class="row row-float glass card tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="nl-sec"><div class="label">Being worked on</div><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">07:42 left</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div></div></div><div class="nl-sec"><div class="label">Settled</div><div class="label day">Today</div><div class="list float"><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Kettle timer</span><span class="row-sub">Done at 7:50</span></span><span class="row-end"><span class="row-time">7:50</span></span></div><div class="row row-float glass card tap is-dimmed"><i data-i="mail"></i><span class="row-main"><span class="row-title">Dinner on Sunday</span><span class="row-sub">Email from Mia</span></span><span class="row-end"><span class="row-time">7:12</span></span></div></div><div class="label day">Yesterday</div><div class="list float"><div class="row row-float glass card tap is-dimmed"><i data-i="bell"></i><span class="row-main"><span class="row-title">Water the plants</span><span class="row-sub">Reminder, 17:00</span></span><span class="row-end"><span class="row-time">17:01</span></span></div></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Notifications is the hub for everything that needs a person: notifications, reminders, approvals and questions from an assistant. It has three sections, one under another: Needs attention, Being worked on and Settled. On a narrow screen the Overview shows them as one list under the Talk to Juno row; there is no greeting. Only the question has the primary button; a snoozed item carries a small mark. The list scrolls; the rest fades under the bar. Settled is folded to one line, “Settled today · 4”, that opens on a touch.</div>
+    <div class="note">Notifications is the hub for everything that needs a person: notifications, reminders, approvals and questions from an assistant. It has three sections, one under another: Needs attention, Being worked on and Settled. On a narrow screen the Overview shows them as one list under the Talk to Juno card; there is no greeting. Every item is a card. Only the question has the primary button; a snoozed item says “Reminder snoozed until 8:00” in its second line, is dimmed and sits in Being worked on. Settled is open, with a label for each day. The list scrolls under the bars.</div>
     <div class="note">The Overview is Notifications with the Talk card on top. Things move between the sections by themselves and by hand. Within a section, what needs an answer is first, then the newest. Settled things are kept for a month and shown per day.</div>
-    <div class="note">The assistant row starts a call. The whole figure is drawn small, as in a row. The person is a round photo in a ring of their accent. A touch on a row lifts it into a sheet (screen 13).</div>
+    <div class="note">The assistant card starts a call. The whole figure is drawn small, as in a card. The person is a round photo in a ring of their accent. A touch on a card lifts it into a sheet (screen 13).</div>
   </div>
 </figure>
 
 <!-- 5 -->
 <figure class="screen">
   <figcaption><h2>5. A notification arrives</h2><p>It enters the top of Needs attention.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-tide">
+  <div class="frames"><div class="frame pm backdrop light accent-tide has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs ov" style="-webkit-mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px));mask-image:linear-gradient(#000 calc(100% - 70px),transparent calc(100% - 58px))">
-      <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-      <div class="glass row row-float" style="min-height:48px"><span class="figure" style="--size:22px"><span class="character" style="--size:22px"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div>
-      <div class="label">Needs attention</div>
-      <div class="glass row row-float is-new"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer done</span><span class="row-sub">Kitchen · now</span></span><span class="row-end"><span class="chip accent">New</span></span></div>
-      <div class="glass row row-float"><span class="figure accent-aurora" style="--size:20px"><span class="character" style="--size:20px"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-primary btn-sm">Yes</span></span></div>
-      <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      <div class="label">Being worked on</div>
-      <div class="glass row row-float"><i data-i="lists" data-s="20"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      <div class="glass row row-float one"><span class="row-main"><span class="row-title" style="color:var(--text-2)">Settled today · 4</span></span><span class="row-end"><span class="row-chev"><i data-i="caretdown" data-s="14"></i></span></span></div>
-    </div>
-    <nav class="glass-thick tb" data-on="0"></nav>
+    <div class="pb top-room tabs"><div class="nl"><div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div><div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float"><div class="row row-float glass card tap is-new"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer done</span><span class="row-sub">Kitchen · now</span></span><span class="row-end"><span class="chip accent">New</span></span></div><div class="row row-float glass card tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="nl-sec"><div class="label">Being worked on</div><div class="list float"><div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">On a narrow screen a notification is the same row, entering the top of Needs attention with a soft accent fill and a New chip. There is no floating card; from 600 wide it is a glass card at the top right.</div>
-    <div class="note">A new notification stays at the top until it has been seen, also one that needs no answer.</div>
+    <div class="note">On a narrow screen a notification is the same card, entering the top of Needs attention with a soft accent fill and a New chip at its end. There is no floating card; from 600 wide it is a glass card at the top right.</div>
+    <div class="note">A new notification stays at the top until it has been seen, also one that needs no answer. While another area is open, a dot goes on the Overview button of the bar (screen 7).</div>
   </div>
 </figure>
 
-<!-- 4b -->
 <!-- 6 -->
 <figure class="screen">
-  <figcaption><h2>6. A notification, held</h2><p>Holding a row opens a menu of actions.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-tide">
+  <figcaption><h2>6. A notification, held</h2><p>Holding a card opens a menu of actions.</p></figcaption>
+  <div class="frames"><div class="frame pm backdrop light accent-tide has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs ov">
-      <div class="dim stack">
-        <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-        <div class="label">Needs attention</div>
-        <div class="glass row row-float"><span class="figure accent-aurora" style="--size:20px"><span class="character" style="--size:20px"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-primary btn-sm">Yes</span></span></div>
-      </div>
-      <div class="glass row row-float is-selected"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div>
-      <div class="glass row row-float dim"><i data-i="alarm" data-s="20"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Snoozed, back now</span></span></div>
-    </div>
-    <nav class="glass-thick tb dim" data-on="0"></nav>
-    <div class="glass-thick menu pop">
-      <div class="menu-item"><i data-i="next" data-s="18"></i>Open</div>
-      <div class="menu-item"><i data-i="check" data-s="18"></i>Acknowledge</div>
-      <hr class="menu-sep">
-      <div class="menu-item"><i data-i="alarm" data-s="18"></i>Snooze until tomorrow morning</div>
-      <div class="menu-item"><i data-i="timer" data-s="18"></i>Snooze…</div>
-      <hr class="menu-sep">
-      <div class="menu-item menu-danger"><i data-i="trash" data-s="18"></i>Delete</div>
-    </div>
+    <div class="pb top-room tabs"><div class="nl"><div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float"><div class="row row-float glass card tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div><div class="row row-float glass card tap is-lifted"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="nl-sec"><div class="label">Being worked on</div><div class="list float"><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer"><div class="sheet-dim"></div><div class="row row-float glass card tap held"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div><div class="phone-menu"><div class="menu glass-thick apanel is-touch"><div class="menu-item"><i data-i="next"></i><span class="apanel-name">Open</span></div><div class="menu-item"><i data-i="check"></i><span class="apanel-name">Acknowledge</span></div><hr class="menu-sep"><div class="menu-item"><i data-i="alarm"></i><span class="apanel-name">Snooze until tomorrow morning</span></div><div class="menu-item"><i data-i="timer"></i><span class="apanel-name">Snooze…</span></div><hr class="menu-sep"><div class="menu-item menu-danger"><i data-i="trash"></i><span class="apanel-name">Delete</span></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">A row held down opens a small glass menu beside it, and the screen dims. The actions are the same as the desktop's action panel: Open, Acknowledge, Snooze until tomorrow morning, Snooze… and Delete.</div>
-    <div class="note">A touch opens the row to read it.</div>
+    <div class="note">A card held down opens a small glass menu under it, and the screen is dimmed with the page colour and a slight blur. The card stays bright where it was lifted. The actions are the touch form of the desktop’s action panel, without keys: Open, Acknowledge, Snooze until tomorrow morning, Snooze… and Delete.</div>
+    <div class="note">A touch opens the card to read it.</div>
   </div>
 </figure>
 
 <!-- 7 -->
 <figure class="screen">
   <figcaption><h2>7. Timeline</h2><p>Everything of today in one stream, newest first.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-ember">
+  <div class="frames"><div class="frame pm backdrop light accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="grow">Timeline</span><span class="avatar photo"></span></div>
-      <div class="t-title" style="margin:var(--s-1) 4px 2px">Today</div>
-      <div class="tl now"><span class="t">Now</span><span class="rail"><b></b></span><div class="body"><div class="surface row row-float" style="min-height:40px"><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running</span></span><span class="row-end"><span class="row-num">07:42</span></span></div></div></div>
-      <div class="tl"><span class="t">8:10</span><span class="rail"><b></b></span><div class="body"><span class="t-label ell">Parcel arrives tomorrow</span><span class="t-label t-2">Email</span></div></div>
-      <div class="tl"><span class="t">7:54</span><span class="rail"><b></b></span><div class="body"><span class="t-label ell">Sam added milk to Shopping</span><span class="t-label t-2">Lists</span></div></div>
-      <div class="tl"><span class="t">7:30</span><span class="rail"><b></b></span><div class="body"><span class="t-label ell">Bins go out tonight</span><span class="t-label t-2">Reminder</span></div></div>
-      <div class="tl"><span class="t">7:15</span><span class="rail"><b></b></span><div class="body"><span class="t-label ell">Jo copied a link</span><span class="t-label t-2">Clipboard</span></div></div>
-    </div>
-    <nav class="glass-thick tb" data-on="2" data-dot="0"></nav>
+    <div class="pb top-room tabs"><div class="tl"><div class="tl-now has-card is-first"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running · 07:42</span></span></div></div><div class="tl-item is-past"><span class="tl-t">8:10</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="mail"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email</span></span></div></div><div class="tl-item is-past"><span class="tl-t">7:54</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="lists"></i><span class="row-main"><span class="row-title">Sam added milk</span><span class="row-sub">Lists</span></span></div></div><div class="tl-item is-past"><span class="tl-t">7:30</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-item is-past is-last"><span class="tl-t">7:15</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="clip"></i><span class="row-main"><span class="row-title">Jo copied a link</span><span class="row-sub">Clipboard</span></span></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic has-badge"><i data-i="home"></i><span class="dot accent"></span></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Plain content on a rail, not glass. What is running sits at the top, marked Now. Below, one line per event with its time and where it came from.</div>
+    <div class="note">A stream on a rail, with the times at its left and every item a card. What is running sits at the top, marked Now. Below it, what happened, dimmed like the settled things, one card for each event with where it came from. What is coming would be above the Now mark, at full strength.</div>
     <div class="note">While another area is open, a new notification puts a small dot on the Overview button.</div>
   </div>
 </figure>
@@ -307,21 +176,12 @@
 <!-- 8 -->
 <figure class="screen">
   <figcaption><h2>8. Juno</h2><p>The assistant screen: the whole figure, ready to be talked to.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="grow">Juno</span><span class="avatar photo"></span></div>
-      <div class="spacer center-col" style="justify-content:center;flex:1">
-        <span class="figure accent-aurora" style="--size:116px"><span class="character listening" style="--size:116px"></span></span>
-        <div class="t-heading" style="margin-top:var(--s-4)">Juno</div>
-        <div class="t-label t-2">Tap or say “Hey Juno”</div>
-        <span class="chip" style="margin-top:var(--s-2)">Listening</span>
-      </div>
-    </div>
-    <nav class="glass-thick tb" data-on="1"></nav>
+    <div class="pb top-room tabs"><div class="center-col stage-fill"><span class="figure accent-aurora" style="--size:116px"><span class="character listening" style="--size:116px"></span></span><div class="call-head" style="margin-top:var(--s-4)"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div></div><div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey Juno”</div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Juno</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The figure has most of the screen, with room around it for a larger figure later, and breathes while it listens. The whole screen is the character's room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away. It is drawn in Juno's own two colours (violet and cyan) while the backdrop and the bar follow the person's accent, here Ember.</div>
+    <div class="note">The figure has most of the screen, with room around it for a larger figure later, and breathes while it listens. The whole screen is the character’s room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away. It is drawn in Juno’s own two colours (violet and cyan) while the backdrop and the bars follow the person’s accent, here Ember. The name and the state line are the call header.</div>
     <div class="note">A touch on the figure starts a call (screen 10). The bar stays.</div>
   </div>
 </figure>
@@ -329,24 +189,13 @@
 <!-- 9 -->
 <figure class="screen">
   <figcaption><h2>9. Chat</h2><p>The conversation with an assistant, as text.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-moss">
+  <div class="frames"><div class="frame pm backdrop dark accent-moss has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="figure accent-aurora" style="--size:18px"><span class="character" style="--size:18px"></span></span><span class="grow">Juno</span><span class="avatar photo"></span></div>
-      <div class="chat thread" style="margin-top:var(--s-1)">
-        <div class="bubble">Hi Alex. What can I do?</div>
-        <div class="bubble me">Put milk and eggs on the shopping list</div>
-        <div class="bubble">Done. I added milk and eggs to Shopping.</div>
-        <div class="bubble me">What is on it now?</div>
-        <div class="bubble">Bread, milk and eggs.</div>
-      </div>
-      <div class="glass field-bar" style="margin-bottom:6px"><div class="field field-round"><span class="field-text ph">Message Juno</span><span class="field-send"><i data-i="send" data-s="18"></i></span></div></div>
-    </div>
-    <nav class="glass-thick tb" data-on="3"></nav>
+    <div class="pb top-room chat-room" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end"><div class="chat conv"><div class="bubble">Hi Alex. What can I do?</div><div class="bubble me">Put milk and eggs on the shopping list</div><div class="bubble">Done. I added milk and eggs to Shopping.</div><div class="bubble me">What is on it now?</div><div class="bubble">Bread, milk and eggs.</div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Juno</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="chat-dock above-tabs"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Message Juno</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The person's messages are in their accent on the right. A floating glass field sits above the bar, with the only primary button, send.</div>
-    <div class="note">What the assistant shows appears in the thread as a plain card.</div>
+    <div class="note">The person’s messages are in their accent on the right. A floating glass chat bar sits above the tab bar, with the only primary button, send.</div>
+    <div class="note">What the assistant shows appears in the thread as a plain card in line with the bubbles; one that was asked for grows large in place for ten seconds (screen 12).</div>
   </div>
 </figure>
 
@@ -355,22 +204,11 @@
   <figcaption><h2>10. The call</h2><p>The whole figure, and three round buttons.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <span class="rb rb-sm cc"><i data-i="cc" data-s="18"></i></span>
-    <div class="pb">
-      <div class="center-col" style="margin-top:var(--s-2)"><span class="t-heading">Juno</span><span class="t-label t-2">Listening · 02:14</span></div>
-      <div class="spacer center-col" style="justify-content:center;flex:1">
-        <span class="figure accent-aurora" style="--size:130px"><span class="character listening" style="--size:130px"></span></span>
-      </div>
-      <div class="rb-row">
-        <span class="rb-item"><span class="rb"><i data-i="mic" data-s="26"></i></span><span class="rb-cap">Mute</span></span>
-        <span class="rb-item"><span class="rb"><i data-i="chat" data-s="26"></i></span><span class="rb-cap">Chat</span></span>
-        <span class="rb-item"><span class="rb rb-end"><i data-i="end" data-s="26"></i></span><span class="rb-cap">End</span></span>
-      </div>
-    </div>
+    <div class="pb call"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div><div class="center-col stage-fill"><span class="figure accent-aurora" style="--size:130px"><span class="character listening" style="--size:130px"></span></span></div></div><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-sm"><i data-i="cc"></i></span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="rb-row"><span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span><span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span><span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Like a call: no tab bar. Name and state with the time at the top, the standing figure, then Mute, Chat and End. End is red. The captions button is at the top right. The whole screen is the character's room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away.</div>
-    <div class="note">Chat folds the call into the chat (screen 12). End closes the call and returns to the screen the person came from. Muted, the button shows a slashed microphone in the danger colour, with the word Muted. How the figure shows it is not decided. The conversation's sounds are off unless switched on, and the phone vibrates only if switched on.</div>
+    <div class="note">Like a call: no tab bar. Name and state with the time at the top, the standing figure, then Mute, Chat and End. End is red. The captions button is at the top right. The whole screen is the character’s room: it walks to its place when something appears and never jumps, and it gets smaller by walking further away. What the assistant shows pops up as a sheet low on the screen with everything behind it dimmed, the buttons included.</div>
+    <div class="note">Chat folds the call into the chat (screen 12). End closes the call and returns to the screen the person came from. Muted, the button shows a slashed microphone in the danger colour, with the word Muted. How the figure shows it is not decided. The conversation’s sounds are off unless switched on, and the phone vibrates only if switched on.</div>
   </div>
 </figure>
 
@@ -379,22 +217,10 @@
   <figcaption><h2>11. The call, with captions</h2><p>A line of what the assistant says.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <span class="rb rb-sm is-on cc"><i data-i="cc" data-s="18"></i></span>
-    <div class="pb">
-      <div class="center-col" style="margin-top:var(--s-2)"><span class="t-heading">Juno</span><span class="t-label t-2">Speaking · 02:31</span></div>
-      <div class="spacer center-col" style="justify-content:center;flex:1">
-        <span class="figure accent-aurora" style="--size:104px"><span class="character listening" style="--size:104px"></span></span>
-      </div>
-      <div class="glass words"><span class="old">The pasta timer has seven</span> minutes left.</div>
-      <div class="rb-row">
-        <span class="rb-item"><span class="rb"><i data-i="mic" data-s="26"></i></span><span class="rb-cap">Mute</span></span>
-        <span class="rb-item"><span class="rb"><i data-i="chat" data-s="26"></i></span><span class="rb-cap">Chat</span></span>
-        <span class="rb-item"><span class="rb rb-end"><i data-i="end" data-s="26"></i></span><span class="rb-cap">End</span></span>
-      </div>
-    </div>
+    <div class="pb call has-line"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div></div><div class="center-col stage-fill"><span class="figure accent-aurora" style="--size:104px"><span class="character listening" style="--size:104px"></span></span></div></div><div class="call-cc-dock"><span class="rb-item"><span class="rb rb-sm is-on"><i data-i="cc"></i></span></span></div><div class="call-foot-dock"><div class="call-foot"><div class="call-line"><span class="old">The pasta timer has seven</span> minutes left.</div><div class="rb-row"><span class="rb-item"><span class="rb"><i data-i="mic"></i></span><span class="rb-cap">Mute</span></span><span class="rb-item"><span class="rb"><i data-i="chat"></i></span><span class="rb-cap">Chat</span></span><span class="rb-item"><span class="rb rb-end"><i data-i="end"></i></span><span class="rb-cap">End</span></span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The captions button switches on one line of text under the figure. The words of the moment are in full strength and what was said before is quieter. It shows what the assistant says, not what the person says. The figure walks to its smaller place to make room for the line; it does not jump.</div>
+    <div class="note">The captions button switches on one line of text under the figure, on a small glass ground. The words of the moment are in full strength and what was said before is quieter. It shows what the assistant says, not what the person says. The figure walks to its smaller place to make room for the line; it does not jump.</div>
     <div class="note">It is off unless switched on, and the app remembers the choice.</div>
   </div>
 </figure>
@@ -404,94 +230,37 @@
   <figcaption><h2>12. The call folds into the chat</h2><p>The call goes on while the chat is shown.</p></figcaption>
   <div class="frames"><div class="frame pm backdrop dark accent-ember">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb">
-      <div class="glass fold">
-        <span class="figure accent-aurora" style="--size:26px"><span class="character" style="--size:26px"></span></span>
-        <div class="grow"><span class="t-strong" style="display:block">Juno</span><span class="level is-speaking"><i style="--h:40%"></i><i style="--h:70%"></i><i style="--h:100%"></i><i style="--h:60%"></i><i style="--h:90%"></i><i style="--h:45%"></i><i style="--h:75%"></i></span></div>
-        <span class="rb rb-sm"><i data-i="mic" data-s="18"></i></span><span class="rb rb-sm rb-end"><i data-i="end" data-s="18"></i></span>
-      </div>
-      <div class="chat thread" style="margin-top:var(--s-1)">
-        <div class="bubble">Hi Alex. What can I do?</div>
-        <div class="bubble me">Put milk and eggs on the shopping list</div>
-        <div class="bubble">Done. I added milk and eggs to Shopping.</div>
-        <div class="surface" style="padding:var(--s-1) var(--s-3);border-radius:var(--r-lg)">
-          <div class="label" style="padding:4px 0">Shopping</div>
-          <div class="check is-on"><span class="tick"><i data-i="check" data-s="12"></i></span><span class="check-t">Bread</span></div>
-          <div class="check"><span class="tick"></span><span class="check-t">Milk</span></div>
-        </div>
-      </div>
-      <div class="glass field-bar"><div class="field field-round"><span class="field-text ph">Message Juno</span><span class="field-send"><i data-i="send" data-s="18"></i></span></div></div>
-    </div>
+    <div class="pb call-fold-room chat-room" style="justify-content:flex-end"><div class="chat conv"><div class="bubble">Hi Alex. What can I do?</div><div class="bubble me">Put milk and eggs on the shopping list</div><div class="bubble">Done. I added milk and eggs to Shopping.</div><div class="glass card card-big is-new"><div class="card-head"><i data-i="lists"></i><span class="t-strong grow">Shopping</span><span class="row-time">now</span></div><div class="check-list"><span class="check is-on"><span class="tick"><i data-i="check"></i></span><span class="check-t">Bread</span></span><span class="check"><span class="tick"></span><span class="check-t">Milk</span></span></div></div></div></div><div class="call-fold-dock"><div class="glass call-fold"><span class="figure accent-aurora"><span class="character"></span></span><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div><span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span><span class="rb rb-sm" title="Mute"><i data-i="mic"></i></span><span class="rb rb-sm rb-end" title="End"><i data-i="end"></i></span></div></div><div class="chat-dock"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled"><i data-i="send"></i></span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The figure shrinks into a glass header: its name, a sign of the sound level, and small Mute and End buttons. A touch on the header returns to the full figure.</div>
-    <div class="note">The rest is the conversation, live, with a field to type in.</div>
+    <div class="note">The figure folds into a glass header in the place of the top bar: its whole small figure, its name and state, a sign of the sound level, and small Mute and End buttons. A touch on the header returns to the full figure.</div>
+    <div class="note">The rest is the conversation, live, with the chat bar to type in. A card that was asked for, here the list, grows large in place for ten seconds and then folds into a row.</div>
   </div>
 </figure>
 
 <!-- 13 -->
 <figure class="screen">
-  <figcaption><h2>13. A row lifted into a sheet</h2><p>A touch on the Shopping row (screen 4).</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-tide">
+  <figcaption><h2>13. A card lifted into a sheet</h2><p>A touch on the Shopping card (screen 4).</p></figcaption>
+  <div class="frames"><div class="frame pm backdrop light accent-tide has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="dim stack">
-        <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-        <div class="glass row row-float"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running</span></span><span class="row-end"><span class="row-num">07:42</span></span></div>
-        <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div>
-        <div style="height:46px;border:2px dashed var(--line);border-radius:var(--r-lg)"></div>
-      </div>
-    </div>
-    <nav class="glass-thick tb dim" data-on="0"></nav>
-    <div class="glass-thick sheet" style="top:120px">
-      <div class="hd"><i data-i="lists" data-s="20"></i><span class="grow"><span class="t-strong" style="display:block">Shopping</span><span class="t-label t-2">2 left of 3</span></span><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x" data-s="16"></i></span></div>
-      <div class="check is-on"><span class="tick"><i data-i="check" data-s="12"></i></span><span class="check-t">Bread</span></div>
-      <div class="check"><span class="tick"></span><span class="check-t">Milk</span></div>
-      <div class="check"><span class="tick"></span><span class="check-t">Eggs</span></div>
-      <div class="check t-2"><span class="plus"><i data-i="plus" data-s="14"></i></span><span>Add an item</span></div>
-      <div class="actions"><span class="btn">Clear ticked</span><span class="btn btn-primary">Add an item</span></div>
-    </div>
+    <div class="pb top-room tabs"><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">07:42 left</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div><div class="row row-float glass card tap is-lifted"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="lists"></i><span class="t-strong">Shopping</span><span class="row-time">2 left of 3</span></div><span class="check is-on"><span class="tick"><i data-i="check"></i></span><span class="check-t">Bread</span></span><span class="check"><span class="tick"></span><span class="check-t">Milk</span></span><span class="check"><span class="tick"></span><span class="check-t">Eggs</span></span><span class="check add"><i data-i="plus"></i><span class="check-t" style="color:var(--text-2)">Add an item</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The screen dims. A thick glass sheet floats over the middle. It grows from the row, which leaves a gap of its own size, and the title Shopping stays and moves into place.</div>
-    <div class="note">The sheet is the card's own content, live: ticking acts at once. The cross, a touch outside it, Esc or a swipe down closes it.</div>
+    <div class="note">The screen is dimmed with the page colour and a slight blur, the bar included. A thick glass sheet floats over the middle. It grows from the card, which leaves a gap of its own outline, and the title Shopping stays and moves into place. Every sheet has an X.</div>
+    <div class="note">The sheet is the card’s own content, live: ticking acts at once. The cross, a touch outside it, Esc or a swipe down closes it.</div>
   </div>
 </figure>
 
 <!-- 14 -->
 <figure class="screen">
   <figcaption><h2>14. All areas</h2><p>The fixed All button opens a sheet that scrolls.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-moss">
+  <div class="frames"><div class="frame pm backdrop light accent-moss has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="dim stack">
-        <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-        <div class="glass row row-float"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running</span></span><span class="row-end"><span class="row-num">07:42</span></span></div>
-        <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div>
-      </div>
-    </div>
-    <div class="glass-thick sheet" style="top:auto;bottom:74px;left:8px;right:8px;padding:10px 12px 12px;gap:0">
-      <div class="grab"></div>
-      <div class="hd" style="margin-bottom:var(--s-2)"><span class="t-heading grow">All areas</span><span class="btn btn-quiet btn-sm"><i data-i="pen" data-s="14"></i>Edit</span></div>
-      <div class="ag">
-        <div class="at"><span class="icon-box l accent"><i data-i="home" data-s="22"></i></span><span class="nm">Overview</span></div>
-        <div class="at"><span class="icon-box l accent"><i data-i="assistant" data-s="22"></i></span><span class="nm">Juno</span></div>
-        <div class="at"><span class="icon-box l accent"><i data-i="timeline" data-s="22"></i></span><span class="nm">Timeline</span></div>
-        <div class="at"><span class="icon-box l accent"><i data-i="chat" data-s="22"></i></span><span class="nm">Chat</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="lists" data-s="22"></i></span><span class="nm">Lists</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="clip" data-s="22"></i></span><span class="nm">Clipboard</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="timer" data-s="22"></i></span><span class="nm">Timers and alarms</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="bell" data-s="22"></i></span><span class="nm">Notifications</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="device" data-s="22"></i></span><span class="nm">Devices</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="gear" data-s="22"></i></span><span class="nm">Settings</span></div>
-      </div>
-      <span class="scrollbar"></span>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">07:42 left</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--tab-bar-space) + var(--s-2))"><div class="sheet-dim"></div><div class="sheet areas-sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><span class="t-heading grow">All areas</span><span class="btn btn-quiet btn-sm"><i data-i="pen" class="sm"></i>Edit</span></div><div class="sheet-scroll" style="max-height:178px"><div class="areas"><div class="area"><span class="icon-box l accent"><i data-i="home"></i></span><span>Overview</span></div><div class="area"><span class="icon-box l accent"><i data-i="assistant"></i></span><span>Juno</span></div><div class="area"><span class="icon-box l accent"><i data-i="timeline"></i></span><span>Timeline</span></div><div class="area"><span class="icon-box l accent"><i data-i="chat"></i></span><span>Chat</span></div><div class="area"><span class="icon-box l"><i data-i="lists"></i></span><span>Lists</span></div><div class="area"><span class="icon-box l"><i data-i="clip"></i></span><span>Clipboard</span></div><div class="area"><span class="icon-box l"><i data-i="timer"></i></span><span>Timers</span></div><div class="area"><span class="icon-box l"><i data-i="bell"></i></span><span>Alerts</span></div><div class="area"><span class="icon-box l"><i data-i="device"></i></span><span>Devices</span></div><div class="area"><span class="icon-box l"><i data-i="gear"></i></span><span>Settings</span></div></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">A thick glass sheet grows from the fixed button and covers the lower part of the screen. The screen stays visible above it, dimmed. The button shows a grid icon with the word All, and it shows as selected.</div>
-    <div class="note">Every area is a tile. The four on the bar have a soft fill. When there are more areas than fit, the sheet scrolls (the last row fades, with a thin scroll bar). A touch on an area opens it.</div>
+    <div class="note">A thick glass sheet floats just above the fixed button. The screen stays visible above it, dimmed, and so is the tab bar. The button shows a grid icon with the word All, and it shows as selected.</div>
+    <div class="note">Every area is a tile. The four on the bar have a soft fill. When there are more areas than fit, the sheet scrolls (the last row fades). A touch on an area opens it.</div>
     <div class="note">Edit changes the four buttons of the bar (screen 15).</div>
   </div>
 </figure>
@@ -499,35 +268,12 @@
 <!-- 15 -->
 <figure class="screen">
   <figcaption><h2>15. Changing the bar</h2><p>Edit turns the four buttons into numbered slots.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-moss">
+  <div class="frames"><div class="frame pm backdrop light accent-moss has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="dim stack">
-        <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-        <div class="glass row row-float"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Running</span></span><span class="row-end"><span class="row-num">07:42</span></span></div>
-        <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div>
-      </div>
-    </div>
-    <div class="glass-thick sheet" style="top:auto;bottom:74px;left:8px;right:8px;padding:10px 12px 12px;gap:0">
-      <div class="grab"></div>
-      <div class="hd" style="margin-bottom:var(--s-2)"><span class="t-heading grow">Slot 3</span><span class="btn btn-quiet btn-sm">Done</span></div>
-      <div class="ag">
-        <div class="at"><span class="icon-box l accent"><i data-i="home" data-s="22"></i></span><span class="nm">Overview</span></div>
-        <div class="at"><span class="icon-box l accent"><i data-i="assistant" data-s="22"></i></span><span class="nm">Juno</span></div>
-        <div class="at"><span class="icon-box l accent is-selected has-badge"><i data-i="timeline" data-s="22"></i><span class="count">3</span></span><span class="nm">Timeline</span></div>
-        <div class="at"><span class="icon-box l accent"><i data-i="chat" data-s="22"></i></span><span class="nm">Chat</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="lists" data-s="22"></i></span><span class="nm">Lists</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="clip" data-s="22"></i></span><span class="nm">Clipboard</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="timer" data-s="22"></i></span><span class="nm">Timers and alarms</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="bell" data-s="22"></i></span><span class="nm">Notifications</span></div>
-        <div class="at"><span class="icon-box l"><i data-i="device" data-s="22"></i></span><span class="nm">Devices</span></div>
-      </div>
-      <span class="scrollbar"></span>
-    </div>
-    <nav class="glass-thick tb" data-on="4" data-edit="2"></nav>
+    <div class="pb top-room tabs"><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">07:42 left</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div><div class="tab-dock is-above-dim"><div class="glass-thick tab-bar is-edit"><span class="tab is-slot"><span class="count neutral tab-n">1</span><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab is-slot"><span class="count neutral tab-n">2</span><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-slot is-chosen"><span class="count tab-n">3</span><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab is-slot"><span class="count neutral tab-n">4</span><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer is-call" style="--sheet-bottom:calc(var(--tab-bar-space) + var(--s-2))"><div class="sheet-dim"></div><div class="sheet areas-sheet glass-thick"><div class="sheet-head is-edit"><span class="t-heading grow">Slot 3</span><span class="btn btn-quiet btn-sm">Done</span></div><div class="sheet-scroll" style="max-height:178px"><div class="areas"><div class="area"><span class="icon-box l accent"><i data-i="home"></i></span><span>Overview</span></div><div class="area"><span class="icon-box l accent"><i data-i="assistant"></i></span><span>Juno</span></div><div class="area"><span class="icon-box l accent is-selected has-badge"><i data-i="timeline"></i><span class="count">3</span></span><span>Timeline</span></div><div class="area"><span class="icon-box l accent"><i data-i="chat"></i></span><span>Chat</span></div><div class="area"><span class="icon-box l"><i data-i="lists"></i></span><span>Lists</span></div><div class="area"><span class="icon-box l"><i data-i="clip"></i></span><span>Clipboard</span></div><div class="area"><span class="icon-box l"><i data-i="timer"></i></span><span>Timers</span></div><div class="area"><span class="icon-box l"><i data-i="bell"></i></span><span>Alerts</span></div><div class="area"><span class="icon-box l"><i data-i="device"></i></span><span>Devices</span></div><div class="area"><span class="icon-box l"><i data-i="gear"></i></span><span>Settings</span></div></div></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The four buttons of the bar become numbered slots, and a touch on a slot selects it (slot 3 here). A touch on an area puts it there. The sheet reads Slot and its number, with Done in place of Edit.</div>
+    <div class="note">The four buttons of the bar become numbered slots, and a touch on a slot selects it (slot 3 here). A touch on an area puts it there. The sheet reads Slot and its number, with Done in place of Edit and no X. The bar stays bright above the dimmed screen so the slots can be seen.</div>
     <div class="note">The fixed All button stays and cannot be changed. Anything can be one of the four: an area, a single list such as Shopping, and later a screen of a module. The four are set on this device.</div>
   </div>
 </figure>
@@ -535,44 +281,25 @@
 <!-- 16 -->
 <figure class="screen">
   <figcaption><h2>16. Shopping list</h2><p>A list, shared with the household.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-tide">
+  <div class="frames"><div class="frame pm backdrop dark accent-tide has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>All</span><span class="ttl">Shopping</span><span class="avatar photo"></span></div>
-      <div class="surface" style="margin-top:var(--s-1)"><div class="list">
-        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Milk</span></span></span><span class="row-end"><span class="avatar sm photo"></span></span></div>
-        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Eggs</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div>
-        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Olive oil</span></span></span><span class="row-end"><span class="avatar sm accent-moss">J</span></span></div>
-        <div class="row check is-on"><span class="tick"><i data-i="check" data-s="12"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Washing-up liquid</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div>
-        <div style="padding:var(--s-2) var(--s-3) var(--s-3)"><div class="field"><i data-i="plus" data-s="16"></i><span class="field-text ph">Add an item</span></div></div>
-      </div></div>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><div class="surface"><div class="list"><div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Milk</span></span></span><span class="row-end"><span class="avatar sm photo"></span></span></div><div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Eggs</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div><div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Olive oil</span></span></span><span class="row-end"><span class="avatar sm accent-moss">J</span></span></div><div class="row check is-on"><span class="tick"><i data-i="check"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Washing-up liquid</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div><div class="row check"><i data-i="plus"></i><span class="row-main"><span class="row-title"><span class="check-t" style="color:var(--text-2)">Add an item</span></span></span></div></div></div></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title">Shopping</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Plain rows on a surface. Each has a tick and, on the right, whoever added the item: a small round photo or initial in a ring of that person's accent (Alex has a photo, Sam and Jo show an initial on a soft fill). Ticked items are struck through.</div>
-    <div class="note">The field at the end adds an item. The back arrow returns to All. The bar keeps All selected, because the list belongs to the areas.</div>
+    <div class="note">Plain rows on a surface. Each has a tick and, on the right, whoever added the item: a small round photo or initial in a ring of that person’s accent (Alex has a photo, Sam and Jo show an initial on a soft fill). Ticked items are struck through.</div>
+    <div class="note">The field at the end adds an item. The back link names the level above, All. The bar keeps All selected, because the list belongs to the areas.</div>
   </div>
 </figure>
 
 <!-- 17 -->
 <figure class="screen">
   <figcaption><h2>17. Clipboard</h2><p>A touch on an item copies it.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-ember">
+  <div class="frames"><div class="frame pm backdrop light accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>All</span><span class="ttl">Clipboard</span><span class="avatar photo"></span></div>
-      <div class="surface" style="margin-top:var(--s-1)"><div class="list">
-        <div class="row is-selected" style="min-height:60px"><i data-i="link" data-s="20"></i><span class="row-main"><span class="row-title">recipes.example/pasta</span><span class="row-sub">Alex’s desktop · 2 min ago</span></span><span class="row-end"><span class="chip success"><i data-i="check" data-s="12"></i>Copied</span></span></div>
-        <div class="row" style="min-height:60px"><i data-i="clip" data-s="20"></i><span class="row-main"><span class="row-title">Pick up the parcel from next door</span><span class="row-sub">Sam’s phone · 14 min ago</span></span></div>
-        <div class="row" style="min-height:60px"><i data-i="image" data-s="20"></i><span class="row-main"><span class="row-title">Image, 1200 × 800</span><span class="row-sub">Kitchen tablet · 1 h ago</span></span></div>
-      </div></div>
-      <div class="glass row row-float" style="min-height:40px"><span class="grow t-label t-2" style="font-size:11px;line-height:14px">Items arrive through the Share action. The phone cannot copy in the background.</span></div>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><div class="surface"><div class="list"><div class="row clip-row tap is-selected"><i data-i="link"></i><span class="row-main"><span class="row-title">recipes.example/pasta</span><span class="row-sub">Alex’s desktop · 2 min ago</span></span><span class="row-end"><span class="chip success"><i data-i="check" class="sm"></i>Copied</span></span></div><div class="row clip-row tap"><i data-i="clip"></i><span class="row-main"><span class="row-title">Pick up the parcel from next door</span><span class="row-sub">Sam’s phone · 14 min ago</span></span><span class="row-end"></span></div><div class="row clip-row tap"><span class="clip-thumb"></span><span class="row-main"><span class="row-title">Image, 1200 × 800</span><span class="row-sub">Kitchen tablet · 1 h ago</span></span><span class="row-end"></span></div></div></div><div class="glass row row-float"><span class="row-main"><span class="row-sub" style="white-space:normal">Items arrive through the Share action. The phone cannot copy in the background.</span></span></div></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title">Clipboard</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Plain rows: a preview cut to one line, the device it came from and its age. A touch on a row copies the item to this phone, and the row says Copied for a moment (the first row here).</div>
+    <div class="note">Plain rows: the icon of the kind (a picture shows a small thumbnail), a preview cut to one line, the device it came from and its age. A touch on a row copies the item to this phone, and the row says Copied for a moment (the first row here).</div>
     <div class="note">Holding a row opens the item (screen 18).</div>
   </div>
 </figure>
@@ -580,104 +307,48 @@
 <!-- 18 -->
 <figure class="screen">
   <figcaption><h2>18. A clipboard item, held</h2><p>Holding a row opens the item.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-ember">
+  <div class="frames"><div class="frame pm backdrop light accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="dim stack">
-        <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>All</span><span class="ttl">Clipboard</span><span class="avatar photo"></span></div>
-        <div class="surface"><div class="list"><div class="row" style="min-height:60px"><i data-i="link" data-s="20"></i><span class="row-main"><span class="row-title">recipes.example/pasta</span><span class="row-sub">Alex’s desktop</span></span></div></div></div>
-      </div>
-    </div>
-    <nav class="glass-thick tb dim" data-on="4"></nav>
-    <div class="glass-thick sheet" style="top:84px;left:8px;right:8px;padding:12px">
-      <div class="hd"><i data-i="link" data-s="20"></i><span class="grow"><span class="t-strong" style="display:block">Link</span><span class="t-label t-2">Copied on Alex’s desktop · 2 min ago</span></span><span class="btn btn-quiet btn-icon btn-sm"><i data-i="x" data-s="16"></i></span></div>
-      <div class="field field-multi is-readonly" style="min-height:0"><span class="field-text" style="font:var(--type-mono);overflow-wrap:anywhere">https://recipes.example/pasta/quick-tomato</span><span class="btn btn-quiet btn-icon btn-sm" title="Copy"><i data-i="copy" data-s="14"></i></span></div>
-      <div class="t-label t-2">Text · 41 characters</div>
-      <div class="cgrid">
-        <span class="btn btn-primary btn-sm"><i data-i="copy" data-s="14"></i>Copy</span>
-        <span class="btn btn-sm"><i data-i="open" data-s="14"></i>Open</span>
-        <span class="btn btn-sm"><i data-i="save" data-s="14"></i>Save to a file</span>
-        <span class="btn btn-sm"><i data-i="pin" data-s="14"></i>Pin</span>
-        <span class="btn btn-sm"><i data-i="send" data-s="14"></i>Send to a device</span>
-        <span class="btn btn-sm btn-danger"><i data-i="trash" data-s="14"></i>Delete</span>
-      </div>
-    </div>
+    <div class="pb top-room tabs"><div class="surface"><div class="list"><div class="row clip-row tap is-selected"><i data-i="link"></i><span class="row-main"><span class="row-title">recipes.example/pasta</span><span class="row-sub">Alex’s desktop</span></span><span class="row-end"></span></div></div></div></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title">Clipboard</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet clip-sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span><div class="sheet-head"><i data-i="link"></i><span class="clip-sheet-t"><span class="t-strong">Link</span><span class="t-label t-2">Copied on Alex’s desktop · 2 min ago</span></span></div><div class="field field-multi is-readonly clip-mono-field"><span class="field-text">https://recipes.example/pasta/quick-tomato</span><span class="btn btn-quiet btn-icon btn-sm" title="Copy"><i data-i="copy"></i></span></div><div class="t-label t-2">Text · 41 characters</div><div class="clip-acts"><span class="btn btn-primary"><i data-i="copy" class="sm"></i>Copy</span><span class="btn"><i data-i="open" class="sm"></i>Open</span><span class="btn"><i data-i="save" class="sm"></i>Save to a file</span><span class="btn"><i data-i="pin" class="sm"></i>Pin</span><span class="btn"><i data-i="send" class="sm"></i>Send to a device</span><span class="btn btn-danger"><i data-i="trash" class="sm"></i>Delete</span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The item opens as a sheet that grows from the row. It shows the whole content, where and when it was copied, and the actions of the desktop: Copy, Open, Save to a file, Pin, Send to a device and Delete.</div>
+    <div class="note">The item opens as a sheet that grows from the row. It shows the whole content, where and when it was copied, and the actions of the desktop as larger buttons: Copy (the one primary button), Open, Save to a file, Pin, Send to a device and Delete.</div>
   </div>
 </figure>
 
 <!-- 19 -->
 <figure class="screen">
   <figcaption><h2>19. Settings, level one</h2><p>The groups. Each level takes the screen in turn.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>All</span><span class="ttl">Settings</span><span class="bal"></span></div>
-      <div class="field field-search"><i data-i="search" data-s="16"></i><span class="field-text"><span class="ph">Search settings</span></span></div>
-      <div class="surface" style="margin-top:var(--s-1)"><div class="list">
-        <div class="row"><i data-i="palette" data-s="20"></i><span class="row-main"><span class="row-title">Appearance</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><i data-i="all" data-s="20"></i><span class="row-main"><span class="row-title">Tab bar and first screen</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><i data-i="speaker" data-s="20"></i><span class="row-main"><span class="row-title">Sound and vibration</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Notifications</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><i data-i="users" data-s="20"></i><span class="row-main"><span class="row-title">Your account</span><span class="row-sub">Opens the admin panel</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      </div></div>
-      <div class="label">Dangerous actions</div>
-      <div class="surface"><div class="list">
-        <div class="row is-danger"><i data-i="trash" data-s="20"></i><span class="row-main"><span class="row-title">Reset this app</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-      </div></div>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><div class="field field-search"><i data-i="search"></i><span class="field-text"><span class="ph">Search settings</span></span></div><section class="sgroup"><div class="surface sgroup-box"><a class="row tap"><i data-i="palette"></i><span class="row-main"><span class="row-title">Appearance</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><i data-i="all"></i><span class="row-main"><span class="row-title">Tab bar and first screen</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><i data-i="speaker"></i><span class="row-main"><span class="row-title">Sound and vibration</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Notifications</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><i data-i="users"></i><span class="row-main"><span class="row-title">Your account</span><span class="row-sub">Opens the admin panel</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></a></div></section><section class="sgroup danger-section"><div class="sgroup-head"><div class="label">Dangerous actions</div><p class="sgroup-note">These cannot be undone.</p></div><div class="danger-stack"><div class="surface sgroup-box"><a class="row tap is-danger"><i data-i="reset"></i><span class="row-main"><span class="row-title">Reset this app</span><span class="row-sub">Erases its settings and sets it up again.</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-down"></i></span></span></a></div></div></section></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title">Settings</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Settings have three levels, the same at every width: the groups, a group's items, and the page of an item. On a narrow screen each level takes the screen in turn, with a back arrow at the top left.</div>
+    <div class="note">Settings have three levels, the same at every width: the groups, a group’s items, and the page of an item. On a narrow screen each level takes the screen in turn, with a back link at the top left that names the level above and a title centred on the bar.</div>
     <div class="note">Plain rows on a surface, reached from All. A field to search the settings sits above them. Which groups the phone has is a proposal.</div>
-    <div class="note">Resetting an app or device is in its settings, in a section of its own: Dangerous actions. It asks first and acts at once, outside the Save bar.</div>
+    <div class="note">Resetting an app or device is in its settings, in a section of its own: Dangerous actions. At rest it is a quiet row; a touch grows it in place into a section that says what will happen and asks for the word Reset to be typed, with Keep and the danger button. It then acts at once, outside the Save bar. There is no sheet.</div>
   </div>
 </figure>
 
 <!-- 20 -->
 <figure class="screen">
   <figcaption><h2>20. Settings, level two</h2><p>The items of one group.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Settings</span><span class="ttl">Appearance</span><span class="bal"></span></div>
-      <div class="surface" style="margin-top:var(--s-1)"><div class="list">
-        <div class="row"><span class="row-main"><span class="row-title">Accent colour</span><span class="row-sub">Ember</span></span><span class="row-end"><span class="sw sw-sm"></span><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Light and dark</span><span class="row-sub">Follow the device</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Density</span><span class="row-sub">Roomy, the phone's default</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Chat text size</span><span class="row-sub">Medium</span></span><span class="row-end"><span class="row-chev"><i data-i="next" data-s="14"></i></span></span></div>
-        <div class="row"><span class="row-main"><span class="row-title">Reduced motion</span><span class="row-sub">Starts from the device</span></span><span class="row-end"><span class="toggle"></span></span></div>
-      </div></div>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><section class="sgroup"><div class="surface sgroup-box"><a class="row tap"><span class="row-main"><span class="row-title">Accent colour</span></span><span class="row-end"><span class="sw sw-sm"></span><span class="row-val">Ember</span><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><span class="row-main"><span class="row-title">Light and dark</span></span><span class="row-end"><span class="row-val">Device</span><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><span class="row-main"><span class="row-title">Density</span></span><span class="row-end"><span class="row-val">Roomy</span><span class="row-chev"><i data-i="caret-right"></i></span></span></a><a class="row tap"><span class="row-main"><span class="row-title">Chat text size</span></span><span class="row-end"><span class="row-val">Medium</span><span class="row-chev"><i data-i="caret-right"></i></span></span></a><div class="setting"><div class="grow"><span class="setting-t">Reduced motion</span><span class="setting-s">Starts from the device</span></div><span class="toggle"></span></div></div></section></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Settings</span></span></span><span class="top-title">Appearance</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The back arrow names the level above it. Each item shows its value. A person cannot choose a theme; the accent is the one thing that can be chosen.</div>
-    <div class="note">Density starts at the device's default (roomy on a phone) and can be changed. Reduced motion starts from the system setting.</div>
+    <div class="note">The back link names the level above it, Settings. Each item shows its value. A person cannot choose a theme; the accent is the one thing that can be chosen.</div>
+    <div class="note">Density starts at the device’s default (roomy on a phone, the value here) and can be changed. Reduced motion starts from the system setting.</div>
   </div>
 </figure>
 
 <!-- 21 -->
 <figure class="screen">
   <figcaption><h2>21. Settings, level three: chat text size</h2><p>Three steps, with a sample.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Appearance</span><span class="ttl" style="font-size:12.5px;white-space:nowrap">Chat text size</span><span class="bal"></span></div>
-      <div class="surface" style="margin-top:var(--s-1);padding:var(--s-3);display:flex;flex-direction:column;gap:var(--s-3)">
-        <div class="segmented segmented-block"><span>Small</span><span class="is-on">Medium</span><span>Large</span></div>
-        <div class="label" style="padding:0">Sample</div>
-        <div class="chat">
-          <div class="bubble" style="max-width:90%">Hi Alex. What can I do?</div>
-          <div class="bubble me" style="max-width:90%">Put milk and eggs on the shopping list</div>
-          <div class="bubble" style="max-width:90%">Done. I added milk and eggs to Shopping.</div>
-        </div>
-      </div>
-    </div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs"><section class="sgroup"><div class="surface sgroup-box"><div class="sgroup-line"><div class="field-wrap"><span class="field-label">Text size</span><div class="segmented segmented-block"><span>Small</span><span class="is-on">Medium</span><span>Large</span></div></div></div></div></section><section class="sgroup"><div class="sgroup-head"><div class="label">Sample</div></div><div class="surface sample"><div class="chat conv"><div class="bubble">Hi Alex. What can I do?</div><div class="bubble me">Put milk and eggs on the shopping list</div><div class="bubble">Done. I added milk and eggs to Shopping.</div></div></div></section></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Appearance</span></span></span><span class="top-title">Chat text size</span><span class="top-end"></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
     <div class="note">A segmented control with three steps: Small, Medium and Large. Medium is on. The sample shows chat text in the chosen size, and the chat uses it.</div>
@@ -687,123 +358,61 @@
 <!-- 22 -->
 <figure class="screen">
   <figcaption><h2>22. Settings, level three: accent</h2><p>Seven built in, pairs, and your own.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs sv" style="gap:5px">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Appearance</span><span class="ttl">Accent</span><span class="bal"></span></div>
-      <div class="surface" style="padding:4px 9px 6px;margin-top:2px">
-        <div class="label" style="padding:4px 0 0">Built in<span class="dot accent"></span></div>
-        <div class="swr"><span class="sw sw-sm accent-tide"></span><span class="sw sw-sm accent-ember is-selected"></span><span class="sw sw-sm accent-aurora"></span><span class="sw sw-sm accent-moss"></span><span class="sw sw-sm accent-blossom"></span><span class="sw sw-sm accent-cherry"></span><span class="sw sw-sm accent-graphite"></span></div>
-        <div class="t-label t-2" style="margin:0 3px 2px">Ember</div>
-        <div class="label" style="padding:4px 0 0">Pairs that go together</div>
-        <div class="pairs" id="pairs"></div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px"><span class="btn btn-sm"><i data-i="shuffle" data-s="14"></i>Shuffle</span><span class="link go">Make your own<i data-i="next" data-s="12"></i></span></div>
-      </div>
-      <div class="surface" style="padding:8px 10px;display:flex;gap:10px;align-items:center">
-        <div class="pv backdrop dark"><div class="glass"><i></i><i></i><b></b></div><span class="bt glass"></span></div>
-        <span class="grow t-label" style="line-height:15px"><b>This phone</b><span class="t-2" style="display:block;margin-top:2px">A quick preview. The change is kept when you save.</span></span>
-      </div>
-    </div>
-    <div class="savebar"><span class="grow"><span class="dot accent"></span>1 change not saved</span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs save-room"><div class="surface pbox"><div class="apick"><div class="apick-in"><div class="apick-main"><div class="field-wrap is-changed"><span class="field-label">Accent</span></div><div class="apick-sec"><div class="label">Built in</div><div class="swrow apick-sw"><div class="swi"><span class="sw accent-tide"></span><span>Tide</span></div><div class="swi is-selected"><span class="sw accent-ember is-selected"></span><span>Ember</span></div><div class="swi"><span class="sw accent-aurora"></span><span>Aurora</span></div><div class="swi"><span class="sw accent-moss"></span><span>Moss</span></div><div class="swi"><span class="sw accent-blossom"></span><span>Blossom</span></div><div class="swi"><span class="sw accent-cherry"></span><span>Cherry</span></div><div class="swi"><span class="sw accent-graphite"></span><span>Graphite</span></div></div></div><div class="apick-sec"><div class="label">Pairs that go together</div><div class="pairs"><span class="sw" style="--accent:#0F7B8A;--accent-2:#F2C14E"></span><span class="sw" style="--accent:#3B4CCA;--accent-2:#F28BB3"></span><span class="sw" style="--accent:#2E7D5B;--accent-2:#E9D8A6"></span><span class="sw" style="--accent:#8E3B9E;--accent-2:#FF9E7A"></span><span class="sw" style="--accent:#E0457B;--accent-2:#F2A93B"></span><span class="sw" style="--accent:#1D6FB8;--accent-2:#6FD3C0"></span><span class="sw" style="--accent:#B5472E;--accent-2:#F0C987"></span><span class="sw" style="--accent:#4C5BD4;--accent-2:#7FE0D0"></span><span class="sw" style="--accent:#D1495B;--accent-2:#EDAE49"></span><span class="sw" style="--accent:#2A9D8F;--accent-2:#E9C46A"></span><span class="sw" style="--accent:#5E4AE3;--accent-2:#F08A5D"></span><span class="sw" style="--accent:#3A7D44;--accent-2:#F4D35E"></span></div></div><div class="apick-actions"><span class="btn btn-sm"><i data-i="shuffle" class="sm"></i>Shuffle</span><span class="link">Make your own<i data-i="caret-right" class="sm"></i></span></div><div class="note-ok"><i data-i="check" class="sm"></i>Checked: text stays readable</div></div><div class="apick-side"><span class="field-label">Preview</span><div class="dpv-one accent-ember"><div class="dpv-dev is-phone backdrop"><i class="dpv-clock"></i><div class="glass dpv-card is-a"><i class="dpv-ln is-d is-m"></i><i class="dpv-ln is-s"></i><i class="dpv-btn"></i></div><div class="glass dpv-card is-b"><i class="dpv-ln is-m"></i><i class="dpv-tog"></i></div><div class="glass-thick dpv-tabs"><span class="dpv-tab is-on"></span><span class="dpv-tab"></span><span class="dpv-tab"></span><span class="dpv-tab"></span><span class="dpv-tab-line"></span></div></div><span class="dpv-words"><b>This phone</b><span>A quick preview. The change is kept when you save.</span></span></div></div></div></div></div></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Appearance</span></span></span><span class="top-title">Accent</span><span class="top-end"></span></div></div><div class="save-dock above-tabs"><div class="glass save-bar"><span class="save-text"><span class="save-count">1 change</span></span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">The seven built-in accents are round swatches of both colours: Tide, Ember, Aurora, Moss, Blossom, Cherry and Graphite. Under them is a grid of pairs that go well together, with Shuffle to bring a new set, and a link to a free choice (screen 23).</div>
-    <div class="note">The preview shows this device only. The accent of the household is previewed on all four devices in the admin panel. The changed field has a dot, and the Save bar appears (screen 24).</div>
+    <div class="note">The seven built-in accents are round swatches of both colours with their names under them: Tide, Ember, Aurora, Moss, Blossom, Cherry and Graphite. Under them is a grid of pairs that go well together, with Shuffle to bring a new set, and a link to a free choice (screen 23).</div>
+    <div class="note">The preview shows this device only, and comes last. The accent of the household is previewed on all four devices in the admin panel. The changed field has a dot, and the Save bar floats above the tab bar (screen 24).</div>
   </div>
 </figure>
 
 <!-- 23 -->
 <figure class="screen">
   <figcaption><h2>23. Your own accent</h2><p>One colour wheel with two handles.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-blossom">
+  <div class="frames"><div class="frame pm backdrop dark accent-own has-tab-bar" style="--accent:light-dark(oklch(.58 .19 5),oklch(.76 .15 5));--accent-2:light-dark(oklch(.80 .14 75),oklch(.78 .13 75))">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs sv" style="gap:6px">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Accent</span><span class="ttl">Your own</span><span class="bal"></span></div>
-      <div class="surface" style="padding:8px 10px;display:flex;flex-direction:column;gap:8px;margin-top:2px">
-        <div class="wheel"><div class="ring"></div>
-          <span class="hdl" style="left:106px;top:30px;background:var(--accent)">1</span>
-          <span class="hdl" style="left:24px;top:98px;background:var(--accent-2)">2</span>
-        </div>
-        <div class="wells"><span class="well"><span class="well-c" style="--c:var(--accent)"></span>Main</span><span class="well"><span class="well-c" style="--c:var(--accent-2)"></span>Second</span></div>
-        <div class="note-ok"><i data-i="check" data-s="14"></i>Checked: text stays readable</div>
-        <div class="t-label t-2">The wheel sets the colour only. How light and strong it is, is ours to set.</div>
-      </div>
-    </div>
-    <div class="savebar"><span class="grow"><span class="dot accent"></span>1 change not saved</span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs save-room"><div class="surface pbox"><div class="field-wrap is-changed"><span class="field-label">Your own accent</span></div><div class="cwheel" style="--h1:5;--h2:75"><div class="cw-body"><div class="cw-stage"><div class="cw-ring"></div><span class="cw-hdl is-2" role="slider" aria-label="Second colour" style="--h:75;">2</span><span class="cw-hdl is-1" role="slider" aria-label="Main colour" style="--h:5;">1</span><span class="cw-mid"></span></div><div class="cw-side"><div class="cw-wells"><span class="well is-1"><span class="well-c" style="--c:var(--c1)">1</span><span class="well-n">Main colour</span></span><span class="well is-2"><span class="well-c" style="--c:var(--c2)">2</span><span class="well-n">Second colour</span></span></div><span class="cw-hint">Drag a handle round the ring, or use the arrow keys.</span></div></div><div class="note-ok"><i data-i="check" class="sm"></i>Checked: text stays readable</div></div></div></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Accent</span></span></span><span class="top-title">Your own</span><span class="top-end"></span></div></div><div class="save-dock above-tabs"><div class="glass save-bar"><span class="save-text"><span class="save-count">1 change</span></span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Two handles on one wheel, one for the main colour and one for the second. The arrow keys move the focused handle. There is no field to type a value in.</div>
-    <div class="note">A colour that makes text hard to read gives a warning in place of the line "Checked: text stays readable", and is allowed; the person can keep it.</div>
+    <div class="note">Two handles on one ring of hues, one for the main colour and one for the second, with the two colours as wells under it, named and numbered. The arrow keys move the focused handle. There is no field to type a value in and no colour code is shown.</div>
+    <div class="note">A colour that makes text hard to read gives a warning in place of the line “Checked: text stays readable”, and is allowed; the person can keep it.</div>
   </div>
 </figure>
 
 <!-- 24 -->
 <figure class="screen">
   <figcaption><h2>24. Changed settings: the Save bar</h2><p>Dots on changed fields, a count at the bottom.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs sv">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Settings</span><span class="ttl">Sound and vibration</span><span class="bal"></span></div>
-      <div class="surface" style="margin-top:var(--s-1)">
-        <div class="setting is-changed"><span class="grow"><span class="setting-t">Sounds of a conversation</span><span class="setting-s">Such as the tone when Juno starts to listen</span></span><span class="toggle is-on"></span></div>
-        <div class="setting is-changed"><span class="grow"><span class="setting-t">Vibrate in a conversation</span></span><span class="toggle is-on"></span></div>
-        <div class="setting"><span class="grow"><span class="setting-t">Other sounds</span><span class="setting-s">Such as notifications. Alarms and timers always ring</span></span><span class="toggle is-on"></span></div>
-      </div>
-    </div>
-    <div class="savebar"><span class="grow"><span class="dot accent"></span>2 changes not saved</span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div>
-    <nav class="glass-thick tb" data-on="4"></nav>
+    <div class="pb top-room tabs save-room"><section class="sgroup"><div class="surface sgroup-box"><div class="setting is-changed"><div class="grow"><span class="setting-t">Sounds of a conversation</span><span class="setting-s">Such as the tone when Juno starts to listen</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Vibrate in a conversation</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Other sounds</span><span class="setting-s">Such as notifications. Alarms and timers always ring</span></div><span class="toggle is-on"></span></div></div></section></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Settings</span></span></span><span class="top-title">Sound and vibration</span><span class="top-end"></span></div></div><div class="save-dock above-tabs"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">A changed setting is not applied by itself. Each changed field carries a small accent dot, and a bar above the tab bar says how many changes are not saved, with Discard and Save. This holds for every page of the settings.</div>
+    <div class="note">A changed setting is not applied by itself. Each changed field carries a small accent dot, and a floating glass bar above the tab bar says how many changes are not saved, with Discard and Save. This holds for every page of the settings.</div>
     <div class="note">The count will later open a list of the changes, each with its value before and after. That is not drawn. A dangerous action asks and then acts at once, outside the Save bar.</div>
   </div>
 </figure>
 
 <!-- 25 -->
 <figure class="screen">
-  <figcaption><h2>25. Leaving with unsaved changes</h2><p>The back arrow asks first.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-ember">
+  <figcaption><h2>25. Leaving with unsaved changes</h2><p>The back link asks first.</p></figcaption>
+  <div class="frames"><div class="frame pm backdrop dark accent-ember has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs sv dim">
-      <div class="glass top"><span class="back"><i data-i="back" data-s="16"></i>Settings</span><span class="ttl">Sound and vibration</span><span class="bal"></span></div>
-      <div class="surface" style="margin-top:var(--s-1)">
-        <div class="setting is-changed"><span class="grow"><span class="setting-t">Sounds of a conversation</span></span><span class="toggle is-on"></span></div>
-        <div class="setting is-changed"><span class="grow"><span class="setting-t">Vibrate in a conversation</span></span><span class="toggle is-on"></span></div>
-      </div>
-    </div>
-    <div class="glass-thick sheet" style="top:150px">
-      <span class="t-strong">Leave with 2 changes not saved?</span>
-      <span class="t-label t-2">Save keeps them. Discard puts the settings back as they were.</span>
-      <div class="stack" style="margin-top:var(--s-1)">
-        <span class="btn btn-primary btn-block">Save</span>
-        <span class="btn btn-block">Discard</span>
-        <span class="btn btn-quiet btn-block">Stay</span>
-      </div>
-    </div>
+    <div class="pb top-room tabs save-room"><section class="sgroup"><div class="surface sgroup-box"><div class="setting is-changed"><div class="grow"><span class="setting-t">Sounds of a conversation</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Vibrate in a conversation</span></div><span class="toggle is-on"></span></div></div></section></div><div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Settings</span></span></span><span class="top-title">Sound and vibration</span><span class="top-end"></span></div></div><div class="save-dock above-tabs"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm">Discard</span><span class="btn btn-primary btn-sm">Save</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div><div class="sheet-layer"><div class="sheet-dim"></div><div class="leave-sheet glass-thick"><div class="leave-text"><span class="leave-title">Save your changes?</span><span class="leave-what">Sounds of a conversation and Vibrate in a conversation have changed.</span></div><div class="leave-actions"><span class="btn btn-primary">Save</span><span class="btn">Discard</span><span class="btn btn-quiet">Stay</span></div></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">Going back, or leaving the page any other way, with unsaved changes opens a small sheet with three choices: Save, Discard and Stay. Save is the one primary button.</div>
-    <div class="note">A sheet with unsaved input asks before it closes by a touch outside it.</div>
+    <div class="note">Going back, or leaving the page any other way, with unsaved changes opens a small sheet that names what changed and has three stacked buttons: Save (the one primary button), Discard and Stay. It has no X: Stay is its way out.</div>
+    <div class="note">A sheet with unsaved input asks before it closes by a touch outside it; a touch on the dimmed area, Esc and a swipe down mean Stay.</div>
   </div>
 </figure>
 
 <!-- 26 -->
 <figure class="screen">
   <figcaption><h2>26. Waiting</h2><p>Quiet: a thin line, and the last content kept.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-aurora">
+  <div class="frames"><div class="frame pm backdrop light accent-aurora has-tab-bar">
     <div class="sb"><span>9:41</span><span>●●●</span></div>
-    <div class="pb tabs" style="gap:6px">
-      <div class="glass top"><span class="grow">Overview</span><span class="avatar photo"></span></div>
-      <div class="wait-line" style="width:calc(100% - 28px);align-self:center;flex:none"></div>
-      <div class="stack" style="margin-top:var(--s-1)">
-        <div class="glass row row-float"><i data-i="bell" data-s="20"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div>
-        <div class="glass row row-float"><i data-i="lists" data-s="20"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div>
-        <div class="glass row row-float"><i data-i="alarm" data-s="20"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div>
-      </div>
-    </div>
-    <nav class="glass-thick tb" data-on="0"></nav>
+    <div class="pb top-room tabs" style="--top-extra:calc(var(--s-2) + var(--s-1) - 1px)"><div class="list float"><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div><div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div><div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span><span class="row-end"><span class="row-time">8:00</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo"></span></span></div><div class="wait-line"></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
     <div class="note">A thin line in the accent under the top bar, shown only once the wait has lasted about half a second. It moves along while it waits.</div>
@@ -814,81 +423,46 @@
 <!-- 27 -->
 <figure class="screen">
   <figcaption><h2>27. Home cannot be reached</h2><p>Everything looks as usual; changes wait.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop light accent-tide">
+  <div class="frames"><div class="frame pm backdrop light accent-tide has-tab-bar">
     <div class="sb"><span>14:09</span><span>●●●</span></div>
-    <div class="pb tabs" style="gap:6px">
-      <div class="glass top"><span class="grow">Overview</span><span class="chip accent"><i data-i="cloudoff" data-s="12"></i>2 changes waiting</span></div>
-      <div class="banner banner-warn"><span class="grow">Home cannot be reached. Saved 14:02.</span><span class="btn btn-sm">Try again</span></div>
-      <div class="glass row row-float" style="min-height:48px"><span class="figure" style="--size:22px"><span class="character" style="--size:22px"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div>
-      <div class="surface"><div class="list">
-        <div class="row" style="min-height:36px"><span class="row-main"><span class="row-title" style="font:var(--type-body-strong)">Shopping</span></span><span class="row-end"><span class="row-val">3 items</span></span></div>
-        <div class="row check is-on"><span class="tick"><i data-i="check" data-s="12"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Milk</span></span><span class="row-sub wt"><i data-i="cloudoff" data-s="11"></i>Waiting to send</span></span></div>
-        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Eggs</span></span></span></div>
-        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Bread</span></span><span class="row-sub wt"><i data-i="cloudoff" data-s="11"></i>Waiting to send</span></span></div>
-      </div></div>
-      <div class="glass row row-float"><i data-i="timer" data-s="20"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Runs on this phone</span></span><span class="row-end"><span class="row-num">07:42</span></span></div>
-    </div>
-    <nav class="glass-thick tb" data-on="0"></nav>
+    <div class="pb top-room tabs" style="--top-extra:64px"><div class="nl"><div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div><div class="surface"><div class="list"><div class="row" style="min-height:36px"><span class="row-main"><span class="row-title" style="font:var(--type-body-strong)">Shopping</span></span><span class="row-end"><span class="row-val">3 items</span></span></div><div class="row check is-on"><span class="tick"><i data-i="check"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Milk</span></span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div><div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Eggs</span></span></span></div><div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Bread</span></span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div></div></div><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Runs on this phone</span></span><span class="row-end"><span class="row-num">07:42</span></span></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>2</span><span class="top-avatar"><span class="avatar photo"></span></span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">A banner under the top bar says so in one sentence, with the time of the saved copy and a button to try again. It goes by itself when home answers.</div>
-    <div class="note">Everything stays usable and looks as usual. A change is kept on the device and marked Waiting to send, and the top bar counts the changes that wait. A timer runs on the phone and is sent when home is back. When the changes have been sent, the marks and the count go away and nothing else is said.</div>
+    <div class="note">A banner under the top bar says so in one sentence, with the time of the copy that is shown and a button to try again. It goes by itself when home answers.</div>
+    <div class="note">Everything stays usable and looks as usual. A change is kept on the device and marked Waiting to send in its second line, with a crossed cloud, and the top bar counts the changes that wait. A timer runs on the phone and is sent when home is back. When the changes have been sent, the marks and the count go away and nothing else is said.</div>
   </div>
 </figure>
 
 <!-- 28 -->
 <figure class="screen">
   <figcaption><h2>28. An assistant, without home</h2><p>It says so in one line.</p></figcaption>
-  <div class="frames"><div class="frame pm backdrop dark accent-tide">
+  <div class="frames"><div class="frame pm backdrop dark accent-tide has-tab-bar">
     <div class="sb"><span>14:09</span><span>●●●</span></div>
-    <div class="pb tabs" style="gap:6px">
-      <div class="glass top"><span class="grow">Juno</span><span class="chip accent"><i data-i="cloudoff" data-s="12"></i>2 changes waiting</span></div>
-      <div class="banner banner-warn"><span class="grow">Home cannot be reached. Saved 14:02.</span><span class="btn btn-sm">Try again</span></div>
-      <div class="spacer center-col" style="justify-content:center;flex:1">
-        <span class="figure accent-aurora" style="--size:104px"><span class="character" style="--size:104px"></span></span>
-        <div class="t-heading" style="margin-top:var(--s-4)">Juno</div>
-        <div class="bubble" style="margin-top:var(--s-2)">I cannot reach home right now.</div>
-      </div>
-    </div>
-    <nav class="glass-thick tb" data-on="1"></nav>
+    <div class="pb top-room tabs" style="--top-extra:64px"><div class="center-col stage-fill"><span class="figure accent-aurora" style="--size:104px"><span class="character" style="--size:104px"></span></span><div class="call-head" style="margin-top:var(--s-4)"><div class="call-id"><span class="call-name">Juno</span></div></div><div class="bubble" style="margin-top:var(--s-2)">I cannot reach home right now.</div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Juno</span><span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>2</span><span class="top-avatar"><span class="avatar photo"></span></span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
   </div></div>
   <div class="notes">
-    <div class="note">An assistant that is opened while home cannot be reached says in one line that it cannot reach home. The bar and the count stay as on screen 27.</div>
+    <div class="note">An assistant that is opened while home cannot be reached says in one line that it cannot reach home. The banner, the bar and the count stay as on screen 27.</div>
     <div class="note">The character’s look out of reach is for the character thread.</div>
   </div>
 </figure>
 
+
 </div>
 </div>
 <script>
-var P = {"caretdown":"<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>","home":"<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>","assistant":"<path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/>","timeline":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","chat":"<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>","all":"<path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/>","lists":"<path d=\"M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z\"/>","clip":"<path d=\"M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm72,184H56V48H82.75A47.93,47.93,0,0,0,80,64v8a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V64a47.93,47.93,0,0,0-2.75-16H200Z\"/>","timer":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/>","bell":"<path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/>","search":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","gear":"<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z\"/>","mic":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","mute":"<path d=\"M213.92,218.62l-160-176A8,8,0,0,0,42.08,53.38L80,95.09V128a48,48,0,0,0,69.11,43.12l11.1,12.2A63.41,63.41,0,0,1,128,192a64.07,64.07,0,0,1-64-64,8,8,0,0,0-16,0,80.11,80.11,0,0,0,72,79.6V240a8,8,0,0,0,16,0V207.59a78.83,78.83,0,0,0,35.16-12.22l30.92,34a8,8,0,1,0,11.84-10.76ZM128,160a32,32,0,0,1-32-32V112.69l41.66,45.82A32,32,0,0,1,128,160Zm57.52-3.91A63.32,63.32,0,0,0,192,128a8,8,0,0,1,16,0,79.16,79.16,0,0,1-8.11,35.12,8,8,0,0,1-7.19,4.49,7.88,7.88,0,0,1-3.51-.82A8,8,0,0,1,185.52,156.09ZM84,44.87A48,48,0,0,1,176,64v64a49.19,49.19,0,0,1-.26,5,8,8,0,0,1-8,7.17,8.13,8.13,0,0,1-.84,0,8,8,0,0,1-7.12-8.79c.11-1.1.17-2.24.17-3.36V64A32,32,0,0,0,98.64,51.25,8,8,0,1,1,84,44.87Z\"/>","end":"<path d=\"M231.59,90.13h0C175.44,34,80.56,34,24.41,90.13c-20,20-21.92,49.49-4.69,71.71A16,16,0,0,0,32.35,168a15.8,15.8,0,0,0,5.75-1.08l49-17.37.29-.11a16,16,0,0,0,9.75-11.73l5.9-29.52a76.52,76.52,0,0,1,49.68-.11h0l6.21,29.75a16,16,0,0,0,9.72,11.59l.29.11,49,17.39a16,16,0,0,0,18.38-5.06C253.51,139.62,251.58,110.13,231.59,90.13ZM223.67,152l-.3-.12-48.82-17.33-6.21-29.74A16,16,0,0,0,158,93a92.56,92.56,0,0,0-60.34.13,16,16,0,0,0-10.32,12l-5.9,29.51L32.63,151.86c-.1,0-.17.13-.27.17-12.33-15.91-11-36.23,3.36-50.58,25-25,58.65-37.53,92.28-37.53s67.27,12.51,92.28,37.53C234.61,115.8,236,136.12,223.67,152Zm.32,48a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,200Z\"/>","cc":"<path d=\"M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192ZM118.92,151.71A8,8,0,0,1,116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,118.92,151.71Zm80,0A8,8,0,0,1,196,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,198.92,151.71Z\"/>","users":"<path d=\"M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z\"/>","device":"<path d=\"M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM72,64H184V192H72Zm8-32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z\"/>","pen":"<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>","check":"<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","trash":"<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","cloudoff":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>","back":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","next":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","send":"<path d=\"M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z\"/>","copy":"<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>","shuffle":"<path d=\"M237.66,178.34a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L212.69,192H200.94a72.12,72.12,0,0,1-58.59-30.15l-41.72-58.4A56.1,56.1,0,0,0,55.06,80H32a8,8,0,0,1,0-16H55.06a72.12,72.12,0,0,1,58.59,30.15l41.72,58.4A56.1,56.1,0,0,0,200.94,176h11.75l-10.35-10.34a8,8,0,0,1,11.32-11.32ZM143,107a8,8,0,0,0,11.16-1.86l1.2-1.67A56.1,56.1,0,0,1,200.94,80h11.75L202.34,90.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L212.69,64H200.94a72.12,72.12,0,0,0-58.59,30.15l-1.2,1.67A8,8,0,0,0,143,107Zm-30,42a8,8,0,0,0-11.16,1.86l-1.2,1.67A56.1,56.1,0,0,1,55.06,176H32a8,8,0,0,0,0,16H55.06a72.12,72.12,0,0,0,58.59-30.15l1.2-1.67A8,8,0,0,0,113,149Z\"/>","link":"<path d=\"M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z\"/>","image":"<path d=\"M216,40H40A16,16,0,0,0,24,56V200a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A16,16,0,0,0,216,40Zm0,16V158.75l-26.07-26.06a16,16,0,0,0-22.63,0l-20,20-44-44a16,16,0,0,0-22.62,0L40,149.37V56ZM40,172l52-52,80,80H40Zm176,28H194.63l-36-36,20-20L216,181.38V200ZM144,100a12,12,0,1,1,12,12A12,12,0,0,1,144,100Z\"/>","mail":"<path d=\"M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z\"/>","alarm":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM61.66,37.66l-32,32A8,8,0,0,1,18.34,58.34l32-32A8,8,0,0,1,61.66,37.66Zm176,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,69.66ZM184,128a8,8,0,0,1,0,16H128a8,8,0,0,1-8-8V80a8,8,0,0,1,16,0v48Z\"/>","palette":"<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>","sliders":"<path d=\"M64,105V40a8,8,0,0,0-16,0v65a32,32,0,0,0,0,62v49a8,8,0,0,0,16,0V167a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,56,152Zm80-95V40a8,8,0,0,0-16,0V57a32,32,0,0,0,0,62v97a8,8,0,0,0,16,0V119a32,32,0,0,0,0-62Zm-8,47a16,16,0,1,1,16-16A16,16,0,0,1,128,104Zm104,64a32.06,32.06,0,0,0-24-31V40a8,8,0,0,0-16,0v97a32,32,0,0,0,0,62v17a8,8,0,0,0,16,0V199A32.06,32.06,0,0,0,232,168Zm-32,16a16,16,0,1,1,16-16A16,16,0,0,1,200,184Z\"/>","speaker":"<path d=\"M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>","vibrate":"<path d=\"M160,32H96A24,24,0,0,0,72,56V200a24,24,0,0,0,24,24h64a24,24,0,0,0,24-24V56A24,24,0,0,0,160,32Zm8,168a8,8,0,0,1-8,8H96a8,8,0,0,1-8-8V56a8,8,0,0,1,8-8h64a8,8,0,0,1,8,8ZM216,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0Zm32,16v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0ZM56,88v80a8,8,0,0,1-16,0V88a8,8,0,0,1,16,0ZM24,104v48a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","globe":"<path d=\"M128,24h0A104,104,0,1,0,232,128,104.12,104.12,0,0,0,128,24Zm88,104a87.61,87.61,0,0,1-3.33,24H174.16a157.44,157.44,0,0,0,0-48h38.51A87.61,87.61,0,0,1,216,128ZM102,168H154a115.11,115.11,0,0,1-26,45A115.27,115.27,0,0,1,102,168Zm-3.9-16a140.84,140.84,0,0,1,0-48h59.88a140.84,140.84,0,0,1,0,48ZM40,128a87.61,87.61,0,0,1,3.33-24H81.84a157.44,157.44,0,0,0,0,48H43.33A87.61,87.61,0,0,1,40,128ZM154,88H102a115.11,115.11,0,0,1,26-45A115.27,115.27,0,0,1,154,88Zm52.33,0H170.71a135.28,135.28,0,0,0-22.3-45.6A88.29,88.29,0,0,1,206.37,88ZM107.59,42.4A135.28,135.28,0,0,0,85.29,88H49.63A88.29,88.29,0,0,1,107.59,42.4ZM49.63,168H85.29a135.28,135.28,0,0,0,22.3,45.6A88.29,88.29,0,0,1,49.63,168Zm98.78,45.6a135.28,135.28,0,0,0,22.3-45.6h35.66A88.29,88.29,0,0,1,148.41,213.6Z\"/>","open":"<path d=\"M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z\"/>","save":"<path d=\"M219.31,72,184,36.69A15.86,15.86,0,0,0,172.69,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V83.31A15.86,15.86,0,0,0,219.31,72ZM168,208H88V152h80Zm40,0H184V152a16,16,0,0,0-16-16H88a16,16,0,0,0-16,16v56H48V48H172.69L208,83.31ZM160,72a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h56A8,8,0,0,1,160,72Z\"/>","pin":"<path d=\"M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z\"/>"};
-  function svg(n, s) { return '<svg class="ic' + (s <= 18 ? ' sm' : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + P[n] + '</svg>'; }
+  var P = {"alarm":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM61.66,37.66l-32,32A8,8,0,0,1,18.34,58.34l32-32A8,8,0,0,1,61.66,37.66Zm176,32a8,8,0,0,1-11.32,0l-32-32a8,8,0,0,1,11.32-11.32l32,32A8,8,0,0,1,237.66,69.66ZM184,128a8,8,0,0,1,0,16H128a8,8,0,0,1-8-8V80a8,8,0,0,1,16,0v48Z\"/>","all":"<path d=\"M104,40H56A16,16,0,0,0,40,56v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,104,40Zm0,64H56V56h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V56A16,16,0,0,0,200,40Zm0,64H152V56h48v48Zm-96,32H56a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,104,136Zm0,64H56V152h48v48Zm96-64H152a16,16,0,0,0-16,16v48a16,16,0,0,0,16,16h48a16,16,0,0,0,16-16V152A16,16,0,0,0,200,136Zm0,64H152V152h48v48Z\"/>","assistant":"<path d=\"M197.58,129.06,146,110l-19-51.62a15.92,15.92,0,0,0-29.88,0L78,110l-51.62,19a15.92,15.92,0,0,0,0,29.88L78,178l19,51.62a15.92,15.92,0,0,0,29.88,0L146,178l51.62-19a15.92,15.92,0,0,0,0-29.88ZM137,164.22a8,8,0,0,0-4.74,4.74L112,223.85,91.78,169A8,8,0,0,0,87,164.22L32.15,144,87,123.78A8,8,0,0,0,91.78,119L112,64.15,132.22,119a8,8,0,0,0,4.74,4.74L191.85,144ZM144,40a8,8,0,0,1,8-8h16V16a8,8,0,0,1,16,0V32h16a8,8,0,0,1,0,16H184V64a8,8,0,0,1-16,0V48H152A8,8,0,0,1,144,40ZM248,88a8,8,0,0,1-8,8h-8v8a8,8,0,0,1-16,0V96h-8a8,8,0,0,1,0-16h8V72a8,8,0,0,1,16,0v8h8A8,8,0,0,1,248,88Z\"/>","back":"<path d=\"M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z\"/>","bell":"<path d=\"M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z\"/>","caret-down":"<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>","caret-right":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","cc":"<path d=\"M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,144H32V64H224V192ZM118.92,151.71A8,8,0,0,1,116,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,118.92,151.71Zm80,0A8,8,0,0,1,196,162.64a40,40,0,1,1,0-69.28,8,8,0,1,1-8,13.85,24,24,0,1,0,0,41.58A8,8,0,0,1,198.92,151.71Z\"/>","chat":"<path d=\"M128,24A104,104,0,0,0,36.18,176.88L24.83,210.93a16,16,0,0,0,20.24,20.24l34.05-11.35A104,104,0,1,0,128,24Zm0,192a87.87,87.87,0,0,1-44.06-11.81,8,8,0,0,0-6.54-.67L40,216,52.47,178.6a8,8,0,0,0-.66-6.54A88,88,0,1,1,128,216Z\"/>","check":"<path d=\"M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11.32-11.32L96,188.69,218.34,66.34a8,8,0,0,1,11.32,11.32Z\"/>","clip":"<path d=\"M200,32H163.74a47.92,47.92,0,0,0-71.48,0H56A16,16,0,0,0,40,48V216a16,16,0,0,0,16,16H200a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm-72,0a32,32,0,0,1,32,32H96A32,32,0,0,1,128,32Zm72,184H56V48H82.75A47.93,47.93,0,0,0,80,64v8a8,8,0,0,0,8,8h80a8,8,0,0,0,8-8V64a47.93,47.93,0,0,0-2.75-16H200Z\"/>","cloudoff":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L81.32,88.55l-.06.12A65,65,0,0,0,72,88a64,64,0,0,0,0,128h88a87.34,87.34,0,0,0,31.8-5.93l10.28,11.31a8,8,0,1,0,11.84-10.76ZM160,200H72a48,48,0,0,1,0-96c1.1,0,2.2,0,3.3.12A88.4,88.4,0,0,0,72,128a8,8,0,0,0,16,0,72.25,72.25,0,0,1,5.06-26.54l87,95.7A71.66,71.66,0,0,1,160,200Zm88-72a87.89,87.89,0,0,1-22.35,58.61A8,8,0,0,1,213.71,176,72,72,0,0,0,117.37,70a8,8,0,0,1-9.48-12.89A88,88,0,0,1,248,128Z\"/>","copy":"<path d=\"M216,32H88a8,8,0,0,0-8,8V80H40a8,8,0,0,0-8,8V216a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8V176h40a8,8,0,0,0,8-8V40A8,8,0,0,0,216,32ZM160,208H48V96H160Zm48-48H176V88a8,8,0,0,0-8-8H96V48H208Z\"/>","device":"<path d=\"M176,16H80A24,24,0,0,0,56,40V216a24,24,0,0,0,24,24h96a24,24,0,0,0,24-24V40A24,24,0,0,0,176,16ZM72,64H184V192H72Zm8-32h96a8,8,0,0,1,8,8v8H72V40A8,8,0,0,1,80,32Zm96,192H80a8,8,0,0,1-8-8v-8H184v8A8,8,0,0,1,176,224Z\"/>","end":"<path d=\"M231.59,90.13h0C175.44,34,80.56,34,24.41,90.13c-20,20-21.92,49.49-4.69,71.71A16,16,0,0,0,32.35,168a15.8,15.8,0,0,0,5.75-1.08l49-17.37.29-.11a16,16,0,0,0,9.75-11.73l5.9-29.52a76.52,76.52,0,0,1,49.68-.11h0l6.21,29.75a16,16,0,0,0,9.72,11.59l.29.11,49,17.39a16,16,0,0,0,18.38-5.06C253.51,139.62,251.58,110.13,231.59,90.13ZM223.67,152l-.3-.12-48.82-17.33-6.21-29.74A16,16,0,0,0,158,93a92.56,92.56,0,0,0-60.34.13,16,16,0,0,0-10.32,12l-5.9,29.51L32.63,151.86c-.1,0-.17.13-.27.17-12.33-15.91-11-36.23,3.36-50.58,25-25,58.65-37.53,92.28-37.53s67.27,12.51,92.28,37.53C234.61,115.8,236,136.12,223.67,152Zm.32,48a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,200Z\"/>","gear":"<path d=\"M128,80a48,48,0,1,0,48,48A48.05,48.05,0,0,0,128,80Zm0,80a32,32,0,1,1,32-32A32,32,0,0,1,128,160Zm88-29.84q.06-2.16,0-4.32l14.92-18.64a8,8,0,0,0,1.48-7.06,107.21,107.21,0,0,0-10.88-26.25,8,8,0,0,0-6-3.93l-23.72-2.64q-1.48-1.56-3-3L186,40.54a8,8,0,0,0-3.94-6,107.71,107.71,0,0,0-26.25-10.87,8,8,0,0,0-7.06,1.49L130.16,40Q128,40,125.84,40L107.2,25.11a8,8,0,0,0-7.06-1.48A107.6,107.6,0,0,0,73.89,34.51a8,8,0,0,0-3.93,6L67.32,64.27q-1.56,1.49-3,3L40.54,70a8,8,0,0,0-6,3.94,107.71,107.71,0,0,0-10.87,26.25,8,8,0,0,0,1.49,7.06L40,125.84Q40,128,40,130.16L25.11,148.8a8,8,0,0,0-1.48,7.06,107.21,107.21,0,0,0,10.88,26.25,8,8,0,0,0,6,3.93l23.72,2.64q1.49,1.56,3,3L70,215.46a8,8,0,0,0,3.94,6,107.71,107.71,0,0,0,26.25,10.87,8,8,0,0,0,7.06-1.49L125.84,216q2.16.06,4.32,0l18.64,14.92a8,8,0,0,0,7.06,1.48,107.21,107.21,0,0,0,26.25-10.88,8,8,0,0,0,3.93-6l2.64-23.72q1.56-1.48,3-3L215.46,186a8,8,0,0,0,6-3.94,107.71,107.71,0,0,0,10.87-26.25,8,8,0,0,0-1.49-7.06Zm-16.1-6.5a73.93,73.93,0,0,1,0,8.68,8,8,0,0,0,1.74,5.48l14.19,17.73a91.57,91.57,0,0,1-6.23,15L187,173.11a8,8,0,0,0-5.1,2.64,74.11,74.11,0,0,1-6.14,6.14,8,8,0,0,0-2.64,5.1l-2.51,22.58a91.32,91.32,0,0,1-15,6.23l-17.74-14.19a8,8,0,0,0-5-1.75h-.48a73.93,73.93,0,0,1-8.68,0,8,8,0,0,0-5.48,1.74L100.45,215.8a91.57,91.57,0,0,1-15-6.23L82.89,187a8,8,0,0,0-2.64-5.1,74.11,74.11,0,0,1-6.14-6.14,8,8,0,0,0-5.1-2.64L46.43,170.6a91.32,91.32,0,0,1-6.23-15l14.19-17.74a8,8,0,0,0,1.74-5.48,73.93,73.93,0,0,1,0-8.68,8,8,0,0,0-1.74-5.48L40.2,100.45a91.57,91.57,0,0,1,6.23-15L69,82.89a8,8,0,0,0,5.1-2.64,74.11,74.11,0,0,1,6.14-6.14A8,8,0,0,0,82.89,69L85.4,46.43a91.32,91.32,0,0,1,15-6.23l17.74,14.19a8,8,0,0,0,5.48,1.74,73.93,73.93,0,0,1,8.68,0,8,8,0,0,0,5.48-1.74L155.55,40.2a91.57,91.57,0,0,1,15,6.23L173.11,69a8,8,0,0,0,2.64,5.1,74.11,74.11,0,0,1,6.14,6.14,8,8,0,0,0,5.1,2.64l22.58,2.51a91.32,91.32,0,0,1,6.23,15l-14.19,17.74A8,8,0,0,0,199.87,123.66Z\"/>","home":"<path d=\"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z\"/>","link":"<path d=\"M240,88.23a54.43,54.43,0,0,1-16,37L189.25,160a54.27,54.27,0,0,1-38.63,16h-.05A54.63,54.63,0,0,1,96,119.84a8,8,0,0,1,16,.45A38.62,38.62,0,0,0,150.58,160h0a38.39,38.39,0,0,0,27.31-11.31l34.75-34.75a38.63,38.63,0,0,0-54.63-54.63l-11,11A8,8,0,0,1,135.7,59l11-11A54.65,54.65,0,0,1,224,48,54.86,54.86,0,0,1,240,88.23ZM109,185.66l-11,11A38.41,38.41,0,0,1,70.6,208h0a38.63,38.63,0,0,1-27.29-65.94L78,107.31A38.63,38.63,0,0,1,144,135.71a8,8,0,0,0,16,.45A54.86,54.86,0,0,0,144,96a54.65,54.65,0,0,0-77.27,0L32,130.75A54.62,54.62,0,0,0,70.56,224h0a54.28,54.28,0,0,0,38.64-16l11-11A8,8,0,0,0,109,185.66Z\"/>","lists":"<path d=\"M224,128a8,8,0,0,1-8,8H128a8,8,0,0,1,0-16h88A8,8,0,0,1,224,128ZM128,72h88a8,8,0,0,0,0-16H128a8,8,0,0,0,0,16Zm88,112H128a8,8,0,0,0,0,16h88a8,8,0,0,0,0-16ZM82.34,42.34,56,68.69,45.66,58.34A8,8,0,0,0,34.34,69.66l16,16a8,8,0,0,0,11.32,0l32-32A8,8,0,0,0,82.34,42.34Zm0,64L56,132.69,45.66,122.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Zm0,64L56,196.69,45.66,186.34a8,8,0,0,0-11.32,11.32l16,16a8,8,0,0,0,11.32,0l32-32a8,8,0,0,0-11.32-11.32Z\"/>","mail":"<path d=\"M224,48H32a8,8,0,0,0-8,8V192a16,16,0,0,0,16,16H216a16,16,0,0,0,16-16V56A8,8,0,0,0,224,48ZM203.43,64,128,133.15,52.57,64ZM216,192H40V74.19l82.59,75.71a8,8,0,0,0,10.82,0L216,74.19V192Z\"/>","mic":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","next":"<path d=\"M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z\"/>","open":"<path d=\"M224,104a8,8,0,0,1-16,0V59.32l-66.33,66.34a8,8,0,0,1-11.32-11.32L196.68,48H152a8,8,0,0,1,0-16h64a8,8,0,0,1,8,8Zm-40,24a8,8,0,0,0-8,8v72H48V80h72a8,8,0,0,0,0-16H48A16,16,0,0,0,32,80V208a16,16,0,0,0,16,16H176a16,16,0,0,0,16-16V136A8,8,0,0,0,184,128Z\"/>","palette":"<path d=\"M200.77,53.89A103.27,103.27,0,0,0,128,24h-1.07A104,104,0,0,0,24,128c0,43,26.58,79.06,69.36,94.17A32,32,0,0,0,136,192a16,16,0,0,1,16-16h46.21a31.81,31.81,0,0,0,31.2-24.88,104.43,104.43,0,0,0,2.59-24A103.28,103.28,0,0,0,200.77,53.89Zm13,93.71A15.89,15.89,0,0,1,198.21,160H152a32,32,0,0,0-32,32,16,16,0,0,1-21.31,15.07C62.49,194.3,40,164,40,128a88,88,0,0,1,87.09-88h.9a88.35,88.35,0,0,1,88,87.25A88.86,88.86,0,0,1,213.81,147.6ZM140,76a12,12,0,1,1-12-12A12,12,0,0,1,140,76ZM96,100A12,12,0,1,1,84,88,12,12,0,0,1,96,100Zm0,56a12,12,0,1,1-12-12A12,12,0,0,1,96,156Zm88-56a12,12,0,1,1-12-12A12,12,0,0,1,184,100Z\"/>","pen":"<path d=\"M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z\"/>","pin":"<path d=\"M235.32,81.37,174.63,20.69a16,16,0,0,0-22.63,0L98.37,74.49c-10.66-3.34-35-7.37-60.4,13.14a16,16,0,0,0-1.29,23.78L85,159.71,42.34,202.34a8,8,0,0,0,11.32,11.32L96.29,171l48.29,48.29A16,16,0,0,0,155.9,224c.38,0,.75,0,1.13,0a15.93,15.93,0,0,0,11.64-6.33c19.64-26.1,17.75-47.32,13.19-60L235.33,104A16,16,0,0,0,235.32,81.37ZM224,92.69h0l-57.27,57.46a8,8,0,0,0-1.49,9.22c9.46,18.93-1.8,38.59-9.34,48.62L48,100.08c12.08-9.74,23.64-12.31,32.48-12.31A40.13,40.13,0,0,1,96.81,91a8,8,0,0,0,9.25-1.51L163.32,32,224,92.68Z\"/>","plus":"<path d=\"M224,128a8,8,0,0,1-8,8H136v80a8,8,0,0,1-16,0V136H40a8,8,0,0,1,0-16h80V40a8,8,0,0,1,16,0v80h80A8,8,0,0,1,224,128Z\"/>","reset":"<path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/>","save":"<path d=\"M219.31,72,184,36.69A15.86,15.86,0,0,0,172.69,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V83.31A15.86,15.86,0,0,0,219.31,72ZM168,208H88V152h80Zm40,0H184V152a16,16,0,0,0-16-16H88a16,16,0,0,0-16,16v56H48V48H172.69L208,83.31ZM160,72a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h56A8,8,0,0,1,160,72Z\"/>","search":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","send":"<path d=\"M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z\"/>","shuffle":"<path d=\"M237.66,178.34a8,8,0,0,1,0,11.32l-24,24a8,8,0,0,1-11.32-11.32L212.69,192H200.94a72.12,72.12,0,0,1-58.59-30.15l-41.72-58.4A56.1,56.1,0,0,0,55.06,80H32a8,8,0,0,1,0-16H55.06a72.12,72.12,0,0,1,58.59,30.15l41.72,58.4A56.1,56.1,0,0,0,200.94,176h11.75l-10.35-10.34a8,8,0,0,1,11.32-11.32ZM143,107a8,8,0,0,0,11.16-1.86l1.2-1.67A56.1,56.1,0,0,1,200.94,80h11.75L202.34,90.34a8,8,0,0,0,11.32,11.32l24-24a8,8,0,0,0,0-11.32l-24-24a8,8,0,0,0-11.32,11.32L212.69,64H200.94a72.12,72.12,0,0,0-58.59,30.15l-1.2,1.67A8,8,0,0,0,143,107Zm-30,42a8,8,0,0,0-11.16,1.86l-1.2,1.67A56.1,56.1,0,0,1,55.06,176H32a8,8,0,0,0,0,16H55.06a72.12,72.12,0,0,0,58.59-30.15l1.2-1.67A8,8,0,0,0,113,149Z\"/>","speaker":"<path d=\"M155.51,24.81a8,8,0,0,0-8.42.88L77.25,80H32A16,16,0,0,0,16,96v64a16,16,0,0,0,16,16H77.25l69.84,54.31A8,8,0,0,0,160,224V32A8,8,0,0,0,155.51,24.81ZM32,96H72v64H32ZM144,207.64,88,164.09V91.91l56-43.55Zm54-106.08a40,40,0,0,1,0,52.88,8,8,0,0,1-12-10.58,24,24,0,0,0,0-31.72,8,8,0,0,1,12-10.58ZM248,128a79.9,79.9,0,0,1-20.37,53.34,8,8,0,0,1-11.92-10.67,64,64,0,0,0,0-85.33,8,8,0,1,1,11.92-10.67A79.83,79.83,0,0,1,248,128Z\"/>","timeline":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","timer":"<path d=\"M128,40a96,96,0,1,0,96,96A96.11,96.11,0,0,0,128,40Zm0,176a80,80,0,1,1,80-80A80.09,80.09,0,0,1,128,216ZM173.66,90.34a8,8,0,0,1,0,11.32l-40,40a8,8,0,0,1-11.32-11.32l40-40A8,8,0,0,1,173.66,90.34ZM96,16a8,8,0,0,1,8-8h48a8,8,0,0,1,0,16H104A8,8,0,0,1,96,16Z\"/>","trash":"<path d=\"M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z\"/>","users":"<path d=\"M117.25,157.92a60,60,0,1,0-66.5,0A95.83,95.83,0,0,0,3.53,195.63a8,8,0,1,0,13.4,8.74,80,80,0,0,1,134.14,0,8,8,0,0,0,13.4-8.74A95.83,95.83,0,0,0,117.25,157.92ZM40,108a44,44,0,1,1,44,44A44.05,44.05,0,0,1,40,108Zm210.14,98.7a8,8,0,0,1-11.07-2.33A79.83,79.83,0,0,0,172,168a8,8,0,0,1,0-16,44,44,0,1,0-16.34-84.87,8,8,0,1,1-5.94-14.85,60,60,0,0,1,55.53,105.64,95.83,95.83,0,0,1,47.22,37.71A8,8,0,0,1,250.14,206.7Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>"};
+  function svg(n, s) { return '<svg class="ic' + (s ? ' ' + s : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (P[n] || '') + '</svg>'; }
   document.querySelectorAll('i[data-i]').forEach(function (e) {
-    var s = +e.getAttribute('data-s') || 16;
-    e.outerHTML = svg(e.getAttribute('data-i'), s);
+    e.outerHTML = svg(e.getAttribute('data-i'), e.className);
   });
 
-  /* Stamp the tab bar: four buttons the person sets, a divider, the fixed All button (grid icon and the word). */
-  var tabs = [['Overview', 'home'], ['Juno', 'assistant'], ['Timeline', 'timeline'], ['Chat', 'chat'], ['All', 'all']];
-  document.querySelectorAll('nav.tb').forEach(function (n) {
-    var on = +n.getAttribute('data-on');
-    var dot = n.hasAttribute('data-dot') ? +n.getAttribute('data-dot') : -1;
-    var edit = n.hasAttribute('data-edit') ? +n.getAttribute('data-edit') : -1;
-    n.innerHTML = tabs.map(function (t, i) {
-      var cls = (i === on && edit < 0 ? 'on' : '');
-      var nb = '';
-      if (edit >= 0 && i < 4) { cls = 'slot' + (i === edit ? ' sel' : ''); nb = '<span class="count nb' + (i === edit ? '' : ' neutral') + '">' + (i + 1) + '</span>'; }
-      else if (edit >= 0 && i === 4) { cls = 'on'; }
-      return (i === 4 ? '<i></i>' : '') + '<div class="' + cls + '">' + nb + '<span class="ib' + (i === dot ? ' has-badge' : '') + '">' + svg(t[1], 18) + (i === dot ? '<span class="dot accent"></span>' : '') + '</span>' + t[0] + '</div>';
-    }).join('');
+  /* What a client does: one .tab-line per bar, put under the open button (as on the tab bar's page). */
+  document.querySelectorAll('.tab-bar').forEach(function (b) {
+    var on = b.querySelector('.tab.is-on'); if (!on) return;
+    var l = document.createElement('i'); l.className = 'tab-line'; b.appendChild(l);
+    var br = b.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+    b.style.setProperty('--tab-line-x', (r.left - br.left - 1 + (r.width - w) / 2) + 'px');
   });
-
-  /* Pairs of colours that go together: two colours each, as a split disc. */
-  var PAIRS = [[200,40],[230,330],[150,50],[290,20],[340,40],[205,170],[15,45],[245,170],[350,40],[170,45],[255,20],[130,55]];
-  var pe = document.getElementById('pairs');
-  pe.innerHTML = PAIRS.map(function (p) {
-    return '<span class="sw" style="background:linear-gradient(135deg,hsl(' + p[0] + ' 65% 45%) 50%,hsl(' + p[1] + ' 85% 65%) 50%)"></span>';
-  }).join('');
 </script>
 </body>
 </html>

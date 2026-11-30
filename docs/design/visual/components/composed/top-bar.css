@@ -1,0 +1,63 @@
+/*
+  Top bar: the floating glass pill at the top of a narrow screen. See top-bar.html.
+  On medium and wide screens there is NO floating bar: the wait line, the banner and the count of waiting changes
+  sit at the top of the page column (.top-wide), the count beside the page title.
+  Parts:  .top-dock (the client sets its place: floating over the top of the screen; holds the bar, then the wait line, then the banner)
+          .top-bar (the glass pill; .glass, large round corners)
+            root of an area:  .top-title (grows)  [.chip.accent.top-count]  .top-avatar (a pressable .avatar)
+            drilled in:       .top-bar.is-drilled with .top-start (the back link, .back with its arrow and the name of the level above),
+                              .top-title (centred on the bar, cut with dots), .top-end (a spacer, the count, or one small action)
+          under the bar, in the dock: .wait-line (core progress, shown once the wait has lasted about half a second)
+                                      .banner.banner-warn (core banner, edge to edge, wraps where narrow)
+          .top-room on the scrolling content: room under the dock (set --top-extra for a wait line or a banner)
+  Wide:   .top-wide (a column at the top of the page column)  .wait-line  .banner  .top-wide-row (the page title and, beside it, the count chip)
+  Count:  .chip.accent.top-count with the cloudoff icon: shown only while home cannot be reached and changes wait to be sent
+  States: .top-avatar and the back link take .is-hover  .is-pressed  .is-focus beside the real pseudo-classes
+  Local custom properties:
+          --top-inset   the space between the bar and the edges and the top of the screen (s-3)
+          --top-extra   what a wait line or a banner adds to the room .top-room keeps under the bar (the room is the inset,
+                        the bar's height of control-h-sm + s-4 + 2, and s-2): set by the screen, 0 where there is none
+          --top-title-w the widest the centred title gets, as a share of the bar (40cqw), so both ends keep room
+*/
+.top-dock {
+  --top-inset: var(--s-3);
+  position: absolute; top: 0; left: 0; right: 0; z-index: 4;
+  display: flex; flex-direction: column; gap: var(--s-2); padding-top: var(--top-inset);
+}
+.top-dock > .top-bar { margin: 0 var(--top-inset); }
+.top-dock > .wait-line { width: auto; margin: 0 var(--s-5); }
+.top-room { padding-top: calc(var(--top-inset) + var(--control-h-sm) + var(--s-4) + 2px + var(--s-2) + var(--top-extra, 0px)); }
+
+.top-bar {
+  --top-title-w: 40cqw;
+  container-type: inline-size; display: flex; align-items: center; gap: var(--s-2);
+  min-height: calc(var(--control-h-sm) + var(--s-4) + 2px); padding: var(--s-2) var(--s-2) var(--s-2) var(--s-4);
+  border-radius: var(--r-full);
+}
+.top-title { flex: 1; min-width: 0; font: var(--type-body-strong); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Drilled in: the two ends take equal room, so the title is centred on the bar whatever the back link says. */
+.top-bar.is-drilled { padding: var(--s-2) var(--s-3); }
+.top-bar.is-drilled .top-title { flex: 0 1 auto; max-width: var(--top-title-w); text-align: center; }
+.top-start, .top-end { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+.top-end { justify-content: flex-end; }
+.top-start .back { min-width: 0; max-width: 100%; min-height: var(--control-h-sm); padding: 0 var(--s-2) 0 var(--s-1); margin-left: calc(var(--s-1) * -1); }
+.top-start .back > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* The avatar is the way to the person's own page. */
+.top-avatar {
+  flex: none; display: inline-flex; border-radius: var(--r-full); cursor: pointer;
+  transition: opacity var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.top-avatar:hover, .top-avatar.is-hover { background: var(--control-hover); }
+.top-avatar:active, .top-avatar.is-pressed { opacity: .7; }
+
+/* The count of changes waiting: a chip in sentence case, so it stays short. */
+.chip.top-count { flex: none; font: var(--type-label); font-weight: 600; letter-spacing: 0; text-transform: none; }
+
+/* Medium and wide screens: no bar. The same three things sit at the top of the page column. */
+.top-wide { display: flex; flex-direction: column; min-width: 0; }
+.top-wide > .wait-line { width: 100%; }
+.top-wide-row { display: flex; align-items: center; gap: var(--s-3); min-width: 0; padding: var(--s-4) var(--pad) var(--s-2); }
+.top-wide-row > :first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-wide-row .chip.top-count { margin-top: 2px; }

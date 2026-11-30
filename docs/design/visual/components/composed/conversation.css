@@ -1,0 +1,38 @@
+/*
+  Conversation: the chat thread, in a column that scrolls. See conversation.html.
+  It is the core chat (core/bubble.css: .chat around .bubble) with the pieces a thread also needs, placed here.
+  Parts:  .chat.conv (the thread; .is-small and .is-large set the text size, medium at first)
+          .bubble and .bubble.me, .bubble.is-waiting, .bubble.is-error with .bubble-time.is-error (core bubble)
+          .card.card-inline (card.css: a card in line with the bubbles)  .card-big (the large card, in place, full width of the thread)
+          .divider.word (core label: a day, between two groups of bubbles)
+          .conv-line (one quiet line: the assistant is listening, or home cannot be reached; an icon, then words)
+          .conv-empty (the empty thread: one sentence, centred in the room that is left)
+          .conv-trace (advanced mode only: under an assistant's bubble, that a screen was composed and which tools were used)
+          .conv-scroll (the scrolling room around the thread; .is-fade fades the top edge)
+  States: .conv-scroll.is-fade (older words fade out at the top)   .conv-line.is-danger (the words in the danger colour on a solid ground)
+  Local custom properties:
+          --conv-fade  the height of the fade at the top of a scrolling thread (s-5)
+*/
+.conv { --conv-fade: var(--s-5); }
+.conv .divider.word { margin: var(--s-2) 0; }
+
+.conv > .card-inline { align-self: flex-start; margin: var(--s-1) 0; }
+.conv > .card-big { align-self: stretch; margin: var(--s-1) 0; max-width: 100%; border: 1px solid var(--line);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface); box-shadow: none; }
+.conv > .card-big.card-plain { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control); }
+
+.conv-line { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-1); font: var(--type-label); color: var(--text-2); }
+.conv-line svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.conv-line.is-danger { align-self: flex-start; background: var(--glass-solid); color: var(--danger); font-weight: 600;
+  padding: var(--s-1) var(--s-2); border-radius: var(--r-xs); }
+
+.conv-empty { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: var(--s-4); font: var(--bubble-font, var(--type-body)); color: var(--text-2); }
+
+.conv-trace { align-self: flex-start; display: flex; align-items: center; gap: var(--s-1); padding: 0 var(--s-1);
+  font: var(--type-caption); color: var(--text-2); }
+.conv-trace svg.ic { width: var(--s-3); height: var(--s-3); flex: none; }
+
+.conv-scroll { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.conv-scroll.is-fade { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--conv-fade, var(--s-5)));
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--conv-fade, var(--s-5))); }

@@ -1,0 +1,53 @@
+/*
+  Sheet: thick glass over the rest of the screen, with the page dimmed behind it. See sheet.html.
+  Put .sheet on a .glass-thick, inside a .sheet-layer, after a .sheet-dim.
+  Parts:  .sheet-layer (fills the screen or the window; holds the dim layer and the sheet)
+          .sheet-dim (the page colour at 55% with a slight blur; the layer alone where blur is not possible)
+          .sheet (the glass card)  .sheet-x (the close button, a quiet small icon button in the top corner)
+          .sheet-head (icon and title, room kept for the X)  .sheet-scroll (content that scrolls, with a fade at the cut-off)
+          .sheet-grab (the grab handle of the lower sheet)
+  Forms:  .sheet (centred card sheet)  .sheet.is-form (wider: title, fields, one large primary button)
+          .sheet-layer.is-lower with .sheet.is-lower (a lower sheet: full width, flush at the bottom, with a grab handle)
+          .sheet-layer.is-call (a card sheet low on the screen, above the call buttons)
+  Fallback: .no-blur on a stage or on the layer takes the blur away; the dim layer stays and the sheet turns solid.
+  Motion: the films will show it. A sheet grows from the row that was touched and shrinks back into it; with reduced
+          motion it only fades.
+  Local custom properties: --sheet-w (the widest a sheet gets: 6 steps of s-16)  --sheet-inset (the space to the edges
+          of the screen: s-3)  --sheet-bottom (the space under a call sheet: set by the screen, as it depends on the call buttons)
+*/
+.sheet-layer { --sheet-w: calc(var(--s-16) * 6); --sheet-inset: var(--s-3); --sheet-bottom: var(--sheet-inset);
+  position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: var(--sheet-inset); }
+.sheet-dim { position: absolute; inset: 0; background: var(--scrim, color-mix(in srgb, var(--bg) 55%, transparent));
+  -webkit-backdrop-filter: blur(calc(var(--s-1) * .75)); backdrop-filter: blur(calc(var(--s-1) * .75)); }
+.no-blur .sheet-dim, .sheet-dim.no-blur, .sheet-layer.no-blur .sheet-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+.sheet { position: relative; width: min(100%, var(--sheet-w)); max-height: 100%; display: flex; flex-direction: column;
+  gap: var(--s-3); padding: var(--s-4); }
+.sheet.is-form { --sheet-w: calc(var(--s-16) * 7); gap: var(--s-4); }
+
+.sheet-x { position: absolute; top: var(--s-2); right: var(--s-2); z-index: 1; }
+.sheet-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding-right: calc(var(--control-h-sm) + var(--s-2)); }
+.sheet-head > svg.ic { color: var(--text-2); }
+.sheet-head .row-time { margin-left: auto; }
+
+.sheet-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent); }
+.sheet-scroll::-webkit-scrollbar { display: none; }
+.sheet-scroll.is-end { -webkit-mask-image: none; mask-image: none; }
+
+/* Lower sheet */
+.sheet-layer.is-lower { align-items: flex-end; padding: 0; }
+.sheet.is-lower { width: 100%; max-height: 85%; border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom-width: 0;
+  padding-bottom: var(--s-6); }
+.sheet-grab { width: var(--s-8); height: var(--s-1); border-radius: var(--r-full); background: var(--text-3); align-self: center;
+  margin-top: calc(var(--s-1) * -1); flex: none; }
+
+/* During a call: low on the screen, above the call buttons. */
+.sheet-layer.is-call { align-items: flex-end; padding-bottom: var(--sheet-bottom); }
+
+/* A sheet that asks before it closes: the question sits over it, with its own dim layer. */
+.sheet-layer.is-ask { z-index: 6; }
+
+/* Where blur is not possible a sheet is solid: it lies over rows with words, and flat glass would let them show through. */
+.no-blur .sheet, .sheet-layer.no-blur .sheet, .no-blur .leave-sheet, .sheet-layer.no-blur .leave-sheet { background: var(--glass-solid); }

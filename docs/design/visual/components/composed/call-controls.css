@@ -1,0 +1,58 @@
+/*
+  Call controls: the buttons at the foot of a call, the captions button at its top right and the line of words they switch on.
+  See call-controls.html. THIS FILE ALSO HOLDS THE FOLDED CALL, `call-fold`, which has its own sections on that page.
+  The buttons are the core round buttons (core/round-button.css): .rb-row with .rb-item (.rb and .rb-cap) for Mute, Chat and End,
+  and a .rb-item with .rb.is-on for the captions button. Nothing is redrawn here; this file only places them.
+  Parts:  .call-foot (the foot of a call: the line of words, when on, above the row of buttons)
+            .call-line (the words of the moment on a small glass ground; .old for the words already said)
+            .rb-row (core) with three .rb-item: Mute, Chat, End
+          .call-foot-dock (the client sets its place: at the foot of the call or of the figure's half of the stage)
+          .call-cc-dock (the client sets its place: the top right of the call; holds the captions .rb-item)
+  Forms:  .call-line.is-far (the line is read from across a room: heading type)
+          .rb-row.lg and .rb.rb-lg (the tablet), regular (the phone and the voice page), .rb-sm (the fold): see the page
+  States: Mute  .is-muted (slashed, danger on solid, the word says Muted)     Chat  .is-on (the conversation or the column is shown)
+          Captions  .is-on (the line of words is shown)     out of reach: .is-disabled on the three that need home
+          .is-hover  .is-pressed  .is-focus  .is-disabled  as the core round button has them
+  Folded call (call-fold):
+          .call-fold-dock (floating at the top of the chat, inset from the edges, where the top bar would be)
+            .call-fold (the glass header, pressable: a touch returns to the full figure) holding
+              .figure.accent-… (the whole small figure; --size is set on it AND on its .character)
+              .call-id with .call-name and .call-state (from call-header.css; here at the left, the name in body-strong)
+              .level (core progress; .is-speaking while the assistant talks)
+              .rb.rb-sm (Mute) and .rb.rb-sm.rb-end (End), no words under them
+          .call-fold-room on the scrolling chat: room under the fold
+          States: .call-fold.is-speaking  .is-listening  .is-muted (set on the Mute button and the state line; the level rests)
+                  .is-hover  .is-pressed  .is-focus  and .no-blur on a stage: flat glass
+  Local custom properties (all spacing, named here):
+          --call-inset        the space of the captions button to the top and right edges of the call (s-3)
+          --call-foot-bottom  the space under the foot of a call (s-5)
+          --fold-inset        the space of the fold to the edges of the screen (s-3)
+*/
+.call-foot-dock { --call-foot-bottom: var(--s-5); position: absolute; left: 0; right: 0; bottom: var(--call-foot-bottom); z-index: 2; }
+.call-cc-dock { --call-inset: var(--s-3); position: absolute; top: var(--call-inset); right: var(--call-inset); z-index: 2; }
+.call-foot { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); padding: 0 var(--s-3); }
+
+/* The line of words: what the assistant says, the words of the moment in full strength. Always on its own small glass
+   ground, since it lies over the figure's backdrop and over a photo. */
+.call-line {
+  max-width: calc(var(--s-16) * 5); padding: var(--s-2) var(--s-4); border-radius: var(--r-lg);
+  font: var(--type-body); color: var(--text); text-align: center;
+  background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-edge);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); }
+.call-line .old { color: var(--text-2); }
+.call-line.is-far { font: var(--type-heading); max-width: calc(var(--s-16) * 7); padding: var(--s-3) var(--s-5); }
+.no-blur .call-line { background: var(--glass-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* The folded call. */
+.call-fold-dock { --fold-inset: var(--s-3); position: absolute; top: var(--fold-inset); left: var(--fold-inset); right: var(--fold-inset); z-index: 4; }
+.call-fold { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-xl);
+  cursor: pointer; user-select: none; transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+.call-fold .figure, .call-fold .figure > .character { --size: var(--s-6); }
+.call-fold .call-id { align-items: flex-start; text-align: left; flex: 1; }
+.call-fold .call-name { font: var(--type-body-strong); }
+.call-fold .level { flex: none; }
+.call-fold:hover, .call-fold.is-hover { background: var(--glass-thick); }
+.call-fold:active, .call-fold.is-pressed { background: var(--glass-thick); transform: scale(.99); }
+.no-blur .call-fold { background: var(--glass-flat); }
+.call-fold-room { padding-top: calc(var(--fold-inset, var(--s-3)) + var(--s-12) + var(--s-4) + 2px + var(--s-2)); }

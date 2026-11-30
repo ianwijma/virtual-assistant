@@ -94,15 +94,27 @@ the owner.
    before updates are removed, and can switch that removal off. [server],
    [visual admin panel]
 
+5. Reading: "approve all as drawn" means that where a written size and the
+   approved drawing differ, the drawing stands; applied to the page head's
+   compact sizes. (from 6. Visual design) [components]
+
 ## 1. Now
 
 None at the moment.
 
 ## 2. Next
 
+### Described screens
+
+6. Which base components does the catalog hold at the first release, and
+   may an assistant lay them out freely or only in set arrangements?
+   [a2ui]
+7. How is what a person enters in a composed card checked and sent back to
+   the assistant? [a2ui]
+
 ### Clients
 
-5. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+8. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -110,7 +122,7 @@ None at the moment.
 
 ### Data and settings
 
-6. Sealed data and a password manager, after the first release: data
+9. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -120,7 +132,7 @@ None at the moment.
 
 ### Voice and the character
 
-7. Which detector replaces the transcript route for the wake word, and
+10. Which detector replaces the transcript route for the wake word, and
     whether training per person or per room helps. [wake word]
 
 ### Clients
@@ -128,17 +140,17 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-8. Where the translations live, when a second language is added. English
+11. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now: one
     folder at the root with a text direction for each language, or in each
     crate and app that uses them. The owner does not want this worked out
     before a second language is added. [repository]
-9. The layout of the repository as a monorepo of crates and applications,
+12. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. The owner wants this worked out when implementation
     starts, not in the design phase. [repository]
-10. Which web address does the project use? heem.com, heem.app, heem.nl
+13. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -171,7 +183,7 @@ product, not a complete study.
 
 ### Data and settings
 
-11. Whether audio on the device's connection is fast enough, and whether
+14. Whether audio on the device's connection is fast enough, and whether
     JSON is fast enough for syncing large histories. To be measured when
     the first devices exist. [protocol]
 
@@ -183,7 +195,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-12. Whether the nine expression tags are enough to animate the simple
+15. Whether the nine expression tags are enough to animate the simple
     figure, or whether the character needs more, such as a look in a
     direction or a gesture. Behaviours such as a drum roll or a
     light bulb may instead follow from what happens, and not from a tag.
@@ -196,13 +208,13 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-13. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+16. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
    published 26 November 2026) good enough to build the Express compiler
    on, or do we write the compiler and the checking ourselves? [a2ui]
-14. Do passkeys work with the server's own certificate? They need a secure
+17. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-15. What does the renderer cost in time against plain React? This is
+18. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -218,7 +230,7 @@ detail.
 
 ### The glass
 
-16. Can the launcher find out how bright the windows behind it are? This
+19. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -229,51 +241,79 @@ detail.
 
 ### Shape, spacing and icons
 
+20. Which icons are added to the set? Builders missed: a phone (a call),
+   code, an eye and a crossed eye (show and hide), a wrench (tools), and
+   an arrow pointing left (back). [shape]
+
 
 ### Motion and sound
 
 
 ### Tokens and components
 
+21. Email, note, feedback preview and media player cards
+   of A2UI have no design. They need previews approved before anyone
+   builds them. What do they look like? [components], [a2ui]
+22. Should the tablet's welcome step have the languages and the language
+   chip? The admin panel design says the language is chosen on the
+   welcome step, but the tablet mockup has none. Drawn on [the set-up
+   pane page](design/visual/components/composed/setup-pane.html).
+   [components], [visual tablet]
+23. Should a bar over text be more solid where glass cannot be blurred?
+   Drawn: the usual flat glass, through which the settings under the bar
+   show faintly. [components]
+24. What does a touch on the person's chip during a call offer? The tablet
+   design says a wrong match is only reported. Two ways are drawn: a
+   list of the other people and Guest to choose from, or one item “Carry
+   on as a guest”. [components]
 
 ### Assistant visuals
 
-17. Where the character is shown small, such as in a list row or in
+25. Where the character is shown small, such as in a list row or in
     the header of the folded call, is that the character far away, or a
     picture of it apart from the room? [assistant visuals]
-18. How does the character show that the microphone is muted? The owner
+26. How does the character show that the microphone is muted? The owner
     does not want it to change colour. Ideas: a pose, such as looking
     around, or the figure going darker as if the lights went off.
     [assistant visuals]
-19. With reduced motion, how does the character get from one place to
+27. With reduced motion, how does the character get from one place to
     another without walking? [assistant visuals]
-20. How much power does a three-dimensional figure use on a tablet
+28. How much power does a three-dimensional figure use on a tablet
     that is on all day? No figures were found. [assistant visuals]
-21. In which style are the full figures drawn, when they are redesigned
+29. In which style are the full figures drawn, when they are redesigned
     later? Five styles are on the figure style board. [assistant visuals]
-22. Does a figure have a mouth that moves when it talks, and arms? Both
+30. Does a figure have a mouth that moves when it talks, and arms? Both
     are ideas for the thread on the figures. [assistant visuals]
-23. Is the figure of the first release a rendered three-dimensional one,
+31. Is the figure of the first release a rendered three-dimensional one,
     or the flat one for now? [assistant visuals]
-24. Who draws the figures, and how many are there in the first release?
+32. Who draws the figures, and how many are there in the first release?
     [assistant visuals]
-25. How does a person give their own assistant a look: by choosing from
+33. How does a person give their own assistant a look: by choosing from
     a set of figures, by adjusting parts such as colour and clothing, or
     by supplying their own drawing? [assistant visuals]
-26. How playful is the default household assistant: cute, friendly, or
+34. How playful is the default household assistant: cute, friendly, or
     calm? [assistant visuals]
-27. May a person bring their own figure, such as a character they like
+35. May a person bring their own figure, such as a character they like
     from elsewhere? The project cannot ship characters that belong to
     others. [assistant visuals]
-28. From the research: which of the three routes above do the first
+36. From the research: which of the three routes above do the first
     figures take? [assistant visuals]
 
 ### The clients
 
-29. How does the character look while home cannot be reached? This is
+37. How does the character look while home cannot be reached? This is
     for the thread on the character. [visual phone]
-30. How does a person reach the settings of the voice page, which has no
+38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
+39. What fills the last place of the idle tablet's shelf? The glance bar
+   board shows three ways. Drawn on [the idle shelf
+   page](design/visual/components/composed/idle-shelf.html). [visual
+   tablet]
+40. What does the All chip open in the launcher? The launcher head page
+   asks whether it is every area, as in the all-areas sheet. Drawn on
+   [the launcher head
+   page](design/visual/components/composed/launcher-head.html). [visual
+   desktop] [components]
 
 ### The mockups
 

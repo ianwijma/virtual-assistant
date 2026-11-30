@@ -1,0 +1,73 @@
+/*
+  Request timeline: the admin panel's log of requests. See request-timeline.html. Only admins open it. Two parts: a request row for
+  the list, with a small strip of its steps, and the page of one request, where each step is a bar on one shared time axis.
+  Parts, the row:  .rq (a list column item, the core .row.tap.lc-item, with .rq added; the list is the list column)
+          .row-main holds three lines: .rq-top, then .row-sub (what was asked, one line), then .strip.rq-strip
+          .rq-top: .row-time (when), .rq-who (the person, or the device when no person is known), .rq-mark (a screen was composed:
+             the sparkle in the accent), then .rq-tot (how long it took) or .rq-state (Failed, Running)
+          .rq-strip is the core .strip: one i for each step, its flex is its time; the slowest is i.p3 (the accent), i.p2 on every other
+             step, i.fail is a failed step (danger), i.is-open is the step still running (an open end)
+  Parts, the page: .rq-page (the plain page beside the list; scrolls) with a .pghead above
+          .rq-facts (the summary line: .rq-fact, each with .rq-fact-k and .rq-fact-v; .rq-fact-v.is-failed for a failed result)
+          .rq-plot (the steps and their axis): .rq-axis with .rq-tick-l (a time, at --x), .rq-grid with i (a hairline at --x), then the steps
+          .rq-step (one step): .rq-step-head (.rq-step-name, .rq-tool for a tool call's name in mono, .rq-step-ms), a core .bar-track
+             with a .bar-fill (--from where it starts, --v how long), and optional .rq-step-note (an icon and a line; a link to a composed screen)
+          .rq-empty (one sentence, the core .empty-line, centred in the page: nothing chosen)
+  Forms:  .rq (the list row)  .rq-page (the page)
+  States: .rq  .is-hover  .is-pressed  .is-focus  .is-selected (the row's own)
+          .rq-state.is-failed  .rq-state.is-running
+          .rq-step  .is-slow (the accent)  .is-failed (danger)
+  Mirror: dir="rtl" turns the rows around; the time axis keeps running left to right.
+  Local custom properties: --share on .rq-strip, how long this request is against the longest in the list (0 to 1); --x on .rq-tick-l and
+          on .rq-grid i, a place on the axis in percent
+*/
+.rq { align-items: flex-start; }
+.rq .row-main { gap: 2px; }
+.rq-top { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+.rq-top .row-time { font: var(--type-mono); flex: none; }
+.rq-who { flex: 1; min-width: 0; font: var(--type-body-strong); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-mark { display: flex; align-self: center; flex: none; color: var(--accent); }
+.rq-mark svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.rq-tot { flex: none; font: var(--type-mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rq-state { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); font: var(--type-label); font-weight: 600; white-space: nowrap; }
+.rq-state.is-failed { color: var(--danger); }
+.rq-state.is-running { color: var(--text-2); }
+.rq-state.is-running .dot { color: var(--accent); }
+.rq-strip { margin-top: var(--s-1); width: calc(var(--share, 1) * 100%); min-width: var(--s-8); }
+.rq-strip i.fail { background: var(--danger); }
+.rq-strip i.is-open { background: repeating-linear-gradient(90deg, var(--accent) 0 2px, transparent 2px 4px); }
+.rq.is-selected .rq-tot { color: var(--text); }
+
+/* The page of one request. */
+.rq-page { flex: 1; min-width: 0; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); overflow: hidden; border-radius: var(--r-lg); }
+.rq-page .pghead { padding-bottom: 0; }
+.rq-facts { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-6); }
+.rq-fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rq-fact-k { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.rq-fact-v { font: var(--type-body-strong); color: var(--text); }
+.rq-fact-v.t-mono { font: var(--type-mono); font-weight: 600; font-size: 13px; }
+.rq-fact-v.is-failed { color: var(--danger); }
+
+.rq-plot { position: relative; display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-5); margin-top: var(--s-1); }
+.rq-axis { position: absolute; left: 0; right: 0; top: 0; height: var(--s-4); }
+.rq-tick-l { position: absolute; left: var(--x); transform: translateX(-50%); font: var(--type-caption); font-family: var(--font-mono); color: var(--text-3); white-space: nowrap; }
+.rq-tick-l.first { transform: none; }
+.rq-tick-l.last { transform: translateX(-100%); }
+.rq-grid { position: absolute; left: 0; right: 0; top: var(--s-5); bottom: 0; pointer-events: none; }
+.rq-grid i { position: absolute; top: 0; bottom: 0; left: var(--x); width: 1px; background: var(--line); }
+.rq-step { position: relative; display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.rq-step-head { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; }
+.rq-step-name { flex: 0 1 auto; min-width: 0; font: var(--type-label); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-tool { flex: 0 1 auto; min-width: 0; font: var(--type-mono); color: var(--text-2); background: var(--control); padding: 0 var(--s-1); border-radius: var(--r-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-step-ms { margin-left: auto; flex: none; font: var(--type-mono); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rq-step .bar-fill { background: color-mix(in srgb, var(--text) 28%, transparent); min-width: 2px; }
+.rq-step.is-slow .bar-fill { background: var(--accent); }
+.rq-step.is-slow .rq-step-ms { color: var(--text); font-weight: 600; }
+.rq-step.is-failed .bar-fill { background: var(--danger); }
+.rq-step.is-failed .rq-step-ms { color: var(--danger); font-weight: 600; }
+.rq-step-note { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); min-width: 0; flex-wrap: wrap; }
+.rq-step-note svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--accent); }
+.rq-step-note.is-failed { color: var(--danger); }
+.rq-step-note.is-failed svg.ic { color: var(--danger); }
+.rq-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: var(--s-6); }
+.rq-empty .empty-line { padding: 0; max-width: 32ch; }

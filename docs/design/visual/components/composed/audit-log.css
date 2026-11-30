@@ -1,0 +1,63 @@
+/*
+  Audit log: the admin panel's list of every change of a setting. See audit-log.html. One wide list, newest first, under filter chips.
+  Each row says who changed what, from which value to which, when, and at its end offers Undo or says why it cannot.
+  Parts:  .al-page (the plain page beside the side bar; scrolls) with a .pghead above;  .al-body (the list's width, at most --al-w)
+          .al-filters (the row of filter chips: core .chip.pick, each with a caret-down icon; .link "Clear" at its end while one is on)
+          .al-sec (a day) with a core .label.day ("Today", "Yesterday", a date) and a .list.inset of .row.al
+          .al (an entry): leading core .avatar (who); .row-main with .al-what (the change in plain words) and .al-change
+             (.al-old struck and light, an arrow icon, .al-new); .al-end (.al-when, then the button or the reason)
+          .al-btn (Undo: the core .btn.btn-quiet.btn-sm with the counter-clockwise arrow)
+          .al-why (the small info icon and the reason, where a change cannot be undone)
+          .al-state (the word "Undone" with its arrow, at the end of an entry that was undone)
+          .al-empty (one sentence, the core .empty-line)  .al-nomatch (the sentence when the filters match nothing, with a .link "Clear")
+  Forms:  .al (wide)  .al.is-narrow (a narrow screen: the end goes under the lines, the time to its left)
+  States: .al  .is-hover  .is-pressed  .is-focus
+          .al.is-undone (the original of an undone change: dimmed, its end says Undone)  .al.is-undo (the new entry that undid one)
+          .al-btn.is-pending (Undo was pressed: disabled, with a small loader and "Undoing")
+          .chip.pick.is-on (a filter that is set)
+  Mirror: dir="rtl" turns the row around.
+  Local custom properties: --al-w  the widest the list is on a wide page: s-16 twelve times = 768
+*/
+.al-page { --al-w: calc(var(--s-16) * 12); flex: 1; min-width: 0; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); overflow: hidden; border-radius: var(--r-lg); }
+.al-page .pghead { padding-bottom: 0; }
+.al-body { width: 100%; max-width: var(--al-w); display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.al-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding-bottom: var(--s-1); }
+.al-filters .chip.pick svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.al-filters .link { margin-left: var(--s-1); }
+.al-sec { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.al-sec > .label.day { padding-left: var(--s-1); padding-top: var(--s-2); }
+.al-sec .list.inset { padding: 0; }
+
+.al { gap: var(--s-3); padding: var(--s-2) var(--s-3); }
+.al .row-main { gap: 2px; }
+.al-what { font: var(--type-body-strong); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-change { display: flex; align-items: center; gap: var(--s-2); min-width: 0; font: var(--type-label); }
+.al-change > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-change svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--text-3); }
+.al-old { color: var(--text-3); text-decoration: line-through; }
+.al-new { color: var(--text); font-weight: 600; }
+.al-end { display: flex; align-items: center; gap: var(--s-3); flex: none; }
+.al-when { font: var(--type-caption); color: var(--text-2); white-space: nowrap; }
+.al-btn { flex: none; }
+.al-btn svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.al-btn.is-pending { pointer-events: none; color: var(--text-2); }
+.al-btn.is-pending { display: inline-flex; align-items: center; gap: var(--s-2); }
+.al-btn.is-pending .loader { width: var(--icon-sm); height: var(--icon-sm); border-width: 2px; position: static; flex: none; }
+.al-why { display: flex; align-items: center; gap: var(--s-1); width: calc(var(--s-16) * 3); font: var(--type-caption); color: var(--text-2); }
+.al-why svg.ic { width: var(--icon-sm); height: var(--icon-sm); flex: none; }
+.al-state { display: inline-flex; align-items: center; gap: var(--s-1); font: var(--type-label); color: var(--text-2); white-space: nowrap; }
+.al-state svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+.al.is-undone > :not(.al-end) { opacity: .55; }
+.al.is-undone .al-when { opacity: .55; }
+.al.is-undo .al-what { font-weight: 600; }
+.al-empty, .al-nomatch { padding: var(--s-3) var(--s-1); }
+.al-nomatch { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; }
+.al-nomatch .empty-line { padding: 0; }
+
+/* A narrow screen: the end goes under the lines, in line with them. */
+.al.is-narrow { flex-wrap: wrap; align-items: flex-start; row-gap: var(--s-1); }
+.al.is-narrow .al-end { flex: 1 0 100%; padding-left: calc(var(--s-8) + var(--s-3)); justify-content: space-between; }
+.al.is-narrow .al-why { width: auto; flex: 1; }
+.al.is-narrow .al-end .al-when { margin-right: auto; }
+.al-filters.is-narrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--s-4) * -1); padding: 0 var(--s-4) var(--s-1); }
+.al-filters.is-narrow > * { flex: none; }

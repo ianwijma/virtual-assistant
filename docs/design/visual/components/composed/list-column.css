@@ -1,0 +1,44 @@
+/*
+  List column: the second column. See list-column.html. A heading, a list of what the chosen destination holds, and an add button
+  at its foot. While a search is typed, its results take the place of columns two and three as one wide list (.lres).
+  Parts:  .lcol (a plain .surface column; lists are plain, not glass)
+          .lcol-head (the heading, .t-heading, with an optional .btn at its end)
+          .lcol-body (grows, scrolls) with one or more .lcol-group
+          .lcol-group with an optional .label and a .list.inset of .row.lc-item
+          .lc-item (a core .row on .tap): leading .icon-box or .avatar.sm; .row-main with .row-title and .row-sub;
+             trailing .row-end with a .chip (status, with a .dot inside) or a lock icon
+          .lcol-foot (the add button: a core .btn.btn-block with the plus icon)
+          .lcol-empty (one sentence, the core .empty-line)
+          .lcol-wait (a group waiting for approval: its label carries a .dot.warning)
+  Results: .lres (the wide list) with .lres-head (the sentence "5 results for ...") and .list.inset of .row.lc-item.lc-result:
+          .row-title with the typed words in mark, and a core .path as the second line (the last part is the page)
+  States: .lc-item  .is-hover  .is-pressed  .is-focus  .is-selected  .is-locked (the lock icon at its end; still opens, the page is read-only)
+  Mirror: dir="rtl" turns the column around.
+  Local custom properties (set on .lcol): --lcol-w  the width: s-16 four times and s-4 = 272 (compact: s-16 four times less s-2 = 248)
+*/
+.lcol { --lcol-w: calc(var(--s-16) * 4 + var(--s-4)); width: var(--lcol-w); flex: none; min-width: 0; display: flex; flex-direction: column;
+  padding: var(--s-2); gap: var(--s-2); border-radius: var(--r-lg); }
+.compact .lcol { --lcol-w: calc(var(--s-16) * 4 - var(--s-2)); }
+.lcol-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) 0; flex: none; }
+.lcol-head .t-heading { flex: 1; min-width: 0; }
+.lcol-body { scrollbar-width: thin; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s-2); }
+.lcol-group { display: flex; flex-direction: column; }
+.lcol-group > .label { padding-left: var(--s-3); }
+.lcol .list.inset, .lres .list.inset { padding: 0; }
+.lcol-foot { flex: none; padding-top: var(--s-1); }
+.lcol-empty { padding: var(--s-3); }
+.lcol-wait > .label .dot { color: var(--warning); }
+
+.lc-item { cursor: pointer; padding: var(--s-2) var(--s-3); gap: var(--s-3); }
+.lc-item .row-end { gap: var(--s-2); }
+.lc-item.is-locked .row-end > svg.ic { color: var(--text-3); width: var(--icon-sm); height: var(--icon-sm); }
+.lc-item.is-selected .row-title { color: var(--text); }
+
+/* The wide list of search results. */
+.lres { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); flex: 1; min-width: 0; border-radius: var(--r-lg); }
+.lres-head { padding: var(--s-2) var(--s-3) var(--s-1); font: var(--type-label); color: var(--text-2); }
+.lres-head b { color: var(--text); font-weight: 600; }
+.lc-result .row-title { font: var(--type-body-strong); }
+.lc-result .path { overflow: hidden; min-width: 0; }
+.lc-result .path > * { flex: none; }
+.lc-result .path b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save bar</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .slice { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .slice-w { width: 520px; height: 250px; }
+  .slice-n { width: 300px; height: 420px; }
+  .slice-in { padding: var(--s-3) var(--s-3) 0; }
+  .slice-n.short { height: 270px; }
+  .tabbar { position: absolute; left: 8px; right: 8px; bottom: 10px; display: flex; align-items: stretch; padding: 5px; border-radius: var(--r-xl); z-index: 5; }
+  .tabbar > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0 5px; border-radius: var(--r-md); font: var(--type-caption); letter-spacing: -.01em; text-transform: none; color: var(--text-2); }
+  .tabbar > div.on { background: var(--accent-soft); color: var(--accent); }
+  .tb-div { width: 1px; background: var(--line); margin: 6px 3px; flex: none; }
+  .mark { display: inline-flex; align-items: center; gap: var(--s-1); font: var(--type-label); color: var(--text-2); }
+  .mark svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+  .t-dot { display: inline-flex; align-items: center; gap: var(--s-2); }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
+  @media (max-width: 760px) { .opts { grid-template-columns: 1fr; } }
+  .opt { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+  .gap-free { display: flex; flex-direction: column; gap: var(--s-4); }
+  .still { position: static; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Save bar <span class="state">Approved</span></h1>
+  <p>The bar that says how many changes are not saved, with Discard and Save. It is frosted glass with large round corners and floats inset from the page edges at every width. On a narrow screen it sits above the tab bar. Only a settings page that has unsaved changes shows it.</p>
+  <div class="page-tools"></div>
+</header>
+<section class="spec">
+  <h2>Kinds</h2>
+  <p>One bar, one form. A small <b>accent dot</b> and the count, then <b>Discard</b> (quiet) and <b>Save</b> (primary: the one primary action of the screen). The count reads "1 change", "2 changes", and so on. The bar is the same width as the page column less its inset, so the words never wrap; they stay short. A dangerous action does not go through this bar: it asks in place and acts at once.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="max-width:420px">
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">1 change</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>One change</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">3 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Several</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">12 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Many: the count only grows in width</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Hidden</h2>
+  <p>With no changes there is <b>no bar</b>: it is not drawn and takes no room. The page is just its settings. Only while the bar is shown does the scrolling content get <b>room at its foot</b> (the height of the bar and its inset, plus the tab bar on a narrow screen), so the last row can always be scrolled clear of the glass. When the bar goes away the room goes with it.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack">
+      <div class="opt"><div class="slice slice-w still-h"><div class="slice-in" style=""><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div> </div><span class="cap-under">Wide, no changes: no bar, no room kept for it</span></div>
+      <div class="opt"><div class="slice slice-n"><div class="slice-in " style="margin-top:-30px;"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Wake word</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Idle timers</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Night dimming</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Quiet hours</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Weather</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Charging screen</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Night light</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Timers aloud</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Clock style</span></div><span class="toggle is-on"></span></div></div></div><div class="glass-thick tabbar"><div class="on"><i data-i="home"></i>Home</div><div><i data-i="bell"></i>Alerts</div><div><i data-i="chat"></i>Talk</div><div><i data-i="lists"></i>Lists</div><span class="tb-div"></span><div><i data-i="all"></i>All</div></div></div><span class="cap-under">Narrow, no changes: the tab bar alone</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>On a wide settings page</h2>
+  <p>The bar floats inset at the foot of the page column, over the settings. They scroll under it, so the glass shows them blurred. A changed setting carries its small accent dot after its label.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack"><div class="slice slice-w"><div class="slice-in save-room" style="margin-top:-30px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">Admin panel, desktop settings and tablet settings</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>On a narrow screen</h2>
+  <p>The bar sits <b>above the tab bar</b>, with a small gap, and keeps the same inset at the sides. The settings scroll under both. The tab bar here is a stand-in for its own component.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack"><div class="slice slice-n"><div class="slice-in save-room" style="margin-top:-30px;--save-tabs:72px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Wake word</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Idle timers</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Night dimming</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Quiet hours</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Weather</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Charging screen</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Night light</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Timers aloud</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Clock style</span></div><span class="toggle is-on"></span></div></div></div><div class="glass-thick tabbar"><div class="on"><i data-i="home"></i>Home</div><div><i data-i="bell"></i>Alerts</div><div><i data-i="chat"></i>Talk</div><div><i data-i="lists"></i>Lists</div><span class="tb-div"></span><div><i data-i="all"></i>All</div></div><div class="save-dock above-tabs" style="--save-tabs:72px"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">The app on a phone. The tab bar: this page only</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Saving</h2>
+  <p>While the change is being sent, <b>Save shows waiting</b> and cannot be pressed, and <b>Discard is dimmed</b>. The count stays. <b>After saving</b> the bar goes away and the dots go with it, so the page is as in "Hidden". Nothing else is said.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="max-width:420px">
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm is-disabled">Discard</span><span class="btn btn-primary btn-sm is-waiting">Save</span></div><figcaption>Saving</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="bare" data-cap="the count is long">
+    <div class="stack"><div class="slice slice-n short"><div class="slice-in save-room" style="margin-top:-20px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Wake word</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Idle timers</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Night dimming</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Quiet hours</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Weather</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Charging screen</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Night light</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Timers aloud</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Clock style</span></div><span class="toggle is-on"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm is-disabled">Discard</span><span class="btn btn-primary btn-sm is-waiting">Save</span></div></div></div><span class="cap-under">Saving on a narrow page with no tab bar</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Pressed and focused</h2>
+  <p>Its two buttons are the core <a href="../core/button.html">button</a>, so they press, focus and dim as it does. The ring is in the accent.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="max-width:420px">
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm is-hover">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Discard, hover</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm is-pressed">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Discard, pressed</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm is-focus">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Discard, focus</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm is-pressed">Save</span></div><figcaption>Save, pressed</figcaption></figure>
+      <figure class="cell w-full"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm is-focus">Save</span></div><figcaption>Save, focus</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The count</h2>
+  <p>Today the count is words only. <b>Later it can be pressed</b> and opens a list of the changes, each with its value before and after. That comes after the first designs and is not drawn here. The count then becomes a quiet button at the start of the bar; the dot and the words keep their place.</p>
+</section>
+
+<section class="spec">
+  <h2>While home cannot be reached</h2>
+  <p>A setting that needs home still looks as usual and can be changed. <b>Save keeps the change on the device</b> and marks it “Waiting to send”; the top bar counts what waits, and the marks go when it is sent. Decided: the bar says what Save will do, on a second line. The mark is a second line with a small crossed cloud and the words “Waiting to send”, which takes the place of the setting’s second line while it waits.</p>
+  <div class="demo" data-ground="bare">
+    <div class="stack w-full" style="max-width:420px">
+      <figure class="cell w-full"><div class="glass save-bar is-offline"><span class="save-text"><span class="save-count">2 changes</span><span class="save-sub"><i data-i="cloudoff"></i>Save keeps them on this device</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div><figcaption>Before Save, the bar says where the changes will be kept</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-cap="after Save, home still out of reach">
+    <div class="stack w-full" style="gap:0">
+      <div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div>
+      <div class="setting"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s mark"><i data-i="cloudoff"></i>Waiting to send</span></div><span class="toggle is-on"></span></div>
+      <span class="cap-under" style="padding:var(--s-2) var(--pad) 0">The bar has gone. The dot is replaced by the mark until the change is sent</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Where the dot sits on a row with a value and on a heading</h2>
+  <p>On a setting and on a field the changed dot sits <b>after the label</b>, and on a row with a value it sits after the title and before the value. <b>A heading carries no dot</b>: only the changed setting does. A part that holds a changed setting out of sight does carry it, after its name: a group that is folded shut, and a row that leads to a page with a change inside. The save bar counts the dots.</p>
+  <div class="demo" data-ground="plain">
+    <div class="stack w-full" style="gap:var(--s-2)">
+      <div class="label">Display</div>
+      <div class="list">
+        <div class="row"><span class="row-main"><span class="row-title t-dot">Chat text size <i class="dot accent"></i></span></span><span class="row-end"><span class="row-val">Large</span></span></div>
+        <div class="row"><span class="row-main"><span class="row-title">Language</span></span><span class="row-end"><span class="row-val">English</span></span></div>
+        <div class="row tap"><span class="row-main"><span class="row-title t-dot">Night dimming <i class="dot accent"></i></span></span><span class="row-end"><span class="row-val">On</span><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+      </div>
+      <span class="cap-under" style="padding:0 var(--pad)">The heading has no dot; the changed row has it after its title, and so does the row that leads to a page with a change inside</span>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Roomy and compact</h2>
+  <p>Roomy is the app and the tablet; compact is the desktop and the admin panel. The corners, the buttons and the words follow the density.</p>
+  <div class="demo" data-ground="bare" data-density="roomy">
+    <div class="stack"><div class="slice slice-w"><div class="slice-in save-room" style="margin-top:-30px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">Roomy</span></div>
+  </div>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="stack"><div class="slice slice-w"><div class="slice-in save-room" style="margin-top:-30px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">Compact</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Where glass cannot be blurred</h2>
+  <p>Without blur the bar is a flat, almost solid glass; with reduced transparency it is solid, with a hairline. The settings no longer show through, and the words stay readable.</p>
+  <div class="demo" data-ground="bare" data-fallback="no-blur">
+    <div class="stack"><div class="slice slice-w"><div class="slice-in save-room" style="margin-top:-30px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">No blur</span></div>
+  </div>
+  <div class="demo" data-ground="bare" data-fallback="solid">
+    <div class="stack"><div class="slice slice-w"><div class="slice-in save-room" style="margin-top:-30px"><div class="surface"><div class="setting"><div class="grow"><span class="setting-t">Listen for the wake word</span><span class="setting-s">Juno answers to “Hey Juno”.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Show timers on the idle screen</span><span class="setting-s">Under the clock.</span></div><span class="toggle is-on"></span></div><div class="setting is-changed"><div class="grow"><span class="setting-t">Dim the screen at night</span><span class="setting-s">From 22:00 to 07:00.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Read notifications aloud</span><span class="setting-s">Only when you are in the room.</span></div><span class="toggle"></span></div><div class="setting"><div class="grow"><span class="setting-t">Keep the screen on while charging</span><span class="setting-s">Only on this tablet.</span></div><span class="toggle is-on"></span></div><div class="setting"><div class="grow"><span class="setting-t">Show the weather</span><span class="setting-s">Next to the clock.</span></div><span class="toggle"></span></div></div></div><div class="save-dock"><div class="glass save-bar"><span class="save-text"><span class="save-count">2 changes</span></span><span class="btn btn-quiet btn-sm ">Discard</span><span class="btn btn-primary btn-sm ">Save</span></div></div></div><span class="cap-under">Solid</span></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Height, one line</td><td><code>control-h-sm</code> + <code>s-4</code> + 2 for the edge</td><td>50</td><td>42</td></tr>
+    <tr><td>Corners</td><td><code>r-xl</code></td><td>28</td><td>20</td></tr>
+    <tr><td>Padding at the start</td><td><code>s-4</code></td><td>16</td><td>16</td></tr>
+    <tr><td>Padding at the end, above and below</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Gap between the parts</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Inset from the edges of the page</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Space above the tab bar</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Dot</td><td><code>s-2</code>, in <code>accent</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Count</td><td><code>type-label</code>, 600</td><td>13</td><td>12</td></tr>
+    <tr><td>Room kept at the foot of the content</td><td>height + <code>s-6</code> + <code>s-3</code> (+ tab bar)</td><td>86</td><td>78</td></tr>
+    <tr><td>Ground</td><td colspan="3">Glass: <code>glass</code>, <code>glass-blur</code>, <code>glass-edge</code>, <code>shadow-2</code>. Buttons: small <a href="../core/button.html">button</a>, quiet and primary</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel:</b> at the foot of the third column of a settings page, compact.</li>
+    <li><b>The desktop settings:</b> at the foot of the page column, compact.</li>
+    <li><b>The app:</b> above the tab bar, roomy.</li>
+    <li><b>The tablet settings:</b> at the foot of the page column, roomy.</li>
+    <li><b>Not on the voice page</b> or for a dangerous action; neither goes through it.</li>
+  </ul>
+</section>
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

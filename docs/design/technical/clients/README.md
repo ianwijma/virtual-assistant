@@ -162,7 +162,9 @@ the desktop settings and the app. A changed field carries a mark, and a
 bar at the bottom says how many changes are not saved, with Discard and
 Save. Leaving the page, or closing a sheet with unsaved input by a touch
 outside it, asks first: Save, Discard or Stay. A dangerous action, such
-as a reset, asks and then acts at once, outside the Save bar. A reset of
+as a reset, asks in place, in a section that its row grows into, where
+the person types the name of the action to confirm; it then acts at once,
+outside the Save bar. A reset of
 an app or a device is in its settings, in a section of its own for
 dangerous actions, on every client. How a saved change is stored and sent
 is in [settings](../server/settings.md).

@@ -1,0 +1,31 @@
+/*
+  Launcher foot: the bottom bar of the desktop launcher. See launcher-foot.html.
+  At the start the signed-in person, at the end the key hints of the view that is open. It has no ground of its own: the window's
+  glass is the ground, with a hairline above it.
+  Parts:  .lfoot (the bar) holding
+            .lfoot-who (a button: .avatar.sm and the name; opens the account switch)
+            .lfoot-count (optional: the count of changes waiting to send, a .chip.warning with a crossed cloud)
+            .lfoot-hints (the core .hint items, the most important first; right-aligned)
+  States: person: .is-hover  .is-pressed  .is-focus     hints: none (they are text, not buttons)
+  Fit:    a long name is cut first. Hints that do not fit drop from the end, so the least important goes first: the line wraps and
+          the second line is clipped.
+  Local custom properties: none. The bar is control-h high (compact 32).
+*/
+.lfoot { flex: none; min-height: var(--control-h); padding: 0 var(--pad); display: flex; align-items: center; gap: var(--s-3);
+  border-top: 1px solid var(--line); }
+
+.lfoot-who { flex: 0 1 auto; min-width: 0; max-width: 45%; display: inline-flex; align-items: center; gap: var(--s-2);
+  height: var(--control-h-sm); padding: 0 var(--s-2) 0 calc(var(--s-1) / 2); margin-left: calc(var(--s-1) * -1);
+  border: 0; border-radius: var(--r-full); background: transparent; color: var(--text);
+  font: var(--type-label); font-weight: 600; cursor: pointer; user-select: none;
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+.lfoot-who > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lfoot-who:hover, .lfoot-who.is-hover { background: var(--control-hover); }
+.lfoot-who:active, .lfoot-who.is-pressed { background: color-mix(in srgb, var(--text) 16%, transparent); transform: scale(.97); }
+.reduced-motion .lfoot-who:active, .reduced-motion .lfoot-who.is-pressed { transform: none; }
+@media (prefers-reduced-motion: reduce) { .lfoot-who:active { transform: none; } }
+
+.lfoot-count { flex: none; }
+
+.lfoot-hints { flex: 1 1 0; min-width: 0; height: var(--s-5); display: flex; flex-wrap: wrap; align-content: flex-start;
+  justify-content: flex-end; column-gap: var(--s-4); row-gap: var(--s-4); overflow: hidden; }

@@ -1,0 +1,16 @@
+/*
+  Leave sheet: the small question when a page with unsaved changes is left. See leave-sheet.html.
+  Put .leave-sheet on a .glass-thick, inside a .sheet-layer, after a .sheet-dim.
+  Parts:  .leave-text (the title and the sentence)  .leave-title  .leave-what (names what changed)
+          .leave-actions (the three buttons, stacked: Save, Discard, Stay)
+  Forms:  one change, several changes (the sentence names up to two, then "and 3 more").
+  No X: Stay is its way out. A touch on the dimmed area, Esc and a swipe down also mean Stay.
+  Local custom property: --leave-w (the widest it gets: 5 steps of s-16)
+*/
+.leave-sheet { --leave-w: calc(var(--s-16) * 5); position: relative; width: min(100%, var(--leave-w)); display: flex; flex-direction: column;
+  gap: var(--s-4); padding: var(--s-4); }
+.leave-text { display: flex; flex-direction: column; gap: var(--s-1); }
+.leave-title { font: var(--type-heading); }
+.leave-what { font: var(--type-label); color: var(--text-2); }
+.leave-actions { display: flex; flex-direction: column; gap: var(--s-2); }
+.leave-actions > .btn { width: 100%; }

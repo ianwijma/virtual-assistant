@@ -1,0 +1,82 @@
+/*
+  Side bar: the first column of a medium or wide screen. See side-bar.html. On a narrow screen there is none: the destinations are
+  a plain list page (core rows) and the areas are the tab bar and the all-areas sheet.
+  A search field at the top, labelled groups of items (icon and word, an optional count), and the signed-in person at the foot.
+  Parts:  .sidebar (put .glass on it in the admin panel and the app; or sit it in a plain .surface)
+          .sidebar-search (the field's place; holds the core .field.field-search)
+          .sidebar-body (grows, scrolls) with one or more .sidebar-group
+          .sidebar-group with a .label (the core label) and a .list.inset of .row.sb-item
+          .sidebar-lab (a label line with a tool at its end: the small pencil, .btn.btn-quiet.btn-icon.btn-sm)
+          .sb-item (a core .row; .sb-ic the icon, .row-main the word, .row-end the .count) on .tap
+          .sidebar-line (the thin line under the pinned four: the core .divider.inset)
+          .sidebar-foot (a hairline above, then .sb-person: a button with a core .who, an avatar and a name, opens the account menu)
+  Forms:  .sidebar (the full column)  .sidebar.is-rail (a rail of icons: the word and the person's name go, the chosen icon stays marked;
+          the name shows as a tooltip, .sb-tip, on hover and focus)
+  States: .sb-item  .is-hover  .is-pressed  .is-focus  .is-selected (the chosen one: soft accent ground, word and icon in the accent)
+          .sb-person  .is-hover  .is-pressed  .is-focus
+  Mirror: dir="rtl" turns the column around.
+  Local custom properties (set on .sidebar):
+          --side-w  the width of the column: s-16 four times less s-4 = 240 (compact: s-16 three times and s-6 = 216)
+          --rail-w  the width of the rail: s-12 and s-4 = 64 (compact 56: s-12 and s-2)
+*/
+.sidebar { --side-w: calc(var(--s-16) * 4 - var(--s-4)); --rail-w: calc(var(--s-12) + var(--s-4));
+  width: var(--side-w); flex: none; min-width: 0; display: flex; flex-direction: column; padding: var(--s-2); gap: var(--s-2); }
+.compact .sidebar { --side-w: calc(var(--s-16) * 3 + var(--s-6)); --rail-w: calc(var(--s-12) + var(--s-2)); }
+.sidebar.is-rail { width: var(--rail-w); align-items: center; padding: var(--s-2) var(--s-1); }
+
+.sidebar-search { flex: none; }
+.sidebar-body { scrollbar-width: none; flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s-1); }
+.sidebar-group { display: flex; flex-direction: column; }
+.sidebar-group > .label { padding-top: var(--s-3); }
+.sidebar-lab { display: flex; align-items: center; }
+.sidebar-lab > .label { flex: 1; min-width: 0; padding-right: 0; }
+.sidebar-lab > .btn { flex: none; margin-right: var(--s-1); }
+.sidebar-line { flex: none; margin: var(--s-1) var(--s-3); }
+.sidebar .list.inset { padding: 0; }
+
+/* An item: a core row, as high as a control, with the chosen one on a soft accent ground and in the accent. */
+.sb-item { min-height: var(--control-h); padding: 0 var(--s-3); gap: var(--s-3); cursor: pointer; }
+.sb-item > svg.ic, .sb-ic { color: var(--text-2); }
+.sb-item .row-title { font: var(--type-label); font-weight: 500; }
+.sb-item.is-selected, .sb-item.is-selected:hover { background: var(--accent-soft); }
+.sb-item.is-selected .row-title { color: var(--accent); font-weight: 600; }
+.sb-item.is-selected > svg.ic, .sb-item.is-selected .sb-ic { color: var(--accent); }
+/* On glass the accent word sits on a solid ground: the soft accent laid over glass-solid. */
+.glass .sb-item.is-selected, .glass .sb-item.is-selected:hover, .glass-thick .sb-item.is-selected {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass-solid); }
+
+/* The person at the foot. */
+.sidebar-foot { flex: none; border-top: 1px solid var(--line); padding-top: var(--s-2); }
+.sb-person { display: flex; align-items: center; width: 100%; padding: var(--s-1) var(--s-2); border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); text-align: left; cursor: pointer; font: var(--type-label); font-weight: 600; }
+.sb-person .who { flex: 1; }
+.sb-person .who > div { overflow: hidden; }
+.sb-person .who .t-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-person .sb-role { font: var(--type-caption); letter-spacing: 0; text-transform: none; color: var(--text-2); font-weight: 500; }
+.sb-person:hover, .sb-person.is-hover { background: var(--control-hover); }
+.sb-person:active, .sb-person.is-pressed { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.sb-person:focus-visible, .sb-person.is-focus { outline-offset: calc(var(--focus-ring) * -1); }
+
+/* The rail: icons only. */
+.is-rail .sidebar-body { align-items: center; overflow: visible; }
+.is-rail .sidebar-group { align-items: center; }
+.is-rail .sidebar-group > .label, .is-rail .sidebar-lab { display: none; }
+.is-rail .sidebar-line { align-self: stretch; margin: var(--s-1) var(--s-2); }
+.is-rail .list.inset { align-items: center; }
+.is-rail .sb-item { position: relative; width: var(--control-h); min-height: var(--control-h); padding: 0; justify-content: center; }
+.is-rail .sb-item .row-main { display: none; }
+.is-rail .sb-item .row-end { position: absolute; top: 0; right: 0; }
+.is-rail .sb-item .count { transform: translate(25%, -15%); box-shadow: 0 0 0 calc(var(--s-1) / 2) var(--glass-solid); }
+.is-rail .sidebar-foot { align-self: stretch; display: flex; justify-content: center; }
+.is-rail .sb-person { width: auto; padding: var(--s-1); }
+.is-rail .sb-person .who > div { display: none; }
+.sidebar-search .rail-search { margin: 0 auto; }
+.is-rail .sidebar-search { align-self: stretch; display: flex; justify-content: center; }
+
+/* The tooltip beside a rail icon: a small solid chip, drawn here as a still. */
+.sb-tip { position: absolute; left: calc(100% + var(--s-2)); top: 50%; transform: translateY(-50%); z-index: 2; white-space: nowrap;
+  padding: var(--s-1) var(--s-2); border-radius: var(--r-xs); background: var(--glass-solid); border: 1px solid var(--line);
+  box-shadow: var(--shadow-2); font: var(--type-label); font-weight: 600; color: var(--text); pointer-events: none; }
+
+/* A narrow screen's destinations: a plain list page (the reference drawing uses core rows, with this one head). */
+.dest-page { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); }

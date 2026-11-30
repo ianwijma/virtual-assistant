@@ -1,0 +1,69 @@
+/*
+  Colour wheel: making your own accent, or a character's two colours. ONE ring of hues with two handles, and the two colours as wells
+  with their names. See colour-wheel.html. The wheel sets the hue only; how light and how strong a colour is, is ours to set.
+  No field to type in: a handle is moved by touch or mouse, or by the arrow keys when it has the focus.
+  Parts:  .cwheel (the whole; a container; set --h1 and --h2, the two hues in degrees)
+          .cw-ring (the ring of hues, with .cw-hdl handles on it, and .cw-mid, the pair as a swatch in the middle)
+          .cw-hdl (a handle, a round knob with its number; .is-1 main, .is-2 second; --h is its hue)
+          .cw-wells (the two core wells, .well with .well-c and the name; the number sits in the square)
+          .cw-note (the readability line or the warning: it is the accent picker's .apick-note)
+  Forms:  wide (the container is at least 420): ring and wells side by side   narrow: ring centred, wells in two columns under it
+          .cwheel.is-one (reduced to one colour: no second handle; the second well says "Same as main colour")
+  States: .cw-hdl.is-focus (or :focus-visible: the focus ring)  .cw-hdl.is-drag (lifted, a little larger, thick shadow)
+          .cw-hdl.is-nudged (two handles close together: each is drawn aside along the ring, the hue stays)
+          .well.is-focus on the well of the focused handle  .cw-note.is-warn (the pair is hard to read; it is allowed)
+  Local custom properties (need tokens): --cw (the ring's width: roomy 176, compact 136), --cw-ring (the ring's thickness: 28, 22),
+          --cw-hdl (the handle: 32, 26), --c1 and --c2 (the two colours made from the hues).
+*/
+.cwheel { --cw: 176px; --cw-ring: 28px; --cw-hdl: 32px;
+  --c1: light-dark(oklch(.58 .19 var(--h1, 0)), oklch(.76 .15 var(--h1, 0)));
+  --c2: light-dark(oklch(.80 .14 var(--h2, 75)), oklch(.78 .13 var(--h2, 75)));
+  container-type: inline-size; width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-4); }
+.compact .cwheel { --cw: 136px; --cw-ring: 22px; --cw-hdl: 26px; }
+.roomy .cwheel { --cw: 176px; --cw-ring: 28px; --cw-hdl: 32px; }
+
+.cw-ring { position: relative; flex: none; width: var(--cw); height: var(--cw); border-radius: 50%;
+  --rainbow: conic-gradient(in oklch longer hue, oklch(.74 .16 0), oklch(.74 .16 0));
+  background: var(--rainbow);
+  -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - var(--cw-ring)), #000 calc(100% - var(--cw-ring) + 1px));
+  mask: radial-gradient(circle closest-side, transparent calc(100% - var(--cw-ring)), #000 calc(100% - var(--cw-ring) + 1px)); }
+/* The ring is masked, so the handles and the middle sit in a box over it. */
+.cw-stage { position: relative; flex: none; width: var(--cw); height: var(--cw); }
+.cw-stage > .cw-ring { position: absolute; inset: 0; }
+.cw-mid { --sw: calc(var(--cw) * .32); position: absolute; left: 50%; top: 50%; width: var(--sw); height: var(--sw); margin: calc(var(--sw) / -2) 0 0 calc(var(--sw) / -2);
+  border-radius: 50%; background: linear-gradient(135deg, var(--c1) 50%, var(--c2) 50%); box-shadow: inset 0 0 0 1px var(--line); }
+
+.cw-hdl { --h: var(--h1, 0); --a: calc(var(--h) * 1deg); --c: var(--c1); --on: var(--on-accent);
+  position: absolute; left: 50%; top: 50%; width: var(--cw-hdl); height: var(--cw-hdl); margin: calc(var(--cw-hdl) / -2) 0 0 calc(var(--cw-hdl) / -2);
+  transform: rotate(var(--a)) translateY(calc((var(--cw) - var(--cw-ring)) / -2)) rotate(calc(var(--a) * -1));
+  border-radius: 50%; background: var(--c); border: 3px solid var(--glass-solid); box-shadow: var(--shadow-2), 0 0 0 1px var(--line);
+  display: grid; place-items: center; padding: 0; cursor: grab; touch-action: none;
+  font: var(--type-caption); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--on);
+  transition: transform var(--t-fast) var(--spring), box-shadow var(--t-fast) var(--ease); }
+.cw-hdl.is-2 { --h: var(--h2, 75); --c: var(--c2); --on: #14161A; }
+.cw-hdl.is-nudged { --a: calc((var(--h) + var(--nudge, 0)) * 1deg); }
+.cw-hdl:hover, .cw-hdl.is-hover { box-shadow: var(--shadow-2), 0 0 0 1px var(--line), 0 0 0 var(--focus-gap) color-mix(in srgb, var(--text) 18%, transparent); }
+.cw-hdl.is-focus, .cw-hdl:focus-visible { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }
+.cw-hdl.is-drag { cursor: grabbing; z-index: 2; box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  transform: rotate(var(--a)) translateY(calc((var(--cw) - var(--cw-ring)) / -2)) rotate(calc(var(--a) * -1)) scale(1.18); }
+.cw-hdl.is-1 { z-index: 1; }
+.cwheel.is-one .cw-hdl.is-2 { display: none; }
+.cwheel.is-one .cw-mid { background: var(--c1); }
+
+.cw-wells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); width: 100%; }
+.cw-wells .well { cursor: default; }
+.cw-wells .well-c { display: grid; place-items: center; font: var(--type-caption); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--on-accent); }
+.cw-wells .well.is-2 .well-c { color: #14161A; }
+.cw-wells .well-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-wells .well.is-same { color: var(--text-2); }
+.cw-wells .well.is-same .well-c { background: transparent; box-shadow: inset 0 0 0 1px var(--text-3); color: var(--text-2); }
+.cw-body { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); width: 100%; min-width: 0; }
+.cw-side { display: flex; flex-direction: column; gap: var(--s-3); width: 100%; min-width: 0; }
+.cw-hint { font: var(--type-label); color: var(--text-2); }
+@container (min-width: 420px) {
+  .cw-body { flex-direction: row; align-items: center; gap: var(--s-6); }
+  .cw-side { flex: 1; max-width: 280px; }
+  .cw-wells { grid-template-columns: 1fr; }
+}
+.cwheel > .note-ok, .cwheel > .apick-note { align-self: flex-start; }
+@container (max-width: 359px) { .cw-wells { grid-template-columns: 1fr; } }
