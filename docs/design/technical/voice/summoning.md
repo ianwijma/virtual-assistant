@@ -164,6 +164,11 @@ A shortcut also mutes the microphone for the assistant.
 - **A desktop that listens always still needs the wake word,** and
   accepts only its owner's voice, by
   [speaker identification](speaker-identification.md).
+- **The owner's voice is checked on the wake word only.** A follow-up
+  after a "keep listening" tag may come from anyone, as on any device.
+  Once the conversation ends, the wake word is needed again, and the
+  owner's voice with it.
+- **It listens for the wake word only while the computer is unlocked.**
 - **It pauses while another application records from the microphone,**
   such as a call. On Linux the client watches PipeWire for capture
   streams. It is assumed that call applications mark themselves as

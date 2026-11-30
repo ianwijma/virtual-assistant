@@ -17,7 +17,9 @@ our own look, not that of the desktop it runs on. See
 
 A computer can hold more than one account. A person switches between them
 with a passcode, which is also asked for when the client starts and when
-the computer is unlocked. The accounts can belong to different people in the
+the computer is unlocked. A person may choose to keep their account
+unlocked, so that the passcode is not asked at each unlock; this is off
+by default. The accounts can belong to different people in the
 household, or to one person on different servers, such as a home server
 and a work server. See
 [identity and sharing](../server/identity-and-sharing.md).

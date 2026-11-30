@@ -80,14 +80,11 @@ the owner.
    any newer layout the server sends. The admin panel stores nothing in
    the browser. [a2ui]
 
-2. On a desktop that always listens, who may give the follow-up after a
-   "keep listening" tag? This conflicts decisions 99, 172 and 618: a desktop
-   set to always listen answers only its owner, but after a "keep listening"
-   tag anyone may answer, with the permissions of the person who started.
-   On such a desktop a second speaker could then act with the owner's
-   permissions.
-   Suggested answer: on a desktop that always listens, the follow-up is also accepted only from the owner's voice. (from 2. Next)
-   [reply tags], [speaker identification]
+2. Reading: a desktop that always listens does so only while the
+   computer is unlocked. Where a computer holds several accounts, the
+   passcode is asked at each unlock, unless a person chooses to keep
+   their account unlocked, which is off by default. [summoning],
+   [desktop], [identity]
 
 ## 1. Now
 

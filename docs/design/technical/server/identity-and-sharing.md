@@ -94,7 +94,9 @@ There are two kinds of device:
 - **Several accounts on one device.** A computer can hold more than one
   account. Each account has its own passcode of four to six digits. It is
   asked for when switching to that account, when the client starts, and
-  when the computer is unlocked. The accounts can be different people in
+  when the computer is unlocked. A person may choose to keep their
+  account unlocked, so that the passcode is not asked at each unlock;
+  this is off by default. The accounts can be different people in
   one household, or one person's accounts on different servers.
 - **The account switch** shows the people as photos in their rings, and
   then asks for the passcode. The accounts offered are those signed in

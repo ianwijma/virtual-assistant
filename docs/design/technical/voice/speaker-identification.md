@@ -31,7 +31,7 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   [identity and sharing](../server/identity-and-sharing.md).
 - It is not needed on a personal device, where the owner is known. The
   exception is a desktop set to always listen, which answers only its
-  owner. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
+  owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 The expected technology is voice embeddings with sherpa-onnx, matched
 against voices enrolled per person.
@@ -88,10 +88,4 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- On a desktop that always listens, who may give the follow-up after a
-  "keep listening" tag? This conflicts decisions 99, 172 and 618: a desktop
-  set to always listen answers only its owner, but after a "keep listening"
-  tag anyone may answer, with the permissions of the person who started.
-  On such a desktop a second speaker could then act with the owner's
-  permissions.
-  Suggested answer: on a desktop that always listens, the follow-up is also accepted only from the owner's voice. (from 2. Next)
+None at the moment.
