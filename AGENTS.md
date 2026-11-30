@@ -124,6 +124,9 @@ or approval about how something looks or moves comes with a preview.
 - Show each picture whole. Split a tall one into several pictures.
 - Show movement as a short film of the real motion, not as a row of
   stills.
+- A film of an animation is shown as mp4, at one third speed first and
+  then at normal speed. This holds for animations only, not for other
+  recordings.
 - Never draw a user interface with text characters.
 - This also holds for a technical question whose options differ in what
   a person sees on the screen.
@@ -135,6 +138,11 @@ or approval about how something looks or moves comes with a preview.
   built from them, then whole screens. Do not produce many things at once.
 - Show several clearly different designs of one thing and let the owner
   choose, before drawing many screens.
+- Components are reviewed four at a time, with the key picture of each
+  in the thread and one approve-or-change question per component.
+- A size, spacing or wording that is drawn on an approved page counts as
+  approved with the page. Only points with a real alternative are put to
+  the owner.
 - Present research as a report that is mostly visual, with little text,
   and end it with a recommendation.
 - Each subject has its own thread and its own pull request. When a
