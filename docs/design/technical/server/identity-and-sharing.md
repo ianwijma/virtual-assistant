@@ -19,6 +19,13 @@ The first release has these two roles only. A restricted role, for
 children, comes later. A guest is not a role: it is a voice the system
 does not recognise.
 
+**What a child may do,** once that role is added, after the first
+release: a child may talk to the assistants, use the household's lists,
+timers and broadcasts, and has their own chats. A child has no email, no
+clipboard history and no settings beyond their own look, gives no
+approvals, and cannot add devices or people. An admin can loosen each of
+these per child.
+
 An admin invites a person with an email address and a role. The person
 signs in with a one-time code like anyone else.
 
@@ -94,7 +101,9 @@ There are two kinds of device:
 - **Several accounts on one device.** A computer can hold more than one
   account. Each account has its own passcode of four to six digits. It is
   asked for when switching to that account, when the client starts, and
-  when the computer is unlocked. The accounts can be different people in
+  when the computer is unlocked. A person may choose to keep their
+  account unlocked, so that the passcode is not asked at each unlock;
+  this is off by default. The accounts can be different people in
   one household, or one person's accounts on different servers.
 - **The account switch** shows the people as photos in their rings, and
   then asks for the passcode. The accounts offered are those signed in
@@ -234,4 +243,7 @@ The settings model is in [settings](settings.md).
 
 ## Open questions
 
-- What a restricted role for children may do, once it is added.
+- Reading: a desktop that always listens does so only while the computer
+  is unlocked. Where a computer holds several accounts, the passcode is
+  asked at each unlock, unless a person chooses to keep their account
+  unlocked, which is off by default.

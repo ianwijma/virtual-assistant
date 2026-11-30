@@ -98,8 +98,7 @@ later. The figures can be improved later.
   there than on the stage and call board, and the column beside it is
   narrower.
 - **The character is central to the whole experience,** and it is
-  designed in a thread of its own. Its questions are kept below for that
-  thread and are not answered in this work.
+  designed in a thread of its own.
 - **The whole screen is the character's canvas.** The character is in
   one space behind and around what a screen shows, like a room.
 - **The character walks; it never jumps.** When a sheet or a change of
@@ -146,8 +145,9 @@ later. The figures can be improved later.
   [character control](../technical/voice/character-control.md).
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
-  art style is an option of the renderer on the same model and clips, and
-  can be added later, so nothing is redone when it comes. The
+  art style is a material and a pass over the picture, on the same model
+  and clips, and can be added later, so nothing is redone when it comes.
+  The
   twenty-three styles on
   [the style board](examples/character-style-board.html) stay as
   candidates. A switch between looks, such as a filter that makes a
@@ -166,10 +166,12 @@ later. The figures can be improved later.
   version. Plain glTF and other formats are not imported: without VRM's
   bone names and expressions a figure cannot walk or take the common
   tags.
-- **The figure is a VRM 1.0 model, made in Blender and drawn by our own
-  renderer.** It is exported from Blender with the VRM Add-on for
-  Blender, and the shared Rust core draws it. This is the second route
-  in the table below, and the format in
+- **The figure is a VRM 1.0 model, made in Blender, and drawn with
+  three.js and `@pixiv/three-vrm`** on a canvas in the shared web UI, on
+  every client. It is exported from Blender with the VRM Add-on for
+  Blender. The Rust core decides its pose and behaviour, so it acts the
+  same everywhere. This is the second route in the table below, and the
+  format in
   [character control](../technical/voice/character-control.md). How it
   is loaded, animated and drawn is in
   [the figure framework](../technical/figure/README.md).
@@ -199,6 +201,17 @@ later. The figures can be improved later.
   100 ms, as in [motion](motion.md). It does not walk. Its face still
   changes, blinks and speaks; only movement across the screen is
   replaced.
+- **Three things drive the figure together:** the expression tags in a
+  reply, events (what happens, in the conversation or outside it, such
+  as a notification or a card), and the character's own behaviour model. See [character](../technical/voice/character.md).
+- **The character has a behaviour of its own,** which runs on the device.
+  It walks about, looks around and does its own thing. After a long time
+  with nothing happening it may sleep for a few minutes and wake again.
+  When someone starts to talk to it, it turns, looks at them, may smile,
+  and listens.
+- **On Linux a simpler figure can be chosen as a setting,** for machines
+  where WebGL falls back to drawing in software. See
+  [the desktop client](../technical/clients/desktop.md#glass-over-the-desktop).
 
 ## The routes for the first figures
 
@@ -207,26 +220,32 @@ chosen; see the design above.
 
 | Route | Gains | Costs |
 |---|---|---|
-| Drawn parts in layers, moved by our own code in the shared core | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
-| A three-dimensional model in the VRM format, drawn by a small renderer of our own in the core | Ready-made expressions and mouth shapes, a free tool to make figures, one file | Graphics work in four clients, more power used on a tablet that is always on, each model's licence must be checked |
+| Drawn parts in layers, moved by our own code | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
+| A three-dimensional model in the VRM format | Ready-made expressions and mouth shapes, a free tool to make figures, one file, and a mature library to draw it in a web page | Checked on each web engine, more power used on a tablet that is always on, each model's licence must be checked |
 | dotLottie animations with their state machines | A free runtime on every platform, one file | The tools to make them are not open, and moving the mouth with speech is clumsy |
 
 Live2D and Spine are ruled out: their licences do not fit GPLv3 and
 hardware that is sold. Rive's runtimes fit, but its editor is closed
 and paid, so a person could not make their own figure freely.
 
+The figure is drawn in the one web UI shared by every client, with
+three.js and `@pixiv/three-vrm`, and is checked on each engine: WebKitGTK
+on Linux, the Android web view and browsers. The other two routes have a
+browser library too, PixiJS 8 (MIT) or a plain canvas for layered parts,
+and `dotlottie-web` (MIT) for dotLottie. This is verified from
+documentation in
+[a JavaScript front end](../../reference/javascript-front-end.md).
+
 ## Verified and assumed
 
 Verified on 28 November 2026, from each project's own pages:
 
 - The Rive runtimes, dotlottie-rs and ThorVG are under the MIT licence.
-  Filament and SceneView are under Apache 2.0. wgpu and three-vrm are
-  under MIT or Apache 2.0.
+  three-vrm is under MIT.
 - Live2D needs a signed release licence, and Spine needs every user of
   the product to hold an editor licence.
 - VRM 1.0 has presets for moods, for five mouth shapes, for blinking and
   for where the eyes look.
-- About 7% of Android devices have no Vulkan.
 
 Verified on 29 November 2026:
 
@@ -238,9 +257,9 @@ Verified on 29 November 2026:
 
 Assumed:
 
-- A renderer of our own for a model with blend shapes is a few thousand
-  lines, and Slint can show its output. Slint's interface for this is
-  marked unstable.
+- three.js and three-vrm draw a figure within the budget in the web view
+  of each client. The first build task tries it; see
+  [the desktop client](../technical/clients/desktop.md#the-first-build-task).
 - A VRM 0.x file can be converted to 1.0 by the server on import, without
   Blender. No converter in Rust was checked.
 - An agent can build a simple chibi figure through Blender's Python

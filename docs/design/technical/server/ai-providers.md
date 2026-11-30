@@ -49,6 +49,33 @@ the server: the program, the container image or a sold box. The
 installs it when wanted, and it carries the tool's sign-in, so an admin
 never needs a terminal. Every device can then use it, and nothing depends on a desktop being on.
 
+- **The server downloads the vendor's own signed release** into a tools
+  folder in its data. In a container that is on the persistent volume.
+- **Sign-in is done from the admin panel.** It shows the device code or
+  the sign-in link and passes the pasted code to the tool. The tool keeps
+  its own credential file.
+- **One shared subscription of an admin may serve the household.** The
+  owner chose this knowing two risks from Anthropic's terms, set out
+  below: a subscription is meant for "ordinary, individual usage", and
+  the terms do not allow another application to offer the sign-in of a
+  Claude plan or to send requests through it. The account could be
+  closed. The admin panel states both risks where the sign-in is made.
+- **API keys are the other way.**
+
+Verified from
+[Anthropic's legal page](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+on 30 November 2026:
+
+- The advertised usage limits of a subscription assume "ordinary,
+  individual usage".
+- Third-party developers may not offer Claude.ai login in their own
+  applications, route requests through Free, Pro, Max or Ultra plan credentials
+  on behalf of their users, or collect, store or pass on those
+  credentials.
+- The same page says this does not stop a person from signing in to the
+  unmodified Claude Code program with their own subscription, also where a
+  platform hosts that program, under stated conditions.
+
 ## Confirmation
 
 An assistant does not ask for confirmation before it acts, for now, with
@@ -62,9 +89,13 @@ directly. Confirmation is added when
 a tool arrives that needs it, or when use shows that one does. The gateway
 every tool call passes is where it would be added.
 
+## A2UI screens
+
+The model writes a screen in A2UI's compact text format, "Express". The
+server compiles it into A2UI JSON, checks it against our catalog, and
+sends it back to the model to fix when it is wrong. This is one path for
+every provider, command-line tools included. See [A2UI](../a2ui.md).
+
 ## Open questions
 
-- How a vendor's command-line tool is installed and signed in to from
-  the admin panel, including inside a container. This is research still
-  to do.
-- How each provider produces A2UI screens. See [A2UI](../a2ui.md).
+None at the moment.

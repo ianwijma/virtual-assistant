@@ -67,11 +67,11 @@ change while it is built.
   estimate and the mouth follows loudness. When timings are wanted,
   Piper's alignments through its own library are the first to try. See
   [text to speech](text-to-speech.md).
-- **The voice page uses the shared renderer, compiled to WebAssembly,**
-  through wgpu's WebGPU backend, or WebGL2 in a browser without WebGPU.
-  Whether it runs well enough on the browser of a tablet of about five years old is measured
-  when the voice page is built, after the first release; three-vrm is
-  the fallback. See [voice page](../clients/web-voice.md).
+- **The figure is drawn with three.js and `@pixiv/three-vrm`** on a
+  canvas in the shared web UI, on every client: the desktop, the phone
+  and tablet app, and later the voice page. The Rust core decides the
+  pose and the behaviour, so the character acts the same on every
+  client. See [the figure framework](../figure/README.md).
 
 ## Three sources of control
 
@@ -83,9 +83,9 @@ The character on a device is moved by three things at once:
 | The voice | The mouth, while the character speaks | On the device, from the audio it plays |
 | The system | The state (idle, listening, thinking and so on), reactions to events, walking to stay in view, blinking and breathing | On the device, from messages the server already sends and from the screen's layout |
 
-The server checks and times the tags. The device does all the
-animation, in the shared Rust core, so that the character behaves the
-same on every client.
+The server checks and times the tags. The device works out all the
+animation in the shared Rust core, so that the character behaves the
+same on every client, and the web UI draws the pose it is given.
 
 ## The figure package and its manifest
 
@@ -200,7 +200,7 @@ the name of a common tag or of a tag of the system, such as `[[listen]]`.
 **Fallbacks.** The model is told only the tags the figure has, so a
 missing tag is rare. A fallback is used when a tag cannot be shown where
 it is: a gesture that needs arms, on a device that shows only the head;
-or a tag that a device's renderer is too old for. The order:
+or a tag that a device's app is too old for. The order:
 
 1. The tag's own fallback, from the manifest.
 2. A fixed table for the common tags, such as laugh to smile and wink to
@@ -308,7 +308,7 @@ sentences need none; use at most one in a sentence.
   character tags. The capability "Character" grows a detail: which view
   of the character the device shows (the whole figure on a stage, the
   figure without room to walk, or only the head), and which manifest
-  format its renderer knows. Tags that need what the view cannot show
+  format its app knows. Tags that need what the view cannot show
   are left out of the prompt.
 - **The model's history keeps the tags** of the clauses that were heard,
   so it sees what the character did.
@@ -344,14 +344,17 @@ text for every voice; timings from the voice come later.
   it. The device knows when each clause starts to play, and fires the
   tag at that moment by its own clock.
 - **A tag before any words** takes effect when the first clause starts.
-  **A tag at the end** takes effect when the last clause ends.
-- **A typed reply,** shown and not spoken, fires each tag as its clause
-  appears.
+  **A tag at the end** takes effect when the last clause has finished
+  playing.
+- **A typed reply,** shown and not spoken, fires each tag when its place
+  in the text is shown, and "keep listening" and "end" when the message
+  is complete.
 - **When the person interrupts,** the tags of clauses not yet played are
   dropped, as the clauses themselves are.
-- Cutting the clause at every tag would line the tag up exactly, but
-  makes shorter clauses, more calls to the voice, and flatter speech. It
-  is not used.
+- **A tag never cuts the clause.** Cutting at every tag would line the
+  tag up exactly, but makes shorter clauses, more calls to the voice, and
+  speech that sounds broken. Tags and speech are timed without
+  compromising the voice.
 
 ## The mouth
 
@@ -442,7 +445,7 @@ finer detail, with the channels and the computed movement, in
   at its new place, instead of walking. See
   [assistant visuals](../../visual/assistant-visuals.md).
 
-## The figure format and the renderer
+## The figure format and how it is drawn
 
 **The format is VRM 1.0.** A VRM file is a glTF 2.0 file with extensions.
 What VRM gives that plain glTF does not:
@@ -472,25 +475,26 @@ Plain glTF would need all of this invented by us, in the manifest. VRM
 5. Run a check tool from the repository, which tests the manifest
    against the model and the budgets.
 
-**What the shared Rust core does,** in a crate of its own, used by every
+**What the shared Rust core does,** in the `figure` crate, used by every
 client that shows the character:
 
 - Load and check a figure package, and keep it by its hash.
-- Skin the mesh and blend the shapes.
 - Sample and blend clips, with the channels as masks.
-- Run the layers and the states.
-- Spring bones, gaze and the mouth.
-- Draw with a toon material and outlines, through wgpu, which uses
-  Vulkan, Metal, OpenGL ES or the browser's graphics.
-- Hand the picture to each client: Slint on the desktop, a surface in
-  the Android shell, a canvas in a browser. The voice page uses this
-  renderer too, compiled to WebAssembly.
+- Run the layers, the states and the behaviour.
+- Gaze and the mouth.
+- Hand the pose to the web UI each frame: the bones and the face's
+  weights.
 
-Own code on wgpu is the choice, with three-vrm and bevy_vrm as references
-for how VRM is read. Bevy with bevy_vrm is the fallback if our own
-renderer takes too long. It brings a whole game engine with it, and
-draws through the same wgpu; [standards](../figure/standards.md)
-names Filament as the fallback instead, fed the pose by the Rust core.
+**What the web UI does,** in a small TypeScript module of the shared
+component library:
+
+- Own the canvas, and load the `.vrm` with three.js and three-vrm.
+- Apply the pose it is given, and draw the figure in its painted colours
+  through WebGL 2.
+
+Which side runs the spring bones, and how the pose crosses to the page
+each frame, is an open question in
+[the figure framework](../figure/README.md#open-questions).
 
 **Budgets for a tablet that is always on** are in
 [rendering](../figure/rendering.md), with the frame rates. They are
@@ -498,12 +502,12 @@ starting points, to be measured on a real tablet of about five years old. Only t
 character's part of the screen is drawn again; the backdrop and the glass
 are separate.
 
-How the crate is split, what each client gives it, and how the figure is
-animated and drawn are set out in
+What each client gives the framework, and how the figure is animated and
+drawn, are set out in
 [the figure framework](../figure/README.md).
 
-**An art style, such as the two-dimensional look,** is an option of the
-renderer, not another figure: for the two-dimensional look, MToon's flat
+**An art style, such as the two-dimensional look,** is a material and a
+pass over the picture, not another figure: for the two-dimensional look, MToon's flat
 shading and outlines, flat light, and a pose that changes on every other
 frame, as in drawn animation. The same model and clips are used. The
 first release chooses no style and draws the figures in their painted
@@ -516,7 +520,7 @@ colours with ordinary soft shading; a style can be added later.
 | [ChatVRM](https://github.com/pixiv/ChatVRM) (pixiv, MIT, archived) | The prompt lists five moods, `[happy]` and so on, with example lines. The mouth opens with the loudness of the audio as it plays. Blinking stops while a mood shows | A short list with examples; loudness on the device | Moods as the only kind of tag |
 | [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) (MIT, its Live2D samples apart) | Each model has a map of mood words to its expressions. The words go into the system prompt as `[joy]`, `[anger]`, and are cut out before speech. Loudness is computed on the server every 20 ms and sent with the audio | Tags per figure, offered to the model from the figure itself | Live2D; loudness on the server |
 | [SillyTavern character expressions](https://docs.sillytavern.app/extensions/expression-images/) (AGPL-3.0) | A classifier, or the main model, picks one of up to 28 moods for the whole message after it is written. A fallback picture shows for a mood without one | The fallback | One mood per message, and a second call that adds latency |
-| [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | A library, not an assistant: VRM expressions, gaze, spring bones and MToon in the browser | A reference for reading VRM | |
+| [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | A library, not an assistant: VRM expressions, gaze, spring bones and MToon in the browser | What draws our figures, with three.js | |
 | Tags in voices | ElevenLabs v3 has tags such as `[laughs]` in the text, not on its standard streaming connection. Cartesia has `[laughter]` and a mood tag, the mood in beta | Later, a tag could make the voice laugh too | |
 | [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) (MIT), [uLipSync](https://github.com/hecomi/uLipSync) (MIT) | Mouth shapes from audio: Rhubarb from a whole recording, uLipSync live, inside Unity | The idea for later analysis on the device | Rhubarb for live speech |
 
@@ -542,8 +546,8 @@ Verified on 29 November 2026, from each project's own pages and source:
   changed, and a licence link.
 - Licences, from GitHub: three-vrm, UniVRM, the VRM Add-on for Blender,
   uLipSync, ChatVRM and Open-LLM-VTuber are MIT; Open-LLM-VTuber's
-  Live2D samples are apart. Rhubarb Lip Sync is MIT. bevy_vrm, Bevy,
-  wgpu and the gltf crate are under MIT or Apache 2.0, from crates.io.
+  Live2D samples are apart. Rhubarb Lip Sync is MIT. The gltf crate is
+  under MIT or Apache 2.0, from crates.io.
   sherpa-onnx and Kokoro are Apache 2.0. Piper's current engine,
   piper1-gpl, is GPL-3.0; the voices carry their own terms. SillyTavern
   is AGPL-3.0.
@@ -568,10 +572,6 @@ Verified on 29 November 2026, from each project's own pages and source:
   of generated speech. Checked again on 29 November 2026 in its c-api.h:
   no text-to-speech call returns timings. Its forced aligner times words
   in existing audio, which is a separate tool.
-- wgpu runs in a browser through WebAssembly, on WebGPU or on WebGL2,
-  which lacks some features. The backend is chosen when the code is
-  built, by a Cargo feature. From wgpu's documentation for the web, 29
-  November 2026.
 - Creative Commons lists CC BY-SA 4.0 as compatible with GPLv3, one way
   only: from CC BY-SA 4.0 into GPLv3. From its wiki page on the matter,
   29 November 2026.
@@ -593,11 +593,16 @@ Assumed:
 - The VRM specification itself may be implemented freely. Its
   repository states no licence, checked again on 29 November 2026; the
   VRM Public License covers models, not the specification.
-- WebGL2 in the browser of a tablet of about five years old is fast enough for the character.
-  Nothing was measured.
+- WebGL 2 in the web view of a tablet of about five years old is fast
+  enough for the character. Nothing was measured.
 - The budgets keep a tablet of about five years old cool and its frame rate steady. No
   measurements were found.
 
 ## Open questions
 
-None at the moment.
+- Reading: "tags and speech should be timed without compromising on the
+  voice" means that the speech is never cut or broken for a tag. A tag
+  does not start a new clause. Its moment is estimated from its place in
+  the text, and exact timings from the voice are used later, where a
+  voice gives them. This replaces the cut of decision 725; a tag with no
+  audio after it still fires, as decision 750 says.

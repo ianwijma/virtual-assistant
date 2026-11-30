@@ -3,7 +3,7 @@
 How things move, and what is heard and felt. Part of
 [the visual design](README.md).
 
-Status: agreed. What each toolkit can do is found out during the build.
+Status: agreed. What the web engine of each platform can do is found out during the build.
 
 ## Design
 
@@ -25,7 +25,7 @@ Status: agreed. What each toolkit can do is found out during the build.
   app has not stopped.
 - **Reduced motion is used in two cases:** when the device's own setting
   asks for it, and when a person switches it on for a device in our
-  settings. A device is not measured; on an old tablet it is switched on
+  settings. A device is not measured; on a slow device it is switched on
   by hand.
 - **Motion never makes a person wait.** An animation does not block
   input: a person can act while it runs.
@@ -33,9 +33,10 @@ Status: agreed. What each toolkit can do is found out during the build.
   80 ms. It is drawn and takes typing at once; the animation does not
   delay it. See [desktop](../technical/clients/desktop.md).
 - **Sounds and vibration are switched on per device.**
-- **Whether a toolkit can grow one thing out of another is found out
-  while each client is built.**
-- **Where a toolkit cannot grow one thing out of another,** a sheet rises
+- **Whether the web engine of a platform can grow one thing out of
+  another is found out while each client is built.** In WebKitGTK our
+  demos do it with `clip-path` and `@property`.
+- **Where the engine cannot grow one thing out of another,** a sheet rises
   from below and a page fades in.
 - **Sheets, things that are pressed and small marks that appear or
   change end with the light overshoot.** A dot that arrives and a count
@@ -50,7 +51,7 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **A menu unfolds out of its control.** It starts as the size and
   place of the field or button that opened it and opens out to its full
   size, with the light overshoot, and its items fade in together as it
-  opens. It folds back into the control more quickly. Where a toolkit
+  opens. It folds back into the control more quickly. Where the engine
   cannot do this, the menu grows from the edge of its control. This is
   "C" in [the menu opening film](components/motion/menu-opening.html).
 - **A part that grows in a state moves nothing around it.** The room for
@@ -87,7 +88,9 @@ added to its address. The owner has approved them.
   that talking to an assistant feels like a conversation and not like
   operating a machine.
 - **There is a small set of sounds of our own.** They are plain tones
-  for now, and are replaced later or before the first release.
+  for now, and are replaced later or before the first release. They are
+  under CC BY-SA 4.0. See
+  [licensing](../technical/licensing-and-hardware.md#bundled-assets).
 - **The sounds of a conversation are off unless switched on,** such as
   the tone when an assistant starts to listen. The screen shows those.
 - **Every other sound is on unless switched off,** such as a

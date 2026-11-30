@@ -8,7 +8,16 @@ Status: draft. The message set is not designed yet.
 
 - Every device holds one WebSocket connection to the server.
 - Message types live in the `protocol` crate, which every Rust binary
-  imports. Swift and Kotlin shells get them through generated bindings.
+  imports. The TypeScript UI gets them generated from Rust.
+- **There is one message interface to the server,** used by every client
+  and by the admin panel. There is no separate interface for admins.
+  Being an admin is a permission of the signed-in person, not another way
+  in.
+- **The server checks every message against what the sender may do,** the
+  person and the device together. A client cannot reach what its person is
+  not allowed, whatever the client shows. A client hides or greys out what
+  is not allowed as a courtesy only; the check is the server's. See
+  [identity and sharing](identity-and-sharing.md).
 - A device acts as a node of the server:
   - it **sends events up**, such as a copied item or a desktop
     notification;
@@ -149,7 +158,7 @@ components that its version knows.
 
 ## Open questions
 
-- Whether audio on the same connection is fast enough, or needs its own.
-  To be measured when the first voice device exists.
-- Whether JSON is fast enough for sync of large histories, or a compact
-  format is needed.
+- Whether audio on the same connection is fast enough, or needs a
+  separate audio connection, and whether JSON is fast enough for sync of
+  large histories, or a compact sync format is needed. To be measured
+  when the first devices exist.

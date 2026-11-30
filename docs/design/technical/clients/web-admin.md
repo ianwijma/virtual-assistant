@@ -28,6 +28,17 @@ fulfils "a screen for every setting".
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
 
+## What it keeps in the browser
+
+The admin panel keeps no data in the browser. Its Rust layer holds the
+protocol, the message interface and the state of the screen, and every
+visit loads from the server.
+
+- **The browser keeps only preferences of the page itself,** such as the
+  accent colour and light or dark. It may also keep the profile photo of
+  the signed-in person.
+- **No setting of the system is stored in the browser.**
+
 ## Who uses it
 
 - **Every member can sign in** and manage their own settings and their
@@ -84,6 +95,12 @@ are a plain list under the search field.
   sensitivity of the wake word, and a button to test each. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **The AI providers page** states two risks where a Claude subscription
+  is signed in: a subscription is meant for ordinary, individual use, so
+  shared household use can put the account at risk; and Anthropic's terms
+  do not allow another application to offer the sign-in of a Claude plan
+  or to send requests through it. See
+  [AI providers](../server/ai-providers.md#where-a-subscription-runs).
 - **A gallery's page** holds its pictures, which devices it is assigned to,
   and how often the pictures change: every 5 minutes at first, set per
   gallery from one minute to a day. See
@@ -145,7 +162,20 @@ there and then.
 
 ## How it is built
 
-Rust compiled to WebAssembly, using Leptos.
+A TypeScript front end, drawn with the shared component library, written
+in React, and served by the server. It has the Rust data layer in the
+browser, compiled to WebAssembly, so that every client and the admin
+panel share the same Rust data layer. In the apps the layer lives inside
+Tauri. In the admin panel it lives in the page and speaks the shared
+message interface to the server over a WebSocket. The server checks each
+message against what the signed-in person and the device may do. A
+person who is not an admin can open it and sees their own part. See
+[protocol](../server/protocol.md).
+
+The browser build of the core is therefore part of the first release,
+and the admin panel is where it is proved to build and run. What a page
+can and cannot do is in [the Rust core in a
+browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 

@@ -25,6 +25,12 @@ rules.
   authored; the rest is computed: walking to stay in view, turning to a
   card and looking at it, reacting to what is shown, and fitting each
   view.
+- **The character has a behaviour of its own,** run by the behaviour
+  layer on the device. It walks about, looks around and does its own
+  thing. After a long time with nothing happening, such as half an hour,
+  it may sleep for a few minutes and wake again. When someone starts to
+  talk to it, it turns, looks at them, may smile, and listens. See
+  [character](../voice/character.md).
 - **A figure sleeps standing, with its head bowed,** as built. Its sleep
   clip is that pose, for all three figures.
 - **The arms are short, as built,** and that is accepted. Pointing uses a
@@ -70,7 +76,9 @@ the face. Each layer works on the result of the layers before it.
 | 8. Springs | The pose so far | Feelers, gills, a tail and wing tips that swing | Simulated last |
 
 This is the order three-vrm uses too: the humanoid, look-at,
-expressions, node constraints, then spring bones.
+expressions, node constraints, then spring bones. three-vrm draws the
+figure and has its own spring bones and look-at; which side runs the
+springs and the look-at is an open question below.
 
 The six layers of [character control](../voice/character-control.md) map
 onto these: state is the base; movement is locomotion and turning;
@@ -225,10 +233,12 @@ enum Target {
 | A timer or alarm rings | Point at its card while it rings, and look between the card and the person |
 | The assistant speaks | Face the person and look at them; glance at the card shown in this reply as the reply starts |
 | The device listens | Face the person, lean in, look at them |
+| Someone starts to talk to it | Turn to them, look at them, perhaps smile, and listen |
 | A movement tag | The tag's meaning turned into a place or a target: coming closer moves to the front of the depth range, stepping back to the back, pacing walks a short way and back, looking at what it shows looks at the focus |
 | The person touches the figure | A small reaction, such as a smile or a wave. It does not start listening or a conversation |
 | Idle, nothing shown, on a stage | Now and then, every 20 to 60 seconds, a small walk within its home area, or a look around |
-| The room is dark, or nobody has spoken for a long time | The asleep pose, and no wandering |
+| Nothing has happened for a long time, such as half an hour | It may sleep for a few minutes, in the asleep pose, and wake again by itself |
+| The room is dark | The asleep pose, and no wandering |
 | Reduced motion | A new place is reached by a fade; no wandering |
 
 **Finding a free place.** The layer tries places along the floor, at a
@@ -295,7 +305,7 @@ Eight clips a figure. How the states use them:
 | Follow-up | Listen | Attentive, eyes on the person |
 | Thinking | Think | Eyes up |
 | Speaking | Stand and idle, with tags | The mouth |
-| Muted | Stand, held still: no idle shifts or wandering | A closed mouth. The renderer dims the whole figure, as if the lights went off |
+| Muted | Stand, held still: no idle shifts or wandering | A closed mouth. The whole figure is drawn dimmer, as if the lights went off |
 | Waiting | Think, at part weight | Eyes on the column |
 | Not recognised, home not reachable | Stand, with a computed tilt of the head | Puzzled |
 | Refusing | Stand, with a computed shake of the head | Sad |
@@ -324,7 +334,8 @@ Verified on 29 November 2026:
 Assumed:
 
 - That the timings and numbers above (0.5 seconds for a late tag, 15% of
-  the figure covered, the 60 to 30 to 10 share of the gaze) feel right.
+  the figure covered, the 60 to 30 to 10 share of the gaze, half an hour
+  before it may sleep) feel right.
   They are starting points, to be tuned on the tablet.
 - That aiming the upper arm reads as pointing on a chibi's short arms.
 - That eight clips a figure are enough for the character to feel alive,
@@ -332,4 +343,10 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- How does the pose cross from the Rust core to the page each frame, and
+  which side runs the spring bones? three-vrm has its own spring bones
+  and look-at.
+  Suggested answer: the `figure` crate is compiled to WebAssembly and
+  runs in the page beside three.js, as the core already builds for the
+  browser (decision 709). It hands over the bones and the face's weights
+  each frame. three-vrm runs the spring bones and applies look-at.

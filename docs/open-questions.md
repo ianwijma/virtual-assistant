@@ -67,9 +67,56 @@ comes after that.
 
 These are readings of earlier answers and answers an agent suggests. A
 reading stands as written in the design unless corrected. A suggested
-answer waits for the owner's approval.
+answer waits for the owner's approval. Earlier readings are confirmed by
+the owner.
 
-None at the moment.
+1. Reading: lists and timers work in full while the server cannot be
+   reached, in the clients that store data: the desktop client and the
+   phone and tablet app. A running timer keeps running on the device, a
+   list the device knows is kept on the device, and at the next sync
+   independent changes are all kept, while for two changes to the same
+   item the first one accepted stands. For that, the layouts of our own
+   feature screens ship inside those client builds, and the client keeps
+   any newer layout the server sends. The admin panel stores nothing in
+   the browser. [a2ui]
+
+2. Reading: a desktop that always listens does so only while the
+   computer is unlocked. Where a computer holds several accounts, the
+   passcode is asked at each unlock, unless a person chooses to keep
+   their account unlocked, which is off by default. [summoning],
+   [desktop], [identity]
+
+3. Reading: UniFFI is used for the Kotlin bindings if it works in the
+   build. If it does not, the bindings are written by hand over JNI.
+   [repository]
+
+4. Reading: an admin can set after how long the database copies made
+   before updates are removed, and can switch that removal off. [server],
+   [visual admin panel]
+
+5. Reading: "tags and speech should be timed without compromising on the
+   voice" means that the speech is never cut or broken for a tag. A tag
+   does not start a new clause. Its moment is estimated from its place in
+   the text, and exact timings from the voice are used later, where a
+   voice gives them. This replaces the cut of decision 725; a tag with no
+   audio after it still fires, as decision 750 says. [reply tags],
+   [character control], [text to speech]
+
+6. How does the pose of the figure cross from the Rust core to the page
+   each frame, and which side runs the spring bones? three-vrm has its
+   own spring bones and look-at.
+   Suggested answer: the `figure` crate is compiled to WebAssembly and
+   runs in the page beside three.js, as the core already builds for the
+   browser (decision 709). It hands over the bones and the face's weights
+   each frame. three-vrm runs the spring bones and applies look-at.
+   (from 2. Next) [figure framework], [figure animation]
+
+7. What is the simpler figure that a person on Linux can choose as a
+   setting, where WebGL draws in software?
+   Suggested answer: the same figure drawn more cheaply, as a figure over
+   the budget is: a lower resolution, no outline and the idle frame rate.
+   Where that is still too slow, the still picture, with the ring for the
+   mouth. (from 3. Later) [figure rendering]
 
 ## 1. Now
 
@@ -77,54 +124,56 @@ None at the moment.
 
 ## 2. Next
 
-1. Which base components does the catalog hold at the first release, and
+### Described screens
+
+8. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-2. How is what a person enters in a composed card checked and sent back to
+9. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
+
+### Clients
+
+10. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+   or one canvas that draws the blur on the graphics card? The owner
+   chooses after the first build task. [desktop], [glass], [clients]
 
 ## 3. Later
 
 ### Data and settings
 
-3. Sealed data and a password manager, after the first release: data
+11. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
 
 ### Identity and guests
 
-4. What a restricted role for children may do, once it is added.
-   [identity]
 
 ### Voice and the character
 
-5. Long-term memory after the first release: what is kept, when it is
-   forgotten, and how conversations are compacted. [assistants]
-6. How much power does the figure use on a tablet that is on all day? It
+12. How much power does the figure use on a tablet that is on all day? It
    is measured once the figure runs on a tablet. [figure rendering]
 
 ### Clients
 
-7. The App Store's terms conflict with the GPL. How is the project's own
-   iOS build published? To be worked out before iOS is built. [mobile]
 
 ### Described screens, tokens and the repository
 
-8. Where the translations live, when a second language is added. English
-   is the only language at first, so this is not worked out now: one
-   folder at the root with a text direction for each language, or in each
-   crate and app that uses them. [repository]
-9. The build order of the parts. There is no roadmap yet; it is decided
-   after the technical details are clear. [repository]
-10. The layout of the repository as a monorepo of crates and applications,
-   with the names of its folders. An agent proposes it when
-   implementation starts, since the owner is not a Rust developer and
-   wants guidance. [repository]
-11. Which of the listed crates that could be published are published
-   after the first release, and how publishing works then: the name, the
-   account that owns it on crates.io, who keeps it up, and what it costs
-   the project. [repository]
+13. Where the translations live, when a second language is added. English
+    is the only language at first, so this is not worked out now. The
+    strings could sit in one folder at the root with a text direction for
+    each language, or in each crate and app that uses them. The owner does
+    not want this worked out before a second language is added.
+    [repository]
+14. The layout of the repository as a monorepo of crates and applications,
+    with the names of its folders. An agent proposes it when
+    implementation starts, since the owner is not a Rust developer and
+    wants guidance. The owner wants this worked out when implementation
+    starts, not in the design phase. [repository]
+15. Which web address does the project use? heem.com, heem.app, heem.nl
+    and heem.dev are taken. A prefix is likely, such as getheem.com.
+    [visual identity], [repository]
 
 ## 4. Proposals to review
 
@@ -157,127 +206,36 @@ product, not a complete study.
 
 ### Data and settings
 
-12. Which database the server uses, and how search stays fast over years
-   of history. The owner leans towards PostgreSQL, for being open source
-   and for its extensions such as time series, unless there is a strong
-   case for SQLite. Also whether following several logs is simple enough,
-   checked together with the choice. [server], [data], [clipboard]
-13. How the server program replaces itself and restarts safely, and how it
-   is rolled back when a new version fails to start. [server]
-14. How a vendor's command-line tool is installed and signed in to from
-   the admin panel, including inside a container. [ai providers]
-15. How the vault encrypts its secrets, so that control of the running
-   server does not expose them, and where that key is kept. Kept small;
-   if it slows the work, the first release relies on disk encryption.
-   [vault]
-16. Whether audio on the device's connection is fast enough, and whether
-   JSON is fast enough for syncing large histories. To be measured when
-   the first devices exist. [protocol]
+16. Whether audio on the same connection is fast enough, or needs a
+    separate audio connection, and whether JSON is fast enough for sync of
+    large histories, or a compact sync format is needed. To be measured
+    when the first devices exist. [protocol]
 
 ### Identity and guests
 
-17. Whether finding the server by mDNS works reliably from the Android and
-   iOS apps, and on home networks that separate Wi-Fi clients.
-   [pairing]
 
 ### Notifications and approvals
 
-18. How notifications reach a phone when the app is closed. To compare:
-   what works on Android without Google's push service, what iOS allows,
-   and simply accepting Google's and Apple's push services with a small
-   relay if one is needed. Include what happens when the connection is
-   lost. [mobile]
-19. Signing in with Google or Microsoft for email, after the first
-   release: who registers the application with each company, and what
-   Google's review of applications that read mail involves. [email]
-20. Whether a notification can open the email in the person's own email
-   application, on a phone and on a desktop. [email]
 
 ### Voice and the character
 
-21. Which wake word detector to use, and whether a detection is confirmed
-   by transcribing the same audio. Wake words are typed in freely, so the
-   detector must accept any word. Finding the wake word in the transcript
-   is the fallback, though transcripts can get the word wrong. Also:
-   whether training a device per person, from several places in the room,
-   improves detection. [wake word]
-22. Which small local speech-to-text model and small local voice are the
-   defaults, which better ones are suggested in set-up, and which of them
-   have licences that allow selling hardware. [speech to text],
-   [text to speech], [licensing]
-23. Echo: how a device ignores its own voice while it speaks and still
-   hears another voice, so that "stop" works. [voice]
-24. How a desktop that listens always knows that it is being spoken to,
-   and not a colleague or a call. [summoning]
-25. Does our own wgpu renderer draw a skinned, morphing figure inside
-   the Compose app on a tablet through OpenGL ES 3.0,
-   survive the app going to the background and back, and stay under
-   8 ms a frame? And does Slint show it with a correct transparent edge
-   on Linux? Two small experiments answer it; if OpenGL ES fails, the
-   same is tried with Filament. [figure standards]
-26. Can glass blur the character's figure on each client, and at what
-   cost? On Android that needs a `TextureView` rather than a
-   `SurfaceView`; on Linux, Slint blurring a texture from wgpu; in a
-   browser, glass over a canvas. [figure rendering]
+17. Can CSS glass blur the figure's canvas in each web engine, and at what
+   cost? The first build task holds a test page for CSS glass over the
+   figure's canvas (decision 730). [figure rendering]
 
 ### Clients
 
-27. How notifications, clipboard access, global hotkeys and window control
-   work across Linux desktops on X11 and Wayland. The limits on Wayland
-   are a known risk. It includes two things that Wayland keeps from an
-   ordinary window: placing the stack of notification cards at the top
-   right, and knowing which screen holds the pointer. [desktop]
-28. How our own Wayland code reaches the window that Slint makes, to ask
-   for the blur behind it, and whether it can be made to work in the
-   renderers that have the blur. [desktop]
-29. Whether the desktop of the owner's machine, from before COSMIC,
-   supports the blur protocol at all. [desktop]
-30. Whether an iPad can read the light in the room, as the dark setting
-   needs. Without it, an iPad uses the hours. [household tablet]
-31. Whether the shared Rust core can be compiled for the browser, so that
-   a later voice page reuses the core and the components, as the admin
-   panel already does with Rust and Leptos. Nothing has been checked. The
-   alternative is a small page that only relays audio. [voice page]
-32. How copied HTML is drawn with its formatting, safely, on each
-   platform: a sandboxed frame in a browser, and whatever the Rust
-   desktop client and the phone apps can use. Until it is answered the
-   preview shows the markup as plain text with one line that says so,
-   and nothing in it can act. Drawn on [the clipboard item
-   page](design/visual/components/composed/clipboard-item.html).
-   [clipboard]
-33. How the admin panel and the voice page get HTTPS that a browser
-   trusts, for a non-technical person. To compare: certificates through
-   Tailscale, a proxy domain per installation that the project provides,
-   the person's own certificates, accepting the browser's warning at
-   first, the server's own certificate authority, and any other way
-   found. The proxy domain depends on the project's web address, which is
-   not chosen. An AI assistant could also walk a person through the
-   set-up. [networking]
-
 ### Described screens, tokens and the repository
 
-34. How each AI provider produces A2UI screens, including through a
-   command-line tool. [ai providers], [a2ui]
-35. Whether any Rust implementation of A2UI exists, and whether the A2UI
-   project would accept or list one. [a2ui]
-36. Whether A2UI suits screens our own code defines locally, and what it
-   costs in latency. [a2ui]
-37. Whether Inter, JetBrains Mono and the Phosphor icon set come in a form
-   that each of the four toolkits can bundle without conversion that
-   their licences forbid. [design tokens]
-38. Which licence our own icons, logo and sounds carry, and how the logo,
-   as a mark of the product, sits with the GPLv3. [licensing]
-39. Which of the services the system suggests have a referral programme,
-   and on what terms. [licensing]
-40. Can the development virtual machine run an Android emulator with sound
-   and virtual machines inside it? Both need virtualisation inside a
-   virtual machine. The Rust toolchain is not installed on it yet either.
-   [repository]
-41. Creating a crate against reusing one: per need, which existing crates
-   are used, where a contribution to one is needed, and where our own
-   crate is the only way. For each candidate, whether it is abandoned:
-   recent commits, and issues or pull requests left open for a long
-   time without a reply from a maintainer. [repository]
+18. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+    published 26 November 2026) cover all we need: our own catalogue, the
+    checking, and compiling while the model still writes? This is tried
+    when the server is built. [a2ui]
+19. Do passkeys work with the server's own certificate? They need a secure
+   page and a domain name in the browser. The owner does not want this
+   worked out now. [repository]
+20. What does the renderer cost in time against plain React? This is
+    measured when it is built. [a2ui]
 
 ## 6. Visual design
 
@@ -289,13 +247,11 @@ detail.
 
 ### The feel and the name
 
-42. Which web address does the project use? heem.com, heem.app, heem.nl
-   and heem.dev are taken. A prefix is likely, such as getheem.com. [visual identity], [repository]
 
 ### The glass
 
-43. Can the launcher find out how bright the windows behind it are? This
-   is to be looked into for after the first release. [glass]
+21. Can the launcher find out how bright the windows behind it are? This
+    is to be looked into for after the first release. [glass]
 
 ### The colours
 
@@ -305,7 +261,7 @@ detail.
 
 ### Shape, spacing and icons
 
-44. Which icons are added to the set? Builders missed: a phone (a call),
+22. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -315,33 +271,34 @@ detail.
 
 ### Tokens and components
 
-45. Email, note, feedback preview and media player cards
+23. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-46. Should the tablet's welcome step have the languages and the language
+24. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-47. Should a bar over text be more solid where glass cannot be blurred?
+25. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-48. What does a touch on the person's chip during a call offer? The tablet
+26. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
 
 ### Assistant visuals
 
+
 ### The clients
 
-49. How does a person reach the settings of the voice page, which has no
-   menu? [visual voice page]
-50. What fills the last place of the idle tablet's shelf? The glance bar
+27. How does a person reach the settings of the voice page, which has no
+    menu? [visual voice page]
+28. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-51. What does the All chip open in the launcher? The launcher head page
+29. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual

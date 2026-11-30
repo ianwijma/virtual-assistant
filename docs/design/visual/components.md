@@ -10,10 +10,14 @@ small points, are approved by the owner. They are drawn in
 ## Design
 
 - **Every component is built from the [tokens](tokens.md) only.**
-- **A component looks and behaves the same in every client.** Each client
-  builds it in its own toolkit. The
+- **A component looks and behaves the same in every client.** One shared
+  component library builds it for every client. The
   [A2UI catalog](../technical/a2ui.md) components are built from the same
   parts.
+- **Our own feature screens, such as lists and timers, are described
+  screens** built from catalogue components. The app's frame and its core
+  screens are plain React. A very long list is a component of its own.
+  See [A2UI](../technical/a2ui.md).
 - **Glass is for components that float:** cards over a backdrop, bars,
   sheets and menus. Lists and other content are plain. See
   [glass](glass.md).
@@ -68,7 +72,7 @@ small points, are approved by the owner. They are drawn in
 |---|---|
 | Waiting for the server | A thin line in the accent under the top bar, shown only once the wait has lasted about half a second. What was last known stays on screen |
 | Nothing in it | One sentence in secondary text where the content would be |
-| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy and a button to try again. It wraps where it is narrow |
+| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy, where there is one, and a button to try again. It wraps where it is narrow |
 
 - **A changed setting is saved with a Save button.** A changed field
   carries a small dot in the accent. A bar at the bottom of the page
@@ -85,7 +89,13 @@ small points, are approved by the owner. They are drawn in
 - **The count of changes will open a list of them,** each with its value
   before and after. This comes after the first designs, possibly before
   the first release.
-- **What needs home looks as usual while home cannot be reached.** A
+- **The saved copy and "Waiting to send" belong to the clients that
+  store data and sync:** the desktop client and the phone and tablet app.
+  The admin panel stores no data in the browser, and shows that the
+  server cannot be reached instead. See
+  [admin panel](../technical/clients/web-admin.md).
+- **What needs home looks as usual while home cannot be reached, in the
+  desktop client and the phone and tablet app.** A
   change is kept on the device and marked "Waiting to send", and the top
   bar counts the changes that wait. A timer runs on the device and is
   sent when home is back. An assistant that is opened says in one line
@@ -246,7 +256,10 @@ rules above hold for all of them. Each is drawn on its page in
   at its foot as high as the bar, so the last setting can scroll clear of
   it.
 - **While home cannot be reached the bar shows the count with a second line
-  "Save keeps them on this device".** After Save the bar goes, and each
+  "Save keeps them on this device".** This holds for the desktop client and
+  the phone and tablet app. In the admin panel a save needs the server's
+  acknowledgement, and when the server cannot be reached the panel says so
+  and keeps nothing. After Save the bar goes, and each
   changed setting carries the "Waiting to send" mark.
 - **While saving, Discard is dimmed,** and the count stays until saving is
   done.
@@ -435,8 +448,10 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **The banner for home out of reach says "Home cannot be reached. Showing
   the copy from 14:02." with the button Try again.** The banner goes at
-  once when home is back. The thin wait line shows while the waiting
-  changes are sent, and each "Waiting to send" mark goes when its change
+  once when home is back. The banner and the saved copy hold for the
+  desktop client and the phone and tablet app; the admin panel says that
+  home cannot be reached and shows no copy. The thin wait line shows while
+  the waiting changes are sent, and each "Waiting to send" mark goes when its change
   is sent.
 - **The wait line is not shown while home cannot be reached:** the banner
   replaces it.

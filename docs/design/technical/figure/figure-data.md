@@ -106,7 +106,7 @@ to move the parts:
 |---|---|---|---|
 | Drivers and springs | The manifest declares a few computed motions per part, such as a beat or an opening between two angles, each set by a number. Tags, states and walking set the numbers | Small; reacts to speed and to the voice; nothing to author in Blender; deterministic | Only the motions a driver can describe |
 | Part tracks | A plain glTF clip with the same name as the `.vrma`, holding only the extra bones. Blender's own glTF exporter writes actions on any bone, and the VRM Add-on can write them into the `.vrm` itself | Any motion an animator can make | Two formats per clip; a clip of one figure does not fit another |
-| Custom expressions | A VRM custom expression, such as `wingsOpen`, read by our renderer as a part's position | Rides inside the `.vrma` | Bends what VRM's expressions mean; other VRM software would not understand it |
+| Custom expressions | A VRM custom expression, such as `wingsOpen`, read by our code as a part's position | Rides inside the `.vrma` | Bends what VRM's expressions mean; other VRM software would not understand it |
 
 **Recommended: drivers and springs in the first release, part tracks
 later** where an authored part motion is wanted. Waving, beating, folding
@@ -159,12 +159,13 @@ hold = 2.0                  # seconds
   face, and the see-through parts. A prop, such as a light
   bulb, is a small mesh on a `prop-` bone, hidden until a reaction shows
   it.
-- **The material is a part of MToon,** VRM's toon material: a lit colour
-  and a shade colour with a soft or hard edge between them, a rim light,
-  and an outline. MToon's matcap and moving textures are left out at
-  first. A style added later is a light and a screen pass in
-  [rendering](rendering.md), so the figure's file stays plain VRM and the
-  VRM Add-on writes it.
+- **The materials are plain glTF materials with soft shading,** as
+  built. A style added later may use MToon, VRM's toon material, which
+  three-vrm draws: a lit colour and a shade colour with a soft or hard
+  edge between them, a rim light, and an outline. MToon's matcap and
+  moving textures are left out. A style is a light and a pass over the
+  picture in [rendering](rendering.md), so the figure's file stays plain
+  VRM and the VRM Add-on writes it.
 - **Vertex colours are not used:** MToon ignores them.
 - **Textures are at most 1024 by 1024,** in PNG inside the file at first.
 
@@ -262,11 +263,12 @@ already. It is kept by the hash of that file, as in
 3. It reads the manifest. A manifest format newer than the device knows
    is refused, and the kept figure stays.
 4. It reads the VRM file and checks it against this device's budget.
-5. It applies the choices, and sends to the graphics card only the
-   textures and parts that are needed.
+5. It applies the choices, and hands the figure view only the textures
+   and parts that are needed.
 6. It builds the skeleton and the springs, and reads every clip. Clips
    are small, so they are not loaded lazily.
-7. It draws. Until the first frame, the still picture is shown.
+7. The figure view loads the `.vrm` with three-vrm and draws. Until the
+   first frame, the still picture is shown.
 
 **What a device keeps:**
 
@@ -280,7 +282,7 @@ already. It is kept by the hash of that file, as in
 [character control](../voice/character-control.md) hold: the manifest
 format is one whole number, unknown fields are ignored, and a figure has
 its own version. The device's "Character" capability says which manifest
-format its renderer knows, so the server does not offer a figure it
+format its app knows, so the server does not offer a figure it
 cannot draw.
 
 ## How a figure is made
@@ -385,8 +387,8 @@ vrm-c/vrm-specification and the VRM Add-on's own documentation:
 
 Assumed:
 
-- That the VRM Add-on writes hinge limits and MToon materials that our
-  reader accepts as they are. Its spring bones were checked: three-vrm
+- That the VRM Add-on writes hinge limits and MToon materials that
+  three-vrm and our reader accept as they are. Its spring bones were checked: three-vrm
   and the `gltf` crate read them. See [standards](standards.md).
 - That the three figures stay well under 10 MB each with their
   textures. Without them the `.vrm` files were 2.4 to 3.0 MB on 29

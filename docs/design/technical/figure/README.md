@@ -1,7 +1,8 @@
 # The figure framework
 
-The part of the shared Rust core that loads, animates and draws an
-assistant's character on every device. Part of
+The part of the shared Rust core that loads and animates an assistant's
+character, and the small part of the shared web UI that draws it, on
+every device. Part of
 [the technical design](../README.md). How the character is controlled,
 and the figure package and its manifest, are in
 [character control](../voice/character-control.md). How it looks is in
@@ -24,12 +25,15 @@ rest of this file stands on.
   figure declares which tags it has. See
   [character control](../voice/character-control.md).
 - **The figure is a VRM 1.0 model made in Blender,** with extra bones for
-  parts a person does not have, drawn by our own renderer in the shared
-  Rust core, through wgpu.
+  parts a person does not have.
+- **three.js with `@pixiv/three-vrm` draws the figure** on a canvas in the
+  web UI, on every client. The Rust core still decides the pose and the
+  behaviour, so the character acts the same on every client. See
+  [rendering](rendering.md).
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
-  art style is an option of the renderer, on the same model and clips,
-  and can be added later.
+  art style is a material and a pass over the picture, on the same model
+  and clips, and can be added later.
 - **Old tablets are not a concern for the first release.** No reference
   tablet is named and nothing is measured on one beforehand. A problem on
   a tablet is fixed when it shows up. The design stays as written: the
@@ -58,28 +62,29 @@ rest of this file stands on.
 |---|---|
 | [figure-data.md](figure-data.md) | What a figure is made of at run time: bones, meshes, materials, expressions and options; how a package is loaded, kept and checked; how a figure is made |
 | [animation.md](animation.md) | The layers of movement, authored clips and computed motion, and the small behaviour layer that turns the screen and the conversation into goals |
-| [rendering.md](rendering.md) | Drawing with wgpu on each platform, the passes, where a style would go, frame rate and power, and the budget |
-| [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, the checks of the exported files, whether Rust can draw in every client, and the fallback |
+| [rendering.md](rendering.md) | Drawing with three.js and three-vrm in the web view of each client, where the picture goes, where a style would go, see-through wings, frame rate and power, the budget and the fallbacks |
+| [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, and the checks of the exported files |
 
 ## Where the framework sits
 
-The framework is two crates of the shared core, next to those in
-[the repository layout](../repository.md):
+The framework is one crate of the shared core, next to those in
+[the repository layout](../repository.md), and one small module of the
+shared web UI:
 
-| Crate | What it holds | Who uses it |
+| Part | What it holds | Who uses it |
 |---|---|---|
-| `figure` | Reading and checking a package, the manifest, the skeleton, clips, the layers, the behaviour layer. No graphics | Every client that shows the character, the server (to check an imported figure and to make the prompt's lines from the manifest), and the check tool |
-| `figure-render` | Skinning, the materials, the passes and the frame policy, on wgpu | Every client that shows the character |
+| `figure`, a Rust crate | Reading and checking a package, the manifest, the skeleton, clips, the layers, the behaviour layer. No graphics | Every client that shows the character, the server (to check an imported figure and to make the prompt's lines from the manifest), and the check tool |
+| The figure view, a TypeScript module in the component library | The canvas. It loads the `.vrm` with three.js and three-vrm and applies the pose it is given | Every client that shows the character, since every client is the same web UI |
 
-The split keeps the server free of graphics code, and keeps the logic
-that decides how the character moves testable without a graphics card.
-[Character control](../voice/character-control.md) asks for "a crate of
-its own"; the design has two.
+The crate has no graphics code, so the server stays free of it, and the
+logic that decides how the character moves can be tested without a
+graphics card. The module decides nothing about behaviour: it draws the
+pose. Which side runs the spring bones is an open question below.
 
 Everything the character does comes from three places, as in
 [character control](../voice/character-control.md): the AI model's tags,
 the voice and the system. The core already receives the first and the
-last over the device's connection. The client adds only what the core
+last over the device's connection. The web UI adds only what the core
 cannot know: where things are on its screen, when it can draw, and what
 the person touches.
 
@@ -91,36 +96,42 @@ the person touches.
   tag events,             ┌──────────────────────────────────────────┐
   speech audio            │ figure                                   │
                           │   package ─▶ rig (bones, shapes, parts)  │
-  client           ───▶   │   behaviour: context ─▶ goals            │
+  web UI           ───▶   │   behaviour: context ─▶ goals            │
   layout, visibility,     │   layers: goals, clips, tags ─▶ pose     │
   frame clock, touch,     │   mouth: played audio ─▶ loudness        │
-  audio position          ├──────────────────────────────────────────┤
-                          │ figure-render (wgpu)                     │
-                          │   pose ─▶ picture                        │
+  audio position          └──────────────────────────────────────────┘
+                                             │ pose each frame
+                                             ▼
+                          web UI: the figure view
+                          ┌──────────────────────────────────────────┐
+                          │ three.js and three-vrm on a canvas       │
+                          │   .vrm + pose ─▶ picture                 │
                           └──────────────────────────────────────────┘
-  client           ◀───   the picture, where it goes on the screen,
-                          when the next frame is wanted, and a status
 ```
 
 ## What each client gives and gets
 
-**Each client supplies:**
+Every client is the same web UI in a web view or a browser, so the
+figure view gets the same things everywhere.
 
-| What | Why | Desktop (Slint) | Android, phone and tablet | Voice page, later |
-|---|---|---|---|---|
-| A place to draw | The picture has to go somewhere | A wgpu texture on Slint's own wgpu device, shown as an image | A surface from a view in the Compose screen | A canvas under the page's HTML |
-| A frame clock | Frames follow the screen's refresh and stop when not wanted | Slint's rendering callback | Android's Choreographer | The browser's animation frame |
-| The layout | The character must know where the cards, the column and the controls are | Rectangles from Slint's layout | Rectangles from Compose | Rectangles from the page |
-| Visibility | Nothing is drawn when nobody can see it | Window shown, hidden or covered | App in front, screen off, low-power mode | Page visible or hidden |
-| Touch and pointer | A touch on the figure, for a small reaction | Pointer events on the image | Touch events on the view | Pointer events on the canvas |
-| The audio position | The mouth must follow the sound that is heard now, not the sound that was sent | How far playback has got, and the output's delay | The same, from Android's audio output | The same, from the browser |
-| Settings | Reduced motion, light or dark, a slower frame rate | From the device's settings | The same | The same |
+**The web UI supplies:**
+
+| What | Why | Where it comes from |
+|---|---|---|
+| A place to draw | The picture has to go somewhere | A canvas in the page, placed at the figure's rectangle, under the glass and the page's HTML |
+| A frame clock | Frames follow the screen's refresh and stop when not wanted | The browser's animation frame |
+| The layout | The character must know where the cards, the column and the controls are | Rectangles from the DOM |
+| Visibility | Nothing is drawn when nobody can see it | The page visible or hidden; on Android also the screen off and low-power mode, from the app |
+| Touch and pointer | A touch on the figure, for a small reaction | Pointer events on the canvas |
+| The audio position | The mouth must follow the sound that is heard now, not the sound that was sent | How far playback has got, and the output's delay, from the device's audio |
+| Settings | Reduced motion, light or dark, a slower frame rate, the simpler figure on Linux | From the device's settings and ours |
 
 **The core gives back:**
 
-- **The picture,** drawn into the place the client gave.
+- **The pose,** each frame: the bones and the face's weights, which the
+  figure view applies and draws.
 - **The figure's rectangle** on the screen, each frame it moves, so that
-  the client can place the picture there and knows where a touch lands.
+  the web UI can place the canvas there and knows where a touch lands.
 - **When the next frame is wanted:** now, at a later time, or not until
   something changes. This is how the frame rate drops when the character
   is still.
@@ -133,7 +144,6 @@ the person touches.
 // One per place the character is shown on a screen.
 struct FigureView {
     view: ViewKind,
-    target: DrawTarget,          // a window surface, or a texture on a shared device
     scale: f32,                  // device pixels per logical pixel
     reduced_motion: bool,
     scheme: Scheme,              // light or dark
@@ -161,8 +171,9 @@ struct Region {
     rect: Rect,
 }
 
-// Back to the client, after each frame.
+// Back to the web UI, after each step.
 struct FrameResult {
+    pose: Pose,                  // bones and the face's weights
     figure_rect: Rect,
     next: NextFrame,             // Now, At(time), or OnChange
     status: Status,              // Live, Still, Failed(reason)
@@ -179,8 +190,8 @@ struct FrameResult {
   assistant composed never holds a figure; see [A2UI](../a2ui.md).
 - **The admin panel shows still pictures** in the first release, made
   when the package is built, one for each choice of an option. A live
-  view in the admin panel comes with the renderer in WebAssembly, after
-  the first release.
+  view in the admin panel can come after the first release, drawn the
+  same way.
 
 ## When something fails
 
@@ -192,8 +203,9 @@ still talk, and the controls on the screen still show the state.
 | The figure's package is not on the device yet, or its hash does not match | The copy of the same figure that comes with the app, or the version kept before | It is fetched again in the background |
 | The figure is not on the device at all | The figure's still picture, if it is kept; otherwise the plain form, a ring that moves with the sound | Logged |
 | The figure is over the budget for this device | It is drawn more cheaply: lower resolution, no outline, a lower frame rate. Far over it, the still picture | A warning on the figure's page in the admin panel |
-| The renderer cannot start: no graphics adapter, or the driver fails | The still picture, with the mouth's movement shown by the ring | The device reports its "Character" capability as a still view, so the model is offered fewer tags. It tries again the next time the view is opened |
-| The graphics device is lost, such as when Android takes it back in the background | Nothing, until the view is shown again | The renderer is made again from the kept package |
+| WebGL 2 cannot start in the web view | The still picture, with the mouth's movement shown by the ring | The device reports its "Character" capability as a still view, so the model is offered fewer tags. It tries again the next time the view is opened |
+| WebGL falls back to drawing in software, as can happen in WebKitGTK on Linux | The simpler figure, chosen as a setting, as in [the desktop client](../clients/desktop.md#glass-over-the-desktop) | It is looked at again after the first builds |
+| The WebGL context is lost, such as when Android takes the graphics back in the background | Nothing, until the view is shown again | The figure is loaded again from the kept package |
 
 - **The three first figures come with the app,** in every client's
   build. A first start, or a device that cannot reach home, has them at
@@ -201,7 +213,7 @@ still talk, and the controls on the screen still show the state.
   [character control](../voice/character-control.md).
 - **The capability follows what the device can really show.** The
   "Character" capability in [the protocol](../server/protocol.md) already
-  carries the view; a renderer that fails lowers it, so that the model is
+  carries the view; drawing that fails lowers it, so that the model is
   not offered tags the device cannot show.
 
 ## Accessibility
@@ -252,29 +264,32 @@ Not in the first release:
 
 Each step ends in something that can be seen.
 
-1. **A figure on the screen.** A small viewer program on the Linux
-   desktop loads a rough axolotl from the kit, exported through the VRM
-   Add-on, and draws it lit plainly in its rest pose. It plays one idle
+1. **A figure on the screen.** In the first build task, in Tauri 2 on
+   the owner's Linux machine (see
+   [the desktop client](../clients/desktop.md#the-first-build-task)), a
+   page loads a rough axolotl from the kit, exported through the VRM
+   Add-on, and draws it with three-vrm, lit plainly, in its rest pose. It plays one idle
    clip, blinks, and opens its mouth with the loudness of a sound file. A
    key switches between idle, listening and thinking. This is the
    smallest slice that shows a figure reacting.
-2. **Driven by the server.** The viewer joins the server as a device and
+2. **Driven by the server.** The page joins the server as a device and
    follows the real state, tag events and speech audio. Expressions from
    tags, gestures with channels, and look-at.
 3. **On the tablet.** The Android app shows the stage. The layout comes
-   from Compose; the character walks to stay in view, turns to a card,
+   from the page; the character walks to stay in view, turns to a card,
    and points at a ringing timer. The frame-rate policy is measured on a
    tablet of about five years old here.
-4. **In the launcher and the phone's call.** The standing view in Slint,
-   the whole figure on the phone, and the live head in the folded call.
+4. **In the launcher and the phone's call.** The standing view in the
+   launcher, the whole figure on the phone, and the live head in the
+   folded call.
 5. **All three figures, in full.** The bee and the butterfly bring
    hovering and flying as tags, wing beats, see-through wings and
    patterns; the options; the still pictures; the check tool in CI.
 6. **Failure and power.** The ladder of fallbacks, the budget checks at
    load, and the slower frame rates.
-7. **An art style, later and optional.** An option of the renderer: its
-   material, outline and screen pass replace the plain light. It needs
-   no change to a figure.
+7. **An art style, later and optional.** A material, an outline and a
+   pass over the picture replace the plain light. It needs no change to a
+   figure.
 
 The axolotl comes first because it walks and has no see-through parts:
 its gills and tail test the springs, and nothing else is new. The bee
@@ -284,10 +299,10 @@ then adds flight, and the butterfly adds large see-through wings.
 
 | Project | What it does | Take | Avoid |
 |---|---|---|---|
-| [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | VRM in the browser, in packages for the core, MToon, spring bones, node constraints and VRM Animation | The order of an update: the humanoid, look-at, expressions, node constraints, spring bones, then materials. Its "normalised" humanoid, through which a clip is applied to any model's bones whatever their own axes | |
+| [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | VRM in the browser, in packages for the core, MToon, spring bones, node constraints and VRM Animation | What draws our figures, with three.js. The order of an update: the humanoid, look-at, expressions, node constraints, spring bones, then materials. Its "normalised" humanoid, through which a clip is applied to any model's bones whatever their own axes | |
 | [UniVRM](https://github.com/vrm-c/UniVRM) (MIT) | The reference implementation of VRM, in Unity | A second reading of the specification where it is vague | Unity |
 | [vrm-spec](https://crates.io/crates/vrm-spec) (pixiv, Apache 2.0) | Rust types for the VRM data | Candidate for reading VRM's extensions, instead of writing the types ourselves | |
-| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | A reference for VRM in Rust. It draws through the same wgpu, so [standards](standards.md) names Filament as the fallback instead | A whole game engine in every client |
+| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | A reference for VRM in Rust | A whole game engine |
 | [vrm-runtime](https://github.com/nanowater/vrm-runtime-rs) (MIT or Apache 2.0) | A VRM 1.0 loader, check, animation and spring bones for Rust, without a renderer | Worth watching | Depending on it: two commits and one release, from August 2026 |
 | [Bevy's animation graph](https://docs.rs/bevy/latest/bevy/animation/graph/struct.AnimationGraph.html) | Clips blended in a graph of blend and add nodes, with masks of bones | Masks as groups of bones, and adding a clip on top of another | A general graph: a fixed stack of layers is enough |
 | [Godot's AnimationTree](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html) | State machines, blends and one-shot nodes | The one-shot with its own fade in, fade out and a filter of bones: our gesture | |
@@ -306,9 +321,8 @@ crates.io:
   spring bones, node constraints and VRM Animation. Its latest release
   is 3.6.0, of 24 November 2026. It is MIT.
 - UniVRM is MIT. Inochi2D is BSD 2-Clause.
-- On crates.io: wgpu 30.0.2 (12 November 2026), glam 0.34.3, bevy 0.20.1,
-  bevy_vrm 0.5.0, bevy_vrm1 0.11.1 and vrm-runtime 0.1.0 are MIT or
-  Apache 2.0; vrm-spec 0.1.1, from pixiv, is Apache 2.0; gltf 1.4.1 is MIT
+- On crates.io: glam 0.34.3, bevy 0.20.1, bevy_vrm 0.5.0, bevy_vrm1
+  0.11.1 and vrm-runtime 0.1.0 are MIT or Apache 2.0; vrm-spec 0.1.1, from pixiv, is Apache 2.0; gltf 1.4.1 is MIT
   or Apache 2.0, and its last release is of May 2024, with commits until
   May 2026.
 - bevy_vrm1 targets Bevy 0.20, supports only VRM 1.0, and says it is at
@@ -325,10 +339,16 @@ Assumed:
   output's delay, closely enough for the mouth. No playback design exists
   yet in [the voice design](../voice/README.md).
 - That a layout of rectangles is enough to place the character, and that
-  Compose and Slint can report them cheaply as they change.
+  the web UI can report them cheaply from the DOM as they change.
 - That the three first figures, with their still pictures, add about 30
   MB to the app.
 
 ## Open questions
 
-None at the moment.
+- How does the pose cross from the Rust core to the page each frame, and
+  which side runs the spring bones? three-vrm has its own spring bones
+  and look-at.
+  Suggested answer: the `figure` crate is compiled to WebAssembly and
+  runs in the page beside three.js, as the core already builds for the
+  browser (decision 709). It hands over the bones and the face's weights
+  each frame. three-vrm runs the spring bones and applies look-at.

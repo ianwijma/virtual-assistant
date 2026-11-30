@@ -80,6 +80,9 @@ Status: agreed.
   and the app remembers it.
 - **A new notification stays at the top until it has been seen,** also one
   that needs no answer.
+- **The app says that notifications can be late while the phone is not
+  connected.** See
+  [notifications and routing](../technical/server/notifications-and-routing.md#a-phone-with-the-app-closed).
 - **The sheet of a clipboard item shows its whole content, and where and
   when it was copied.** Its buttons are the actions of the desktop: Copy,
   Open, Save to a file, Pin, Send to a device and Delete.

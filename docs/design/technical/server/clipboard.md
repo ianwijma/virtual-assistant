@@ -30,7 +30,9 @@ The clipboard is a feature of the system. A
   such as 50 MB, stays on the device it was copied on.
 - **History is kept forever by default.** A limit can be set.
 - **History is stored on the server.** The device keeps a local index for
-  search, and the server can search it too.
+  search, and the server can search it too. Search uses SQLite's
+  full-text index with a trigram index for clipboard text. See
+  [data and sync](data-and-sync.md).
 - **Password-manager copies are not synced** by default.
 - **Each item records where it was copied and when,** so that a client
   can show its source and time.
@@ -43,8 +45,14 @@ The clipboard is a feature of the system. A
 - **Send to a device** carries an item to another of the person's
   devices on request, besides the automatic sharing of the newest item.
   The item is put in the clipboard history of the other device, with a
-  short notice. Whether a phone may write its clipboard this way is for
-  research.
+  short notice.
+- **The Android app writes an item that arrives from another device to
+  the phone's clipboard at once,** also in the background. A setting
+  changes this to a notification the person taps. From the phone to
+  other devices needs an action by the person: sharing to Heem, a "Send
+  clipboard" button in the app's notification, or the app reading the
+  clipboard when it is opened. Sensitive items are marked so that
+  Android hides their preview.
 - **On the desktop the launcher shows a preview of the highlighted item.**
   The clipboard is the only view with a preview for now.
 - **On a phone a touch on an item copies it to the phone's clipboard,**
@@ -61,13 +69,33 @@ The clipboard is a feature of the system. A
 - Restoring an item to the clipboard never blocks the application the
   person is in, and the person is told when it is done.
 
+## Copied HTML
+
+- **The HTML is cleaned in Rust first.** Scripts and other dangerous
+  parts are stripped, and remote resources, such as images and style
+  sheets, are removed or blocked before the preview is drawn. Remote
+  images show as placeholders.
+- **It is shown in a sandboxed frame:** nothing inside it can reach the
+  app or run scripts.
+- **The preview document carries a restrictive content security policy,**
+  on every client, so that nothing loads from the internet. A sandboxed
+  frame alone does not stop that.
+- **In Tauri the frame is served from its own address with its own
+  content policy.** An inline frame would inherit the app's policy and
+  lose the copied styles. This is verified from documentation, not built.
+
+Assumed, needing a build to confirm: the same holds in every engine.
+
+## Verified and assumed
+
+Verified from documentation and source code on 30 November 2026:
+
+- Android allows writing the clipboard without focus and has blocked
+  reading it from the background since Android 10. KDE Connect works the
+  same way. See
+  <https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/clipboard/ClipboardService.java>,
+  <https://developer.android.com/privacy-and-security/risks/secure-clipboard-handling>.
+
 ## Open questions
 
-- How copied HTML is drawn with its formatting, safely, on each platform.
-  A browser can isolate it in a sandboxed frame; what the Rust desktop
-  client and the phone apps can use has to be found out. This is research
-  still to do. Until it is answered the preview shows the markup as plain
-  text with one line that says so, and nothing in it can act. Drawn on
-  [the clipboard item
-  page](../../visual/components/composed/clipboard-item.html).
-- How search stays fast over years of history.
+None at the moment.

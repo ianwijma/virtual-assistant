@@ -19,19 +19,34 @@ Status: draft.
 
 - **It is a device of the server.** It holds one connection, sends events
   up and offers abilities down. See [protocol](../server/protocol.md).
-- **It is never blocked by the server.** It writes locally first and syncs
-  in the background. See [data and sync](../server/data-and-sync.md).
-- **Without the server, local features keep working.** Whatever lives on
-  the device itself still works, including data that was already synced.
-  Anything that needs the assistant, voice or another device waits, and
-  shows that it is waiting.
+- **A client with local storage is never blocked by the server.** The
+  desktop client and the phone and tablet app write locally first and
+  sync in the background. See [data and sync](../server/data-and-sync.md).
+- **Without the server, their local features keep working.** Whatever
+  lives on the device itself still works, including data that was already
+  synced. Anything that needs the assistant, voice or another device
+  waits, and shows that it is waiting.
+- **The admin panel has no local storage of data.** It loads from the
+  server on every visit and works only while the server is reachable. See
+  [admin panel](web-admin.md#what-it-keeps-in-the-browser).
 - **An action that needs the server shows that it is waiting.** It talks
   to the server and shows a loader or a similar sign until the answer
   arrives. The rest of the client stays usable meanwhile.
 - **It shares one Rust core** with the other clients: protocol, sync,
-  storage, system features and voice.
-- **The UI layer is chosen per platform,** for the best integration with
-  that platform and for speed.
+  storage, system features and voice. The core does all the logic and
+  does no input or output itself: storage, network, clock and sound are
+  interfaces that each platform fills in, for example Kotlin for the
+  microphone and the wake word on Android, and the browser's own features
+  in a page. There is one message interface for every UI, and CI builds
+  the core for the browser.
+- **The UI is one web UI in TypeScript,** drawn with one shared component
+  library written in React, the same in every client. It is a
+  presentation layer. See [the UI](#the-ui).
+- **What a screen shows is kept in the Rust core:** the data, what is
+  selected, what is loading, and where the person is in the app. Only
+  what is purely of the moment stays in TypeScript: scroll position,
+  hover, an open menu, an animation, and text not yet sent. As much as
+  possible lives in the core.
 - **It has our own look,** the same on every client. No client imitates
   the look of the desktop or the phone it runs on, and there are no
   themes. See [the visual design](../../visual/README.md).
@@ -79,7 +94,7 @@ is stored, is in [settings](../server/settings.md).
   below.
 - **Reduced motion:** a setting only, switched on by a person for the
   device or by the device's own accessibility setting. The client does
-  not measure the speed of the device. On an old tablet it is switched
+  not measure the speed of the device. On a slow device it is switched
   on by hand.
 - **Sounds and vibration:** switched on per device. The sounds of a
   conversation start off, every other sound starts on, and vibration in
@@ -95,23 +110,29 @@ transparency or increased contrast makes the glass solid.
 ## Glass
 
 The material is the same in every client and is drawn by the client
-itself. What differs is how a toolkit blurs what is behind it. Where it
-cannot, the client shows a flat tint in the same colour and shape, which
-is the same look with less effect. See
+itself. What differs is how the web engine of each platform blurs what is
+behind it. Where it cannot, the client shows a flat tint in the same
+colour and shape, which is the same look with less effect. See
 [glass](../../visual/glass.md) for the look and for what is verified.
+
+The blur is CSS `backdrop-filter`, except that Linux has two candidates
+and neither is chosen: CSS `backdrop-filter`, and one canvas that draws
+the blur on the graphics card. The first build task draws both, with a
+test page for CSS glass over the figure's canvas, and the owner chooses.
+See [desktop](desktop.md#the-first-build-task).
 
 | Client | Blur | State |
 |---|---|---|
-| Desktop launcher on Linux | Slint's own blur behind a rectangle from version 1.19, in two of its renderers; the desktop behind the window through our own Wayland code | Verified from documentation; not built. See [desktop](desktop.md) |
-| Desktop on macOS and Windows | The `window-vibrancy` library asks the system | Verified from documentation; after the first release |
-| Android | The Haze library for Jetpack Compose, on Android 12 and later | Verified from documentation. On Android 11 and earlier a flat tint |
-| iOS | SwiftUI's own materials | Assumed |
-| Browser | CSS `backdrop-filter` | Verified from documentation |
+| Desktop launcher on Linux | Inside the window, two candidates, neither chosen. CSS `backdrop-filter`, drawn by the system's web engine (WebKitGTK) on the processor, which on a transparent window with an NVIDIA card is unreliable, so the flat tint shows; or one canvas that blurs on the graphics card. The desktop behind the launcher is blurred by a crate of our own that asks the desktop for it; one Tauri app does this, and we have not built it | Verified from documentation; not built. See [desktop](desktop.md) |
+| Desktop on macOS and Windows | Tauri's built-in window effects: a blurred material on macOS, Acrylic on Windows 11 | After the first release |
+| Android | The system web view | Verified from documentation; not built |
+| iOS | Not yet looked into | After the first release |
+| Browser | The browser | Verified from documentation |
 
 There are three glass levels per device: clear, thicker and solid. The
 speed of the blur is not measured ahead. On a device where it is slow, a
 person chooses a thicker or solid level. Whether the blur is fast enough
-on an old tablet is assumed.
+on a tablet is assumed.
 
 ## States every client shows
 
@@ -122,13 +143,14 @@ The same three states look the same in every client. See
   once the wait has lasted about half a second. What was last known stays
   on screen.
 - **Nothing in it:** one sentence where the content would be.
-- **Home cannot be reached:** a slim bar under the top bar, with the time
-  of the saved copy and a button to try again. On a household tablet the
+- **Home cannot be reached,** on a client with local storage: a slim bar
+  under the top bar, with the time of the saved copy and a button to try
+  again. On a household tablet the
   bar runs across the top and the rest of the screen becomes a little
   smaller.
-- **Changes wait to be sent.** The client keeps a change made while home
-  cannot be reached and marks it "Waiting to send". The top bar counts
-  them. A timer runs on the device and is sent when home is back. When
+- **Changes wait to be sent.** A client with local storage keeps a
+  change made while home cannot be reached and marks it "Waiting to
+  send". The top bar counts them. A timer runs on the device and is sent when home is back. When
   they have been sent, the marks and the count go away. If someone else
   changed the same thing first, the first change stands and the second
   person is told. See [data and sync](../server/data-and-sync.md).
@@ -152,7 +174,8 @@ is in [settings](../server/settings.md).
 Talking is one design that follows the width. On a narrow screen it is a
 call: the figure has the screen, with three buttons, Mute, Chat and End.
 Chat folds the call into a conversation as text, with a field to type
-in, and the figure shrinks into a header. On a wide screen the call opens
+in, and a small view framed on the character's face, animated and
+talking, takes the figure's place in the header. On a wide screen the call opens
 out into the stage: the figure on one side and a column beside it with
 what was said and any card. The column is shown at first, and Chat hides
 it so that the figure has the whole stage. A household device has the
@@ -169,21 +192,49 @@ client shows a new one as a card at the top right from 600 wide, and at
 the top of the Overview's list below that. An unanswered question stays
 until it is answered.
 
-## Toolkits
+## The UI
 
-| Client | UI | Why |
-|---|---|---|
-| Desktop | Slint, in Rust | The most mature native Rust toolkit, with accessibility |
-| Phone and tablet | Native shells (Jetpack Compose, SwiftUI) over the Rust core | Share actions, keyboards and notification extensions are normally written natively, and official A2UI renderers exist |
-| Admin panel | Rust compiled to WebAssembly (Leptos) | Keeps the web in Rust |
-| Voice page (later) | Not chosen. A small page that relays audio, or the shared core compiled for the browser | See [voice page](web-voice.md) |
+Every client's UI is TypeScript, drawn with the shared component library,
+which is written in React. React Native was ruled out. One reason for
+React is that an official A2UI renderer exists for it. Another is that
+one shared implementation means accessibility work, upkeep and fixes are
+done once for every client. A third is that React's ecosystem means less
+has to be built by the project. What differs is
+what holds the UI.
 
-The theme of each toolkit is generated from one set of tokens. See
-[design tokens](../design-tokens.md).
+| Client | Shell |
+|---|---|
+| Desktop | Tauri 2. The Rust core runs natively inside it |
+| Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS, Windows and iOS later. On Android the screens are drawn by the system web view |
+| Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
+| Voice page (later) | A web page that runs the same Rust core in the browser as the admin panel. See [voice page](web-voice.md) |
 
-A wrong toolkit choice affects the UI layer only. The core and the
-system features are untouched.
+- **Every client shares the same Rust data layer.** In the apps it runs
+  inside Tauri. In the admin panel it runs as WebAssembly in the page, so
+  the browser build of the core is part of the first release. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+  The admin panel keeps no data in the browser. Through it the first
+  release proves that the core builds and runs in a browser.
+- **The lowest version of Android the app supports is 13.** Amazon Fire
+  tablets are not supported.
+- **Electron is a possible fallback on the Linux desktop.** It can still
+  run the Rust core.
+- **Some parts of the Android app stay native Kotlin,** whatever draws
+  the screens. See [phone and tablet app](mobile.md).
+- **The figure is drawn in the web UI** with three.js and
+  `@pixiv/three-vrm`, on a canvas, the same in every client. The Rust
+  core decides its pose. See [the figure framework](../figure/README.md).
+- **The theme is generated from one set of tokens,** as CSS. See
+  [design tokens](../design-tokens.md).
+- **The research** behind this is in
+  [a JavaScript front end](../../../reference/javascript-front-end.md) and
+  [Tauri 2 as the shell](../../../reference/tauri.md).
+
+A wrong choice of shell affects the shell only. The core and the
+component library are untouched.
 
 ## Open questions
 
-None at the moment.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card? The owner
+  chooses after the first build task. See [desktop](desktop.md).

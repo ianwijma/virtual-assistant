@@ -20,40 +20,41 @@ is the stage. See [the clients](README.md).
 - **A browser cannot keep listening for the wake word.** A page works only
   while it is visible, and the server detects the wake word from streamed
   audio. A native app can listen with the screen off.
-- **The native app is the product.** Notifications, kiosk mode, the share
-  sheet and timers while home cannot be reached need the native shell.
-- **The character and the blur are heaviest in a browser,** on the old
-  tablets where it would be used most.
+- **The app is the product.** Notifications, kiosk mode, the share
+  sheet and timers while home cannot be reached need the app.
 - **A smaller first release.** The page is nice to have, not needed to
   start.
+
+The first release still proves that the core builds and runs in a
+browser, through the [admin panel](web-admin.md).
 
 ## What the first release lacks
 
 Without the voice page, the first release has no way to talk to an
-assistant from a browser. This leaves out two cases:
+assistant from a browser. A guest with only a browser cannot talk to a
+guest assistant.
 
-- **A tablet too old for the app** cannot be a household device.
-- **A guest with only a browser** cannot talk to a guest assistant.
-
-The first release accepts this gap and says so. It offers neither of
-them a way in, such as a typed chat in the browser.
+The first release accepts this gap and says so. It offers no way in, such
+as a typed chat in the browser.
 
 ## Design
 
+- **It is a web page in TypeScript,** drawn with the same component
+  library as the app and the admin panel. See [the clients](README.md).
+- **It runs the same Rust core as the admin panel,** compiled for the
+  browser. Permissions are part of the one message interface, so the same
+  core serves both. See
+  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
 - **The page streams audio to the server,** and the server detects the wake
   word. The page stays small. See [wake word](../voice/wake-word.md).
 - **It shows the assistant's figure and any screen the assistant
   presents,** as the app does.
-- **The character is drawn by the shared renderer,** compiled to
-  WebAssembly, through wgpu's WebGPU backend, or WebGL2 in a browser
-  without WebGPU. Whether it runs well enough on the browser of a tablet of about
-  five years old is measured when the page is built; three-vrm is the fallback. See
-  [character control](../voice/character-control.md).
+- **The character is drawn as in every client,** with three.js and
+  `@pixiv/three-vrm` on a canvas, through WebGL 2, with the pose from the
+  Rust core. See [the figure framework](../figure/README.md).
 - **It works only while the page is visible.**
 - **Browsers require HTTPS** for the microphone. See
   [networking](../server/networking.md).
-- **An old tablet's browser gets the simpler glass and reduced motion.**
-  See [the clients](README.md).
 
 ## Verified and assumed
 
@@ -61,8 +62,8 @@ Assumed, needing a build to confirm:
 
 - Detecting the wake word on the server scales to several pages on a
   low-power box.
-- The shared renderer runs well enough through WebGL2 in the browser of a
-  tablet of about five years old.
+- The figure runs well enough through WebGL 2 in the browser of a tablet
+  of about four years old.
 
 ## Personal or household
 
@@ -77,8 +78,11 @@ device does and waits for an admin's approval. See
   reset from the page.
 - **A page that is not set up shows the choice screen first.** The
   exception is a household that allows any browser to reach its guest
-  assistant: there a guest can talk at once, and a quiet link on the page
-  leads to the set-up. See
+  assistant: there a guest reaches it without set-up, and a quiet link on
+  the page leads to the set-up. Voice also needs HTTPS that this browser
+  already trusts. That holds either when the household's own certificate is
+  installed on that device, or, once it exists after the first release,
+  through the household's own public name and certificate. Without it the guest can type but not talk. See
   [identity and sharing](../server/identity-and-sharing.md).
 
 ## Voice and chat
@@ -87,14 +91,10 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 - By default the page is spoken to.
 - **A button opens the conversation as text.** It shows what has been said
-  so far and updates live while the person talks.
+  so far. The person's final text is added when their turn has ended.
 - **A person can also chat by typing,** to keep things quiet. The
   assistant then answers in text and does not speak.
 
 ## Open questions
 
-- Can the shared Rust core be compiled for the browser, so that a later
-  voice page reuses the core and the components, as the admin panel
-  already does with Rust and Leptos? This is for research, and nothing
-  has been checked. The alternative is a small page that only relays
-  audio.
+None at the moment.

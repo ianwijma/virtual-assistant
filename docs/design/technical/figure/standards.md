@@ -1,8 +1,8 @@
 # Standards and portability
 
 Which published standards a figure's files follow, what lives only in our
-own files, how poses and clips are stored so that any engine can play
-them, and whether Rust can draw the figure in every client. Part of
+own files, and how poses and clips are stored so that any engine can play
+them. Part of
 [the figure framework](README.md).
 
 Status: agreed by the owner. Nothing here is built yet. Details can still
@@ -17,12 +17,13 @@ scratch export of its model as it then stood).
   run on the build machine. Nothing in Python runs on a device. A device
   reads only the exported files and the manifest. See
   [the figures folder](../../../../figures/README.md).
-- **Rendering and posing are done in Rust,** or by another front end
-  where Rust cannot draw inside a platform's app. So the models and their
-  poses follow published standards that any implementation can read.
-- **If another engine draws, the posing still comes from the Rust core.**
-  The `figure` crate works out the bones and the face's weights each
-  frame and hands them to whatever draws.
+- **Posing is done in Rust, and three.js with three-vrm draws.** The
+  models and their poses follow published standards that any
+  implementation can read, and three-vrm reads them as they are.
+- **The posing comes from the Rust core.** The `figure` crate works out
+  the bones and the face's weights each frame and hands them to the
+  figure view in the web UI, which draws them. See
+  [the figure framework](README.md).
 - **Springs own the feelers, gills and tails.** Clips and drivers move
   only the first bone of each such chain, as built, and the spring swings
   the rest.
@@ -96,7 +97,8 @@ Add-on's own check (no errors, no warnings) did that.
   animation on its own nodes and the `.vrma` through three-vrm gave the
   same bones at the first frame, then drifted by up to 30 mm in a fast
   wave, as the `.glb` clips started at 1/30 s. All clips now start at 0.
-- **Not tried:** Filament, Godot, Bevy with bevy_vrm1, UniVRM.
+- **Not tried:** other engines, such as Godot, Bevy with bevy_vrm1 and
+  UniVRM.
 
 **What the files hold:**
 
@@ -164,7 +166,7 @@ Add-on's own check (no errors, no warnings) did that.
 | Bone map, expressions, look-at, licence | `.vrm` | `VRMC_vrm` 1.0 | three-vrm, UniVRM, bevy_vrm1, the VRM Add-on | Standard already. Fix the look-at origin |
 | Springs | `.vrm`; the axolotl's manifest repeats them | `VRMC_springBone` 1.0 | The same | Keep them in the `.vrm` only. Drop the copy in the manifest |
 | Limits on swinging parts | Not built | `VRMC_springBone_limit` 1.0, marked complete | The VRM Add-on 4.10.5 writes it; three-vrm 3.6.0 reads it | Use it when the butterfly's wing tips swing |
-| The toon material | Not built; plain PBR now | `VRMC_materials_mtoon` 1.0 | The VRM Add-on writes it; three-vrm reads it; our renderer would implement it | Use it if a style that needs it is added later |
+| The toon material | Not built; plain PBR now | `VRMC_materials_mtoon` 1.0 | The VRM Add-on writes it; three-vrm reads and draws it | Use it if a style that needs it is added later |
 | Humanoid clips | `.vrma` | `VRMC_vrm_animation` 1.0, marked complete | three-vrm-animation (checked); UniVRM, bevy_vrm1 | Standard already |
 | Part motion of a clip | `.glb` | glTF animations | Every reader | Move it into the `.vrm`. See the pose section below |
 | The face of each state | Manifest, `[state-faces]` | Expression tracks in the state's `.vrma` | The VRM Add-on writes them; three-vrm plays them | Move it into the clip |
@@ -198,7 +200,7 @@ Blender. The design is:
 
 | Way | Files a figure | Who can play it | On our other figures | Parts | Face |
 |---|---|---|---|---|---|
-| 1. Plain glTF animations in the model file | 1 | Every glTF reader: Filament, three.js, Bevy, Godot, the `gltf` crate | Only while the bones' rest rotations match; never on an imported figure | Yes | Morph weights only, not VRM's expressions. three-vrm overwrites tracks on humanoid bones with its own pose |
+| 1. Plain glTF animations in the model file | 1 | Every glTF reader: three.js, Bevy, Godot, the `gltf` crate | Only while the bones' rest rotations match; never on an imported figure | Yes | Morph weights only, not VRM's expressions. three-vrm overwrites tracks on humanoid bones with its own pose |
 | 2. Animation-only GLBs, matched by node name | 1 and one a clip | Readers that bind tracks by name | As 1 | Yes | As 1 |
 | 3. VRM Animation for the humanoid and the face, glTF animations in the model file for the parts | 1 and one a clip | VRM readers carry the humanoid over; any glTF reader plays the parts | Humanoid: yes, checked. Parts belong to one figure anyway | Yes | VRM's expressions |
 | 4. VRM Animation only, the parts by drivers | 1 and one a clip | VRM readers, and our drivers | Yes | Only what a driver can describe | VRM's expressions |
@@ -246,75 +248,14 @@ clip made for one may pass through another's head. Each figure keeps
 its own clips first, and the check tool's movement test runs on any
 shared clip.
 
-## Drawing on each client
+## Drawing
 
-How the picture gets to the screen, per client in
-[the clients design](../clients/README.md). Checked on 29 November 2026
-from each project's repository, documentation and issue tracker.
-
-| Client | How wgpu draws there | Verdict | Main risks |
-|---|---|---|---|
-| Desktop, Slint 1.19.1 | Slint's `unstable-wgpu-30` feature hands over its own wgpu device; the figure is drawn into a texture shown as an image, with the FemtoVG-on-wgpu or Skia renderer. Slint's `wgpu_texture` example does this | Likely | The interface may change in a minor release and follows wgpu's major versions. Slint's wgpu renderers leave out OpenGL unless it is asked for explicitly, so Linux uses Vulkan. Open issue 13203: an app's texture is blended as not premultiplied on Skia, which matters for the figure's transparent edge |
-| Android, Compose over UniFFI | A `SurfaceView` (in Compose, `AndroidExternalSurface`) hands its surface over JNI; Rust calls `ANativeWindow_fromSurface` and makes a wgpu surface from the window handle. jinleili/wgpu-in-app (MIT, wgpu 30, October 2026) does exactly this; ruffle-android pairs Compose screens with a player on wgpu 30 | Feasible with Vulkan; risky on a tablet with only OpenGL ES 3.0 | wgpu's OpenGL ES is "best effort", with open issues 8937 (a crash on Mali), 11115 (textures lost without `buffer_storage`, as on old devices) and 8686 (no adapter on some OpenGL ES 3.0 chips). The surface must be dropped when Android destroys it and made again; Bevy's issue 25682 shows the trap. The emulator's Vulkan has a crash whose fix is not released; the emulator can be started without Vulkan |
-| iOS, SwiftUI, later | A `CAMetalLayer` from Swift, handed to wgpu as a Core Animation layer. wgpu-in-app covers iOS | Likely | The iOS Simulator is not supported (issue 7057), so testing needs a device |
-| Browser: voice page, admin panel, later | wgpu compiled to WebAssembly, with its `webgpu` and `webgl` features | Likely | WebGPU is on by default in Chrome on Windows, macOS and Android 12+, in Safari 26, and in Firefox on Windows and Apple Silicon; not in Firefox on Linux or Android, and only on some Linux graphics chips. So WebGL2 stays needed. Vello reports that wgpu's WebGL path alone adds about 3 MB |
-
-**Glass over the figure.** Compose has two surfaces:
-`AndroidExternalSurface` lies apart from the window, like a
-`SurfaceView`, and `AndroidEmbeddedExternalSurface` lies inside it, like
-a `TextureView`. Only the second can be blurred by the app's glass. This
-adds to the open question on glass in [rendering](rendering.md).
-
-## If our own renderer costs too much
-
-Each of these reads the same `.vrm` file.
-
-| Engine | Licence | Gives for free | Costs | Can the Rust core feed it the pose? |
-|---|---|---|---|---|
-| Filament 1.81.0 (Google) | Apache 2.0: fits GPLv3 hardware that is sold | Android, iOS, desktop and the web; OpenGL ES 3.0, Vulkan, Metal, WebGPU, WebGL2; glTF with skins and morph targets | No VRM, no MToon, no outline, no springs: a toon material of our own in its material language. About 5.8 MB of native libraries on Android (arm64, uncompressed) | Yes: `setBones` and `setMorphWeights` take plain arrays each frame; up to 256 bones and 256 targets |
-| three.js with three-vrm, in a web view | MIT | Everything VRM: MToon with outlines, springs, expressions, VRM Animation | A web view per figure; Slint has no web view, so the desktop needs another way; each frame crosses from Rust to JavaScript unless the `figure` crate runs there as WebAssembly; speed on a tablet's web view unknown | Yes: bone rotations and `morphTargetInfluences` |
-| Bevy 0.20.1 with bevy_vrm1 0.11.1 | MIT or Apache 2.0 | VRM, springs, look-at, VRM Animation; Slint can host it on the desktop | A whole engine; bevy_vrm1 calls itself early. It draws through the same wgpu, so it does not lower the Android risk | Yes, as components |
-| Godot 4.7.2, with godot-vrm | MIT | VRM with MToon and springs | LibGodot is for desktops only; on Android one instance per process; about 71 MB of native library | Yes, through its skeleton and blend shapes, with much glue |
-| SceneKit, RealityKit, Android's SceneView | Platform terms; SceneView Apache 2.0 | Little for VRM. SceneKit is in maintenance mode; RealityKit centres on USD; SceneView is built on Filament | Two code paths, one per platform | Partly |
-
-**"Logic in Rust, drawing by another engine" is a sound fallback.** glTF
-fixes the order of a skin's joints and of a mesh's morph targets, so the
-Rust core can hand any engine an array of joint matrices and an array of
-weights each frame, with no mapping of our own: for 35 bones about 2 KB.
-The engine must draw a skinned, morphing glTF, take bones and weights
-from outside, and leave its own animation off. What stays costly is the
-toon material and the outline, which every engine except three-vrm and
-godot-vrm lacks.
-
-**Recommended:**
-
-- **Keep our own renderer on wgpu,** as decided. Desktop, iOS and the
-  web look sound. The risk sits on Android tablets with only OpenGL ES
-  3.0.
-- **Filament is the fallback, not Bevy.** It runs on OpenGL ES 3.0 and on
-  every platform, is small, and takes bones and weights from outside.
-  Bevy draws through the same wgpu, so it would not help where the risk
-  is. This changes the fallback named in
-  [character control](../voice/character-control.md).
-- **The `figure` crate stays the same either way.** The renderer sits
-  behind a narrow interface: a pose in, a picture out. Then a switch
-  touches only `figure-render`.
-
-## Two experiments that settle it
-
-1. **The axolotl on a tablet.** A Compose screen with a surface,
-   both kinds, and wgpu drawing the axolotl skinned and morphing, lit
-   plainly. Run it on a tablet of about five years old forced to OpenGL ES 3.0, on a
-   phone with Vulkan, and on the emulator. Send the app to the background
-   and back, and turn the screen, twenty times. Pass: it draws right,
-   survives every change, and takes under 8 ms a frame. If only OpenGL
-   ES fails, draw the same file with Filament, fed by the same pose. About
-   two days.
-2. **The axolotl in Slint.** Slint's `wgpu_texture` example, drawing the
-   axolotl into Slint's texture with a transparent background, on the
-   owner's Pop!_OS machine and on the development virtual machine. Pass:
-   the edge blends right and it keeps the speed targets of
-   [the desktop](../clients/desktop.md). About half a day.
+The figure is drawn with three.js and three-vrm in the web view of each
+client, as set out in [rendering](rendering.md). The files above already
+load and play in three-vrm. The first build task tries the figure in
+the web view, in Tauri 2 on the owner's Linux machine, before more is
+built on it. See
+[the desktop client](../clients/desktop.md#the-first-build-task).
 
 ## Verified and assumed
 
@@ -361,23 +302,14 @@ Verified on 29 November 2026, from specifications and source:
 - Khronos's own extensions for characters, `KHR_character` and its
   expressions, are still being written with the VRM Consortium; none is
   ratified. From the Metaverse Standards Forum's slides of July 2026.
-- The facts on wgpu, Slint, Filament, Bevy, Godot and the browsers in
-  the two sections above, from their repositories, documentation and
-  issue trackers.
 
 Assumed:
 
-- That Filament's glTF loader and UniVRM read our files. Neither was
-  run.
-- That the development virtual machine can run Vulkan in software for
-  the Slint experiment. Not checked.
-- That a web view on a tablet of about five years old is too slow or too heavy for the
-  figure. Nothing was measured.
+- That UniVRM reads our files. It was not run.
+- That three.js draws the figure fast enough in the web view of a tablet
+  of about five years old. Nothing was measured; the first build task
+  tries the figure in the web view first.
 
 ## Open questions
 
-- Does our own wgpu renderer draw a skinned, morphing figure inside the
-  Compose app on a tablet through OpenGL ES 3.0, survive
-  the app's lifecycle, and stay under 8 ms a frame; and does Slint show
-  it with a correct transparent edge on Linux? The two experiments above
-  answer this.
+None at the moment.

@@ -13,8 +13,16 @@ assistant, where this part works. It is to be confirmed in Rust.
   The page sets the household's default voice. An assistant's own voice
   wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
-- **The default is a small local voice,** even if it does not sound
-  great. Set-up then suggests a better local voice or a cloud provider.
+- **The default is the Piper voice "ljspeech",** released as
+  public domain by its publisher, run through the sherpa-onnx library (Apache-2.0), which has a
+  Rust crate.
+- **Set-up suggests better ones:** the voices Kokoro-82M (Apache-2.0) and
+  Kyutai Pocket TTS (CC-BY-4.0; each voice has its own licence), then the
+  cloud options. Of the Pocket TTS voices, only those whose own licence
+  allows commercial use are offered. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **The Piper voice "lessac" is not used.** It is trained on restricted
+  data.
 - The first cloud providers are ElevenLabs and Cartesia.
 - Each [assistant](assistants.md) has its own voice.
 - English first, built so that other languages can be added.
@@ -25,6 +33,10 @@ assistant, where this part works. It is to be confirmed in Rust.
   whose text does not change, the audio can be made once and reused.
 - An answer is always speakable. A device without a screen gets the answer
   by voice. See [A2UI](../a2ui.md).
+- **A reply tag never cuts the speech.** Clauses are cut where the
+  speech would be cut anyway, never at a tag, so a tag cannot make the
+  voice sound broken. A tag's moment is estimated within its clause. See
+  [reply tags](reply-tags.md).
 - **Local voices give no timings in the first release.** Through
   sherpa-onnx no voice gives them today. Piper's own engine gives the
   samples of each phoneme, as an experiment, once a voice is patched,
@@ -80,8 +92,15 @@ The sources are listed in [character control](character-control.md).
 
 Assumed, needing a build to confirm:
 
+- The default voice is fast enough on a small ARM box. It can change when
+  measured.
 - Local voices are fast enough on a low-power ARM box.
 
 ## Open questions
 
-- Which local voices are offered, given quality and licence.
+- Reading: "tags and speech should be timed without compromising on the
+  voice" means that the speech is never cut or broken for a tag. A tag
+  does not start a new clause. Its moment is estimated from its place in
+  the text, and exact timings from the voice are used later, where a
+  voice gives them. This replaces the cut of decision 725; a tag with no
+  audio after it still fires, as decision 750 says.

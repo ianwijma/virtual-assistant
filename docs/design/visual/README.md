@@ -18,8 +18,11 @@ One look for every screen the system has:
 | [Phone app](../technical/clients/mobile.md), personal | A person's phone | Touch, notifications, a quick talk to an assistant |
 | [Phone app](../technical/clients/mobile.md), household | A tablet in a room, in kiosk mode | Reading from across a room, anyone using it, guests included |
 | [Admin panel](../technical/clients/web-admin.md) | A browser | Many settings, logs and timelines |
-| [Voice page](../technical/clients/web-voice.md), after the first release | A browser, often an old tablet | An assistant's character and a chat |
+| [Voice page](../technical/clients/web-voice.md), after the first release | A browser | An assistant's character and a chat |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
+
+Every client is drawn from one component library, written in React and
+TypeScript. See [clients](../technical/clients/README.md).
 
 ## Decided
 
@@ -104,8 +107,8 @@ One look for every screen the system has:
 - **Frosted glass is the design language.** Apple's Liquid Glass is the
   main inspiration. See [glass](glass.md).
 - **One set of design tokens** is the single source: colour, type, spacing,
-  motion and assistant visuals. The theme for each platform is generated
-  from it (Slint, SwiftUI, Jetpack Compose and CSS).
+  motion and assistant visuals. The theme is generated
+  from it as CSS.
 - **Described screens follow it too.** [A2UI](../technical/a2ui.md)
   catalog components use the same tokens.
 - **Assistants have a visual.** Each assistant is a character with its own
@@ -310,7 +313,7 @@ this work is merged. These decisions reach into it:
 | Only admins open the request timeline; the audit log offers Undo for every change that can be undone | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
-| The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
+| The tokens in the W3C format with our own generator; the blur in each client and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
 | Settings pages made by hand, a generated page allowed | [A2UI](../technical/a2ui.md) |
 | The catalog of described screens also holds base components, the core components, so an assistant can ask a person for input inside a card | [A2UI](../technical/a2ui.md) |
 | The character as a system of its own, with the whole screen as its room | [assistants](../technical/voice/assistants.md) |

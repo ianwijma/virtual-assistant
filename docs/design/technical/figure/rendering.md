@@ -1,116 +1,98 @@
 # Rendering
 
-How the figure is drawn: wgpu on each platform, where the picture goes,
-the passes, where an art style would go, see-through wings, frame rate
-and power, and the budget. Part of [the figure framework](README.md).
+How the figure is drawn: three.js and three-vrm in the web view of each
+client, where the picture goes, where an art style would go, see-through
+wings, frame rate and power, the budget and the fallbacks. Part of
+[the figure framework](README.md).
 
 Status: agreed by the owner. Nothing here is built yet. Details can still
 change while it is built.
 
 ## Design
 
-- **The shared Rust core draws the figure, through wgpu.**
-  See [character control](../voice/character-control.md).
+- **three.js with `@pixiv/three-vrm` draws the figure,** on a canvas in
+  the shared web UI, on every client. The Rust core decides the pose and
+  hands it over; the figure view applies it and draws. See
+  [the figure framework](README.md).
 - **The first release draws the figures as they are built,** in their
   painted colours with ordinary soft shading. No art style is chosen. An
   art style, or a switch between looks such as a filter that makes the
-  figure flat, is an option of the renderer on the same model and clips,
-  and comes after the first release. See
+  figure flat, is a material and a pass over the picture, on the same
+  model and clips, and comes after the first release. See
   [assistant visuals](../../visual/assistant-visuals.md).
-- **The voice page uses the same renderer, compiled to WebAssembly,** on
-  WebGPU, or WebGL2 where a browser has no WebGPU. It comes after the
-  first release. See [voice page](../clients/web-voice.md).
+- **On Linux a simpler figure is a setting,** for machines where WebGL
+  falls back to drawing in software. This weaker form is accepted for now
+  and looked at again after the first builds. See
+  [the desktop client](../clients/desktop.md#glass-over-the-desktop).
 
-## The graphics backends
+## Where it is drawn
 
-| Platform | First choice | Fallback | When |
-|---|---|---|---|
-| Linux desktop | Vulkan | OpenGL | First release |
-| Android | Vulkan | OpenGL ES 3.0 | First release |
-| Browser: voice page, admin panel | WebGPU | WebGL2 | After the first release |
-| macOS, iOS | Metal | | After the first release |
-| Windows | Direct3D 12 or Vulkan | OpenGL | After the first release |
+| Client | Web engine | When |
+|---|---|---|
+| Linux desktop, in Tauri 2 | WebKitGTK | First release |
+| Android phone and tablet, in Tauri 2 | The Android system web view | First release |
+| Admin panel and voice page | The person's browser | The admin panel shows still pictures in the first release; the voice page comes after it |
+| macOS, Windows, iOS | Each system's web view | After the first release |
 
-- **One renderer within WebGL2's limits, everywhere.** It uses no compute
-  shaders and no storage buffers, uniform buffers of at most 16 KB and
-  textures of at most 2048 by 2048: wgpu's lowest set of limits. Then the
-  OpenGL fallback and the browser are not a second renderer, and an old
-  tablet without Vulkan draws the same picture.
-- **Vulkan is tried first, OpenGL ES after.** About 7% of Android devices
-  have no Vulkan, and some old ones have Vulkan drivers that misbehave. A
-  short list of known bad graphics chips is sent straight to OpenGL ES,
-  and a device setting can force it.
-- **A device with neither,** such as one with only OpenGL ES 2, shows the
-  still picture. wgpu needs OpenGL ES 3.0 at least.
-
-**Skinning and shapes, within those limits:**
-
-- **Bones on the graphics card.** The bone matrices go in one uniform
-  buffer. 75 bones take under 5 KB of the 16 KB allowed.
-- **Shapes on the processor.** WebGL2 has no storage buffers and only 16
-  inputs per vertex, so 40 face shapes cannot go to the card as they
-  are. Only the few shapes active at a moment are mixed, on the
-  processor, into the face's vertices, and sent when the face changes.
-  The face has a few thousand vertices, so this is small work. Mixing
-  them on the card through a texture, as three.js does, is the way to go
-  if it proves slow.
+- **WebGL 2 everywhere.** three.js draws through WebGL 2 in every engine
+  above. WebGPU is not used, since WebKitGTK has none. See
+  [a JavaScript front end](../../../reference/javascript-front-end.md).
+- **WebGL can fall back to drawing in software without an error,** in
+  WebKitGTK, and the page cannot read which graphics card it has. So the
+  simpler figure is a setting a person chooses, not something the page
+  detects. See [Tauri 2 as the shell](../../../reference/tauri.md).
+- **Bones and face shapes are three.js's own.** It skins the mesh on the
+  graphics card and mixes the face's morph targets there too.
 
 ## Where the picture goes
 
-- **The picture is only as large as the figure.** The core draws into a
-  target the size of the figure's rectangle and a margin, with a camera
-  shifted to match, so the picture is the same as a whole-screen one but
-  much smaller. The client places it at the rectangle the core reports.
-  This is how "only the character's part of the screen is drawn again",
-  from [character control](../voice/character-control.md), is done.
-- **The background is transparent,** with its colours premultiplied by
-  their transparency, so the client lays it over its backdrop and under
-  its glass.
-
-| Client | Target | How it is shown |
-|---|---|---|
-| Desktop | A texture on Slint's own wgpu device | Slint shows a wgpu texture as an image, through its `unstable-wgpu-30` feature |
-| Android | A surface from a view in the Compose screen | The view is placed at the figure's rectangle |
-| Browser, later | A canvas | The canvas is placed at the figure's rectangle, under the page's HTML |
+- **The canvas is only as large as the figure.** The web UI places it at
+  the figure's rectangle and a margin, which the core reports, with a
+  camera shifted to match, so the picture is the same as a whole-screen
+  one but much smaller. This is how "only the character's part of the
+  screen is drawn again", from
+  [character control](../voice/character-control.md), is done.
+- **The background is transparent,** so the canvas lies over our
+  backdrop and under the glass and the page's HTML.
 
 **Glass over the figure.** The whole screen is the character's room, so
-the glass column or a sheet may lie over it. On Android, glass can blur
-only what is drawn in the app's own views: a `TextureView` is, a
-`SurfaceView` is drawn apart by the system and is not. A `TextureView`
-costs a little more. Whether glass can blur the figure on each client,
-and at what cost, is research still to do; see "Open questions".
+the glass column or a sheet may lie over it. In the web UI that is CSS
+glass over the figure's canvas. Whether it blurs the figure right on each
+engine, and at what cost, is an open question below; the first build task
+holds a test page for it. See
+[the desktop client](../clients/desktop.md#the-first-build-task).
 
-## The passes
+## The look, and where a style would go
 
 The first release draws the figures in their painted colours with
-ordinary soft shading, and no art style is chosen. The passes are
+ordinary soft shading, and no art style is chosen. The steps are
 described in general, as the places where a style, added later, goes. The
 candidates on
 [the style board](../../visual/examples/character-style-board.html) all
 fit them: a material with light and shade, an outline, and a pass over
 the finished picture.
 
-| Pass | What it draws | Note |
+| Step | What it draws | Note |
 |---|---|---|
 | 1. Contact shadow | A soft dark patch on the floor under the figure | One flat shape. No real shadows |
-| 2. Solid | The body and the face, in MToon's manner: a lit colour, a shade colour, a soft or hard edge between them, a rim of light | A style sets the edge, the rim and the light |
-| 3. Outline | The mesh again, pushed out along its normals, back faces only, in the outline colour | MToon's own method. The width is set on the screen, so the line stays the same as the figure walks away, unless a style wants it otherwise |
+| 2. Solid | The body and the face. As built, plain glTF materials with soft shading; a style could use MToon, which three-vrm draws: a lit colour, a shade colour, an edge between them, a rim of light | A style sets the edge, the rim and the light |
+| 3. Outline | MToon's outline: the mesh again, pushed out along its normals, back faces only | Left out when there is no style, as in the first release |
 | 4. See-through | Wings and other see-through parts, last | See below |
-| 5. Screen pass | Whatever a style asks of the whole picture: lines found from depth and normals for a drawn look, a paper grain, a colour grade | Left out when there is no style, as in the first release |
+| 5. Pass over the picture | Whatever a style asks of the whole picture: lines found from depth and normals for a drawn look, a paper grain, a colour grade | Left out when there is no style |
 
 - **One light,** from above and in front, and an even fill. It is fixed
   per view, not per figure. In dark mode the fill is lower and cooler, so
   the figure sits in the dark backdrop. When the tablet darkens with the
-  room, the figure darkens with it. The renderer also dims the figure
-  while the muted flag is set, as if the lights went off; its colours
-  do not change otherwise.
-- **Smooth edges by multisampling,** four samples, which WebGL2 and
-  OpenGL ES 3.0 have. On a tablet of about five years old the figure is drawn at a lower
-  resolution if it must be, three quarters of the screen's, and the
-  outline keeps its width.
-- **The flat, drawn look later** is this same set of passes: flat light, a
+  room, the figure darkens with it. The figure is also dimmed while the
+  muted flag is set, as if the lights went off; its colours do not change
+  otherwise.
+- **Smooth edges by WebGL's multisampling.** On a tablet of about five
+  years old the figure is drawn at a lower resolution if it must be,
+  three quarters of the screen's.
+- **The flat, drawn look later** is this same set of steps: flat light, a
   strong outline, and the pose changed on every other frame, as in drawn
-  animation. The last is a setting of the animation's step, not a pass.
+  animation. The last is a setting of the animation's step, not a step
+  of the drawing.
 
 ## See-through wings
 
@@ -124,7 +106,7 @@ the finished picture.
 **Recommended: cut-out for the outline of every wing, and see-through,
 sorted, only where a style wants wings to be seen through,** such as a
 bee's small, glassy wings. A butterfly's patterned wings are mostly solid
-and need only the cut-out edge. Four pieces are cheap to sort.
+and need only the cut-out edge, as built. Four pieces are cheap to sort.
 
 ## Frame rate and power
 
@@ -142,17 +124,19 @@ while nothing happens.
 | The device runs hot | The idle rates, whatever happens |
 
 - **30 is the most, on every device,** also on a screen that refreshes 60
-  or 120 times a second. It halves the work, and character animation at
-  30 is normal; VRM Animation suggests 30 too. 60 on the desktop can be
-  a setting later.
+  or 120 times a second. The figure view draws on every second animation
+  frame or fewer. It halves the work, and character animation at 30 is
+  normal; VRM Animation suggests 30 too. 60 on the desktop can be a
+  setting later.
 - **A frame is skipped when nothing moved.** When no bone or weight
-  changed by more than a hair, and the springs have come to rest, the
-  core asks for no frame until something changes.
+  changed by more than a hair, and the springs have come to rest, no
+  frame is drawn until something changes.
 - **Coming back from hidden,** the character carries on from where it
   is: clips resume, the springs are reset, and nothing is played to catch
   up.
-- **After five minutes hidden,** the graphics resources are freed. They
-  are made again from the kept package when the figure is shown.
+- **After five minutes hidden,** the figure's graphics resources are
+  freed. They are made again from the kept package when the figure is
+  shown.
 - **Frame times are recorded,** so that the budget below rests on
   numbers from a tablet of about five years old.
 
@@ -173,37 +157,44 @@ outlines and the shadow, and a third texture for wing patterns.
 | Draw calls | 8, outlines and the shadow included | Three materials with outlines, the shadow, and a prop |
 | Textures | 3 of at most 1024 by 1024 | Body, face, wings. About 5.5 MB each on the card, with their smaller copies |
 | Shapes on the face | About 40 | VRM's 18 presets and the figure's own |
-| Shapes active at once | 8 | Keeps the mixing on the processor small |
+| Shapes active at once | 8 | Keeps the face's work small |
 | Package on disk | 10 MB | |
 | Memory for one figure | 40 MB, on the card and off it | |
 | Time per frame on a tablet of about five years old | 8 ms of the 33 ms a frame has | Leaves room for the interface and the glass |
 
 - **Textures are above VRChat's 10 MB for "Excellent".** Compressed
   texture formats for graphics cards would bring them to about a quarter.
-  They need a step in the build and a reader, so they come after the
-  first release.
+  They need a step in the build, so they come after the first release.
 - **Over the budget, a figure is drawn more cheaply,** as in
   [the figure framework](README.md): lower resolution, no outline, the
   idle frame rate. Far over it, it is the still picture.
+
+## When it cannot be drawn
+
+The ladder, from the best to the plainest, as in
+[the figure framework](README.md#when-something-fails):
+
+1. The live figure.
+2. The simpler figure, where a person on Linux has chosen it because
+   WebGL draws in software.
+3. The figure's still picture.
+4. The plain form: a ring that moves with the sound.
 
 ## Verified and assumed
 
 Verified on 29 November 2026:
 
-- wgpu runs on Vulkan, Metal, Direct3D 12, OpenGL and WebGPU. OpenGL ES
-  3.0 and WebGL2 are "best effort", a lower tier. On Linux and Android it
-  uses Vulkan or OpenGL ES 3.0 and newer; on macOS and iOS, Metal. It is
-  MIT or Apache 2.0, at version 30.0.2. From its repository and
-  crates.io.
-- wgpu's lowest limits, for OpenGL ES 3.0 and WebGL2: no storage buffers,
-  no compute, uniform buffers of at most 16 KB, textures of at most 2048,
-  16 inputs per vertex. From the source of `wgpu-types`.
-- Slint can show a wgpu texture as an image, sharing Slint's own wgpu
-  device and queue, through its `unstable-wgpu-29` or `unstable-wgpu-30`
-  feature, which may change in a minor release. From Slint's
-  documentation. Its wgpu renderers leave OpenGL out unless the app asks
-  for it explicitly, so the desktop's OpenGL fallback must be requested.
-  From Slint 1.19.1's source; see [standards](standards.md).
+- `@pixiv/three-vrm` 3.6 is under the MIT licence and mature. From
+  [a JavaScript front end](../../../reference/javascript-front-end.md),
+  from documentation, and from three-vrm's repository; see
+  [the figure framework](README.md#verified-and-assumed).
+- three.js r187 with three-vrm 3.6.0 loads our three figures and plays
+  every clip, under Node without WebGL. From the checks in
+  [standards](standards.md).
+- In WebKitGTK, WebGL can fall back to slow software drawing with no
+  error, and there is no WebGPU. From
+  [a JavaScript front end](../../../reference/javascript-front-end.md)
+  and [Tauri 2 as the shell](../../../reference/tauri.md).
 - MToon draws outlines with front faces culled, from the vertices after
   skinning, in widths set in the world or on the screen. Its
   see-through materials may write depth. From the MToon 1.0
@@ -212,27 +203,31 @@ Verified on 29 November 2026:
 - VRChat's limits for phones: 10,000 triangles for "Good", 75 bones and
   10 MB of textures for "Excellent". From
   [character control](../voice/character-control.md).
-- About 7% of Android devices have no Vulkan. From
-  [assistant visuals](../../visual/assistant-visuals.md).
 
 Assumed:
 
-- That four-sample multisampling works through wgpu's OpenGL ES 3.0
-  backend on a tablet of about five years old at an acceptable cost.
-- That mixing face shapes on the processor is fast enough on a
-  tablet of about five years old. Nothing was measured.
-- That a `TextureView` on Android and a canvas in a browser can be blurred
-  by the glass over them, and that Slint can blur an imported texture.
-- That glass over a picture the size of the figure costs less than over
+- That three.js is under the MIT licence, as three-vrm is. It is checked
+  when it is added.
+- That WebGL's multisampling works in the Android web view on a tablet of
+  about five years old at an acceptable cost.
+- That CSS glass over the figure's canvas blurs it in each web engine.
+- That glass over a canvas the size of the figure costs less than over
   one the size of the screen.
-- That 8 ms a frame on a tablet of about five years old keeps it cool. The power a figure
-  uses all day is an open question below, to be measured.
+- That 8 ms a frame on a tablet of about five years old keeps it cool.
+  The power a figure uses all day is an open question below, to be
+  measured.
 
 ## Open questions
 
 - How much power does the figure use on a tablet that is on all day? No
   figures were found. It is measured once the figure runs on a tablet.
-- Can glass blur the figure on each client, and at what cost? On Android
-  that needs a `TextureView` rather than a `SurfaceView`; on Linux, Slint
-  blurring a texture from wgpu; in a browser, glass over a canvas. This
-  is research still to do.
+- Can CSS glass blur the figure's canvas in each web engine, and at what
+  cost? The first build task holds a test page for CSS glass over the
+  figure's canvas (decision 730). See
+  [the desktop client](../clients/desktop.md#the-first-build-task).
+- What is the simpler figure that a person on Linux can choose as a
+  setting, where WebGL draws in software?
+  Suggested answer: the same figure drawn more cheaply, as a figure over
+  the budget is: a lower resolution, no outline and the idle frame rate.
+  Where that is still too slow, the still picture, with the ring for the
+  mouth.

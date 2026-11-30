@@ -31,9 +31,18 @@ Status: draft.
   character tags. If it sends one anyway, the tag is removed. The same
   holds for an assistant that has no figure and so shows a sound wave.
   See [character](character.md).
-- **A tag takes effect where it stands.** An expression placed in the
-  middle of a reply happens when the speech reaches that point, so the
-  character's movement lines up with what it says.
+- **A tag takes effect where it stands, and the speech is never
+  compromised for it.** A tag does not cut the reply into a new clause,
+  so the voice is never cut or broken by a tag. Speech is produced clause
+  by clause, and a tag's time within its clause is estimated from its
+  place in the text, as a share of the clause's length in audio, for
+  every voice in the first release. Exact timings from the voice are used
+  later, where a voice gives them. The device fires the tag at that
+  moment by its own clock as the clause plays.
+- **A tag with no audio after it still fires.** A tag at the end of a
+  reply fires when the last clause has finished playing. In a silent
+  typed chat a tag fires when its place in the text is shown, and "keep
+  listening" and "end" fire when the message is complete.
 
 ## Follow-up without the wake word
 
@@ -77,14 +86,20 @@ in normal speech and is easy to cut out of text that is still arriving.
   [figure data](../figure/figure-data.md).
 - The nine expressions above are the first list, the nine the visual
   design names. Which tags a figure has, and what each does, is declared
-  by the figure. See [character control](character-control.md) and
+  by the figure, and the model says what the character does while the
+  system says where. Walking about, looking around and sleeping come from
+  the character's own behaviour model, not from tags. See
+  [character control](character-control.md) and
   [character](character.md).
-- **Timing:** speech is produced clause by clause. In the first release
-  a tag's time within its clause is estimated from its place in the
-  text, as a share of the clause's length in audio, for every voice.
-  Timings from the voice are used later. See
+- **Timing:** see "A tag takes effect where it stands" and "A tag with
+  no audio after it still fires" above, and
   [character control](character-control.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: "tags and speech should be timed without compromising on the
+  voice" means that the speech is never cut or broken for a tag. A tag
+  does not start a new clause. Its moment is estimated from its place in
+  the text, and exact timings from the voice are used later, where a
+  voice gives them. This replaces the cut of decision 725; a tag with no
+  audio after it still fires, as decision 750 says.
