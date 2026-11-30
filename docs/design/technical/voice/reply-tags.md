@@ -30,6 +30,10 @@ Status: draft.
   clause starts to play. No timestamps from the voice engine are needed. A
   cut in the middle of a sentence may sound slightly broken, and that is
   accepted.
+- **A tag with no audio after it still fires.** A tag at the end of a
+  reply fires when the last clause has finished playing. In a silent
+  typed chat a tag fires when its place in the text is shown, and "keep
+  listening" and "end" fire when the message is complete.
 
 ## Follow-up without the wake word
 

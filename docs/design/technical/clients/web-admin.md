@@ -28,6 +28,17 @@ fulfils "a screen for every setting".
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
 
+## What it keeps in the browser
+
+The admin panel keeps no data in the browser. Its Rust layer holds the
+protocol, the message interface and the state of the screen, and every
+visit loads from the server.
+
+- **The browser keeps only preferences of the page itself,** such as the
+  accent colour and light or dark. It may also keep the profile photo of
+  the signed-in person.
+- **No setting of the system is stored in the browser.**
+
 ## Who uses it
 
 - **Every member can sign in** and manage their own settings and their
@@ -151,21 +162,17 @@ browser, compiled to WebAssembly, so that every client and the admin
 panel share the same Rust data layer. In the apps the layer lives inside
 Tauri. In the admin panel it lives in the page and speaks the shared
 message interface to the server over a WebSocket. The server checks each
-message against what the signed-in person may do. A person who is not an
-admin can open it and sees their own part. See
+message against what the signed-in person and the device may do. A
+person who is not an admin can open it and sees their own part. See
 [protocol](../server/protocol.md).
 
-The browser build of the core is therefore part of the first release.
-What a page can and cannot do is in
-[the Rust core in a browser](../../../reference/core-in-the-browser.md).
+The browser build of the core is therefore part of the first release,
+and the admin panel is where it is proved to build and run. What a page
+can and cannot do is in [the Rust core in a
+browser](../../../reference/core-in-the-browser.md).
 
 Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- What does the admin panel's data layer hold in the browser: only the
-  protocol and the message interface, or also local storage and sync as
-  in the apps? The admin panel is used only while the server is
-  reachable. Safari deletes a page's stored data after seven days without
-  use, so anything kept in the browser is a cache. See
-  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
+None at the moment.

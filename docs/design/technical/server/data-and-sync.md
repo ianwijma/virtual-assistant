@@ -36,7 +36,7 @@ A change that waits is marked on the device, and the top bar counts the
 changes that wait. A page of settings is saved as one batch from a Save
 bar. See [settings](settings.md).
 
-**Each client keeps a saved copy** of what it follows, and it knows when
+**Each client with local storage keeps a saved copy** of what it follows, and it knows when
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
@@ -79,7 +79,7 @@ is never erased. See [identity and sharing](identity-and-sharing.md).
 
 ## When home cannot be reached
 
-- A device keeps working from its saved copy, and says how old the copy
+- A device with local storage keeps working from its saved copy, and says how old the copy
   is, with a button to try again.
 - **What can wait is kept and sent later.** A change to a setting, and a
   timer, which runs on the device. Both look as usual, marked "Waiting

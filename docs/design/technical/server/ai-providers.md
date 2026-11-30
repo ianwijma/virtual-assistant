@@ -55,13 +55,26 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
   the sign-in link and passes the pasted code to the tool. The tool keeps
   its own credential file.
 - **One shared subscription of an admin may serve the household.** The
-  owner chose this knowing that Anthropic's terms allow a subscription
-  for "ordinary, individual usage" only, so the account could be closed.
-  The admin panel says this where the sign-in is made.
+  owner chose this knowing two risks from Anthropic's terms, set out
+  below: a subscription is meant for "ordinary, individual usage", and
+  the terms do not allow another application to offer the sign-in of a
+  Claude plan or to send requests through it. The account could be
+  closed. The admin panel states both risks where the sign-in is made.
 - **API keys are the other way.**
 
-Verified from Anthropic's legal page on 30 November 2026: the terms of a
-subscription allow "ordinary, individual usage".
+Verified from
+[Anthropic's legal page](https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use)
+on 30 November 2026:
+
+- The advertised usage limits of a subscription assume "ordinary,
+  individual usage".
+- Third-party developers may not offer Claude.ai login in their own
+  applications, route requests through Free, Pro or Max plan credentials
+  on behalf of their users, or collect, store or pass on those
+  credentials.
+- The same page says this does not stop a person from signing in to the
+  unmodified Claude Code program with their own subscription, also where a
+  platform hosts that program, under stated conditions.
 
 ## Confirmation
 

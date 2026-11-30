@@ -50,8 +50,10 @@ together is not needed for now.
 
 - **It is the default home for data.** See
   [data-and-sync.md](data-and-sync.md).
-- **Devices never wait for it.** A device works from its local copy and
-  syncs in the background.
+- **Devices never wait for it.** A device with local storage works from
+  its local copy and syncs in the background. The
+  [admin panel](../clients/web-admin.md) keeps no data and needs the
+  server.
 - **Features live here, not in modules.** Storage, settings, sync and
   sign-ins to outside services are part of the system. A module only adds
   tools an AI agent can call.
@@ -80,6 +82,8 @@ as a service, and the same thing as a container image.
 - **The server never updates itself unasked.** An admin gets a
   notification that an update exists and accepts it. This leaves room to
   make a backup first.
+- **The admin may choose which version to move to.** The newest is
+  suggested.
 - **An admin can ignore one version.** The next release is announced
   again.
 - **How the update is carried out depends on how the server runs:**
@@ -93,9 +97,15 @@ as a service, and the same thing as a container image.
 - **On an accepted update the server** checks the signature of the
   download, makes a copy of the database, switches the link and restarts
   (through systemd).
+- **The copy is a consistent snapshot,** made with SQLite's backup API or
+  `VACUUM INTO`, and not a file copy. In write-ahead mode a plain copy of
+  a running database can be incomplete.
 - **The new version reports ready only after its migrations have run.**
   If it fails to start three times, the previous version and the database
-  copy are put back, and the admins are told.
+  snapshot are put back, and the admins are told.
+- **A small supervising step puts them back,** since the new server cannot
+  be relied on to do it. The old version stays side by side, and the step
+  switches back to it and restores the snapshot.
 - **The database copies made before updates are kept,** so that a fault
   found days later can still be rolled back to a known working state. A
   broken database with no way back must never happen.

@@ -1,8 +1,9 @@
 # Design tokens and bundled assets
 
-How the design tokens are kept and turned into CSS, and which fonts, icons and sounds ship with every client. Part
-of [the technical design](README.md). What the tokens look like is in
-[the visual tokens](../visual/tokens.md).
+How the design tokens are kept and turned into CSS and TypeScript, and
+which fonts, icons and sounds ship with every client. Part of [the
+technical design](README.md). What the tokens look like is in [the
+visual tokens](../visual/tokens.md).
 
 Status: draft.
 
@@ -15,8 +16,8 @@ timing of its own, and a component uses tokens only. See
 
 - **The source is in the Design Tokens format** of the W3C community
   group. A token that has a light and a dark value is kept in that form.
-- **A small generator of our own is a build step.** It reads the source
-  and writes CSS.
+- **A small generator of our own, written in Rust, is a build step.** It
+  reads the source and writes CSS and TypeScript.
 - **The token source and the assets are kept together,** apart from the
   code. Where each lives is settled with the layout of the repository.
   See [repository](repository.md).
@@ -32,9 +33,9 @@ timing of its own, and a component uses tokens only. See
 
 ## Output
 
-The output is one style sheet of CSS custom properties, used by every
-client: the desktop client, the phone and tablet app, the admin panel and
-the voice page.
+The output is one theme, a style sheet of CSS custom properties, used by
+every client: the desktop client, the phone and tablet app, the admin
+panel and the voice page. The generator also writes TypeScript for the UI.
 
 - **Every colour token has a light and a dark value,** and the output
   carries both.

@@ -39,9 +39,12 @@ reader, and it does not mirror a mailbox.
   for Gmail on the web it opens the exact message through a search link;
   elsewhere it opens the application's inbox. This is assumed until
   tested on devices.
-- **An account is connected through IMAP in the first release.** Gmail
-  and Outlook work that way with an app password. "Sign in with Google"
-  and "Sign in with Microsoft" are added later.
+- **An account is connected through IMAP in the first release.** The
+  first release supports Gmail and other IMAP providers that accept an
+  app password. Outlook.com is not one of them: Microsoft requires its
+  own sign-in there, so Outlook.com is not supported in the first
+  release. "Sign in with Google" and "Sign in with Microsoft" are ideas
+  for later.
 - **Signing in with Google or Microsoft: each household registers its
   own app** with each company, with guided steps, as Home Assistant and
   Paperless-ngx do. A project-wide app is not planned for now: for Gmail
@@ -69,6 +72,11 @@ reader, and it does not mirror a mailbox.
 - A new email is an event. It becomes a notification that is routed like
   any other. See
   [notifications and routing](notifications-and-routing.md).
+
+## Verified and assumed
+
+Verified on 30 November 2026, from Microsoft's support page: Outlook.com
+requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 

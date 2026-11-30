@@ -33,13 +33,20 @@ Status: agreed.
   of the blur is not measured ahead; on a device where it is slow, a
   thicker or solid level is chosen.
 - **On Linux the launcher blurs the real desktop where the desktop can
-  do it,** through the Wayland protocol for it, with a small crate of
-  our own. Where the desktop cannot blur, such as under Sway, on most of
+  do it.** A small crate of our own asks the desktop for the blur:
+  through `ext-background-effect-v1` on Wayland, through KDE's own
+  protocol, and through the KDE property on X11. The fallbacks are in
+  [the desktop client](../technical/clients/desktop.md#glass-over-the-desktop).
+  Where the desktop cannot blur, such as under Sway, on most of
   X11 and on Pop!_OS 22.04 (GNOME 42 on X11), the launcher shows our own
   backdrop. There is also an option to make it see-through without blur.
-- **The first build task draws the glass two ways on Linux,** CSS
-  `backdrop-filter` and one canvas that draws the blur on the graphics
-  card, and the owner chooses. In the canvas way, glass over page
+- **On macOS and Windows the system's own material is used behind the
+  window:** the macOS material and Windows Acrylic.
+- **How the glass is drawn on Linux is not chosen yet.** The candidates
+  are CSS `backdrop-filter` and one canvas that draws the blur on the
+  graphics card. The first build task compares them on the owner's Linux
+  machine, with a test page for CSS glass over the figure's canvas, and
+  the owner chooses. In the canvas way, glass over page
   content, such as a menu over a list, gets a thicker tint and no blur,
   because a canvas cannot read the page's other content in WebKitGTK.
   See [desktop](../technical/clients/desktop.md).
@@ -137,9 +144,9 @@ the strongest part of our own backdrop for every accent:
 Verified on 28 and 29 November 2026, from documentation, source code and
 issue trackers:
 
-- The glass is CSS `backdrop-filter` in every client. Our demos already
-  write it with the `-webkit-` prefix that WebKitGTK needs.
-- In WebKitGTK, on Linux, the blur runs on the processor (WebKit bug
+- Our demos already write CSS `backdrop-filter` with the `-webkit-`
+  prefix that WebKitGTK needs.
+- In WebKitGTK, on Linux, the CSS blur runs on the processor (WebKit bug
   240865). Its cost is not measured.
 - On a transparent window with an NVIDIA card, WebKitGTK is unreliable:
   crashes, black corners and stale pixels (Tauri issue 14924). The

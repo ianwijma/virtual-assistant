@@ -4,9 +4,9 @@ The project icon: the glass drop, a speech bubble that is also a head,
 with two eyes. It is drawn as clear glass with a bright edge and a glow
 inside. This is "D2. Glass drop" on
 [the second logo board](../docs/design/visual/examples/logo-board-2.html),
-and it is decided in [identity](../docs/design/visual/identity.md). Like
-the name "Heem", it is a candidate, to be drawn properly once the name is
-settled. The icon has no lettering, so it survives a rename.
+and it is decided in [identity](../docs/design/visual/identity.md). The
+name "Heem" is accepted. The icon is a candidate, to be drawn properly. It
+has no lettering.
 
 | File | Use |
 |---|---|

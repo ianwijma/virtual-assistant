@@ -9,11 +9,12 @@ Status: draft. Android is in the first release. iOS follows after it.
 ## What it is
 
 A reasonably modern tablet, at most about four years old, an iPad or an
-Android tablet on Android 13 or later, set up once and left running. An older tablet is not a
-device the app is built for. It is a voice device for everyone in the household, with a
-screen. It is the same app as the [phone app](mobile.md), chosen as a
-household device at set-up. It announces itself to the server or uses an
-admin's invite, and waits for an admin's approval. See
+Android tablet on Android 13 or later, set up once and left running. An
+older tablet is not a device the app is built for. Amazon Fire tablets
+are not supported. It is a voice device for everyone in the household,
+with a screen. It is the same app as the [phone app](mobile.md), chosen
+as a household device at set-up. It announces itself to the server or
+uses an admin's invite, and waits for an admin's approval. See
 [pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the

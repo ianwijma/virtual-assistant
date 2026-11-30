@@ -19,6 +19,9 @@ One look for every screen the system has:
 | [Voice page](../technical/clients/web-voice.md), after the first release | A browser | An assistant's character and a chat |
 | [Described screens](../technical/a2ui.md) | Inside every client | Screens that an assistant composes |
 
+Every client is drawn from one component library, written in React and
+TypeScript. See [clients](../technical/clients/README.md).
+
 ## Decided
 
 - **One look everywhere.** The experience is the same across the desktop

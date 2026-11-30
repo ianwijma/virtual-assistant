@@ -14,6 +14,9 @@ Status: agreed.
   every device. No client uses the font of the platform it runs on.
 - **Logs and timelines use JetBrains Mono,** shipped with every client.
   It is under the SIL Open Font License, which allows sold hardware.
+- **The fonts are bundled unchanged,** and their licences are shown on the
+  About > Licences screen. See
+  [licensing](../technical/licensing-and-hardware.md#bundled-assets).
 - **One family is used for everything else.** Headings differ by size and
   weight, not by typeface.
 - **English is the first language.** Languages read from left to right

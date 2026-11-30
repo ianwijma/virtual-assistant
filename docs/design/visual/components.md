@@ -14,6 +14,10 @@ composed from them come next.
   component library builds it for every client. The
   [A2UI catalog](../technical/a2ui.md) components are built from the same
   parts.
+- **Our own feature screens, such as lists and timers, are described
+  screens** built from catalogue components. The app's frame and its core
+  screens are plain React. A very long list is a component of its own.
+  See [A2UI](../technical/a2ui.md).
 - **Glass is for components that float:** cards over a backdrop, bars,
   sheets and menus. Lists and other content are plain. See
   [glass](glass.md).
@@ -53,7 +57,7 @@ composed from them come next.
 |---|---|
 | Waiting for the server | A thin line in the accent under the top bar, shown only once the wait has lasted about half a second. What was last known stays on screen |
 | Nothing in it | One sentence in secondary text where the content would be |
-| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy and a button to try again. It wraps where it is narrow |
+| Home cannot be reached | A banner under the top bar that says so, with the time of the saved copy, where there is one, and a button to try again. It wraps where it is narrow |
 
 - **A changed setting is saved with a Save button.** A changed field
   carries a small dot in the accent. A bar at the bottom of the page
@@ -65,6 +69,11 @@ composed from them come next.
 - **The count of changes will open a list of them,** each with its value
   before and after. This comes after the first designs, possibly before
   the first release.
+- **The saved copy and "Waiting to send" belong to the clients that
+  store data and sync:** the desktop client and the phone and tablet app.
+  The admin panel stores no data in the browser, and shows that the
+  server cannot be reached instead. See
+  [admin panel](../technical/clients/web-admin.md).
 - **What needs home looks as usual while home cannot be reached.** A
   change is kept on the device and marked "Waiting to send", and the top
   bar counts the changes that wait. A timer runs on the device and is

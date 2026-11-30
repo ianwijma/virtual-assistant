@@ -43,8 +43,10 @@ reach. See [data and sync](data-and-sync.md).
   project.
 - **A browser that is not set up** can reach the guest assistant when the
   household allows it. It cannot have trusted the server's own
-  certificate authority, so that setting needs a certificate that
-  browsers already trust. See [pairing](pairing.md).
+  certificate authority, so with that authority such a guest gets no
+  microphone. The setting needs a certificate that browsers already
+  trust, which the public name per household would give. See
+  [pairing](pairing.md).
 
 ## Verified and assumed
 

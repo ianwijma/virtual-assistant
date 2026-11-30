@@ -77,7 +77,9 @@ added to its address. The owner has approved them.
   that talking to an assistant feels like a conversation and not like
   operating a machine.
 - **There is a small set of sounds of our own.** They are plain tones
-  for now, and are replaced later or before the first release.
+  for now, and are replaced later or before the first release. They are
+  under CC BY-SA 4.0. See
+  [licensing](../technical/licensing-and-hardware.md#bundled-assets).
 - **The sounds of a conversation are off unless switched on,** such as
   the tone when an assistant starts to listen. The screen shows those.
 - **Every other sound is on unless switched off,** such as a

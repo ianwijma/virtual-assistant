@@ -11,6 +11,12 @@ Researched on 29 November 2026 from documentation, source code and
 engineering articles. Nothing was built or measured. A claim is verified
 where a source is named, and assumed where it says so.
 
+Since this research the admin panel runs the core in the browser, without
+stored data, so the browser build is part of the first release (decisions
+600, 603 and 642). The server's own certificate authority was chosen
+(decision 630). The voice page, with the same core, comes after the first
+release (decisions 639 and 643).
+
 ## In short
 
 - **The core can run in a browser.** Protocol, sync, storage and the

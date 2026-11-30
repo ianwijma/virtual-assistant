@@ -8,6 +8,10 @@ Status: agreed.
 
 ## Design
 
+- **It is drawn from the same component library as every client,** written
+  in React and TypeScript. See [clients](../technical/clients/README.md).
+- **The settings a person sees follow their permissions,** which the
+  server checks. See [protocol](../technical/server/protocol.md).
 - **The layout follows Apple's Settings, in three columns.** The first is
   a narrow glass side bar with the search field and the destinations,
   each with an icon. The second is a plain list of what the chosen
@@ -88,6 +92,21 @@ Status: agreed.
   a code in six boxes, or an invite code; and a last pane for its name,
   its room and the microphone. A code that is refused or has run out
   shakes, says why in one line, and offers to ask an admin for a new one.
+- **A device finds the home server on the network,** with a typed address
+  or a QR code as the fallback. See
+  [pairing](../technical/server/pairing.md#finding-the-server).
+- **Set-up starts with the default speech to text and voice and
+  recommends others.** See
+  [speech to text](../technical/voice/speech-to-text.md) and
+  [text to speech](../technical/voice/text-to-speech.md).
+- **A referral link is marked as one, next to the link.** See
+  [licensing](../technical/licensing-and-hardware.md#referral-links).
+- **An admin is told that an update is ready,** and can accept it or skip
+  this version. See
+  [the server](../technical/server/README.md#installing-and-updating).
+- **Signing in to a vendor's subscription shows a warning** that the
+  vendor's terms could close the account. See
+  [AI providers](../technical/server/ai-providers.md#where-a-subscription-runs).
 
 ## Open questions
 

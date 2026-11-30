@@ -14,6 +14,10 @@ Since this research a household tablet is at most about four years old
 (decision 594), so what it says about tablets on Android 8 to 11 no
 longer weighs.
 
+Since this research Tauri 2 was chosen as the shell, with Electron as a
+possible fallback on the Linux desktop and no bundled Chromium by default
+(decision 596).
+
 ## In short
 
 - **React Native does not cover every platform.** It has no maintained

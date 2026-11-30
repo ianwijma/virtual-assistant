@@ -102,6 +102,10 @@ screen in a browser, and it is set up like any other device.
    browser that is not set up can talk to the guest assistant at once, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
+   With the server's own certificate authority, a guest on a browser that
+   has not installed the certificate gets no microphone. A public name
+   per household would lift that, see
+   [networking](networking.md#open-questions).
 
 ## Removing a device
 

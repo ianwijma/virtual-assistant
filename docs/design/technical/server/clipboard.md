@@ -65,11 +65,15 @@ The clipboard is a feature of the system. A
 
 ## Copied HTML
 
-- **Copied HTML is shown in a sandboxed frame,** which is the main
-  protection: nothing inside it can reach the app, run scripts or load
-  from the internet. Remote images show as placeholders.
-- **The Rust core also strips scripts and other dangerous parts first,**
-  as a second layer.
+- **The HTML is cleaned in Rust first.** Scripts and other dangerous
+  parts are stripped, and remote resources, such as images and style
+  sheets, are removed or blocked before the preview is drawn. Remote
+  images show as placeholders.
+- **It is shown in a sandboxed frame:** nothing inside it can reach the
+  app or run scripts.
+- **The preview document carries a restrictive content security policy,**
+  on every client, so that nothing loads from the internet. A sandboxed
+  frame alone does not stop that.
 - **In Tauri the frame is served from its own address with its own
   content policy.** An inline frame would inherit the app's policy and
   lose the copied styles. This is verified from documentation, not built.
@@ -78,4 +82,5 @@ Assumed, needing a build to confirm: the same holds in every engine.
 
 ## Open questions
 
-None at the moment.
+- May a phone write its clipboard when another device sends it an item,
+  and how? This is for research.

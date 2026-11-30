@@ -65,7 +65,7 @@ How the system looks is in [the visual design](../visual/README.md).
 | Piece | First release | After it |
 |---|---|---|
 | Server | Linux, on ARM and x86 | macOS, to run it on a work computer |
-| Admin panel | Yes, with the core built for the browser | |
+| Admin panel | Yes, with the core built for the browser, which proves that it builds and runs there | |
 | Voice page | | Comes after the first release, as the app's talking screen in a browser |
 | Desktop client | Linux, on X11 and Wayland | macOS, then Windows |
 | Phone and tablet app | Android | iOS, planned for from the start |

@@ -36,7 +36,8 @@ is in [design tokens](design-tokens.md).
 - Inter and JetBrains Mono are under the SIL Open Font License 1.1 with
   no Reserved Font Name, and the Phosphor icons are under the MIT
   licence. They are bundled as they are, and every app has a "Licences"
-  screen under About with each copyright line and licence text.
+  screen under About, generated at build time, with each copyright line and
+  licence text.
 - Our own icons and sounds are under CC BY-SA 4.0.
 - The name "Heem" and the logo are not under a free licence. They are the
   owner's trademark, with a notice under GPLv3 section 7(e) in the
@@ -60,11 +61,16 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Moonshine | MIT | Default speech to text |
 | Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
 | Whisper | MIT | Allowed; it does not stream |
-| Piper voice "ljspeech" | Trained on public-domain data | Default voice |
+| Piper voice "ljspeech" | Public domain: [its publisher](https://brycebeattie.com/files/tts/) releases the LJSpeech medium and high model files as public domain | Default voice |
 | Kokoro-82M | Apache-2.0 | Suggested voice |
 | Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
 | Piper voice "lessac" | Trained on restricted data | Not used |
 | sherpa-onnx | Apache-2.0 | The library that runs the models |
+
+- **Only Kyutai Pocket TTS voices that allow commercial use are offered.**
+  Its voice catalogue mixes voices whose own licence allows commercial use,
+  such as CC BY 4.0 and CC0 ones, with ones that do not. The others are not
+  shown.
 
 ## Referral links
 
@@ -80,6 +86,10 @@ on 30 November 2026).
 
 Verified:
 
+- The publisher of the LJSpeech Piper models marks the medium and high
+  model files as public domain, and the Kyutai voice catalogue holds
+  voices under non-commercial licences too, as checked on 30 November
+  2026.
 - Live2D and Spine do not fit GPLv3 and hardware that is sold, as checked
   on 28 November 2026 from each project's own pages.
 

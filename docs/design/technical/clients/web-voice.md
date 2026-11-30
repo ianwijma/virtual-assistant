@@ -22,9 +22,11 @@ is the stage. See [the clients](README.md).
   audio. A native app can listen with the screen off.
 - **The app is the product.** Notifications, kiosk mode, the share
   sheet and timers while home cannot be reached need the app.
-- **The character and the blur are heaviest in a browser.**
 - **A smaller first release.** The page is nice to have, not needed to
   start.
+
+The first release still proves that the core builds and runs in a
+browser, through the [admin panel](web-admin.md).
 
 ## What the first release lacks
 
@@ -87,6 +89,4 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 ## Open questions
 
-- Does the voice page move into the first release, now that the browser
-  build of the core is part of it? The owner's answer on 30 November 2026
-  could be read that way.
+None at the moment.

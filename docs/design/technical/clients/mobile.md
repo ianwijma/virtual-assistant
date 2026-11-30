@@ -79,19 +79,27 @@ which screen it opens on, in the settings of the app on that device.
 The UI is TypeScript, drawn with the shared component library, written
 in React, in the system web view of Android. The lowest version of
 Android the app supports is 13. Mainstream tablets sold since late 2022
-reached Android 13 or later (verified for Samsung and Xiaomi; assumed for
-Lenovo's promised updates). Amazon Fire tablets are not supported. What a screen shows is kept in the Rust
-core, and the UI only presents it. It is the Tauri 2 project that also builds
-the desktop client: one project for Linux and Android, and for iOS later.
-The Rust core runs natively inside it. See [the clients](README.md).
+reached Android 13 or later (verified for Samsung and Xiaomi; assumed
+for Lenovo's promised updates). Amazon Fire tablets are not supported.
+What a screen shows is kept in the Rust core, and the UI only presents
+it, except short-lived state of a control, which lives in TypeScript. It
+is the Tauri 2 project that also builds the desktop client: one project
+for Linux and Android, and for iOS later. The Rust core runs natively
+inside it. See [the clients](README.md).
 
 Some parts stay native Kotlin on Android, whatever draws the screens.
 The voice service is its own piece in Kotlin over the Rust core, apart
 from the screens that Tauri draws. It covers:
 
-- listening with the screen off;
+- listening with the screen off. The microphone foreground service must
+  already be running for this, since Android does not let an app start one
+  from the background;
 - kiosk mode;
-- push without Google's service;
+- notifications without Google's push: the app's own foreground service
+  holds one connection to the server. Android's Doze can pause it, so a
+  notification can arrive late while the phone is idle, and the server
+  sends what was missed on reconnect. UnifiedPush can come later. See
+  [notifications and routing](../server/notifications-and-routing.md#a-phone-with-the-app-closed);
 - sound routing, and the light sensor.
 
 The core has an entry point that works without the screens. Sound focus

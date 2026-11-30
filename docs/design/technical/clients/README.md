@@ -19,12 +19,16 @@ Status: draft.
 
 - **It is a device of the server.** It holds one connection, sends events
   up and offers abilities down. See [protocol](../server/protocol.md).
-- **It is never blocked by the server.** It writes locally first and syncs
-  in the background. See [data and sync](../server/data-and-sync.md).
-- **Without the server, local features keep working.** Whatever lives on
-  the device itself still works, including data that was already synced.
-  Anything that needs the assistant, voice or another device waits, and
-  shows that it is waiting.
+- **A client with local storage is never blocked by the server.** The
+  desktop client and the phone and tablet app write locally first and
+  sync in the background. See [data and sync](../server/data-and-sync.md).
+- **Without the server, their local features keep working.** Whatever
+  lives on the device itself still works, including data that was already
+  synced. Anything that needs the assistant, voice or another device
+  waits, and shows that it is waiting.
+- **The admin panel has no local storage of data.** It loads from the
+  server on every visit and works only while the server is reachable. See
+  [admin panel](web-admin.md#what-it-keeps-in-the-browser).
 - **An action that needs the server shows that it is waiting.** It talks
   to the server and shows a loader or a similar sign until the answer
   arrives. The rest of the client stays usable meanwhile.
@@ -111,9 +115,11 @@ behind it. Where it cannot, the client shows a flat tint in the same
 colour and shape, which is the same look with less effect. See
 [glass](../../visual/glass.md) for the look and for what is verified.
 
-The blur is CSS `backdrop-filter`. On Linux the first build task also
-draws the glass a second way, in one canvas, and the owner chooses. See
-[desktop](desktop.md).
+The blur is CSS `backdrop-filter`, except that Linux has two candidates
+and neither is chosen: CSS `backdrop-filter`, and one canvas that draws
+the blur on the graphics card. The first build task draws both, with a
+test page for CSS glass over the figure's canvas, and the owner chooses.
+See [desktop](desktop.md#the-first-build-task).
 
 | Client | Blur | State |
 |---|---|---|
@@ -137,13 +143,14 @@ The same three states look the same in every client. See
   once the wait has lasted about half a second. What was last known stays
   on screen.
 - **Nothing in it:** one sentence where the content would be.
-- **Home cannot be reached:** a slim bar under the top bar, with the time
-  of the saved copy and a button to try again. On a household tablet the
+- **Home cannot be reached,** on a client with local storage: a slim bar
+  under the top bar, with the time of the saved copy and a button to try
+  again. On a household tablet the
   bar runs across the top and the rest of the screen becomes a little
   smaller.
-- **Changes wait to be sent.** The client keeps a change made while home
-  cannot be reached and marks it "Waiting to send". The top bar counts
-  them. A timer runs on the device and is sent when home is back. When
+- **Changes wait to be sent.** A client with local storage keeps a
+  change made while home cannot be reached and marks it "Waiting to
+  send". The top bar counts them. A timer runs on the device and is sent when home is back. When
   they have been sent, the marks and the count go away. If someone else
   changed the same thing first, the first change stands and the second
   person is told. See [data and sync](../server/data-and-sync.md).
@@ -185,20 +192,25 @@ until it is answered.
 ## The UI
 
 Every client's UI is TypeScript, drawn with the shared component library,
-which is written in React. What differs is what holds it.
+which is written in React. React Native was ruled out. One reason for
+React is that an official A2UI renderer exists for it. What differs is
+what holds the UI.
 
 | Client | Shell |
 |---|---|
 | Desktop | Tauri 2. The Rust core runs natively inside it |
 | Phone and tablet | Tauri 2, in the same project as the desktop client: one project that builds for Linux and Android, and for macOS, Windows and iOS later. On Android the screens are drawn by the system web view |
 | Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
-| Voice page (later) | A web page. See [voice page](web-voice.md) |
+| Voice page (later) | A web page that runs the same Rust core in the browser as the admin panel. See [voice page](web-voice.md) |
 
 - **Every client shares the same Rust data layer.** In the apps it runs
   inside Tauri. In the admin panel it runs as WebAssembly in the page, so
   the browser build of the core is part of the first release. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
-- **The lowest version of Android the app supports is 13.**
+  The admin panel keeps no data in the browser. Through it the first
+  release proves that the core builds and runs in a browser.
+- **The lowest version of Android the app supports is 13.** Amazon Fire
+  tablets are not supported.
 - **Electron is a possible fallback on the Linux desktop.** It can still
   run the Rust core.
 - **Some parts of the Android app stay native Kotlin,** whatever draws
@@ -214,15 +226,6 @@ component library are untouched.
 
 ## Open questions
 
-- What does the admin panel's data layer hold in the browser: only the
-  protocol and the message interface, or also local storage and sync as
-  in the apps? The admin panel is used only while the server is
-  reachable. Safari deletes a page's stored data after seven days without
-  use, so anything kept in the browser is a cache. See
-  [the Rust core in a browser](../../../reference/core-in-the-browser.md).
-- Does the voice page move into the first release, now that the browser
-  build of the core is part of it? The owner's answer on 30 November 2026
-  could be read that way.
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
   or one canvas that draws the blur on the graphics card. The owner
   chooses after the first build task. See [desktop](desktop.md).

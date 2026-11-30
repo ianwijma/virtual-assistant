@@ -15,21 +15,24 @@ assistant, where this part works. It is to be confirmed in Rust.
   page sets the provider and the household's default language and
   voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
-- **The default is Moonshine** (MIT), a small, streaming local model,
-  run through the sherpa-onnx library (Apache-2.0), which has a Rust
-  crate. A small footprint makes the system easy to adopt, even if
-  accuracy is modest.
+- **The default is Moonshine** (MIT), a small local model, run through
+  the sherpa-onnx library (Apache-2.0), which has a Rust crate. A small
+  footprint makes the system easy to adopt, even if accuracy is modest.
+  That this pairing gives interim words and an early end of turn is to be
+  confirmed: sherpa-onnx runs Moonshine through its offline recogniser.
+  See [open questions](#open-questions).
 - **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs
   attribution) for bigger machines, then the cloud options. Whisper is
   allowed (MIT) but does not stream.
 - The first cloud provider is Deepgram.
 - English first, built so that other languages can be added.
-- **It runs on the server only, for now.** Devices send audio to the
-  server. Running it on capable devices can be added later, and the design
-  must not rule that out.
+- **Transcribing a request runs on the server only, for now.** Devices
+  send the audio of a request to the server. Running it on capable devices
+  can be added later, and the design must not rule that out.
 - A small, fast model also looks for the wake word in a transcript, for
-  now. It may differ from the model that transcribes requests. See
-  [wake-word.md](wake-word.md).
+  now. It may differ from the model that transcribes requests. On Android
+  it runs on the device; the desktop and a browser stream their audio to
+  the server. See [wake-word.md](wake-word.md).
 
 ## Starting point from the earlier voice assistant
 
@@ -101,4 +104,6 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- Which Moonshine model and which decoding path in sherpa-onnx give interim
+  words and an early end of turn? sherpa-onnx runs Moonshine through its
+  offline recogniser. This is for research.

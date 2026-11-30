@@ -16,6 +16,9 @@ Status: draft. Only the outline is decided.
   - each admin's GitHub token, for [feedback](feedback.md);
   - people's [email](email.md) credentials.
 - The server uses these when it needs them.
+- **A sign-in that a vendor's command-line tool keeps is separate.** The
+  tool keeps its credential in its own file, which is not the file where
+  the server keeps its secrets. See [AI providers](ai-providers.md).
 - **Data on disk is protected by the operating system's disk
   encryption.** The server does not encrypt its data itself. Hardware
   that is sold ships with disk encryption switched on.

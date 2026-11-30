@@ -173,6 +173,9 @@ to personal devices.
 - **On Android the app's own background service holds one connection to
   the server,** at home or over Tailscale, and the server queues what the
   phone missed.
+- **A notification can arrive late while the phone is idle,** because
+  Android's Doze can pause the app's own connection. The server keeps the
+  queue and sends what was missed on reconnect.
 - **There is no Google push and no relay in the first release.** Away from
   home without Tailscale a phone gets nothing until it reconnects, and the
   app says so. UnifiedPush can come later.

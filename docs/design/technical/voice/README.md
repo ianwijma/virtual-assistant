@@ -44,10 +44,10 @@ Steps 1 to 3 are [summoning](summoning.md).
 - **Licences matter.** Every model and voice must allow use in hardware
   that is sold. See
   [licensing and hardware](../licensing-and-hardware.md).
-- **The first release has a gap.** Without the voice page, a tablet too
-  old for the app, and a guest who has only a browser, cannot talk to an
-  assistant by voice. The first release accepts this gap and says so,
-  since the voice page comes after it.
+- **The first release has a gap.** Without the voice page, a guest who
+  has only a browser cannot talk to an assistant by voice. The first
+  release accepts this gap and says so, since the voice page comes after
+  it.
 - **A screen is optional.** A device with a screen can also show the
   answer. A device without one gets it by voice. See [A2UI](../a2ui.md).
 

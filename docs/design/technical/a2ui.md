@@ -49,8 +49,8 @@ form the device can present.
 
 - A common screen, such as a video player, is a command or a catalog
   component, so that its description is not sent every time.
-- A generated surface is kept by the server as a template. Next time only
-  the new data is sent.
+- A generated surface is kept by the server as a template, inside the
+  conversation it was made in, so that later updates send only the data.
 - We add our own catalog on top of A2UI's basic one. The catalog belongs
   to the system, not to [modules](modules/README.md).
 - Catalog components use the same [design tokens](design-tokens.md), so a
@@ -77,6 +77,12 @@ own components through a catalog. We build against A2UI version 1.0. See
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens are plain React. A changed
   layout then needs only a server update.
+- **Feature screens work while the server cannot be reached.** Their
+  layouts ship inside each client build, and the client keeps any newer
+  layout the server sends. The data comes from the device's own copy, so
+  a running timer keeps running and a list can be read and changed, and
+  the changes are merged at the next sync. See
+  [data and sync](server/data-and-sync.md).
 - **A very long list is its own catalog component** that takes a data
   source and loads rows as needed, because A2UI's basic list draws every
   child.
@@ -84,7 +90,8 @@ own components through a catalog. We build against A2UI version 1.0. See
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
-  scale targets, including lists of hundreds of thousands of items.
+  scale targets, including very long lists, such as 100,000 items. The
+  number is an example and not a target.
 - A generated screen may take longer to arrive, but must draw smoothly
   once it does.
 - Actions inside a described screen must work with the keyboard shortcut
@@ -138,8 +145,9 @@ It depends on the content:
   page generated from a feature's description is allowed where making
   one by hand is not worth it, so the description must be able to carry a
   settings page, built from the settings fields of the catalog.
-- A generated screen lives in the conversation it was made in. Saving one
-  for reuse is not in the first release.
+- A generated screen lives in the conversation it was made in, where the
+  server keeps it as a template. Saving one for reuse outside that
+  conversation is not in the first release.
 - **A composed screen is recorded.** The server records it in the chat's
   history and in the request timeline of the admin panel. The history
   shows that a screen was composed, and which tools were used, only in an

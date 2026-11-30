@@ -22,7 +22,7 @@ packages/      # TypeScript (pnpm workspace, React)
   ui/          # the component library
   screens/     # the shared screens
   bridge/      # the TypeScript side of the bridge, types generated from Rust
-  tokens/      # CSS generated from the token source
+  tokens/      # CSS and TypeScript generated from the token source
 apps/
   server/      # Rust
   client/      # one Tauri 2 project: Linux desktop and Android
@@ -38,9 +38,9 @@ in `heem-core` and `heem-server`. The crates are parts of this
 workspace and are not published to crates.io on their own.
 
 The token source is the single source of every theme. Our own generator
-turns it into CSS as a build step. The token source and the bundled
-fonts, icons, sounds and logo are kept together, apart from the code. See
-[design tokens](design-tokens.md). English is the only language at
+turns it into CSS and TypeScript as a build step. The token source and
+the bundled fonts, icons, sounds and logo are kept together, apart from
+the code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
 
@@ -95,26 +95,26 @@ building.
 | WebSocket | `axum` on the server, `tokio-tungstenite` in the native client, `gloo-net` in the browser | MIT or Apache-2.0 |
 | HTTP | `axum` and `tower-http` | MIT |
 | Types to TypeScript | `serde` and `ts-rs` | MIT |
-| SQLite | `rusqlite`, with `sqlite-wasm-rs` in the browser | MIT |
+| SQLite | `rusqlite`, with `sqlite-wasm-rs` only for the voice page after the first release, if that page keeps data | MIT |
 | Migrations | `rusqlite_migration` | Apache-2.0 |
 | mDNS | `mdns-sd` | Apache-2.0 or MIT |
 | TLS | `rustls`, `rcgen` | Apache-2.0, ISC or MIT |
 | Passwords and passkeys | `argon2`, `webauthn-rs` | MIT or Apache-2.0; MPL-2.0 |
-| Device keys | `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305` | |
-| Audio | `cpal`, `rodio` | |
-| Opus | `opus` | |
-| Resampling | `rubato` | |
+| Device keys | `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305` | BSD-3-Clause; BSD-3-Clause; Apache-2.0 or MIT |
+| Audio | `cpal`, `rodio` | Apache-2.0; MIT or Apache-2.0 |
+| Opus | `opus` | MIT or Apache-2.0 |
+| Resampling | `rubato` | MIT or Apache-2.0 |
 | Speech models | `sherpa-onnx` | Apache-2.0 |
 | Echo cancellation | `sonora` | BSD-3-Clause |
 | Time and schedules | `croner`, `jiff` | MIT |
-| Email | `async-imap`, `mail-parser`, `lettre` | |
+| Email | `async-imap`, `mail-parser`, `lettre` | MIT or Apache-2.0; Apache-2.0 or MIT; MIT |
 | Tailscale | the official `tailscale` crate (unfinished: no Android yet) | BSD-3-Clause |
 | AI provider clients | `genai` | MIT or Apache-2.0 |
 | MCP | `rmcp` | Apache-2.0 |
 | Logging | `tracing`, with `tracing-web` in the browser | MIT |
-| Configuration | `toml` and `serde` | |
-| Self-update | `self-replace`, `minisign-verify` | |
-| HTML cleaning | `ammonia` | |
+| Configuration | `toml` and `serde` | MIT or Apache-2.0 |
+| Self-update | `self-replace`, `minisign-verify` | Apache-2.0; MIT |
+| HTML cleaning | `ammonia` | MIT or Apache-2.0 |
 | A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
 
 PostgreSQL clients are not needed.
@@ -122,27 +122,32 @@ PostgreSQL clients are not needed.
 Our own code, where no crate fits:
 
 - the event log and sync;
-- checking and compiling A2UI;
+- checking and compiling A2UI, unless the `a2ui-express` crate proves
+  good enough, which is a question in [A2UI](a2ui.md#open-questions);
 - driving AI command-line tools;
 - a certificate-pinning verifier;
 - a thin WebSocket wrapper over native and browser;
-- the server's update flow.
+- the server's update flow;
+- a small crate that asks a Linux desktop to blur what is behind a window.
+  See [desktop](clients/desktop.md#glass-over-the-desktop).
 
 ### Crates that could be published
 
 These are the crates the design describes as useful to others. The list
 grows as such crates are found.
 
-None for now. The token generator writes CSS only, which is little to
+- The small crate that asks a Linux desktop to blur behind a window.
+
+The token generator writes only our CSS and TypeScript, which is little to
 publish.
 
 ## Git
 
 - Pull requests go into `develop`. `main` receives releases.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
-- "Virtual Assistant" is a working title. The product name is "Heem",
-  and crates and binaries carry it. App identifiers and the web
-  address are provisional until the web address is chosen. An Android
+- The product name is "Heem", and crates and binaries carry it.
+- The web address is postponed, since nothing in the first release needs
+  one. App identifiers are provisional until it is chosen. An Android
   app's identifier cannot be changed once the app is published.
 
 ## Review and testing
@@ -158,11 +163,12 @@ Speed to a first working product comes before thorough testing.
 
 ## Test machines
 
-Testing happens on the development virtual machine only, for now. It can
-run an Android emulator, to test the app including sound, and virtual
-machines inside it, to test other things such as Linux desktops. `/dev/kvm`
-exists and nested virtualisation is passed through (checked on the
-machine on 30 November 2026; 16 CPUs, 46 GB).
+Testing happens on the development virtual machine, for now, with one
+exception: the first build task runs on the owner's Linux machine. The
+virtual machine can run an Android emulator, to test the app including
+sound, and virtual machines inside it, to test other things such as
+Linux desktops. `/dev/kvm` exists and nested virtualisation is passed
+through (checked on the machine on 30 November 2026; 16 CPUs, 46 GB).
 
 The Rust toolchain, `adb`, the emulator and QEMU are not installed yet.
 Sound is PipeWire with a null sink (assumed until built).
@@ -199,3 +205,5 @@ before.
   nothing in the first release needs one.
 - Do passkeys work with the server's own certificate? They need a secure
   page and a domain name in the browser. This is for research.
+- Which kind of bindings do the native Kotlin parts on Android use to reach
+  the Rust core? This is for research.

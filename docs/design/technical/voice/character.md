@@ -88,8 +88,9 @@ on the device. These are its inputs.
   into the room.
 - **It stands still when a card appears,** and a card never covers its
   head. The client holds this, since only it knows what is on screen.
-- **Where the assistant is not the subject** the character is a small
-  head. Where this is shown is in the visual design.
+- **Where the assistant is not the subject** the whole figure is drawn
+  small, never a head alone. Where this is shown is in the visual
+  design.
 - **The backdrop reacts too.** Our own backdrop has a movement for each
   state of the assistant and reacts to the sound of the voice. It is
   still with reduced motion and in low-power mode, so the client reads
