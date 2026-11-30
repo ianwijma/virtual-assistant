@@ -3,11 +3,11 @@
 What a figure is made of at run time, how its package is loaded, kept
 and checked on a device, and how a figure is made. Part of
 [the figure framework](README.md). The package and its manifest are
-proposed in [character control](../voice/character-control.md); this
+set out in [character control](../voice/character-control.md); this
 file builds on them.
 
-Status: draft. Every section headed "Proposal" is written for the owner
-to review and is not decided.
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built.
 
 ## Design
 
@@ -32,13 +32,13 @@ to review and is not decided.
 - **The blush is painted into the body texture,** as built, and is not a
   see-through part.
 
-## Proposal: the skeleton
+## The skeleton
 
 **The humanoid bones a chibi needs.** VRM requires 15 bones and allows
 more. A chibi with short arms, mitten hands and a large head needs few of
 the others:
 
-| Bone | VRM requires it | Proposed for our figures | Why |
+| Bone | VRM requires it | For our figures | Why |
 |---|---|---|---|
 | hips, spine, head | Yes | Yes | |
 | Upper arm, lower arm, hand, on each side | Yes | Yes | |
@@ -95,7 +95,7 @@ VRM's springs turn every joint of a chain but the last, so a chain's tip
 bone swings only if an end node follows it. See
 [standards](standards.md).
 
-## Proposal: how extra parts are animated
+## How extra parts are animated
 
 VRM Animation clips carry only the humanoid bones, the expressions and
 the gaze. The VRM Add-on for Blender exports exactly those to a `.vrma`
@@ -152,7 +152,7 @@ hold = 2.0                  # seconds
 `part` is a new tag kind, beside expression, gesture and reaction in
 [character control](../voice/character-control.md).
 
-## Proposal: meshes and materials
+## Meshes and materials
 
 - **One skinned mesh, and one more for see-through parts** such as wings,
   as built, in up to three parts with their own material: the body, the
@@ -168,7 +168,7 @@ hold = 2.0                  # seconds
 - **Vertex colours are not used:** MToon ignores them.
 - **Textures are at most 1024 by 1024,** in PNG inside the file at first.
 
-## Proposal: the face
+## The face
 
 A chibi's face does most of its acting. There are three ways to move it:
 
@@ -186,7 +186,7 @@ are not used.
 blocks blinking, and a laugh damps the speaking mouth. See
 [animation](animation.md).
 
-## Proposal: options, applied at load
+## Options, applied at load
 
 An option changes colours, textures, or which parts are shown, as in
 [character control](../voice/character-control.md). It is applied once
@@ -227,7 +227,7 @@ preview = "previews/colour-gold.png"
 glTF has a standard for choices of materials, `KHR_materials_variants`,
 which Blender's glTF exporter writes. It covers whole materials only, not
 colours set freely, and the VRM Add-on does not write it (version 4.10.5
-has no code for it), so it is not proposed.
+has no code for it), so it is not used.
 
 **How a person's choice is kept,** in the assistant's configuration on
 the server:
@@ -245,7 +245,7 @@ options = { colour = "gold" }
 - **A still picture of the figure with its choices** is made once on the
   device and kept by the package's hash and the choices together.
 
-## Proposal: loading, keeping and versions
+## Loading, keeping and versions
 
 **The package travels as one file:** a zip archive, stored without
 compression, since the model and the pictures inside are compressed
@@ -283,7 +283,7 @@ its own version. The device's "Character" capability says which manifest
 format its renderer knows, so the server does not offer a figure it
 cannot draw.
 
-## Proposal: how a figure is made
+## How a figure is made
 
 **In the repository:**
 
@@ -321,7 +321,7 @@ Blender. CI runs only the check tool.
 **The three first figures** are made in the order of
 [the build](README.md): the axolotl, then the bee, then the butterfly.
 
-## Proposal: the check tool
+## The check tool
 
 One tool, `figure-check`, in the `figure` crate. It is run by hand while
 a figure is made, in CI for the project's figures, and by the server when
@@ -396,6 +396,4 @@ Assumed:
 
 ## Open questions
 
-- Agree to the proposal in this file: the bones, the naming rule, drivers
-  before part tracks, the face by shapes, the options by texture, the
-  package as one zip, the build and the check tool.
+None at the moment.

@@ -10,11 +10,8 @@ server sends to drive it, is in [character](character.md); this file
 follows it. How a figure is loaded, animated and drawn on a device is in
 [the figure framework](../figure/README.md).
 
-Status: draft. The first section is decided. Every section headed
-"Proposal" is written for the owner to review and is not decided.
-
-Where a decided answer settles part of a proposal, the proposal says so;
-the proposal as a whole still waits for the owner.
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built.
 
 ## Design
 
@@ -60,7 +57,7 @@ the proposal as a whole still waits for the owner.
   tag may name a voice tag that is sent along where the assistant's
   voice supports it.
 - **In the first release a tag's time is estimated from the text,** for
-  every voice, as in the proposal on timing below. Timings from the voice
+  every voice, as in the section on timing below. Timings from the voice
   are used later.
 - **No local voice gives timings through sherpa-onnx today.** Its
   interface returns only the samples and the sample rate. Piper's own
@@ -72,11 +69,11 @@ the proposal as a whole still waits for the owner.
   [text to speech](text-to-speech.md).
 - **The voice page uses the shared renderer, compiled to WebAssembly,**
   through wgpu's WebGPU backend, or WebGL2 in a browser without WebGPU.
-  Whether it runs well enough on an old tablet's browser is measured
+  Whether it runs well enough on the browser of a tablet of about five years old is measured
   when the voice page is built, after the first release; three-vrm is
   the fallback. See [voice page](../clients/web-voice.md).
 
-## Proposal: three sources of control
+## Three sources of control
 
 The character on a device is moved by three things at once:
 
@@ -90,7 +87,7 @@ The server checks and times the tags. The device does all the
 animation, in the shared Rust core, so that the character behaves the
 same on every client.
 
-## Proposal: the figure package and its manifest
+## The figure package and its manifest
 
 A figure is one package: the model, its animation clips, and a
 **manifest** that says what the figure can do. The manifest is what the
@@ -220,7 +217,7 @@ or a tag that a device's renderer is too old for. The order:
 - Tag names stay stable across a figure's versions. A tag that a new
   version drops is simply no longer offered.
 
-## Proposal: importing a figure
+## Importing a figure
 
 A person can import a character. An imported model, such as a VRM file
 made elsewhere, comes without our manifest. The system then makes one.
@@ -268,7 +265,7 @@ onto them:
 - The file's size, against a limit.
 - Triangles, bones, materials and textures, against the budgets below.
   Above the budget the figure is accepted with a warning that it may be
-  slow on an old tablet. Far above it, it is refused.
+  slow on a tablet of about five years old. Far above it, it is refused.
 - That the file loads, and that every part the manifest names exists.
 - The licence. A VRM file carries its author and its terms, such as
   whether it may be used commercially and whether it may be passed on.
@@ -283,7 +280,7 @@ that assistant downloads it once, by the hash of its contents, and keeps
 a copy, so the character still shows while home cannot be reached. Only
 the manifest's tag lines go to the AI model, never the model file.
 
-## Proposal: how the manifest reaches the model
+## How the manifest reaches the model
 
 **What is put in the prompt.** On a device that shows the character, the
 system prompt gets a short section, made from the manifest:
@@ -329,9 +326,9 @@ cuts out each tag, as now, and then:
 4. Records, for each tag it keeps, the clause it is in and where in that
    clause's text it stood.
 
-## Proposal: timing tags against the spoken words
+## Timing tags against the spoken words
 
-This is a proposal for lining a tag up with the speech, from
+This is how a tag is lined up with the speech, from
 [reply tags](reply-tags.md). The first release uses the estimate from the
 text for every voice; timings from the voice come later.
 
@@ -354,9 +351,9 @@ text for every voice; timings from the voice come later.
   dropped, as the clauses themselves are.
 - Cutting the clause at every tag would line the tag up exactly, but
   makes shorter clauses, more calls to the voice, and flatter speech. It
-  is not proposed.
+  is not used.
 
-## Proposal: the mouth
+## The mouth
 
 The mouth moves when the character talks, by loudness first, as below.
 This is answered in
@@ -366,7 +363,7 @@ This is answered in
 |---|---|---|---|
 | Loudness | The device measures how loud the audio is as it plays, every 20 ms, and opens the mouth that far | Works with every voice, needs nothing from the server, cannot drift from the sound | One mouth shape only, so it flaps |
 | Timings from the voice | The voice's phoneme or character timings are turned into the five VRM mouth shapes and sent with the audio | Real mouth shapes | Only some voices give timings; English spelling is a poor guide to sound |
-| Analysis on the device | The device recognises vowels in the audio as it plays | Real mouth shapes from any voice | More work for an old tablet, and a model to tune |
+| Analysis on the device | The device recognises vowels in the audio as it plays | Real mouth shapes from any voice | More work for a tablet, and a model to tune |
 
 - **Loudness first,** on the device. The device already holds the
   samples and knows exactly when each one plays. A chibi's small mouth
@@ -380,7 +377,7 @@ This is answered in
 - **An expression that uses the mouth,** such as a laugh, damps the
   speaking mouth while it shows. VRM's override setting does this.
 
-## Proposal: behaviour the model does not drive
+## Behaviour the model does not drive
 
 The character starts from the state of the device, which the server
 already sends, as in [character](character.md): idle, listening,
@@ -445,7 +442,7 @@ finer detail, with the channels and the computed movement, in
   at its new place, instead of walking. See
   [assistant visuals](../../visual/assistant-visuals.md).
 
-## Proposal: the figure format and the renderer
+## The figure format and the renderer
 
 **The format is VRM 1.0.** A VRM file is a glTF 2.0 file with extensions.
 What VRM gives that plain glTF does not:
@@ -489,20 +486,20 @@ client that shows the character:
   the Android shell, a canvas in a browser. The voice page uses this
   renderer too, compiled to WebAssembly.
 
-Own code on wgpu is proposed, with three-vrm and bevy_vrm as references
+Own code on wgpu is the choice, with three-vrm and bevy_vrm as references
 for how VRM is read. Bevy with bevy_vrm is the fallback if our own
 renderer takes too long. It brings a whole game engine with it, and
 draws through the same wgpu; [standards](../figure/standards.md)
-proposes Filament as the fallback instead, fed the pose by the Rust core.
+names Filament as the fallback instead, fed the pose by the Rust core.
 
-**Budgets for an old tablet that is always on** are in
+**Budgets for a tablet that is always on** are in
 [rendering](../figure/rendering.md), with the frame rates. They are
-starting points, to be measured on a real old tablet. Only the
+starting points, to be measured on a real tablet of about five years old. Only the
 character's part of the screen is drawn again; the backdrop and the glass
 are separate.
 
 How the crate is split, what each client gives it, and how the figure is
-animated and drawn are proposed in
+animated and drawn are set out in
 [the figure framework](../figure/README.md).
 
 **An art style, such as the two-dimensional look,** is an option of the
@@ -596,17 +593,11 @@ Assumed:
 - The VRM specification itself may be implemented freely. Its
   repository states no licence, checked again on 29 November 2026; the
   VRM Public License covers models, not the specification.
-- WebGL2 in an old tablet's browser is fast enough for the character.
+- WebGL2 in the browser of a tablet of about five years old is fast enough for the character.
   Nothing was measured.
-- The budgets keep an old tablet cool and its frame rate steady. No
+- The budgets keep a tablet of about five years old cool and its frame rate steady. No
   measurements were found.
 
 ## Open questions
 
-- Agree to the proposal: the manifest, import, the prompt, the timing of
-  tags, the mouth, the layers, the format and the renderer. The proposal
-  for [the figure framework](../figure/README.md) adds to the manifest
-  (drivers, the `part` tag kind) and refines the layers and the
-  budget. Decided answers settle parts of it: the mouth by loudness
-  first, tags timed by estimate at first, the VRM 1.0 format, the formats
-  and timing of import, reduced motion, and the renderer in the browser.
+None at the moment.

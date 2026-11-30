@@ -5,8 +5,8 @@ movement is authored and which is computed, and the small behaviour layer
 that turns the screen and the conversation into goals. Part of
 [the figure framework](README.md).
 
-Status: draft. Every section headed "Proposal" is written for the owner
-to review and is not decided. It refines the layers proposed in
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built. It refines the layers set out in
 [character control](../voice/character-control.md) and keeps their
 rules.
 
@@ -36,7 +36,7 @@ rules.
   bee, and flying, for the butterfly, are tags of their own. Whether
   they fly from place to place is left for later.
 
-## Proposal: the layers
+## The layers
 
 The pose of a frame is built in two stacks, one for the bones and one for
 the face. Each layer works on the result of the layers before it.
@@ -78,11 +78,11 @@ reaction and tag share the action layer, and their order is decided by
 priority; mouth is the mouth; automatic life is life, blink, gaze and the
 springs.
 
-## Proposal: channels
+## Channels
 
 An action claims the channels it needs and leaves the rest to the layers
-below, as [character control](../voice/character-control.md) proposes.
-That proposal names four channels: the face, the head, the arms and the
+below, as [character control](../voice/character-control.md) says.
+That file names four channels: the face, the head, the arms and the
 whole body. Walking and the figures' parts need finer ones:
 
 | Channel | Bones or weights |
@@ -101,7 +101,7 @@ whole body. Walking and the figures' parts need finer ones:
 - **A wave with one arm leaves the other arm free,** so the character can
   wave while it points.
 
-## Proposal: blending and interruption
+## Blending and interruption
 
 **Times follow the motion tokens** of [motion](../../visual/motion.md):
 
@@ -135,7 +135,7 @@ weight eases in and out, so nothing starts or stops with a jerk.
 - **Walking holds the legs and the root.** A gesture that needs them waits
   or is dropped, as above.
 
-## Proposal: authored clips and computed motion
+## Authored clips and computed motion
 
 **Authored** means made by hand in Blender, as a clip. **Computed** means
 made by the framework from a few numbers, each frame.
@@ -182,7 +182,7 @@ made by the framework from a few numbers, each frame.
   the hips, so that walking does not whip them, and they are reset to
   rest when the figure is loaded or fades to a new place.
 
-## Proposal: the behaviour layer
+## The behaviour layer
 
 The behaviour layer turns what is happening into goals. It is small: a
 table of rules, not a planner and not a tree of behaviours.
@@ -226,6 +226,7 @@ enum Target {
 | The assistant speaks | Face the person and look at them; glance at the card shown in this reply as the reply starts |
 | The device listens | Face the person, lean in, look at them |
 | A movement tag | The tag's meaning turned into a place or a target: coming closer moves to the front of the depth range, stepping back to the back, pacing walks a short way and back, looking at what it shows looks at the focus |
+| The person touches the figure | A small reaction, such as a smile or a wave. It does not start listening or a conversation |
 | Idle, nothing shown, on a stage | Now and then, every 20 to 60 seconds, a small walk within its home area, or a look around |
 | The room is dark, or nobody has spoken for a long time | The asleep pose, and no wandering |
 | Reduced motion | A new place is reached by a fade; no wandering |
@@ -270,7 +271,7 @@ script of timed inputs and gets the same goals and the same pose every
 time on the same machine. Across machines numbers may differ in the last
 digits, so tests compare within a small tolerance.
 
-## Proposal: the clips each figure needs
+## The clips each figure needs
 
 The first release needs few authored clips. Everything else is computed.
 
@@ -331,6 +332,4 @@ Assumed:
 
 ## Open questions
 
-- Agree to the proposal in this file: the layers, the finer channels,
-  blending and interruption, what is authored and what computed, the
-  behaviour layer, and the eight clips a figure.
+None at the moment.

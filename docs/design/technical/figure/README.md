@@ -7,13 +7,13 @@ and the figure package and its manifest, are in
 [character control](../voice/character-control.md). How it looks is in
 [assistant visuals](../../visual/assistant-visuals.md).
 
-Status: draft. Every section headed "Proposal" is written for the owner
-to review and is not decided. Nothing here is built yet.
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built.
 
 ## Design
 
 These are decided. They are repeated here only as the ground the
-proposals stand on.
+rest of this file stands on.
 
 - **The character is a cute chibi figure in three dimensions,** with
   arms, legs and a face. See
@@ -39,6 +39,8 @@ proposals stand on.
   covers it, a small view framed on the face stands in: the head view,
   with its face animated and its mouth moving. See
   [character](../voice/character.md).
+- **A touch on the character gives a small reaction,** such as a smile or
+  a wave. It does not start listening or a conversation.
 - **Movement is partly computed.** Besides a few authored clips, the
   character moves in answer to the content and the screen it is on: it
   walks to stay in view, turns to a card and looks at it, reacts to what
@@ -54,7 +56,7 @@ proposals stand on.
 | [rendering.md](rendering.md) | Drawing with wgpu on each platform, the passes, where a style would go, frame rate and power, and the budget |
 | [standards.md](standards.md) | Which standards the figure's files follow and what is ours, how poses and clips are stored, the checks of the exported files, whether Rust can draw in every client, and the fallback |
 
-## Proposal: where the framework sits
+## Where the framework sits
 
 The framework is two crates of the shared core, next to those in
 [the repository layout](../repository.md):
@@ -67,7 +69,7 @@ The framework is two crates of the shared core, next to those in
 The split keeps the server free of graphics code, and keeps the logic
 that decides how the character moves testable without a graphics card.
 [Character control](../voice/character-control.md) asks for "a crate of
-its own"; this proposes two.
+its own"; the design has two.
 
 Everything the character does comes from three places, as in
 [character control](../voice/character-control.md): the AI model's tags,
@@ -95,7 +97,7 @@ the person touches.
                           when the next frame is wanted, and a status
 ```
 
-## Proposal: what each client gives and gets
+## What each client gives and gets
 
 **Each client supplies:**
 
@@ -105,7 +107,7 @@ the person touches.
 | A frame clock | Frames follow the screen's refresh and stop when not wanted | Slint's rendering callback | Android's Choreographer | The browser's animation frame |
 | The layout | The character must know where the cards, the column and the controls are | Rectangles from Slint's layout | Rectangles from Compose | Rectangles from the page |
 | Visibility | Nothing is drawn when nobody can see it | Window shown, hidden or covered | App in front, screen off, low-power mode | Page visible or hidden |
-| Touch and pointer | A touch on the figure, later | Pointer events on the image | Touch events on the view | Pointer events on the canvas |
+| Touch and pointer | A touch on the figure, for a small reaction | Pointer events on the image | Touch events on the view | Pointer events on the canvas |
 | The audio position | The mouth must follow the sound that is heard now, not the sound that was sent | How far playback has got, and the output's delay | The same, from Android's audio output | The same, from the browser |
 | Settings | Reduced motion, light or dark, a slower frame rate | From the device's settings | The same | The same |
 
@@ -176,7 +178,7 @@ struct FrameResult {
   view in the admin panel comes with the renderer in WebAssembly, after
   the first release.
 
-## Proposal: when something fails
+## When something fails
 
 The character never blocks a conversation. Whatever fails, the person can
 still talk, and the controls on the screen still show the state.
@@ -198,7 +200,7 @@ still talk, and the controls on the screen still show the state.
   carries the view; a renderer that fails lowers it, so that the model is
   not offered tags the device cannot show.
 
-## Proposal: accessibility
+## Accessibility
 
 - **Reduced motion,** from the device's setting or ours, replaces walking
   with a fade out where the character stands and in at its new place,
@@ -221,7 +223,7 @@ still talk, and the controls on the screen still show the state.
   such as a light bulb that blinks. Wing beats are movement, not flashes
   of light, and keep their brightness steady.
 
-## Proposal: testing, kept small
+## Testing, kept small
 
 The aim is a working character first, as
 [the repository's rules](../repository.md) ask. These few tests are the
@@ -242,7 +244,7 @@ Not in the first release:
   option of a figure into one picture, run by hand. It is how the owner
   reviews a figure, and how an agent shows that a change looks right.
 
-## Proposal: the order of the build
+## The order of the build
 
 Each step ends in something that can be seen.
 
@@ -257,8 +259,8 @@ Each step ends in something that can be seen.
    tags, gestures with channels, and look-at.
 3. **On the tablet.** The Android app shows the stage. The layout comes
    from Compose; the character walks to stay in view, turns to a card,
-   and points at a ringing timer. The frame-rate policy is measured on an
-   old tablet here.
+   and points at a ringing timer. The frame-rate policy is measured on a
+   tablet of about five years old here.
 4. **In the launcher and the phone's call.** The standing view in Slint,
    the whole figure on the phone, and the live head in the folded call.
 5. **All three figures, in full.** The bee and the butterfly bring
@@ -281,7 +283,7 @@ then adds flight, and the butterfly adds large see-through wings.
 | [three-vrm](https://github.com/pixiv/three-vrm) (MIT) | VRM in the browser, in packages for the core, MToon, spring bones, node constraints and VRM Animation | The order of an update: the humanoid, look-at, expressions, node constraints, spring bones, then materials. Its "normalised" humanoid, through which a clip is applied to any model's bones whatever their own axes | |
 | [UniVRM](https://github.com/vrm-c/UniVRM) (MIT) | The reference implementation of VRM, in Unity | A second reading of the specification where it is vague | Unity |
 | [vrm-spec](https://crates.io/crates/vrm-spec) (pixiv, Apache 2.0) | Rust types for the VRM data | Candidate for reading VRM's extensions, instead of writing the types ourselves | |
-| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | A reference for VRM in Rust. It draws through the same wgpu, so [standards](standards.md) proposes Filament as the fallback instead | A whole game engine in every client |
+| [bevy_vrm](https://github.com/unavi-xyz/bevy_vrm), [bevy_vrm1](https://github.com/not-elm/bevy_vrm1) (MIT or Apache 2.0) | VRM in the Bevy engine; bevy_vrm1 also plays VRM Animation and has spring bones, look-at and node constraints | A reference for VRM in Rust. It draws through the same wgpu, so [standards](standards.md) names Filament as the fallback instead | A whole game engine in every client |
 | [vrm-runtime](https://github.com/nanowater/vrm-runtime-rs) (MIT or Apache 2.0) | A VRM 1.0 loader, check, animation and spring bones for Rust, without a renderer | Worth watching | Depending on it: two commits and one release, from August 2026 |
 | [Bevy's animation graph](https://docs.rs/bevy/latest/bevy/animation/graph/struct.AnimationGraph.html) | Clips blended in a graph of blend and add nodes, with masks of bones | Masks as groups of bones, and adding a clip on top of another | A general graph: a fixed stack of layers is enough |
 | [Godot's AnimationTree](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html) | State machines, blends and one-shot nodes | The one-shot with its own fade in, fade out and a filter of bones: our gesture | |
@@ -325,14 +327,8 @@ Assumed:
 
 ## Open questions
 
-- Agree to the proposal: the two crates, what a client gives and gets,
-  the fallbacks, accessibility, the tests, and the order of the build; and
-  the proposals in [figure data](figure-data.md),
-  [animation](animation.md) and [rendering](rendering.md). The proposals
-  in [standards](standards.md) have questions of their own there.
-- Which tablet is the reference "old tablet" for the budget and the frame
-  rates? The proposal assumes an Android tablet of about 2016 with an
-  OpenGL ES 3.0 graphics chip. If the owner has one, it is the one to
-  measure on.
-- What does a touch on the figure do: nothing, a small reaction, or does
-  it start a conversation?
+- Now that the oldest supported tablet is about five years old, do the
+  limits chosen for a tablet of 2016 stay (within WebGL2 and OpenGL ES
+  3.0, the budget as it is), or are they relaxed? Suggested answer: they
+  stay for the first release; they cost little and also serve the
+  browser.

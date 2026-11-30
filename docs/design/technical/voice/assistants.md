@@ -17,7 +17,7 @@ device. A household can have several, each a distinct character.
 | Scope | The whole household, or one person |
 
 - **There is a default household assistant.** First-run setup creates
-  it. It is used by everyone and on every device, personal devices
+  it, with the butterfly as its figure. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering

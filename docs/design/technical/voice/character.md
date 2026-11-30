@@ -6,7 +6,7 @@ The look and behaviour of an assistant, as a system of its own. Part of
 
 Status: draft. The character is designed in a thread of its own. This
 file holds what is decided for the technical side. How the character is
-controlled, as a proposal of that thread, is in
+controlled is in
 [character control](character-control.md): the figure's manifest, the
 tags, their timing and the renderer. How a figure is loaded, animated
 and drawn is in [the figure framework](../figure/README.md).
@@ -54,7 +54,7 @@ wgpu. The other routes that fit the licence, drawn parts in
 layers and dotLottie animations, are compared in
 [assistant visuals](../../visual/assistant-visuals.md). Live2D and Spine
 are ruled out, because their licences do not fit GPLv3 and hardware that
-is sold. The format and the renderer are proposed in
+is sold. The format and the renderer are set out in
 [character control](character-control.md) and
 [the figure framework](../figure/README.md).
 

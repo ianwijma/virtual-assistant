@@ -31,6 +31,8 @@ later. The figures can be improved later.
   framework is developed on: the package, its manifest and the tags in
   [character control](../technical/voice/character-control.md). More
   figures are added later. No art style is chosen; see below.
+- **The butterfly is the default household assistant.** First-run setup
+  creates the default assistant with the butterfly as its figure.
 - **Each of the three figures can be configured.**
   - The axolotl's colours can be set. The colour kinds of the axolotl in
     Minecraft are the reference for combinations that work, such as pink,
@@ -128,7 +130,7 @@ later. The figures can be improved later.
   character. The earlier list of seven states (idle, listening,
   thinking, speaking, muted, waiting and not recognised) is a starting
   point for that thread. How the states, the model's tags and the voice
-  are layered is proposed in
+  are layered is set out in
   [character control](../technical/voice/character-control.md).
 - **Every assistant can have a design of its own.** In the first release
   it is one of the three figures, with the options that figure has, set
@@ -249,11 +251,9 @@ These are for the thread on the character.
 - How does the character show that the microphone is muted? The owner
   does not want it to change colour. Ideas: a pose, such as looking
   around, or the figure going darker as if the lights went off.
-- How much power does a three-dimensional figure use on an old tablet
-  that is on all day? No figures were found. It can only be measured on
+- How much power does a three-dimensional figure use on a tablet of about
+  five years old that is on all day? No figures were found. It can only be measured on
   a real tablet, once the figure is built.
-- Which of the three figures is the default household assistant: the
-  bee, the axolotl or the butterfly?
 - An assistant no longer has a colour of its own. Where the interface
   used that colour, what does it use: a colour taken from the figure's
   chosen kind, colour or pattern, or the interface's own accent? The

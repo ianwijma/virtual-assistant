@@ -4,8 +4,8 @@ How the figure is drawn: wgpu on each platform, where the picture goes,
 the passes, where an art style would go, see-through wings, frame rate
 and power, and the budget. Part of [the figure framework](README.md).
 
-Status: draft. Every section headed "Proposal" is written for the owner
-to review and is not decided.
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built.
 
 ## Design
 
@@ -21,7 +21,7 @@ to review and is not decided.
   WebGPU, or WebGL2 where a browser has no WebGPU. It comes after the
   first release. See [voice page](../clients/web-voice.md).
 
-## Proposal: the graphics backends
+## The graphics backends
 
 | Platform | First choice | Fallback | When |
 |---|---|---|---|
@@ -55,7 +55,7 @@ to review and is not decided.
   them on the card through a texture, as three.js does, is the way to go
   if it proves slow.
 
-## Proposal: where the picture goes
+## Where the picture goes
 
 - **The picture is only as large as the figure.** The core draws into a
   target the size of the figure's rectangle and a margin, with a camera
@@ -80,7 +80,7 @@ only what is drawn in the app's own views: a `TextureView` is, a
 costs a little more. Whether glass can blur the figure on each client,
 and at what cost, is research still to do; see "Open questions".
 
-## Proposal: the passes
+## The passes
 
 The first release draws the figures in their painted colours with
 ordinary soft shading, and no art style is chosen. The passes are
@@ -103,14 +103,14 @@ the finished picture.
   the figure sits in the dark backdrop. When the tablet darkens with the
   room, the figure darkens with it.
 - **Smooth edges by multisampling,** four samples, which WebGL2 and
-  OpenGL ES 3.0 have. On an old tablet the figure is drawn at a lower
+  OpenGL ES 3.0 have. On a tablet of about five years old the figure is drawn at a lower
   resolution if it must be, three quarters of the screen's, and the
   outline keeps its width.
 - **The flat, drawn look later** is this same set of passes: flat light, a
   strong outline, and the pose changed on every other frame, as in drawn
   animation. The last is a setting of the animation's step, not a pass.
 
-## Proposal: see-through wings
+## See-through wings
 
 | Way | How | Gains | Costs |
 |---|---|---|---|
@@ -124,7 +124,7 @@ sorted, only where a style wants wings to be seen through,** such as a
 bee's small, glassy wings. A butterfly's patterned wings are mostly solid
 and need only the cut-out edge. Four pieces are cheap to sort.
 
-## Proposal: frame rate and power
+## Frame rate and power
 
 A household tablet is on all day. The figure must cost almost nothing
 while nothing happens.
@@ -152,9 +152,9 @@ while nothing happens.
 - **After five minutes hidden,** the graphics resources are freed. They
   are made again from the kept package when the figure is shown.
 - **Frame times are recorded,** so that the budget below rests on
-  numbers from the reference tablet.
+  numbers from a tablet of about five years old.
 
-## Proposal: the budget
+## The budget
 
 This replaces the starting budget in
 [character control](../voice/character-control.md), with three changes:
@@ -174,7 +174,7 @@ outlines and the shadow, and a third texture for wing patterns.
 | Shapes active at once | 8 | Keeps the mixing on the processor small |
 | Package on disk | 10 MB | |
 | Memory for one figure | 40 MB, on the card and off it | |
-| Time per frame on the reference tablet | 8 ms of the 33 ms a frame has | Leaves room for the interface and the glass |
+| Time per frame on a tablet of about five years old | 8 ms of the 33 ms a frame has | Leaves room for the interface and the glass |
 
 - **Textures are above VRChat's 10 MB for "Excellent".** Compressed
   texture formats for graphics cards would bring them to about a quarter.
@@ -216,22 +216,24 @@ Verified on 29 November 2026:
 Assumed:
 
 - That four-sample multisampling works through wgpu's OpenGL ES 3.0
-  backend on an old tablet at an acceptable cost.
-- That mixing face shapes on the processor is fast enough on an old
-  tablet. Nothing was measured.
+  backend on a tablet of about five years old at an acceptable cost.
+- That mixing face shapes on the processor is fast enough on a
+  tablet of about five years old. Nothing was measured.
 - That a `TextureView` on Android and a canvas in a browser can be blurred
   by the glass over them, and that Slint can blur an imported texture.
 - That glass over a picture the size of the figure costs less than over
   one the size of the screen.
-- That 8 ms a frame on an old tablet keeps it cool. The power a figure
+- That 8 ms a frame on a tablet of about five years old keeps it cool. The power a figure
   uses all day is an open question in
   [assistant visuals](../../visual/assistant-visuals.md), to be measured.
 
 ## Open questions
 
-- Agree to the proposal in this file: the backends within WebGL2's
-  limits, the picture the size of the figure, the passes, cut-out wings
-  with sorted see-through parts, the frame rates, and the new budget.
+- Now that the oldest supported tablet is about five years old, do the
+  limits chosen for a tablet of 2016 stay (within WebGL2 and OpenGL ES
+  3.0, the budget as it is), or are they relaxed? Suggested answer: they
+  stay for the first release; they cost little and also serve the
+  browser.
 - Can glass blur the figure on each client, and at what cost? On Android
   that needs a `TextureView` rather than a `SurfaceView`; on Linux, Slint
   blurring a texture from wgpu; in a browser, glass over a canvas. This
