@@ -108,7 +108,7 @@ FACE.blush_mesh = False
 # the big eyes' mood lid chords lower between its grid points than the
 # family's: the highlights sit a little lower so the lid covers them in sad
 # and angry (face.highlight_shapes)
-FACE.highlight_lift = 0.004
+FACE.highlight_lift = 0.003
 MOUTH_WIDE = 1.45
 # lashes at the outer top of each eye: (place along the lid 0..1 outwards, length, turn outwards)
 LASHES = [(0.62, 0.075, 0.25), (0.86, 0.095, 0.55)]
