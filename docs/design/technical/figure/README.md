@@ -175,8 +175,7 @@ struct FrameResult {
   `controls` and `sheet`.
 - **One character per screen.** A screen that shows the figure on a
   stage does not also draw a live head, and no card or row on it draws
-  the character. A list row on a screen with no character uses a still
-  portrait. The A2UI catalog has no Character component, so a screen the
+  the character. The A2UI catalog has no Character component, so a screen the
   assistant composed never holds a figure; see [A2UI](../a2ui.md).
 - **The admin panel shows still pictures** in the first release, made
   when the package is built, one for each choice of an option. A live

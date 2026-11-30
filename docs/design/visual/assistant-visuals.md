@@ -78,11 +78,10 @@ later. The figures can be improved later.
   else is shown. A glass column on the right holds what was said and any
   card the assistant shows. This is "Full figure on a stage" on
   [the tablet board](examples/tablet-board.html).
-- **The first figures are simple.** They are made to be easy to animate
-  from the [reply tags](../technical/voice/reply-tags.md), not to be
-  final. A simple three-dimensional figure is the form the owner has in
-  mind, if research shows it can be drawn in every client. The figures
-  are redesigned in full later.
+- **The first figures are simple and finished as built.** They are made
+  to be easy to animate from the
+  [reply tags](../technical/voice/reply-tags.md). They can be improved
+  later.
 - **A small view may be framed on the character's face,** with the face
   animated and talking, where the full figure is not on the screen.
   Elsewhere the character is shown as its whole body. The folded call
@@ -92,13 +91,9 @@ later. The figures can be improved later.
 - **A figure can grow over time.** Later it can move across the
   screen. A plain form, such as a sound wave, is possible for an
   assistant without a figure.
-- **The figure in the examples and mockups is the figure for now:** a
-  simple shape with two eyes, drawn flat with a little depth, that can
-  look around. It stays until the figures are designed.
-- **The figures are designed in a thread of their own,** not as part of
-  this work. Ideas for it: a rendered three-dimensional figure that
-  looks around, arms, a gesture for thinking such as a hand at the
-  mouth, and a mouth that moves when it talks.
+- **The older examples and mockups still draw an earlier figure:** a
+  simple flat shape with two eyes. The three figures replace it when
+  those pages are redrawn.
 - **On a wider screen the figure gets more of the room.** It is larger
   there than on the stage and call board, and the column beside it is
   narrower.
@@ -107,8 +102,9 @@ later. The figures can be improved later.
   thread and are not answered in this work.
 - **The whole screen is the character's canvas.** The character is in
   one space behind and around what a screen shows, like a room.
-- **The character walks; it never jumps.** When something appears on the
-  screen, the character walks to where it is in view again. It does not
+- **The character walks; it never jumps.** When a sheet or a change of
+  layout leaves it out of view, it walks to where it is in view again. A
+  card leaves it standing still and never covers its head. It does not
   disappear in one place and appear in another. Reduced motion is the
   one exception; see below.
 - **The character becomes smaller by walking away,** deeper into the

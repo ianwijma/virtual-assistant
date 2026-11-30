@@ -4,7 +4,7 @@ The look and behaviour of an assistant, as a system of its own. Part of
 [the voice design](README.md). How it looks is in
 [the visual design](../../visual/assistant-visuals.md).
 
-Status: draft. The character is designed in a thread of its own. This
+Status: agreed by the owner, not built yet. This
 file holds what is decided for the technical side. How the character is
 controlled is in
 [character control](character-control.md): the figure's manifest, the
@@ -65,7 +65,7 @@ does not send positions or frames.
 - **The server stores a character's assets with the assistant.** A
   device fetches them and keeps a copy, so it draws the character while
   home cannot be reached. The size limit of a figure is set with the
-  figure framework's budget, once the route above is confirmed.
+  figure framework's budget.
 
 ## What drives the character
 
@@ -83,9 +83,9 @@ when a notification comes in. These are its inputs.
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
 
-- **The character walks into view and never jumps.** When something
-  appears on the screen, the character walks to where it is in view
-  again. The client moves it from the changes of state; the server does
+- **The character walks into view and never jumps.** When a sheet
+  or a change of layout leaves it out of view, it walks to where it is in
+  view again. The client moves it from the changes of state; the server does
   not send positions.
 - **The whole screen is its room.** The character is in one space behind
   and around what a screen shows. It gets smaller by walking away, deeper
