@@ -99,7 +99,7 @@ screen in a browser, and it is set up like any other device.
 4. **A household can allow any browser to reach its guest assistant.**
    This is a household setting, off at first: a voice page is set up
    before use, until an admin allows any browser. Where it is on, a
-   browser that is not set up can talk to the guest assistant at once, and a
+   browser that is not set up can reach the guest assistant, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
    With the server's own certificate authority, a guest on a browser that

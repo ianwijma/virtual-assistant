@@ -43,10 +43,10 @@ reader, and it does not mirror a mailbox.
   first release supports Gmail and other IMAP providers that accept an
   app password. Outlook.com is not one of them: Microsoft requires its
   own sign-in there, so Outlook.com is not supported in the first
-  release. "Sign in with Google" and "Sign in with Microsoft" are ideas
-  for later.
-- **Signing in with Google or Microsoft: each household registers its
-  own app** with each company, with guided steps, as Home Assistant and
+  release. "Sign in with Google" is added after the first release. "Sign in
+  with Microsoft" is an idea for later.
+- **Signing in with Google, and later with Microsoft: each household
+  registers its own app** with each company, with guided steps, as Home Assistant and
   Paperless-ngx do. A project-wide app is not planned for now: for Gmail
   it needs Google's verification and a yearly security assessment
   (verified from documentation).

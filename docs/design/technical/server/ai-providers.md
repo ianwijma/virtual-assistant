@@ -69,7 +69,7 @@ on 30 November 2026:
 - The advertised usage limits of a subscription assume "ordinary,
   individual usage".
 - Third-party developers may not offer Claude.ai login in their own
-  applications, route requests through Free, Pro or Max plan credentials
+  applications, route requests through Free, Pro, Max or Ultra plan credentials
   on behalf of their users, or collect, store or pass on those
   credentials.
 - The same page says this does not stop a person from signing in to the

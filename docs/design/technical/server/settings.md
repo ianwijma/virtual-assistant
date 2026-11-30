@@ -140,14 +140,17 @@ exist so far:
   change with an error that says so, and what the value is now. The
   other changes of the batch are applied and the refused one is
   reported, since settings are separate.
-- **A change that cannot be sent yet waits.** It is kept on the device,
+- **A change that cannot be sent yet waits, in the desktop client and the
+  phone and tablet app.** It is kept on the device,
   marked "Waiting to send", and counted in the top bar. When the server
-  confirms it, the mark and the count go away and nothing is said.
+  confirms it, the mark and the count go away and nothing is said. A save
+  in the admin panel needs the server's acknowledgement: nothing unsent is
+  kept there, and it says that the server cannot be reached.
 - **A dangerous action is not part of a batch.** It asks, and then acts
   at once. Resetting an app or a device, removing a device and signing
   out are of this kind. They live in a section of their own at the end
   of the settings, on every client. An action that needs the server does
-  not wait in the outbox: it does not work while home cannot be reached.
+  not wait in an outbox: it does not work while home cannot be reached.
 
 ## Reset
 

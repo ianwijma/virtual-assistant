@@ -95,6 +95,12 @@ are a plain list under the search field.
   sensitivity of the wake word, and a button to test each. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
+- **The AI providers page** states two risks where a Claude subscription
+  is signed in: a subscription is meant for ordinary, individual use, so
+  shared household use can put the account at risk; and Anthropic's terms
+  do not allow another application to offer the sign-in of a Claude plan
+  or to send requests through it. See
+  [AI providers](../server/ai-providers.md#where-a-subscription-runs).
 - **A gallery's page** holds its pictures, which devices it is assigned to,
   and how often the pictures change: every 5 minutes at first, set per
   gallery from one minute to a day. See

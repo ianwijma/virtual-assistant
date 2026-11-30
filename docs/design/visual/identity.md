@@ -43,7 +43,8 @@ Status: agreed. "Heem" is the accepted name.
   licence. A fork must take another name and replace the logo. See
   [licensing and hardware](../technical/licensing-and-hardware.md#bundled-assets).
 - **The web address is postponed,** since nothing in the first release
-  needs one. App identifiers are provisional until it is chosen.
+  needs one. App identifiers are provisional until it is chosen. A published
+  Android app's identifier cannot be changed.
 - **"Hearth" is not the name.** It was chosen from
   [the name and logo board](examples/name-and-logo-board.html) and then
   dropped: Hearth Display sells a family display for the wall under that
@@ -86,6 +87,4 @@ of four web addresses each:
 ## Open questions
 
 - Which web address does the project use? heem.com, heem.app, heem.nl
-  and heem.dev are taken. A prefix is likely, such as getheem.com. It is
-  chosen before the first public Android release, since a published
-  Android app's identifier cannot be changed.
+  and heem.dev are taken. A prefix is likely, such as getheem.com.

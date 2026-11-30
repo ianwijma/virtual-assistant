@@ -74,7 +74,8 @@ composed from them come next.
   The admin panel stores no data in the browser, and shows that the
   server cannot be reached instead. See
   [admin panel](../technical/clients/web-admin.md).
-- **What needs home looks as usual while home cannot be reached.** A
+- **What needs home looks as usual while home cannot be reached, in the
+  desktop client and the phone and tablet app.** A
   change is kept on the device and marked "Waiting to send", and the top
   bar counts the changes that wait. A timer runs on the device and is
   sent when home is back. An assistant that is opened says in one line

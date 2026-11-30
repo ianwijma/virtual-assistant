@@ -71,11 +71,23 @@ answer waits for the owner's approval. Earlier readings are confirmed by
 the owner.
 
 1. Reading: lists and timers work in full while the server cannot be
-   reached. A running timer keeps running on the device, a list the device
-   knows is kept on the device, and changes made on both sides are merged
-   at the next sync. For that, the layouts of our own feature screens ship
-   inside each client build, and the client keeps any newer layout the
-   server sends. [a2ui]
+   reached, in the clients that store data: the desktop client and the
+   phone and tablet app. A running timer keeps running on the device, a
+   list the device knows is kept on the device, and at the next sync
+   independent changes are all kept, while for two changes to the same
+   item the first one accepted stands. For that, the layouts of our own
+   feature screens ship inside those client builds, and the client keeps
+   any newer layout the server sends. The admin panel stores nothing in
+   the browser. [a2ui]
+
+2. On a desktop that always listens, who may give the follow-up after a
+   "keep listening" tag? This conflicts decisions 99, 172 and 618: a desktop
+   set to always listen answers only its owner, but after a "keep listening"
+   tag anyone may answer, with the permissions of the person who started.
+   On such a desktop a second speaker could then act with the owner's
+   permissions.
+   Suggested answer: on a desktop that always listens, the follow-up is also accepted only from the owner's voice. (from 2. Next)
+   [reply tags], [speaker identification]
 
 ## 1. Now
 
@@ -85,7 +97,7 @@ None at the moment.
 
 ### Clients
 
-2. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+3. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -93,53 +105,51 @@ None at the moment.
 
 ### Data and settings
 
-3. Sealed data and a password manager, after the first release: data
+4. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-4. How many update copies of the database are kept and for how long, and
+5. How many update copies of the database are kept and for how long, and
    how this sits with the admin's own backups. [server]
-5. A name per household with a public certificate, for browsers, so that
+6. A name per household with a public certificate, for browsers, so that
    nobody has to trust the server's own certificate authority. It needs
    the project's web address and a small DNS service run by the project.
    [networking]
 
 ### Identity and guests
 
-6. What a restricted role for children may do, once it is added.
+7. What a restricted role for children may do, once it is added.
    [identity]
 
 ### Voice and the character
 
-7. Long-term memory after the first release: what is kept, when it is
+8. Long-term memory after the first release: what is kept, when it is
     forgotten, and how conversations are compacted. [assistants]
-8. Which detector replaces the transcript route for the wake word, and
+9. Which detector replaces the transcript route for the wake word, and
     whether training per person or per room helps. [wake word]
 
 ### Clients
 
-9. The App Store's terms conflict with the GPL. How is the project's own
+10. The App Store's terms conflict with the GPL. How is the project's own
     iOS build published? To be worked out before iOS is built. [mobile]
-10. How notifications reach an iPhone. Apple's push needs a relay run by
+11. How notifications reach an iPhone. Apple's push needs a relay run by
     the project; Apple's Local Push Connectivity works at home only and
     needs an entitlement. [mobile]
-11. Which keys is the default push-to-talk shortcut of the desktop?
+12. Which keys is the default push-to-talk shortcut of the desktop?
     [desktop]
 
 ### Described screens, tokens and the repository
 
-12. Where the translations live, when a second language is added. English
+13. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now: one
     folder at the root with a text direction for each language, or in each
     crate and app that uses them. [repository]
-13. The layout of the repository as a monorepo of crates and applications,
+14. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. [repository]
-14. Which web address does the project use? heem.com, heem.app, heem.nl
-    and heem.dev are taken. A prefix is likely, such as getheem.com. It is
-  chosen before the first public Android release, since a published
-  Android app's identifier cannot be changed.
+15. Which web address does the project use? heem.com, heem.app, heem.nl
+    and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
 ## 4. Proposals to review
@@ -171,9 +181,9 @@ product, not a complete study.
 
 ### Data and settings
 
-15. May a phone write its clipboard when another device sends it an item,
+16. May a phone write its clipboard when another device sends it an item,
     and how? [clipboard]
-16. Whether audio on the device's connection is fast enough, and whether
+17. Whether audio on the device's connection is fast enough, and whether
     JSON is fast enough for syncing large histories. To be measured when
     the first devices exist. [protocol]
 
@@ -185,7 +195,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-17. Whether the nine expression tags are enough to animate the simple
+18. Whether the nine expression tags are enough to animate the simple
     figure, or whether the character needs more, such as a look in a
     direction or a gesture. Behaviours such as a drum roll or a
     light bulb may instead follow from what happens, and not from a tag.
@@ -193,26 +203,26 @@ product, not a complete study.
     own behaviour model, so the question is about what the model itself
     should be able to ask for. Done with the thread on the character.
     [reply tags]
-18. Which Moonshine model and which decoding path in sherpa-onnx give
+19. Which Moonshine model and which decoding path in sherpa-onnx give
     interim words and an early end of turn? sherpa-onnx runs Moonshine
     through its offline recogniser. [speech to text]
 
 ### Clients
 
-19. How is the GNOME Shell extension built, and installed from the app,
+20. How is the GNOME Shell extension built, and installed from the app,
     and for which GNOME versions? The extension format changed in GNOME
     45, from memory, which was not checked. [desktop]
 
 ### Described screens, tokens and the repository
 
-20. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+21. Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) good enough to build the Express compiler
     on, or do we write the compiler and the checking ourselves? [a2ui]
-21. What does the renderer cost in time against plain React? This is
+22. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
-22. Do passkeys work with the server's own certificate? They need a secure
+23. Do passkeys work with the server's own certificate? They need a secure
     page and a domain name in the browser. [repository]
-23. Which kind of bindings do the native Kotlin parts on Android use to
+24. Which kind of bindings do the native Kotlin parts on Android use to
     reach the Rust core? [repository]
 
 ## 6. Visual design
@@ -228,7 +238,7 @@ detail.
 
 ### The glass
 
-24. Can the launcher find out how bright the windows behind it are? This
+25. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -248,41 +258,41 @@ detail.
 
 ### Assistant visuals
 
-25. Where the character is shown small, such as in a list row or in
+26. Where the character is shown small, such as in a list row or in
     the header of the folded call, is that the character far away, or a
     picture of it apart from the room? [assistant visuals]
-26. How does the character show that the microphone is muted? The owner
+27. How does the character show that the microphone is muted? The owner
     does not want it to change colour. Ideas: a pose, such as looking
     around, or the figure going darker as if the lights went off.
     [assistant visuals]
-27. With reduced motion, how does the character get from one place to
+28. With reduced motion, how does the character get from one place to
     another without walking? [assistant visuals]
-28. How much power does a three-dimensional figure use on a tablet
+29. How much power does a three-dimensional figure use on a tablet
     that is on all day? No figures were found. [assistant visuals]
-29. In which style are the full figures drawn, when they are redesigned
+30. In which style are the full figures drawn, when they are redesigned
     later? Five styles are on the figure style board. [assistant visuals]
-30. Does a figure have a mouth that moves when it talks, and arms? Both
+31. Does a figure have a mouth that moves when it talks, and arms? Both
     are ideas for the thread on the figures. [assistant visuals]
-31. Is the figure of the first release a rendered three-dimensional one,
+32. Is the figure of the first release a rendered three-dimensional one,
     or the flat one for now? [assistant visuals]
-32. Who draws the figures, and how many are there in the first release?
+33. Who draws the figures, and how many are there in the first release?
     [assistant visuals]
-33. How does a person give their own assistant a look: by choosing from
+34. How does a person give their own assistant a look: by choosing from
     a set of figures, by adjusting parts such as colour and clothing, or
     by supplying their own drawing? [assistant visuals]
-34. How playful is the default household assistant: cute, friendly, or
+35. How playful is the default household assistant: cute, friendly, or
     calm? [assistant visuals]
-35. May a person bring their own figure, such as a character they like
+36. May a person bring their own figure, such as a character they like
     from elsewhere? The project cannot ship characters that belong to
     others. [assistant visuals]
-36. From the research: which of the three routes above do the first
+37. From the research: which of the three routes above do the first
     figures take? [assistant visuals]
 
 ### The clients
 
-37. How does the character look while home cannot be reached? This is
+38. How does the character look while home cannot be reached? This is
     for the thread on the character. [visual phone]
-38. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
 
 ### The mockups

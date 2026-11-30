@@ -88,4 +88,10 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- On a desktop that always listens, who may give the follow-up after a
+  "keep listening" tag? This conflicts decisions 99, 172 and 618: a desktop
+  set to always listen answers only its owner, but after a "keep listening"
+  tag anyone may answer, with the permissions of the person who started.
+  On such a desktop a second speaker could then act with the owner's
+  permissions.
+  Suggested answer: on a desktop that always listens, the follow-up is also accepted only from the owner's voice. (from 2. Next)

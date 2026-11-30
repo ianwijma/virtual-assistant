@@ -95,8 +95,11 @@ as a service, and the same thing as a container image.
 
 - **Versions sit side by side,** with a "current" and a "previous" link.
 - **On an accepted update the server** checks the signature of the
-  download, makes a copy of the database, switches the link and restarts
-  (through systemd).
+  download, stops accepting writes, makes a copy of the database, switches
+  the link and restarts (through systemd).
+- **Writes are accepted again** once the new version is ready, or once the
+  old version and its database are restored. So no acknowledged write is
+  lost on a rollback.
 - **The copy is a consistent snapshot,** made with SQLite's backup API or
   `VACUUM INTO`, and not a file copy. In write-ahead mode a plain copy of
   a running database can be incomplete.

@@ -69,7 +69,7 @@ on the device. These are its inputs.
 | The state of the device: idle, listening, thinking, speaking, follow-up, refusing, ringing | The server, as in [summoning](summoning.md). It is sent as "the device's new state", with a few flags: muted, winding down and a notification arrived |
 | Muted | The person, with the Mute button. The character looks muted. The device mutes and tells the server, which holds it as a state of the conversation. See [assistants](assistants.md) |
 | Winding down | The server, ahead of a conversation closing. See [summoning](summoning.md) |
-| An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), sent when the clause it stands in starts to play |
+| An expression, such as a smile or an eye roll | A [reply tag](reply-tags.md), at the time its timing rules give |
 | The recognised person | The server. See [speaker identification](speaker-identification.md) |
 | The level of the sound | The device, which measures what it plays and what its microphone hears. This costs no traffic and stays in step with what is heard |
 | A card or a screen is shown | The client itself: it tells its own figure |
@@ -79,13 +79,15 @@ on the device. These are its inputs.
   thing. After a long time with nothing happening, such as half an hour,
   it may sleep for a few minutes and wake again. When someone starts to
   talk to it, it turns, looks at them, may smile, and listens.
-- **The character walks into view and never jumps.** When something
-  appears on the screen, the character walks to where it is in view
+- **The character walks into view and never jumps,** with full motion.
+  How it gets from one place to another with reduced motion is an open
+  question in [assistant visuals](../../visual/assistant-visuals.md).
+  When something appears on the screen, the character walks to where it is in view
   again. The client moves it from the changes of state; the server does
   not send positions.
 - **The whole screen is its room.** The character is in one space behind
   and around what a screen shows. It gets smaller by walking away, deeper
-  into the room.
+  into the room, with full motion.
 - **It stands still when a card appears,** and a card never covers its
   head. The client holds this, since only it knows what is on screen.
 - **Where the assistant is not the subject** the whole figure is drawn

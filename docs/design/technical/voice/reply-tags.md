@@ -73,9 +73,8 @@ in normal speech and is easy to cut out of text that is still arriving.
 - The expressions are the nine the visual design names. They drive the
   figure's eyes and head. Whether they are enough for the simple figure
   is in the questions below. See [character](character.md).
-- **Timing:** every tag cuts the reply into a new clause. A tag takes
-  effect when the first audio of the clause after it starts to play on the
-  device.
+- **Timing:** see "A tag takes effect where it stands" and "A tag with
+  no audio after it still fires" above.
 
 ## Open questions
 
@@ -85,3 +84,10 @@ in normal speech and is easy to cut out of text that is still arriving.
   come from the character's own behaviour model and not from tags, so the
   question is about what the model itself should be able to ask for. This
   is for research with the thread on the character.
+- On a desktop that always listens, who may give the follow-up after a
+  "keep listening" tag? This conflicts decisions 99, 172 and 618: a desktop
+  set to always listen answers only its owner, but after a "keep listening"
+  tag anyone may answer, with the permissions of the person who started.
+  On such a desktop a second speaker could then act with the owner's
+  permissions.
+  Suggested answer: on a desktop that always listens, the follow-up is also accepted only from the owner's voice. (from 2. Next)

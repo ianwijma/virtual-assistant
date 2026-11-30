@@ -76,8 +76,8 @@ is how the rest of the design makes room for it.
   thinking, speaking, muted, waiting and not recognised) is a starting
   point for that thread.
 - **Three things drive the figure together:** the expression tags in a
-  reply, what happens in the conversation, and the character's own
-  behaviour model. See [character](../technical/voice/character.md).
+  reply, events (what happens, in the conversation or outside it, such
+  as a notification or a card), and the character's own behaviour model. See [character](../technical/voice/character.md).
 - **The character has a behaviour of its own,** which runs on the device.
   It walks about, looks around and does its own thing. After a long time
   with nothing happening it may sleep for a few minutes and wake again.

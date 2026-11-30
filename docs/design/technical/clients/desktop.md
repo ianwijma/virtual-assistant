@@ -179,13 +179,15 @@ open the launcher, the settings, the state of the connection, and quit.
 The launcher is clear glass over whatever is behind it. How it blurs the
 real desktop depends on the desktop. See [glass](../../visual/glass.md).
 
-- **Blur inside the window** is CSS `backdrop-filter`, drawn by the
-  system's web engine, WebKitGTK, on the processor. On a transparent
-  window with an NVIDIA card it is unreliable, and the flat tint shows.
-  The weaker forms of the glass and the figure are accepted for now: the
-  flat tint where the blur fails, and a simpler figure as a setting. They
-  are looked at again after the first builds. The first build task also
-  draws the glass a second way, in a canvas. See
+- **Blur inside the window has two candidates, and neither is chosen**
+  until the owner has seen both in the first build task. One is CSS
+  `backdrop-filter`, drawn by the system's web engine, WebKitGTK, on the
+  processor. On a transparent window with an NVIDIA card it is
+  unreliable, and the flat tint shows. These are properties of the CSS
+  candidate. The other is one canvas that draws the blur on the graphics
+  card. The weaker forms of the glass and the figure are accepted for
+  now: the flat tint where the blur fails, and a simpler figure as a
+  setting. They are looked at again after the first builds. See
   [the first build task](#the-first-build-task).
 - **On Linux the real desktop behind the window** is blurred by a small
   crate of our own that asks the desktop for it, following the Tauri app
@@ -338,7 +340,7 @@ are not gates.
 ## Open questions
 
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-  or one canvas that draws the blur on the graphics card. The owner
+  or one canvas that draws the blur on the graphics card? The owner
   chooses after the first build task.
 - How is the GNOME Shell extension built, and installed from the app, and
   for which GNOME versions? The extension format changed in GNOME 45, from

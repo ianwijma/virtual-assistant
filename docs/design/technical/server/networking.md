@@ -27,9 +27,10 @@ address at pairing, and tries the home network first.
 
 ## When home cannot be reached
 
-A device that reaches the server by neither address works from its saved
-copy, keeps what can wait in its outbox and says that home is out of
-reach. See [data and sync](data-and-sync.md).
+A desktop client or a phone or tablet app that reaches the server by
+neither address works from its saved copy, keeps what can wait in its
+outbox and says that home is out of reach. The admin panel stores nothing
+in the browser and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
 ## Certificates
 
@@ -42,10 +43,11 @@ reach. See [data and sync](data-and-sync.md).
   need the project's web address and a small DNS service run by the
   project.
 - **A browser that is not set up** can reach the guest assistant when the
-  household allows it. It cannot have trusted the server's own
-  certificate authority, so with that authority such a guest gets no
-  microphone. The setting needs a certificate that browsers already
-  trust, which the public name per household would give. See
+  household setting allows guest access. Voice is a separate condition:
+  it needs HTTPS that the browser already trusts, which means the
+  server's own certificate installed on that device. A guest on a browser
+  without it gets no microphone. A certificate that browsers already
+  trust, which the public name per household would give, lifts that. See
   [pairing](pairing.md).
 
 ## Verified and assumed

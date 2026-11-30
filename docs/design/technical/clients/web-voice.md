@@ -73,8 +73,10 @@ device does and waits for an admin's approval. See
   reset from the page.
 - **A page that is not set up shows the choice screen first.** The
   exception is a household that allows any browser to reach its guest
-  assistant: there a guest can talk at once, and a quiet link on the page
-  leads to the set-up. See
+  assistant: there a guest reaches it without set-up, and a quiet link on
+  the page leads to the set-up. Voice also needs HTTPS that this browser
+  already trusts, which means the server's own certificate installed on
+  that device. Without it the guest can type but not talk. See
   [identity and sharing](../server/identity-and-sharing.md).
 
 ## Voice and chat

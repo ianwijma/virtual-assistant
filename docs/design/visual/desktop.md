@@ -40,7 +40,9 @@ Status: agreed.
   pausing while another application records are in
   [summoning](../technical/voice/summoning.md#ways-to-start-talking-on-a-desktop).
 - **The launcher opens on the screen that holds the pointer.** On Wayland
-  it opens on the screen that has focus.
+  it opens on the screen that has focus; on GNOME that needs the
+  project's GNOME extension. See
+  [the desktop client](../technical/clients/desktop.md#linux-desktops).
 - **The launcher closes on a click elsewhere, in every view,** the
   settings included. With unsaved changes in the settings it asks first:
   Save, Discard or Stay.

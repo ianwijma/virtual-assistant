@@ -22,7 +22,7 @@ packages/      # TypeScript (pnpm workspace, React)
   ui/          # the component library
   screens/     # the shared screens
   bridge/      # the TypeScript side of the bridge, types generated from Rust
-  tokens/      # CSS and TypeScript generated from the token source
+  tokens/      # CSS generated from the token source
 apps/
   server/      # Rust
   client/      # one Tauri 2 project: Linux desktop and Android
@@ -38,7 +38,7 @@ in `heem-core` and `heem-server`. The crates are parts of this
 workspace and are not published to crates.io on their own.
 
 The token source is the single source of every theme. Our own generator
-turns it into CSS and TypeScript as a build step. The token source and
+turns it into CSS as a build step. The token source and
 the bundled fonts, icons, sounds and logo are kept together, apart from
 the code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
@@ -138,7 +138,7 @@ grows as such crates are found.
 
 - The small crate that asks a Linux desktop to blur behind a window.
 
-The token generator writes only our CSS and TypeScript, which is little to
+The token generator writes only our CSS, which is little to
 publish.
 
 ## Git
@@ -201,8 +201,8 @@ before.
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
   each language, or in each crate and app that uses them.
-- Which web address does the project use? This is postponed, since
-  nothing in the first release needs one.
+- Which web address does the project use? heem.com, heem.app, heem.nl
+  and heem.dev are taken. A prefix is likely, such as getheem.com.
 - Do passkeys work with the server's own certificate? They need a secure
   page and a domain name in the browser. This is for research.
 - Which kind of bindings do the native Kotlin parts on Android use to reach

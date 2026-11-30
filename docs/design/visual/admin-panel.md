@@ -10,8 +10,8 @@ Status: agreed.
 
 - **It is drawn from the same component library as every client,** written
   in React and TypeScript. See [clients](../technical/clients/README.md).
-- **The settings a person sees follow their permissions,** which the
-  server checks. See [protocol](../technical/server/protocol.md).
+- **The settings shown follow the permissions of the person and of the
+  device,** which the server checks. See [protocol](../technical/server/protocol.md).
 - **The layout follows Apple's Settings, in three columns.** The first is
   a narrow glass side bar with the search field and the destinations,
   each with an icon. The second is a plain list of what the chosen
@@ -104,8 +104,11 @@ Status: agreed.
 - **An admin is told that an update is ready,** and can accept it or skip
   this version. See
   [the server](../technical/server/README.md#installing-and-updating).
-- **Signing in to a vendor's subscription shows a warning** that the
-  vendor's terms could close the account. See
+- **Signing in to a Claude subscription states two risks.** A
+  subscription is meant for ordinary, individual use, so shared household
+  use can put the account at risk. And Anthropic's terms do not allow
+  another application to offer the sign-in of a Claude plan or to send
+  requests through it. See
   [AI providers](../technical/server/ai-providers.md#where-a-subscription-runs).
 
 ## Open questions

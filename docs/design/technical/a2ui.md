@@ -77,12 +77,16 @@ own components through a catalog. We build against A2UI version 1.0. See
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens are plain React. A changed
   layout then needs only a server update.
-- **Feature screens work while the server cannot be reached.** Their
-  layouts ship inside each client build, and the client keeps any newer
-  layout the server sends. The data comes from the device's own copy, so
-  a running timer keeps running and a list can be read and changed, and
-  the changes are merged at the next sync. See
-  [data and sync](server/data-and-sync.md).
+- **Feature screens work while the server cannot be reached, in the
+  clients that store data:** the desktop client and the phone and tablet
+  app. Their layouts ship inside the client build, and the client keeps
+  any newer layout the server sends. The data comes from the device's own
+  copy, so a running timer keeps running and a list can be read and
+  changed. At the next sync, independent changes are all kept. When two
+  changes touch the same item, the first one accepted by the server
+  stands. The admin panel stores nothing in the browser, so its screens
+  need the server. See [data and sync](server/data-and-sync.md) and
+  [lists](server/lists.md).
 - **A very long list is its own catalog component** that takes a data
   source and loads rows as needed, because A2UI's basic list draws every
   child.

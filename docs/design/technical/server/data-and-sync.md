@@ -21,8 +21,10 @@ only if it is tied to that machine or must respond within a frame.
 
 ## Local first, then sync
 
-Every action on a device follows the same path, so the server is never on
-the fast path:
+Every action on the desktop client and the phone and tablet app, the
+clients that store data, follows the same path, so the server is never on
+the fast path. The admin panel stores nothing in the browser: a save there
+waits for the server's acknowledgement.
 
 1. Write to the local store and update the screen at once.
 2. Put the change in a local outbox.
@@ -36,7 +38,7 @@ A change that waits is marked on the device, and the top bar counts the
 changes that wait. A page of settings is saved as one batch from a Save
 bar. See [settings](settings.md).
 
-**Each client with local storage keeps a saved copy** of what it follows, and it knows when
+**The desktop client and the phone and tablet app keep a saved copy** of what they follow, and it knows when
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 

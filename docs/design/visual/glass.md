@@ -181,6 +181,6 @@ changes size. iOS was not looked into.
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-  or one canvas that draws the blur on the graphics card. The owner
+  or one canvas that draws the blur on the graphics card? The owner
   chooses after the first build task. See
   [desktop](../technical/clients/desktop.md).
