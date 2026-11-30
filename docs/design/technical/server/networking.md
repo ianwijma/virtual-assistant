@@ -68,3 +68,8 @@ Assumed, needing a build to confirm:
   nobody has to trust the server's own certificate authority. It needs
   the project's web address and a small DNS service run by the project.
   This is for after the first release.
+
+  Suggested answer: yes, after the first release and once the web address is
+  chosen. The project runs the small DNS service. It is optional for a
+  household, and the server's own certificate authority stays the way
+  without it.

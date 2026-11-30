@@ -93,6 +93,69 @@ the owner.
 4. Reading: an admin can set after how long the database copies made
    before updates are removed, and can switch that removal off. [server]
 
+5. A name per household with a public certificate, for browsers, so that
+   nobody has to trust the server's own certificate authority. It needs the
+   project's web address and a small DNS service run by the project.
+   [networking]
+
+   Suggested answer: yes, after the first release and once the web address
+   is chosen. The project runs the small DNS service. It is optional for a
+   household, and the server's own certificate authority stays the way
+   without it. (from 3. Later)
+
+6. What a restricted role for children may do, once it is added. [identity]
+
+   Suggested answer: a child may talk to the assistants, use the household's
+   lists, timers and broadcasts, and has their own chats. A child has no
+   email, no clipboard history and no settings beyond their own look, gives
+   no approvals, and cannot add devices or people. An admin can loosen each
+   of these per child. (from 3. Later)
+
+7. Long-term memory after the first release: what is kept, when it is
+   forgotten, and how conversations are compacted. [assistants]
+
+   Suggested answer: an assistant keeps a fact when a person asks it to
+   remember, or when it proposes one and the person agrees. A person sees,
+   changes and removes their memories in the app. Nothing is forgotten by
+   itself. A long conversation is summarised for the model when it no longer
+   fits, and the full text stays in the history. (from 3. Later)
+
+8. The App Store's terms conflict with the GPL. How is the project's own iOS
+   build published? To be worked out before iOS is built. [mobile]
+
+   Suggested answer: the licence gets an additional permission under section
+   7 of the GPLv3 that allows distribution through app stores. It is added
+   before the first outside contribution, so that all code carries it. The
+   iOS build uses no dependency under the GPL that lacks such a permission.
+   (from 3. Later)
+
+9. How notifications reach an iPhone. Apple's push needs a relay run by the
+   project; Apple's Local Push Connectivity works at home only and needs an
+   entitlement. [mobile]
+
+   Suggested answer: a small relay run by the project sends a wake-up
+   without content through Apple's push. The iPhone then fetches the
+   notification from the home server itself, so the relay never sees what it
+   says. (from 3. Later)
+
+10. Where the translations live, when a second language is added. English is
+   the only language at first, so this is not worked out now: one folder at
+   the root with a text direction for each language, or in each crate and
+   app that uses them. [repository]
+
+   Suggested answer: one folder at the root, with one file per language that
+   states its text direction, read by both the Rust and the TypeScript
+   parts. (from 3. Later)
+
+11. The layout of the repository as a monorepo of crates and applications,
+   with the names of its folders. An agent proposes it when implementation
+   starts, since the owner is not a Rust developer and wants guidance.
+   [repository]
+
+   Suggested answer: the layout drawn in the repository design is the
+   starting layout: `crates/`, `packages/` and `apps/`, with the folders
+   shown there. It may change as the code grows. (from 3. Later)
+
 ## 1. Now
 
 None at the moment.
@@ -101,7 +164,7 @@ None at the moment.
 
 ### Clients
 
-5. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+12. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -109,45 +172,24 @@ None at the moment.
 
 ### Data and settings
 
-6. Sealed data and a password manager, after the first release: data
+13. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-7. A name per household with a public certificate, for browsers, so that
-   nobody has to trust the server's own certificate authority. It needs
-   the project's web address and a small DNS service run by the project.
-   [networking]
 
 ### Identity and guests
 
-8. What a restricted role for children may do, once it is added.
-   [identity]
 
 ### Voice and the character
 
-9. Long-term memory after the first release: what is kept, when it is
-    forgotten, and how conversations are compacted. [assistants]
-10. Which detector replaces the transcript route for the wake word, and
+14. Which detector replaces the transcript route for the wake word, and
     whether training per person or per room helps. [wake word]
 
 ### Clients
 
-11. The App Store's terms conflict with the GPL. How is the project's own
-    iOS build published? To be worked out before iOS is built. [mobile]
-12. How notifications reach an iPhone. Apple's push needs a relay run by
-    the project; Apple's Local Push Connectivity works at home only and
-    needs an entitlement. [mobile]
 
 ### Described screens, tokens and the repository
 
-13. Where the translations live, when a second language is added. English
-    is the only language at first, so this is not worked out now: one
-    folder at the root with a text direction for each language, or in each
-    crate and app that uses them. [repository]
-14. The layout of the repository as a monorepo of crates and applications,
-    with the names of its folders. An agent proposes it when
-    implementation starts, since the owner is not a Rust developer and
-    wants guidance. [repository]
 15. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]

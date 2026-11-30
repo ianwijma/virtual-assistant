@@ -199,10 +199,17 @@ before.
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
   wants guidance.
+
+  Suggested answer: the layout drawn in the repository design is the
+  starting layout: `crates/`, `packages/` and `apps/`, with the folders
+  shown there. It may change as the code grows.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
   each language, or in each crate and app that uses them.
+
+  Suggested answer: one folder at the root, with one file per language that
+  states its text direction, read by both the Rust and the TypeScript parts.
 - Which web address does the project use? heem.com, heem.app, heem.nl
   and heem.dev are taken. A prefix is likely, such as getheem.com.
 - Do passkeys work with the server's own certificate? They need a secure

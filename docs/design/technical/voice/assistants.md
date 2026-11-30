@@ -151,3 +151,9 @@ is used.
 
 - Long-term memory after the first release: what is kept, when it is
   forgotten, and how conversations are compacted.
+
+  Suggested answer: an assistant keeps a fact when a person asks it to
+  remember, or when it proposes one and the person agrees. A person sees,
+  changes and removes their memories in the app. Nothing is forgotten by
+  itself. A long conversation is summarised for the model when it no longer
+  fits, and the full text stays in the history.

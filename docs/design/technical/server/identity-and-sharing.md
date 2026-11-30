@@ -237,3 +237,9 @@ The settings model is in [settings](settings.md).
 ## Open questions
 
 - What a restricted role for children may do, once it is added.
+
+  Suggested answer: a child may talk to the assistants, use the household's
+  lists, timers and broadcasts, and has their own chats. A child has no
+  email, no clipboard history and no settings beyond their own look, gives
+  no approvals, and cannot add devices or people. An admin can loosen each
+  of these per child.
