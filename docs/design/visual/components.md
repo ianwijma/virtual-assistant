@@ -883,9 +883,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Reading: "approve all as drawn" means that where a written size and the
-  approved drawing differ, the drawing stands; applied to the page head's
-  compact sizes.
 
 ### Work for the components thread
 
