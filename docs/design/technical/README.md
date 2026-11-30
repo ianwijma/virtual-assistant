@@ -23,6 +23,8 @@ Status: draft. Nothing here is built yet.
   sends events up and offers abilities down.
 - **Voice** runs through the server: summoning, speech and the assistants
   themselves.
+- The **harness** is the server's own agent loop: it asks the AI model,
+  runs the tools it calls and keeps what is remembered.
 - A **module** is a set of tools an AI agent can call. The features
   behind the tools are part of the system. Assistants are given modules.
 - Everything is written in Rust in one repository, with native shells only
@@ -32,8 +34,9 @@ Status: draft. Nothing here is built yet.
 
 | Area | Start here | Documents |
 |---|---|---|
-| Server | [server/README.md](server/README.md) | [protocol](server/protocol.md), [pairing](server/pairing.md), [data and sync](server/data-and-sync.md), [identity and sharing](server/identity-and-sharing.md), [notifications and routing](server/notifications-and-routing.md), [AI providers](server/ai-providers.md), [agent runtime](server/agent-runtime.md), [networking](server/networking.md), [feedback](server/feedback.md), [email](server/email.md), [clipboard](server/clipboard.md), [lists](server/lists.md), [timers](server/timers.md), [vault](server/vault.md), [settings](server/settings.md), [wallpapers](server/wallpapers.md), [approvals](server/approvals.md), [glance bars](server/glance-bars.md) |
+| Server | [server/README.md](server/README.md) | [protocol](server/protocol.md), [pairing](server/pairing.md), [data and sync](server/data-and-sync.md), [identity and sharing](server/identity-and-sharing.md), [notifications and routing](server/notifications-and-routing.md), [AI providers](server/ai-providers.md), [networking](server/networking.md), [feedback](server/feedback.md), [email](server/email.md), [clipboard](server/clipboard.md), [lists](server/lists.md), [timers](server/timers.md), [vault](server/vault.md), [settings](server/settings.md), [wallpapers](server/wallpapers.md), [approvals](server/approvals.md), [glance bars](server/glance-bars.md) |
 | Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md) |
+| Harness | [harness/README.md](harness/README.md) | [core](harness/core.md), [backends](harness/backends.md), [tools](harness/tools.md), [skills](harness/skills.md), [memory](harness/memory.md), [voice and background work](harness/voice.md), [research](harness/research.md) |
 | Modules | [modules/README.md](modules/README.md) | None yet; the first five are named there |
 | Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | |

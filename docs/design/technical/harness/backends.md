@@ -1,0 +1,143 @@
+# Backends of the harness
+
+The models behind the harness: one interface, two kinds of backend, and
+how the vendors' tools are kept running. Part of
+[the harness design](README.md). Which providers exist is in
+[AI providers](../server/ai-providers.md).
+
+Status: proposal.
+
+## Proposal
+
+### One interface at the level of a conversation
+
+Every project that was read and that has both kinds of backend puts them
+behind an interface for a whole conversation, not for a single request
+to a model: T3 Code, Zed and Goose. OpenCode does the opposite for
+Claude Code and pays for it: tools run one at a time, and it must
+compare histories to stay in step.
+
+What the interface offers:
+
+| Asked of a backend | Meaning |
+|---|---|
+| Open | Start a conversation with a prompt, a model and our tools |
+| Start a turn | Send what the person said |
+| Add to a turn | Words that arrive while it runs |
+| Interrupt | Stop the turn |
+| Throw away | Go back to before a turn |
+| Copy | A second conversation from the same history |
+| Answer | Reply to a question the backend asks |
+| Check | Is it installed, which version, is it signed in |
+
+A backend answers with the events of [the core](core.md).
+
+Each backend also states what it can do, since they differ:
+
+| It states | Our loop | Claude Code | Codex |
+|---|---|---|---|
+| Who runs the loop | We | The vendor | The vendor |
+| Throwing away a turn | At once | Needs a new process | At once |
+| Copying a conversation | At once | Yes | Yes |
+| The prompt | Ours | Ours, replaced | Ours, replaced |
+| Keeping a conversation short | We | The vendor, or switched off | The vendor, on request |
+| How it gets our tools | Directly | As a tool server | As a tool server |
+| Conversations in one process | Any number | One | Any number |
+
+### What cannot be made the same
+
+- **The history.** With a vendor's loop the vendor keeps the history. We
+  can only add to it.
+- **Memory.** Changing the prompt of a running Claude Code restarts it.
+  So what the assistant remembers is added at the start of a turn, and
+  the prompt stays the same. See [memory](memory.md).
+- **Keeping the prompt ready.** With a vendor's loop the vendor decides.
+  We can only keep the prompt and the list of tools the same, to the
+  letter.
+- **Throwing away a turn.** In our loop the turn is simply not added.
+  Codex can go back in place. Claude Code needs a new process, which
+  costs 4 to 7 seconds; a spare process, already started at the last
+  confirmed turn, would hide that. No project that was read does this,
+  so it must be tried first.
+- **The vendor's own features.** They are switched off, not mapped:
+  the vendor's tools, its settings and instruction files, its own
+  memory, its skills, and its search for tools.
+
+### Our loop: OpenRouter and Ollama
+
+The harness runs the loop of [the core](core.md) over a small interface
+to a model: send a prompt, receive words and tool calls as they come.
+Two forms cover the providers: the form OpenAI made common, which
+OpenRouter and Ollama speak, and Anthropic's.
+
+A library saves writing these. genai and rig are the candidates; rig
+changed its main interface in a recent version, so both are looked at
+again before one is chosen.
+
+What each provider needs, as found in the code of others:
+
+| Provider | What the harness must handle |
+|---|---|
+| Ollama | The size of the model's window can be set only through Ollama's own interface, not the common one. The model must be kept loaded. A tool call may come without an identifier, or as text in a model's own form. Thinking arrives inside the text and must be taken out. Whether a model can call tools is asked from Ollama |
+| OpenRouter | Usage must be asked for. A model's thinking must be sent back as it came. Markers for keeping a prompt ready work for some models only. Which company serves a model can be steered |
+| Every provider | A tool call arrives in pieces and may be broken: missing parts are repaired, and what cannot be repaired is given back to the model as an error. Some models call one tool at a time. A model without tool calls needs a different way, or is refused |
+
+A list of models and what each can do is taken from models.dev, as
+OpenCode and Goose do, with a copy shipped in the server.
+
+### The vendor's loop: Claude Code and Codex
+
+- **Each is driven over its own protocol,** from Rust. Vibe Kanban, a
+  Rust project under Apache-2.0, does this: the types for Claude Code's
+  protocol are about 450 lines, and for Codex it uses the vendor's own
+  Rust library at a fixed version.
+- **Our tools reach them as a tool server** on the server itself, with a
+  key for each conversation. This is the way T3 Code and OpenCode use.
+  Codex can also take tools directly, but marks that as experimental.
+- **ACP is not the interface.** It has no way to go back or throw away
+  a turn, it cannot replace the prompt, and it reaches Claude Code and
+  Codex only through adapters that others maintain, written for Node.
+  It can be added later as a third kind of backend, for any other
+  harness; an adapter for one more harness is a few hundred lines.
+
+### Keeping the vendors' tools running
+
+- **Claude Code: one running process for each conversation.** It is
+  restarted only when its prompt, tools or model change. A process that
+  is not used is closed after some minutes.
+- **Codex: one running process for all conversations.**
+- **The number of running processes follows the memory of the box.**
+  Each uses 200 to 360 MB.
+- **A process that hangs or crashes** marks its turn as failed. The
+  conversation goes on in a new process.
+- **The versions are fixed.** A version that was not tested is not
+  used, and recorded answers of each tool are replayed in the tests.
+  This fits installing the tool on request, see
+  [AI providers](../server/ai-providers.md).
+- **Whether it is signed in** is asked from the tool itself. The server
+  never reads or stores the sign-in. See
+  [research](research.md) for what the terms allow.
+- **A tool that waits long** for an approval needs the vendor's time
+  limit for tools raised.
+
+## Verified and assumed
+
+Verified in the code of the named projects, on 1 December 2026: the
+interfaces of T3 Code, Zed, Goose, OpenCode and Vibe Kanban; that Codex
+can go back in place and copy a conversation; the provider quirks
+listed.
+
+Assumed: that a running Claude Code cannot go back in place; that a
+spare process hides the restart; that the vendors keep these protocols
+stable enough to follow.
+
+## Open questions
+
+- Agree to the proposal above.
+- To research, with a small prototype: whether a prepared turn can be
+  thrown away in a running Claude Code, and whether a spare process
+  hides the restart when it cannot.
+- To research: genai against rig as the library for talking to models,
+  and how a local model on a small box fares with our own loop,
+  including whether Ollama keeps the start of a prompt ready between
+  requests.

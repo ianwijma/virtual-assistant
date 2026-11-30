@@ -70,5 +70,5 @@ every tool call passes is where it would be added.
 - How each provider produces A2UI screens. See [A2UI](../a2ui.md).
 - Whether a Claude subscription is offered from day one and whether an
   API key is offered beside it, and whether a ChatGPT plan is used
-  through the Codex tool. See [the agent runtime](agent-runtime.md),
-  which also proposes how a model calls tools.
+  through the Codex tool. See [research](../harness/research.md) of
+  [the harness](../harness/README.md), which is how a model calls tools.

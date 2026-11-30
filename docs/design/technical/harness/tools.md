@@ -1,0 +1,143 @@
+# Tools in the harness
+
+How a tool is defined, the order of the gateway's checks, outside tool
+servers, and safety in a home. Part of
+[the harness design](README.md). What a module is, is in
+[modules](../modules/README.md).
+
+Status: proposal.
+
+**MCP**, the Model Context Protocol, is the common way to offer tools to
+an AI model. A program that offers tools this way is a tool server.
+
+## Proposal
+
+### How a tool is defined
+
+A tool is defined once, in the shape MCP gives a tool, so the same
+definition serves our own loop, Claude Code, Codex and any outside tool
+server.
+
+| Field | What it holds |
+|---|---|
+| Name, title, description | What the model reads |
+| Inputs | A schema of what the tool takes |
+| Hints | MCP's four: only reads, destroys, safe to repeat, reaches outside |
+| Module | The module it belongs to |
+| Risk | Read, change, message, money or security |
+| Approval | None, personal, household or admin, see [approvals](../server/approvals.md) |
+| May run early | Only for our own tools that read |
+| Leaves the house | No, the home network, or the internet |
+| Fingerprint | A hash of the definition, for tools from outside |
+
+- **A missing hint counts as the risky case,** as Codex and Home
+  Assistant do: a tool that does not say it only reads is taken to
+  change things.
+- **A tool from outside gets its risk from an admin** when it is
+  installed. What the tool server says about itself can only raise the
+  risk, never lower it.
+- **Names from outside carry the server's name,** as `server__tool`, so
+  two servers cannot clash.
+- **A long result is cut in the middle** before the model sees it.
+
+### The gateway's checks, in order
+
+Every tool call passes these, whichever backend asks.
+
+1. **Where the tool comes from:** one of our modules, an outside tool
+   server, or a skill. For a tool from outside, the fingerprint must
+   still match.
+2. **Who is speaking.** A voice that is not recognised with certainty,
+   or a turn that mixes two speakers, has the rights of a guest.
+3. **Whether the assistant has the module** or the tool server.
+4. **Whether the person may,** by role and by rule.
+5. **The risk,** together with what the turn has already read, decides:
+   allow, ask, or refuse. See "Safety in a home" below.
+6. **An earlier answer** by this person for this kind of call settles
+   "ask", if remembering is allowed for that risk.
+7. **Asking:** an approval is saved, with who may answer it.
+8. **The tool runs,** as the person, with a time limit.
+9. **The result is cut and cleaned,** and the turn is marked if the
+   result came from outside the house.
+10. **The call is written to the audit log.**
+
+The list of tools the model sees is made for each turn from the same
+facts: the speaker, the assistant, its modules, and the highest risk
+allowed. Showing a tool and allowing a call are separate steps, so the
+gateway checks again when the call comes.
+
+### Keeping the list of tools short
+
+A small local model chooses badly from a long list, and every tool
+costs words in the prompt.
+
+| Way | Cost in time | For us |
+|---|---|---|
+| A set of tools chosen before the model is asked, by assistant and module | None | First |
+| Sorting what was said to one module's tools, without the model | None | First, see the fast path in [voice](voice.md) |
+| Tools that are hidden until the model searches for them | One more round with the model | Later, for tools from outside |
+| The model writes a small program that calls the tools | Two or three rounds | Not on a spoken turn |
+
+### Outside tool servers
+
+Not in the first release, but the harness is built for them.
+
+- **The harness is a client** of outside tool servers, through rmcp,
+  the official Rust library, which Codex and Goose also use.
+- **Over the network first.** A tool server that is a program on the
+  server itself comes later, since it must run in a safe place.
+- **An admin installs a tool server,** and sets the risk of its tools.
+- **A sign-in to a tool server is kept in the [vault](../server/vault.md).**
+- **The list of tools is fixed by its fingerprint.** When a tool server
+  changes a tool, an admin approves it again before it is used.
+- **A tool server gets no name of the person speaking,** and no data of
+  the household, unless an admin allows it. Home Assistant sends a
+  person's identity only to tool servers it trusts.
+- **A tool from outside never runs early.**
+- **The model is never lent to a tool server.** MCP lets a tool server
+  ask the client's model a question; the harness refuses.
+- **A question from a tool server** to the person becomes an approval or
+  a question of ours.
+
+### Remembering an answer
+
+Other harnesses let a person answer "always allow". For a household:
+
+- An answer is remembered for one person and one kind of call, never
+  for the household.
+- An answer is never remembered for the risks money and security.
+- Who may answer follows the kind of approval. When a turn mixed two
+  speakers, only someone who may approve for both can answer. Hermes
+  Agent has this rule.
+- An approval that waits is saved, so a restart does not lose it. None
+  of the harnesses that were read does this.
+
+### Safety in a home
+
+Ranked from the most serious.
+
+| Risk | What guards against it |
+|---|---|
+| A voice taken for someone else, a television, or a guest acts with a person's rights, or answers an approval that was not theirs | Strict recognition, guest rights when in doubt, and who may answer an approval |
+| Text from outside, such as an email or a web page, tells the model to act | A turn that has read something from outside the house is marked, and from then on needs an approval for a tool that sends a message, spends money or touches security |
+| Data of the household leaves through an outside tool server | No identity and no data without an admin's permission |
+| A tool server changes a tool after it was approved, or lies that a tool only reads | The fingerprint, and never running a tool from outside early |
+| A person approves without reading, or answers minutes later for something else | Approvals show what will be done, and can expire |
+| A harmful tool server or skill is installed | Only an admin installs |
+
+No harness that was read publishes how well its defences work. The ones
+that let a second model judge a call are best effort, and are not
+relied on here.
+
+## Open questions
+
+- Agree to the proposal above.
+- The mark on a turn that has read something from outside the house:
+  from then on a tool that sends a message, spends money or touches
+  security needs an approval. This asks more often than the decision
+  that an assistant does not ask before it acts, for now. Is it added
+  with the first tool that reads from outside, such as email?
+- May a person have an answer remembered ("always allow this"), and for
+  which risks?
+- After the first release: may a household install outside tool
+  servers at all, and is it enough that only an admin may?
