@@ -346,10 +346,11 @@ def paint(texdir):
                                      math.cos(math.radians(yaw)) * math.cos(math.radians(pitch)))))
             r = math.degrees(FACE.blush_r * FACE.eye_s / (q - head.c).length)
             cv.tint("head", yaw, pitch, r, PINK, 0.5, sy=FACE.blush_sy)
-        # the arm darkens into the hand part-way down the forearm, over a soft
-        # edge, so the hand is the arm's end, not a glove (R2-09)
+        # the arm darkens into the hand part-way down the forearm (R2-09), at
+        # a clean, slightly curved cuff line, not a soft blend that reads as
+        # a smudge (R5-05)
         cv.fill("arm", c["body"])
-        cv.ramp("arm", c["limb"], arm_v(WRIST_X - 0.15), arm_v(WRIST_X - 0.05))
+        cv.cuff("arm", c["limb"], arm_v(WRIST_X - 0.10), curve=0.02)
         for b in ("leg", "hand", "foot", "feeler", "limb-spare", "limb-spare2"):
             cv.fill(b, c["limb"])
         cv.fill("body-spare", c["body"])
@@ -567,7 +568,7 @@ def build_parts():
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("arm"), path if s > 0 else path, ref=(0, 1, 0)))
         Ps.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
-        v, f = family.hand((s * WRIST_X, ARM_Y, 0), (s, 0, 0), (0, 0, 1), nu=14, nv=8)
+        v, f = family.hand((s * WRIST_X, ARM_Y, 0), (s, 0, 0), (0, 0, 1), nu=16, nv=10)
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("hand"), (s * (WRIST_X + 0.13), ARM_Y, 0)))
         Ps.append(p)
         p = G.Part(f"leg.{side}", group="always")
@@ -793,11 +794,12 @@ ARM_THINK = {"shoulder.L": [("z", -10), ("y", -14)], "upperArm.L": [("y", -22), 
 THINK_HEAD = {"head": [("y", -8), ("x", -2), ("z", 4)], "neck": [("y", -3)], "chest": [("x", 3), ("y", -3)]}
 # both hands held together in front of the belly
 HANDS_TOGETHER = {"shoulder.LR": [("z", -22)], "upperArm.LR": [("z", -62), ("y", 44)], "lowerArm.LR": [("z", -62)]}
-# pointing at the viewer (R4-04): the arm forward and up, the mitten at the
-# lower face's height and out beside it, clear of the belly, the elbow
-# nearly straight, the wrist bent down so the pointing lobe aims ahead
-ARM_POINT_FORWARD = {"shoulder.L": [("z", -14), ("y", -8)], "upperArm.L": [("y", -28), ("z", -58)],
-                     "lowerArm.L": [("z", -6)], "hand.L": [("y", 12)]}
+# pointing at the viewer (R4-04, R3-05): the arm straight out towards the
+# viewer at shoulder height, the shoulder forward, the elbow nearly
+# straight, so the arm foreshortens and the round finger aims at the camera
+# (not raised beside the head: that is the wave)
+ARM_POINT_FORWARD = {"shoulder.L": [("z", -12)], "upperArm.L": [("y", -8), ("z", -58)],
+                     "lowerArm.L": [("z", -4)], "hand.L": [("y", 0)]}
 ARM_POINT_SIDE = {"upperArm.L": [("y", -6), ("z", -10)], "lowerArm.L": [("z", -4)]}
 # pointing at something high (R1-04): the arm up beside the head, the
 # shoulder shrugged, and the spine and chest leaning away from the arm, so
@@ -818,7 +820,9 @@ ARM_POINT_ACROSS = {"shoulder.L": [("z", -25), ("y", -4)], "upperArm.L": [("y", 
 # the arm points along its own front and the mitten leaves the far side of
 # the body as the viewer sees it
 POINT_ACROSS = GS.point_across(ARM_POINT_ACROSS, turn=20, lean=6, look=48, spine_share=0.4, hips=26)
-POINT_FORWARD = GS.point_forward(ARM_POINT_FORWARD, turn=6, lean=6, nod=5, tilt=4)
+# the chest turns the pointing shoulder towards the viewer, the head turns
+# back square to them, level, leaning in with the body
+POINT_FORWARD = GS.point_forward(ARM_POINT_FORWARD, turn=8, lean=6, nod=3, tilt=0, face_viewer=True)
 POINT_HIGH = GS.point_high(ARM_POINT_HIGH, lean=13, spine_share=0.45)
 ARM_POINT_BEHIND = {"upperArm.L": [("y", 30), ("z", 35)], "lowerArm.L": [("z", -4)]}
 LOOK_UP = {"head": [("x", -18)], "neck": [("x", -8)], "chest": [("x", -6)]}

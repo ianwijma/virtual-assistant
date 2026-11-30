@@ -428,11 +428,20 @@ def lace(W, lobe, rmin, out=.026, depth=(.05, .034)):
     return W.border(inner) * (1 - W.border(out)) * smoothstep(rmin - .2, rmin, W.r)
 
 
+def rim_band(W, inset, half, rmin):
+    """A continuous band along the rim, `inset` in from the edge and `half`
+    either side of that, fading in away from the root (rmin). Rim dots sit
+    on it in a slightly lighter colour, so at 64 px dots and band melt into
+    one even pale line instead of a grey speckle (R2-11)."""
+    return (W.border(inset + half, soft=.012) * (1 - W.border(max(.0, inset - half), soft=.012))
+            * smoothstep(rmin - .2, rmin, W.r))
+
+
 def p_own(W, A=OWN_A, B=OWN_B, rim=OWN_RIM):
     cream = "#FFF7EC"
     fore = W.which == "fore"
     band = mix(B, "#F4FBF6", .86)          # the pale dawn band, about #E2F0F0
-    col = T.ramp(W.rf, [(0, mix(A, "#A8324C", .35)), (.13, A), (.3, mix(A, cream, .55)), (.44, band),
+    col = T.ramp(W.rf, [(0, mix(A, "#A8324C", .35)), (.11, A), (.25, mix(A, cream, .55)), (.42, band),
                         (.58, mix(B, "#FFFFFF", .42)), (.78, B), (1.0, mix(B, rim, .3))])
     col = T.over(col, mix(A, cream, .5), 0.22 * smoothstep(.2, .45, W.rf) * smoothstep(.6, .4, W.rf) * W.noise(0.3, 4))
     col = T.over(col, mix(B, rim, .6), 0.4 * W.veins(.016, .007))
@@ -467,12 +476,12 @@ def p_monarch(W):
         col = T.over(col, "#F8B34A", W.stamp([(1.30, 1.42), (1.42, 1.33), (1.54, 1.22), (1.63, 1.1)], .045))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.47), (1.66, 1.38), (1.74, 1.27), (1.2, 1.5)], .03))
     col = T.over(col, K, W.border(.15 if fore else .13, soft=.01))
-    # two rows of white dots, fewer and bigger than a real monarch's and a
-    # little softer than white, so they hold as dots to 128 px and blend into
-    # a lighter rim at 64 px rather than a speckle (R2-11)
+    # one row of big white dots, fewer than a real monarch's two rows, on a
+    # continuous muted pale band of their own width: at 128 px they read as
+    # dots, at 64 px as one even lighter line, not a speckle (R2-11)
     rmin = 1.0 if fore else .5
-    col = T.over(col, "#EEE7DC", W.dots(.058, .3, .046, rmin=rmin))
-    col = T.over(col, "#EEE7DC", W.dots(.112, .36, .034, rmin=rmin + .1))
+    col = T.over(col, "#D2C6B8", 0.9 * rim_band(W, .075, .04, rmin))
+    col = T.over(col, "#EEE7DC", W.dots(.075, .34, .056, rmin=rmin))
     if not fore:
         col = T.over(col, "#3A1E14", 0.6 * smoothstep(.2, .05, W.rf))
     return finish(W, col)
@@ -488,10 +497,13 @@ def p_morpho(W):
     if fore:
         col = T.over(col, K, W.border([(0, .06), (.12, .1), (.3, .2), (.42, .3), (.55, .2), (.75, .1), (1, .05)], soft=.02))
         col = T.over(col, "#FFFFFF", W.stamp([(1.55, 1.36), (1.66, 1.22), (1.72, 1.06), (1.38, 1.42)], .036))
-        col = T.over(col, "#E4ECFA", W.dots(.062, .4, .048, rmin=1.25))
+        # the rim's dots, big and few, on a continuous muted band (R2-11)
+        col = T.over(col, "#A6BEE2", 0.9 * rim_band(W, .062, .036, 1.25))
+        col = T.over(col, "#E4ECFA", W.dots(.062, .44, .05, rmin=1.25))
     else:
         col = T.over(col, K, W.border(.1, soft=.015))
-        col = T.over(col, "#D6E6FA", W.dots(.055, .38, .044, rmin=.65))
+        col = T.over(col, "#A6BEE2", 0.9 * rim_band(W, .055, .034, .65))
+        col = T.over(col, "#D6E6FA", W.dots(.055, .42, .046, rmin=.65))
     return finish(W, col)
 
 
@@ -594,18 +606,20 @@ def p_glasswing(W):
 
 
 def p_emerald(W):
-    K = "#1C4038"
+    # a lifted deep green ground, so the wings never read as near black
+    # (R4-03), with a brighter dusting and the glowing band
+    K = "#1F5E4A"
     fore = W.which == "fore"
     dust = W.noise(.012, 11, octaves=2)
-    col = T.ramp(W.rf, [(0, "#12302A"), (.5, K)])
-    col = T.over(col, "#3A9A78", (0.4 + 0.5 * smoothstep(.75, .1, W.rf)) * smoothstep(.35, .7, dust))
+    col = T.ramp(W.rf, [(0, "#184C3C"), (.5, K)])
+    col = T.over(col, "#4CB38E", (0.4 + 0.5 * smoothstep(.75, .1, W.rf)) * smoothstep(.35, .7, dust))
     if fore:
         b, d, s = W.band([(.62, 1.42), (.85, 1.0), (1.02, .62), (1.12, .22)], (.15, .12), soft=.03)
     else:
         b, d, s = W.band([(.12, -.1), (.45, -.26), (.82, -.38)], (.16, .1), soft=.03)
-    glow = T.ramp(d / .16, [(0, "#9CFFDA"), (.45, "#3FE3A6"), (1, "#22B488")])
+    glow = T.ramp(d / .16, [(0, "#A8FFE0"), (.45, "#5FE0A8"), (1, "#34BE90")])
     col = col + (glow - col) * (b * (0.75 + 0.25 * smoothstep(.3, .7, dust)))[..., None]
-    col = T.over(col, "#12302A", 0.7 * W.veins(.016, .01))
+    col = T.over(col, "#153F33", 0.7 * W.veins(.016, .01))
     if not fore:
         blue = W.dots(.15, .11, .05, rmin=.5) * (0.5 + 0.5 * dust)
         col = T.over(col, "#2A9BE8", 0.75 * blue)
@@ -617,9 +631,10 @@ def p_emerald(W):
 
 def p_emperor(W):
     fore = W.which == "fore"
-    col = T.ramp(W.rf, [(0, "#2A1C48"), (.3, "#3A2766"), (.8, "#46307E"), (1, "#3A2868")])
+    # a lifted violet ground, so the wings never read as near black (R4-03)
+    col = T.ramp(W.rf, [(0, "#4A3888"), (.3, "#5A47A6"), (.8, "#6A55B8"), (1, "#5E4AA8")])
     sheen = smoothstep(.15, .45, W.rf) * smoothstep(.9, .55, W.rf) * (0.45 + 0.55 * W.noise(.4, 5))
-    col = T.over(col, "#8C62E0", 0.7 * sheen)
+    col = T.over(col, "#9C7CEC", 0.6 * sheen)
     col = T.over(col, "#B08CF0", 0.25 * sheen * smoothstep(.5, .9, W.noise(.12, 8)))
     if fore:
         spots = [(1.0, 1.36, .07, .045), (1.08, 1.2, .07, .045), (1.12, 1.02, .065, .042), (1.06, .84, .06, .04),
@@ -633,14 +648,15 @@ def p_emperor(W):
         b, _, _ = W.band([(.12, -.2), (.5, -.32), (.95, -.42)], (.12, .08), soft=.012)
         col = T.over(col, "#F6F2F8", b)
         col = W.eye(col, (.86, -.66), [(.13, "#1A1420"), (.115, "#F09030"), (.065, "#1A1420")], shift=(.3, -.25))
-    col = T.over(col, "#2E2050", 0.85 * W.veins(.014, .008))
-    col = T.over(col, "#22183A", W.border(.06, soft=.012))
+    col = T.over(col, "#433480", 0.85 * W.veins(.014, .008))
+    col = T.over(col, "#2E2458", W.border(.06, soft=.012))
     col = T.over(col, "#9A88B8", 0.8 * W.dots(.1, .19, .026, rmin=1.1 if fore else .55))
     return finish(W, col)
 
 
 def p_sunset(W):
-    K = "#15121C"
+    # a slate ground under the bands, not black (R4-03)
+    K = "#2E3442"
     fore = W.which == "fore"
     col = np.empty(W.X.shape + (3,))
     col[...] = rgb(K)

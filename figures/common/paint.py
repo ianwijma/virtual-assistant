@@ -77,6 +77,17 @@ class Canvas:
         t = Y if axis == "y" else X
         self.over(name, colour, T.smoothstep(a, b, t))
 
+    def cuff(self, name, colour, v, curve=0.0, waves=2, edge_px=2.0):
+        """Lay colour over a tube's box from a clean edge at v (box
+        coordinates 0..1 along the limb, as uv.tube's v) to its far end: a
+        neat cuff line, not a soft blend (R5-05). The edge spreads over
+        edge_px texels and bends by `curve` (in v) round the limb, `waves`
+        times, so seen from the front it is a slight curve."""
+        X, Y = self.grid(name)
+        e = v + curve * np.cos(waves * 2 * np.pi * X)
+        _, _, _, h = self.atlas.px[name]
+        self.over(name, colour, np.clip((Y - e) * h / edge_px + 0.5, 0.0, 1.0))
+
     # ---------------------------------------------------------------- head box (degrees)
 
     def head_grid(self, name, yaw_range=(-180.0, 180.0), pitch_range=(-90.0, 90.0)):

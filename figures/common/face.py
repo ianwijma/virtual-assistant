@@ -374,8 +374,9 @@ RELAXED_EYE = (1.02, 0.20, 0.30)  # width, cheek lift (of h), flatness of the lo
 
 
 # surprised (R3-15): the eye this much wider and taller, and raised by this
-# part of its half height, so it reads as wide-eyed, not just a little larger
-SURPRISED = (1.2, 1.2, 0.14)
+# part of its half height (the upper lid goes up with it), so it reads as
+# wide-eyed, not just a little larger: about a quarter bigger
+SURPRISED = (1.25, 1.3, 0.2)
 # the open-eyed smile's eye: width, how far the cheek lifts the lower lid
 # (of h), how flat it makes it, the top's height (of h)
 SMILE_EYE = (1.02, 0.26, 0.45, 1.08)
@@ -568,8 +569,8 @@ def mouth_shapes(spec):
         # a small pout, flat below and round above: speech opens it downwards
         "sad": ("shout", dict(W=W * 1.0, H=H * 0.34, bottom=-0.035, droop=0.03)),
         "angry": ("shout", dict(W=W * 1.05, H=H * 0.55, bottom=-0.07, droop=0.03)),
-        # a taller O under the wide eyes (R3-15)
-        "surprised": ("o", dict(W=W * 0.68, H=H * 0.62, cy=-0.05)),
+        # a tall O under the wide eyes (R3-15)
+        "surprised": ("o", dict(W=W * 0.78, H=H * 0.95, cy=-0.07)),
         # a soft closed smile (R3-15), about the neutral mouth's width
         "relaxed": ("arc", dict(R=0.17, span=math.pi * 0.46, thick=0.018,
                                 mid=-0.03, up=False)),

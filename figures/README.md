@@ -459,8 +459,9 @@ renders):
   `relaxed`. A figure's mouth_fn that wraps `face.mouth_shapes` gets the
   yawn mouth (widened as its other shapes); tip the head back in the
   figure's wind-down pose between about 0.15 and 0.55 of the clip.
-- **Surprised and relaxed** (R3-15): surprised's eyes 20 % larger and
-  raised (`face.SURPRISED`), bigger highlights, a taller O; relaxed a
+- **Surprised and relaxed** (R3-15): surprised's eyes 25 % wider, 30 %
+  taller and raised a fifth of their half height (`face.SURPRISED`; the
+  lid goes up with them), bigger highlights, a tall O; relaxed a
   curved lowered lid and a soft closed smile.
 - **Walk weight** (R3-10). `anim.Walk` shifts the hips over the planted
   foot (`hip_shift`, kit), rolls the pelvis (`hip_roll`), tilts the chest
@@ -507,8 +508,11 @@ renders):
 - **The pointing mitten** (R3-05, R4-04): `family.hand()` returns its
   vertices with a shape key `handPointLeft` or `handPointRight` (by the
   wrist's side), which `geom.Part.add` picks up: the mitten closes into a
-  soft fist with one round lobe on the thumb's side (`geom.mitten_point`,
-  `geom.POINT`). The export writes each as a custom expression binding
+  soft fist with one blunt finger on the thumb's side, a straight shaft
+  about a third of the palm's width with a round cap (R5-02;
+  `geom.mitten_point`, `geom.POINT`). The paddle's poles lie on the arm's
+  line, so the finger is made of rings: two for the cap, one for the
+  shaft, the rest the fist; 16 by 10 is rounder than 14 by 8. The export writes each as a custom expression binding
   every mesh it moves. Pass `family.hand()`'s vertices to `Part.add`
   unchanged, or the key is lost.
 
@@ -519,9 +523,12 @@ with `render.set_face()` after posing (the bee's `GESTURE_FACE`), a clip
 returns it in `CLIP_FACE`. `point_across(..., hips=)` also turns the
 whole figure from the hips, the thighs turning back so the feet stay put:
 short arms clear the far side of the body only when the body turns well
-round. `point_forward(arm_l)` reaches forward and up with the pointing
-shoulder turned forward, a lean into it and a nod; give it an arm whose
-mitten ends out beside the jaw, clear of the head and the belly. An arm
+round. `point_forward(arm_l)` turns the pointing shoulder forward with a
+lean into it and a nod, and by default (`face_viewer`) turns the head back
+so the face stays square to the viewer; give it an arm straight out at
+shoulder height towards the camera, a little outward so the fist sits at
+the body's edge from the front, and `tilt=0` for a level head. An arm
+raised beside the head reads as the wave (R4-04). An arm
 pose that lifts a forward arm lists `y` before `z` (`z` first and then
 `y` only rolls it). Merge a gesture over a pose that turns the thighs by
 joining the turns (the bee's `layered()`). `point_across(arm_l)`
@@ -551,7 +558,9 @@ inside the body, `shoulder` being where the joint lies along the tube (the
 bee: `lambda q: family.plush_arm_radius(q, ARM_Q)`). `family.arm_radius`
 is `arm_taper`. A figure's own `arm_radius` is untouched. A limb that
 darkens part-way down: `paint.Canvas.ramp(box, colour, a, b)` (a soft edge
-between v = a and b of `uv.tube`'s v, root to end).
+between v = a and b of `uv.tube`'s v, root to end), or
+`paint.Canvas.cuff(box, colour, v, curve=)` for a clean cuff line at v,
+bent slightly round the limb (R5-05).
 
 **Walk personality** (R2-08). `anim.Walk(..., lean=, bounce=, head_bob=,
 arm_style="swing" | "pump" | "flap", pump=, arm_out=)`, all off by
@@ -656,8 +665,9 @@ standing without the feelers); the belly 10 % wider; plush arms
 taper from 0.135 round the upper arm to 0.098 at the wrist, R2-09) that
 come out of the upper body's side just under the head, 0.28 + 0.25 kit
 long (6 % shorter than round 2's, so the hands hang by the hip line).
-The arm darkens into the dark mitten part-way down the forearm over a
-soft painted edge, so the hand reads as the arm's end, not a glove. The shoulder
+The arm darkens into the dark mitten part-way down the forearm at a clean,
+slightly curved cuff line (`Canvas.cuff`, R5-05), so the hand reads as the
+arm's end, not a glove or a smudge. The mitten is 16 by 10. The shoulder
 bone reaches out to the joint (0.64 kit from the middle), so a raised arm
 passes beside the head, and at rest it hangs down too
 (`family.SHOULDER_DROP`, 18 degrees), so there is no shoulder shelf and
@@ -684,7 +694,7 @@ Gestures (left side terms; `review/gestures.png`):
 | Pointing high (R1-04) | shoulder up 20, upper arm 50 up and 12 forward, forearm 8 and hand 15 further up; spine 6 and chest 8 leaning away from the arm; chest 6, neck 8 and head 16 looking up, the head turned 16 towards the hand: the arm points up beside the head, the hand at eye height and clear of the face, not at the cheek. A hand above the head's top is out of reach of arms this short (shoulder 1.15 kit up, arm and hand 0.8 kit, head top 2.8); appeal comes first |
 | Hand at the jaw (`think`, R4-07) | shoulder up 14 and forward 10, upper arm 22 up and 48 forward, elbow 75 and turned 30 in, hand 20: the mitten against the lower jaw on its own side (found by a search that keeps it touching the jaw and the forearm clear of the head); the head tilted 8 into the hand, turned a little away and up, the chest leaning 3 towards it; the head rocks 1.5 against the hand and the hand pats 3 degrees |
 | Pointing across (R3-05) | `gesture.point_across`: shoulder 25 forward, upper arm 8 up and 82 forward (its limit), nearly straight, the pointing mitten; the whole bee turning 26 from the hips (a step; the feet stay put), the spine and chest 20 more, the chest leaning 6 towards the target, the head 2 more and looking along the arm: the arm runs along the bee's own front and the mitten leaves the far side of the body |
-| Pointing forward (R4-04) | `gesture.point_forward`: shoulder 14 forward and 8 up, upper arm 28 up and 58 forward (32 out from straight ahead), elbow 6, the wrist 12 down, the pointing mitten; the chest turning the shoulder forward 6 and leaning in 6, a nod of 5 and a tilt of 4: the mitten out beside the jaw, clear of the head and the belly |
+| Pointing forward (R4-04) | `gesture.point_forward` with `face_viewer`: shoulder 12 forward, upper arm 8 up and 58 forward (32 out from straight ahead), elbow 4, the pointing mitten; the chest turning the shoulder forward 8 and leaning in 6, the head turned back by the same 8 so the face stays square to the viewer, level with a nod of 3: the arm straight out at shoulder height towards the camera, the fist at the body's edge from the front, unlike the wave's hand up beside the head |
 | Pointing to the side / behind | upper arm level / 35 back, the pointing mitten |
 | Both hands held together in front | shoulders forward 22, upper arms forward 62 and down 44, elbows 62 |
 | Head | turn 40 (plus neck 15), tilt 15 (plus neck 5), down 20 (neck 10, chest 10), up 18 (neck 8, chest 8) |
@@ -729,8 +739,9 @@ R2-16). The honey bee is amber with brown stripes and dark legs,
 apart from the own colours (yellow and slate). The dark kinds' face patch
 has a soft edge with a slightly darker bevel, painted. The crown is about
 330 triangles, the pollen baskets 60 % larger. Triangles (R3-12, R4-01):
-8,496 drawn by default, 8,928 in the heaviest choice (with the flower; the
-blink lids and stroke cost 188 after the eye's rows were halved), from
+8,680 drawn by default, 9,112 in the heaviest choice (with the flower; the
+blink lids and stroke cost 188 after the eye's rows were halved, the 16 by
+10 mittens of R5-02 184), from
 9,256 and 9,908: the head 32 by 20, the ruff 40 by 6, the scarf, flower,
 feet and feelers lighter; the body kept at 32 sides (fewer made the
 shoulders and hind wings touch it at their limits).
@@ -780,8 +791,8 @@ swell, slimmer only at the root inside the body) and end in mittens 1.2
 times the family's; hanging, the mittens end about the hip line. The legs
 are stubs (0.15 + 0.16 kit, radius 0.125) set into the belly, so only the
 feet and a little of the shins show. Three gill stalks a side, fanned 34
-degrees apart, each a tube with five filaments above and below and a soft
-tip, two bones each. The tail (R3-08) is one form: a single `geom.sweep`
+degrees apart, each a tube with five filaments above and below (four-sided
+leaves, R5-03) and a soft tip, two bones each. The tail (R3-08) is one form: a single `geom.sweep`
 whose cross-section (`tail_profile`, `_tail_contour`) is a thick core,
 flattened side to side, with both fin crests fused to it by a soft fillet.
 It grows out of the rump (the core 0.48 kit tall where it leaves the body,
@@ -790,9 +801,11 @@ curves down into a rounded tip. The upper crest starts as a low ridge
 where the tail's top meets the rump, keeps the top line level while the
 core tapers, and is tallest at 70 % of the tail; a smaller crest below
 rises from 25 %, and the upper crest lowers by a third into the tip. The
-crests are a plush membrane, 3 to 4.2 cm thick where they meet the core,
-thinning gradually as a wedge to a rounded edge (R3-08: no plate of even
-thickness, which read as a hard-edged shell from behind); the paint pales
+crests are a plush membrane, 3 to 4 cm thick where they meet the core,
+thinning gradually as a wedge to a rounded edge, fuller out along the tail
+(so from behind the fin is a soft wedge with a rounded bead at its
+edge; R3-08: no plate of even thickness, which read as a
+hard-edged shell from behind), with 30 vertices round each section; the paint pales
 the membrane towards its edge instead of darkening it. Each section has a fixed number of vertices on the core, on each
 crest and at the crest's edge, so no face runs diagonally from core to
 crest; the sweep is wound outwards, so the mesh is not flipped when it is
@@ -801,7 +814,10 @@ round 3 fin's "rib lines"). Its UVs are the tail straightened (u along
 it, v the height off the centre line), so the painter colours the core
 like the body and the crests in the fin's colour, paling towards their
 edges. The fin shows behind the body in the front three-quarter view.
-9,940 triangles, 35 bones (19 humanoid, 12 gill, 4 tail; and 7 end nodes
+9,588 triangles (R5-03 won back 864 where nothing shows: the body's top
+hidden in the head, the legs set into the belly, the feet, the arms'
+length and the gill leaves; the fuller tail spent 400 of them and the
+rounder pointing mitten, 14 by 10, 112), 35 bones (19 humanoid, 12 gill, 4 tail; and 7 end nodes
 in the `.vrm`). The tail's first joint sits at the rump's surface, so a
 swish turns the tail about its root instead of sweeping its thick base
 through the body.
@@ -812,16 +828,19 @@ further apart than the family's yet the far eye stays off the silhouette
 at three-quarter; the gaze scaled to that spacing; the lids for sad and
 angry. The mouth is the axolotl's own (`mouth_shapes`): at rest a wide,
 gentle closed grin (`grin`, an arc 0.46 kit wide with its corners 0.07
-up, in the family's stroke and colour, 40 % thicker at its middle and
-easing to the family's weight at the corners so it holds at 64 px
+up, a stroke 0.029 kit (`GRIN_THICK`) in the family's colour, 50 % thicker
+at its middle and easing to the corners, so it is a solid dark line 2 px
+thick at 64 px on the palest and the darkest presets
 (`GRIN_BOOST`, R4-12), 20 degrees under the head's middle:
 R3-14 lowered it and narrowed it a little, so at three-quarter it stays a
 stroke's width clear of the far eye); the family's open
 mouth shapes (speech and moods) are drawn 1.9 times wider (`MOUTH_WIDE`),
 so they open out of the grin; `relaxed` is a softer grin under the
 family's softly arched relaxed lid (R3-15). The blink is the family's
-(R4-01): it closes over every mood and look. The pointing mitten is the
-family's (`handPointLeft`, `handPointRight`). The blush is painted.
+(R4-01): it closes over every mood and look, the family's larger
+surprised eyes included (R3-15). The pointing mitten is the family's soft
+fist with one round-capped finger (`handPointLeft`, `handPointRight`,
+R5-02), at 14 by 10 so the finger is round. The blush is painted.
 
 **Materials and textures** (R1-16, R1-30, R2-10, R2-15). Two materials,
 `body` and `face`, one primitive each, both at the family's roughness
@@ -839,9 +858,10 @@ three: the cyan is very pale, nearly white (`#E9F6FA`, belly `#F7FCFD`)
 with a cool blue shadow (`#A9D2E0`) and a paler blue top so its form
 shows, cyan gills (`#45C6E0`) fringed in pink (`#F08AAE`); the gold a
 light butter gold (`#FFD877`) with a cream belly (`#FFEFC2`) and orange
-gills (`#FF9A3C`); the melanoid (`#5F596F`) has a paler muzzle
-(`#9A93AA`, the preset's `muzzle`, a soft patch round both eyes and the
-mouth, `MUZZLE`) so its face reads at 64 px. The mood lids take the
+gills (`#FF9A3C`); the melanoid is a mid slate (`#7A748C`, gills
+`#9C90B8`) with a clearly paler muzzle (`#B2ACC0`, the preset's `muzzle`,
+a patch round both eyes and the mouth with a firm soft edge, `MUZZLE`) so
+its face reads at 64 px. The mood lids take the
 head's own colour under them (`uv.OnHead`), the muzzle included. The albino's shading is a warm
 rosy shadow, the melanoid has a lighter top and a deeper underside so its
 form shows. The face atlas is per preset (the albino's eyes are deep red).
@@ -903,7 +923,7 @@ graze the head):
 | A raised hand waving (R3-04) | the spine 6 and the chest 5 leaning away from the arm, the head tilted 4 with them; shoulder up 20, upper arm 20 up and 8 back, straight; the forearm bends 0 to 8 up and sways 6, the hand wags 20 each way; the free arm swings 12 out: the mitten beside the head at eye height (its middle 1.62 kit up, the head's middle 1.89), clear of the head's outline from the front |
 | Hand on the cheek (`think`, R3-04) | shoulder forward 8, upper arm 36 up and 15 forward, elbow 50, hand 10 up; the spine 3, the neck 2 and the head 4 tilting into it (9 in all), the chest 5 and the spine 3 forward: the mitten on the lower cheek below the grin's corner; it pats 3 degrees. The grin's corner itself is out of reach (0.9 kit from the shoulder; arm and hand 0.63) |
 | Pointing high | shoulder forward 8 and up 30, upper arm 30 up, the spine, neck and head leaning away |
-| Pointing forward (R4-04) | `gesture.point_forward`: shoulder 14 forward and 10 up, upper arm 26 up and 42 forward (48 out from straight ahead), elbow 6, the wrist 10 down, the pointing mitten; the chest turning the shoulder forward 6 and leaning in 4, a nod of 2 and a tilt of 4 away from the hand (the broad head sits low over it): the mitten out beside the chin, clear of the belly and the head |
+| Pointing forward (R4-04) | `gesture.point_forward` with `face_viewer`: shoulder 12 forward, upper arm 6 up and 56 forward (34 out from straight ahead), elbow 4, the pointing mitten; the chest turning the shoulder forward 8 and leaning in 4, the head turned back by the same 8 so the face stays square to the viewer, level with a nod of 3: the arm straight out at shoulder height towards the camera, the fist at the body's edge from the front |
 | Pointing across (R3-05) | `gesture.point_across`: shoulder 16 forward and 8 up, upper arm 10 up and 62 forward (its limit), elbow 6, the pointing mitten; the whole figure turned 28 from the hips (the feet in place), the spine and chest 8 further, leaning 4, the head to 50 in all, looking along the arm. The short arm cannot reach past the far side of the broad body as seen from the front; the turn and the gaze carry it |
 | Pointing behind | upper arm 50 back, the pointing mitten |
 | Both hands on the tummy | shoulders forward 16, upper arms 55 forward and 20 down, elbows 30 (the arms are too short to meet in front) |
@@ -941,22 +961,26 @@ wing texture (1024 by 512, `wings.py`, painted into
 `body-<id>.png`: the body's colour with a slightly deeper underside, the
 collar, feet, feelers, the wing-root pad and the blush) and the wing set it
 shows. Every body is pale and soft, chosen against its wings so the two
-never fuse and the blush reads (R4-02, R4-03); the wings' accent colours go
+never fuse and the blush reads (R4-02, R4-03), and none is a beige-pink skin
+tone, which made the figure read as a winged baby (R5-01): cream, butter,
+pale mint, pale sky, or lavender only against the Purple Emperor's purple
+wings. The cream and butter bodies deepen underneath towards gold
+(`BUTTER`), never pink; the cool ones only darken. The wings' accent colours go
 on the feet, feelers and collar (`pattern(..., accent=(feet, feelers,
 collar, root))` in `build.py`):
 
 | Pattern | Body | Feet | Feelers | Collar | Root pad |
 |---|---|---|---|---|---|
-| own | #FFC9A6 pale apricot | #E96A80 | #1F5A68 | #D8F0EC | #F59E95 |
-| monarch | #FFE4C4 cream | #E8690F | #1C1820 | #FFC27A | #E9A26A |
+| own | #FFF1C8 butter cream | #E96A80 | #1F5A68 | #D8F0EC | #F5B4A8 |
+| monarch | #FFF6DA cream | #E8690F | #1C1820 | #FFC27A | #E9A26A |
 | morpho | #D2E2FF pale blue | #2F7BEF | #0E1626 | #A9CCFF | #93B4EE |
 | swallowtail | #FFF4C8 pale butter | #4C7BE8 | #1C1820 | #FFDF73 | #D9C894 |
-| peacock | #FFDCD0 pale peach | #C8382E | #3B2420 | #F3D7A6 | #D99A8C |
-| glasswing | #F9EBDA cream | #7A4A34 | #2A1A16 | #F1C7A2 | #CFB8A6 |
+| peacock | #FFF0C2 pale butter | #C8382E | #3B2420 | #F3D7A6 | #D99A8C |
+| glasswing | #E2F0FA pale sky | #7A4A34 | #2A1A16 | #F1C7A2 | #B8C8D2 |
 | emerald | #D2F5E4 pale mint | #1FB07E | #10181A | #8FE9C5 | #8CCDB2 |
 | emperor | #E8DDFF lavender | #6B3FB8 | #231A2A | #C9B3F7 | #B5A0DE |
-| sunset | #FFDDC4 pale peach | #FF5E2E | #15121C | #93EBD0 | #D9A890 |
-| orangetip | #FFD9A8 pale apricot | #FF8A2A | #5A5F6A | #FFFFFF | #D8D2C8 |
+| sunset | #DCEEFF pale sky | #FF5E2E | #15121C | #93EBD0 | #A4B4C8 |
+| orangetip | #DDF2D2 pale mint | #FF8A2A | #5A5F6A | #FFFFFF | #C8D8C4 |
 
 The validator
 checks one pattern of each wing set (`VALIDATE_KINDS`: own, swallowtail).
@@ -978,12 +1002,14 @@ without new contacts. A
 plump soft pear of a body (0.94 kit across the belly) with a soft pale
 collar painted round its top under the head (a collar ring met the head
 whenever it turned). Short plush arms in the family's tapered profile
-(`family.plush_arm_radius`, `ARM_TAPER`: 0.17 round the upper arm easing to
-0.125 at the wrist, about a third thicker than the family's), out of the
-body's side under the head at 1.30 kit, the family mitten at 1.15; at rest
+(`family.plush_arm_radius`, `ARM_TAPER`: 0.195 round the upper arm easing to
+0.135 at the wrist, about half again the family's, so the limbs sit in the
+family's range against the head's width, R5-04; inside the body the tube
+eases from a slimmer root, 0.17, so a shrug clears the head), out of the
+body's side under the head at 1.30 kit, the family mitten at 1.20; at rest
 they hang through the shoulder bone too and are held a little out from the
-belly, the hands by the hips. Legs tapering from a plump thigh (radius
-0.15) to a slim ankle (0.127) over round feet. The
+belly, the hands by the hips. Legs easing quickly from a plump thigh
+(radius 0.178, R5-04) to a slim shin and ankle (0.132) over round feet. The
 family face (`FaceSpec.family`) sized so it reads at 64 px with the wings in
 frame: eyes 22 degrees out and a third larger than the family's
 (`eye_s` 1.34, about a quarter of the head's height), the family mouth drawn
@@ -994,8 +1020,9 @@ lids, `face.BLINK_LID_LIFT`, so the closed eye keeps them, R4-01). The
 pointing gestures close the mitten with `handPointLeft` / `handPointRight`
 (`family.HAND_POINT`); `review/gestures.png` shows each gesture with its
 face (`GESTURE_FACE`). The mood lids take the
-head's own colour under them (`uv.OnHead`). The default "own colours" is a pale
-apricot body (#FFC9A6) with wings from coral rose near the body (#E96A80)
+head's own colour under them (`uv.OnHead`). The default "own colours" is a butter
+cream body (#FFF1C8, R5-01) with wings from coral rose near the body (#E96A80,
+a narrower band than before, so a raised mitten shows against it)
 through a pale dawn band (about #E2F0F0) and a light aqua (#8EC7CB) to a
 luminous aqua field (#3C9EA6) and a soft teal rim (#1F5A68, darker than the
 field but not near black), its colours `OWN_A`, `OWN_B` and `OWN_RIM` in
@@ -1041,11 +1068,14 @@ ring, so no spot reads as an eye (R1-06); its edges are hard, a texel or
 two, like the other patterns' marks (R4-08). Rims at small sizes (R2-11):
 the own colours have no rim dots but a continuous pale scalloped lace inside
 the rim (`wings.lace`), an even lighter line at 64 px and a lace edge from
-128 px up; the monarch's and morpho's dots are fewer, bigger and a little
-softer than white; the sunset's white edge is a continuous fine line that
-thickens into dashes. The emerald and the purple emperor have lifted
-grounds (deep green #12302A to #1C4038 with a brighter band, violet #2A1C48
-to #46307E), so no pattern's wings are near black (R4-03).
+128 px up; the monarch has one row of big dots instead of two, the morpho
+fewer and bigger dots, each set on a continuous muted pale band of the
+dots' width (`wings.rim_band`), so at 64 px dots and band melt into one
+lighter line; the sunset's white edge is a continuous fine line that
+thickens into dashes. The emerald, the purple emperor and the sunset have
+lifted grounds (green #184C3C to #1F5E4A with a #5FE0A8 band, violet
+#4A3888 to #6A55B8 with the white band kept, slate #2E3442 under the
+sunset's stripes), so no pattern's wings are near black (R4-03).
 
 **Clips.** The shared walk (`anim.Walk`), light and floaty: tiptoe steps
 (the toe down through the swing), a high lift (39 mm), a soft bob and a
@@ -1057,10 +1087,12 @@ so they pulse from the front and never turn edge-on from the side. The
 stride in figure.toml is measured from the clip at export. The idle
 (`anim.Idle`) breathes the wings open and closed once a loop and, as its
 accent (R2-14), flutters them in three quick small beats once a loop.
-`wave` raises the right hand beside the head as the body leans away from
-it (R3-03; pointing high instead stretches up on its toes with a straight
-arm), the wings on the low side folding up a little so their tips
-stay above the floor, and waves three times with the forearm and hand.
+`wave` raises the right hand beside the head with the elbow bent, the
+forearm swinging up beside the cheek, as the body leans away from it and
+the face smiles (R3-03; pointing high instead is one straight diagonal arm
+with the body stretched up on its toes and the head tipped back), the
+wings on the low side folding up a little so their tips stay above the
+floor, and waves three times with the forearm and hand.
 `think` rests the mitten on the chin and cheek, the head tilted well into
 it and lifted a little, and pats it (R1-35, R3-03). `wind-down` tips the head back while
 the shared yawn holds (R3-02). `fly` leaves the floor on purpose
@@ -1079,12 +1111,12 @@ head's outline from the front; R3-03):
 | Gesture | Pose |
 |---|---|
 | Arms resting at the sides | shoulder down 10, upper arm 35 further down and 10 forward, elbow 22: the hands by the hips |
-| A raised hand waving | shoulder up 9, upper arm 32 up, forearm 5 further up; the spine 8, chest 9, neck 4 and head 13 leaning away and the head turned 6 to the hand; forearm wags 10 and the hand 16 each way: the hand beside the head at the mouth's height, clear of its outline from the front |
-| Hand at the cheek (`think`) | shoulder forward 5 and up 10, upper arm 18 up and 8 forward, elbow 34, forearm up 16, hand 16; head up 2, tilted 10 into the hand, turned 7; chest 7 forward; the clip's face looks up: the mitten at the chin and cheek |
-| Pointing high (`gesture.point_high`, `TIPTOE`) | shoulder up 10, upper arm 26 up, straight, the mitten tipped up 25; up on the toes (feet 30, hips up 0.07 kit); spine back 6, chest back 8 and leaning 3 towards the arm, neck back 2 and tilted 3 away, head back 16, tilted 8 away and turned 16 to the hand: one straight diagonal out of the silhouette with the head looking up along it, unlike the wave's bent arm and lean away. Higher, the short arm ends behind the big head from the front |
-| Pointing across (`gesture.point_across`, R3-05) | shoulder forward 25 and up 4, upper arm 8 up and 82 forward, nearly straight; the whole figure turned 26 from the hips (the thighs turning back, the feet in place), the spine and chest 20 further, leaning 6, the head to 48 in all; the pointing mitten: the arm along the figure's own front, the mitten past the far side of the body as seen from the front |
+| A raised hand waving | shoulder up 12, upper arm 22 up and 16 back, elbow bent 45, forearm 15 further up, hand 15 up; the spine 8, chest 9, neck 4 and head 13 leaning away and the head turned 6 to the hand; forearm wags 8 and the hand 12 each way: the bent forearm beside the cheek, the mitten just outside the head's outline from the front |
+| Hand at the cheek (`think`) | shoulder forward 5 and up 10, upper arm 15 up and 8 forward, elbow 34, forearm up 16, hand 16; head up 2, tilted 10 into the hand, turned 7; chest 7 forward; the clip's face looks up: the mitten at the chin and cheek |
+| Pointing high (`gesture.point_high`, `TIPTOE`) | shoulder up 10, upper arm 20 up, straight, the pointing mitten tipped up 25; up on the toes (feet 30, hips up 0.07 kit); spine back 6, chest back 8, both leaning 8 towards the arm and turned 8 towards the target, neck back 3 and tilted 3 away, head back 18, tilted 8 away and turned 16 to the hand, looking up with a small "oh" on the gestures sheet: one straight diagonal out of the silhouette with the head looking up along it, unlike the wave's bent arm, smile and lean away. Higher, the short arm ends behind the big head from the front |
+| Pointing across (`gesture.point_across`, R3-05) | shoulder forward 25 and up 4, upper arm 8 up and 76 forward, nearly straight; the whole figure turned 26 from the hips (the thighs turning back, the feet in place), the spine and chest 20 further, leaning 6, the head to 48 in all; the pointing mitten: the arm along the figure's own front, the mitten past the far side of the body as seen from the front |
 | Pointing behind | upper arm 30 back and 34 down, under the wings; chest, spine and head turned |
-| Pointing forward (`gesture.point_forward`, R4-04) | shoulder forward 10 and up 8, upper arm 26 up and 42 forward, nearly straight, the hand tipped 10 down; chest turned 8 and leaning in 6, head nodding 5 and tilting 4 to the hand; the pointing mitten at the collar's height beside the body, not on the belly |
+| Pointing forward (`gesture.point_forward`, R4-04) | shoulder forward 12, upper arm 8 up and 58 forward, nearly straight; chest turned 8 and leaning in 6, the head turned back by as much so the face stays square to the viewer, level with a nod of 3; the arm straight out at shoulder height towards the camera, the pointing fist at the body's edge from the front |
 | Pointing to the side | upper arm 6 below level |
 | Both hands together in front | shoulders forward 10, upper arms 78 forward and 28 down, elbows 44 |
 | Looking up | 38 degrees: head 20, neck 2, chest 9, spine 7, with a 40 degree turn and the wings at rest, spread or folded (R3-06) |
@@ -1094,7 +1126,9 @@ head's outline from the front; R3-03):
 the arms short, so a raised hand stays below the head's middle (about 0.12
 head heights under it at best), and the tool's `reach.hand-above-head-centre`
 fails on purpose. The upper arm rises 60 above level on its own (at 70 it
-meets the head's side), the shoulder shrugs 25, the spine and chest bend
+meets the head's side) and swings 76 forward, the shoulder shrugs 20 and
+the knee bends 70 (64 in combination; the thicker limbs of R5-04 met the
+head and the body further), the spine and chest bend
 10 to each side; a hand beside the head at eye height would need arms
 about twice as long. Each limit is clear on its own over the standing pose
 (the tool's and the validator's test), and `LIMITS_COMBINED` in any mix.

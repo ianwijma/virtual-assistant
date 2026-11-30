@@ -71,20 +71,26 @@ def point_across(arm_l, side="R", turn=16.0, lean=4.0, look=26.0, spine_share=0.
     return _hand(p, side, hand)
 
 
-def point_forward(arm_l, side="R", turn=6.0, spine_share=0.4, lean=4.0, nod=5.0, tilt=4.0, hand=True):
+def point_forward(arm_l, side="R", turn=6.0, spine_share=0.4, lean=4.0, nod=5.0, tilt=4.0, hand=True,
+                  face_viewer=True):
     """Pointing straight ahead, at the viewer (R4-04): the arm reaching
-    forward and up, the mitten about the lower face's height and out to the
-    side of it, clear of the belly, the elbow nearly straight, so the arm
-    foreshortens towards the viewer and the pointing lobe shows against the
-    head's side. arm_l: the arm, left-side terms. turn: the spine and chest
-    turn the pointing shoulder forward; lean: they lean into the point; nod:
-    the head nods towards the target, tilting `tilt` towards the hand. The
-    face looks ahead and the hand points (HAND_POINT)."""
+    forward, the elbow nearly straight, so the arm foreshortens towards the
+    viewer and the pointing finger aims at the camera. arm_l: the arm,
+    left-side terms. turn: the spine and chest turn the pointing shoulder
+    forward; lean: they lean into the point; nod: the head nods towards the
+    target, tilting `tilt` towards the hand. The face looks ahead and the
+    hand points (HAND_POINT).
+
+    face_viewer (R4-04, R3-05): the head turns back by the chest's turn, so
+    the face stays square to the viewer it points at; with tilt 0 and a
+    small nod the head is level, leaning in with the body. Use it with the
+    arm straight out at shoulder height (not raised beside the head, which
+    reads as the wave) and the other arm relaxed."""
     s = _sign(side)
     p = _side(arm_l, side)
     p["spine"] = p.get("spine", []) + [("z", s * turn * spine_share), ("x", lean * 0.4)]
     p["chest"] = p.get("chest", []) + [("z", s * turn * (1 - spine_share)), ("x", lean * 0.6)]
-    p["head"] = p.get("head", []) + [("x", nod), ("y", -s * tilt)]
+    p["head"] = p.get("head", []) + [("x", nod), ("y", -s * tilt)] + ([("z", -s * turn)] if face_viewer else [])
     p["face"] = {}
     return _hand(p, side, hand)
 

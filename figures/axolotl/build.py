@@ -56,6 +56,9 @@ BODY_PROFILE = [(0.0, 0.25), (0.34, 0.29), (0.58, 0.38), (0.70, 0.52), (0.68, 0.
                 (0.49, 1.00), (0.41, 1.14), (0.34, 1.27), (0.24, 1.40), (0.0, 1.47)]
 BODY_Y0, BODY_TOP = BODY_PROFILE[0][1], BODY_PROFILE[-1][1]
 BODY_D = 0.86                     # front to back, a share of the width
+# the lathe's rows (R5-03): even up to just under the head, then two rows
+# over the top, which is hidden in the head
+BODY_ROWS = [j / 22 for j in range(18)] + [0.87, 0.94, 1.0]
 
 ARM_Y = 1.00
 SHOULDER_X, ELBOW_X, WRIST_X = 0.52, 0.765, 0.955   # short: the hand ends about the hip line
@@ -102,7 +105,8 @@ FACE.blush_mesh = False
 MOUTH_WIDE = 1.9                 # the family mouth's open shapes, this much wider (not taller)
 # the grin at rest: a stroke of the family's weight along an arc of radius
 # GRIN_R, its half-width GRIN_W, the corners GRIN_UP above the middle
-GRIN_W, GRIN_UP, GRIN_THICK = 0.23, 0.07, 0.021   # R3-14: lower and a little narrower, clear of the far eye at 3/4
+GRIN_W, GRIN_UP, GRIN_THICK = 0.23, 0.07, 0.029   # R3-14: lower and a little narrower, clear of the far eye at 3/4
+# (R4-12, round 5: the stroke 0.029, was 0.021, so the grin is 2 px dark at 64 px)
 
 # --------------------------------------------------------------------------
 # Colour presets (the manifest's option is written from these). Each is one
@@ -151,8 +155,10 @@ KINDS = [
     # charcoal: a lighter top and a deeper underside, so the form shows; a
     # paler muzzle round the eyes and the mouth keeps the face readable at
     # 64 px (R4-05, as the dark bee kinds' face patch)
-    preset("melanoid", "Melanoid", "#5F596F", "#6E6780", "#8C80A8", "#A397BC", "#4C4559", eye="#110F15",
-           top="#6E6682", under=0.74, muzzle="#9A93AA",
+    # (round 5: the body lifted to a mid slate and the muzzle made clearly
+    # paler with a firmer edge, as the face still sank into the slate)
+    preset("melanoid", "Melanoid", "#7A748C", "#8A849B", "#9C90B8", "#B3A8CB", "#5E5770", eye="#110F15",
+           top="#8A839E", under=0.72, muzzle="#B2ACC0",
            note="Soft charcoal all over with a paler muzzle, gills a shade lighter."),
 ]
 ACCESSORIES = [dict(id="none", name="None", show=[])]
@@ -204,7 +210,7 @@ ATLAS = body_atlas()
 BELLY_T, BELLY_U, BELLY_H, BELLY_SOFT = 0.34, 0.15, 0.27, 0.45
 # the muzzle patch (R4-05): pitch of its middle, half width and half height
 # and the soft edge, degrees on the head: round both eyes and the mouth
-MUZZLE = (-10.0, 46.0, 25.0, 9.0)
+MUZZLE = (-10.0, 46.0, 25.0, 6.0)
 
 
 def paint(texdir):
@@ -311,7 +317,7 @@ def gill_points(s, gill):
     return [tuple(r + M @ p) for p in gill_curve(s, L)]
 
 
-TAIL_SEG, TAIL_RING = 26, 22       # rows along the tail's sweep, vertices round each
+TAIL_SEG, TAIL_RING = 26, 30       # rows along the tail's sweep, vertices round each (R3-08: 30, so the crests' edges round off)
 
 
 def tail_path():
@@ -374,8 +380,10 @@ def tail_profile(s):
     # and towards the root, thinning gradually to a rounded edge (R3-08)
     # (the ridge on the rump keeps its old thickness: it lies close to the
     # back when the spine bends forward)
-    wf = 0.040 + 0.015 * (1 - G.smoothstep((q + 0.1) / 0.5)) + 0.012 * G.smoothstep((q - 0.05) / 0.25)
-    return dict(q=q, hb=hb, w=w, top=hb + ft, bot=hb + fb, wf=min(wf, 0.8 * w))
+    # (round 5: fuller out on the tail, so from behind the fin is a soft
+    # wedge with a rounded bead at its edge, not a flat paddle)
+    wf = 0.040 + 0.015 * (1 - G.smoothstep((q + 0.1) / 0.5)) + 0.026 * G.smoothstep((q - 0.05) / 0.25)
+    return dict(q=q, hb=hb, w=w, top=hb + ft, bot=hb + fb, wf=min(wf, (0.8 + 0.12 * G.smoothstep((q - 0.05) / 0.25)) * w))
 
 
 def _tail_contour(p, ring):
@@ -400,7 +408,7 @@ def _tail_contour(p, ring):
         # meets the back as before.
         e = max(0.0, 1 - (y / lim) ** 2)
         k_w = G.smoothstep(p["q"] / 0.3)
-        fin = wf * ((1 - k_w) * e ** 0.3 + k_w * (0.35 * math.sqrt(e) + 0.65 * e))
+        fin = wf * ((1 - k_w) * e ** 0.3 + k_w * (0.5 * math.sqrt(e) + 0.5 * e))
         kk = 0.07 * min(1.0, (lim - abs(y)) / 0.06)
         h = min(1.0, max(0.0, 0.5 + 0.5 * (body - fin) / kk)) if kk > 0 else float(body > fin)
         return fin + (body - fin) * h + kk * h * (1 - h)
@@ -530,7 +538,7 @@ def gill_part(s, side, gill):
     curve = gill_curve(s, L)
     pts = [tuple(root + M @ q) for q in curve]
     inner = tuple(root + M @ Vector((-s * 0.06, 0, 0)))
-    v, f = G.tube([inner] + pts, lambda q: 0.05 - 0.012 * q, ring=7, seg=9, cap_rings=2)
+    v, f = G.tube([inner] + pts, lambda q: 0.05 - 0.012 * q, ring=7, seg=8, cap_rings=2)
     p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("gill"), [inner] + pts))
     fringe = ATLAS.cell("fringe")
     sm = G.catmull([tuple(q) for q in curve], 40)
@@ -542,10 +550,10 @@ def gill_part(s, side, gill):
         for u in (1, -1):
             loc = Vector((q.x, q.y + u * 0.065 * sz, q.z))
             R = Matrix.Rotation(-u * s * 0.55, 3, "Z")
-            v, f = G.ellipsoid((0, 0, 0), (0.04 * sz, 0.095 * sz, 0.034), nu=5, nv=3)
+            v, f = G.ellipsoid((0, 0, 0), (0.04 * sz, 0.095 * sz, 0.034), nu=4, nv=3)   # R5-03: 4 sides, a leaf
             v = [tuple(root + M @ (loc + R @ Vector(x))) for x in v]
             p.add(v, f, "body", face_uvs=U.point(f, fringe))
-    v, f = G.ellipsoid((0, 0, 0), (0.07, 0.07, 0.064), nu=7, nv=4)
+    v, f = G.ellipsoid((0, 0, 0), (0.07, 0.07, 0.064), nu=6, nv=4)
     tip = root + M @ curve[-1]
     p.add([tuple(tip + M @ Vector(x)) for x in v], f, "body", face_uvs=U.point(f, fringe))
     return p
@@ -600,7 +608,7 @@ def build_parts():
     Ps.append(p)
 
     p = G.Part("body", group="always")
-    v, f = G.lathe(body_radius, body_height, depth=BODY_D, nu=32, nv=22)
+    v, f = G.lathe(body_radius, body_height, depth=BODY_D, nu=32, vs=BODY_ROWS)
     p.add(v, f, "body", face_uvs=U.cylindrical(v, f, ATLAS.box("body"), v_range=(BODY_Y0, BODY_TOP), depth=BODY_D))
     Ps.append(p)
 
@@ -620,21 +628,21 @@ def build_parts():
         p = G.Part(f"arm.{side}", group="always")
         path = [(s * 0.30, ARM_Y - 0.02, 0), (s * SHOULDER_X, ARM_Y, 0), (s * ELBOW_X, ARM_Y, 0),
                 (s * (WRIST_X + 0.02), ARM_Y, 0)]
-        v, f = G.tube(path, arm_radius, ring=12, seg=12, cap_rings=3)
+        v, f = G.tube(path, arm_radius, ring=12, seg=10, cap_rings=3)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("arm"), path, ref=(0, 1, 0)))
         Ps.append(p)
         p = G.Part(f"hand.{side}", bone=f"hand.{side}", group="always")
-        v, f = family.hand((s * WRIST_X, ARM_Y, 0), (s, 0, 0), (0, 0, 1), size=HAND_SIZE, nu=14, nv=8)
+        v, f = family.hand((s * WRIST_X, ARM_Y, 0), (s, 0, 0), (0, 0, 1), size=HAND_SIZE, nu=14, nv=10)   # R5-02: nv 10, a rounder pointing finger
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("hand"), (s * (WRIST_X + 0.15), ARM_Y, 0)))
         Ps.append(p)
         p = G.Part(f"leg.{side}", group="always")
         path = [(s * HIP[0], HIP[1] + 0.06, 0), (s * KNEE[0], KNEE[1], 0), (s * ANKLE[0], ANKLE[1] + 0.04, 0)]
-        v, f = G.tube(path, LEG_R, ring=12, seg=8, cap_rings=2)
+        v, f = G.tube(path, LEG_R, ring=10, seg=6, cap_rings=2)
         p.add(v, f, "body", face_uvs=U.tube(v, f, ATLAS.box("leg"), path))
         Ps.append(p)
         p = G.Part(f"foot.{side}", bone=f"foot.{side}", group="always")
         c = (s * FOOT_C[0], FOOT_C[1], FOOT_C[2])
-        v, f = G.ellipsoid(c, FOOT_R, nu=14, nv=9)
+        v, f = G.ellipsoid(c, FOOT_R, nu=12, nv=8)
         p.add(v, f, "body", face_uvs=U.spherical(v, f, ATLAS.box("foot"), c))
         Ps.append(p)
         for g in GILLS:
@@ -656,7 +664,7 @@ def _wider(fn, k):
     return g
 
 
-GRIN_BOOST = 0.4                 # R4-12: the stroke this much thicker at its middle than face.arc's, easing to the corners
+GRIN_BOOST = 0.5                 # R4-12: the stroke this much thicker at its middle than face.arc's, easing to the corners
 
 
 def grin(w, up, thick, mid=0.0, boost=GRIN_BOOST):
@@ -871,16 +879,15 @@ THINK_L = {"shoulder.L": [("z", -8), ("y", 0)], "upperArm.L": [("y", -36), ("z",
            "lowerArm.L": [("z", -50), ("y", 0)], "hand.L": [("y", -10)]}
 THINK_BODY = {"spine": [("x", 3), ("y", -3)], "chest": [("x", 5)], "neck": [("y", -2)],
               "head": [("y", -4), ("z", -8)]}   # right hand up
-# pointing forward, at the viewer (R4-04): the arm reaching forward and up
-# ("y" before "z" lifts the forward arm), the mitten out beside the chin
-# under the broad head, clear of the belly, the elbow nearly straight, the
-# pointing mitten (family.HAND_POINT); the chest turns the shoulder forward
-# and leans in (common.gesture)
-POINT_FWD_L = {"shoulder.L": [("z", -14), ("y", -10)], "upperArm.L": [("y", -26), ("z", -42)],
-               "lowerArm.L": [("z", -6)], "hand.L": [("y", 10)]}
-# (the broad head sits low over the raised mitten: it nods only a little and
-# tilts away from the hand, not towards it)
-POINT_FORWARD = GS.point_forward(POINT_FWD_L, turn=6, lean=4, nod=2, tilt=-4)
+# pointing forward, at the viewer (R4-04): the arm straight out at shoulder
+# height towards the camera, a little outward so the fist sits at the
+# body's edge from the front, the elbow nearly straight, the pointing mitten
+# (family.HAND_POINT); the chest turns the shoulder forward and leans in,
+# and the head turns back so the face stays square to the viewer, level
+# with a small nod (common.gesture, face_viewer)
+POINT_FWD_L = {"shoulder.L": [("z", -12)], "upperArm.L": [("y", -6), ("z", -56)],
+               "lowerArm.L": [("z", -4)], "hand.L": [("y", 0)]}
+POINT_FORWARD = GS.point_forward(POINT_FWD_L, turn=8, lean=4, nod=3, tilt=0, face_viewer=True)
 POINT_SIDE_L = {"upperArm.L": [("y", 8), ("z", -15)], "lowerArm.L": [("z", -4)]}
 # both hands resting on the tummy (the arms are too short to meet in front)
 HANDS_L = {"shoulder.L": [("z", -16)], "upperArm.L": [("y", 20), ("z", -55)], "lowerArm.L": [("z", -30), ("y", -10)]}

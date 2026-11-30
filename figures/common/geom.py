@@ -545,6 +545,19 @@ def oriented_ellipsoid(c, axes, r, nu=16, nv=10):
     return [tuple(C + a * p[0] + b * p[1] + d * p[2]) for p in v], f
 
 
+def _paddle_unit(nu, nv):
+    """The mitten's paddle as a unit sphere in its own frame (along the arm,
+    front, thickness) with its poles on the arm's line, so the pointing
+    finger (mitten_point) is made of rings round its own axis: a round
+    shaft and cap (R5-02). Ring j of nv lies j / nv of the way from the
+    wrist's pole to the far end's."""
+    def fn(u, v):
+        th = -math.pi / 2 + math.pi * v
+        a = TAU * u
+        return (math.sin(th), math.cos(th) * math.cos(a), math.cos(th) * math.sin(a))
+    return grid_surface(fn, nu, nv, pole0=True, pole1=True)
+
+
 def mitten(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0, nu=16, nv=10):
     """The family's hand (R1-15): a soft mitten at the end of an arm. wrist
     and along (the arm's direction) in kit space; front is the side the
@@ -556,7 +569,8 @@ def mitten(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0,
     Fr = (Vector(front) - A * Vector(front).dot(A)).normalized()
     T = A.cross(Fr).normalized()
     c = Vector(wrist) + A * (length * 0.9)
-    v, f = oriented_ellipsoid(c, (A, Fr, T), (length, width, thick), nu, nv)
+    pu, f = _paddle_unit(nu, nv)
+    v = [tuple(c + A * (p[0] * length) + Fr * (p[1] * width) + T * (p[2] * thick)) for p in pu]
     if thumb:
         tc = Vector(wrist) + A * (length * 0.62) + Fr * (width * 0.82)
         ta = (A * 0.55 + Fr * 0.83).normalized()
@@ -568,11 +582,23 @@ def mitten(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0,
     return v, f
 
 
-# The pointing mitten (R3-05, R4-04): the paddle closes into a soft fist and
-# its front, on the thumb's side, stretches into one round lobe (lobe: how
-# far past the fist's end, of the paddle's length), narrower and thinner
-# (finger: its width and thickness, of the paddle's), the thumb tucked in.
-POINT = dict(fist=0.78, lobe=0.95, finger=(0.42, 0.62), at=0.28, spread=0.5)
+# The pointing mitten (R3-05, R4-04, R5-02): a cartoon pointing mitten, a
+# soft fist with one blunt finger. The paddle's rings, counted from its far
+# end, make:
+# - the finger's round cap (the first `cap` rings), ending at `tip` (of the
+#   length, from the paddle's centre);
+# - its straight shaft of even thickness (the next `shaft` rings), ending
+#   where it meets the fist (finger: its half width and half thickness, of the
+#   paddle's width and thickness: the width about a third of the palm's;
+#   `at`: its offset towards the thumb's side, of the width);
+# - the fist with the rest (fist: its length, width and thickness, of the
+#   paddle's; back: how far its centre moves towards the wrist, of the
+#   length), the first of them at `root` degrees from the fist's end, so
+#   the finger leaves the fist's front in a short soft fillet and the fist
+#   bulges round it.
+# The thumb is tucked in.
+POINT = dict(fist=(0.86, 1.0, 1.12), back=0.08, finger=(0.40, 0.52), tip=1.66, at=0.22, root=34.0,
+             cap=2, shaft=1)
 
 
 def mitten_point(wrist, along, front, length=0.15, width=0.12, thick=0.095, thumb=1.0, nu=16, nv=10, **over):
@@ -584,20 +610,43 @@ def mitten_point(wrist, along, front, length=0.15, width=0.12, thick=0.095, thum
     T = A.cross(Fr).normalized()
     c = Vector(wrist) + A * (length * 0.9)
     v, f = mitten(wrist, along, front, length, width, thick, thumb, nu, nv)
-    n_paddle = len(ellipsoid((0, 0, 0), (1, 1, 1), nu, nv)[0])
+    n_paddle = len(_paddle_unit(nu, nv)[0])
+    sx, sy, sz = P["fist"]
     fw, ft = P["finger"]
+    thr = math.radians(P["root"])
+    # the cap's depth along the arm, of the length: its round radius
+    rc = (fw * width + ft * thick) / 2 / length
+    xcap = P["tip"] - rc
+
+    def on_fist(th, cy, cz):
+        # a point of the fist at angle th from its end, direction (cy, cz) round the arm
+        return (-P["back"] + sx * math.cos(th), sy * math.sin(th) * cy, sz * math.sin(th) * cz)
+
+    # where the shaft meets the fist's surface (its x at the finger's radius)
+    x_root = -P["back"] + sx * math.sqrt(max(0.0, 1 - (max(fw, ft) / min(sy, sz)) ** 2))
+    n_cap, n_shaft = P["cap"], P["shaft"]
+    r_fist = n_cap + n_shaft + 1  # the first ring of the fist
     out = []
     for i, p in enumerate(v):
         d = Vector(p) - c
         x, y, z = d.dot(A) / length, d.dot(Fr) / width, d.dot(T) / thick
         if i < n_paddle:
-            # the fist: shorter and a little fuller; the lobe grows out of
-            # its front on the thumb's side, a round-ended finger
-            g = smoothstep((x + 0.1) / 1.1) * math.exp(-((y - P["at"]) / P["spread"]) ** 2)
-            x = x * P["fist"] - (1 - P["fist"]) * 0.3 + g * P["lobe"]
-            y = P["at"] + (y - P["at"]) * (1 - (1 - fw) * g)
-            y *= 0.97
-            z = z * (1.08 - (1.08 - ft) * g)
+            r = round(math.acos(max(-1.0, min(1.0, x))) / math.pi * nv)  # the ring, 0 at the far end
+            rho = math.hypot(y, z)
+            cy, cz = (y / rho, z / rho) if rho > 1e-9 else (1.0, 0.0)
+            if r <= n_cap:
+                # the round cap at the finger's end, its rings eased towards the tip
+                a = (r / n_cap) ** 0.7 * math.pi / 2
+                x, rr = xcap + rc * math.cos(a), math.sin(a)
+                y, z = P["at"] + fw * rr * cy, ft * rr * cz
+            elif r < r_fist:
+                # the shaft, straight to the fist's surface
+                s = (r - n_cap) / n_shaft
+                x, y, z = xcap + (x_root - xcap) * s, P["at"] + fw * cy, ft * cz
+            else:
+                # the fist, from the finger's root round to the wrist
+                k = (r - r_fist) / max(1, nv - r_fist)
+                x, y, z = on_fist(thr + max(0.0, k) * (math.pi - thr), cy, cz)
         else:
             # the thumb folds in against the fist
             x = x * 0.85 - 0.18

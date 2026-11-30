@@ -29,8 +29,8 @@ depth = [0.6, 1.0]
 # Gaze is VRM look-at by expression; its range and origin are in axolotl.vrm.
 # The blink closes the eye over every mood and look (overrideLookAt "blend").
 # addition: handPointLeft and handPointRight are custom expressions in
-# axolotl.vrm that close a mitten into a soft fist with one pointing lobe;
-# the pointing gestures (and a clip's face) set them.
+# axolotl.vrm that close a mitten into a soft fist with one round-capped
+# finger; the pointing gestures (and a clip's face) set them.
 
 [look]
 by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
