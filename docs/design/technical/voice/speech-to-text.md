@@ -9,7 +9,11 @@ assistant, where this part works. It is to be confirmed in Rust.
 ## Design
 
 - Providers are modular and configurable: local models and cloud ones
-  behind one interface, chosen in settings.
+  behind one interface, chosen on the Speech page of the
+  [admin panel](../clients/web-admin.md), which also holds the language,
+  the voice, the wake word sensitivity and a test of each. The Speech
+  page sets the provider and the household's default language and
+  voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
 - **The default is a small local model.** A small footprint makes the
   system easy to adopt, even if accuracy is modest. Set-up then suggests

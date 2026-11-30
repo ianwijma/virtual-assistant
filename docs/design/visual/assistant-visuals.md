@@ -81,9 +81,15 @@ corrects it.
   final. A simple three-dimensional figure is the form the owner has in
   mind, if research shows it can be drawn in every client. The figures
   are redesigned in full later.
-- **A figure can grow over time.** It may start as a head only. Later it
-  can be a whole figure that moves across the screen. A plain form, such
-  as a sound wave, is possible for an assistant without a figure.
+- **A small view may be framed on the character's face,** with the face
+  animated and talking, where the full figure is not on the screen.
+  Elsewhere the character is shown as its whole body. The approved
+  folded call and list rows still draw the whole figure small; this is
+  read as standing until the components thread takes it up.
+  (To confirm.)
+- **A figure can grow over time.** Later it can move across the
+  screen. A plain form, such as a sound wave, is possible for an
+  assistant without a figure.
 - **The figure in the examples and mockups is the figure for now:** a
   simple shape with two eyes, drawn flat with a little depth, that can
   look around. It stays until the figures are designed.
@@ -177,19 +183,22 @@ corrects it.
   animations in the same file. VRM's own animation files carry only a
   person's bones, the expressions and the gaze; this was checked on the
   exported figures. (To confirm.)
-- **A small head is a portrait, apart from the room.** Where the
-  character is shown as a small head, such as in a list row or in the
-  header of the folded call, it is the same figure framed on its head,
-  not the figure far away in the room. A list row shows a still
-  portrait, made once from the figure. The header of the folded call
-  draws the head live, with its state and its mouth: the head-only view
-  of [character control](../technical/voice/character-control.md).
+- **A small view is a portrait, apart from the room.** Where the
+  character is shown small, such as in a list row or in the header of
+  the folded call, it is the same figure framed close, not the figure
+  far away in the room. A list row shows a still portrait, made once
+  from the figure. Where the small view stands in for the figure, as in
+  the folded call, it is drawn live, with its state and its mouth: the
+  head view of [the figure framework](../technical/figure/README.md).
   (To confirm.)
-- **There is one character per screen, always.** No character is drawn
-  inside an A2UI screen, and several on one screen are not used. A small
-  live view is the head view: framed on the face, with its face animated
-  and its mouth moving. It is used only where the full figure is not on
-  the same screen. See [A2UI](../technical/a2ui.md).
+- **There is never more than one character on a screen.** While the
+  character is on the screen nothing else shows it: no card, row or
+  notification draws a second one, and the character on the screen
+  reacts instead, also to a notification. Only when it is not visible,
+  for example when a chat covers it, a small view framed on its face is
+  shown, with its face animated and its mouth moving. No character is
+  drawn inside an A2UI screen, and a card shows an icon. See
+  [A2UI](../technical/a2ui.md).
 - **With reduced motion the character fades to its new place.** It fades
   out where it stands and in where it needs to be, each fade at most
   100 ms, as in [motion](motion.md). It does not walk. Its face still
@@ -246,6 +255,9 @@ Assumed:
 
 These are for the thread on the character.
 
+- How does the character show that the microphone is muted? The owner
+  does not want it to change colour. Ideas: a pose, such as looking
+  around, or the figure going darker as if the lights went off.
 - How much power does a three-dimensional figure use on an old tablet
   that is on all day? No figures were found. It can only be measured on
   a real tablet, once the figure is built.
@@ -263,4 +275,30 @@ These are for the thread on the character.
   - [the assistant colour board](examples/assistant-colour-board.html),
     which shows whose colour a shared screen takes;
   - [the admin mockup](mockups/admin.html), whose page of a character has
-    a form with two colours, set with the picker of an accent.
+    a form with two colours, set with the picker of an accent;
+  - the approved page of
+    [the accent picker](components/composed/accent-picker.html), with a
+    section "Its two colours" for a character;
+  - the approved page of
+    [the colour wheel](components/composed/colour-wheel.html), whose
+    switch "One colour only" was drawn to give a character a single
+    colour; whether the switch stays for an accent is open;
+  - the approved pages of
+    [the character card](components/composed/character-card.html) and
+    [the launcher results](components/composed/launcher-results.html),
+    which draw the figure in its own two colours;
+  - [the tablet](mockups/tablet.html), [phone](mockups/phone.html) and
+    [desktop](mockups/desktop.html) mockups, whose notes say the figure
+    keeps its own two colours.
+
+  Redrawing these is work for the components thread.
+- How are the approved components that draw the character brought in
+  line with "never more than one character on a screen" and the face
+  view? A card shows an icon, never the character, so the card page
+  and the rows of the launcher results that draw the assistant's figure
+  are redrawn. The
+  folded call's header and the list rows draw the whole figure small: do
+  they change to the face view? And does the rule hold in the admin
+  panel, whose page of an assistant shows the list of assistants with
+  their figures small beside the character card? This is work for the
+  components thread.

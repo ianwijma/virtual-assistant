@@ -21,6 +21,8 @@ Status: agreed. What each toolkit can do is found out during the build.
   drawn again. It moves to its new place while the rest changes.
 - **There are two modes: full motion and reduced motion.** Reduced motion
   switches the springs and movements off and keeps at most a short fade.
+  A loader is the exception: it keeps turning, since it shows that the
+  app has not stopped.
 - **Reduced motion is used in two cases:** when the device's own setting
   asks for it, and when a person switches it on for a device in our
   settings. A device is not measured; on an old tablet it is switched on
@@ -35,8 +37,49 @@ Status: agreed. What each toolkit can do is found out during the build.
   while each client is built.**
 - **Where a toolkit cannot grow one thing out of another,** a sheet rises
   from below and a page fades in.
-- **Only sheets and things that are pressed end with the light
-  overshoot.** A page settles without it.
+- **Sheets, things that are pressed and small marks that appear or
+  change end with the light overshoot.** A dot that arrives and a count
+  that changes pop a little. A page settles without it.
+- **A wrong sign-in code shakes its boxes once,** a short way. Nothing
+  else shakes: a field with an error only turns to the danger colour.
+- **What is chosen from a group moves to its new place as one thing.**
+  The lifted part of a segmented control and the soft ground of a radio
+  slide to what is chosen, with the light overshoot.
+- **A new row grows in place.** A new notification grows from its top
+  edge at the top of its list, and the rows under it slide down.
+- **A menu unfolds out of its control.** It starts as the size and
+  place of the field or button that opened it and opens out to its full
+  size, with the light overshoot, and its items fade in together as it
+  opens. It folds back into the control more quickly. Where a toolkit
+  cannot do this, the menu grows from the edge of its control. This is
+  "C" in [the menu opening film](components/motion/menu-opening.html).
+- **A part that grows in a state moves nothing around it.** The room for
+  its largest state is always kept. What is meant to grow with its
+  content, such as a text field, may push what is below it.
+- **The line under the open area of the tab bar stretches to the newly
+  opened area.** Its head leaves first and travels for Base (240 ms) with
+  the standard easing, passing the new place by 4 (one step of the
+  spacing scale, s-1); its tail starts after Fast (140 ms), travels for
+  Base with the same easing and catches up, and the line settles at its
+  own width with the light overshoot. With reduced motion the line does
+  not travel: it fades out and in again at its new place. This is "B" of
+  [the film](components/motion/tab-bar-line.html).
+- **The notification stack opens and folds as in the film.** The deck of
+  cards fans out into the long list and folds back; see
+  [the film](components/motion/notification-stack.html).
+- **The small movements have no tokens of their own yet.** The time
+  between things that arrive one after another, and the distance of a
+  nudge or a shake, are worked out from the timing and spacing tokens
+  until real screens show which values are needed.
+
+## The motion of the core components
+
+How each core component moves is shown in three films in
+[the component library](components/README.md): the controls, the fields
+and menus, and the lists and feedback. A fourth shows the four ways of
+opening a menu that were chosen from. Each is a page that plays by
+itself in a browser, and plays with reduced motion when `?reduced` is
+added to its address. The owner has approved them.
 
 ## Sound and vibration
 
@@ -47,8 +90,8 @@ Status: agreed. What each toolkit can do is found out during the build.
   for now, and are replaced later or before the first release.
 - **The sounds of a conversation are off unless switched on,** such as
   the tone when an assistant starts to listen. The screen shows those.
-- **Every other sound is on unless switched off,** such as a timer or an
-  alarm that ends and a notification.
+- **Every other sound is on unless switched off,** such as a
+  notification. An alarm or a timer that a person set always rings.
 - **The phone can vibrate as part of the feel.** In a conversation this
   is off unless switched on.
 
@@ -65,3 +108,5 @@ Status: agreed. What each toolkit can do is found out during the build.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
+
+None at the moment.

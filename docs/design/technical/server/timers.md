@@ -25,8 +25,24 @@ Status: draft. Only the outline is decided.
   server is unreachable.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
+- **A timer or reminder is also made and changed by hand,** on any
+  client, not only by an assistant. A change syncs like any other.
+- **A running timer is an item in
+  [Notifications](notifications-and-routing.md)** under being worked on.
+  A ringing timer or alarm is under needs attention until it is stopped.
+  A reminder appears there only when it is due.
+- **A reminder, when it is due, is an item in
+  [Notifications](notifications-and-routing.md)** under needs attention.
+  It can be acknowledged or snoozed there, like any other item. Snoozing
+  returns it at the time the person chose.
+- **Alarms and timers feed the glance bars** of an idle household
+  tablet: an alarm or a running timer. See
+  [glance bars](glance-bars.md).
 - Timers and alarms are household things: everyone can see them and stop
   them. See [identity and sharing](identity-and-sharing.md).
+- **An alarm or a timer that a person set always rings.** The sound
+  setting that turns the end sound off covers the other sounds only, since
+  a silent alarm fails at its one job.
 - "Stop" and "snooze" work without the wake word while one rings. See
   [summoning](../voice/summoning.md).
 

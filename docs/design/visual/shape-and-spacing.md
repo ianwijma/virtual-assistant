@@ -9,7 +9,8 @@ Status: agreed. The exact values are in the design tokens.
 
 - **Corners are clearly round.** A panel has a corner of about 16 to 24,
   and a control inside it a smaller one that follows the panel's curve.
-  Controls are not pill-shaped. This is "Clearly round" on
+  Controls are not pill-shaped; the toggle, the chip and the
+  Talk button are the round ones. This is "Clearly round" on
   [the direction board](examples/direction-board.html).
 - **There are two densities from one scale.** A compact one serves a
   mouse and a keyboard and long lists. A roomy one serves touch, and a
@@ -27,8 +28,11 @@ Status: agreed. The exact values are in the design tokens.
   accent and the highlight behind it, not by a filled icon. Apple's symbols cannot be used. The sets it was chosen from
   are on [the icon board](examples/icon-board.html).
 - **The density is changed on the device itself and in the admin panel.**
-  It is one setting for the whole device, and a household tablet has it
-  like any other device.
+  It is one setting for the whole device. A household tablet has it too,
+  but there it is changed in the admin panel only.
 
 ## Open questions
 
+- Which icons are added to the set? Builders missed: a phone (a call),
+  code, an eye and a crossed eye (show and hide), a wrench (tools), and
+  an arrow pointing left (back).

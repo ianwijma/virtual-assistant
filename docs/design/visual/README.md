@@ -4,7 +4,9 @@ How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
 Status: agreed for the first release, apart from the character, which
-has a thread of its own. The mockups of each client are agreed.
+has a thread of its own. The core components and the 37 composed
+components are approved. The mockups of each client are drawn from them
+and agreed. The screens (level 3 of the component library) are next.
 
 ## What is being designed
 
@@ -66,8 +68,13 @@ One look for every screen the system has:
 - **The four areas are set per device,** on that device.
 - **A notification is the same card, placed by the width of the
   screen.** This follows the width and not the kind of device. On a wide screen it is a glass card at the top right, and
-  several stack downward. On a narrow screen it enters the top of the
-  Overview's list.
+  three show at the top right. Further ones lie behind the third as a deck,
+  shown by their edges alone, with no count. A touch on the third opens
+  them all as one long list that stays anchored at the top and runs off
+  the foot of the screen, where it scrolls. While it is open no card
+  leaves by itself, and the 8 seconds start again when it folds back. It
+  closes with a touch outside, Esc, or a "Show less" pill; opening and
+  closing are animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
   assistant. It is called "Notifications" on every device. It has three
@@ -81,7 +88,8 @@ One look for every screen the system has:
   or a person has started goes to being worked on. A snoozed thing
   returns to needs attention. A person can also move any item.
 - **Within a section, what needs an answer is first, then the newest.**
-- **Settled things are shown per day.**
+- **Settled things are shown per day,** open at every width, with a label
+  for each day.
   These are the tablet of "The same stack, at the top" and the phone of
   "Into the Overview" on
   [the app notification board](examples/app-notification-board.html).
@@ -102,8 +110,7 @@ One look for every screen the system has:
   catalog components use the same tokens.
 - **Assistants have a visual.** Each assistant is a character with its own
   look. See [assistants](../technical/voice/assistants.md).
-- **The product name** is chosen together with this work. "Virtual
-  Assistant" is a working title.
+- **The product name is "Heem".** It is the accepted name.
 - **On a narrow screen a new notification puts a dot on the Overview's
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
@@ -115,8 +122,9 @@ One look for every screen the system has:
 - **Settled things are kept for a month at first,** and the household can
   change that.
 - **A notification card at the top right leaves by itself after about 8
-  seconds.** One that needs an answer stays until it is answered. Either
-  way it is in Notifications afterwards.
+  seconds.** One that needs an answer stays until it is answered, or until
+  its deadline passes and it is marked expired. Either way it is in
+  Notifications afterwards.
 
 ## A fresh start
 
@@ -167,11 +175,14 @@ everywhere is written in the file of its subject, such as
    [the direction board](examples/direction-board.html).
 2. **The design language:** colour, type, shape, spacing and motion,
    written as [tokens](tokens.md). The first values are agreed.
-3. **Example components:** a few components that show the language in
-   use. See [components](components.md).
+3. **Components:** every shared element drawn on a page of its own, in
+   [the component library](components/README.md). The core components
+   and the 37 composed components are approved. See
+   [components](components.md). The third level, the screens, is next.
 4. **Low-fidelity mockups** of each client. They show layout and content,
    not polish, so that an agent can combine them with the design language.
-   The five are agreed. See [mockups](mockups/README.md).
+   The five are agreed, and are drawn from the core and the composed
+   components of the library. See [mockups](mockups/README.md).
 
 ## How the work is done
 
@@ -198,6 +209,7 @@ everywhere is written in the file of its subject, such as
 | [assistant-visuals.md](assistant-visuals.md) | How an assistant appears and reacts to speech | Started |
 | [tokens.md](tokens.md) | The full set of tokens | A first set |
 | [components.md](components.md) | The shared components and how they behave | Started |
+| [components/](components/README.md) | The component library: every shared element on a page of its own | Core and composed components approved |
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |
@@ -212,7 +224,7 @@ The boards in `examples/`:
 |---|---|---|
 | [direction-board.html](examples/direction-board.html) | Colour directions, glass strengths, backdrops and corners | Chosen from |
 | [typeface-board.html](examples/typeface-board.html) | Four typefaces | Chosen from |
-| [components.html](examples/components.html) | The example components, from [tokens.css](examples/tokens.css) and [components.css](examples/components.css) | To review |
+| [components.html](examples/components.html) | The example components, from [tokens.css](examples/tokens.css) and [components.css](examples/components.css) | Replaced by [the component library](components/README.md) |
 | [material-board.html](examples/material-board.html) | Four designs of the material: as first drawn, more glass, calmer, closer to Apple | Chosen from |
 | [launcher-board.html](examples/launcher-board.html) | The desktop launcher at four levels of see-through | Chosen from |
 | [tablet-board.html](examples/tablet-board.html) | Five arrangements of the tablet around the character, and one without a figure | Chosen from |
@@ -271,8 +283,13 @@ The boards in `examples/`:
 | [call-controls-board.html](examples/call-controls-board.html) | Muting and a line of text on the call screen, in four designs | Chosen from |
 | [idle-figures-board.html](examples/idle-figures-board.html) | Several assistants on the idle screen of a tablet, and the screen at night | Chosen from |
 | [welcome-board.html](examples/welcome-board.html) | Four designs of the welcome of the first-run setup | Chosen from |
+| [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |
 | [validate-1-board.html](examples/validate-1-board.html) to [validate-4-board.html](examples/validate-4-board.html) | A small drawing of each of the fifty decisions the agent made, in four groups | Approved, with five changes |
 | [pink-red-board.html](examples/pink-red-board.html) | Three pinks and three reds for the built-in accents | Chosen from |
+| [glance-bar-board.html](examples/glance-bar-board.html) | What fills the last place of the idle tablet's shelf, in three ways | To choose from |
+| [composed-1-board.html](examples/composed-1-board.html) | Ten questions on the first composed components, each with its options drawn | Chosen from |
+| [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | Chosen from |
+| [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | Chosen from |
 
 No board is waiting to be made. New ones are added here as subjects come
 up.
@@ -288,13 +305,14 @@ this work is merged. These decisions reach into it:
 | Notifications is the hub for everything that needs a person, with three sections, snooze and actions | [notifications](../technical/server/notifications-and-routing.md) |
 | The first change stands when two people change the same thing; changes wait to be sent while home is out of reach | [data and sync](../technical/server/data-and-sync.md) |
 | Settings per device, some following the household: density, light and dark, glass level, sounds, reduced motion, accent | [clients](../technical/clients/README.md), [identity and sharing](../technical/server/identity-and-sharing.md) |
-| Wallpaper galleries made by an admin, with members adding pictures later | [data and sync](../technical/server/data-and-sync.md) |
-| A person has a photo and an accent; a character has its own configuration: a figure and its kind, colour or pattern | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md) |
-| Only admins open the request timeline; the audit log offers Undo where it is safe | [admin panel](../technical/clients/web-admin.md) |
+| Wallpaper galleries made by an admin, where members add pictures only in a gallery the admin allows | [data and sync](../technical/server/data-and-sync.md) |
+| A person has a photo and an accent; a character has no colours to set: a person picks its figure and the figure's kind, colour or pattern | [identity and sharing](../technical/server/identity-and-sharing.md), [assistants](../technical/voice/assistants.md), [character](../technical/voice/character.md) |
+| Only admins open the request timeline; the audit log offers Undo for every change that can be undone | [admin panel](../technical/clients/web-admin.md) |
 | The launcher's views, chips, action panel and keys; the tray icon; one minute of memory | [desktop](../technical/clients/desktop.md) |
 | A screen that an assistant composed is recorded in the chat's history and the request timeline | [A2UI](../technical/a2ui.md) |
 | The tokens in the W3C format with our own generator; blur per toolkit and on Linux | [repository](../technical/repository.md), [desktop](../technical/clients/desktop.md) |
 | Settings pages made by hand, a generated page allowed | [A2UI](../technical/a2ui.md) |
+| The catalog of described screens also holds base components, the core components, so an assistant can ask a person for input inside a card | [A2UI](../technical/a2ui.md) |
 | The character as a system of its own, with the whole screen as its room | [assistants](../technical/voice/assistants.md) |
 
 ## Open questions

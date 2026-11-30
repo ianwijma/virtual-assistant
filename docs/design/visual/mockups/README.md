@@ -3,8 +3,11 @@
 The low-fidelity mockups of each client. Part of
 [the visual design](../README.md).
 
-Status: redrawn on 28 November 2026 from the decisions of that day, and
-agreed by the owner. What is not decided is drawn as plainly as
+Status: the layouts were agreed by the owner on 28 November 2026. On
+29 November 2026 the five mockups were drawn again from the approved
+core components of the [component library](../components/README.md). On
+30 November 2026 they were drawn again from the approved composed
+components as well, and the owner agreed to that redraw. What is not decided is drawn as plainly as
 possible, and its note says "Not decided".
 
 ## What a mockup is
@@ -12,9 +15,14 @@ possible, and its note says "Not decided".
 - **A mockup shows layout and content:** which regions a screen has, what
   is in them, and what matters most. It does not show polish.
 - **The look comes from the design language.** Every mockup is drawn with
-  the [tokens](../tokens.md) and the
-  [example components](../components.md), so a change to a token changes
-  every mockup.
+  the [tokens](../tokens.md) and the core and composed components of the
+  [component library](../components/README.md), so a change to a token
+  or a component changes every mockup. What stays local to a mockup is
+  the layout of whole screens (the launcher window, the three-column
+  layout, the stage, the call screen, the idle screen) and the frames the
+  screens are drawn in. Both belong to level 3 of the library, the
+  screens. The notes under a screen are styled by `.note` in
+  [mockup.css](mockup.css).
 - **Each screen has notes** under it that say what each region is and how
   it behaves. They are written for whoever builds the screen, person or
   agent.
@@ -34,6 +42,10 @@ possible, and its note says "Not decided".
 | [voice.html](voice.html), for after the first release | [Voice page](../../technical/clients/web-voice.md) | 12: the set-up choice, a guest talking at once, the call (two), a card as a sheet, the call folded into chat, the stage with and without its column, without blur, microphone blocked, home out of reach, the reset in the settings |
 
 The frames the screens are drawn in are in [mockup.css](mockup.css).
+The settings screens of the desktop mockup (11, 12, 13 and 17) are drawn
+in a wide frame, 1200 by 640, with the window 1120 by 600. Every frame of
+the tablet mockup is a true 1280 by 800 tablet, shown at 75 percent (the
+small ones in the frames of a page smaller still).
 
 ## Open questions
 

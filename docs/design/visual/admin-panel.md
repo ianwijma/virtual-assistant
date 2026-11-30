@@ -30,9 +30,10 @@ Status: agreed.
   the room.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
-- **The audit log offers Undo only where it is safe.** A change that can
-  be put back cleanly has the button. One that cannot has none, and says
-  why.
+- **The audit log offers Undo for every change that can be undone,** also
+  after a later change. Undo sets the field back to the value it had
+  before that change. A change that cannot be undone has no button, and
+  says why.
 - **Only admins can open the request timeline,** which shows the first
   words a person said.
 - **The page of an assistant shows the character beside its settings,**
@@ -80,6 +81,20 @@ Status: agreed.
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
   log is filtered by person, by kind of change and by date.
+- **A request in the log is an item of the list with a small strip of its
+  steps under it, the slowest step in the accent.** The page of one
+  request shows every step as a bar on a line of time, with its name and
+  how long it took.
+- **The audit log has one entry per change:** the person's avatar, what
+  changed in plain words, the old value struck through and the new one,
+  who and when, and Undo at its end or the reason where it cannot be
+  undone. Filter chips above are for the person, the kind of thing and
+  the time, and a label marks each day.
+- **The gallery of pictures is a grid with an add tile at its end;** the
+  devices that use it show as chips, and removing a gallery is among the
+  dangerous actions at the end of its page.
+- **The page of an assistant has the character card beside its
+  settings,** which stays in view while they scroll.
 - **At the width of a phone the destinations are a plain list under the
   search field.**
 - **A new device is set up in five short steps:** a welcome; finding the
@@ -87,6 +102,19 @@ Status: agreed.
   a code in six boxes, or an invite code; and a last pane for its name,
   its room and the microphone. A code that is refused or has run out
   shakes, says why in one line, and offers to ask an admin for a new one.
+- **A table for logs is not needed for now.** Requests and the audit log
+  are rows.
+- **A request that composed a screen carries a small sparkle in the accent
+  after its name,** and a line with a link on its page. A failed request
+  shows the word Failed in the danger colour.
+- **A change that was undone stays in the audit log,** dimmed, with the
+  word Undone, and a new entry says "Alex undid: ...". An undo cannot itself
+  be undone: to go back, the person makes the change again, as a new change
+  with its own Undo.
+- **The sizes and small behaviours of the gallery, the character card, the
+  set-up pane and the accent picker** are in
+  [components](components.md#the-composed-components).
 
 ## Open questions
 
+None at the moment.

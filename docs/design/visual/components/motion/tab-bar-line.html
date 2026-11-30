@@ -1,0 +1,168 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Tab bar line</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<style>
+/*
+  Four ways for the line of the tab bar to go to the newly open area, compared. The real tab bar
+  (composed/tab-bar.css) with its one .tab-line, tapped through the same run in all four:
+  Overview, Timeline (jump of two), Chat (a neighbour), Juno (jump of two back), All (over the divider), Overview (the longest).
+  Every duration and easing is a motion token (t-fast, t-base, --ease, --spring), read from the
+  page and multiplied by the slow factor, so ?slow is exactly one third of the speed (factor 3).
+  ?reduced: the line is not moved; it fades out and in again at its new place (100 ms), words change at once.
+  The only length that is not a token is the head's pass of s-1 in B.
+*/
+html, body { margin: 0; }
+.film { width: 440px; box-sizing: border-box; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; min-height: 100vh; }
+.head { display: flex; flex-direction: column; gap: 2px; }
+.head .t { font: var(--type-title); letter-spacing: -.01em; }
+.head .s { font: var(--type-label); color: var(--text-2); }
+.badge-slow, .badge-red { display: none; font: var(--type-caption); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.slow-on .badge-slow { display: inline; color: var(--accent); }
+.reduced-motion .badge-red { display: inline; color: var(--warning); }
+.step { font: var(--type-body-strong); min-height: 18px; }
+.card { display: flex; flex-direction: column; gap: 6px; }
+.lab { font: var(--type-body-strong); }
+.lab span { color: var(--text-2); font: var(--type-label); font-weight: 500; }
+.cap { font: var(--type-label); color: var(--text-2); }
+.tok { font: var(--type-mono); color: var(--text-2); font-size: 11px; line-height: 15px; }
+.slice { position: relative; padding: 10px 8px; border-radius: var(--r-lg); border: 1px solid var(--line); overflow: hidden; display: flex; flex-direction: column; gap: 6px; }
+.ln { height: 6px; width: 70%; border-radius: 4px; background: var(--line); }
+.ln.s { width: 45%; }
+.ring { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; pointer-events: none; opacity: 0; z-index: 2;
+  background: color-mix(in srgb, var(--text) 18%, transparent); border: 2px solid color-mix(in srgb, var(--bg) 80%, transparent); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.tab-bar .tab-line { will-change: transform, width, opacity; }
+/* Colour and weight follow the tab's own state; D changes the state late by hand. */
+.tab { transition: color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+</style></head>
+<body class="va"><div class="film backdrop accent-tide" id="film">
+<div class="head"><span class="t">The line of the tab bar <span class="badge-slow">· one third speed</span><span class="badge-red">· reduced motion</span></span><span class="s">Four ways to travel to the new area, one run of taps in all four · B was chosen</span></div>
+<div class="step" id="step">&nbsp;</div>
+<div id="cards"></div>
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/film.js"></script>
+<script>
+var q = location.search, SLOW = /slow/.test(q) ? 3 : 1, RED = /reduced/.test(q);
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var film = $('#film'); if (SLOW > 1) film.classList.add('slow-on');
+function ic(n) { return '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (ICONS[n] || '') + '</svg>'; }
+
+/* Tokens as the page has them (reduced motion rewrites them), times the slow factor. */
+function tok(name) { return parseFloat(getComputedStyle(film).getPropertyValue(name)) * SLOW; }
+function easing(name) { return getComputedStyle(film).getPropertyValue(name).trim(); }
+var T = {};
+function readTokens() { T.fast = tok('--t-fast'); T.base = tok('--t-base'); T.slow = tok('--t-slow'); T.ease = easing('--ease'); T.spring = easing('--spring'); }
+
+var AREAS = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat'], ['all', 'All']];
+var V = {
+  A: ['Slide', 'The line glides straight to the new place.', 'move: t-base · ease'],
+  B: ['Stretch (chosen)', 'B was chosen. The head leaves first, the tail catches up like a drop; the head passes by s-1 and settles.', 'head: t-base · ease  ·  tail: t-base · ease, starts after t-fast'],
+  C: ['Jump with a fade', 'Fades out under the old word, fades in and grows under the new one; nothing travels.', 'out: t-fast · ease  ·  in: t-base · spring'],
+  D: ['Slide with the word and icon', 'As A; the old word and icon lose the accent, the new gain it as the line arrives.', 'move: t-base · ease  ·  colour: t-fast · ease, ends at arrival']
+};
+var cards = '';
+'ABCD'.split('').forEach(function (L) {
+  cards += '<div class="card" id="c' + L + '"><div class="lab">' + L + ' · ' + V[L][0] + '</div><div class="cap">' + V[L][1] + '</div>' +
+    '<div class="slice"><div class="ln"></div><div class="glass-thick tab-bar">' + AREAS.map(function (a, i) {
+      return (i === 4 ? '<span class="tab-div"></span>' : '') + '<span class="tab' + (i === 4 ? ' tab-all' : '') + (i === 0 ? ' is-on' : '') + '"><span class="tab-ic">' + ic(a[0]) + '</span><span>' + a[1] + '</span></span>';
+    }).join('') + '<i class="tab-line"></i><i class="ring"></i></div><div class="ln s"></div></div>' +
+    '<div class="tok">' + V[L][2] + (L === 'A' ? '' : '') + '</div></div>';
+});
+$('#cards').innerHTML = '<div style="display:flex;flex-direction:column;gap:16px">' + cards + '</div>';
+
+var state = {};   /* per variant: index of the open tab and the line's left */
+function tabs(L) { return [].slice.call(document.querySelectorAll('#c' + L + ' .tab')); }
+function bar(L) { return $('#c' + L + ' .tab-bar'); }
+function lineOf(L) { return $('#c' + L + ' .tab-line'); }
+function leftOf(L, i) { var t = tabs(L)[i], l = lineOf(L); return t.offsetLeft + (t.offsetWidth - l.offsetWidth) / 2; }
+function setLine(L, x) { bar(L).style.setProperty('--tab-line-x', x + 'px'); }
+function widthOf(L) { return lineOf(L).offsetWidth; }
+
+function reset() {
+  readTokens();
+  'ABCD'.split('').forEach(function (L) {
+    tabs(L).forEach(function (t, i) { t.classList.toggle('is-on', i === 0); t.classList.remove('is-pressed'); });
+    var l = lineOf(L); l.getAnimations().forEach(function (a) { a.cancel(); }); l.style.opacity = ''; l.style.width = '';
+    setLine(L, leftOf(L, 0)); state[L] = 0;
+  });
+  $('#step').innerHTML = '&nbsp;';
+}
+
+/* The tap: a ring on the button, pressing in for t-fast and fading out over t-base. */
+function ring(L, i) {
+  var t = tabs(L)[i], r = $('#c' + L + ' .ring'), tx = t.offsetLeft + t.offsetWidth / 2, ty = t.offsetTop + t.offsetHeight / 2;
+  r.style.left = tx + 'px'; r.style.top = ty + 'px';
+  t.classList.add('is-pressed'); setTimeout(function () { t.classList.remove('is-pressed'); }, T.fast);
+  r.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 1, transform: 'scale(.72)', offset: .4 }, { opacity: 0, transform: 'scale(.72)' }],
+    { duration: T.fast + T.base, easing: T.ease });
+}
+
+function go(L, to) {
+  var from = state[L]; state[L] = to; if (from === to) return;
+  var line = lineOf(L), w = widthOf(L), x0 = leftOf(L, from), x1 = leftOf(L, to), right = x1 > x0, ts = tabs(L);
+  var tr = function (x) { return 'translateX(' + x + 'px)'; };
+  setLine(L, x1);                                  /* the end state is in place under the animation */
+  function swapTabs() { ts[from].classList.remove('is-on'); ts[to].classList.add('is-on'); }
+  if (L !== 'D' || RED) swapTabs();
+  if (RED) {                                       /* reduced: no travel, a short fade in place */
+    line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: T.base, easing: 'linear' }); return;
+  }
+  if (L === 'A') {
+    line.animate([{ transform: tr(x0) }, { transform: tr(x1) }], { duration: T.base, easing: T.ease });
+  } else if (L === 'D') {
+    line.animate([{ transform: tr(x0) }, { transform: tr(x1) }], { duration: T.base, easing: T.ease });
+    ts[from].classList.remove('is-on');            /* the old goes as the line leaves ... */
+    setTimeout(function () { ts[to].classList.add('is-on'); }, T.base - T.fast);   /* ... the new arrives with it */
+  } else if (L === 'B') {
+    var pass = 4, d = Math.abs(x1 - x0), tot = T.fast + T.base, o = T.fast / tot;
+    /* Head first (t-base), tail after t-fast (t-base). Edges: L (left) and R (right). */
+    var L0 = x0, R0 = x0 + w, L1 = x1, R1 = x1 + w;
+    var head = right ? function (k) { return R0 + (R1 + pass - R0) * k; } : function (k) { return L0 + (L1 - pass - L0) * k; };
+    var tail = right ? function (k) { return L0 + (L1 - L0) * k; } : function (k) { return R0 + (R1 - R0) * k; };
+    /* Sample the easing in steps so that the two edges can run on their own clocks: the easing is --ease. */
+    var steps = 24, kf = [], bez = bezier(T.ease);
+    for (var s = 0; s <= steps; s++) {
+      var tm = tot * s / steps, kh = bez(Math.min(1, tm / T.base)), kt = bez(Math.max(0, Math.min(1, (tm - T.fast) / T.base)));
+      var Le, Re;
+      if (right) { Le = tail(kt); Re = head(kh) + (R1 - (R1 + pass)) * kt; }   /* the head's pass settles as the tail arrives */
+      else { Re = tail(kt); Le = head(kh) + ((L1) - (L1 - pass)) * kt; }
+      kf.push({ transform: tr(Le), width: Math.max(2, Re - Le) + 'px', offset: s / steps });
+    }
+    line.animate(kf, { duration: tot, easing: 'linear' });
+  } else if (L === 'C') {
+    var tc = T.fast + T.base, oc = T.fast / tc;
+    line.animate([
+      { opacity: 1, transform: tr(x0) + ' scaleX(1)', offset: 0, easing: T.ease },
+      { opacity: 0, transform: tr(x0) + ' scaleX(1)', offset: oc, easing: 'linear' },
+      { opacity: 0, transform: tr(x1) + ' scaleX(0)', offset: oc + .001, easing: T.spring },
+      { opacity: 1, transform: tr(x1) + ' scaleX(1)', offset: 1 }], { duration: tc });
+  }
+}
+
+/* cubic-bezier(a,b,c,d) string to a function of progress. */
+function bezier(str) {
+  var m = str.match(/cubic-bezier\(([^)]+)\)/); if (!m) return function (t) { return t; };
+  var p = m[1].split(',').map(parseFloat), x1 = p[0], y1 = p[1], x2 = p[2], y2 = p[3];
+  function cx(t) { return 3 * x1 * t * (1 - t) * (1 - t) + 3 * x2 * t * t * (1 - t) + t * t * t; }
+  function cy(t) { return 3 * y1 * t * (1 - t) * (1 - t) + 3 * y2 * t * t * (1 - t) + t * t * t; }
+  return function (x) { var lo = 0, hi = 1, t = x; for (var i = 0; i < 28; i++) { t = (lo + hi) / 2; if (cx(t) < x) lo = t; else hi = t; } return cy(t); };
+}
+
+var RUN = [[2, 'Timeline: a jump of two'], [3, 'Chat: the neighbour'], [1, 'Juno: back, a jump of two'], [4, 'All: over the divider'], [0, 'Overview: the longest jump']];
+window.reset = reset;
+function tap(i, label) {
+  $('#step').textContent = 'Tap: ' + label; readTokens();
+  'ABCD'.split('').forEach(function (L) { ring(L, i); });
+  return Film.wait(T.fast).then(function () { 'ABCD'.split('').forEach(function (L) { go(L, i); }); });
+}
+Film.hide();
+Film.play(async function (f) {
+  reset();
+  $('#step').textContent = 'Overview is open'; await f.wait(900 * SLOW);
+  for (var k = 0; k < RUN.length; k++) {
+    await tap(RUN[k][0], RUN[k][1]);
+    await f.wait(1250 * SLOW);
+  }
+  $('#step').textContent = 'The run again';
+});
+</script>
+</body></html>

@@ -14,11 +14,17 @@ Summoning is one explicit state machine on the server:
 2. **The speaker is identified** against enrolled voices. See
    [speaker-identification.md](speaker-identification.md).
 3. **Permissions are resolved.** The assistant acts as that person. An
-   unrecognised voice is answered only by a guest assistant, at guest
-   level. Any other assistant gives a short refusal, such as "Sorry, I
-   don't recognise your voice", and does nothing. The refusal is how it
-   works for now: a voice can go unrecognised for innocent reasons, such
-   as distance or a mask, so this will be looked at again.
+   unrecognised voice carries on as a guest, at guest level, with a
+   Guest chip, unless guests are not allowed on that device or in the
+   household. Both switches count: an unrecognised voice carries on as a
+   guest only when the assistant is a guest assistant and guests are
+   allowed on the device and in the household. Any other assistant gives
+   a short refusal, such as "Sorry, I don't recognise your voice", and
+   does nothing. The refusal is how it works for now: a voice can go
+   unrecognised for innocent reasons, such as distance or a mask, so
+   this will be looked at again. A wrong match is reported, not
+   corrected, and the conversation then carries on as a guest. See
+   [speaker identification](speaker-identification.md).
 4. **One device answers.** If several devices heard the wake word, exactly
    one responds: the one that heard it loudest and clearest, which is
    usually the one the person is nearest to. The choice is one replaceable
@@ -104,11 +110,41 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The steps are separate parts.** Each can be changed, replaced or
   reordered without rewriting the others, so the pipeline can be tuned.
 - **A conversation** is the chain of turns that follow each other. Its
-  context is kept until the pause that ends a conversation has passed.
+  context is kept as long as the conversation is remembered, see
+  [assistants](assistants.md).
 - **Every change of state is logged,** with the device, the assistant,
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake.
 - **A device that is not picked** logs "another device answered".
+
+## How a conversation on a household device closes
+
+- **It closes after a time without speech.** The time is 30 seconds at
+  first. It is set once for the server, and a device can have its own.
+  An admin sets it, since household devices are managed by admins.
+- **The server holds the timer,** as it holds every state.
+- **The character winds down first.** Shortly before the time runs out
+  the server sends a winding-down state, and the device shows the
+  character winding down. No countdown is shown. The winding down is the
+  only sign.
+- **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
+  Notifications. See
+  [notifications and routing](../server/notifications-and-routing.md).
+- **Closing does not end the memory.** The assistant remembers the
+  conversation for the person who started it, for two minutes by
+  default, so that the next wake word from that person carries on.
+  Another person who speaks next does not get that memory. The time is a
+  separate setting. See [assistants](assistants.md).
+
+## Sounds of a conversation
+
+Our own tones in a conversation, such as the one when an assistant
+starts to listen, are off unless a person switches them on, for a
+device. Every other sound, such as a timer ending, is on unless
+switched off. The screen shows what happens, so the tones are not needed
+to follow it. The tones are bundled with the client. See
+[design tokens](../design-tokens.md). The assistant's spoken voice is
+not one of these tones.
 
 ## Ways to start talking on a desktop
 

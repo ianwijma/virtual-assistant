@@ -1,0 +1,27 @@
+/*
+  Link. See link.html. Words that go somewhere else, in a sentence or on their own.
+  Link:  .link (the text colour, underlined, on glass and plain alike)
+         states .is-hover  .is-pressed  .is-focus ; a visited link looks like any other
+  Back:  .back (plain text with an arrow)
+*/
+.link {
+  color: var(--text-2); font: var(--type-label); text-decoration: underline; text-underline-offset: var(--s-1);
+  cursor: pointer; border-radius: var(--r-xs); white-space: nowrap;
+  transition: color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), text-decoration-color var(--t-fast) var(--ease), text-decoration-thickness var(--t-fast) var(--ease);
+}
+.link:hover, .link.is-hover { color: var(--text); text-decoration-thickness: var(--focus-ring); }
+.link:active, .link.is-pressed { color: var(--text); opacity: .7; }
+
+.back {
+  display: inline-flex; align-items: center; gap: var(--s-1); color: var(--text-2);
+  font: var(--type-label); cursor: pointer; white-space: nowrap; border-radius: var(--r-xs);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.back svg.ic { width: var(--icon-sm); height: var(--icon-sm); transition: translate var(--t-fast) var(--spring); }
+.back:hover, .back.is-hover { color: var(--text); }
+.back:active, .back.is-pressed { color: var(--text); opacity: .7; }
+
+/* Motion. See ../motion/fields-and-menus.html. On a press the arrow of a back link nudges left and returns. */
+.back:active svg.ic, .back.is-pressed svg.ic { translate: calc(var(--s-1) * -1) 0; }
+.reduced-motion .back:active svg.ic, .reduced-motion .back.is-pressed svg.ic { translate: none; }
+@media (prefers-reduced-motion: reduce) { .back:active svg.ic, .back.is-pressed svg.ic { translate: none; } }

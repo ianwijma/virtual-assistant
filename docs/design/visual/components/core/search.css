@@ -1,0 +1,39 @@
+/*
+  Search. See search.html.
+  Large (the launcher):  .search  with .search-text, an icon before and .caret.
+  Regular (a side bar or a page): .field.field-search, a field with a magnifying glass,
+           and a Clear button once something is typed.
+  Match:   mark, the part of a result's text that matched.
+  Local custom property: --search-h, the height of the launcher line (calc of tokens).
+*/
+.search { --search-h: calc(var(--control-h-lg) + var(--s-1)); display: flex; align-items: center; gap: var(--s-3);
+  height: var(--search-h); padding: 0 var(--s-5); font: var(--type-heading); font-weight: 500; color: var(--text); caret-color: var(--accent); }
+.search > svg.ic { width: var(--icon); height: var(--icon); color: var(--text-2); }
+.search-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search .ph { color: var(--text-3); }
+.search .caret { display: inline-block; width: var(--focus-ring); height: 1.3em; background: var(--accent); vertical-align: -.3em;
+  margin-left: 1px; animation: field-blink calc(var(--t-slow) * 2) steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .search .caret { animation: none; } }
+/* The launcher window: the line, then a divider under it when results follow. */
+.search.has-results { border-bottom: 1px solid var(--line); }
+
+mark { background: var(--accent-soft); color: var(--text); border-radius: var(--r-xs); padding: 0 1px; }
+
+/*
+  Motion. See ../motion/fields-and-menus.html.
+  Result lines arrive one after another: .search-result, each with --i (0, 1, 2...) for its place.
+  The Clear button of the regular field fades and scales in: it is hidden with .is-hidden.
+  Words that leave: .is-leaving on .search-text or .field-text (field.css).
+*/
+.search-text { transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease); }
+.search-text.is-leaving { opacity: 0; transform: translateX(var(--s-2)); }
+.search-result { animation: search-in var(--t-base) var(--ease) backwards; animation-delay: calc(var(--t-fast) * var(--i, 0)); }
+@keyframes search-in { from { opacity: 0; transform: translateY(var(--s-2)); } to { opacity: 1; transform: none; } }
+.field-search > .btn { transition: transform var(--t-fast) var(--spring), background var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
+.field-search > .btn.is-hidden { opacity: 0; transform: scale(.8); pointer-events: none; }
+.reduced-motion .search-text.is-leaving, .reduced-motion .field-search > .btn.is-hidden { transform: none; }
+.reduced-motion .search-result { animation-name: field-value-in; animation-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .search-text.is-leaving, .field-search > .btn.is-hidden { transform: none; }
+  .search-result { animation-name: field-value-in; animation-delay: 0ms; }
+}

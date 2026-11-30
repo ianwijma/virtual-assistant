@@ -4,8 +4,10 @@ How an assistant's character is controlled: by the AI model, by the
 voice, and by what happens in the system. Part of
 [the voice design](README.md). How the character looks is in
 [assistant visuals](../../visual/assistant-visuals.md); the tags
-themselves are in [reply tags](reply-tags.md). How a figure is loaded,
-animated and drawn on a device is in
+themselves are in [reply tags](reply-tags.md). What is decided for the
+character's technical side, such as its configuration and what the
+server sends to drive it, is in [character](character.md); this file
+follows it. How a figure is loaded, animated and drawn on a device is in
 [the figure framework](../figure/README.md).
 
 Status: draft. The first section is decided. Every section headed
@@ -386,12 +388,15 @@ This is answered in
 
 ## Proposal: behaviour the model does not drive
 
-The states the character starts from, from
+The character starts from the state of the device, which the server
+already sends, as in [character](character.md): idle, listening,
+thinking, speaking, follow-up, refusing and ringing, with the flags
+muted, winding down before a conversation closes, and a notification
+arrived. To these the device adds what it knows itself: asleep in the
+dark, and home not reachable. Waiting and not recognised, from
 [assistant visuals](../../visual/assistant-visuals.md) and
-[the tablet](../../visual/tablet.md): idle, listening, thinking,
-speaking, muted, waiting, not recognised, asleep in the dark, and
-winding down before a conversation closes. They come from the device's
-state, which the server already sends.
+[the tablet](../../visual/tablet.md), follow from the conversation and
+from who was recognised, which the server also sends.
 
 **Layers.** Each layer adds to the ones below it. They are worked out in
 finer detail, with the channels and the computed movement, in
@@ -430,11 +435,17 @@ finer detail, with the channels and the computed movement, in
   stands, the layout gives it a free place and a depth, and the
   character walks there. The manifest says how it walks and how far into
   the room it may go; the screen says where. A figure that cannot walk
-  floats, or stays where it is.
-- **System events are a fixed list** that the system owns, such as a
-  notification, a timer set, a timer ringing, and home not reachable. A
-  figure maps the ones it wants to a reaction. One it does not map gets
-  none.
+  floats, or stays where it is. This differs from decisions 357 and 358,
+  that the character stands still when a card appears and a card never
+  covers its head; see the open questions.
+- **System events are a fixed list** that the system owns. They come
+  from what the server already sends, the state of the device and its
+  flags, such as a notification arrived and ringing, and from what the
+  device knows itself, such as home not reachable. A figure maps the
+  ones it wants to a reaction. One it does not map gets none. An event
+  the server does not send yet, such as a timer set, is added to the
+  protocol only when a behaviour needs it, as
+  [character](character.md) says.
 - **With reduced motion,** the character fades out where it stands and in
   at its new place, instead of walking. See
   [assistant visuals](../../visual/assistant-visuals.md). (To confirm.)
@@ -606,3 +617,12 @@ Assumed:
   under "To confirm" settle parts of it: the mouth by loudness first,
   tags timed by estimate at first, the VRM 1.0 format, the formats and
   timing of import, reduced motion, and the renderer in the browser.
+- When a card appears where the character stands, does the character
+  stand still with the card placed so that it never covers its head, as
+  decisions 357 and 358 say, or walk to a free place, as this proposal
+  and the behaviour layer in [animation](../figure/animation.md) say?
+  Suggested answer: the character stands still, and the card is placed
+  so that it never covers the character's head, as decisions 357 and 358
+  say. The character walks only when something other than a card, such
+  as a sheet or a change of layout, leaves it out of view. The proposal
+  is changed to match.

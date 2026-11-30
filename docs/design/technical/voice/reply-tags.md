@@ -28,7 +28,9 @@ Status: draft.
   assistant's character is one of its
   [capabilities](../server/protocol.md). When it does not, as on a
   voice-only device or in a plain chat, the model is not told about the
-  character tags. If it sends one anyway, the tag is removed.
+  character tags. If it sends one anyway, the tag is removed. The same
+  holds for an assistant that has no figure and so shows a sound wave.
+  See [character](character.md).
 - **A tag takes effect where it stands.** An expression placed in the
   middle of a reply happens when the speech reaches that point, so the
   character's movement lines up with what it says.
@@ -73,9 +75,10 @@ in normal speech and is easy to cut out of text that is still arriving.
   `happy`, a laugh with closed eyes. The figures add expressions of their
   own, such as `yawn`, the bee's body shapes and a pointing hand; see
   [figure data](../figure/figure-data.md).
-- The nine expressions above are the first list. Which tags a figure
-  has, and what each does, is declared by the figure. See
-  [character control](character-control.md).
+- The nine expressions above are the first list, the nine the visual
+  design names. Which tags a figure has, and what each does, is declared
+  by the figure. See [character control](character-control.md) and
+  [character](character.md).
 - **Timing:** speech is produced clause by clause. In the first release
   a tag's time within its clause is estimated from its place in the
   text, as a share of the clause's length in audio, for every voice.

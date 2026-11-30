@@ -29,6 +29,23 @@ design now:
 - A local AI model (through Ollama) is the likely brain of a box, so the
   system must be fully usable without any cloud provider.
 
+## Bundled assets
+
+The fonts, icons, sounds and logo shipped in every client must allow use
+in hardware that is sold. The list, and what is checked of each licence,
+is in [design tokens](design-tokens.md).
+
+- Inter and JetBrains Mono are under the SIL Open Font License, and the
+  Phosphor icons are under the MIT licence, which the visual design
+  states.
+- Our own icons, logo and sounds are ours, and the licence we give them
+  is not chosen.
+- Live2D and Spine are ruled out for the characters' figures: Live2D
+  needs a signed release licence, and Spine needs every user of the
+  product to hold an editor licence. See
+  [assistant visuals](../visual/assistant-visuals.md).
+- The product name is "Heem".
+
 ## Referral links
 
 Where the system suggests a paid service, such as a cloud speech provider
@@ -43,6 +60,8 @@ Verified:
 
 - Slint offers three licences: GPLv3, royalty-free with attribution (not
   for embedded devices), and commercial.
+- Live2D and Spine do not fit GPLv3 and hardware that is sold, as checked
+  on 28 November 2026 from each project's own pages.
 
 Known traps, from the earlier voice assistant:
 
@@ -54,5 +73,8 @@ Known traps, from the earlier voice assistant:
 
 - Which of the services the system suggests have a referral programme,
   and on what terms. This is research still to do.
+- Which licence our own icons, logo and sounds carry, and how the logo,
+  as a mark of the product, sits with the GPLv3. This is for research.
+  See [design tokens](design-tokens.md).
 - Which speech models and voices have licences that allow selling
   hardware. See [voice](voice/README.md).

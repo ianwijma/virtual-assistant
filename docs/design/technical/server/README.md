@@ -23,7 +23,11 @@ and tablet app, the admin panel and the voice page.
 | How a device finds the server and joins it | [pairing.md](pairing.md) |
 | Storing data and syncing it to devices | [data-and-sync.md](data-and-sync.md) |
 | People, devices, roles and sharing | [identity-and-sharing.md](identity-and-sharing.md) |
-| The notification centre and its routing | [notifications-and-routing.md](notifications-and-routing.md) |
+| Settings: scopes, which wins, saving a change | [settings.md](settings.md) |
+| Wallpaper galleries for household tablets | [wallpapers.md](wallpapers.md) |
+| Notifications and their routing | [notifications-and-routing.md](notifications-and-routing.md) |
+| Approvals and questions from an assistant | [approvals.md](approvals.md) |
+| The glance bars of an idle household tablet | [glance-bars.md](glance-bars.md) |
 | The AI providers behind assistants | [ai-providers.md](ai-providers.md) |
 | Home network, remote access and certificates | [networking.md](networking.md) |
 | Assistants, summoning and speech | [../voice/README.md](../voice/README.md) |
@@ -53,7 +57,8 @@ together is not needed for now.
   tools an AI agent can call.
 - **Every setting has a screen** in the
   [admin panel](../clients/web-admin.md). There are no configuration files
-  for users.
+  for users. Settings have three scopes and are saved with one Save. See
+  [settings.md](settings.md).
 
 ## What it runs on
 
@@ -102,6 +107,19 @@ as a service, and the same thing as a container image.
   things back, for that one person. The log covers changes made from any
   client and by anyone. A single change can be undone from it, by an
   admin, or by the person themselves for their own changes.
+- **Undo is offered only where a change can be put back safely.** Each
+  entry says whether it can be undone. A changed setting, an accent,
+  pinned areas and a renamed thing can. Removing a person or a device,
+  an approval, anything that was sent and deleted data cannot, and the
+  entry says why. The log is filtered by person, by kind of change and by
+  date.
+- **Undo is always offered for a change that can be undone,** also when
+  the thing has been changed again since. It sets the field back to the
+  value it had before that change, as the log holds it. An Undo is itself
+  a change in the log, and can be undone.
+- **Only admins open the request timeline,** which shows each request
+  step by step, with the first words a person said. It also records a
+  screen that an assistant composed.
 
 ## Open questions
 

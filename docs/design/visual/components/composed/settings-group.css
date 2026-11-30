@@ -1,0 +1,47 @@
+/*
+  Settings group: a section of setting lines. See settings-group.html. It is also the A2UI "Settings fields" component.
+  A heading (the core label) and an optional sentence, then a surface that holds the lines. No primary button: the one primary
+  action of the screen is Save, in the save bar.
+  Parts:  .sgroup (the section)  .sgroup-head with .label and .sgroup-note (the sentence)
+          .sgroup-box (the surface: .surface, hairlines between its lines) holding any of:
+            .setting (a toggle, from toggle.css)
+            .row (a value with a chevron that drills in; core row, .row-val and .row-chev at its end)
+            .sgroup-line (a line that holds one .field-wrap: a text field, a select, a segmented control, a slider, a read-only value)
+            .sgroup-grid (two columns of .field-wrap, one column when the group is narrow)
+          .sgroup-wait (the mark "Waiting to send", in a second line or after a label)
+  Forms:  .sgroup-box on a settings page is a plain .surface. Inside a glass sheet or column put .glass-in on the .sgroup (or
+          let it sit inside .glass / .glass-thick): the box takes the control ground and the controls a solid one.
+          .sgroup-box.is-grid (the fields in two columns, only where the group is wide)
+  Tags after a label: a core .chip ("Follows the household" with the house icon, or "Later").
+  States: .setting / .row .is-changed, .field-wrap .is-changed (the accent dot after the label), .is-disabled, .field .is-error
+          with .field-msg under it, .field .is-readonly. A row with a value carries its dot after the title, not in the gutter.
+  Local custom properties: none.
+*/
+.sgroup { container-type: inline-size; width: 100%; display: flex; flex-direction: column; min-width: 0; }
+.sgroup-head { display: flex; flex-direction: column; padding-bottom: var(--s-1); }
+.sgroup-head .label { padding-bottom: var(--s-1); }
+.sgroup-note { margin: 0; padding: 0 var(--pad) var(--s-2); font: var(--type-label); color: var(--text-2); }
+
+.sgroup-box { overflow: hidden; }
+.sgroup-box > * + * { border-top: 1px solid var(--line); }
+.sgroup-line { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--pad); min-width: 0; }
+.sgroup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); padding: var(--s-3) var(--pad); }
+@container (max-width: 520px) { .sgroup-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* A row with a value: the changed dot after the title, as on a setting, and tags after it. */
+.sgroup .row-title { display: flex; align-items: center; gap: var(--s-2); }
+.sgroup .row.is-changed::before { display: none; }
+.sgroup .row.is-changed .row-title::after { content: ""; width: var(--s-2); height: var(--s-2); border-radius: 50%; background: var(--accent); flex: none; }
+.sgroup .setting-t, .sgroup .field-label { flex-wrap: wrap; }
+.sgroup .chip { flex: none; }
+
+/* Waiting to send: a small cloud with a line through it, before the words. */
+.sgroup-wait { display: flex; align-items: center; gap: var(--s-1); font: var(--type-label); color: var(--text-2); }
+.sgroup-wait svg.ic { width: var(--s-3); height: var(--s-3); }
+
+/* Inside glass: the box has no surface of its own; a control ground, and solid grounds for the controls. */
+.glass .sgroup-box, .glass-thick .sgroup-box, .sgroup.glass-in .sgroup-box { background: var(--control); border-color: var(--line); }
+.glass .sgroup .field, .glass-thick .sgroup .field, .sgroup.glass-in .field { background: var(--glass-solid); }
+.glass .sgroup .field.is-readonly, .glass-thick .sgroup .field.is-readonly, .sgroup.glass-in .field.is-readonly { background: transparent; }
+.glass .sgroup .segmented, .glass-thick .sgroup .segmented, .sgroup.glass-in .segmented { background: var(--control-hover); }
+.glass .sgroup .chip:not(.accent):not(.success):not(.warning):not(.danger), .glass-thick .sgroup .chip:not(.accent):not(.success):not(.warning):not(.danger), .sgroup.glass-in .chip:not(.accent):not(.success):not(.warning):not(.danger) { background: var(--control-hover); }

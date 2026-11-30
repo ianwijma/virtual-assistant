@@ -21,10 +21,11 @@ fulfils "a screen for every setting".
 - Which [modules](../modules/README.md) each assistant has.
 - Each person's notification routing, which an admin can view and change.
 - The log of summoning decisions, with the reason for each.
-- The timeline of each request, with how long every step took.
+- The timeline of each request. See [the request timeline](#the-request-timeline).
 - The log of admin access to other people's data.
-- The audit log of settings changes, from which a change can be undone.
+- The audit log of settings changes. See [the audit log](#the-audit-log).
 - The household device invites, and the devices waiting for approval.
+- The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
 
 ## Who uses it
@@ -39,14 +40,99 @@ fulfils "a screen for every setting".
   shortcuts, stay on that device.
 
 A person signs in with their email address and a one-time code sent to
-it. The admin panel also holds the settings of devices that have no settings screen of their own, such as
-whether a tablet in kiosk mode listens for a wake word.
+it. The admin panel also holds the settings of devices that have no
+settings screen of their own, such as whether a tablet in kiosk mode
+listens for a wake word. See [household tablet](household-tablet.md).
+
+## Layout and settings
+
+The layout follows the width of the screen, like every client. See
+[the clients](README.md). On a wide screen it has three columns: a side
+bar of destinations with a search field, a plain list of what the chosen
+destination holds, and the page of the chosen item. A destination with no
+list of items, such as Speech or Feedback, has two. On a narrower screen
+fewer columns are in view, and at the width of a phone the destinations
+are a plain list under the search field.
+
+- **Settings can be searched.** The search field finds any setting by its
+  name and leads to it. See [settings](../server/settings.md).
+- **Little is shown at once.** A page shows the high-level things first,
+  and detail is one step further in. Every setting can be reached.
+- **Settings pages are made by hand,** so that they belong together. A page
+  generated from a feature's description is allowed where making one by
+  hand is not worth it. See [A2UI](../a2ui.md).
+- **Changes are saved with the Save bar,** as in every client.
+- **It shows the accent of the person signed in,** and the household's
+  before anyone is signed in. It uses the compact density.
+- **Choosing an accent shows a preview.** The household's accent is
+  previewed on the phone app, the tablet, the desktop and the admin panel.
+  The accent of one device is previewed on that device only. The panel
+  draws the preview itself, and nothing is sent to the real devices. See
+  [protocol](../server/protocol.md).
+
+### Pages
+
+- **A person's page** holds their name, photo, email address, role,
+  accent, devices and assistants. Inviting a person asks for an email
+  address and a role. An admin may change everything on another person's
+  page.
+- **A device's page** holds its name, room and kind, vibration on a phone,
+  the size of the chat's text, and what it is signed in as. For a
+  household tablet it also holds the settings in
+  [household tablet](household-tablet.md).
+- **The Speech page** holds the provider, language and voice, the
+  sensitivity of the wake word, and a button to test each. See
+  [speech to text](../voice/speech-to-text.md) and
+  [text to speech](../voice/text-to-speech.md).
+- **A gallery's page** holds its pictures, which devices it is assigned to,
+  and how often the pictures change: every 5 minutes at first, set per
+  gallery from one minute to a day. See
+  [wallpapers](../server/wallpapers.md).
+
+## The request timeline
+
+Only admins can open the request timeline, since it shows the first words
+a person said.
+
+- **The list of requests** shows a small strip in each row, made of the
+  steps of that request, so that a slow request stands out.
+- **The page of one request** shows each step as a bar, placed where it fell
+  in time. Each step is recorded with its start and its end, so that steps
+  that run at the same time overlap.
+- **A screen that an assistant composed** is recorded in it. See
+  [A2UI](../a2ui.md).
+
+## The audit log
+
+Every change of a setting is in the audit log, filtered by person, by kind
+of change and by date. Each entry is classified as one that can be undone
+or not, and carries the reason when it cannot.
+
+- **Undo is offered** for a changed setting, an accent, pinned areas and a
+  renamed thing, also when it has been changed again since. It sets the
+  field back to the value it had before that change, as the log holds it.
+- **Undo is not offered** for removing a person or a device, for an
+  approval, for anything that was sent, or for deleted data. The entry
+  says why.
 
 ## First-run setup
 
 A new server is set up here. Opening the server's address in a browser
 starts the setup. It creates the first admin, names the household, and
 sets the mail account for sign-in codes, the AI provider and speech.
+
+The setup opens with a welcome, in which the figure of the default
+household assistant says "Hello". Around it the greeting is shown in a
+fixed handful of languages, for show, whatever languages the setup itself
+is offered in. The language is chosen on the welcome. On the first-run
+setup it sets the household's language: the start for the interface on
+every device, and the language of the default assistant. On a later
+device's setup it sets that device's interface language only. Each step is then
+one pane, with the steps shown on top. The same panes set up every new
+phone, tablet or desktop that joins the household, in five short steps: a
+welcome, finding the home server, personal or household, signing in with
+an email address and a code or an invite code, and a last pane for its
+name, its room and the microphone. See [pairing](../server/pairing.md).
 
 The mail account is set first. The first admin then confirms their email
 address with a code sent to it, like everyone else, which also proves the

@@ -1,0 +1,47 @@
+/*
+  Character card: a glass card that presents an assistant's character. See character-card.html. It is also the A2UI "Character".
+  The whole figure (never a head alone; a stand-in is drawn on the pages), its name, its wake phrase and a chip for its role.
+  Parts:  .ccard (the card: put .glass on it too)  .ccard-fig (the figure; --size is set here and on its .character)
+          .ccard-name  .ccard-wake (the wake phrase in plain words)  .ccard-role (a core .chip, household or personal)
+          .ccard-state (one line: "Talking now on Kitchen tablet", with a .dot; none while idle; proposal)
+          .ccard-row (several cards in a row)
+  Forms:  .ccard (a column of its own, beside the settings; .is-sticky keeps it in view)
+          .ccard.is-across (a narrow page: the figure at the start, the words beside it, full width)
+          the closed form is the core card row (.row.row-float.glass.card with .figure.card-fig), the opened form is a core sheet
+          holding .ccard.is-in-sheet (no glass of its own)
+  Colours: the figure is drawn in the character's two colours (an accent class on .ccard-fig); .ccard-fig.is-one is a figure of one
+          colour (both colours the same).
+  States: the card is not pressable. .is-talking shows the state line.
+  Local custom properties: --ccard-w (width beside the settings: s-16 four times and s-6 = 280, compact s-16 four times less s-2 = 248)
+          --ccard-fig (the figure's size: s-16 and s-8 = 96, compact s-16 and s-2 = 72)
+*/
+.ccard { --ccard-w: calc(var(--s-16) * 4 + var(--s-6)); --ccard-fig: calc(var(--s-16) + var(--s-8));
+  width: var(--ccard-w); max-width: 100%; flex: none; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--s-2);
+  padding: var(--s-6) var(--s-4) var(--s-4); text-align: center; }
+.compact .ccard { --ccard-w: calc(var(--s-16) * 4 - var(--s-2)); --ccard-fig: calc(var(--s-16) + var(--s-2)); padding: var(--s-4) var(--s-3) var(--s-3); }
+.ccard.is-sticky { position: sticky; top: var(--s-4); align-self: flex-start; }
+
+.ccard-fig { --size: var(--ccard-fig); margin-bottom: var(--s-2); }
+.ccard-fig > .character { --size: inherit; }
+.ccard-fig.is-one { --accent-2: var(--accent); }
+.ccard-name { margin: 0; max-width: 100%; font: var(--type-title); color: var(--text); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.compact .ccard-name { font: var(--type-heading); }
+.ccard-wake { margin: 0; max-width: 100%; font: var(--type-label); color: var(--text-2); overflow-wrap: anywhere; }
+.ccard-role { margin-top: var(--s-1); }
+.ccard-state { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-1); max-width: 100%; font: var(--type-label); color: var(--text-2); }
+.ccard-state .dot { flex: none; }
+
+/* A narrow page: across the page, the figure at the start. */
+.ccard.is-across { width: 100%; flex-direction: row; text-align: left; gap: var(--s-4); padding: var(--s-4); --ccard-fig: var(--s-10); }
+.ccard.is-across .ccard-fig { margin: 0; flex: none; }
+.ccard.is-across .ccard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); }
+.ccard.is-across .ccard-name { font: var(--type-heading); }
+.ccard.is-across .ccard-role { margin-top: var(--s-1); }
+
+/* In a sheet: the sheet is the glass. */
+.ccard.is-in-sheet { width: 100%; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: var(--s-4) 0 0; }
+
+/* Several in a row. */
+.ccard-row { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: stretch; }
+.ccard-row > .ccard { flex: 1 1 0; width: auto; min-width: calc(var(--s-16) * 2 + var(--s-8)); }

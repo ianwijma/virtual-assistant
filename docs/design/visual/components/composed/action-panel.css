@@ -1,0 +1,51 @@
+/*
+  Action panel: the more actions of the highlighted thing, as one menu. See action-panel.html.
+  It is the core menu (core/menu.css: .menu with .glass-thick, .menu-item, .menu-key, .menu-sep, .menu-danger) with a width,
+  a search line, a reason under an action that cannot work, and a form for touch. This file adds only what the menu lacks.
+  Parts:  .apanel (put it on the .menu.glass-thick; the keyboard form)
+          .apanel-search (the search line at the top: an icon and the typed words or .ph; the divider under it is a .menu-sep)
+          .apanel-list (the actions; scrolls past eight, the dividers inside it)
+          .apanel-name (the action's words, cut with dots where they do not fit; the key hint keeps its place)
+          .apanel-text (the words and, under them, .apanel-why: the reason an action is off, with the crossed cloud)
+          .apanel-none (one sentence where no action matches the typed words)
+          .apanel-dock (the client sets its place: over the foot of the launcher, at its right edge)
+  Order:  the actions every item of that kind has, a divider, the actions of this one kind, a divider, the dangerous one last.
+  Forms:  keyboard (the default): each action ends in its key hint (.menu-key), and the search line shows where there are many
+          .apanel.is-touch: a touch or a right click; no key hints, no search line, long names wrap onto more lines
+          .apanel.is-tray: the tray icon's menu; the same menu, narrower, with .menu-item.is-info for a line that is not an action
+  States: the menu's own: .is-selected (the highlighted action)  .is-hover  .is-pressed  .is-disabled  .menu-danger
+          .menu-item.has-why (an action that cannot work now: its reason sits under its name; the item is taller)
+  Local custom properties (set on .apanel):
+          --apanel-w    the width: s-16 five times = 320 (compact: less s-4 = 304)
+          --apanel-max  the most the list shows before it scrolls: eight actions of control-h
+*/
+.apanel { --apanel-w: calc(var(--s-16) * 5); --apanel-max: calc(var(--control-h) * 8); width: var(--apanel-w); max-width: 100%; }
+.compact .apanel { --apanel-w: calc(var(--s-16) * 5 - var(--s-4)); }
+.apanel.is-tray { --apanel-w: calc(var(--s-16) * 4); }
+.compact .apanel.is-tray { --apanel-w: calc(var(--s-16) * 4 - var(--s-4)); }
+
+.apanel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.apanel .menu-item .apanel-name + .menu-key, .apanel .menu-item .apanel-text + .menu-key { margin-left: 0; flex: none; }
+.apanel-list { display: flex; flex-direction: column; max-height: var(--apanel-max); overflow-y: auto; scrollbar-width: thin; }
+
+/* The search line: no box, an icon and the words; the divider under it is the menu's own. */
+.apanel-search { display: flex; align-items: center; gap: var(--s-2); height: var(--control-h); padding: 0 var(--s-3); font: var(--type-body); color: var(--text); caret-color: var(--accent); flex: none; }
+.apanel-search > svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.apanel-search .ph { color: var(--text-3); }
+.apanel-none { padding: var(--s-3); font: var(--type-body); color: var(--text-2); }
+
+/* An action that cannot work: the reason under its name, in the second line's size, with the crossed cloud. */
+.menu-item.has-why { height: auto; min-height: var(--control-h); padding-top: var(--s-2); padding-bottom: var(--s-2); }
+.apanel-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.apanel-why { display: flex; align-items: center; gap: var(--s-1); font: var(--type-caption); letter-spacing: 0; text-transform: none; color: var(--text-2); white-space: normal; }
+.apanel-why svg.ic { width: var(--s-3); height: var(--s-3); flex: none; }
+
+/* Touch and right click: no hints, and a long name wraps instead of being cut. */
+.apanel.is-touch .menu-item { white-space: normal; height: auto; min-height: var(--control-h); padding-top: var(--s-2); padding-bottom: var(--s-2); }
+.apanel.is-touch .apanel-name { overflow: visible; text-overflow: clip; }
+
+/* A line of the tray menu that tells and does not act. */
+.menu-item.is-info { cursor: default; pointer-events: none; }
+.menu-item.is-info:hover { background: none; }
+
+.apanel-dock { position: absolute; right: var(--s-3); bottom: var(--s-3); z-index: 4; }

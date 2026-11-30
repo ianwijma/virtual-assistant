@@ -190,7 +190,9 @@ table of rules, not a planner and not a tree of behaviours.
 
 **What it reads,** each with the time it happened:
 
-- The device's state, system events and tag events, from the server.
+- The device's state with its flags, and tag events, from the server,
+  as in [character](../voice/character.md). System events follow from
+  these and from what the device knows itself.
 - The layout and what was just shown, from the client.
 - Whether speech is playing, from the audio position.
 - The view, reduced motion, and whether the room is dark.
@@ -219,7 +221,7 @@ enum Target {
 
 | When | Goals |
 |---|---|
-| Something is shown, such as a card | Look at it for about 1.5 seconds, turning a little towards it. If it covers where the character stands, first walk to a free place |
+| Something is shown, such as a card | Look at it for about 1.5 seconds, turning a little towards it. If it covers where the character stands, first walk to a free place. This differs from decisions 357 and 358; see the open questions |
 | Where the character stands becomes covered | Walk to the nearest free place |
 | A timer or alarm rings | Point at its card while it rings, and look between the card and the person |
 | The assistant speaks | Face the person and look at them; glance at the card shown in this reply as the reply starts |
@@ -290,11 +292,14 @@ Eight clips a figure. How the states use them:
 |---|---|---|
 | Idle | Stand and idle | Neutral |
 | Listening | Listen | Attentive, eyes on the person |
+| Follow-up | Listen | Attentive, eyes on the person |
 | Thinking | Think | Eyes up |
 | Speaking | Stand and idle, with tags | The mouth |
 | Muted | Stand | A closed mouth |
 | Waiting | Think, at part weight | Eyes on the column |
 | Not recognised, home not reachable | Stand, with a computed tilt of the head | Puzzled |
+| Refusing | Stand, with a computed shake of the head | Sad |
+| Ringing | Stand, pointing at the timer's card, as in the rules above | Eyes between the card and the person |
 | Asleep | Asleep | Eyes closed |
 | Winding down | Wind down, then idle | Sleepy |
 
@@ -330,3 +335,11 @@ Assumed:
 - Agree to the proposal in this file: the layers, the finer channels,
   blending and interruption, what is authored and what computed, the
   behaviour layer, and the eight clips a figure.
+- When a card appears where the character stands, does the character
+  stand still with the card placed so that it never covers its head, as
+  decisions 357 and 358 say, or walk to a free place, as the behaviour
+  layer above proposes? Suggested answer: the character stands still,
+  and the card is placed so that it never covers the character's head,
+  as decisions 357 and 358 say. The character walks only when something
+  other than a card, such as a sheet or a change of layout, leaves it
+  out of view. The proposal is changed to match.

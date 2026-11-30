@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avatar</title>
+<link rel="stylesheet" href="core.css">
+<link rel="stylesheet" href="../lib/page.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Core</span>
+  <h1>Avatar <span class="state">Approved</span></h1>
+  <p>A person is a round photo, or their initial, inside a ring in their own accent. The assistant, Juno, is not an avatar: it is the character, which is drawn on its own and is only a placeholder here.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>A person</h2>
+  <p>Every person has a photo and an accent. The ring is always in their accent, whether it holds a photo or an initial, and there is a small gap of the ground between the ring and the photo. There are four sizes: <b>24</b> in a chip or a dense row, <b>32</b> in a row or a message, <b>44</b> in the account switch, <b>64</b> on a profile or a lock screen. Put the person's accent class on the avatar.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="avatar sm accent-tide">A</span><figcaption>Alex</figcaption></figure>
+      <figure class="cell"><span class="avatar sm accent-ember">S</span><figcaption>Sam</figcaption></figure>
+      <figure class="cell"><span class="avatar sm accent-aurora">J</span><figcaption>Jo</figcaption></figure>
+      <figure class="cell"><span class="avatar sm accent-moss">K</span><figcaption>Kit</figcaption></figure>
+    </div>
+    <span class="cap-under">24, initial and photo below</span>
+    <div class="cells">
+      <figure class="cell"><span class="avatar lg accent-tide">A</span><figcaption>Alex</figcaption></figure>
+      <figure class="cell"><span class="avatar lg accent-ember">S</span><figcaption>Sam</figcaption></figure>
+      <figure class="cell"><span class="avatar lg accent-aurora">J</span><figcaption>Jo</figcaption></figure>
+      <figure class="cell"><span class="avatar lg accent-moss">K</span><figcaption>Kit</figcaption></figure>
+      <figure class="cell"><span class="avatar lg photo accent-tide"></span><figcaption>Alex</figcaption></figure>
+      <figure class="cell"><span class="avatar lg photo accent-ember"></span><figcaption>Sam</figcaption></figure>
+      <figure class="cell"><span class="avatar lg photo accent-aurora"></span><figcaption>Jo</figcaption></figure>
+      <figure class="cell"><span class="avatar lg photo accent-moss"></span><figcaption>Kit</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The account switch, a stack and a line</h2>
+  <p>In the account switch each person is an avatar over a name. A person who is pointed at has a ground, the chosen one has the soft accent ground, and focus is a ring. When a person is chosen, the ring grows and the avatar swells a little; both are drawn inside the space of the avatar and its padding, so nothing around it moves. A <b>stack</b> overlaps avatars, each cut out from the next, for who a list is shared with. A <b>line</b> is an avatar with a name and a role.</p>
+  <div class="demo">
+    <div class="cells top">
+      <figure class="cell"><span class="acct accent-tide"><span class="avatar lg accent-tide">A</span>Alex</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="acct is-hover"><span class="avatar lg accent-ember">S</span>Sam</span><figcaption>Pointed at</figcaption></figure>
+      <figure class="cell"><span class="acct is-on accent-aurora"><span class="avatar lg accent-aurora">J</span>Jo</span><figcaption>Chosen</figcaption></figure>
+      <figure class="cell"><span class="acct is-focus"><span class="avatar lg accent-moss">K</span>Kit</span><figcaption>Focus</figcaption></figure>
+      <figure class="cell"><span class="avatars"><span class="avatar photo accent-tide"></span><span class="avatar accent-ember">S</span><span class="avatar accent-aurora">J</span><span class="avatar accent-moss">K</span></span><figcaption>Stack</figcaption></figure>
+      <figure class="cell"><span class="avatars"><span class="avatar sm accent-tide">A</span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-aurora">J</span></span><figcaption>Stack, 24</figcaption></figure>
+      <figure class="cell"><span class="who"><span class="avatar accent-ember photo"></span><div><span class="t-strong">Sam</span><span class="t-label t-2">Family, Kitchen tablet</span></div></span><figcaption>Line</figcaption></figure>
+    </div>
+  </div>
+  <div class="demo" data-ground="plain" data-density="compact">
+    <div class="cells top">
+      <figure class="cell"><span class="acct"><span class="avatar lg accent-tide">A</span>Alex</span><figcaption>Rest</figcaption></figure>
+      <figure class="cell"><span class="acct is-on accent-aurora"><span class="avatar lg accent-aurora">J</span>Jo</span><figcaption>Chosen</figcaption></figure>
+      <figure class="cell"><span class="avatars"><span class="avatar photo accent-tide"></span><span class="avatar accent-ember">S</span><span class="avatar accent-aurora">J</span></span><figcaption>Stack</figcaption></figure>
+      <figure class="cell"><span class="who"><span class="avatar accent-tide">A</span><div><span class="t-strong">Alex</span><span class="t-label t-2">Admin</span></div></span><figcaption>Line</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>The character</h2>
+  <p><b>This is a placeholder.</b> The character, Juno, has a thread of its own and its final drawing is not made here. The shape below is copied from the examples unchanged so that screens have something to show. It takes the accent of the assistant, breathes while it listens and turns grey when muted. It is always shown as its whole body, never as a head alone: where a small picture of it is needed, such as in a row, the whole figure is drawn small. It is never used as a person's avatar.</p>
+  <div class="demo">
+    <div class="cells">
+      <figure class="cell"><span class="figure" style="--size:20px"><span class="character" style="--size:20px"></span></span><figcaption>Small, in a row</figcaption></figure>
+      <figure class="cell"><span class="figure" style="--size:32px"><span class="character" style="--size:32px"></span></span><figcaption>Regular</figcaption></figure>
+      <figure class="cell"><span class="figure" style="--size:32px"><span class="character listening" style="--size:32px"></span></span><figcaption>Listening</figcaption></figure>
+      <figure class="cell"><span class="figure" style="--size:32px"><span class="character muted" style="--size:32px"></span></span><figcaption>Muted</figcaption></figure>
+      <figure class="cell"><span class="figure" style="--size:64px"><span class="character" style="--size:64px"></span></span><figcaption>Large</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Size</td><td><code>s-6</code>; <code>s-8</code>; <code>s-10</code> and <code>s-1</code>; <code>s-16</code></td><td>24 / 32 / 44 / 64</td><td>the same</td></tr>
+    <tr><td>Ring, and the gap between ring and photo</td><td>needs a token: <code>s-1</code> halved at 24 and 32; three quarters at 44 and 64</td><td>2 / 2 / 3 / 3</td><td>the same</td></tr>
+    <tr><td>Initial</td><td><code>type-caption</code>; <code>type-label</code>; <code>type-heading</code>; <code>type-title</code>, all at 600</td><td>11 / 13 / 17 / 22</td><td>11 / 12 / 15 / 22</td></tr>
+    <tr><td>Overlap in a stack</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Space in a line; in the account switch</td><td><code>s-3</code>; <code>s-2</code> and padding <code>s-3</code></td><td>12 / 8</td><td>12 / 8</td></tr>
+    <tr><td>Colour</td><td colspan="3">Ring <code>accent</code>; initial ground <code>accent-soft</code>; initial <code>text</code>; chosen person <code>accent-soft</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>44:</b> the account switch of the desktop, before the passcode.</li>
+    <li><b>32 and 24:</b> the phone's people, rows of the admin panel, who a list is shared with.</li>
+    <li><b>The character:</b> timer cards, the call screen, set-up and empty screens, in a pose that fits.</li>
+  </ul>
+</section>
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

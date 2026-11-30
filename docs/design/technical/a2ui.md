@@ -53,8 +53,9 @@ form the device can present.
   the new data is sent.
 - We add our own catalog on top of A2UI's basic one. The catalog belongs
   to the system, not to [modules](modules/README.md).
-- Catalog components use the [design tokens](../visual/README.md), so a
-  generated screen matches the rest.
+- Catalog components use the same [design tokens](design-tokens.md), so a
+  generated screen matches the rest. A screen an assistant composed looks
+  like a built-in one and carries no mark.
 
 ## Renderers
 
@@ -65,7 +66,9 @@ form the device can present.
 | Desktop | A Rust renderer for Slint, which we expect to write or contribute to |
 
 The Rust renderer is the likely first library we contribute to or create.
-It is kept separate from the application so that others can use it.
+It is kept separate from the application so that others can use it. It
+is on the [list of crates that could be
+published](repository.md#crates-that-could-be-published).
 
 ## Requirements from the desktop brief
 
@@ -103,12 +106,21 @@ It depends on the content:
 
 - **The core of a client is hand-built:** whatever must be instant and
   must work without the server. That is the launcher, the clipboard, the
-  notification centre, window control and sign-in.
-- **Feature screens are described with A2UI:** lists, timers, settings
-  pages and the like, and everything an assistant shows. A new feature
-  then needs no new release of each client.
+  Notifications, window control and sign-in.
+- **Feature screens are described with A2UI:** lists, timers and the
+  like, and everything an assistant shows. A new feature then needs no
+  new release of each client.
+- **Settings pages are made by hand,** so that they belong together. A
+  page generated from a feature's description is allowed where making
+  one by hand is not worth it, so the description must be able to carry a
+  settings page, built from the settings fields of the catalog.
 - A generated screen lives in the conversation it was made in. Saving one
   for reuse is not in the first release.
+- **A composed screen is recorded.** The server records it in the chat's
+  history and in the request timeline of the admin panel. The history
+  shows that a screen was composed, and which tools were used, only in an
+  advanced mode, which is a setting. See
+  [components](../visual/components.md).
 
 ## Untrusted content
 
@@ -133,11 +145,30 @@ first release. Each has a spoken form.
 | Feedback preview | A report as it will be sent |
 | Media player | Audio and video |
 
-- **The catalog has no Character component.** There is one character per
-  screen, always, and it is not drawn inside an A2UI screen. The client
-  shows the character around the screen the assistant composed, as in
-  [the figure framework](figure/README.md). Where the full figure is not
-  on the screen, a small view focused on the face stands in. (To confirm.)
+- **A card has a compact and an opened form.** The description of a
+  card holds both. The compact form is a row with an icon, two lines of
+  text and at most two buttons; the rest is in the opened form. On a
+  touch, the card opens into a sheet over the dimmed screen, which has
+  room for the whole content. A card does not draw the character; see
+  the Character component below. (To confirm.)
+- **A card is small by default and large for a moment when asked for.**
+  When a person asks for something, its card shows large for 10 seconds
+  by default, and then returns to its small form. The time is set for the
+  household, and a device can differ. The client tells the character that
+  a card is on screen.
+- **A column of cards shows as many as fit and then scrolls.**
+- **A notification is the same card as any other,** placed by the width
+  of the screen. See
+  [notifications and routing](server/notifications-and-routing.md).
+- **The catalog has no Character component.** There is never more than
+  one character on a screen, and it is not drawn inside an A2UI screen.
+  The client shows the character around the screen the assistant
+  composed, as in [the figure framework](figure/README.md). While the
+  character is on the screen, no card, row or notification draws it a
+  second time; the character on the screen reacts instead, also to a
+  notification. Only when it is not visible, for example when a chat
+  covers it, the client shows a small view framed on its face, animated
+  and talking. See [character](voice/character.md).
 - **The catalog is modular.** A larger component, such as the media
   player, is one thing everywhere, so it looks and behaves the same on
   every device.
@@ -145,6 +176,15 @@ first release. Each has a spoken form.
   compose a screen from where no larger component fits. They come from
   A2UI's basic catalog where it has them, and are added by us where it
   does not. They are added as the need shows.
+- **The catalog also holds base components,** so that an assistant can ask
+  a person for anything inside a card: a text field, a select, a toggle, a
+  slider, a segmented control, radio choices, a button and a label. They
+  are the core components of the component library, with the same look and
+  tokens. An assistant composes them into a card or a sheet when no
+  ready-made card fits. They are the smaller parts above, and they fall
+  under the same limit as any composed screen: an assistant composes only
+  from the catalog, and content from an untrusted source stays plain text
+  inside them. See [components](../visual/components.md).
 
 ## Open questions
 
@@ -152,5 +192,12 @@ first release. Each has a spoken form.
   project would accept or list one.
 - Whether A2UI suits screens our own code defines locally, and what it
   costs in latency.
-- How each AI provider produces A2UI, including through a command-line
-  tool.
+- How each AI provider produces A2UI screens, including through a
+  command-line tool.
+- Email, note, feedback preview and media player cards of
+  A2UI have no design. They need previews approved before anyone builds
+  them. What do they look like?
+- Which base components does the catalog hold at the first release, and
+  may an assistant lay them out freely or only in set arrangements?
+- How is what a person enters in a composed card checked and sent back to
+  the assistant?

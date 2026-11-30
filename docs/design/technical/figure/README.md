@@ -33,10 +33,13 @@ only as the ground the proposals stand on.
   and can be added later.
 - **The first release moves the mouth by loudness** and estimates a tag's
   time from the text. (To confirm.)
-- **There is one character per screen, always.** It is never drawn inside
-  an A2UI screen. Where the full figure is not on the screen, a small
-  view focused on the face stands in: the head view, with its face
-  animated and its mouth moving.
+- **There is never more than one character on a screen.** It is never
+  drawn inside an A2UI screen, and while it is on the screen no card,
+  row or notification draws it a second time; it reacts itself instead.
+  Where the full figure is not on the screen, for example when a chat
+  covers it, a small view framed on the face stands in: the head view,
+  with its face animated and its mouth moving. See
+  [character](../voice/character.md).
 - **Movement is partly computed.** Besides a few authored clips, the
   character moves in answer to the content and the screen it is on: it
   walks to stay in view, turns to a card and looks at it, reacts to what
@@ -133,8 +136,8 @@ struct FigureView {
 enum ViewKind {
     Stage,     // the whole figure, with room to walk: the tablet, the phone's call
     Standing,  // the whole figure, no room to walk: the desktop launcher
-    Head,      // a live head, only where the full figure is not on the screen: the header of the folded call
-    Portrait,  // a still head, made once: a list row
+    Head,      // a live view framed on the face, only where the full figure is not on the screen
+    Portrait,  // a still view framed on the face, made once: a list row on a screen with no character
 }
 
 // From the client, whenever it changes.
@@ -165,9 +168,11 @@ struct FrameResult {
   given. Fixed parts of a screen have fixed names, such as `column`,
   `controls` and `sheet`.
 - **One character per screen.** A screen that shows the figure on a
-  stage does not also draw a live head. A list row uses a still portrait.
-  The A2UI catalog has no Character component, so a screen the assistant
-  composed never holds a figure; see [A2UI](../a2ui.md). (To confirm.)
+  stage does not also draw a live head, and no card or row on it draws
+  the character. A list row on a screen with no character uses a still
+  portrait. The A2UI catalog has no Character component, so a screen the
+  assistant composed never holds a figure; see [A2UI](../a2ui.md).
+  (To confirm.)
 - **The admin panel shows still pictures** in the first release, made
   when the package is built, one for each choice of an option. A live
   view in the admin panel comes with the renderer in WebAssembly, after

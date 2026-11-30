@@ -1,16 +1,99 @@
 # Notifications and routing
 
-The notification centre on the server and how a notification reaches a
+Notifications on the server, and how a notification reaches a
 device. Part of [the server design](README.md).
 
 Status: draft.
 
-## The notification centre
+## Notifications
 
-- Every notification lives on the server, per person, with its state:
-  unread, dismissed or replied.
-- State is shared. Dismissing or replying on one device updates the server,
-  and every other device follows.
+Notifications has that name on every device. It is the hub for everything that needs a person: notifications, reminders,
+approvals and questions from an assistant. How it looks is in
+[the visual design](../../visual/README.md) and
+[desktop](../../visual/desktop.md).
+
+- Every item lives on the server, per person, or for the household for a
+  household item.
+- State is shared. What a person does to an item on one device is
+  stored on the server, and every other device follows.
+
+### What an item holds
+
+| Part | Meaning |
+|---|---|
+| Kind | What it is: a notification from a source, a reminder, an approval, a question from an assistant, a timer, a change that was refused, a notice of a wrong voice match, with a snippet to listen to, for the admins |
+| Time | When it arrived |
+| Section | Needs attention, being worked on, or settled |
+| Needs an answer | Whether it asks for a reply or a yes or no, or only informs |
+| Seen | Whether the person has seen it. It is kept per person, so that seeing an item on the phone clears the dot on the desktop |
+| Snoozed until | When a snoozed item returns, if it is snoozed |
+
+### The three sections
+
+| Section | What is in it |
+|---|---|
+| Needs attention | New things, and snoozed things that are back |
+| Being worked on | What an assistant or a person has started |
+| Settled | What is answered, acknowledged or finished |
+
+- **An item moves by itself** when something happens to it: answering,
+  acknowledging or finishing settles it, starting work on it moves it to
+  being worked on, and the end of a snooze returns it to needs
+  attention.
+- **A person can also move any item by hand.** The server stores the
+  section, so a move on one device shows on all of them.
+- **Within a section, what needs an answer comes first, then the
+  newest.** An item has no separate importance. Its kind only decides
+  whether it needs an answer.
+- **Settled things are kept for a month by default.** The household can
+  change the time. A settled thing older than that leaves Notifications
+  and stays in the history, under the history's own limit. Nothing is
+  erased by this setting. A client shows them per day.
+- **A running timer is under being worked on.** A ringing timer or alarm
+  is under needs attention until it is stopped. A reminder appears only
+  when it is due. See [timers](timers.md).
+- **A change that was refused after it waited** is an item under needs
+  attention, with the person's own value and the one that stands. See
+  [data and sync](data-and-sync.md).
+- **An approval that expired** stays in the settled section, marked
+  expired. See [approvals](approvals.md).
+- **A report of a wrong voice match** gives an item to the admins only,
+  with a short snippet of the wake word to listen to, unless an admin
+  has switched the keeping of snippets off. An admin can
+  forward it to a person as a request to train their voice. See
+  [speaker identification](../voice/speaker-identification.md).
+
+### Actions
+
+| Action | What it does |
+|---|---|
+| Open | Shows the whole item to read. It marks the item seen only: an item that needs no answer is settled by acknowledging it |
+| Acknowledge | Settles an item that needs no answer |
+| Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
+| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
+| Delete | Removes the item |
+
+- **A person can choose what the main action is,** opening or
+  acknowledging. Opening is the default. The choice is kept for the
+  person, with the rest of their settings, and it can also be set for a
+  device, which then wins on that device. See [settings](settings.md).
+- **A notification is answered in Notifications, not on its card on the
+  desktop.** The card does not take input.
+- **A reminder is an item that arrives at its time,** see
+  [timers](timers.md). An approval or a question from an assistant is
+  an item that needs an answer, see [approvals](approvals.md).
+
+### New items and seen
+
+- **A new item stays at the top of its list until it has been seen,**
+  also one that needs no answer. The server stores whether it was seen.
+- **A narrow screen shows a dot on the Overview button** while there is
+  an unseen item and another area is open.
+- **A card at the top right of a wide screen leaves by itself after about
+  8 seconds,** unless the item needs an answer; then it stays until the
+  item is answered. The item is in Notifications either way. Showing and
+  removing the card is the client's work. The item carries whether it
+  needs an answer.
 
 ## Sources
 
@@ -21,13 +104,13 @@ Status: draft.
   so it shows the popup at once. It then forwards the notification to the
   server, where it is routed like any other and kept in history.
 
-## One notification centre, on every personal device
+## Notifications on every personal device
 
-- Every personal device shows the notification centre: the person's own
+- Every personal device shows Notifications: the person's own
   notifications and the household's.
 - **Notifications are controlled from anywhere.** What a person does to a
-  notification on one device, such as dismissing it, holds on all of
-  them. It is one system, not a set of separate inboxes.
+  notification on one device, such as acknowledging or snoozing it,
+  holds on all of them. It is one system, not a set of separate inboxes.
 - **A notification can be acted on from another device,** in the first
   release: replied to, such as a chat message that arrived on the
   desktop, or opened on the device it came from. The action always

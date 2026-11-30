@@ -1,0 +1,155 @@
+# Household tablet
+
+The phone and tablet app set up as a household device: a tablet in a
+room, in kiosk mode. Part of [the clients design](README.md). The look is
+in [the visual design of the tablet](../../visual/tablet.md).
+
+Status: draft. Android is in the first release. iOS follows after it.
+
+## What it is
+
+A second-hand tablet, an iPad or an Android tablet, set up once and left
+running. It is a voice device for everyone in the household, with a
+screen. It is the same app as the [phone app](mobile.md), chosen as a
+household device at set-up. It announces itself to the server or uses an
+admin's invite, and waits for an admin's approval. See
+[pairing](../server/pairing.md).
+
+- **Android:** the app can keep listening for the wake word with the
+  screen off.
+- **iPad:** the app listens while it is open in the foreground, so it runs
+  as a kiosk.
+- **A browser** is not a fallback in the first release. See
+  [voice page](web-voice.md).
+
+Its settings are kept per device, and the admin panel holds those of a
+device that has no settings screen of its own, such as whether it listens
+for a wake word. See [settings](../server/settings.md).
+
+## The idle screen
+
+While nobody uses it, the tablet shows a wallpaper with three things on
+it: a large clock, a few glance bars, and the assistant's figure. A slim
+glass shelf runs along the bottom. The bars are in the shelf and the
+figure stands on it. Text is sized to be read from across a room, and the
+device uses the roomy density.
+
+- **No hint of the wake word is written on it.** A tablet can have several
+  assistants, each with its own wake word.
+- **The wallpaper** comes from a gallery that an admin assigns to this
+  device or to all household devices. It is shown in full while no
+  assistant is active. A wallpaper is only for a household device. When an
+  assistant is active, our own backdrop takes its place as the stage. See
+  [wallpapers](../server/wallpapers.md).
+- **The clock shifts a little now and then,** to protect the screen. This
+  is a timer on the client.
+- **The glance bars** are small flat cards with one fact each, worth a
+  glance: an alarm or a running timer, an urgent item such as an
+  approval, or a list chosen for this tablet, such as the shopping list.
+  The shelf holds up to three of the most pressing: alarms first, then
+  urgent items, then the chosen lists. By default a tablet shows the
+  alarm bar and the bar of urgent items. An admin sets for each tablet
+  which kinds it shows, their order and the pinned bar, and can pin a bar
+  that always shows, for this device, or as a default for all household
+  devices. Any recognised household member, not a guest, may also
+  change the chosen lists by voice. Only household lists can be chosen.
+  A pinned bar takes one of the three places. See
+  [glance bars](../server/glance-bars.md). They show from the device's
+  saved copy while home cannot be reached.
+- **Several assistants.** A tablet shows one figure at a time. Only the
+  assistants assigned to it appear. Small dots under the figure show that
+  there are others. A touch on the dots changes the figure. The assistant
+  that was used last is shown first.
+- **The figure changes by itself** only if that is switched on, for the
+  household or for one device, and then every 10 to 15 minutes. This
+  leaves a character free to play an idle animation. See
+  [character](../voice/character.md).
+
+## Dark
+
+The tablet follows the light in the room, on one screen. The darker the
+room, the darker the same idle screen becomes: the photo is dimmed and the
+figure sleeps, and when the room is fully dark everything is black except
+the clock. The clock is always shown. It is one screen whose parts change
+continuously, not two screens that switch.
+
+A device's settings hold:
+
+- **What drives the darkening:** the light in the room, or hours. A new
+  tablet follows the light in the room. A tablet that cannot measure the
+  light uses the time of day, with hours that can be set.
+- **Which of two night screens it uses:** one that goes black except for
+  the clock, or one that stops with the figure asleep and never goes fully
+  black, such as in a living room.
+- **The hours.**
+
+This is the light and dark setting of the device, with the same options as
+any device. See [the clients](README.md).
+
+**Low-power mode** is that same screen at its darkest: black, at minimum
+brightness, with a dim clock, no glass and a still backdrop. It wakes on
+voice or touch. A black screen alone saves power only on OLED screens.
+
+## A conversation
+
+When an assistant is active it stands on a stage with the whole figure,
+and a column beside it for what was said and any card. The controls are
+Mute, Chat, End and the field to type. See
+[the clients](README.md).
+
+- **The conversation closes** after 30 seconds without speech, and the
+  idle screen returns. The time is set for the whole server, and may also
+  be set per device.
+- **No countdown is shown.** The character winds down before it closes.
+- **The column is empty until something is said,** with one quiet line.
+- **A question to approve that is not answered** stays in Notifications,
+  under what needs attention, when its sheet closes with the conversation.
+  A personal approval asked in the conversation counts silently as No
+  once the conversation stops. An admin approval is never asked on a
+  household device. See [approvals](../server/approvals.md).
+- **Closing does not end the memory.** The assistant remembers the
+  conversation for the person who started it, for two minutes by default.
+  Guests share one memory. See [assistants](../voice/assistants.md).
+- **A recognised person** is named in a chip beside the assistant's name,
+  and the accent changes to the person's own until the conversation ends.
+  See [speaker identification](../voice/speaker-identification.md).
+- **A wrong match is reported** by a touch on the chip, or by saying that
+  the match is wrong. The touch does not offer other people: it only
+  reports. The conversation carries on as a guest, and the admins are
+  told, with a short snippet of the wake word to listen to, unless an
+  admin has switched snippets off. See
+  [speaker identification](../voice/speaker-identification.md).
+- **A voice that is not recognised carries on as a guest,** with a Guest
+  chip, only when the assistant is a guest assistant and guests are
+  allowed on this device and in the household. Otherwise the assistant
+  says that it cannot help. See
+  [identity and sharing](../server/identity-and-sharing.md).
+
+## Areas and settings
+
+- **Four pinned areas** are set by an admin, for this device. Nothing on
+  the tablet marks them as set by an admin, and there is no pencil to
+  change them.
+- **Comfort settings can be changed by anyone at the tablet,** without
+  signing in: volume, brightness, the size of the chat's text, and how
+  dark it gets. They are saved for the device.
+- **Everything else is for an admin,** and is changed in the admin panel
+  only, except the lists on the glance bars, which a recognised
+  household member may also change, by voice or in the tablet's
+  settings. Beyond that, the tablet's own settings hold the comfort
+  settings and nothing
+  else, and the tablet has no sign-in of its own. A voice match is a
+  convenience, not security.
+- **When home cannot be reached,** a bar across the top says so. See
+  [the clients](README.md).
+
+## Without the server
+
+The idle screen, the clock and the cached glance bars keep working. An
+assistant that is opened says in one line that it cannot reach home. A
+timer set on the tablet runs on it and is sent when home is back.
+
+## Open questions
+
+- Can an iPad read the light in the room, as the dark setting needs? This
+  is for research. Without it, an iPad uses the hours.

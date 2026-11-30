@@ -12,8 +12,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
 - The result decides whose permissions the assistant uses.
 - **A person enrols by recording the wake words** of the assistants they
   use. See [wake word](wake-word.md). They can do it on any of their
-  devices that has a microphone: the phone app, the desktop client or a
-  voice page.
+  devices that has a microphone: the phone app or the desktop client,
+  and later a voice page.
 - **Voice data stays on the server.** The recordings and the voiceprint
   made from them are kept there and never leave it. A person can delete
   their own at any time, and they are then no longer recognised.
@@ -33,6 +33,44 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
 
 The expected technology is voice embeddings with sherpa-onnx, matched
 against voices enrolled per person.
+
+## What a household device shows
+
+- **A recognised person is named in a chip** beside the assistant's name,
+  for as long as the conversation lasts. The server sends the device the
+  person's name, photo and accent. An unrecognised voice that carries on
+  as a guest gets a Guest chip. See [colour](../../visual/colour.md).
+- **The device takes the person's accent** while the conversation lasts,
+  and returns to its own or the household's when it ends. An unrecognised
+  voice changes nothing. This holds for a household device only; a
+  personal device shows its owner's accent.
+- **A wrong match is reported on the spot,** by a touch on the chip or by
+  saying that the match is wrong. A report does not choose another
+  person: nobody is given someone else's permissions by a touch or a
+  word. The conversation carries on as a guest, under the rules for
+  guests, and the report is logged with the [summoning](summoning.md)
+  decisions.
+- **A report starts a separate flow.** Every report sends a notice to
+  the admins only, as an item in
+  [Notifications](../server/notifications-and-routing.md). The person the
+  voice was matched to is not told. A short voice snippet of the wake
+  word, from the utterance that was wrongly matched, is kept with the
+  notice, so that an admin can listen and tell who it was.
+- **An admin can forward the notice to a person** as a request to train
+  their voice again, or to train their voice for that specific device
+  when it keeps happening there. Nothing in the report changes the
+  voiceprint.
+- **The snippet is kept by default, only with its notice.** It is
+  removed with the notice, or after 30 days at the latest. Only admins
+  can listen to it. An admin can switch the keeping of snippets off for
+  the household; the notice is then sent without one. See
+  [settings](../server/settings.md).
+- **A report is not a security check.** Recognition is a convenience, so
+  a touch must not open what a sensitive action protects. See
+  [identity and sharing](../server/identity-and-sharing.md).
+- **A report is logged; it is not used to improve recognition.** The
+  snippet is not used to train a voiceprint. Voice data is what a person
+  recorded themselves, and the snippet kept with a notice.
 
 ## Verified and assumed
 

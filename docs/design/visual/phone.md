@@ -37,8 +37,7 @@ Status: agreed.
   [the second phone bar board](examples/phone-bar-board-2.html).
 - **The Overview has no greeting.** Under the top bar is the card of the
   assistant and then the list, which scrolls.
-- **"Settled" is folded.** It is one line with a count, such as "Settled
-  today, 4", and opens on a touch.
+- **"Settled" is open,** as at every width, with a label for each day.
 - **A notification enters the top of the Overview's list.** See
   [the visual design](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it
@@ -52,8 +51,9 @@ Status: agreed.
 - **Talking to an assistant shows the whole figure by default.** The
   character stands on the screen, as on the tablet. See
   [assistant visuals](assistant-visuals.md).
-- **What the assistant shows pops up as a sheet** over the lower part of
-  the screen, such as a list, and the figure stays visible above it.
+- **What the assistant shows pops up as a sheet** low on the screen,
+  such as a list, and everything behind it is dimmed, the figure
+  included.
 - **Talking is like a call,** as in the ChatGPT app. The figure has the
   whole screen, and there are three round buttons at the bottom: Mute,
   Chat and End. This is "Three buttons" on
@@ -83,9 +83,21 @@ Status: agreed.
 - **The sheet of a clipboard item shows its whole content, and where and
   when it was copied.** Its buttons are the actions of the desktop: Copy,
   Open, Save to a file, Pin, Send to a device and Delete.
+- **The Timeline is a rail with the times at its left.** What is coming is
+  above a "Now" mark and what happened is below it, dimmed.
+- **The phone's menu of a held row is the panel of more actions, without
+  keys.** A clipboard item is a row with the icon of its kind, its first
+  words and when it was copied, and a pin on a pinned one.
+
+- **The row of a clipboard item has two lines on a phone:** the text, and
+  under it where and when it came from. While home cannot be reached Send
+  to a device in its sheet is dimmed. An item copied from a password
+  manager is hidden, and pinned items stay in time order with the pin mark.
+- **On an empty day the Timeline keeps the Now mark** with one sentence under
+  it, opens at Now, and runs newest first on each side.
 
 - **While home cannot be reached the character looks as usual.** It is
-  drawn from the figure kept on the phone, in its own colours, and is not
+  drawn from the figure kept on the phone, in its chosen look, and is not
   greyed out. It does not listen, since speech needs home. When the
   person opens the assistant, the character shows its reaction to the
   event "home not reachable", such as a puzzled tilt of the head, beside

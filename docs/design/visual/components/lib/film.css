@@ -1,0 +1,28 @@
+/*
+  The frame of a motion page: one stage of 1280 by 720, made to be watched
+  and recorded. It is not part of any component.
+*/
+html, body { margin: 0; height: 100%; overflow: hidden; }
+.film { width: 1280px; height: 720px; position: relative; overflow: hidden; display: flex; flex-direction: column;
+  font: var(--type-body); color: var(--text); }
+.film-head { position: absolute; left: 40px; top: 28px; display: flex; flex-direction: column; gap: 2px; z-index: 2; }
+.film-head .t { font: var(--type-title); letter-spacing: -.01em; }
+.film-head .s { font: var(--type-label); color: var(--text-2); }
+.film-stage { position: absolute; left: 40px; right: 40px; top: 96px; bottom: 96px; display: grid; place-items: center; }
+.film-foot { position: absolute; left: 40px; right: 40px; bottom: 28px; height: 44px; display: flex; align-items: center; gap: 16px;
+  padding: 0 20px; border-radius: var(--r-md); background: var(--glass-solid); border: 1px solid var(--line); z-index: 2; }
+.film-cap { flex: 1; min-width: 0; font: var(--type-body-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.film-tok { font: var(--type-mono); color: var(--text-2); white-space: nowrap; }
+.reduced-motion .film-head .s::after { content: " · reduced motion"; color: var(--warning); font-weight: 600; }
+
+/* The pointer: a finger's dot, or an arrow. */
+.film-ptr { position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; width: 0; height: 0; transition: opacity 200ms; }
+.film-ptr::after { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 22%, transparent); border: 2px solid color-mix(in srgb, var(--bg) 80%, transparent);
+  box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: transform 120ms ease-out, background 120ms; }
+.film-ptr.down::after { transform: scale(.72); background: color-mix(in srgb, var(--text) 42%, transparent); }
+.film-ptr.mouse::after { left: -2px; top: -2px; width: 20px; height: 26px; border-radius: 0; border: 0; box-shadow: none;
+  background: var(--text); clip-path: polygon(0 0, 0 78%, 24% 60%, 42% 100%, 58% 93%, 41% 54%, 72% 54%);
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.film-ptr.mouse.down::after { transform: scale(.88); background: var(--text); }
+.film-ptr.gone { opacity: 0; }

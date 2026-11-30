@@ -1,0 +1,35 @@
+/*
+  Select. See select.html. Builds on field.css and menu.css.
+  The closed field: .field.field-select (value, then a caret down)  .field-pick (the value)
+  States:  :hover/.is-hover  :focus-within/.is-focus  .is-open  .is-disabled
+           (.is-changed goes on the .field-wrap, as for a text field)
+  The open list: .select-list, which is a .menu under the field, the chosen item ticked.
+  A long list (and on a phone, the same): .menu-scroll inside the list, which scrolls inside the menu,
+  with a faint fade at the cut-off edge. The list never becomes a sheet.
+*/
+.field-select { cursor: pointer; user-select: none; }
+.field-pick { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field-select > svg.ic:last-child { color: var(--text-2); transition: transform var(--t-fast) var(--ease); }
+.field-select.is-open { border-color: var(--accent); background: var(--control-hover); }
+.field-select.is-open > svg.ic:last-child { transform: rotate(180deg); color: var(--text); }
+.field-select.is-disabled > svg.ic:last-child { color: var(--text-3); }
+
+/* The list: the width of the field, a small space under it. A real list is placed by the screen. */
+.select-list { width: 100%; min-width: 0; margin-top: 0; }
+
+/* A long list scrolls inside the menu and is cut off at five and a half items, so that the half item shows there is more. A faint fade softens the cut. */
+.menu-scroll { max-height: calc(var(--control-h) * 5.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - var(--control-h) * .6), transparent); }
+.menu-scroll::-webkit-scrollbar { display: none; }
+.menu-scroll.is-end { -webkit-mask-image: none; mask-image: none; }
+
+/*
+  Motion. See ../motion/fields-and-menus.html.
+  The caret turns (t-fast, above). The list unfolds out of the field: .select-list.menu-pop (menu.css), as wide as the
+  field, so it needs only --ch (the field's height) and --cr (its radius). A chosen value fades in: .is-new on .field-pick.
+*/
+.select-list.menu-pop { --menu-origin: 50% 0; --cr: var(--r-md); }
+/* The more actions menu unfolds out of its small round button at the right: down and to the left (.menu-pop-end, with --cw, --ch and --cr of the button). */
+.field-pick { transition: opacity var(--t-fast) var(--ease); }
+.field-pick.is-new { animation: field-value-in var(--t-fast) var(--ease) backwards; }
