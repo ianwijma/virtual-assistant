@@ -1,0 +1,31 @@
+/*
+  Page head: the top of a settings page: the path, the title and one sentence that explains the page. See page-head.html.
+  The class is .pghead, not .page-head, because the example pages already use .page-head for their own heading.
+  Parts:  .pghead
+          leading (optional, one of): .icon-box.l  .avatar.lg  .figure.pghead-fig (the whole small character, never a head alone)
+          .pghead-main (grows) with .path (the core path; the last part is the page), .pghead-row, .pghead-s (the sentence)
+          .pghead-row: .pghead-t (the title), then a .chip for the status, then .pghead-wait (the count of changes waiting to be sent, at the far end)
+  Forms:  .pghead (medium and wide screens)   .pghead.is-narrow (a narrow screen: only the sentence; the title is in the top bar)
+  Sizes:  the title is type-display (roomy) or type-title (compact); the sentence is type-body.
+  Local custom property: --size on .pghead-fig, the size of the character (44 roomy, 40 compact).
+*/
+.pghead { display: flex; align-items: flex-start; gap: var(--s-4); min-width: 0; padding: var(--s-2) 0 var(--s-3); }
+.pghead > .icon-box, .pghead > .avatar, .pghead > .figure { margin-top: var(--s-1); }
+.pghead-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s-1); }
+.pghead .path { min-width: 0; overflow: hidden; }
+.pghead .path > * { flex: none; }
+.pghead .path b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+.pghead-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s-1) var(--s-3); min-width: 0; }
+.pghead-t { margin: 0; min-width: 0; font: var(--type-display); letter-spacing: -.02em; color: var(--text); overflow-wrap: anywhere; }
+.compact .pghead-t { font: var(--type-title); letter-spacing: -.01em; }
+.pghead-wait { margin-left: auto; }
+.pghead-s { margin: 0; max-width: 64ch; font: var(--type-body); color: var(--text-2); }
+
+/* The character, whole, small. */
+.pghead-fig { --size: calc(var(--s-10) + var(--s-1)); }
+.compact .pghead-fig { --size: var(--s-10); }
+.pghead-fig > .character { --size: inherit; box-shadow: none; }
+
+/* A narrow screen: the title is in the top bar, so the head is the sentence only. */
+.pghead.is-narrow { padding: var(--s-1) var(--pad) var(--s-3); }

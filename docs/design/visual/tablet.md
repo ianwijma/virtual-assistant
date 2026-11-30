@@ -96,6 +96,26 @@ Status: agreed.
   recognised household member, not a guest, can also choose which
   household lists the glance bars show, by voice or in settings.
   Everything else is for an admin.
+- **The shelf has the dots that switch between the figures at its left and
+  up to three glance bars at its right.** A glance bar is a small flat
+  card with an icon and two lines. What fills the last place stays open.
+- **The stage has the captions button,** at the top right of the figure's
+  side. The household tablet shows no count of waiting changes, only the
+  banner.
+- **The title of a glance bar is 17 and its second line 13.** The bar of a
+  ringing timer carries a small Stop button. An urgent glance bar takes the
+  accent, not the danger colour.
+- **A tablet with one assistant shows no dots under the figure.** At night
+  the shelf fades in steps as the room darkens and is gone at the darkest.
+  These and the other details are in
+  [components](components.md#the-composed-components).
 
 ## Open questions
 
+- Should the tablet's welcome step have the languages and the language
+  chip? The admin panel design says the language is chosen on the welcome
+  step, but the tablet mockup has none. Drawn on [the set-up pane
+  page](components/composed/setup-pane.html).
+- What fills the last place of the idle tablet's shelf? The glance bar
+  board shows three ways. Drawn on [the idle shelf
+  page](components/composed/idle-shelf.html).

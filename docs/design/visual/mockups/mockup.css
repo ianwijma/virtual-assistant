@@ -25,3 +25,6 @@ body { margin: 0; }
 .hstack { display: flex; align-items: center; }
 .center { display: grid; place-items: center; }
 .scroll { overflow: hidden; }
+
+/* Notes on a mockup: what a region is, for whoever reads the mockup. */
+.note { font: var(--type-caption); color: var(--text-2); border-left: 2px solid var(--accent); padding-left: var(--s-2); }

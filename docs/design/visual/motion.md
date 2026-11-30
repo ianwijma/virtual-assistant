@@ -56,6 +56,17 @@ Status: agreed. What each toolkit can do is found out during the build.
 - **A part that grows in a state moves nothing around it.** The room for
   its largest state is always kept. What is meant to grow with its
   content, such as a text field, may push what is below it.
+- **The line under the open area of the tab bar stretches to the newly
+  opened area.** Its head leaves first and travels for Base (240 ms) with
+  the standard easing, passing the new place by 4 (one step of the
+  spacing scale, s-1); its tail starts after Fast (140 ms), travels for
+  Base with the same easing and catches up, and the line settles at its
+  own width with the light overshoot. With reduced motion the line does
+  not travel: it fades out and in again at its new place. This is "B" of
+  [the film](components/motion/tab-bar-line.html).
+- **The notification stack opens and folds as in the film.** The deck of
+  cards fans out into the long list and folds back; see
+  [the film](components/motion/notification-stack.html).
 - **The small movements have no tokens of their own yet.** The time
   between things that arrive one after another, and the distance of a
   nudge or a shake, are worked out from the timing and spacing tokens
@@ -97,3 +108,5 @@ added to its address. The owner has approved them.
 In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
+
+None at the moment.

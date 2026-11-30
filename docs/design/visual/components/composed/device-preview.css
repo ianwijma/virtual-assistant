@@ -1,0 +1,73 @@
+/*
+  Device preview: small drawings of the phone, the tablet, the desktop launcher and the admin panel in the chosen accent, so a person
+  sees the accent at work before saving. See device-preview.html. Simplified stand-ins built from tokens: glass, a primary button,
+  the tab bar's line, a toggle. They are pictures, not controls: calm, no motion, no focus.
+  Put the accent class (accent-tide, or accent-own with --accent and --accent-2 set) on .dpv or on a parent; put .light or .dark on
+  .dpv to force a mode. The drawings take the accent through the usual tokens, so the backdrop, the button and the line follow it.
+  Parts:  .dpv (a row of drawings, wrapping)  .dpv-item (a drawing with its name under it)  .dpv-cap (the name)
+          .dpv-dev (the drawing)  with one of  .is-phone  .is-tab  .is-desk  .is-adm
+          inside: .dpv-ln (a line of text; .is-d darker, .is-s short, .is-m medium)  .dpv-btn (the primary button)
+          .dpv-card (a glass card)  .dpv-tog (a toggle, on)  .dpv-sel (the chosen row, accent ground)
+          .dpv-tabs (the tab bar: .dpv-tab stubs, .dpv-tab.is-on and one .dpv-tab-line under it)  .dpv-clock  .dpv-shelf
+          .dpv-side  .dpv-mid  .dpv-pg (the admin panel's three columns)  .dpv-win (the launcher window)
+  Forms:  one device (this phone, or the one device of a page)  all four (the admin panel's household accent)
+  Sizes:  one size for every place: phone 72 x 128, the others 128 x 92. Not density: a picture does not change with it.
+  Words:  .dpv-one (a drawing with words beside it: "This phone")  .dpv.is-boxed (the row on a ground of its own, for forcing light or dark)
+  Local custom properties (need tokens): --pv-phone-w 72, --pv-phone-h 128, --pv-w 128, --pv-h 92.
+*/
+.dpv, .dpv-one { --pv-phone-w: 72px; --pv-phone-h: 128px; --pv-w: 128px; --pv-h: 92px;
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-4) var(--s-5); min-width: 0; }
+.dpv-item { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); margin: 0; }
+.dpv-cap { font: var(--type-caption); letter-spacing: 0; text-transform: none; color: var(--text-2); }
+
+.dpv-dev { position: relative; overflow: hidden; flex: none; width: var(--pv-w); height: var(--pv-h);
+  border-radius: var(--r-sm); box-shadow: 0 0 0 1px var(--line); }
+.dpv-dev.is-phone { width: var(--pv-phone-w); height: var(--pv-phone-h); border-radius: var(--r-md); }
+.dpv-dev > * { position: absolute; }
+.dpv-dev .glass, .dpv-dev .glass-thick { border-radius: var(--r-sm); box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-edge); }
+
+.dpv-ln { position: static; display: block; height: var(--s-1); border-radius: var(--r-full); background: var(--text-3); }
+.dpv-ln.is-d { background: var(--text-2); }
+.dpv-ln.is-s { width: 55%; }
+.dpv-ln.is-m { width: 80%; }
+.dpv-btn { position: static; display: block; height: var(--s-3); width: 40px; border-radius: var(--r-xs); background: var(--accent); }
+.dpv-card { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2); }
+.dpv-card .dpv-btn { width: 100%; margin-top: var(--s-1); }
+.dpv-sel { position: static; display: block; height: var(--s-2); border-radius: var(--r-xs); background: var(--accent-soft); }
+.dpv-tog { position: static; flex: none; width: var(--s-4); height: var(--s-2); border-radius: var(--r-full); background: var(--accent); }
+.dpv-line-row { position: static; display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.dpv-line-row .dpv-ln { flex: 1; }
+
+/* The tab bar: stubs, the open one in the accent with ONE accent line under it. */
+.dpv-tabs { display: flex; align-items: center; justify-content: space-around; align-items: flex-start; padding: var(--s-1) var(--s-1) 0; left: var(--s-1); right: var(--s-1); bottom: var(--s-1); height: var(--s-5); }
+.dpv-tab { position: static; width: var(--s-2); height: var(--s-2); border-radius: var(--r-xs); background: var(--text-3); }
+.dpv-tab.is-on { background: var(--accent); }
+.dpv-tab-line { position: absolute; bottom: 3px; left: calc(var(--s-1) + (100% - var(--s-2)) / 8 - var(--s-1)); width: var(--s-2); height: 2px; border-radius: var(--r-full); background: var(--accent); }
+
+.dpv-clock { left: var(--s-3); top: var(--s-2); width: var(--s-8); height: var(--s-2); border-radius: var(--r-xs); background: var(--text); opacity: .75; }
+.dpv-shelf { left: var(--s-2); right: var(--s-2); bottom: var(--s-2); height: var(--s-3); border-radius: var(--r-full); }
+.dpv-win { left: var(--s-4); right: var(--s-4); top: var(--s-3); bottom: var(--s-3); padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); }
+.dpv-win .dpv-btn { margin-top: auto; }
+.dpv-field { position: static; display: block; height: var(--s-3); border-radius: var(--r-full); background: var(--control); }
+
+.dpv-pg .dpv-btn { margin-top: auto; }
+
+/* Placement in each drawing (the phone, the tablet, the launcher window, the admin panel). */
+.is-phone .dpv-clock { top: var(--s-2); left: var(--s-3); }
+.is-phone .dpv-card.is-a { left: var(--s-2); right: var(--s-2); top: var(--s-5); }
+.is-phone .dpv-card.is-b { left: var(--s-2); right: var(--s-2); bottom: calc(var(--s-5) + var(--s-1) + var(--s-2)); flex-direction: row; align-items: center; gap: var(--s-2); }
+.is-phone .dpv-card.is-b .dpv-ln { flex: 1; }
+.is-tab .dpv-card.is-a { left: var(--s-3); top: var(--s-6); width: 62px; }
+.is-tab .dpv-card.is-b { right: var(--s-3); top: var(--s-6); width: 36px; }
+.is-tab .dpv-card.is-b .dpv-line-row { width: 100%; }
+.is-tab .dpv-shelf { bottom: var(--s-2); }
+.dpv-side { left: var(--s-1); top: var(--s-1); bottom: var(--s-1); width: var(--s-6); padding: var(--s-2) var(--s-1); display: flex; flex-direction: column; gap: var(--s-1); }
+.dpv-mid { left: calc(var(--s-1) * 2 + var(--s-6)); top: var(--s-1); bottom: var(--s-1); width: var(--s-8); padding: var(--s-2) var(--s-1); display: flex; flex-direction: column; gap: var(--s-1); border-radius: var(--r-xs); background: var(--surface); }
+.dpv-pg { left: calc(var(--s-1) * 3 + var(--s-6) + var(--s-8)); right: var(--s-1); top: var(--s-1); bottom: var(--s-1); padding: var(--s-2); display: flex; flex-direction: column; gap: var(--s-1); border-radius: var(--r-xs); background: var(--surface); }
+.dpv-pg .dpv-btn { margin-top: auto; width: 100%; }
+
+/* A drawing with words beside it (one device), and a row on its own ground (light and dark). */
+.dpv-one { flex-wrap: nowrap; display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+.dpv-one .dpv-words { display: flex; flex-direction: column; gap: var(--s-1); font: var(--type-label); color: var(--text-2); min-width: 0; }
+.dpv-one .dpv-words b { color: var(--text); font-weight: 600; }
+.dpv.is-boxed { padding: var(--s-4); border-radius: var(--r-lg); background: var(--bg); color: var(--text); }

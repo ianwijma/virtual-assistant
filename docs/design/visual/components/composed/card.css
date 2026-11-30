@@ -1,0 +1,43 @@
+/*
+  Card: the closed row for one thing (a timer, a notification, a list, a question). See card.html.
+  A card is the core row: put .card on a .row.row-float. This file adds only what the row lacks.
+  Parts:  .card-fig (the whole small figure instead of an icon)  .card-wait (the mark "Waiting to send", in the second line)
+          Large in place: .card-big (put .glass on it too) with .card-head (icon, title, time),
+          .card-num (the big number) and .actions or a list of .check under it.
+  Forms:  .card (glass row, over the backdrop)  .card.card-plain (no glass, inside a glass column)
+          .card.card-inline (in a chat, on the plain surface; put .surface on it, not .glass)
+  States: the row's own: :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus  .is-new  .is-dimmed  .is-lifted
+          .card.is-waiting (the change is kept on the device; the mark shows)
+  Local custom properties: none. The figure's size (--size) is set here from tokens.
+*/
+/* The figure: its whole body, small. Never a head alone. */
+.card-fig { --size: var(--s-5); margin: calc(var(--s-1) / 2) 0; }
+.compact .card-fig { --size: var(--s-4); }
+.card-fig > .character { --size: inherit; box-shadow: none; }
+
+/* Waiting to send: a small cloud with a line through it, before the words. */
+.card-wait { display: flex; align-items: center; gap: var(--s-1); }
+.card-wait svg.ic { width: var(--s-3); height: var(--s-3); }
+
+/* In a glass column the card has no glass of its own: a control ground on the column's glass. */
+.card-plain { background: var(--control); border: 1px solid var(--line); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+a.card-plain:hover, .card-plain.tap:hover, .card-plain.is-hover { background: var(--control-hover); }
+.card-plain.is-new { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control); }
+.card-plain.is-lifted { background: transparent; }
+
+/* In a chat: on the plain surface, as wide as the bubbles allow. */
+.card-inline { max-width: 80%; border: 1px solid var(--line); box-shadow: none; }
+.card-inline.surface { border-radius: var(--r-lg); }
+
+/* Large in place: the content of the sheet, drawn where the card was. Not modal, nothing is dimmed. */
+.card-big { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-lg);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--glass); }
+.card-head { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.card-head > svg.ic { color: var(--text-2); }
+.card-num { font: var(--type-display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.card-big .check { min-height: var(--control-h-sm); }
+.card-big .check-list { display: flex; flex-direction: column; }
+
+/* The outline a lifted card leaves is a little stronger than a hairline, since the dim layer lies over it. */
+.card.is-lifted { border-color: var(--text-3); }

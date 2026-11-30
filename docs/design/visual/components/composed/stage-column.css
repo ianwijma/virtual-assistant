@@ -1,0 +1,34 @@
+/*
+  Stage column: the narrow glass column beside the figure on a wide screen (tablet, voice page, wide app). See stage-column.html.
+  Top to bottom: the conversation (small text), the cards (plain, on the control ground), the chat bar at the foot.
+  Parts:  .stage-room (the stage the figure stands in; the column is placed in it)
+          .stage-col (put .glass-thick on it; add .is-docked to float it at the right of a .stage-room)
+            .conv-scroll holding .chat.conv.is-small   (the conversation: it keeps the room that is left, newest at the foot)
+            .stage-cards (the cards: .card.card-plain rows, or one .card-big.card-plain; as many as fit, then it scrolls)
+            .field-bar.chat-bar.is-in-column            (the chat bar, its glass-column form, at the foot)
+          .stage-col .conv-empty (nothing said yet: "Say something, or type below.")
+  Forms:  .is-hidden is not a form of the column: the Chat button takes the column out, so the figure has the whole stage.
+          Without .is-docked the column is a plain block, as wide as its container (used on pages for showing it alone).
+  States: empty (only .conv-empty and the bar)   talking   with a large card   several rows (the cards scroll)
+          home cannot be reached (a .conv-line.is-danger at the top of the conversation, the bar off)
+  Local custom properties:
+          --stage-col-w      the column's width: 30% of the stage, never under 320 and never over 400
+          --stage-col-inset  the space between the column and the edges of the stage (s-3)
+          --stage-cards-max  the most the cards may take before they scroll: 45% of the column
+*/
+.stage-room { --stage-col-w: clamp(320px, 30%, 400px); --stage-col-inset: var(--s-3); position: relative; }
+
+.stage-col { --stage-cards-max: 45%; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3);
+  border-radius: var(--r-xl); min-height: 0; box-sizing: border-box; width: 100%; }
+.stage-col.is-docked { position: absolute; top: var(--stage-col-inset); right: var(--stage-col-inset); bottom: var(--stage-col-inset);
+  width: var(--stage-col-w); }
+.stage-col > .conv-scroll { flex: 1 1 0; display: flex; flex-direction: column; }
+.stage-col > .conv-scroll > .chat { margin-top: auto; }
+.stage-col > .chat-bar { flex: none; }
+
+.stage-cards { flex: none; max-height: var(--stage-cards-max); overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: var(--s-2); }
+.stage-cards > .card { flex: none; }
+.stage-cards > .card-big { padding: var(--s-3); }
+/* Nothing said yet: the one sentence is centred in the room that is left. */
+.stage-col > .conv-scroll > .chat:has(> .conv-empty) { margin-top: 0; flex: 1; }

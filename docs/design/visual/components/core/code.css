@@ -37,7 +37,7 @@
   Motion. See ../motion/fields-and-menus.html.
   The ring moves from box to box: it fades out of one and into the next (t-fast, above).
   A typed digit pops in with the spring: wrap it in .code-digit.
-  A wrong code may give one short shake: .is-shake on .code (undecided; none in reduced motion).
+  A wrong code gives one short shake: .is-shake on .code (decision 483; none in reduced motion).
 */
 .code-digit { display: block; animation: code-pop var(--t-base) var(--spring) backwards; }
 @keyframes code-pop { from { opacity: 0; transform: scale(.5); } to { opacity: 1; transform: none; } }
