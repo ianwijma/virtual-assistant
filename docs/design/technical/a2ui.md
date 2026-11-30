@@ -8,11 +8,11 @@ Status: draft.
 ## What it is for
 
 A2UI (<https://a2ui.org/>) lets an agent, or our own code, describe a
-screen that a device then draws with its native components. It is a core
+screen that a device then draws with the components of the shared library. It is a core
 part of the system, for two purposes:
 
 - **Building screens quickly.** New screens and features do not each need
-  hand-written UI on every platform.
+  hand-written UI.
 - **Screens made by AI.** An assistant can create a screen on the fly,
   such as a view that answers a request.
 
@@ -43,14 +43,14 @@ form the device can present.
 
 | Tier | What is sent | Example |
 |---|---|---|
-| 1. Command | A plain protocol message; the device uses its own native screen | "Play this URL" opens the native video player |
-| 2. Catalog component | The name of a component built natively once per platform | A timer card, a list, a media player |
+| 1. Command | A plain protocol message; the device uses its own screen | "Play this URL" opens the video player |
+| 2. Catalog component | The name of a component built once in the component library | A timer card, a list, a media player |
 | 3. Generated surface | A screen an agent composes from catalog components | A one-off view that answers a request |
 
 - A common screen, such as a video player, is a command or a catalog
   component, so that its description is not sent every time.
-- A generated surface is kept by the server as a template. Next time only
-  the new data is sent.
+- A generated surface is kept by the server as a template, inside the
+  conversation it was made in, so that later updates send only the data.
 - We add our own catalog on top of A2UI's basic one. The catalog belongs
   to the system, not to [modules](modules/README.md).
 - Catalog components use the same [design tokens](design-tokens.md), so a
@@ -59,21 +59,47 @@ form the device can present.
 
 ## Renderers
 
-| Platform | Renderer |
-|---|---|
-| Android | The official Jetpack Compose renderer |
-| iOS | The official SwiftUI renderer |
-| Desktop | A Rust renderer for Slint, which we expect to write or contribute to |
+The UI of every client is TypeScript, written in React, so every client
+draws described screens with the official renderer for React,
+`@a2ui/react` (Apache-2.0). It is pinned to an exact version, because
+recent versions each changed something incompatibly. We map it onto our
+own components through a catalog. We build against A2UI version 1.0. See
+[clients](clients/README.md).
 
-The Rust renderer is the likely first library we contribute to or create.
-It is kept separate from the application so that others can use it. It
-is on the [list of crates that could be
-published](repository.md#crates-that-could-be-published).
+## How screens are produced
+
+- **The model writes a screen in A2UI's compact text format, "Express".**
+  The server compiles it into A2UI JSON, checks it against our catalog,
+  and sends it back to the model to fix when it is wrong. This is one path
+  for every provider, command-line tools included. See
+  [AI providers](server/ai-providers.md).
+- **The Express compiler is built on the community `a2ui-express` crate
+  if it covers all we need.** That is tried first. If it falls short, we
+  fork it or write our own compiler and checking.
+- **Our own feature screens, such as lists and timers, are A2UI screens**
+  sent by the server and built from our catalog components. The app's
+  frame, navigation, shortcuts and core screens (the launcher, the
+  clipboard, Notifications, window control and sign-in) are plain React.
+  A changed layout then needs only a server update.
+- **Feature screens work while the server cannot be reached, in the
+  clients that store data:** the desktop client and the phone and tablet
+  app. Their layouts ship inside the client build, and the client keeps
+  any newer layout the server sends. The data comes from the device's own
+  copy, so a running timer keeps running and a list can be read and
+  changed. At the next sync, independent changes are all kept. When two
+  changes touch the same item, the first one accepted by the server
+  stands. The admin panel stores nothing in the browser, so its screens
+  need the server. See [data and sync](server/data-and-sync.md) and
+  [lists](server/lists.md).
+- **A very long list is its own catalog component** that takes a data
+  source and loads rows as needed, because A2UI's basic list draws every
+  child.
 
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
-  scale targets, including lists of hundreds of thousands of items.
+  scale targets, including very long lists, such as 100,000 items. The
+  number is an example and not a target.
 - A generated screen may take longer to arrive, but must draw smoothly
   once it does.
 - Actions inside a described screen must work with the keyboard shortcut
@@ -84,7 +110,33 @@ published](repository.md#crates-that-could-be-published).
 Verified on 25 November 2026:
 
 - A2UI's basic catalog includes `Video` and `AudioPlayer`.
-- Official SwiftUI and Compose renderers exist.
+- Official A2UI web renderers exist for React, Lit and Angular.
+
+Verified on 30 November 2026:
+
+- `@a2ui/react` is under the Apache-2.0 licence, is at version 0.16.1,
+  and draws A2UI version 1.0.
+- A2UI's basic list draws every child.
+- Express used about 63% fewer output tokens than A2UI JSON in Google's
+  own test. That is Google's figure.
+
+Verified on 29 November 2026, in
+[GPUI, and A2UI on it](../../reference/gpui.md):
+
+- Version 1.0 of A2UI is the stable specification.
+
+Verified from documentation and source code on 30 November 2026:
+
+- The `a2ui-express` crate is a Rust port of the A2UI project's own
+  Express compiler, under the Apache-2.0 licence. It passes the upstream
+  conformance suite for A2UI 1.0, checks against a catalogue given at
+  run time, depends only on `serde_json` and `thiserror`, and builds for
+  WebAssembly. It has one maintainer and was first published on 22
+  November 2026. See
+  <https://github.com/Niach/a2ui-express-compiler-rust>.
+- The official grammar of Express is `Express.g4` in the A2UI
+  repository. See
+  <https://github.com/a2ui-project/a2ui>.
 
 Assumed, needing a build to confirm:
 
@@ -104,9 +156,10 @@ It depends on the content:
 
 ## Hand-built and described screens
 
-- **The core of a client is hand-built:** whatever must be instant and
-  must work without the server. That is the launcher, the clipboard, the
-  Notifications, window control and sign-in.
+- **The core of a client is hand-built:** the launcher, the clipboard,
+  the Notifications, window control and sign-in. The desktop client and
+  the phone and tablet app also draw the shipped feature screens while the
+  server cannot be reached.
 - **Feature screens are described with A2UI:** lists, timers and the
   like, and everything an assistant shows. A new feature then needs no
   new release of each client.
@@ -114,8 +167,9 @@ It depends on the content:
   page generated from a feature's description is allowed where making
   one by hand is not worth it, so the description must be able to carry a
   settings page, built from the settings fields of the catalog.
-- A generated screen lives in the conversation it was made in. Saving one
-  for reuse is not in the first release.
+- A generated screen lives in the conversation it was made in, where the
+  server keeps it as a template. Saving one for reuse outside that
+  conversation is not in the first release.
 - **A composed screen is recorded.** The server records it in the chat's
   history and in the request timeline of the admin panel. The history
   shows that a screen was composed, and which tools were used, only in an
@@ -179,12 +233,21 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Whether any Rust implementation of A2UI exists, and whether the A2UI
-  project would accept or list one.
-- Whether A2UI suits screens our own code defines locally, and what it
-  costs in latency.
-- How each AI provider produces A2UI screens, including through a
-  command-line tool.
+- Reading: lists and timers work in full while the server cannot be
+  reached, in the clients that store data: the desktop client and the
+  phone and tablet app. A running timer keeps running on the device, a
+  list the device knows is kept on the device, and at the next sync
+  independent changes are all kept, while for two changes to the same
+  item the first one accepted stands. For that, the layouts of our own
+  feature screens ship inside those client builds, and the client keeps
+  any newer layout the server sends. The admin panel stores nothing in
+  the browser.
+- Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+  published 26 November 2026) cover all we need: our own catalogue, the
+  checking, and compiling while the model still writes? This is tried
+  when the server is built.
+- What does the renderer cost in time against plain React? This is
+  measured when it is built.
 - Email, note, feedback preview and media player cards of
   A2UI have no design. They need previews approved before anyone builds
   them. What do they look like?

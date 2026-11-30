@@ -25,8 +25,8 @@ Status: draft. Nothing here is built yet.
   themselves.
 - A **module** is a set of tools an AI agent can call. The features
   behind the tools are part of the system. Assistants are given modules.
-- Everything is written in Rust in one repository, with native shells only
-  where a platform needs them.
+- The core, the server and all logic are written in Rust. The UI is
+  TypeScript. It is one repository.
 
 ## Map of the documents
 
@@ -55,7 +55,7 @@ What some of these documents hold:
   a household tablet, such as the idle screen, glance bars, dark by light
   or by hours, and comfort settings.
 - [design tokens](design-tokens.md): the tokens source format, the
-  generator, the outputs per toolkit, and the bundled fonts, icons and
+  generator, the CSS output, and the bundled fonts, icons and
   sounds.
 
 How the system looks is in [the visual design](../visual/README.md).
@@ -65,15 +65,16 @@ How the system looks is in [the visual design](../visual/README.md).
 | Piece | First release | After it |
 |---|---|---|
 | Server | Linux, on ARM and x86 | macOS, to run it on a work computer |
-| Admin panel | Yes | |
+| Admin panel | Yes, with the core built for the browser, which proves that it builds and runs there | |
 | Voice page | | Comes after the first release, as the app's talking screen in a browser |
 | Desktop client | Linux, on X11 and Wayland | macOS, then Windows |
 | Phone and tablet app | Android | iOS, planned for from the start |
 | System features | Notifications, feedback, lists, timers and reminders, clipboard, new-email notifications, device control | Smart-home control, sealed data and a password manager, a children's role |
 | Speech | Local by default; Deepgram, ElevenLabs and Cartesia as cloud options; English | Other languages, speech on devices |
 
-There is no roadmap yet. The technical details are made clear first, and
-the build order is decided after that.
+There is no dated roadmap. The build order is in
+[the repository layout](repository.md#build-order), and it can change as
+we learn.
 
 ## Open questions
 

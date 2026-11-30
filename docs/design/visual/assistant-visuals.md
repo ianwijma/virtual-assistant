@@ -55,12 +55,12 @@ is how the rest of the design makes room for it.
   thread and are not answered in this work.
 - **The whole screen is the character's canvas.** The character is in
   one space behind and around what a screen shows, like a room.
-- **The character walks; it never jumps.** When something appears on the
-  screen, the character walks to where it is in view again. It does not
-  disappear in one place and appear in another.
-- **The character becomes smaller by walking away,** deeper into the
-  room, and larger by coming closer. That is how it fits where it needs
-  to be.
+- **With full motion the character walks; it never jumps.** When
+  something appears on the screen, the character walks to where it is in
+  view again. It does not disappear in one place and appear in another.
+- **With full motion the character becomes smaller by walking away,**
+  deeper into the room, and larger by coming closer. That is how it fits
+  where it needs to be.
 - **Layouts leave room for a larger figure.** A later figure may need
   more space than the one for now, with arms or a whole body, so no
   screen is fitted tightly around the present shape.
@@ -75,6 +75,17 @@ is how the rest of the design makes room for it.
   character. The earlier list of seven states (idle, listening,
   thinking, speaking, muted, waiting and not recognised) is a starting
   point for that thread.
+- **Three things drive the figure together:** the expression tags in a
+  reply, events (what happens, in the conversation or outside it, such
+  as a notification or a card), and the character's own behaviour model. See [character](../technical/voice/character.md).
+- **The character has a behaviour of its own,** which runs on the device.
+  It walks about, looks around and does its own thing. After a long time
+  with nothing happening it may sleep for a few minutes and wake again.
+  When someone starts to talk to it, it turns, looks at them, may smile,
+  and listens.
+- **On Linux a simpler figure can be chosen as a setting,** for machines
+  where WebGL falls back to drawing in software. See
+  [the desktop client](../technical/clients/desktop.md#glass-over-the-desktop).
 
 ## The routes for the first figures
 
@@ -82,13 +93,24 @@ Research found three routes that fit the licence. None is chosen.
 
 | Route | Gains | Costs |
 |---|---|---|
-| Drawn parts in layers, moved by our own code in the shared core | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
-| A three-dimensional model in the VRM format, drawn by a small renderer of our own in the core | Ready-made expressions and mouth shapes, a free tool to make figures, one file | Graphics work in four clients, more power used on a tablet that is always on, each model's licence must be checked |
+| Drawn parts in layers, moved by our own code | No licence risk, the cheapest, anyone can make a figure with free tools | We write the rigging ourselves, and it looks basic |
+| A three-dimensional model in the VRM format, drawn by a renderer of our own | Ready-made expressions and mouth shapes, a free tool to make figures, one file | Graphics work in the shared web renderer, checked on each engine, more power used on a tablet that is always on, each model's licence must be checked |
 | dotLottie animations with their state machines | A free runtime on every platform, one file | The tools to make them are not open, and moving the mouth with speech is clumsy |
 
 Live2D and Spine are ruled out: their licences do not fit GPLv3 and
 hardware that is sold. Rive's runtimes fit, but its editor is closed
 and paid, so a person could not make their own figure freely.
+
+The figure is drawn by one web renderer shared by every client, and is
+checked on each engine: WebKitGTK on Linux, the Android web view and
+browsers.
+
+In the web UI, a browser route exists for each: a VRM model is drawn with
+three.js and `@pixiv/three-vrm` 3.6 (MIT), layered parts with PixiJS 8
+(MIT) or a plain canvas, and dotLottie with `dotlottie-web` (MIT). This
+is verified from documentation in
+[a JavaScript front end](../../reference/javascript-front-end.md), and
+none was built. The route is still not chosen.
 
 ## Verified and assumed
 
@@ -106,8 +128,7 @@ Verified on 28 November 2026, from each project's own pages:
 Assumed:
 
 - A renderer of our own for a model with blend shapes is a few thousand
-  lines, and Slint can show its output. Slint's interface for this is
-  marked unstable.
+  lines.
 
 ## Open questions
 
@@ -121,7 +142,7 @@ These are for the thread on the character.
   around, or the figure going darker as if the lights went off.
 - With reduced motion, how does the character get from one place to
   another without walking?
-- How much power does a three-dimensional figure use on an old tablet
+- How much power does a three-dimensional figure use on a tablet
   that is on all day? No figures were found.
 
 

@@ -2,12 +2,17 @@
 
 How the look applies to a tablet in a room, in kiosk mode. Part of
 [the visual design](README.md). What it does is in
-[the technical design](../technical/clients/mobile.md).
+[the technical design](../technical/clients/household-tablet.md).
 
 Status: agreed.
 
 ## Design
 
+- **A household tablet is at most about four years old:** an iPad, or an
+  Android tablet on Android 13 or later. Amazon Fire tablets are not
+  supported. See
+  [household tablet](../technical/clients/household-tablet.md) and
+  [phone and tablet app](../technical/clients/mobile.md).
 - **While nobody uses it, the tablet shows the wallpaper,** such as a
   family photo, with three things on it: a large clock, a few small
   glance bars, and the assistant's figure.
@@ -37,6 +42,10 @@ Status: agreed.
   is fully dark everything is black except the clock. The clock is
   always shown. It is one screen whose parts change, so the change is
   smooth.
+- **An iPad may use its camera as a light meter.** This needs the camera
+  permission, and the system's camera indicator shows while a photo is
+  taken. See
+  [household tablet](../technical/clients/household-tablet.md#dark).
 - **How dark it gets can be set.** A tablet can be set to stop with the
   figure asleep and never go fully black, such as in a living room. What
   drives the darkening can be set too: the light in the room, or hours.

@@ -15,16 +15,27 @@ assistant, where this part works. It is to be confirmed in Rust.
   page sets the provider and the household's default language and
   voice. An assistant's own language and voice win.
 - A local model must be enough for the system to work.
-- **The default is a small local model.** A small footprint makes the
-  system easy to adopt, even if accuracy is modest. Set-up then suggests
-  something better: a larger local model, or a cloud provider.
+- **The default is Moonshine** (MIT), a small local model, run through
+  the sherpa-onnx library (Apache-2.0), which has a Rust crate. A small
+  footprint makes the system easy to adopt, even if accuracy is modest.
+  One model transcribes a finished request, once the person has finished
+  their turn; the pauses that end a turn are found by voice activity
+  detection. Finding the wake word uses a different, small and fast model
+  (see below).
+- **The words are not shown while a person speaks.** Only the final text
+  of a turn is shown, since words that still change would confuse.
+- **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs
+  attribution) for bigger machines, then the cloud options. Whisper is
+  allowed (MIT) but does not stream.
 - The first cloud provider is Deepgram.
 - English first, built so that other languages can be added.
-- **It runs on the server only, for now.** Devices send audio to the
-  server. Running it on capable devices can be added later, and the design
-  must not rule that out.
-- Speech to text is not used to detect the wake word. See
-  [wake-word.md](wake-word.md).
+- **Transcribing a request runs on the server only, for now.** Devices
+  send the audio of a request to the server. Running it on capable devices
+  can be added later, and the design must not rule that out.
+- A small, fast model also looks for the wake word in a transcript, for
+  now. It may differ from the model that transcribes requests. On Android
+  it runs on the device; the desktop and a browser stream their audio to
+  the server. See [wake-word.md](wake-word.md).
 
 ## Starting point from the earlier voice assistant
 
@@ -34,7 +45,7 @@ and returns a stream of events:
 | Event | Meaning |
 |---|---|
 | Speech started | The person began to talk |
-| Interim | The words so far, which may still change |
+| Interim | The words so far, which may still change. A provider may leave it out, and no client shows it |
 | Early end of turn | A short silence: the person has probably finished |
 | Turn resumed | The person kept talking after all |
 | End of turn | The person has finished |
@@ -58,7 +69,9 @@ the time from end of turn to first sound from about 510 ms to about
 
 | Model | Licence | Notes |
 |---|---|---|
-| Parakeet-TDT 0.6B v2 | CC-BY-4.0, needs attribution | The default |
+| Moonshine | MIT | The default |
+| Parakeet-TDT 0.6B v3 | CC-BY-4.0, needs attribution | Suggested for bigger machines |
+| Parakeet-TDT 0.6B v2 | CC-BY-4.0, needs attribution | Used in the earlier project |
 | Whisper turbo | MIT | |
 | Zipformer | Apache-2.0 | |
 | Nemotron | NVIDIA's open model licence | Not checked; its archive carries no licence file |
@@ -80,8 +93,20 @@ From its documents only:
   audio and a simulated AI model, never with a real microphone.
 - Word error rates of 13% to 34% on phone-like audio.
 
+Verified from documentation and source code on 30 November 2026:
+
+- sherpa-onnx runs Moonshine and Moonshine v2 only through its offline
+  recogniser. See
+  <https://github.com/k2-fsa/sherpa-onnx/tree/master/sherpa-onnx/csrc>.
+- Moonshine's own streaming models are under the MIT licence for
+  English, but need Moonshine's own library. Its older models for
+  languages other than English are under a non-commercial licence. See
+  <https://github.com/moonshine-ai/moonshine/blob/main/docs/models/available-models.md>.
+
 Assumed, needing a build to confirm:
 
+- The default model is fast enough on a small ARM box. It can change when
+  measured.
 - The same models run fast enough through sherpa-onnx's Rust interface on
   a low-power ARM box.
 
@@ -92,5 +117,4 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which local model is the default, given accuracy, speed on low-power
-  hardware and licence.
+None at the moment.

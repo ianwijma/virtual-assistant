@@ -7,33 +7,40 @@ until the technical details are clear.
 
 ## Layout
 
-One monorepo, with one shared Rust core used by every binary. The tree
-below shows the parts and how they are split; the folders and their
-names are not fixed, see the open questions:
+One monorepo with two workspaces side by side: a Cargo workspace for
+the Rust parts and a pnpm workspace for the TypeScript parts. One shared
+Rust core is used by every binary. The tree below shows the parts and how
+they are split; the folders and their names are not fixed, see the open
+questions:
 
 ```text
-crates/
-  protocol/   # events, device messages, shared types
-  core/       # users, shares, routing, event log, system features
-  modules/    # sets of tools given to assistants
-  voice/      # wake word, speaker identification, speech, voices
-  ai/         # provider layer
-  tailnet/    # remote access backends
-  ui/         # shared screens, A2UI renderer
+crates/        # Rust (Cargo workspace)
+  protocol/  core/  modules/  voice/  ai/  tailnet/
+  bridge/      # the one message interface the UI talks to
+  bridge-wasm/ # the same interface built for the browser (WebAssembly)
+packages/      # TypeScript (pnpm workspace, React)
+  ui/          # the component library
+  screens/     # the shared screens
+  bridge/      # the TypeScript side of the bridge, types generated from Rust
+  tokens/      # CSS generated from the token source
 apps/
-  server/  desktop/  mobile/  web-admin/  web-voice/
+  server/      # Rust
+  client/      # one Tauri 2 project: Linux desktop and Android
+  web-admin/   # TypeScript, with the core built for the browser
+  web-voice/   # TypeScript, later
 docs/
 ```
+
+The component library and the shared screens are written in React.
 
 Crates and binaries are prefixed with the product's name: `heem-`, as
 in `heem-core` and `heem-server`. The crates are parts of this
 workspace and are not published to crates.io on their own.
 
 The token source is the single source of every theme. Our own generator
-turns it into the themes for Slint, SwiftUI, Jetpack Compose and CSS as
-a build step. The token source and the bundled fonts, icons, sounds and
-logo are kept together, apart from the code. The generator is a crate,
-since it is Rust code. See [design tokens](design-tokens.md). English is the only language at
+turns it into CSS as a build step. The token source and
+the bundled fonts, icons, sounds and logo are kept together, apart from
+the code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
 
@@ -41,8 +48,18 @@ into when a second language is added.
 
 - Message types live in the `protocol` crate, which every Rust binary
   imports. There is no code generation between Rust parts.
-- Native shells on phones reach the Rust core through generated bindings
-  (UniFFI).
+- The message types are generated from Rust into TypeScript.
+- The core does all the logic and does no input or output itself.
+  Storage, network, clock and sound are interfaces that each platform
+  fills in. There are no files, sockets, threads or system clock in the
+  core's crates, and nothing in it blocks. See
+  [the Rust core in a browser](../../reference/core-in-the-browser.md).
+- There is one message interface for every UI. CI builds the core for the
+  browser from the first commit.
+- Native Kotlin parts on Android reach the core through bindings generated
+  by UniFFI (MPL-2.0), behind the same message interface the screens
+  use. If UniFFI proves not to work in the build, the bindings are
+  written by hand over JNI with the `jni` crate.
 - A language other than Rust is allowed only in the UI and platform-glue
   layer. See principle 4 in [the overarching design](../README.md).
 
@@ -69,25 +86,73 @@ into when a second language is added.
   listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
 
+### The starting list of crates
+
+These are existing crates, adopted as a start and adjusted while
+building.
+
+| Need | Crate | Licence |
+|---|---|---|
+| Async runtime | `tokio` | MIT |
+| WebSocket | `axum` on the server, `tokio-tungstenite` in the native client, `gloo-net` in the browser | MIT or Apache-2.0 |
+| HTTP | `axum` and `tower-http` | MIT |
+| Types to TypeScript | `serde` and `ts-rs` | MIT |
+| SQLite | `rusqlite`, with `sqlite-wasm-rs` only for the voice page after the first release, if that page keeps data | MIT |
+| Migrations | `rusqlite_migration` | Apache-2.0 |
+| mDNS | `mdns-sd` | Apache-2.0 or MIT |
+| TLS | `rustls`, `rcgen` | Apache-2.0, ISC or MIT |
+| Passcodes and passkeys | `argon2`, `webauthn-rs` | MIT or Apache-2.0; MPL-2.0 |
+| Device keys | `ed25519-dalek`, `x25519-dalek`, `chacha20poly1305` | BSD-3-Clause; BSD-3-Clause; Apache-2.0 or MIT |
+| Audio | `cpal`, `rodio` | Apache-2.0; MIT or Apache-2.0 |
+| Opus | `opus` | MIT or Apache-2.0 |
+| Resampling | `rubato` | MIT or Apache-2.0 |
+| Speech models | `sherpa-onnx` | Apache-2.0 |
+| Echo cancellation | `sonora` | BSD-3-Clause |
+| Time and schedules | `croner`, `jiff` | MIT |
+| Email | `async-imap`, `mail-parser`, `lettre` | MIT or Apache-2.0; Apache-2.0 or MIT; MIT |
+| Tailscale | the official `tailscale` crate (unfinished: no Android yet) | BSD-3-Clause |
+| AI provider clients | `genai` | MIT or Apache-2.0 |
+| MCP | `rmcp` | Apache-2.0 |
+| Logging | `tracing`, with `tracing-web` in the browser | MIT |
+| Configuration | `toml` and `serde` | MIT or Apache-2.0 |
+| Self-update | `self-replace`, `minisign-verify` | Apache-2.0; MIT |
+| HTML cleaning | `ammonia` | MIT or Apache-2.0 |
+| A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
+
+PostgreSQL clients are not needed.
+
+Our own code, where no crate fits:
+
+- the event log and sync;
+- checking and compiling A2UI: the `a2ui-express` crate is tried first
+  when the server is built, and if it falls short we fork it or write our
+  own (see [how screens are produced](a2ui.md#how-screens-are-produced));
+  what the crate covers is a question in [A2UI](a2ui.md#open-questions);
+- driving AI command-line tools;
+- a certificate-pinning verifier;
+- a thin WebSocket wrapper over native and browser;
+- the server's update flow;
+- a small crate that asks a Linux desktop to blur what is behind a window.
+  See [desktop](clients/desktop.md#glass-over-the-desktop).
+
 ### Crates that could be published
 
 These are the crates the design describes as useful to others. The list
 grows as such crates are found.
 
-- **The A2UI renderer for Slint.** A Rust renderer of A2UI, kept
-  separate from the application. It is the likely first library we
-  contribute to or create. See [A2UI](a2ui.md).
-- **The token generator.** It turns the token source into the themes for
-  Slint, SwiftUI, Jetpack Compose and CSS. No existing tool writes
-  Slint. See [design tokens](design-tokens.md).
+- The small crate that asks a Linux desktop to blur behind a window.
+
+The token generator writes only our CSS, which is little to
+publish.
 
 ## Git
 
 - Pull requests go into `develop`. `main` receives releases.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
-- "Virtual Assistant" is a working title. The product name is "Heem",
-  and crates and binaries carry it. App identifiers and the web
-  address are provisional until the web address is chosen.
+- The product name is "Heem", and crates and binaries carry it.
+- The web address is postponed, since nothing in the first release needs
+  one. App identifiers are provisional until it is chosen. An Android
+  app's identifier cannot be changed once the app is published.
 
 ## Review and testing
 
@@ -102,37 +167,66 @@ Speed to a first working product comes before thorough testing.
 
 ## Test machines
 
-Testing happens on the development virtual machine only, for now. It
-should run an Android emulator, to test the app including sound, and
-virtual machines of its own, to test other things such as Linux desktops.
+Testing happens on the development virtual machine, for now, with one
+exception: the first build task runs on the owner's Linux machine. The
+virtual machine can run an Android emulator, to test the app including
+sound, and virtual machines inside it, to test other things such as
+Linux desktops. `/dev/kvm` exists and nested virtualisation is passed
+through (checked on the machine on 30 November 2026; 16 CPUs, 46 GB).
+
+The Rust toolchain, `adb`, the emulator and QEMU are not installed yet.
+Sound is PipeWire with a null sink (assumed until built).
+
+## Build order
+
+1. The first build task on the owner's machine.
+2. The core, the bridge and the message types.
+3. The server, with pairing.
+4. The component library and the admin panel.
+5. The desktop app.
+6. Voice.
+7. The Android app.
+8. The features.
+
+It can change as we learn.
 
 ## No code before planning is finished
 
 The Cargo workspace and CI are created when planning is finished, not
 before.
 
+## Verified and assumed
+
+Verified from documentation and source code on 30 November 2026:
+
+- WebAuthn refuses an IP address as the relying party, and Chromium
+  accepts any host name equal to the page's host, with a certificate
+  from a trusted root. See
+  <https://www.w3.org/TR/webauthn-3/>,
+  <https://chromium.googlesource.com/chromium/src/+/main/components/webauthn/core/browser/webauthn_security_utils.cc>.
+- WebKitGTK has no released WebAuthn support. See
+  <https://bugs.webkit.org/show_bug.cgi?id=205350>.
+
+Assumed:
+
+- Safari and Firefox with a user-installed root behave as Chromium does.
+
 ## Open questions
 
-- Creating a crate against reusing one: per need, which existing crates
-  are used, where a contribution to one is needed, and where our own
-  crate is the only way. For each candidate, whether it is abandoned:
-  recent commits, and issues or pull requests left open for a long time
-  without a reply from a maintainer. This is research still to do.
-- Which of the listed crates are published after the first release, and
-  how publishing works then: the name, the account that owns it on
-  crates.io, who keeps it up, and what it costs the project.
+- Reading: UniFFI is used for the Kotlin bindings if it works in the
+  build. If it does not, the bindings are written by hand over JNI.
 - The layout of the repository as a monorepo of crates and applications,
   with the names of its folders. An agent proposes it when
   implementation starts, since the owner is not a Rust developer and
-  wants guidance.
+  wants guidance. The owner wants this worked out when implementation
+  starts, not in the design phase.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
-  each language, or in each crate and app that uses them.
-- Which web address does the project use?
-- Can the development virtual machine run an Android emulator with sound
-  and virtual machines inside it? Both need virtualisation inside a
-  virtual machine. The Rust toolchain is not installed on it yet either.
-  This is research still to do.
-- The build order of the parts. There is no roadmap yet; it is decided
-  after the technical details are clear.
+  each language, or in each crate and app that uses them. The owner does
+  not want this worked out before a second language is added.
+- Which web address does the project use? heem.com, heem.app, heem.nl
+  and heem.dev are taken. A prefix is likely, such as getheem.com.
+- Do passkeys work with the server's own certificate? They need a secure
+  page and a domain name in the browser. The owner
+  does not want this worked out now.

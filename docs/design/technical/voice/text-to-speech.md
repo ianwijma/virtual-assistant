@@ -13,8 +13,16 @@ assistant, where this part works. It is to be confirmed in Rust.
   The page sets the household's default voice. An assistant's own voice
   wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
-- **The default is a small local voice,** even if it does not sound
-  great. Set-up then suggests a better local voice or a cloud provider.
+- **The default is the Piper voice "ljspeech",** released as
+  public domain by its publisher, run through the sherpa-onnx library (Apache-2.0), which has a
+  Rust crate.
+- **Set-up suggests better ones:** the voices Kokoro-82M (Apache-2.0) and
+  Kyutai Pocket TTS (CC-BY-4.0; each voice has its own licence), then the
+  cloud options. Of the Pocket TTS voices, only those whose own licence
+  allows commercial use are offered. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **The Piper voice "lessac" is not used.** It is trained on restricted
+  data.
 - The first cloud providers are ElevenLabs and Cartesia.
 - Each [assistant](assistants.md) has its own voice.
 - English first, built so that other languages can be added.
@@ -67,8 +75,10 @@ have had no legal review:
 
 Assumed, needing a build to confirm:
 
+- The default voice is fast enough on a small ARM box. It can change when
+  measured.
 - Local voices are fast enough on a low-power ARM box.
 
 ## Open questions
 
-- Which local voices are offered, given quality and licence.
+None at the moment.

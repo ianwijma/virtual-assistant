@@ -59,10 +59,15 @@ device. A household can have several, each a distinct character.
   the whole server, for each person, and by a person for each device.
   The most specific wins: the person's setting for a device, then the
   person's setting, then the server's. See
-  [settings](../server/settings.md). A longer
-  memory, where things are forgotten after about a week, is for later.
-  It needs a design for compacting conversations. With a few minutes no
-  compacting is needed.
+  [settings](../server/settings.md).
+  With a few minutes no compacting is needed.
+- **Long-term memory comes after the first release.** An assistant keeps
+  a fact when a person asks it to remember, or when it proposes one and
+  the person agrees. A person sees, changes and removes their memories
+  in the app. Nothing is forgotten by itself.
+- **A long conversation is summarised for the model** when it no longer
+  fits, and the full text stays in the history. This also comes after
+  the first release.
 - **A person can ask for the same data in two forms:** said out loud, or
   shown on the display.
 - **A household display shows a person's own data when that person
@@ -149,5 +154,4 @@ is used.
 
 ## Open questions
 
-- Long-term memory after the first release: what is kept, when it is
-  forgotten, and how conversations are compacted.
+None at the moment.

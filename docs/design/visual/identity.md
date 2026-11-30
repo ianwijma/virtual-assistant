@@ -39,6 +39,12 @@ Status: agreed. "Heem" is the accepted name.
   [the second name board](examples/name-board-2.html). The boards and
   mockups drawn before it still show the earlier name or the working
   title.
+- **"Heem" and its logo are the owner's trade mark,** not under a free
+  licence. A fork must take another name and replace the logo. See
+  [licensing and hardware](../technical/licensing-and-hardware.md#bundled-assets).
+- **The web address is postponed,** since nothing in the first release
+  needs one. App identifiers are provisional until it is chosen. A published
+  Android app's identifier cannot be changed.
 - **"Hearth" is not the name.** It was chosen from
   [the name and logo board](examples/name-and-logo-board.html) and then
   dropped: Hearth Display sells a family display for the wall under that

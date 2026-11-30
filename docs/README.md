@@ -8,6 +8,11 @@
 | [decisions.md](decisions.md) | The log of decisions, each with the design document it is written into | Append only |
 | [open-questions.md](open-questions.md) | Every open question in one list, for the owner to answer from | Yes |
 | [reference/existing-voice-assistant.md](reference/existing-voice-assistant.md) | Findings from the earlier voice assistant project | Rarely |
+| [reference/gpui.md](reference/gpui.md) | Research into GPUI as a toolkit, and into A2UI on it | Rarely |
+| [reference/ui-toolkits.md](reference/ui-toolkits.md) | A survey of UI toolkits for the desktop, the phones and the web | Rarely |
+| [reference/javascript-front-end.md](reference/javascript-front-end.md) | Research into a JavaScript front end over the Rust core: React Native, web shells, long lists and the character | Rarely |
+| [reference/tauri.md](reference/tauri.md) | Research into Tauri 2 as the shell on Linux and Android, checked against the design language | Rarely |
+| [reference/core-in-the-browser.md](reference/core-in-the-browser.md) | Research into the Rust core compiled to WebAssembly, and what a page cannot do | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents

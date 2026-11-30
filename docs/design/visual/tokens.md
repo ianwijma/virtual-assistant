@@ -8,14 +8,13 @@ screens are built.
 ## Design
 
 - **The tokens are the single source** of every colour, size, shape and
-  timing. Each platform's theme is generated from them: Slint, SwiftUI,
-  Jetpack Compose and CSS.
+  timing. The theme is generated from them as CSS, for every client.
 - **The source is kept in the Design Tokens format** of the W3C
-  community group. A small build step of our own, written in Rust,
-  generates the four themes from it, since no existing tool writes
-  Slint.
-- **A token made from the accent is worked out wherever the accent
-  changes,** so that a part of a screen in another accent, such as the
+  community group. A small build step of our own generates the CSS
+  from it.
+- **The Rust core gives the accent and tells the UI when it changes.**
+- **A token made from the accent is worked out in the UI with CSS,
+  wherever the accent changes,** so that a part of a screen in another accent, such as the
   ring around a person's photo, gets the right soft colour.
 - **A component uses tokens only.** It never holds a colour or a size of
   its own.
@@ -135,7 +134,7 @@ Verified on 28 November 2026, by calculation:
 - The Design Tokens format of the W3C community group reached its first
   stable version, 2025.10, in October 2025, and its resolver module can
   hold a light and a dark value for one token. Style Dictionary, under
-  the Apache 2.0 licence, has no output for Slint.
+  the Apache 2.0 licence.
 
 Assumed, needing a check on real screens:
 

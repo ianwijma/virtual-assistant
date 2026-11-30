@@ -25,9 +25,15 @@ Status: draft.
   character tags. If it sends one anyway, the tag is removed. The same
   holds for an assistant that has no figure and so shows a sound wave.
   See [character](character.md).
-- **A tag takes effect where it stands.** An expression placed in the
-  middle of a reply happens when the speech reaches that point, so the
-  character's movement lines up with what it says.
+- **A tag takes effect where it stands.** Every tag cuts the reply into a
+  new clause, and the device fires the tag when the first audio of that
+  clause starts to play. No timestamps from the voice engine are needed. A
+  cut in the middle of a sentence may sound slightly broken, and that is
+  accepted.
+- **A tag with no audio after it still fires.** A tag at the end of a
+  reply fires when the last clause has finished playing. In a silent
+  typed chat a tag fires when its place in the text is shown, and "keep
+  listening" and "end" fire when the message is complete.
 
 ## Follow-up without the wake word
 
@@ -67,15 +73,16 @@ in normal speech and is easy to cut out of text that is still arriving.
 - The expressions are the nine the visual design names. They drive the
   figure's eyes and head. Whether they are enough for the simple figure
   is in the questions below. See [character](character.md).
-- **Timing:** speech is produced clause by clause. A tag takes effect
-  when the clause after it starts to play on the device.
+- **Timing:** see "A tag takes effect where it stands" and "A tag with
+  no audio after it still fires" above.
 
 ## Open questions
 
 - Whether the nine expression tags are enough to animate the simple
   figure, or whether the character needs more, such as a look in a
-  direction, a gesture or a walk. Behaviours such as a drum roll or a
-  light bulb may instead follow from what happens, and not from a tag.
-  This is for research with the thread on the character.
-- How a tag is lined up with the moment in the speech where it stands.
-  This is research still to do.
+  direction or a gesture. Behaviours such as a drum roll or a light
+  bulb may instead follow from what happens, and not from a tag. Walking
+  about, looking around and sleeping come from the character's own
+  behaviour model and not from tags, so the question is about what the
+  model itself should be able to ask for. This is for research, done with
+  the thread on the character.

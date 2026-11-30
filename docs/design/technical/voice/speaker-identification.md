@@ -29,7 +29,9 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   replayed. It chooses whose calendar to read, but it is never the only
   check on a sensitive action. See
   [identity and sharing](../server/identity-and-sharing.md).
-- It is not needed on a personal device, where the owner is known.
+- It is not needed on a personal device, where the owner is known. The
+  exception is a desktop set to always listen, which answers only its
+  owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
 The expected technology is voice embeddings with sherpa-onnx, matched
 against voices enrolled per person.
