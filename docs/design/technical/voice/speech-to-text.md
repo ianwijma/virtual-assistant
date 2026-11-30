@@ -18,8 +18,10 @@ assistant, where this part works. It is to be confirmed in Rust.
 - **The default is Moonshine** (MIT), a small local model, run through
   the sherpa-onnx library (Apache-2.0), which has a Rust crate. A small
   footprint makes the system easy to adopt, even if accuracy is modest.
-  One model is used. It transcribes a turn once the person has finished,
-  and the pauses that end a turn are found by voice activity detection.
+  One model transcribes a finished request, once the person has finished
+  their turn; the pauses that end a turn are found by voice activity
+  detection. Finding the wake word uses a different, small and fast model
+  (see below).
 - **The words are not shown while a person speaks.** Only the final text
   of a turn is shown, since words that still change would confuse.
 - **Set-up suggests better ones:** Parakeet-TDT 0.6B v3 (CC-BY-4.0, needs

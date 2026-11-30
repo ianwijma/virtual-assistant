@@ -44,7 +44,8 @@ reader, and it does not mirror a mailbox.
   app password. Outlook.com is not one of them: Microsoft requires its
   own sign-in there, so Outlook.com is not supported in the first
   release. "Sign in with Google" is added after the first release. "Sign in
-  with Microsoft" is an idea for later.
+  with Microsoft" is an idea for later, tracked in
+  [issue 12](https://github.com/ianwijma/virtual-assistant/issues/12).
 - **For signing in with Google, each household registers its own app**
   with Google, with guided steps, as Home Assistant and Paperless-ngx
   do. The same holds for Microsoft if that idea is taken up.

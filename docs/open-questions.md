@@ -138,10 +138,11 @@ None at the moment.
 ### Described screens, tokens and the repository
 
 10. Where the translations live, when a second language is added. English
-    is the only language at first, so this is not worked out now: one
-    folder at the root with a text direction for each language, or in each
-    crate and app that uses them. The owner does not want this worked out
-    before a second language is added. [repository]
+    is the only language at first, so this is not worked out now. The
+    strings could sit in one folder at the root with a text direction for
+    each language, or in each crate and app that uses them. The owner does
+    not want this worked out before a second language is added.
+    [repository]
 11. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
@@ -180,9 +181,10 @@ product, not a complete study.
 
 ### Data and settings
 
-13. Whether audio on the device's connection is fast enough, and whether
-    JSON is fast enough for syncing large histories. To be measured when
-    the first devices exist. [protocol]
+13. Whether audio on the same connection is fast enough, or needs a
+    separate audio connection, and whether JSON is fast enough for sync of
+    large histories, or a compact sync format is needed. To be measured
+    when the first devices exist. [protocol]
 
 ### Identity and guests
 
@@ -194,12 +196,12 @@ product, not a complete study.
 
 14. Whether the nine expression tags are enough to animate the simple
     figure, or whether the character needs more, such as a look in a
-    direction or a gesture. Behaviours such as a drum roll or a
-    light bulb may instead follow from what happens, and not from a tag.
+    direction or a gesture. Behaviours such as a drum roll or a light
+    bulb may instead follow from what happens, and not from a tag.
     Walking about, looking around and sleeping come from the character's
-    own behaviour model, so the question is about what the model itself
-    should be able to ask for. Done with the thread on the character.
-    [reply tags]
+    own behaviour model and not from tags, so the question is about what
+    the model itself should be able to ask for. This is for research, done
+    with the thread on the character. [reply tags]
 
 ### Clients
 

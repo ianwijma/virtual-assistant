@@ -14,7 +14,7 @@ only if it is tied to that machine or must respond within a frame.
 |---|---|---|
 | People, roles, shares, routing, settings | Server | The desktop client and the phone and tablet app keep a saved, read-only copy; a setting changed offline waits in the outbox. The admin panel loads system settings from the server each time |
 | Credentials held by the server | Server | Not copied to any device |
-| A person's photo and the pictures of wallpaper galleries | Server | A device keeps the pictures it shows. See [wallpapers](wallpapers.md) |
+| A person's photo and the pictures of wallpaper galleries | Server | The desktop client and the phone and tablet app keep the pictures they show; the admin panel may keep only the signed-in person's own photo. See [wallpapers](wallpapers.md) |
 | Notifications | Server | A desktop is a source and a display |
 | Clipboard | Captured on the device, stored on the server | The device keeps a local index |
 | New email | Server | Kept for a week by default |

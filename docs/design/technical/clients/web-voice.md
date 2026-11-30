@@ -75,8 +75,9 @@ device does and waits for an admin's approval. See
   exception is a household that allows any browser to reach its guest
   assistant: there a guest reaches it without set-up, and a quiet link on
   the page leads to the set-up. Voice also needs HTTPS that this browser
-  already trusts, which means the server's own certificate installed on
-  that device. Without it the guest can type but not talk. See
+  already trusts. That holds either when the household's own certificate is
+  installed on that device, or, once it exists after the first release,
+  through the household's own public name and certificate. Without it the guest can type but not talk. See
   [identity and sharing](../server/identity-and-sharing.md).
 
 ## Voice and chat
@@ -85,7 +86,7 @@ The page folds as the app does: the call, and the call folded into a chat.
 
 - By default the page is spoken to.
 - **A button opens the conversation as text.** It shows what has been said
-  so far and updates live while the person talks.
+  so far. The person's final text is added when their turn has ended.
 - **A person can also chat by typing,** to keep things quiet. The
   assistant then answers in text and does not speak.
 

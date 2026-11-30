@@ -47,4 +47,4 @@ without sealed data.
 
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
-  recovery copy.
+  recovery copy. The earlier answers on this are decisions 122 to 139.

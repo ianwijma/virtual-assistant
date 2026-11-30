@@ -80,7 +80,9 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 - Whether the nine expression tags are enough to animate the simple
   figure, or whether the character needs more, such as a look in a
-  direction or a gesture. Walking about, looking around and sleeping
-  come from the character's own behaviour model and not from tags, so the
-  question is about what the model itself should be able to ask for. This
-  is for research with the thread on the character.
+  direction or a gesture. Behaviours such as a drum roll or a light
+  bulb may instead follow from what happens, and not from a tag. Walking
+  about, looking around and sleeping come from the character's own
+  behaviour model and not from tags, so the question is about what the
+  model itself should be able to ask for. This is for research, done with
+  the thread on the character.

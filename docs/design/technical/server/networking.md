@@ -46,7 +46,9 @@ in the browser and says that the server cannot be reached. See [data and sync](d
 - **A browser that is not set up** can reach the guest assistant when the
   household setting allows guest access. Voice is a separate condition:
   it needs HTTPS that the browser already trusts, which means the
-  server's own certificate installed on that device. A guest on a browser
+  server's own certificate installed on that device. The voice page comes
+  after the first release; the admin panel is the browser client of the
+  first release. A guest on a browser
   without it gets no microphone. A certificate that browsers already
   trust, which the public name per household gives, lifts that. See
   [pairing](pairing.md).

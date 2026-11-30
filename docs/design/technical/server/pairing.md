@@ -105,7 +105,7 @@ screen in a browser, and it is set up like any other device.
    With the server's own certificate authority, a guest on a browser that
    has not installed the certificate gets no microphone. A public name
    per household would lift that, see
-   [networking](networking.md#open-questions).
+   [certificates](networking.md#certificates).
 
 ## Removing a device
 

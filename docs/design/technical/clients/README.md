@@ -195,7 +195,10 @@ until it is answered.
 
 Every client's UI is TypeScript, drawn with the shared component library,
 which is written in React. React Native was ruled out. One reason for
-React is that an official A2UI renderer exists for it. What differs is
+React is that an official A2UI renderer exists for it. Another is that
+one shared implementation means accessibility work, upkeep and fixes are
+done once for every client. A third is that React's ecosystem means less
+has to be built by the project. What differs is
 what holds the UI.
 
 | Client | Shell |

@@ -158,7 +158,7 @@ components that its version knows.
 
 ## Open questions
 
-- Whether audio on the same connection is fast enough, or needs its own.
-  To be measured when the first voice device exists.
-- Whether JSON is fast enough for sync of large histories, or a compact
-  format is needed.
+- Whether audio on the same connection is fast enough, or needs a
+  separate audio connection, and whether JSON is fast enough for sync of
+  large histories, or a compact sync format is needed. To be measured
+  when the first devices exist.

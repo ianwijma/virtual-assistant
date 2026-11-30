@@ -251,7 +251,10 @@ rules above hold for all of them. Each is drawn on its page in
   at its foot as high as the bar, so the last setting can scroll clear of
   it.
 - **While home cannot be reached the bar shows the count with a second line
-  "Save keeps them on this device".** After Save the bar goes, and each
+  "Save keeps them on this device".** This holds for the desktop client and
+  the phone and tablet app. In the admin panel a save needs the server's
+  acknowledgement, and when the server cannot be reached the panel says so
+  and keeps nothing. After Save the bar goes, and each
   changed setting carries the "Waiting to send" mark.
 - **While saving, Discard is dimmed,** and the count stays until saving is
   done.
@@ -440,8 +443,10 @@ rules above hold for all of them. Each is drawn on its page in
 
 - **The banner for home out of reach says "Home cannot be reached. Showing
   the copy from 14:02." with the button Try again.** The banner goes at
-  once when home is back. The thin wait line shows while the waiting
-  changes are sent, and each "Waiting to send" mark goes when its change
+  once when home is back. The banner and the saved copy hold for the
+  desktop client and the phone and tablet app; the admin panel says that
+  home cannot be reached and shows no copy. The thin wait line shows while
+  the waiting changes are sent, and each "Waiting to send" mark goes when its change
   is sent.
 - **The wait line is not shown while home cannot be reached:** the banner
   replaces it.

@@ -21,11 +21,10 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   model runs on the audio, and the wake word is looked for in its text.
   This model may be a different one from the model that transcribes
   requests, chosen for speed over accuracy.
-- **The wake word part is modular,** so that a detector can replace it
-  later: one trained by us, or another project's method.
-- **The detector planned for later is the keyword spotting of
-  sherpa-onnx,** where a wake word is given as text and needs no
-  training. Its published English model was trained on data that is for
+- **The wake word part is modular,** so that a detector can replace the
+  transcript route later. **The detector planned for later is the keyword
+  spotting of sherpa-onnx, with a model the project trains itself.** A
+  wake word is given to it as text and needs no training. Its published English model was trained on data that is for
   non-commercial use, so the project trains that small model itself, on
   data that allows commercial use, before it is shipped. The detector
   itself needs no training per person or per room.
@@ -98,6 +97,7 @@ Assumed, needing a build to confirm:
 A person can train one device on their own voice. From the phone app,
 they choose the device, stand in several places in the room, and say the
 wake words. This helps where a device does not pick a person up well.
+The keyword detector planned for later does not use this training.
 
 ## Measuring wakes
 

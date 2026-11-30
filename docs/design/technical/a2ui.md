@@ -78,8 +78,9 @@ own components through a catalog. We build against A2UI version 1.0. See
   fork it or write our own compiler and checking.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
-  frame, navigation, shortcuts and core screens are plain React. A changed
-  layout then needs only a server update.
+  frame, navigation, shortcuts and core screens (the launcher, the
+  clipboard, Notifications, window control and sign-in) are plain React.
+  A changed layout then needs only a server update.
 - **Feature screens work while the server cannot be reached, in the
   clients that store data:** the desktop client and the phone and tablet
   app. Their layouts ship inside the client build, and the client keeps
@@ -155,9 +156,10 @@ It depends on the content:
 
 ## Hand-built and described screens
 
-- **The core of a client is hand-built:** whatever must be instant and
-  must work without the server. That is the launcher, the clipboard, the
-  Notifications, window control and sign-in.
+- **The core of a client is hand-built:** the launcher, the clipboard,
+  the Notifications, window control and sign-in. The desktop client and
+  the phone and tablet app also draw the shipped feature screens while the
+  server cannot be reached.
 - **Feature screens are described with A2UI:** lists, timers and the
   like, and everything an assistant shows. A new feature then needs no
   new release of each client.
