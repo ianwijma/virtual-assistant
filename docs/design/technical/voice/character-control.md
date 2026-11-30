@@ -600,9 +600,4 @@ Assumed:
 
 ## Open questions
 
-- Reading: "tags and speech should be timed without compromising on the
-  voice" means that the speech is never cut or broken for a tag. A tag
-  does not start a new clause. Its moment is estimated from its place in
-  the text, and exact timings from the voice are used later, where a
-  voice gives them. This replaces the cut of decision 725; a tag with no
-  audio after it still fires, as decision 750 says.
+None at the moment.

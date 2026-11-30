@@ -73,13 +73,21 @@ shared web UI:
 
 | Part | What it holds | Who uses it |
 |---|---|---|
-| `figure`, a Rust crate | Reading and checking a package, the manifest, the skeleton, clips, the layers, the behaviour layer. No graphics | Every client that shows the character, the server (to check an imported figure and to make the prompt's lines from the manifest), and the check tool |
+| `figure`, a Rust crate | Reading and checking a package, the manifest, the skeleton, clips, the layers, the behaviour layer. No graphics. It is also compiled to WebAssembly and runs in the page beside three.js | Every client that shows the character, the server (to check an imported figure and to make the prompt's lines from the manifest), and the check tool |
 | The figure view, a TypeScript module in the component library | The canvas. It loads the `.vrm` with three.js and three-vrm and applies the pose it is given | Every client that shows the character, since every client is the same web UI |
 
 The crate has no graphics code, so the server stays free of it, and the
 logic that decides how the character moves can be tested without a
 graphics card. The module decides nothing about behaviour: it draws the
-pose. Which side runs the spring bones is an open question below.
+pose.
+
+**The pose crosses in the page, and three-vrm runs the springs.** The
+`figure` crate is compiled to WebAssembly and runs in the page beside
+three.js, as the core already builds for the browser (decision 709). Each
+frame it hands the figure view the bones and the face's weights.
+three-vrm runs the spring bones and applies look-at. Our earlier rule
+still holds: springs own the feelers, gills and tails, and clips move only
+the first bone of each such chain.
 
 Everything the character does comes from three places, as in
 [character control](../voice/character-control.md): the AI model's tags,
@@ -345,10 +353,5 @@ Assumed:
 
 ## Open questions
 
-- How does the pose cross from the Rust core to the page each frame, and
-  which side runs the spring bones? three-vrm has its own spring bones
-  and look-at.
-  Suggested answer: the `figure` crate is compiled to WebAssembly and
-  runs in the page beside three.js, as the core already builds for the
-  browser (decision 709). It hands over the bones and the face's weights
-  each frame. three-vrm runs the spring bones and applies look-at.
+
+None at the moment.

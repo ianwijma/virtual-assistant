@@ -22,11 +22,11 @@ scratch export of its model as it then stood).
   implementation can read, and three-vrm reads them as they are.
 - **The posing comes from the Rust core.** The `figure` crate works out
   the bones and the face's weights each frame and hands them to the
-  figure view in the web UI, which draws them. See
-  [the figure framework](README.md).
+  figure view in the web UI, which draws them. The crate runs in the page
+  as WebAssembly. See [the figure framework](README.md).
 - **Springs own the feelers, gills and tails.** Clips and drivers move
   only the first bone of each such chain, as built, and the spring swings
-  the rest.
+  the rest. three-vrm runs the springs.
 
 ## What a figure is, in standard terms
 

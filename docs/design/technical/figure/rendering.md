@@ -42,7 +42,10 @@ change while it is built.
   simpler figure is a setting a person chooses, not something the page
   detects. See [Tauri 2 as the shell](../../../reference/tauri.md).
 - **Bones and face shapes are three.js's own.** It skins the mesh on the
-  graphics card and mixes the face's morph targets there too.
+  graphics card and mixes the face's morph targets there too. The pose
+  comes from the `figure` crate, compiled to WebAssembly and run in the
+  page, as bones and face weights each frame. three-vrm runs the spring
+  bones and applies look-at on top of it.
 
 ## Where the picture goes
 
@@ -227,7 +230,3 @@ Assumed:
   [the desktop client](../clients/desktop.md#the-first-build-task).
 - What is the simpler figure that a person on Linux can choose as a
   setting, where WebGL draws in software?
-  Suggested answer: the same figure drawn more cheaply, as a figure over
-  the budget is: a lower resolution, no outline and the idle frame rate.
-  Where that is still too slow, the still picture, with the ring for the
-  mouth.

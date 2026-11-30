@@ -94,30 +94,6 @@ the owner.
    before updates are removed, and can switch that removal off. [server],
    [visual admin panel]
 
-5. Reading: "tags and speech should be timed without compromising on the
-   voice" means that the speech is never cut or broken for a tag. A tag
-   does not start a new clause. Its moment is estimated from its place in
-   the text, and exact timings from the voice are used later, where a
-   voice gives them. This replaces the cut of decision 725; a tag with no
-   audio after it still fires, as decision 750 says. [reply tags],
-   [character control], [text to speech]
-
-6. How does the pose of the figure cross from the Rust core to the page
-   each frame, and which side runs the spring bones? three-vrm has its
-   own spring bones and look-at.
-   Suggested answer: the `figure` crate is compiled to WebAssembly and
-   runs in the page beside three.js, as the core already builds for the
-   browser (decision 709). It hands over the bones and the face's weights
-   each frame. three-vrm runs the spring bones and applies look-at.
-   (from 2. Next) [figure framework], [figure animation]
-
-7. What is the simpler figure that a person on Linux can choose as a
-   setting, where WebGL draws in software?
-   Suggested answer: the same figure drawn more cheaply, as a figure over
-   the budget is: a lower resolution, no outline and the idle frame rate.
-   Where that is still too slow, the still picture, with the ring for the
-   mouth. (from 3. Later) [figure rendering]
-
 ## 1. Now
 
 None at the moment.
@@ -126,15 +102,15 @@ None at the moment.
 
 ### Described screens
 
-8. Which base components does the catalog hold at the first release, and
+5. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-9. How is what a person enters in a composed card checked and sent back to
+6. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-10. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+7. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -142,7 +118,7 @@ None at the moment.
 
 ### Data and settings
 
-11. Sealed data and a password manager, after the first release: data
+8. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -152,7 +128,10 @@ None at the moment.
 
 ### Voice and the character
 
-12. How much power does the figure use on a tablet that is on all day? It
+9. What is the simpler figure that a person on Linux can choose as a
+   setting, where WebGL draws in software? [figure rendering]
+
+10. How much power does the figure use on a tablet that is on all day? It
    is measured once the figure runs on a tablet. [figure rendering]
 
 ### Clients
@@ -160,18 +139,18 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-13. Where the translations live, when a second language is added. English
+11. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-14. The layout of the repository as a monorepo of crates and applications,
+12. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. The owner wants this worked out when implementation
     starts, not in the design phase. [repository]
-15. Which web address does the project use? heem.com, heem.app, heem.nl
+13. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 

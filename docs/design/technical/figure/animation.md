@@ -77,8 +77,11 @@ the face. Each layer works on the result of the layers before it.
 
 This is the order three-vrm uses too: the humanoid, look-at,
 expressions, node constraints, then spring bones. three-vrm draws the
-figure and has its own spring bones and look-at; which side runs the
-springs and the look-at is an open question below.
+figure and has its own spring bones and look-at. The `figure` crate,
+compiled to WebAssembly and run in the page, works out layers 1 to 7 and
+hands over the bones and the face's weights each frame. three-vrm runs
+layer 8, the springs, and applies look-at for the eyes, as the last step
+of its own update. Clips move only the first bone of each spring chain.
 
 The six layers of [character control](../voice/character-control.md) map
 onto these: state is the base; movement is locomotion and turning;
@@ -162,7 +165,7 @@ made by the framework from a few numbers, each frame.
 | Hovering and flying, where a figure has them as tags | Authored pose, computed bob | A slow rise and fall while it hovers, with the wings beating |
 | Wings, gills, tail | Computed | Drivers; see [figure data](figure-data.md) |
 | Breathing, blinking | Computed | A slow swell of the chest; a blink every few seconds, at random |
-| Swinging parts | Computed | VRM spring bones |
+| Swinging parts | Computed | VRM spring bones, run by three-vrm |
 
 **Details that matter:**
 
@@ -186,7 +189,7 @@ made by the framework from a few numbers, each frame.
   15 at most 5. A bee's buzz is drawn as a beat at that limit, five a
   second, with no blur, not as two hundred beats a second.
 - **Springs run at a fixed step** of 60 a second, whatever the frame
-  rate, so they swing the same on every device. They are measured from
+  rate (the figure view steps three-vrm's springs by it), so they swing the same on every device. They are measured from
   the hips, so that walking does not whip them, and they are reset to
   rest when the figure is loaded or fades to a new place.
 
@@ -343,10 +346,5 @@ Assumed:
 
 ## Open questions
 
-- How does the pose cross from the Rust core to the page each frame, and
-  which side runs the spring bones? three-vrm has its own spring bones
-  and look-at.
-  Suggested answer: the `figure` crate is compiled to WebAssembly and
-  runs in the page beside three.js, as the core already builds for the
-  browser (decision 709). It hands over the bones and the face's weights
-  each frame. three-vrm runs the spring bones and applies look-at.
+
+None at the moment.
