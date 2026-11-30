@@ -73,6 +73,9 @@ own components through a catalog. We build against A2UI version 1.0. See
   and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
+- **The Express compiler is built on the community `a2ui-express` crate
+  if it covers all we need.** That is tried first. If it falls short, we
+  fork it or write our own compiler and checking.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens are plain React. A changed
@@ -237,9 +240,10 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
-- Is the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
-  published 26 November 2026) good enough to build the Express compiler
-  on, or do we write the compiler and the checking ourselves?
+- Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+  published 26 November 2026) cover all we need: our own catalogue, the
+  checking, and compiling while the model still writes? This is tried
+  when the server is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
 - Email, note, feedback preview and media player cards of

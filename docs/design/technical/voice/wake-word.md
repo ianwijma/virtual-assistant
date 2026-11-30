@@ -23,6 +23,12 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   requests, chosen for speed over accuracy.
 - **The wake word part is modular,** so that a detector can replace it
   later: one trained by us, or another project's method.
+- **The detector planned for later is the keyword spotting of
+  sherpa-onnx,** where a wake word is given as text and needs no
+  training. Its published English model was trained on data that is for
+  non-commercial use, so the project trains that small model itself, on
+  data that allows commercial use, before it is shipped. The detector
+  itself needs no training per person or per room.
 - **A device can override it.** A device can use a different wake word for
   an assistant. This is expected to be rare, so the setting sits in an
   advanced section.
@@ -103,5 +109,4 @@ wake words. This helps where a device does not pick a person up well.
 
 ## Open questions
 
-- Which detector replaces the transcript route, and whether training per
-  person or per room helps. This is for after the first release.
+None at the moment.
