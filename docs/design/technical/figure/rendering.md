@@ -20,10 +20,9 @@ change while it is built.
   figure flat, is a material and a pass over the picture, on the same
   model and clips, and comes after the first release. See
   [assistant visuals](../../visual/assistant-visuals.md).
-- **On Linux a simpler figure is a setting,** for machines where WebGL
-  falls back to drawing in software. This weaker form is accepted for now
-  and looked at again after the first builds. See
-  [the desktop client](../clients/desktop.md#glass-over-the-desktop).
+- **The same figure is drawn on every machine.** There is no simpler
+  figure and no setting for one. A machine whose WebGL is too slow is
+  met by the ladder under [When it cannot be drawn](#when-it-cannot-be-drawn).
 
 ## Where it is drawn
 
@@ -39,8 +38,8 @@ change while it is built.
   [a JavaScript front end](../../../reference/javascript-front-end.md).
 - **WebGL can fall back to drawing in software without an error,** in
   WebKitGTK, and the page cannot read which graphics card it has. So the
-  simpler figure is a setting a person chooses, not something the page
-  detects. See [Tauri 2 as the shell](../../../reference/tauri.md).
+  page cannot tell that it is slow from the graphics card. It reads the
+  frame time it measures, and the ladder below applies. See [Tauri 2 as the shell](../../../reference/tauri.md).
 - **Bones and face shapes are three.js's own.** It skins the mesh on the
   graphics card and mixes the face's morph targets there too. The pose
   comes from the `figure` crate, compiled to WebAssembly and run in the
@@ -60,9 +59,9 @@ change while it is built.
 
 **Glass over the figure.** The whole screen is the character's room, so
 the glass column or a sheet may lie over it. In the web UI that is CSS
-glass over the figure's canvas. Whether it blurs the figure right on each
-engine, and at what cost, is an open question below; the first build task
-holds a test page for it. See
+glass over the figure's canvas. It blurs the figure's canvas, like
+anything else behind it. The first build task holds a test page where
+this is seen on each engine. See
 [the desktop client](../clients/desktop.md#the-first-build-task).
 
 ## The look, and where a style would go
@@ -114,7 +113,9 @@ and need only the cut-out edge, as built. Four pieces are cheap to sort.
 ## Frame rate and power
 
 A household tablet is on all day. The figure must cost almost nothing
-while nothing happens.
+while nothing happens. The power it uses is not measured or designed for
+now; the frame rates below stay as written, and a problem is fixed when
+it shows up.
 
 | Situation | Frames a second |
 |---|---|
@@ -178,8 +179,7 @@ The ladder, from the best to the plainest, as in
 [the figure framework](README.md#when-something-fails):
 
 1. The live figure.
-2. The simpler figure, where a person on Linux has chosen it because
-   WebGL draws in software.
+2. The same figure drawn more cheaply, when it is over the budget.
 3. The figure's still picture.
 4. The plain form: a ring that moves with the sound.
 
@@ -217,16 +217,10 @@ Assumed:
 - That glass over a canvas the size of the figure costs less than over
   one the size of the screen.
 - That 8 ms a frame on a tablet of about five years old keeps it cool.
-  The power a figure uses all day is an open question below, to be
-  measured.
+  The power a figure uses all day is not measured or designed for now.
+  A problem is fixed when it shows up.
 
 ## Open questions
 
-- How much power does the figure use on a tablet that is on all day? No
-  figures were found. It is measured once the figure runs on a tablet.
-- Can CSS glass blur the figure's canvas in each web engine, and at what
-  cost? The first build task holds a test page for CSS glass over the
-  figure's canvas (decision 730). See
-  [the desktop client](../clients/desktop.md#the-first-build-task).
-- What is the simpler figure that a person on Linux can choose as a
-  setting, where WebGL draws in software?
+
+None at the moment.

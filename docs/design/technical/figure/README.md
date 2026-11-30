@@ -132,7 +132,7 @@ figure view gets the same things everywhere.
 | Visibility | Nothing is drawn when nobody can see it | The page visible or hidden; on Android also the screen off and low-power mode, from the app |
 | Touch and pointer | A touch on the figure, for a small reaction | Pointer events on the canvas |
 | The audio position | The mouth must follow the sound that is heard now, not the sound that was sent | How far playback has got, and the output's delay, from the device's audio |
-| Settings | Reduced motion, light or dark, a slower frame rate, the simpler figure on Linux | From the device's settings and ours |
+| Settings | Reduced motion, light or dark, a slower frame rate | From the device's settings and ours |
 
 **The core gives back:**
 
@@ -212,7 +212,7 @@ still talk, and the controls on the screen still show the state.
 | The figure is not on the device at all | The figure's still picture, if it is kept; otherwise the plain form, a ring that moves with the sound | Logged |
 | The figure is over the budget for this device | It is drawn more cheaply: lower resolution, no outline, a lower frame rate. Far over it, the still picture | A warning on the figure's page in the admin panel |
 | WebGL 2 cannot start in the web view | The still picture, with the mouth's movement shown by the ring | The device reports its "Character" capability as a still view, so the model is offered fewer tags. It tries again the next time the view is opened |
-| WebGL falls back to drawing in software, as can happen in WebKitGTK on Linux | The simpler figure, chosen as a setting, as in [the desktop client](../clients/desktop.md#glass-over-the-desktop) | It is looked at again after the first builds |
+| WebGL falls back to drawing in software, as can happen in WebKitGTK on Linux | The same figure, drawn more cheaply as in the row on the budget above, and then the still picture | The measured frame time decides; there is no setting for it |
 | The WebGL context is lost, such as when Android takes the graphics back in the background | Nothing, until the view is shown again | The figure is loaded again from the kept package |
 
 - **The three first figures come with the app,** in every client's

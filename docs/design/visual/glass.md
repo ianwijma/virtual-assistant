@@ -50,9 +50,10 @@ Status: agreed.
   content, such as a menu over a list, gets a thicker tint and no blur,
   because a canvas cannot read the page's other content in WebKitGTK.
   See [desktop](../technical/clients/desktop.md).
-- **Where the blur fails on Linux, the glass shows the flat tint,** and
-  the figure has a simpler form, as a setting. This is accepted for now
-  and looked at again after the first builds.
+- **Where the blur fails on Linux, the glass shows the flat tint.** This
+  is accepted for now and looked at again after the first builds. The
+  figure has no simpler form. Glass over the figure blurs the figure's
+  canvas, like anything else behind it.
 - **The launcher's glass stays as designed over any desktop.** Its text
   can be hard to read over some windows, and that is accepted for now.
   Thickening the glass by what is behind it is an idea for after the

@@ -209,9 +209,9 @@ later. The figures can be improved later.
   with nothing happening it may sleep for a few minutes and wake again.
   When someone starts to talk to it, it turns, looks at them, may smile,
   and listens.
-- **On Linux a simpler figure can be chosen as a setting,** for machines
-  where WebGL falls back to drawing in software. See
-  [the desktop client](../technical/clients/desktop.md#glass-over-the-desktop).
+- **The same figure is drawn on every machine.** There is no simpler
+  figure and no setting for one. See
+  [rendering](../technical/figure/rendering.md#when-it-cannot-be-drawn).
 
 ## The routes for the first figures
 

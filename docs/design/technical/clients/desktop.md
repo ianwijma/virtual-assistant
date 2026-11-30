@@ -192,9 +192,9 @@ real desktop depends on the desktop. See [glass](../../visual/glass.md).
   processor. On a transparent window with an NVIDIA card it is
   unreliable, and the flat tint shows. These are properties of the CSS
   candidate. The other is one canvas that draws the blur on the graphics
-  card. The weaker forms of the glass and the figure are accepted for
-  now: the flat tint where the blur fails, and a simpler figure as a
-  setting. They are looked at again after the first builds. See
+  card. The weaker form of the glass is accepted for now: the flat tint
+  where the blur fails. It is looked at again after the first builds.
+  The figure has no simpler form; the same figure is drawn everywhere. See
   [the first build task](#the-first-build-task).
 - **On Linux the real desktop behind the window** is blurred by a small
   crate of our own that asks the desktop for it, following the Tauri app
@@ -292,7 +292,7 @@ core.
 
 The first build task is the launcher, with the glass and the figure, in
 Tauri 2 on the owner's own Linux machine. Its aim is to see the weaker
-forms of the glass and the figure before more is built on it. A long
+form of the glass and the figure before more is built on it. A long
 list is part of the task too. The owner's
 machine has the oldest WebKitGTK of the distributions checked, 2.50.4,
 which looks frozen.

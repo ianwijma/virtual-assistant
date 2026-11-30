@@ -128,29 +128,24 @@ None at the moment.
 
 ### Voice and the character
 
-9. What is the simpler figure that a person on Linux can choose as a
-   setting, where WebGL draws in software? [figure rendering]
-
-10. How much power does the figure use on a tablet that is on all day? It
-   is measured once the figure runs on a tablet. [figure rendering]
 
 ### Clients
 
 
 ### Described screens, tokens and the repository
 
-11. Where the translations live, when a second language is added. English
+9. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-12. The layout of the repository as a monorepo of crates and applications,
+10. The layout of the repository as a monorepo of crates and applications,
     with the names of its folders. An agent proposes it when
     implementation starts, since the owner is not a Rust developer and
     wants guidance. The owner wants this worked out when implementation
     starts, not in the design phase. [repository]
-13. Which web address does the project use? heem.com, heem.app, heem.nl
+11. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -185,7 +180,7 @@ product, not a complete study.
 
 ### Data and settings
 
-16. Whether audio on the same connection is fast enough, or needs a
+12. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -198,7 +193,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-17. How is a tag lined up with the moment in the speech where it stands,
+13. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -208,22 +203,18 @@ product, not a complete study.
     then decisions 839 and 840 stand: the moment is estimated from the
     tag's place in the text. [reply tags], [text to speech]
 
-18. Can CSS glass blur the figure's canvas in each web engine, and at what
-   cost? The first build task holds a test page for CSS glass over the
-   figure's canvas (decision 730). [figure rendering]
-
 ### Clients
 
 ### Described screens, tokens and the repository
 
-19. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+14. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-20. Do passkeys work with the server's own certificate? They need a secure
+15. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-21. What does the renderer cost in time against plain React? This is
+16. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -239,7 +230,7 @@ detail.
 
 ### The glass
 
-22. Can the launcher find out how bright the windows behind it are? This
+17. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -250,7 +241,7 @@ detail.
 
 ### Shape, spacing and icons
 
-23. Which icons are added to the set? Builders missed: a phone (a call),
+18. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -260,18 +251,18 @@ detail.
 
 ### Tokens and components
 
-24. Email, note, feedback preview and media player cards
+19. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-25. Should the tablet's welcome step have the languages and the language
+20. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-26. Should a bar over text be more solid where glass cannot be blurred?
+21. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-27. What does a touch on the person's chip during a call offer? The tablet
+22. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -281,13 +272,13 @@ detail.
 
 ### The clients
 
-28. How does a person reach the settings of the voice page, which has no
+23. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-29. What fills the last place of the idle tablet's shelf? The glance bar
+24. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-30. What does the All chip open in the launcher? The launcher head page
+25. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
