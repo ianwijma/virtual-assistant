@@ -215,7 +215,10 @@ product, not a complete study.
     research compares this with other ways, such as timings from the
     voice engine and lining the text up with the audio afterwards. Until
     then decisions 839 and 840 stand: the moment is estimated from the
-    tag's place in the text. [reply tags], [text to speech]
+    tag's place in the text. The owner finds this important and wants
+    it researched early, beside the set-up and the contracts. If the
+    research finds it too hard, building it is postponed. [reply tags],
+    [text to speech]
 
 ### Clients
 

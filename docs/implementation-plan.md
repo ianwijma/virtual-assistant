@@ -117,7 +117,8 @@ Running beside them:
   - which model finds the wake word and which matches a speaker, with
     their licences;
   - whether `a2ui-express` covers what we need;
-  - lining a tag up with the speech.
+  - lining a tag up with the speech. The owner wants this one early.
+    Building it can be postponed if the research finds it too hard.
 - **Design threads:** the screens (level 3 of the component library)
   and the four cards that have no design. They are needed in stages 4
   and 5.
