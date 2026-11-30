@@ -23,19 +23,6 @@ Done when: The reading stands or is corrected.
 
 Design: [open-questions](open-questions.md).
 
-### Tokens and Tailwind
-
-Needs the owner.
-
-- How the tokens reach Tailwind.
-- What happens to the approved CSS of the component pages.
-
-Needs: Nothing.
-
-Done when: The suggested answer is approved or changed.
-
-Design: [repository](design/technical/repository.md), [design-tokens](design/technical/design-tokens.md).
-
 ### The plan
 
 Needs the owner.

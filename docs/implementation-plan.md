@@ -55,7 +55,6 @@ These are needed before code starts. They are listed under
 [Open questions](#open-questions), most with a suggested answer:
 
 - that code may start now;
-- how the tokens reach Tailwind;
 - the plan itself.
 
 One decision sits in another thread and holds part of stage 3:
@@ -280,8 +279,3 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
-- How do the tokens reach Tailwind, and what happens to the approved
-  CSS of the component pages? Suggested answer: the generator writes
-  the CSS custom properties and a Tailwind theme that points at them.
-  The component pages stay in `docs/` as the approved picture each
-  component is checked against, and are not shipped.

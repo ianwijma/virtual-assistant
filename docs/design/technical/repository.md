@@ -66,8 +66,10 @@ For TypeScript:
   Bun, and Yarn only if nothing else does. pnpm is not used.
 - **Vite, React and TypeScript** build the UI. Its few tests run in
   Vitest. Biome formats and checks the TypeScript.
-- **Tailwind CSS** styles most of the components, with its theme made
-  from the tokens. **Motion** (once Framer Motion, MIT) moves them.
+- **Tailwind CSS** styles most of the components. Its theme is made
+  from the tokens, see [design tokens](design-tokens.md). The approved
+  component pages with their hand-written CSS stay in `docs/` as the
+  picture each component is checked against, and are not shipped. **Motion** (once Framer Motion, MIT) moves them.
 - **Components are developed in isolation, in Storybook.** Each
   component of the library has its stories, which is how a component is
   checked against its approved page. The library is written so that
@@ -294,13 +296,6 @@ Assumed:
   does not work with it.
 - Reading: "most of it" in Tailwind means that the glass and the few
   styles Tailwind cannot express stay as hand-written CSS.
-- How do the tokens reach Tailwind, and what happens to the approved
-  CSS of the component pages? Suggested answer: the generator writes
-  the CSS custom properties, as now, and a Tailwind theme that points
-  at them, from the same source. The components use Tailwind classes
-  that resolve to tokens. The component pages with their CSS stay in
-  `docs/` as the approved picture each component is checked against,
-  and are not shipped.
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" ends when
   [the implementation plan](../../implementation-plan.md) is agreed.
