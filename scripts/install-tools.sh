@@ -48,6 +48,9 @@ for arg in "$@"; do
   esac
 done
 
+# Check mode only reports: rustup must not install a toolchain when probed.
+[ "$MODE" = check ] && export RUSTUP_AUTO_INSTALL=0
+
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO"
 
@@ -251,11 +254,14 @@ EOF
 hook_bashrc() {
   local rc="$HOME/.bashrc" line tmp
   line=". \"\$HOME/.heem-dev-env\""
+  # A symlinked ~/.bashrc (dotfile managers): write to its target, keep the link.
+  rc="$(readlink -f "$rc")"
   if [ -f "$rc" ] && grep -qF -- "$line" "$rc"; then return 0; fi
   say "Adding the env file to $rc"
   tmp="$(mktemp)"
   { echo "$line"; [ -f "$rc" ] && cat "$rc"; true; } >"$tmp"
-  mv "$tmp" "$rc"
+  cat "$tmp" >"$rc" # not mv: keeps the file's mode and owner
+  rm -f "$tmp"
 }
 
 # ---- Verification -----------------------------------------------------------

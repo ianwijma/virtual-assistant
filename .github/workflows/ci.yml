@@ -4,10 +4,14 @@ on:
   pull_request:
   push:
     branches: [develop, main]
+  # Called by release-candidate.yml.
+  workflow_call:
 
+# In a called run `github.workflow` is the caller's name, so the group never
+# matches a PR or push run; a release's checks are never cancelled.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 permissions:
   contents: read
@@ -44,7 +48,7 @@ jobs:
         run: cargo fetch --locked
 
       - name: Install TypeScript dependencies
-        run: bun install --frozen-lockfile
+        run: just install
 
       - name: Formatting
         run: just fmt-check

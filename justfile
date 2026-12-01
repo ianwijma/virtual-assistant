@@ -27,9 +27,10 @@ check:
     @just unused
     @echo "==> all checks passed"
 
-# Install the Bun dependencies from the lockfile.
+# Install the Bun dependencies from the lockfile, for every platform, so the
+# licence check sees the whole locked graph.
 install:
-    bun install --frozen-lockfile
+    bun install --frozen-lockfile --cpu='*' --os='*'
 
 # Apply formatting.
 fmt:

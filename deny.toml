@@ -4,7 +4,8 @@
 # that. A new licence is added here only after checking it allows both.
 [licenses]
 allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "MPL-2.0", "Unicode-3.0"]
-# Our own crates are `publish = false` and carry no licence field yet.
+# Our own crates are GPL-3.0-or-later (not in the list above, which is for
+# third-party code) and `publish = false`, so they are not checked.
 private = { ignore = true }
 
 [advisories]

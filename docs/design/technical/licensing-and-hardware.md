@@ -7,7 +7,8 @@ Status: draft.
 
 ## Licence
 
-- The project is open source under GPLv3.
+- The project is open source under GPLv3. Our own code is under "GPLv3
+  or later": every crate and package carries `GPL-3.0-or-later`.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
@@ -117,9 +118,3 @@ Known traps, from the earlier voice assistant:
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
-
-## Open questions
-
-- Is our own code "GPLv3 only" or "GPLv3 or later"? The crates carry no
-  licence field until this is answered, and the licence check skips
-  them.

@@ -41,7 +41,10 @@ A goal that says "by the rules" means these.
    wired by the package that owns that root, and the server's database
    migrations by the package that owns `apps/server/migrations`. Add
    your own module or migration file, and ask for the wiring through a
-   small pull request of its own.
+   small pull request of its own. A new dependency is the exception:
+   add its line at the root in your own pull request, in alphabetical
+   order. Only a change to an existing version goes in a small pull
+   request of its own.
 5. **Build against the fakes.** Do not wait for another thread's real
    part.
 6. **Test little.** Write the tests the change needs to be trusted. Run
@@ -763,8 +766,3 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Who may add a dependency at the root, now that every version is
-  declared once in the root `Cargo.toml` and `package.json`?
-  Suggested answer: every thread adds the lines it needs in its own
-  pull request, kept in alphabetical order. Only a change to an existing
-  version goes in a small pull request of its own.

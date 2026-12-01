@@ -1,6 +1,7 @@
 {
   "name": "heem",
   "private": true,
+  "license": "GPL-3.0-or-later",
   "workspaces": {
     "packages": [
       "packages/*",

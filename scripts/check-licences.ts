@@ -39,17 +39,40 @@ export function allowed(expr: string): boolean {
     }
     return r;
   };
+  // A term is `X` or `X WITH Y`; the whole string must be in ALLOWED.
   const atom = (): boolean => {
     const t = tokens[i++];
     if (t === "(") {
       const r = or();
-      i++; // ")"
+      if (tokens[i++] !== ")") throw new Error("missing )");
       return r;
     }
-    return t !== undefined && ALLOWED.has(t);
+    if (
+      t === undefined ||
+      t === ")" ||
+      t === "OR" ||
+      t === "AND" ||
+      t === "WITH"
+    ) {
+      throw new Error("bad term");
+    }
+    if (tokens[i] === "WITH") {
+      const exception = tokens[i + 1];
+      if (exception === undefined || exception === "(" || exception === ")") {
+        throw new Error("bad exception");
+      }
+      i += 2;
+      return ALLOWED.has(`${t} WITH ${exception}`);
+    }
+    return ALLOWED.has(t);
   };
-  const r = or();
-  return r && i === tokens.length;
+  // A malformed expression is not allowed.
+  try {
+    const r = or();
+    return r && i === tokens.length;
+  } catch {
+    return false;
+  }
 }
 
 type Lic = string | { type?: string } | undefined;

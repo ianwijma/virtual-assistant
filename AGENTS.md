@@ -215,8 +215,10 @@ pull request. Each check is a recipe of its own:
   `.github/workflows/ci.yml`. Change them together.
 - A crate that also builds for the browser is listed in `wasm_crates` in
   the `justfile`.
-- A release candidate is built by the workflow "Release candidate". Its
-  header says how to start it.
+- A release candidate is made by the owner, by hand: Actions → Release
+  candidate → Run workflow, on `develop`, with a patch, minor or major
+  bump. The dry run is on by default. A thread does not start one
+  unless its package says so.
 
 ### Which tests a subagent runs
 
@@ -242,7 +244,9 @@ Builds and tests load the whole machine.
 - Every dependency and its version is declared once at the root: in
   `[workspace.dependencies]` of `Cargo.toml` for Rust, and in the
   `catalog` of `package.json` for TypeScript. A crate or package refers
-  to it with `workspace = true` or `catalog:`.
+  to it with `workspace = true` or `catalog:`. Add the lines you need
+  in your own pull request, in alphabetical order. Only a change to an
+  existing version goes in a small pull request of its own.
 - A new licence is added to `deny.toml` and
   `scripts/check-licences.ts` only after checking that it allows GPLv3
   and hardware that is sold.

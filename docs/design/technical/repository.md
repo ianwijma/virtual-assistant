@@ -49,7 +49,14 @@ The component library and the shared screens are written in React.
 
 Crates and binaries are prefixed with the product's name: `heem-`, as
 in `heem-core` and `heem-server`. The crates are parts of this
-workspace and are not published to crates.io on their own.
+workspace and are not published to crates.io on their own. A TypeScript
+package is called `@heem/<folder>`, as in `@heem/ui`.
+
+Every dependency and its version is declared once at the root: in the
+root `Cargo.toml` for Rust and in the catalog of the root `package.json`
+for TypeScript. Every thread adds the lines it needs in its own pull
+request, kept in alphabetical order. Only a change to an existing
+version goes in a small pull request of its own.
 
 The token source is the single source of every theme. Our own generator
 turns it into CSS as a build step. The token source and
@@ -114,6 +121,25 @@ No app store is used for the first release.
 
 CI builds the same packages for the release candidates that the owner
 downloads.
+
+### Release candidates
+
+A release candidate is made by hand, with the workflow "Release
+candidate" on GitHub. It follows the release workflow of the earlier
+assistant.
+
+- **Inputs.** The version bump: patch, minor or major, with patch as the
+  default. And a dry run, which is on by default.
+- **Version.** A run makes a candidate of the next version: 1.2.3 with a
+  minor bump gives `1.3.0-rc.0`, and the same run again gives
+  `1.3.0-rc.1`. The version is kept in one place, the root `Cargo.toml`.
+- **Steps.** It plans the version and stops on a blocker, such as a tag
+  that exists. It runs the checks of CI. It waits for approval on the
+  `release` environment. Then it commits the version to `develop`,
+  pushes the tag `v<version>`, builds the programs and publishes them as
+  a pre-release on GitHub's releases page.
+- **Dry run.** It does everything except push and publish. The programs
+  are built with the new version and can be downloaded from the run.
 
 ## Rules
 
@@ -309,21 +335,14 @@ Assumed:
   of crates (MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0), and
   Unicode-3.0, which the Unicode tables inside common crates carry. Any
   other licence fails the check until it is added by hand.
-- When is a release candidate made, and how is it named?
-  Suggested answer: by hand from any branch, or by pushing a tag. Its
-  name is `v<version>-rc.<number>`, such as `v0.1.0-rc.1`, and it is
-  published as a pre-release on GitHub's releases page.
-- What are the TypeScript packages called?
-  Suggested answer: `@heem/<folder>`, such as `@heem/ui`, as the crates
-  are called `heem-<folder>`.
-- Who may add a dependency at the root, now that every version is
-  declared once in the root `Cargo.toml` and `package.json`?
-  Suggested answer: every thread adds the lines it needs in its own
-  pull request, kept in alphabetical order. Only a change to an existing
-  version goes in a small pull request of its own.
-- Is our own code "GPLv3 only" or "GPLv3 or later"? The crates carry no
-  licence field until this is answered, and the licence check skips
-  them.
+- Reading: the release candidate workflow has two inputs, the version
+  bump (patch by default) and the dry run (on by default). It has no
+  choice of release type yet: every run makes a release candidate,
+  always marked `rc`. The stable release type is added with the signed
+  packages.
+- Reading: the release candidate workflow runs from `develop` only, and
+  commits the new version to it, as the workflow of the earlier
+  assistant does on its default branch.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
