@@ -1,0 +1,66 @@
+/*
+  Glass, CSS form. Values are the approved ones: "Clear glass" (launcher
+  board) with the "More glass" material tokens. The level classes on <html>
+  change only the glass tokens.
+*/
+.glass-surface {
+  border-radius: var(--r-lg);
+}
+
+/* css mode: the glass draws itself. */
+.glass-surface[data-mode="css"] {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-edge);
+  box-shadow:
+    var(--shadow-2),
+    inset 0 1px 0 var(--glass-edge);
+}
+.glass-surface[data-mode="css"].glass-panel,
+.glass-surface[data-mode="css"].glass-menu {
+  background: var(--glass-thick);
+}
+.glass-surface[data-mode="css"].glass-panel {
+  box-shadow:
+    var(--shadow-3),
+    inset 0 1px 0 var(--glass-edge);
+}
+.glass-panel {
+  border-radius: var(--r-xl);
+}
+.glass-menu {
+  border-radius: var(--r-lg);
+}
+
+/* canvas mode: no paint of our own. The canvas layer draws it. */
+.glass-surface[data-mode="canvas"] {
+  background: transparent;
+  border: 1px solid var(--glass-edge);
+}
+
+/* Levels. Clear is the token default. */
+.level-thick {
+  --glass: light-dark(rgba(255, 255, 255, 0.58), rgba(34, 37, 45, 0.52));
+  --glass-thick: light-dark(rgba(255, 255, 255, 0.74), rgba(30, 33, 40, 0.72));
+  --glass-blur: 24px;
+  --glass-saturate: 170%;
+}
+.level-solid {
+  --glass: var(--glass-solid);
+  --glass-thick: var(--glass-solid);
+}
+.level-solid .glass-surface[data-mode="css"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* See-through without blur: the half see-through tint, no filter. */
+.see-through .glass-surface[data-mode="css"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.see-through.level-clear .glass-surface[data-mode="css"].glass-bar {
+  background: var(--glass-thick);
+}

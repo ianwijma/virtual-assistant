@@ -1,0 +1,184 @@
+/* The launcher, compact density. Parts follow components.css of the boards. */
+.launcher-stage {
+  position: absolute;
+  inset: 56px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.panel-wrap {
+  position: relative;
+  width: 600px;
+  height: 440px;
+  border-radius: var(--r-xl);
+  pointer-events: auto;
+  transition: width var(--t-base) var(--ease);
+}
+.is-talk .panel-wrap {
+  width: 960px;
+}
+.panel-wrap > .backdrop-field {
+  border-radius: var(--r-xl);
+}
+.launcher {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: hidden;
+  color: var(--text);
+}
+.figure-column {
+  flex: 0 0 33.333%;
+  min-width: 0;
+  position: relative;
+  border-right: 1px solid var(--line);
+}
+.launcher-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  height: 52px;
+  padding: 0 var(--pad);
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: var(--type-heading);
+  caret-color: var(--accent);
+}
+.search-input::placeholder {
+  color: var(--text-3);
+}
+.chips {
+  flex: none;
+  display: flex;
+  gap: var(--s-2);
+  padding: 0 var(--pad) var(--s-2);
+}
+.chips .chip {
+  border: 0;
+  cursor: pointer;
+}
+.results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--s-2);
+  scrollbar-width: thin;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 0 var(--pad);
+  border-radius: var(--r-sm);
+  font: var(--type-body);
+}
+.row .grow {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-sub {
+  font: var(--type-label);
+  color: var(--text-2);
+}
+.row svg {
+  flex: none;
+  opacity: 0.8;
+}
+.row.is-selected {
+  background: var(--accent-soft);
+}
+.row.is-flash {
+  background: color-mix(in srgb, var(--accent) 38%, transparent);
+  transition: background 0.2s var(--ease);
+}
+.empty {
+  flex: 1;
+  padding: var(--s-4);
+  text-align: center;
+}
+.foot {
+  flex: none;
+  height: 40px;
+  padding: 0 var(--pad);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  border-top: 1px solid var(--line);
+}
+.foot .sp {
+  flex: 1;
+}
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--type-label);
+  color: var(--text-2);
+}
+.avatar.sm {
+  width: 22px;
+  height: 22px;
+  font: var(--type-caption);
+}
+.glass-surface .chip.accent,
+.glass-surface .chip.success {
+  background: var(--glass-solid);
+}
+.action-menu {
+  position: absolute;
+  right: var(--s-3);
+  bottom: 48px;
+  width: 250px;
+  padding: var(--s-2);
+  z-index: 2;
+}
+.menu-group + .menu-group {
+  margin-top: var(--s-1);
+  padding-top: var(--s-1);
+  border-top: 1px solid var(--line);
+}
+.menu-row {
+  height: 32px;
+}
+.menu-row.danger {
+  color: var(--danger);
+}
+.t-caption {
+  font: var(--type-caption);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+  padding: var(--s-1) var(--s-3);
+}
+.t-label {
+  font: var(--type-label);
+}
+.t-2 {
+  color: var(--text-2);
+}
+.t-3 {
+  color: var(--text-3);
+}

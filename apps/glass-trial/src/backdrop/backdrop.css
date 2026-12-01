@@ -1,0 +1,79 @@
+/* The drifting colour field. Transform-only animation, so it stays cheap. */
+.backdrop-field {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+.blob-a {
+  width: 80%;
+  height: 110%;
+  left: -20%;
+  top: -35%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(
+      in srgb,
+      var(--backdrop-a, var(--accent)) var(--backdrop-1),
+      transparent
+    ),
+    transparent
+  );
+  animation: drift-a 38s ease-in-out infinite alternate;
+}
+.blob-b {
+  width: 75%;
+  height: 100%;
+  right: -22%;
+  top: -25%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--accent-2) var(--backdrop-1), transparent),
+    transparent
+  );
+  animation: drift-b 46s ease-in-out infinite alternate;
+}
+.blob-c {
+  width: 95%;
+  height: 90%;
+  left: 5%;
+  bottom: -55%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(
+      in srgb,
+      var(--backdrop-a, var(--accent)) var(--backdrop-2),
+      transparent
+    ),
+    transparent
+  );
+  animation: drift-c 52s ease-in-out infinite alternate;
+}
+@keyframes drift-a {
+  to {
+    transform: translate(40%, 30%) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  to {
+    transform: translate(-45%, 40%) scale(0.9);
+  }
+}
+@keyframes drift-c {
+  to {
+    transform: translate(-30%, -25%) scale(1.2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .blob {
+    animation: none;
+  }
+}
+.reduced-motion .blob {
+  animation: none;
+}
