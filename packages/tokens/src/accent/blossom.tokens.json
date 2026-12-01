@@ -1,0 +1,24 @@
+{
+  "accent": {
+    "$type": "color",
+    "$description": "Accent: Tide is the default here.",
+    "main": {
+      "$value": "{accents.blossom.main}",
+      "$extensions": { "heem": { "css": "accent", "tw": "color-accent" } }
+    },
+    "second": {
+      "$value": "{accents.blossom.second}",
+      "$description": "second colour of the backdrop",
+      "$extensions": { "heem": { "css": "accent-2", "tw": "color-accent-2" } }
+    },
+    "on": {
+      "$value": "{accents.blossom.on}",
+      "$extensions": { "heem": { "css": "on-accent", "tw": "color-on-accent" } }
+    },
+    "backdrop": {
+      "$value": "{accent.main}",
+      "$description": "the colour the backdrop is drawn from",
+      "$extensions": { "heem": { "css": "backdrop-a" } }
+    }
+  }
+}

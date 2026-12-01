@@ -5,3 +5,6 @@ dist/
 
 # Browser build of heem-bridge-wasm
 packages/bridge/wasm/
+
+# Storybook build
+storybook-static/

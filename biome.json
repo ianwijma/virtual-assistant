@@ -10,9 +10,13 @@
       "!assets",
       "!target",
       "!**/dist",
-      "!**/node_modules"
+      "!**/node_modules",
+      "!**/storybook-static",
+      "!packages/assets/logo",
+      "!packages/tokens/generated/*.css"
     ]
   },
+  "css": { "parser": { "tailwindDirectives": true } },
   "formatter": { "enabled": true, "indentStyle": "space" },
   "linter": { "enabled": true, "rules": { "preset": "recommended" } }
 }

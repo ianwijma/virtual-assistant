@@ -1,0 +1,115 @@
+{
+  "$description": "Roomy density, for touch and the tablet. It is the default.",
+  "type": {
+    "body": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 0.9375, "unit": "rem" },
+        "fontWeight": 400,
+        "letterSpacing": { "value": 0, "unit": "rem" },
+        "lineHeight": 1.4666666666666666
+      },
+      "$description": "line height 22px",
+      "$extensions": { "heem": { "css": "type-body" } }
+    },
+    "body-strong": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 0.9375, "unit": "rem" },
+        "fontWeight": 600,
+        "letterSpacing": { "value": 0, "unit": "rem" },
+        "lineHeight": 1.4666666666666666
+      },
+      "$description": "line height 22px",
+      "$extensions": { "heem": { "css": "type-body-strong" } }
+    },
+    "label": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 0.8125, "unit": "rem" },
+        "fontWeight": 500,
+        "letterSpacing": { "value": 0, "unit": "rem" },
+        "lineHeight": 1.3846153846153846
+      },
+      "$description": "line height 18px",
+      "$extensions": { "heem": { "css": "type-label" } }
+    },
+    "heading": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 1.0625, "unit": "rem" },
+        "fontWeight": 600,
+        "letterSpacing": { "value": 0, "unit": "rem" },
+        "lineHeight": 1.2941176470588236
+      },
+      "$description": "line height 22px",
+      "$extensions": { "heem": { "css": "type-heading" } }
+    }
+  },
+  "shape": {
+    "$type": "dimension",
+    "r-sm": {
+      "$value": { "value": 10, "unit": "px" },
+      "$description": "controls",
+      "$extensions": { "heem": { "css": "r-sm", "tw": "radius-sm" } }
+    },
+    "r-md": {
+      "$value": { "value": 14, "unit": "px" },
+      "$description": "large controls, fields",
+      "$extensions": { "heem": { "css": "r-md", "tw": "radius-md" } }
+    },
+    "r-lg": {
+      "$value": { "value": 20, "unit": "px" },
+      "$description": "cards, panels",
+      "$extensions": { "heem": { "css": "r-lg", "tw": "radius-lg" } }
+    },
+    "r-xl": {
+      "$value": { "value": 28, "unit": "px" },
+      "$description": "the launcher, sheets, windows",
+      "$extensions": { "heem": { "css": "r-xl", "tw": "radius-xl" } }
+    }
+  },
+  "density": {
+    "$type": "dimension",
+    "$description": "Density: roomy",
+    "control-h": {
+      "$value": { "value": 44, "unit": "px" },
+      "$extensions": { "heem": { "css": "control-h", "tw": "spacing-control" } }
+    },
+    "control-h-sm": {
+      "$value": { "value": 32, "unit": "px" },
+      "$description": "a small control, inside a row or a card",
+      "$extensions": {
+        "heem": { "css": "control-h-sm", "tw": "spacing-control-sm" }
+      }
+    },
+    "control-h-lg": {
+      "$value": { "value": 52, "unit": "px" },
+      "$description": "the one large action of a sheet or a set-up step",
+      "$extensions": {
+        "heem": { "css": "control-h-lg", "tw": "spacing-control-lg" }
+      }
+    },
+    "row-h": {
+      "$value": { "value": 52, "unit": "px" },
+      "$extensions": { "heem": { "css": "row-h", "tw": "spacing-row" } }
+    },
+    "pad": {
+      "$value": { "value": 16, "unit": "px" },
+      "$extensions": { "heem": { "css": "pad", "tw": "spacing-pad" } }
+    },
+    "icon": {
+      "$value": { "value": 22, "unit": "px" },
+      "$extensions": { "heem": { "css": "icon", "tw": "spacing-icon" } }
+    },
+    "icon-sm": {
+      "$value": { "value": 18, "unit": "px" },
+      "$description": "an icon beside a word, inside a control",
+      "$extensions": { "heem": { "css": "icon-sm", "tw": "spacing-icon-sm" } }
+    }
+  }
+}

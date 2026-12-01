@@ -12,6 +12,12 @@ Status: draft.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
+- The licences allowed for a dependency are listed in `deny.toml` for
+  Rust and in `scripts/check-licences.ts` for TypeScript. For TypeScript
+  packages these are allowed beside the usual ones: 0BSD, BSD-2-Clause
+  and Blue Oak 1.0.0 in general; OFL-1.1 only for the two font
+  packages; and CC BY 4.0 only for `caniuse-lite`, a build tool's data
+  that is not shipped.
 - Buyers of hardware must be able to install modified software on it. This
   fits "own your own assistant".
 - Apple's App Store terms conflict with the GPL. So the licence gets an
@@ -118,3 +124,7 @@ Known traps, from the earlier voice assistant:
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
+
+## Open questions
+
+None at the moment.

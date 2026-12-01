@@ -1,0 +1,15 @@
+/* The style entry of @heem/ui: Tailwind, the tokens and the fonts. */
+@import "tailwindcss";
+@import "@heem/tokens/tokens.css";
+@import "@heem/tokens/tailwind.css";
+@import "@heem/assets/fonts.css";
+
+/* Tailwind does not scan a package it reaches through node_modules: name our own sources. */
+@source "./**/*.{ts,tsx}";
+
+/* The small base every client needs. */
+body {
+  font: var(--type-body);
+  color: var(--text);
+  background: var(--bg);
+}

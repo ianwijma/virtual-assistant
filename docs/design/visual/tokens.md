@@ -24,8 +24,11 @@ screens are built.
 - **Every colour token has a light and a dark value.**
 - **The web form exists already,** as
   [examples/tokens.css](examples/tokens.css). It is used by the example
-  pages and the mockups. Until the tokens have their own source file in
-  the repository, this document and that file are kept in step by hand.
+  pages and the mockups. The source in `packages/tokens/src` holds the
+  values; this document and that file are kept in step with it by hand.
+  Where this document words a value differently from what is drawn,
+  such as a line of "black at 10%" that is drawn as the text colour at
+  10%, the source follows what is drawn.
 
 ## Neutral colours
 
@@ -63,10 +66,10 @@ of text on it. The contrast of text on the main colour is at least 4.5 to
 
 | Accent | Light | Dark | Second, light | Second, dark |
 |---|---|---|---|---|
-| Tide | `#0B74B8` | `#4DB4FF` | `#19B8B0` | `#27CFC3` |
+| Tide | `#0772B6` | `#4DB4FF` | `#19B8B0` | `#27CFC3` |
 | Ember | `#C2421D` | `#FF8A5C` | `#F5A13A` | `#FFB347` |
-| Blossom | `#D6457F` | `#FF86B0` | `#F4A77A` | `#F7B48E` |
-| Cherry | `#D0343C` | `#FF6B72` | `#F07A9A` | `#FF93B0` |
+| Blossom | `#C43370` | `#FF86B0` | `#F4A77A` | `#F7B48E` |
+| Cherry | `#CD313A` | `#FF6B72` | `#F07A9A` | `#FF93B0` |
 | Aurora | `#5B43E0` | `#A594FF` | `#22C1E6` | `#3FD0F2` |
 | Moss | `#39733F` | `#86CF94` | `#A9C46C` | `#B9D67D` |
 | Graphite | `#1B1D21` | `#F2F4F7` | `#8A9099` | `#6B717B` |
@@ -77,7 +80,7 @@ Text on an accent is white in light and `#0E1014` in dark.
 
 | Token | Light | Dark |
 |---|---|---|
-| `success` | `#1B7F45` | `#4CD787` |
+| `success` | `#167C42` | `#4CD787` |
 | `warning` | `#9A5B00` | `#FFB84D` |
 | `danger` | `#C7352B` | `#FF6B5E` |
 
@@ -124,11 +127,17 @@ The timings are in [motion](motion.md).
 
 ## Verified and assumed
 
-Verified on 28 November 2026, by calculation:
+Verified on 2 December 2026, by the check in the build:
 
-- Text on each accent, each accent as text on `bg`, each status colour on
-  `bg` and `surface`, and `text-2` on `bg` all have a contrast of at
-  least 4.5 to 1, in light and in dark.
+- Text on each accent, each accent as text on `bg`, each status colour,
+  `text` and `text-2` on `bg` and on a plain panel all have a contrast
+  of at least 4.5 to 1, in light and in dark, under each of the seven
+  accents. `bg` is measured with its 3% of the accent and the panel with
+  its tint. Four light values were darkened a little for this: Blossom,
+  Cherry, Tide and `success`. The logo keeps the Tide it was drawn in,
+  `#0B74B8`, until it is drawn properly.
+
+Verified on 28 November 2026:
 
 - Text on glass was measured too. The outcome is in [glass](glass.md).
 - The Design Tokens format of the W3C community group reached its first
@@ -142,4 +151,5 @@ Assumed, needing a check on real screens:
 
 ## Open questions
 
+None at the moment.
 

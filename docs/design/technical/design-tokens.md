@@ -24,12 +24,36 @@ timing of its own, and a component uses tokens only. See
 - **The build checks the contrast.** Text on each accent, status colour
   and background must reach a contrast of at least 4.5 to 1. It is one
   of the few tests in CI, a small calculation that guards every later
-  change of a colour.
+  change of a colour. It measures on what is really drawn: `bg` with
+  its 3% of the accent, and a plain panel with its tint, under each of
+  the seven accents, in light and dark.
 - **The first token values are agreed** and are tuned when real screens
-  are built. They are listed in [the visual tokens](../visual/tokens.md),
-  which holds the values until the source file exists. The web form
-  [tokens.css](../visual/examples/tokens.css) is kept in step by hand
-  until then.
+  are built. The source holds them. [The visual tokens](../visual/tokens.md)
+  describe them, and the web form
+  [tokens.css](../visual/examples/tokens.css) stays for the example
+  pages, kept in step with the source by hand. Where the document
+  words a value differently from what is drawn, the source follows what
+  is drawn.
+
+Where it lives:
+
+| Part | Place |
+|---|---|
+| The source | `packages/tokens/src`: one resolver file, and one token file for each theme, density, motion form and accent |
+| The generator | `xtask/src/tokens`, run with `cargo run -p heem-xtask -- tokens` |
+| The output | `packages/tokens/generated`: `tokens.css`, the Tailwind theme `tailwind.css`, and `motion.ts` with the timings for Motion |
+
+- **The output is kept in git.** A test in CI fails when it is not
+  current with the source.
+- **What CSS works out from the accent is described in the source,** in
+  an extension of a token, and the generator writes the `color-mix`.
+- **A page chooses with classes:** `light` or `dark` to force one,
+  `compact` for the compact density, `accent-` and a name for an accent,
+  and `reduced-motion`. Without a class it follows the device, is roomy
+  and uses Tide.
+- **A build must leave `light-dark()` as it is.** A tool that rewrites
+  it for older browsers works it out once for the whole page, and a
+  part that is forced light or dark then keeps the wrong colours.
 
 ## Output
 
@@ -108,9 +132,20 @@ is sold. See [licensing and hardware](licensing-and-hardware.md).
 
 - **No client uses the font of its platform.** Text looks the same on
   every device. Text still follows the text size set on the device.
+- **The type sizes are relative to the device's base text size,**
+  written in `rem`. At the usual base of 16 pixels they are the sizes
+  of the approved pages. Each client passes the device's setting to the
+  page.
+- **The font families are named as the bundled fonts name themselves:**
+  "Inter Variable" and "JetBrains Mono Variable".
+- **"Feedback" has no sound yet,** as it names no event of its own.
+- **The logo is kept in one place,** `packages/assets/logo`, which the
+  clients bundle and the README shows.
 - **The tray icon is the solid small form of the logo,** in one colour.
 - **The sounds are plain tones for now,** made by us, and are replaced
-  later or before the first release.
+  later or before the first release. There are three: a notification,
+  an alarm that also serves a timer, and the tone when an assistant
+  starts to listen. A script in `packages/assets` makes them.
 
 ## Verified and assumed
 
@@ -123,9 +158,12 @@ Verified on 28 November 2026:
   in October 2025. Its resolver module can hold a light and a dark value
   for one token.
 - Style Dictionary is under the Apache 2.0 licence.
-- The text and accent colours of the first values reach a contrast of at
-  least 4.5 to 1, by calculation. See
-  [the visual tokens](../visual/tokens.md).
+
+Verified on 2 December 2026, by the generator's check:
+
+- Every checked pair reaches a contrast of at least 4.5 to 1, after
+  four light values were darkened a little. The lowest is Cherry as
+  text on `bg`, at 4.50. See [the visual tokens](../visual/tokens.md).
 
 Assumed:
 
