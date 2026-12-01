@@ -1,0 +1,23 @@
+{
+  "name": "heem",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/client",
+      "apps/web-admin",
+      "apps/web-voice"
+    ],
+    "catalog": {
+      "@biomejs/biome": "2.6.9",
+      "typescript": "7.0.2",
+      "vitest": "5.1.2"
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

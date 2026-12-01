@@ -37,7 +37,8 @@ every implementation thread himself. No agent starts one unasked. See
   Follow the review rules under
   [Commits and pull requests](#commits-and-pull-requests).
 - `docs/sources/` is never edited.
-- Work goes through pull requests into `develop`. `main` receives releases.
+- Work goes through pull requests into `develop`. Releases are made from
+  `develop` too, for now; `main` is left as it is.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
   hardware that is sold.
 
@@ -183,6 +184,83 @@ or approval about how something looks or moves comes with a preview.
   merge. What remains and can wait goes into `docs/open-questions.md`
   when it is a planning question, and into a GitHub issue when it is
   about code.
+
+## Implementation
+
+How a building thread works in the code. The thread's package in
+[the work packages](docs/implementation-packages.md) says what to build,
+and [the kick-off](docs/implementation-kickoff.md) gives the rules. The
+layout is in [repository](docs/design/technical/repository.md).
+
+### The checks
+
+`just check` runs every check, and CI runs the same recipes on every
+pull request. Each check is a recipe of its own:
+
+| Recipe | Checks |
+|---|---|
+| `just fmt-check` | Formatting: rustfmt and Biome. `just fmt` applies it |
+| `just lint` | Clippy, with warnings as errors, and Biome |
+| `just typecheck` | TypeScript, in every package |
+| `just test` | cargo-nextest and Vitest |
+| `just wasm` | The core built for the browser |
+| `just licences` | Licences of every dependency: cargo-deny for Rust, with advisories, and `scripts/check-licences.ts` for TypeScript |
+| `just unused` | cargo-shear: unused dependencies |
+
+- The tools are on the development machine. `scripts/check-tools.sh`
+  lists them with their versions, and `scripts/install-tools.sh` installs
+  them on a fresh machine. See
+  [the development machine](docs/development-machine.md).
+- The Rust version is pinned in `rust-toolchain.toml`. The tool versions
+  are pinned at the top of `scripts/install-tools.sh` and mirrored in
+  `.github/workflows/ci.yml`. Change them together.
+- A crate that also builds for the browser is listed in `wasm_crates` in
+  the `justfile`.
+- A release candidate is made by the owner, by hand: Actions → Release
+  → Run workflow, on `develop`, with a patch, minor or major bump. The
+  release type is a release candidate by default, and the dry run is on
+  by default. A thread does not start one unless its package says so.
+
+### Which tests a subagent runs
+
+Builds and tests load the whole machine.
+
+- A subagent runs only the checks of the part it touched, one at a time:
+  for example `cargo nextest run -p heem-core`,
+  `cargo clippy -p heem-core -- -D warnings` or
+  `bun run --filter @heem/ui typecheck`.
+- A subagent does not run `just check`. It asks the lead, who runs it
+  once before the pull request is called ready. CI runs the rest.
+
+### Which folders a thread owns
+
+- A thread writes in the folders on the `Owns` line of its package, and
+  in no other thread's folders.
+- The entry points of an app or a crate (`main.rs`, `lib.rs`, the
+  router, the app's root component) are wired by the package that owns
+  that root. Add your own module, and ask for the wiring in a small pull
+  request of its own.
+- A crate is named `heem-<folder>` and a TypeScript package
+  `@heem/<folder>`.
+- Every dependency and its version is declared once at the root: in
+  `[workspace.dependencies]` of `Cargo.toml` for Rust, and in the
+  `catalog` of `package.json` for TypeScript. A crate or package refers
+  to it with `workspace = true` or `catalog:`. Add the lines you need
+  in your own pull request, in alphabetical order. Only a change to an
+  existing version goes in a small pull request of its own.
+- A new licence is added to `deny.toml` and
+  `scripts/check-licences.ts` only after checking that it allows GPLv3
+  and hardware that is sold.
+
+### How a contract changes
+
+- The protocol crate has one file per area. A feature thread adds its
+  messages in its own file.
+- A change to a shared interface goes in a small pull request of its
+  own, which is merged before the work that needs it.
+- Unknown fields are ignored, so a new field does not break an older
+  part.
+- Build against the fakes. Do not wait for another thread's real part.
 
 ## Keeping this file current
 

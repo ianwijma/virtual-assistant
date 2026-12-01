@@ -7,7 +7,8 @@ Status: draft.
 
 ## Licence
 
-- The project is open source under GPLv3.
+- The project is open source under GPLv3. Our own code is under "GPLv3
+  or later": every crate and package carries `GPL-3.0-or-later`.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.

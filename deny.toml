@@ -1,0 +1,20 @@
+# cargo-deny 0.22.2, run by `just licences` and in CI.
+
+# Heem is GPLv3 and is to be sold in hardware. Every dependency must allow
+# that. A new licence is added here only after checking it allows both.
+[licenses]
+allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "ISC", "MPL-2.0", "Unicode-3.0"]
+# Our own crates are GPL-3.0-or-later (not in the list above, which is for
+# third-party code) and `publish = false`, so they are not checked.
+private = { ignore = true }
+
+[advisories]
+# Defaults: known vulnerabilities fail the check.
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

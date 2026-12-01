@@ -33,7 +33,7 @@ apps/
   server/      # Rust
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
-  web-voice/   # TypeScript, later
+  web-voice/   # TypeScript; empty until after the first release
   glass-trial/ # the first build task; temporary, removed once the glass is chosen
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
@@ -49,7 +49,14 @@ The component library and the shared screens are written in React.
 
 Crates and binaries are prefixed with the product's name: `heem-`, as
 in `heem-core` and `heem-server`. The crates are parts of this
-workspace and are not published to crates.io on their own.
+workspace and are not published to crates.io on their own. A TypeScript
+package is called `@heem/<folder>`, as in `@heem/ui`.
+
+Every dependency and its version is declared once at the root: in the
+root `Cargo.toml` for Rust and in the catalog of the root `package.json`
+for TypeScript. Every thread adds the lines it needs in its own pull
+request, kept in alphabetical order. Only a change to an existing
+version goes in a small pull request of its own.
 
 The token source is the single source of every theme. Our own generator
 turns it into CSS as a build step. The token source and
@@ -115,6 +122,29 @@ No app store is used for the first release.
 CI builds the same packages for the release candidates that the owner
 downloads.
 
+### Release candidates
+
+A release candidate is made by hand, with the workflow "Release" on
+GitHub. It follows the release workflow of the earlier assistant.
+
+- **Inputs.** The version bump: patch, minor or major, with patch as the
+  default. The release type: a release candidate, which is the default,
+  or a stable release. And a dry run, which is on by default.
+- **Version.** A candidate is of the next version and is always marked
+  `rc`: 1.2.3 with a minor bump gives `1.3.0-rc.0`, and the same run
+  again gives `1.3.0-rc.1`. A stable release of the same bump then gives
+  `1.3.0`. The version is kept in one place, the root `Cargo.toml`.
+- **Steps.** It runs from `develop` only. It plans the version and
+  stops on a blocker, such as a tag that exists. It runs the checks of
+  CI. Then it commits the version to `develop`, pushes the tag
+  `v<version>`, builds the programs and publishes them on GitHub's
+  releases page: a candidate as a pre-release, a stable release as the
+  latest.
+- **No approval step.** Starting the workflow is the approval. Only the
+  owner can start it.
+- **Dry run.** It does everything except push and publish. The programs
+  are built with the new version and can be downloaded from the run.
+
 ## Rules
 
 - Message types live in the `protocol` crate, which every Rust binary
@@ -156,6 +186,11 @@ downloads.
   the list below. After the first release the owner decides whether a
   listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
+  The licence check allows MIT, Apache-2.0, BSD-3-Clause, ISC and
+  MPL-2.0, the licences of the starting list, and Unicode-3.0, which the
+  Unicode tables inside common crates carry. Any other licence fails
+  the check until it is added by hand, after checking that it fits
+  GPLv3 and hardware that is sold.
 
 ### The starting list of crates
 
@@ -222,7 +257,11 @@ publish.
 
 ## Git
 
-- Pull requests go into `develop`. `main` receives releases.
+- Pull requests go into `develop`. For now all work and every release,
+  candidate or stable, is made from `develop`, and `main` is left as it
+  is. This is expected to change later. Until it does, the release pull
+  request from `develop` into `main` at the end of the first release is
+  not needed.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - The product name is "Heem", and crates and binaries carry it.
 - The web address is postponed, since nothing in the first release needs

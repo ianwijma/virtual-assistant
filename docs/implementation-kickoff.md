@@ -41,7 +41,10 @@ A goal that says "by the rules" means these.
    wired by the package that owns that root, and the server's database
    migrations by the package that owns `apps/server/migrations`. Add
    your own module or migration file, and ask for the wiring through a
-   small pull request of its own.
+   small pull request of its own. A new dependency is the exception:
+   add its line at the root in your own pull request, in alphabetical
+   order. Only a change to an existing version goes in a small pull
+   request of its own.
 5. **Build against the fakes.** Do not wait for another thread's real
    part.
 6. **Test little.** Write the tests the change needs to be trusted. Run

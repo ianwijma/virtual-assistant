@@ -328,6 +328,7 @@ detail.
 [voice page]: design/technical/clients/web-voice.md
 [feedback]: design/technical/server/feedback.md
 [kick-off]: implementation-kickoff.md
+[licensing]: design/technical/licensing-and-hardware.md
 [email]: design/technical/server/email.md
 [clipboard]: design/technical/server/clipboard.md
 [lists]: design/technical/server/lists.md
