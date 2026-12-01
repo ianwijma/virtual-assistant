@@ -17,10 +17,11 @@ pub struct FakeSpeechToText {
 
 impl FakeSpeechToText {
     /// A recogniser that hears this text after this many input frames.
+    /// It always waits for at least one frame.
     pub fn new(text: impl Into<String>, after_frames: usize) -> Self {
         Self {
             text: text.into(),
-            after_frames,
+            after_frames: after_frames.max(1),
         }
     }
 }

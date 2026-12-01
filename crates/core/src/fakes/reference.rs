@@ -111,7 +111,11 @@ impl Device {
                 // what the thing is now, and its version.
                 for refused in &result.refused {
                     let outbox_key = format!("outbox/{}", refused.change.0);
-                    let original: Option<Change> = self.get(&outbox_key).await?;
+                    // A refusal that comes twice finds the outbox empty and
+                    // must not overwrite what was kept the first time.
+                    let Some(original) = self.get::<Change>(&outbox_key).await? else {
+                        continue;
+                    };
                     writes.push((outbox_key, None));
                     let bytes = serde_json::to_vec(&json!({
                         "change": original,

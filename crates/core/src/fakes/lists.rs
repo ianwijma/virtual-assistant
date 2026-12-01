@@ -57,9 +57,17 @@ impl Lists for FakeLists {
         list: &ListId,
         text: &str,
     ) -> Result<ListItem, PortError> {
-        let number = self.added.fetch_add(1, Ordering::Relaxed) + 1;
+        // Reading the list checks that it exists, and shows which ids are taken.
+        let existing = self.items(actor, list).await?;
+        let id = loop {
+            let number = self.added.fetch_add(1, Ordering::Relaxed) + 1;
+            let id = format!("fake-item-{number}");
+            if !existing.iter().any(|item| item.id == id) {
+                break id;
+            }
+        };
         let item = ListItem {
-            id: format!("fake-item-{number}"),
+            id,
             text: text.to_string(),
             done: false,
             added_by: actor.person.clone(),
