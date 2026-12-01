@@ -67,9 +67,11 @@ For TypeScript:
 - **Vite, React and TypeScript** build the UI. Its few tests run in
   Vitest. Biome formats and checks the TypeScript.
 - **Tailwind CSS** styles most of the components. Its theme is made
-  from the tokens, see [design tokens](design-tokens.md). The approved
-  component pages with their hand-written CSS stay in `docs/` as the
-  picture each component is checked against, and are not shipped. **Motion** (once Framer Motion, MIT) moves them.
+  from the tokens, see [design tokens](design-tokens.md). The glass and
+  the few styles Tailwind cannot express stay as hand-written CSS. The
+  approved component pages with their hand-written CSS stay in `docs/`
+  as the picture each component is checked against, and are not
+  shipped. **Motion** (once Framer Motion, MIT) moves them.
 - **Components are developed in isolation, in Storybook.** Each
   component of the library has its stories, which is how a component is
   checked against its approved page. The library is written so that
@@ -248,8 +250,8 @@ sound, and virtual machines inside it, to test other things such as
 Linux desktops. `/dev/kvm` exists and nested virtualisation is passed
 through (checked on the machine on 30 November 2026; 16 CPUs, 46 GB).
 
-The Rust toolchain, `adb`, the emulator and QEMU are not installed yet.
-Sound is PipeWire with a null sink (assumed until built).
+What is installed on the machine is in
+[the development machine](../../development-machine.md).
 
 ## Build order
 

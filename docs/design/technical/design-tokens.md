@@ -39,7 +39,15 @@ panel and the voice page.
 
 The components are styled with Tailwind CSS. From the same source the
 generator also writes a Tailwind theme that points at the custom
-properties, so a Tailwind class resolves to a token.
+properties, so a Tailwind class resolves to a token. The glass and the
+few styles Tailwind cannot express stay as hand-written CSS on the same
+custom properties.
+
+- **Component animations use Motion** (once Framer Motion, MIT), with
+  the timings from the motion tokens.
+- **The approved component pages stay in `docs/` as reference.** They
+  are HTML with hand-written CSS on the tokens. Each component is
+  checked against its page, and the pages are not shipped.
 
 - **Every colour token has a light and a dark value,** and the output
   carries both.

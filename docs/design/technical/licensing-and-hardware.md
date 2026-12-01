@@ -115,4 +115,6 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Are the default local speech model and voice bundled in the server's
+  package, or downloaded when the server is first set up? Bundling
+  works with no internet but makes the package larger.

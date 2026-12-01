@@ -43,7 +43,8 @@ release.
   is internet.
 - **The repository is a setting.** Its default is the project's feedback
   repository. An admin can change it, but this is discouraged: reports
-  help most when they all arrive in one place.
+  help most when they all arrive in one place. The setting sits with the
+  advanced settings and shows a warning before it is changed.
 
 ## What exists to draw on
 
