@@ -70,6 +70,28 @@ Audio travels on the same connection as binary frames.
 
 Every command carries a number, and its result carries the same number.
 
+### The envelope
+
+Every control message travels in the same envelope, one JSON object
+with four fields:
+
+```json
+{"type":"session.hello","id":7,"re":3,"body":{}}
+```
+
+| Field | Holds |
+|---|---|
+| `type` | The message's name: the group and the message, with a dot between, such as `session.hello` |
+| `id` | A number the sender counts up on its connection |
+| `re` | The `id` of the message this one answers. Left out when it answers none. A command's result carries the command's number here |
+| `body` | The message's own fields |
+
+- A message of an unknown `type` is ignored, and so is an unknown field.
+- Each message is a Rust type that names its own `type`. There is no
+  central list, so every area adds its messages in its own file.
+- The message interface between a UI and the core uses the same
+  envelope.
+
 ## What the messages must carry
 
 The shapes are not designed. What must be carried follows from the
@@ -158,17 +180,6 @@ components that its version knows.
 
 ## Open questions
 
-- What does the envelope of a control message look like?
-  Suggested answer: one JSON object with four fields. `type` is the
-  message's name, the group and the message with a dot between, such as
-  `session.hello`. `id` is a number the sender counts up on its
-  connection. `re` is left out, or holds the `id` of the message this
-  one answers; a command's result carries the command's number there.
-  `body` holds the message's own fields. A message of an unknown `type`
-  is ignored, and so is an unknown field. Each message is a Rust type
-  that names its own `type`, with no central list, so every area adds
-  its messages in its own file. The message interface between a UI and
-  the core uses the same envelope.
 - Whether audio on the same connection is fast enough, or needs a
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
