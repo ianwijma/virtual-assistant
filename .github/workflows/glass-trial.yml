@@ -46,12 +46,14 @@ jobs:
       # The AppImage tools are AppImages themselves; a container has no FUSE.
       APPIMAGE_EXTRACT_AND_RUN: 1
     steps:
+      # The GStreamer plugins go into the AppImage, for the figure's sound.
       - name: System packages
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates curl file git patchelf pkg-config \
             unzip wget xdg-utils \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libayatana-appindicator3-dev librsvg2-dev libssl-dev \
             libwebkit2gtk-4.1-dev libxdo-dev
 
