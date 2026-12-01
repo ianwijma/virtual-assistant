@@ -13,6 +13,8 @@ assistant, where this part works. It is to be confirmed in Rust.
   The page sets the household's default voice. An assistant's own voice
   wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
+- **The default voice is downloaded when the server is first set up,**
+  not bundled in the package.
 - **The default is the Piper voice "ljspeech",** released as
   public domain by its publisher, run through the sherpa-onnx library (Apache-2.0), which has a
   Rust crate.
@@ -98,4 +100,14 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- How is a tag lined up with the moment in the speech where it stands,
+  so that it is reliable and the voice does not sound cut? The owner
+  wants the two to line up for certain. One way he proposes: split the
+  spoken text at the tags, so that the text of each part is known, and
+  use the length of each part's audio to know when a tag fires. This is
+  research, to be compared with other ways, such as timings from the
+  voice engine and lining the text up with the audio afterwards. Until
+  then the moment is estimated from the tag's place in the text. The
+  owner finds this important and wants it researched early, beside the
+  set-up and the contracts. If the research finds it too hard, building
+  it is postponed. See [reply tags](reply-tags.md).

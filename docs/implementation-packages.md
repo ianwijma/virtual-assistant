@@ -1,0 +1,1232 @@
+# The work packages of the implementation plan
+
+What each part of [the implementation plan](implementation-plan.md) is
+expected to do: what it builds, which folders it owns, what it needs
+first, and when it is done. A thread is started with the one-line goal
+in [the kick-off](implementation-kickoff.md), which points at its entry
+here.
+
+Status: agreed by the owner on 1 December 2026, with the plan.
+
+- **Owns** names the folders the package writes in. The paths follow
+  [the layout](design/technical/repository.md#layout). Where two
+  packages share a crate or an app, each owns a module folder in it.
+- **Needs** is the one list of what must be in place first. The "Start
+  when" of the kick-off names the same things.
+- **Done when** is a check the thread can run on its own, at its own
+  interface, with fakes or a test client where another part is not
+  merged yet. The joined packages (M1, M2) and the release check the
+  parts together.
+
+## Stage 0: Your decisions
+
+1 thread. Ends when: the questions are answered.
+
+### Code may start
+
+Needs the owner.
+
+- Done on 1 December 2026.
+- Confirm that planning is finished far enough to write code.
+
+Needs: Nothing.
+
+Done when: The reading stands or is corrected.
+
+Design: [open-questions](open-questions.md).
+
+### The plan
+
+Needs the owner.
+
+- Done on 1 December 2026.
+- Agree to the stages, the three milestones and the rules for working at the same time.
+
+Needs: Nothing.
+
+Done when: The plan is approved or changed.
+
+Design: [implementation-plan](implementation-plan.md).
+
+## Stage 1: Set-up
+
+5 packages in 1 thread. Ends when: an empty workspace builds and CI is green.
+
+### Both workspaces
+
+A building thread.
+
+- A Cargo workspace and a Bun workspace.
+- Every crate, package and app of the layout, created empty. Not `apps/glass-trial`: the first build task creates that one.
+- Every dependency and version declared once at the root.
+
+Owns: `Cargo.toml`, `package.json`, and the empty folders of every crate, package and app.
+
+Needs: The plan, pull request 14.
+
+Done when: `just check` passes on the empty workspace.
+
+Design: [repository](design/technical/repository.md).
+
+### Lint and formatting
+
+A building thread.
+
+- Biome for TypeScript; rustfmt and Clippy for Rust.
+- The pinned Rust version.
+- One command, `just check`, that runs every check.
+
+Owns: `justfile`, `rust-toolchain.toml`, `rustfmt.toml`, `biome.json`.
+
+Needs: The plan, pull request 14.
+
+Done when: The one command passes.
+
+Design: [repository](design/technical/repository.md).
+
+### CI
+
+A building thread.
+
+- On every pull request: formatting, lint, tests, the type check, the core built for the browser, and the licence check.
+- A job that builds the programs and publishes a release candidate on GitHub.
+- The server built for ARM64 as well as x86-64 in every release candidate, on GitHub's ARM runners.
+
+Owns: `.github/workflows`, `deny.toml`.
+
+Needs: The plan, pull request 14, Both workspaces.
+
+Done when: A pull request shows green checks, and a release candidate with an x86-64 and an ARM64 server can be downloaded.
+
+Design: [repository](design/technical/repository.md), [licensing-and-hardware](design/technical/licensing-and-hardware.md).
+
+### Machine tools
+
+A building thread.
+
+- The tools are already installed on the development machine; the list is in the development machine file.
+- A script in the repository that installs the same tools on a fresh machine.
+- The Rust version pinned in the repository, and the wasm-bindgen CLI installed at the version the workspace pins.
+- The example environment file with the names of the keys.
+
+Owns: `scripts/`, `.env.example`.
+
+Needs: The plan, pull request 14.
+
+Done when: A fresh worktree builds without manual steps.
+
+Design: [repository](design/technical/repository.md), [development-machine](development-machine.md).
+
+### Rules for agents
+
+A building thread.
+
+- A section in `AGENTS.md` for implementation: how to run the checks, which folders a thread owns, how a contract changes, which tests a subagent runs.
+
+Owns: The implementation section of `AGENTS.md`.
+
+Needs: The plan, pull request 14.
+
+Done when: A new thread can start from `AGENTS.md` and its package alone.
+
+Design: [AGENTS](../AGENTS.md).
+
+## Stage 2: Contracts
+
+3 contract threads, two at once at first, and the first build task; 4 research and 4 design threads beside them. Ends when: shared types and interfaces are merged, each with a fake.
+
+### C1 Protocol and core interfaces
+
+A building thread.
+
+- The message envelope, first, in a small pull request of its own, so that C2 can start.
+- Hello and welcome, the capability record, the first messages.
+- The interfaces a platform fills in: storage, network, clock, sound.
+- The interfaces between parts: event log, permission check, tool, list, AI provider, speech to text, text to speech, wake word, speaker match, audio frame, figure pose.
+- An in-memory fake for each.
+- One runnable example, the reference conversation: pairing, reconnecting, a write from the outbox and its acknowledgement, a typed request, a tool result and a streamed reply. The Rust fakes and the TypeScript mock replay it.
+- TypeScript types generated from Rust.
+
+Owns: `crates/protocol`, `crates/core` (its root, `src/ports` and `src/fakes`), `packages/bridge/src/types`.
+
+Needs: Set-up.
+
+Done when: Another thread can build against every interface using only the fakes, and the reference conversation replays against the fakes.
+
+Design: [protocol](design/technical/server/protocol.md), [repository](design/technical/repository.md), [core-in-the-browser](reference/core-in-the-browser.md).
+
+### C2 The bridge
+
+A building thread.
+
+- The one message interface of the UI in Rust, built natively and for the browser.
+- The TypeScript package with three adapters: Tauri, the browser worker, and a mock with fixture data.
+- The mock replays the reference conversation of C1.
+
+Owns: `crates/bridge`, `crates/bridge-wasm`, `packages/bridge` (except `src/types`).
+
+Needs: Set-up, the envelope pull request of C1 Protocol and core interfaces.
+
+Done when: One message goes from a React page to the core and back, in Tauri and in the browser, and the mock replays the reference conversation.
+
+Design: [clients](design/technical/clients/README.md), [tauri](reference/tauri.md), [core-in-the-browser](reference/core-in-the-browser.md).
+
+### C3 Tokens, assets and the UI base
+
+A building thread.
+
+- The token source and its generator.
+- The contrast check in CI.
+- The bundled fonts, icons and sounds.
+- The Tailwind theme made from the tokens.
+- The empty component library, with Motion for its animations.
+- Storybook, in which every component is developed on its own.
+
+Owns: `packages/tokens`, `packages/assets`, `packages/ui` (its root and Storybook set-up), `xtask`.
+
+Needs: Set-up.
+
+Done when: Storybook shows one component in light and dark, in both densities, from generated tokens.
+
+Design: [design-tokens](design/technical/design-tokens.md), [tokens](design/visual/tokens.md), [components](design/visual/components/README.md).
+
+### First build task
+
+A building thread.
+
+- The launcher with the glass in two forms, the figure and a long list, in Tauri 2.
+- A test page for glass over the figure.
+- A trial app in its own folder, so it does not collide with the desktop shell.
+- Built by CI and published as a release candidate; you download and run it.
+
+Owns: `apps/glass-trial`.
+
+Needs: The plan. Publishing its release candidate needs Set-up.
+
+Done when: You have seen both forms of the glass on your machine and chosen one.
+
+Design: [desktop](design/technical/clients/desktop.md), [glass](design/visual/glass.md), [figure](design/technical/figure/README.md).
+
+### Research: agent runtime
+
+Runs beside the building threads.
+
+- Pull request 9: how a model calls tools, and which providers are in on day one.
+
+Needs: Nothing. It continues in pull request 9.
+
+Done when: Pull request 9 is merged.
+
+Design: [ai-providers](design/technical/server/ai-providers.md).
+
+### Research: speaker model
+
+Runs beside the building threads.
+
+- Which model matches a speaker, and its licence.
+- The wake word is found in a transcript in the first release, so it needs no research now. Which small model finds the wake word later, with its licence, is a question for after the first release.
+
+Needs: Nothing.
+
+Done when: The speaker model is named in the design.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md), [wake-word](design/technical/voice/wake-word.md).
+
+### Research: a2ui-express
+
+Runs beside the building threads.
+
+- Whether the community crate covers our catalogue, the checking and compiling while the model writes.
+
+Needs: Nothing.
+
+Done when: Use it, fork it or write our own is decided.
+
+Design: [a2ui](design/technical/a2ui.md).
+
+### Research: tag timing
+
+Runs beside the building threads.
+
+- How a reply tag is lined up with its moment in the speech.
+- Measured on the local voice and on ElevenLabs and Cartesia, with the keys on the development machine.
+- You want this early; building it may be postponed if it proves too hard.
+
+Needs: Nothing.
+
+Done when: A way is chosen; until then the estimate stands.
+
+Design: [reply-tags](design/technical/voice/reply-tags.md), [development-machine](development-machine.md).
+
+### Design: overview and timeline screens
+
+Runs beside the building threads.
+
+- The Overview and the Timeline of the phone and tablet app, at each width.
+- The open visual questions of these screens.
+
+Needs: Nothing.
+
+Done when: Each screen is approved from a preview.
+
+Design: [components](design/visual/components/README.md), [phone](design/visual/phone.md), [tablet](design/visual/tablet.md).
+
+### Design: assistant, call and chat screens
+
+Runs beside the building threads.
+
+- The assistant screen, the call and the stage, and the chat, at each width.
+- The open visual questions of these screens.
+
+Needs: Nothing.
+
+Done when: Each screen is approved from a preview.
+
+Design: [components](design/visual/components/README.md), [phone](design/visual/phone.md), [tablet](design/visual/tablet.md).
+
+### Design: lists and timers screens
+
+Runs beside the building threads.
+
+- The lists and timers screens, drawn as the bundled A2UI layouts they are.
+- The open visual questions of these screens.
+
+Needs: Nothing.
+
+Done when: Each screen is approved from a preview.
+
+Design: [components](design/visual/components/README.md), [a2ui](design/technical/a2ui.md).
+
+### Design: the four cards
+
+Runs beside the building threads.
+
+- The four cards with no design: email, note, feedback preview, media player.
+
+Needs: Nothing.
+
+Done when: Each card is approved from a preview.
+
+Design: [components](design/visual/components.md), [a2ui](design/technical/a2ui.md).
+
+## Stage 3: Milestone 1: the walking skeleton
+
+8 threads, then 1 that joins them. Ends when: on a new server, the first admin is set up, a paired desktop sends typed text, an assistant calls a tool, and the reply shows.
+
+### S1 Storage and sync
+
+A building thread.
+
+- SQLite with migrations.
+- The event log per person and for the household.
+- Catching up from a position.
+- Refusing a change based on an old version.
+- The filtered logs: a household device follows the household log only; a personal device follows its person's log, the household log and what is shared with that person.
+
+Owns: `crates/core/src/sync`, `apps/server/src/db`, `apps/server/migrations`.
+
+Needs: C1 Protocol and core interfaces.
+
+Done when: Two devices of one person see each other's changes after reconnecting, and in a test an approved household device receives no event of a person's private log.
+
+Design: [data-and-sync](design/technical/server/data-and-sync.md).
+
+### S2 Server, identity and pairing
+
+A building thread.
+
+- The server program and the connection.
+- Starting from an empty database: the server sets itself up and serves the admin panel's build. Until S6 has a real build, a plain test page stands in for it.
+- The server's own certificate authority, and the steps a browser takes to trust it once.
+- The outgoing mail account and the one-time sign-in codes sent through it.
+- Creating the first admin.
+- People, the admin and member roles, and the permission check.
+- The vault as a plain file.
+- Pairing a personal device with a code, found over mDNS.
+- A household device: its announcement or its invite, waiting for an admin's approval, and a credential the admin can revoke.
+
+Owns: `apps/server` (its root, `src/main.rs`, `src/connection`, `src/bootstrap`, `src/tls`, `src/mail`, `src/identity`, `src/pairing`, `src/vault`).
+
+Needs: C1 Protocol and core interfaces.
+
+Done when: A server started on an empty database serves a test page in place of the admin panel's build over HTTPS, sends a sign-in code through a test mail server and creates the first admin; a new personal device finds the server, pairs with a code and reconnects with its key; a household device that is waiting for approval receives no household data, and once approved gets a credential that an admin can revoke.
+
+Design: [server](design/technical/server/README.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md), [pairing](design/technical/server/pairing.md), [networking](design/technical/server/networking.md), [vault](design/technical/server/vault.md), [web-admin](design/technical/clients/web-admin.md).
+
+### S3 AI and tools
+
+A building thread.
+
+- One AI provider, OpenRouter, through `genai` behind the `AiProvider` interface.
+- The tool gateway that checks person, module and risk.
+- The assistant record.
+- The typed conversation.
+- One tool: add an item to a list. It calls the list interface of C1, with its fake; the Lists package provides the real one.
+
+Owns: `crates/ai` (its root and `src/openrouter`), `crates/modules` (its root and `src/gateway`), `apps/server/src/assistants`, `apps/server/src/conversation`.
+
+Needs: C1 Protocol and core interfaces.
+
+Done when: A typed request makes the assistant call the tool on the fake list, and the reply streams back.
+
+Design: [ai-providers](design/technical/server/ai-providers.md), [modules](design/technical/modules/README.md), [assistants](design/technical/voice/assistants.md).
+
+### S4 Desktop shell
+
+A building thread.
+
+- The Tauri 2 project on Linux with the core inside.
+- The set-up and pairing screens.
+- A chat screen.
+
+Owns: `apps/client` (its root, `src-tauri` and `src/setup`, `src/chat`).
+
+Needs: C2 The bridge, C3 Tokens, assets and the UI base.
+
+Done when: The app starts, pairs and shows a typed conversation, against the replayed reference conversation.
+
+Design: [desktop](design/technical/clients/desktop.md), [clients](design/technical/clients/README.md).
+
+### S5 Core components
+
+A building thread.
+
+- The 25 core components in React with Tailwind, built to match the approved pages.
+- Each with its stories in Storybook, in every state.
+
+Owns: `packages/ui/src/core`.
+
+Needs: C3 Tokens, assets and the UI base.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### S6 Admin panel
+
+A building thread.
+
+- The panel's frame with the core built for the browser.
+- The first-run set-up flow: the welcome, the mail account, the first admin's code, the household, the AI provider and speech.
+- The default household assistant, made at the end of the set-up.
+
+Owns: `apps/web-admin` (its root, `src/frame`, `src/setup`), `apps/server/src/setup`.
+
+Needs: C2 The bridge, C3 Tokens, assets and the UI base.
+
+Done when: Against the mock, a browser runs the first-run set-up from the welcome to the people page, and the default assistant is made through the fake assistant interface.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [assistants](design/technical/voice/assistants.md).
+
+### S7 Figure
+
+A building thread.
+
+- The `figure` crate: reading a package, the animation layers, built for the browser too.
+- The view in TypeScript with three.js, first on a fake pose.
+- The built figure files, packaged.
+
+Owns: `crates/figure`, `packages/figure-view`.
+
+Needs: C1 Protocol and core interfaces.
+
+Done when: A figure stands on a page, idles, blinks and moves its mouth to a sound file.
+
+Design: [figure](design/technical/figure/README.md), [figure-data](design/technical/figure/figure-data.md), [animation](design/technical/figure/animation.md), [rendering](design/technical/figure/rendering.md).
+
+### S8 Speech parts
+
+A building thread.
+
+- Sound in and out on a device, with the playback position.
+- Finding speech.
+- Local speech to text.
+- Local text to speech.
+
+Owns: `crates/voice` (its root and `src/audio`, `src/vad`, `src/stt`, `src/tts`).
+
+Needs: C1 Protocol and core interfaces.
+
+Done when: A recorded sentence becomes text, and a sentence of text becomes sound, each behind its interface.
+
+Design: [voice](design/technical/voice/README.md), [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md).
+
+### M1 The joined path
+
+A building thread.
+
+- The real parts of S1 to S4 and S6 swapped in for the fakes.
+- One test that runs the whole path, from an empty database.
+- What does not fit is fixed, or filed as a GitHub issue.
+
+Owns: `apps/server/tests/joined_path`.
+
+Needs: S1 Storage and sync, S2 Server, identity and pairing, S3 AI and tools, S4 Desktop shell, S6 Admin panel.
+
+Done when: A server starts on an empty database and serves the real admin panel's build, the first admin is set up in the admin panel, a desktop pairs, sends typed text, the assistant calls a tool, and the reply shows.
+
+Design: [implementation-plan](implementation-plan.md).
+
+## Stage 4: Milestone 2: voice and the first features
+
+30 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work.
+
+### Voice loop
+
+A building thread.
+
+- Sound through the server on the device's connection.
+- The conversation loop: speech in, the assistant, speech out.
+- Interruption, keeping only what was heard.
+- The request timeline.
+
+Owns: `apps/server/src/voice`, `crates/voice/src/stream`.
+
+Needs: S3 AI and tools, S8 Speech parts.
+
+Done when: A recorded request sent as audio frames over a test connection comes back as the answer's audio, and an interruption keeps only what was heard.
+
+Design: [voice](design/technical/voice/README.md), [assistants](design/technical/voice/assistants.md).
+
+### Summoning
+
+A building thread.
+
+- The states of a device and every change logged.
+- Picking which device answers.
+- The follow-up window.
+- The wake word and the speaker match plug in through their interfaces; until they are merged, through their fakes.
+
+Owns: `apps/server/src/summoning`.
+
+Needs: Voice loop.
+
+Done when: In a test, two fake devices hear one request, one answers, and the decision is logged with its reason.
+
+Design: [summoning](design/technical/voice/summoning.md).
+
+### Wake word
+
+A building thread.
+
+- The wake word found in a transcript of a small, fast model, as the design chooses for the first release.
+- Sensitivity per device and a log of false wakes.
+
+Owns: `crates/voice/src/wake`.
+
+Needs: S8 Speech parts.
+
+Done when: A recorded clip with the wake word starts a request, a clip without it does not, and a false wake is logged.
+
+Design: [wake-word](design/technical/voice/wake-word.md).
+
+### Speaker match
+
+A building thread.
+
+- Enrolling a voice from five recordings.
+- A strict match, or carrying on as a guest.
+- Reporting a wrong match.
+
+Owns: `crates/voice/src/speaker`, `apps/server/src/enrolment`.
+
+Needs: S8 Speech parts, Research: speaker model.
+
+Done when: From recorded clips, enrolled people are told apart, an unknown voice is treated as a guest, and a wrong match is reported and logged.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md).
+
+### Echo cancelling
+
+A building thread.
+
+- The device ignores its own voice and still hears "stop".
+
+Owns: `crates/voice/src/echo`.
+
+Needs: S8 Speech parts.
+
+Done when: In a test with a recorded answer playing, a recorded "stop" is still heard.
+
+Design: [voice](design/technical/voice/README.md).
+
+### Reply tags and character state
+
+A building thread.
+
+- Reading tags out of the reply and stripping them before speech.
+- The character's state and tag events sent to the device.
+- The tag section of the prompt, built from the manifest.
+
+Owns: `apps/server/src/tags`, `crates/core/src/character`.
+
+Needs: Voice loop, S7 Figure.
+
+Done when: In a test, a tag in a reply is stripped from the speech and reaches a fake device at its moment.
+
+Design: [reply-tags](design/technical/voice/reply-tags.md), [character](design/technical/voice/character.md), [character-control](design/technical/voice/character-control.md).
+
+### Figure driven by the server
+
+A building thread.
+
+- The figure follows the state, the tag events and the speech.
+- Expressions, gestures and where it looks.
+
+Owns: `crates/figure/src/drive`, `packages/figure-view/src/drive`.
+
+Needs: S7 Figure, Reply tags and character state.
+
+Done when: On a test page, the figure follows a recorded stream of state, tag events and speech: it listens, thinks and speaks.
+
+Design: [figure](design/technical/figure/README.md), [character-control](design/technical/voice/character-control.md).
+
+### Settings and audit log
+
+A building thread.
+
+- The three scopes and which wins.
+- Saving a batch and refusing stale fields.
+- Every change logged, with undo.
+
+Owns: `crates/core/src/settings`, `apps/server/src/settings`, `apps/server/src/audit`.
+
+Needs: S1 Storage and sync, S2 Server, identity and pairing.
+
+Done when: A setting saved by a test client reaches a second fake device, a stale field is refused, and the change is undone from the audit log.
+
+Design: [settings](design/technical/server/settings.md).
+
+### Notifications and routing
+
+A building thread.
+
+- The item with its sections, seen and snooze.
+- Rules for where and how an item arrives.
+- Quiet hours.
+- A notification forwarded from a device's own application, and an action on it sent back to its source.
+- The Notifications module: its tools to send a notification or an announcement to a person or a device.
+
+Owns: `crates/core/src/notifications`, `apps/server/src/notifications`, `crates/modules/src/notifications`.
+
+Needs: S1 Storage and sync, S2 Server, identity and pairing.
+
+Done when: In a test, a notification sent with the module's tool reaches the right fake device by its rule and can be answered or snoozed there; a notification forwarded from one fake device reaches a second, and an action on it returns to its source.
+
+Design: [notifications-and-routing](design/technical/server/notifications-and-routing.md), [modules](design/technical/modules/README.md).
+
+### Approvals
+
+A building thread.
+
+- The three kinds of approval and questions.
+- Expiry and reminders.
+
+Owns: `crates/core/src/approvals`, `apps/server/src/approvals`.
+
+Needs: Notifications and routing, S3 AI and tools.
+
+Done when: In a test, a tool that needs approval waits until a fake person answers, and an approval left unanswered is settled as expired.
+
+Design: [approvals](design/technical/server/approvals.md).
+
+### Timers and reminders
+
+A building thread.
+
+- Timers, alarms and reminders, with repeats.
+- Ringing, and the fallback when a device is away.
+- Its module.
+
+Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers`.
+
+Needs: Notifications and routing.
+
+Done when: A timer set through the module's tool rings on a fake device at its time, and a device that is away gets the fallback.
+
+Design: [timers](design/technical/server/timers.md), [modules](design/technical/modules/README.md).
+
+### Lists
+
+A building thread.
+
+- Checklists and notes, shared or private.
+- Working while the server is out of reach.
+- Its module.
+- The real list interface behind the tool of S3.
+
+Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
+
+Needs: S1 Storage and sync.
+
+Done when: An item added through the module's tool shows on a second fake device, and a change made while that device was cut off is kept after it reconnects.
+
+Design: [lists](design/technical/server/lists.md), [modules](design/technical/modules/README.md).
+
+### Feedback
+
+A building thread.
+
+- Reports with logs attached.
+- Preview and sending to GitHub by an admin.
+- Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
+- Its module.
+
+Owns: `apps/server/src/feedback`, `crates/modules/src/feedback`.
+
+Needs: Notifications and routing.
+
+Done when: A report filed through the module's tool reaches every admin as a notification, and sending it creates an issue equal to its preview, which the test then closes.
+
+Design: [feedback](design/technical/server/feedback.md).
+
+### Composed components: frames and settings
+
+A building thread.
+
+- 12 composed components in React with Tailwind, each with its stories: card, sheet, leave sheet, save bar, top bar, tab bar, all-areas sheet, side bar, list column, page head, settings group, danger section.
+
+Owns: `packages/ui/src/composed/frames`.
+
+Needs: S5 Core components.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### Composed components: notifications and conversation
+
+A building thread.
+
+- 10 composed components in React with Tailwind, each with its stories: notification card, notification list, quiet states, call header, call controls, folded call, conversation, chat bar, stage column, idle shelf.
+
+Owns: `packages/ui/src/composed/conversation`.
+
+Needs: S5 Core components.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### Composed components: tools
+
+A building thread.
+
+- 15 composed components in React with Tailwind, each with its stories: set-up pane, accent picker, colour wheel, device preview, request timeline, audit log, image gallery, character card, launcher head, launcher results, launcher foot, action panel, clipboard item, person picker, timeline.
+
+Owns: `packages/ui/src/composed/tools`.
+
+Needs: S5 Core components.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### Launcher
+
+A building thread.
+
+- Search, chips, the list of actions and the action panel.
+- Keys for every action.
+- The chosen form of the glass.
+
+Owns: `apps/client/src/launcher`.
+
+Needs: S4 Desktop shell, Composed components: tools, the owner's glass choice from First build task.
+
+Done when: In the app against the mock, the launcher opens on its key, finds an action and runs it from the keyboard.
+
+Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/desktop.md), [glass](design/visual/glass.md).
+
+### Notification cards and settings view
+
+A building thread.
+
+- The cards at the top right and the notification list.
+- The desktop's settings view with the save bar.
+
+Owns: `apps/client/src/notifications`, `apps/client/src/settings`.
+
+Needs: S4 Desktop shell, Composed components: frames and settings, Composed components: notifications and conversation.
+
+Done when: Against the mock, a notification shows as a card and leaves after about 8 seconds, and a setting changed in the settings view is saved with the save bar.
+
+Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/desktop.md).
+
+### A2UI renderer and bundled layouts
+
+A building thread.
+
+- The A2UI renderer in React, on `@a2ui/react`.
+- The catalog components lists and timers use: timer card, alarm card, checklist, note, and the very long list.
+- The layouts of the lists and timers screens, bundled in the client build, drawn from the device's own data.
+- Keeping a newer layout that the server sends.
+
+Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
+
+Needs: S5 Core components, C2 The bridge, Design: the four cards, Design: lists and timers screens.
+
+Done when: Against the mock with the bridge cut off, the bundled list and timer layouts draw from local data, and a newer layout from the mock replaces a bundled one.
+
+Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md).
+
+### Shared screens: overview and timeline
+
+A building thread.
+
+- The Overview: Notifications with the assistant's card on top.
+- The Timeline: everything of today in one stream, newest first. It is one of a new person's four on the phone.
+- The bar with four chosen buttons and All, and the layout by width, for phone, tablet and desktop.
+
+Owns: `packages/screens` (its root, `src/layout`, `src/overview`, `src/timeline`).
+
+Needs: Composed components: frames and settings, Composed components: notifications and conversation, Composed components: tools, Design: overview and timeline screens.
+
+Done when: Each screen works against the mock at phone, tablet and desktop width, and a new person's phone shows Overview, the assistant, Timeline and Chat on its bar.
+
+Design: [mobile](design/technical/clients/mobile.md), [phone](design/visual/phone.md), [tablet](design/visual/tablet.md).
+
+### Shared screens: assistant, call and chat
+
+A building thread.
+
+- The assistant screen, where the character has the screen.
+- The call and the stage, with Mute, Chat and End.
+- The chat.
+
+Owns: `packages/screens/src/assistant`, `packages/screens/src/call`, `packages/screens/src/chat`.
+
+Needs: Composed components: frames and settings, Composed components: notifications and conversation, S7 Figure, Design: assistant, call and chat screens.
+
+Done when: Each screen works against the mock at phone, tablet and desktop width, and the call folds into the chat and back.
+
+Design: [mobile](design/technical/clients/mobile.md), [phone](design/visual/phone.md), [tablet](design/visual/tablet.md).
+
+### Shared screens: lists and timers
+
+A building thread.
+
+- The lists and timers areas, which show the bundled layouts.
+- A single list as one of the four buttons.
+- Working while the server is out of reach, on the desktop client.
+
+Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
+
+Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens.
+
+Done when: On a desktop client cut off from a test server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
+
+Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md), [phone](design/visual/phone.md).
+
+### Ollama provider
+
+A building thread.
+
+- Ollama as a second AI provider, behind the same `AiProvider` interface.
+
+Owns: `crates/ai/src/ollama`.
+
+Needs: S3 AI and tools.
+
+Done when: The tool call of S3's check runs through Ollama on the development machine, with a small model and no cloud access.
+
+Design: [ai-providers](design/technical/server/ai-providers.md), [development-machine](development-machine.md).
+
+### Android shell
+
+A building thread.
+
+- The Android build of the same Tauri project.
+- Set-up and pairing on a phone.
+- CI builds an installable APK with every release candidate.
+- The Android tools and the emulator are already on the development machine.
+
+Owns: `apps/client/src-tauri/gen/android`, the Android job in `.github/workflows`.
+
+Needs: S4 Desktop shell.
+
+Done when: The APK from a release candidate installs on the emulator, pairs and shows a conversation against the replayed reference conversation.
+
+Design: [mobile](design/technical/clients/mobile.md), [tauri](reference/tauri.md).
+
+### Android voice service
+
+A building thread.
+
+- The Kotlin service that keeps the microphone and the connection alive.
+- Bindings to the core with UniFFI, or by hand over JNI.
+- Notifications on Android.
+
+Owns: The voice service's Kotlin package in `apps/client/src-tauri/gen/android`, `crates/bridge/src/uniffi`.
+
+Needs: Android shell, Voice loop, Wake word.
+
+Done when: On the emulator, with recorded sound fed to its microphone, a recorded wake word starts a request against a test server while the screen is off.
+
+Design: [mobile](design/technical/clients/mobile.md).
+
+### Admin pages: people and devices
+
+A building thread.
+
+- People and roles, a person's page, and inviting a person.
+- Devices and a device's page, with the settings of a household tablet.
+- The household device invites, and the devices waiting for approval.
+
+Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
+
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+
+Done when: Against the mock, an admin invites a person, opens a device's page, and approves a waiting household device.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [pairing](design/technical/server/pairing.md).
+
+### Admin pages: assistants, AI and speech
+
+A building thread.
+
+- Assistants: their identity, brain and abilities, and which modules each has.
+- The AI providers page, with the two risks of a Claude subscription.
+- The Speech page: provider, language, voice, the sensitivity of the wake word, and a test of each.
+
+Owns: `apps/web-admin/src/pages/assistants`, `apps/web-admin/src/pages/ai`, `apps/web-admin/src/pages/speech`.
+
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+
+Done when: Against the mock, an admin adds an assistant, gives it a module, and changes its provider and voice.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md).
+
+### Admin pages: logs
+
+A building thread.
+
+- The request timeline, for admins only.
+- The log of summoning decisions, with the reason for each.
+- The log of admin access to other people's data.
+- The audit log of settings changes, with undo.
+
+Owns: `apps/web-admin/src/pages/logs`.
+
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+
+Done when: Against the mock, each log shows and filters, and a change is undone from the audit log.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
+
+### Admin pages: features
+
+A building thread.
+
+- Each person's notification routing, which an admin can view and change.
+- The feedback reports, with the preview of the issue.
+- The wallpaper galleries.
+- The backup overview of the copies made before updates.
+- A page for each other feature of the system: timers, lists, email and clipboard.
+
+Owns: `apps/web-admin/src/pages/features`.
+
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+
+Done when: Against the mock, each page shows its data and saves a change with the save bar.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
+
+### M2 The joined voice path
+
+A building thread.
+
+- The real voice, figure and feature parts swapped in for the fakes.
+- One test that runs them together, with recorded speech.
+- What does not fit is fixed, or filed as a GitHub issue.
+
+Owns: `apps/server/tests/joined_voice`.
+
+Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists.
+
+Done when: On the desktop client with a test server, a recorded voice says the wake word, is recognised, sets a timer and adds a list item; the figure answers, "stop" interrupts it, the timer rings and the item shows on a second device.
+
+Design: [implementation-plan](implementation-plan.md), [voice](design/technical/voice/README.md).
+
+### Early hardware check
+
+Needs the owner.
+
+- One local voice turn on a small ARM computer, when one is available, with the ARM64 build from CI.
+- One wake with the screen off, and one interruption, on a real Android phone.
+- The time from the end of speech to the first sound, noted against the speed target.
+
+Needs: M2 The joined voice path, Android voice service.
+
+Done when: You have confirmed both runs, and the times are noted.
+
+Design: [voice](design/technical/voice/README.md#speed-targets), [mobile](design/technical/clients/mobile.md).
+
+## Stage 5: Milestone 3: the rest of the first release
+
+13 threads. Ends when: every piece in the first release table works.
+
+### Clipboard
+
+A building thread.
+
+- History kept on the device and the server.
+- Search, pins and sending to another device.
+- Cleaning copied HTML.
+
+Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`.
+
+Needs: S1 Storage and sync, Approvals, Launcher.
+
+Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; and in the launcher against the mock the history shows and an item is pasted.
+
+Design: [clipboard](design/technical/server/clipboard.md).
+
+### New-email notifications
+
+A building thread.
+
+- Watching a mailbox over IMAP with an app password.
+- Three levels of notification and copying a code.
+- A reply sent over SMTP only after it is read back and approved.
+
+Owns: `apps/server/src/email`.
+
+Needs: Notifications and routing, S3 AI and tools, Approvals.
+
+Done when: With a test mail server, a new email arrives as a notification at the chosen level, a login code is copied, and a reply is sent over SMTP only after its approval.
+
+Design: [email](design/technical/server/email.md), [approvals](design/technical/server/approvals.md).
+
+### Wallpapers
+
+A building thread.
+
+- Galleries, upload and scaled copies.
+- Assigning a wallpaper to a device or person.
+
+Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`.
+
+Needs: Settings and audit log.
+
+Done when: A picture uploaded by a test client is scaled, and a fake device assigned to its gallery receives it and changes it at the gallery's interval.
+
+Design: [wallpapers](design/technical/server/wallpapers.md).
+
+### Glance bars
+
+A building thread.
+
+- The server picks at most three bars for an idle tablet.
+
+Owns: `apps/server/src/glance`.
+
+Needs: Timers and reminders, Notifications and routing, Lists.
+
+Done when: For a fake idle tablet with an alarm set, the server picks at most three bars, and the next alarm is one of them.
+
+Design: [glance-bars](design/technical/server/glance-bars.md).
+
+### Device control
+
+A building thread.
+
+- The module with which an assistant acts on a device.
+- Window control on the Linux desktop.
+
+Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`.
+
+Needs: S3 AI and tools, S4 Desktop shell.
+
+Done when: Through the module's tool, only the fake device that was spoken to receives "open the settings", and in a test desktop session the desktop client opens its settings on that command.
+
+Design: [modules](design/technical/modules/README.md), [desktop](design/technical/clients/desktop.md).
+
+### Household tablet
+
+A building thread.
+
+- Kiosk mode.
+- The idle screen with the clock, the shelf and the figure.
+- Dark by light or by hours, and the comfort settings.
+
+Owns: `apps/client/src/tablet`, `packages/screens/src/idle`.
+
+Needs: Android shell, Shared screens: overview and timeline, Shared screens: assistant, call and chat, S7 Figure.
+
+Done when: On the emulator at tablet size against the mock, kiosk mode holds, the idle screen shows the clock, the shelf and the figure, and it turns dark by the hours.
+
+Design: [household-tablet](design/technical/clients/household-tablet.md), [tablet](design/visual/tablet.md).
+
+### Linux glue
+
+A building thread.
+
+- The tray and the global shortcut on X11 and Wayland.
+- The GNOME extension.
+- The crate that blurs the desktop behind a window.
+- Capturing a notification from a Linux application, and carrying out its source actions.
+
+Owns: `apps/client/src-tauri/src/linux`, `apps/client/gnome-extension`, the blur crate in `crates/` under its own name.
+
+Needs: S4 Desktop shell.
+
+Done when: In test desktop sessions, the global shortcut reaches the app under GNOME, KDE and one more desktop; a notification sent with `notify-send` is captured and forwarded to a fake server, and an action sent back reaches its source.
+
+Design: [desktop](design/technical/clients/desktop.md), [notifications-and-routing](design/technical/server/notifications-and-routing.md).
+
+### Cards an assistant composes
+
+A building thread.
+
+- Checking and compiling A2UI while the model writes.
+- The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
+- Sending what a person enters back to the assistant.
+
+Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`.
+
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
+
+Done when: From a recorded model reply, the server checks and compiles a card while it streams, a test device draws it, and what a person enters in it comes back to the assistant.
+
+Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
+
+### Claude Code and Codex
+
+A building thread.
+
+- The two vendor tools as providers.
+- Installing and signing in from the admin panel, on a page of its own.
+
+Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`.
+
+Needs: S3 AI and tools, Research: agent runtime.
+
+Done when: An assistant runs a turn through each tool, signed in on the development machine.
+
+Design: [ai-providers](design/technical/server/ai-providers.md).
+
+### Cloud speech
+
+A building thread.
+
+- Deepgram for speech to text.
+- ElevenLabs and Cartesia for the voice.
+- Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
+
+Owns: `crates/voice/src/cloud`.
+
+Needs: S8 Speech parts.
+
+Done when: Through their interfaces, a recorded sentence is written down by Deepgram, and one sentence is spoken by ElevenLabs and by Cartesia, with the keys on the development machine.
+
+Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
+
+### Tailscale
+
+A building thread.
+
+- Reaching the server away from home.
+
+Owns: `crates/tailnet`.
+
+Needs: S2 Server, identity and pairing.
+
+Done when: A test client outside the home network reaches the server over the tailnet, and logs out afterwards.
+
+Design: [networking](design/technical/server/networking.md), [development-machine](development-machine.md).
+
+### Updates and backups
+
+A building thread.
+
+- Checking for a release and verifying its signature.
+- A copy of the database before an update.
+- Rolling back the program and the database when the new version fails to start.
+- Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
+
+Owns: `apps/server/src/update`.
+
+Needs: Set-up, S1 Storage and sync, Notifications and routing.
+
+Done when: The server moves from one throwaway candidate to the next after an admin accepts through a test client; a candidate whose migration fails is rolled back to the previous program and database, and the admins are told.
+
+Design: [server](design/technical/server/README.md).
+
+### Models and notices
+
+A building thread.
+
+- The approved local speech model and voice, downloaded during the first set-up of the server, not bundled in the package.
+- Their attribution, shown where they are downloaded and on the Licences screen.
+- The About → Licences screen, generated at build time, with every model, voice, font, icon and crate.
+
+Owns: `xtask/src/licences`, `packages/ui/src/about`, the model step in `.github/workflows`.
+
+Needs: Set-up, C3 Tokens, assets and the UI base, S8 Speech parts.
+
+Done when: A release candidate installed on a clean virtual machine runs local speech to text and text to speech with no network once the first set-up has downloaded the models. Its Licences screen lists each model and voice with its licence.
+
+Design: [licensing-and-hardware](design/technical/licensing-and-hardware.md), [design-tokens](design/technical/design-tokens.md).
+
+## Stage 6: Release
+
+3 threads, one after another, and your run on real hardware. Ends when: builds are published and the release pull request is ready for you.
+
+### Signed packages
+
+A building thread.
+
+- The server for x86-64 and ARM64 with a systemd unit, and its container image.
+- The desktop app as an AppImage and a `.deb`; the Android app as an APK.
+- The release key, and every package signed with it.
+- The final candidate is built only when every row of the first release table works. Your run on real hardware is recorded against that commit.
+
+Owns: The release job in `.github/workflows`, `packaging/`.
+
+Needs: Every building package of milestones 1 to 3.
+
+Done when: Each package installs from GitHub's releases page, signed with the release key, and the final candidate's commit is named.
+
+Design: [implementation-plan](implementation-plan.md), [first release](design/technical/README.md#first-release), [repository](design/technical/repository.md#packaging).
+
+### Install guide
+
+A building thread.
+
+- A short guide: install the server, create the first admin, pair the first device.
+
+Owns: `docs/install.md`.
+
+Needs: Signed packages.
+
+Done when: Someone new follows it to a working household.
+
+Design: [implementation-plan](implementation-plan.md).
+
+### Run on real hardware
+
+Needs the owner.
+
+- One run of the whole product on a small ARM computer, your Linux desktop, an Android phone and a tablet, with the final candidate.
+
+Needs: Signed packages, the owner's hardware.
+
+Done when: You have used it for a day, nothing blocks, and you have confirmed it.
+
+Design: [implementation-plan](implementation-plan.md).
+
+### Release pull request
+
+A building thread.
+
+- The release pull request from `develop` into `main`, with the release notes.
+- The thread opens it and stops. You merge it and tag the release.
+
+Owns: `CHANGELOG.md`.
+
+Needs: Install guide, the owner's confirmation of Run on real hardware.
+
+Done when: The release pull request is open and ready for you to merge and tag.
+
+Design: [implementation-plan](implementation-plan.md).

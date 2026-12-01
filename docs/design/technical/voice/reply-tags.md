@@ -104,4 +104,7 @@ in normal speech and is easy to cut out of text that is still arriving.
   use the length of each part's audio to know when a tag fires. This is
   research, to be compared with other ways, such as timings from the
   voice engine and lining the text up with the audio afterwards. Until
-  then the moment is estimated from the tag's place in the text.
+  then the moment is estimated from the tag's place in the text. The
+  owner finds this important and wants it researched early, beside the
+  set-up and the contracts. If the research finds it too hard, building
+  it is postponed.

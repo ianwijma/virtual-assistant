@@ -1,6 +1,8 @@
 # Instructions for agents
 
-This project is in planning. There is no code yet.
+The implementation plan is agreed, and code may start. The owner starts
+every implementation thread himself. No agent starts one unasked. See
+[docs/implementation-kickoff.md](docs/implementation-kickoff.md).
 
 - Start with [docs/README.md](docs/README.md). The design is in
   `docs/design/`, split into `technical/` and `visual/`, one subject per
@@ -171,9 +173,11 @@ or approval about how something looks or moves comes with a preview.
   Every decision and every answered question is written into its design
   file. No open question or suggested answer that the pull request
   depends on is still waiting.
-- Have a different model review every pull request before the merge, in
-  at most two rounds unless the owner asks for more. Fix the small
-  findings yourself. A finding that needs a decision becomes an open
+- Have Astra (the GPT Astra model, through Codex) review every pull
+  request before the owner sees it. Fix the findings and have it
+  reviewed again: two or three rounds. Stop earlier when a round finds
+  nothing major. This holds for each pull request, also when one step
+  raises several. Fix the small findings yourself. A finding that needs a decision becomes an open
   question, with a suggested answer where you are fairly sure. If the
   pull request depends on it, wait for the owner's answer before the
   merge. What remains and can wait goes into `docs/open-questions.md`

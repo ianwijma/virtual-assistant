@@ -2,34 +2,48 @@
 
 How the monorepo is organised. Part of [the technical design](README.md).
 
-Status: draft. The repository holds documents only. No code is written
-until the technical details are clear.
+Status: draft. Planning is finished and code may start. The
+implementation threads are started by the owner.
 
 ## Layout
 
 One monorepo with two workspaces side by side: a Cargo workspace for
-the Rust parts and a pnpm workspace for the TypeScript parts. One shared
-Rust core is used by every binary. The tree below shows the parts and how
-they are split; the folders and their names are not fixed, see the open
-questions:
+the Rust parts and a Bun workspace for the TypeScript parts. One shared
+Rust core is used by every binary. The split into `crates/`, `packages/`
+and `apps/` is the one most similar projects use; see
+[repository layouts](../../reference/repository-layouts.md).
 
 ```text
-crates/        # Rust (Cargo workspace)
-  protocol/  core/  modules/  voice/  ai/  tailnet/
+Cargo.toml  package.json  justfile
+rust-toolchain.toml  rustfmt.toml  deny.toml  biome.json
+crates/        # Rust (Cargo workspace); folder `core` holds `heem-core`
+  protocol/  core/  modules/  ai/  figure/
   bridge/      # the one message interface the UI talks to
   bridge-wasm/ # the same interface built for the browser (WebAssembly)
-packages/      # TypeScript (pnpm workspace, React)
-  ui/          # the component library
+               # the seven above also build for the browser
+  voice/  tailnet/   # native only; the core does not depend on them
+packages/      # TypeScript (Bun workspace, React)
+  ui/          # the component library, with its Storybook
   screens/     # the shared screens
   bridge/      # the TypeScript side of the bridge, types generated from Rust
-  tokens/      # CSS generated from the token source
+  figure-view/ # draws the figure with three.js
+  tokens/      # the token source and what is generated from it
+  assets/      # the bundled fonts, icons, sounds and logo
 apps/
   server/      # Rust
-  client/      # one Tauri 2 project: Linux desktop and Android
+  client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript, later
+  glass-trial/ # the first build task; temporary, removed once the glass is chosen
+figures/       # the figure build scripts
+xtask/         # Rust build steps, created when the first one is needed
 docs/
 ```
+
+A folder keeps a short name and its package carries the prefix. The
+browser build of `bridge-wasm` is written into `packages/bridge` and is
+not kept in git. The generated TypeScript types are kept in git, and CI
+checks that they are current.
 
 The component library and the shared screens are written in React.
 
@@ -43,6 +57,63 @@ the bundled fonts, icons, sounds and logo are kept together, apart from
 the code. See [design tokens](design-tokens.md). English is the only language at
 first, so translations are not worked out now: where they live is looked
 into when a second language is added.
+
+## Tools
+
+For TypeScript:
+
+- **Bun** installs the packages and runs the scripts, as a Bun
+  workspace. Plain npm is the fallback where a tool does not work with
+  Bun, and Yarn only if nothing else does. pnpm is not used.
+- **Vite, React and TypeScript** build the UI. Its few tests run in
+  Vitest. Biome formats and checks the TypeScript.
+- **Tailwind CSS** styles most of the components. Its theme is made
+  from the tokens, see [design tokens](design-tokens.md). The glass and
+  the few styles Tailwind cannot express stay as hand-written CSS. The
+  approved component pages with their hand-written CSS stay in `docs/`
+  as the picture each component is checked against, and are not
+  shipped. **Motion** (once Framer Motion, MIT) moves them.
+- **Components are developed in isolation, in Storybook.** Each
+  component of the library has its stories, which is how a component is
+  checked against its approved page. The library is written so that
+  other people can use it to build on top of the project.
+- **Publishing.** CI publishes the Storybook as a web page with every
+  release candidate. The library goes to npm after the first release,
+  when the owner has reviewed it, as for our crates.
+
+For Rust:
+
+| Need | Tool |
+|---|---|
+| Format and lint | rustfmt, and Clippy with the lint levels set once for the workspace |
+| Tests | cargo-nextest |
+| Rust version | Pinned in `rust-toolchain.toml` |
+| One place for commands | `just`, for Rust and TypeScript alike |
+| Licences and advisories | cargo-deny |
+| Unused dependencies | cargo-shear |
+| Build cache | sccache between worktrees, rust-cache in CI |
+| Browser build | wasm-bindgen with wasm-opt |
+| Server for ARM64 | GitHub's ARM runners |
+| Android | Tauri's own build |
+| Releases | tauri-action, and a plain workflow for the server |
+
+No task orchestrator such as Turborepo is used. The reasons for each
+pick are in
+[repository layouts](../../reference/repository-layouts.md#b-rust-tooling).
+
+## Packaging
+
+Everything of the first release is published on GitHub's releases page.
+No app store is used for the first release.
+
+| Program | Package |
+|---|---|
+| Server | One program for x86-64 and for ARM64, with a systemd unit; and a container image |
+| Desktop app | An AppImage and a `.deb` |
+| Android app | A signed APK |
+
+CI builds the same packages for the release candidates that the owner
+downloads.
 
 ## Rules
 
@@ -118,6 +189,7 @@ building.
 | Self-update | `self-replace`, `minisign-verify` | Apache-2.0; MIT |
 | HTML cleaning | `ammonia` | MIT or Apache-2.0 |
 | A2UI | `@a2ui/react` (TypeScript) | Apache-2.0 |
+| Styling and motion | `tailwindcss` and `motion` (TypeScript) | MIT |
 | Drawing the figure | `three` and `@pixiv/three-vrm` (TypeScript) | MIT |
 
 PostgreSQL clients are not needed.
@@ -163,40 +235,46 @@ Speed to a first working product comes before thorough testing.
 
 - There are few tests. They run in CI, and they must pass.
 - The owner starts the research threads, each in a thread of its own.
-- Each pull request is reviewed by an agent.
-- **A review takes at most two rounds,** and fewer is better. What is
-  still open after that is filed as an issue on GitHub, and the pull
-  request is merged once CI is green.
+- **Each pull request is reviewed by Astra** before the owner sees it,
+  and the findings are fixed: two or three rounds, and fewer when a
+  round finds nothing major. What is still open after that is filed as
+  an issue on GitHub. The owner then reviews and merges it.
 
 ## Test machines
 
 Testing happens on the development virtual machine, for now, with one
-exception: the first build task runs on the owner's Linux machine. The
+exception: the first build task runs on the owner's Linux machine. CI
+builds the programs and publishes them as a release candidate on
+GitHub's releases page, and the owner downloads them from there. The
 virtual machine can run an Android emulator, to test the app including
 sound, and virtual machines inside it, to test other things such as
 Linux desktops. `/dev/kvm` exists and nested virtualisation is passed
 through (checked on the machine on 30 November 2026; 16 CPUs, 46 GB).
 
-The Rust toolchain, `adb`, the emulator and QEMU are not installed yet.
-Sound is PipeWire with a null sink (assumed until built).
+What is installed on the machine is in
+[the development machine](../../development-machine.md).
 
 ## Build order
 
-1. The first build task on the owner's machine.
-2. The core, the bridge and the message types.
-3. The server, with pairing.
-4. The component library and the admin panel.
-5. The desktop app.
-6. Voice.
-7. The Android app.
-8. The features.
+1. The set-up of the repository, then the core, the bridge and the
+   message types. The first build task runs beside them, since only
+   the glass layer and the launcher wait for its outcome.
+2. The server, with pairing.
+3. The component library and the admin panel.
+4. The desktop app.
+5. Voice.
+6. The Android app.
+7. The features.
 
 It can change as we learn.
 
-## No code before planning is finished
+## Planning is finished
 
-The Cargo workspace and CI are created when planning is finished, not
-before.
+Planning is finished, and code may start, from 1 December 2026. The
+Cargo workspace and CI are created by the set-up thread of
+[the implementation plan](../../implementation-plan.md). The owner
+starts each implementation thread himself, to pace how much usage the
+project takes. No agent starts one unasked.
 
 ## Verified and assumed
 
@@ -218,11 +296,12 @@ Assumed:
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.
-- The layout of the repository as a monorepo of crates and applications,
-  with the names of its folders. An agent proposes it when
-  implementation starts, since the owner is not a Rust developer and
-  wants guidance. The owner wants this worked out when implementation
-  starts, not in the design phase.
+- Reading: the Rust tools are approved as suggested. The owner's answer
+  changed only pnpm.
+- Reading: Bun is the first choice and is used unless a tool we need
+  does not work with it.
+- Reading: "most of it" in Tailwind means that the glass and the few
+  styles Tailwind cannot express stay as hand-written CSS.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

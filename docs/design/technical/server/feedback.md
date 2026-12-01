@@ -9,7 +9,9 @@ the tools to use it.
 
 ## Why it exists
 
-Reports become issues on the project's GitHub repository. This collects
+Reports become issues in a public GitHub repository of their own,
+[ianwijma/virtual-assistant-feedback](https://github.com/ianwijma/virtual-assistant-feedback),
+apart from the code. This collects
 feedback quickly, and agents can be pointed at the issues to fix bugs and
 add features. It is the main way the project iterates after the first
 release.
@@ -39,6 +41,10 @@ release.
   logs.
 - A report waits on the server until an admin sends it, and until there
   is internet.
+- **The repository is a setting.** Its default is the project's feedback
+  repository. An admin can change it, but this is discouraged: reports
+  help most when they all arrive in one place. The setting sits with the
+  advanced settings and shows a warning before it is changed.
 
 ## What exists to draw on
 
@@ -50,8 +56,10 @@ The earlier voice assistant has a working version, by voice only:
 - it is sent exactly once, with a token the admin stored;
 - without a token, the admin gets a prefilled "new issue" link.
 
-Its repository name is hard-coded, which this design should avoid.
+Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- Reading: "discouraged" means the setting for the feedback repository
+  sits with the advanced settings and shows a warning before it is
+  changed.

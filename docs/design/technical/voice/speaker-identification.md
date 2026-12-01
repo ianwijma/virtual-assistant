@@ -88,4 +88,6 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- Which model matches a speaker, and is its licence fit for hardware
+  that is sold? The design expects voice embeddings with sherpa-onnx.
+  This is research, and the speaker match is built once it is answered.

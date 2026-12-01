@@ -11,8 +11,16 @@ network is the hub, and every device the household already owns is a client
 of it: desktops, phones, tablets and browsers. It has a voice, a fast desktop
 hub, and it keeps your data in your home.
 
-**Status: planning.** There is no code yet. This repository currently holds
-the design, which includes the decisions made so far.
+**Status: under construction.** The design is done far enough and the
+plan for the first release is agreed. Building has not started yet.
+
+- [The Heem Build Plan](https://claude.ai/artifact/7QZYoxQqhskwZCwkJxurtQ):
+  the plan as an interactive page, with a goal to copy for every step.
+  The page is private to the owner.
+- [docs/implementation-plan.md](docs/implementation-plan.md): the same
+  plan in this repository.
+- [docs/implementation-kickoff.md](docs/implementation-kickoff.md): when
+  each thread can start, and its one-line goal.
 
 ## Where to start
 

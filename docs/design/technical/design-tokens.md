@@ -37,6 +37,18 @@ The output is one theme, a style sheet of CSS custom properties, used by
 every client: the desktop client, the phone and tablet app, the admin
 panel and the voice page.
 
+The components are styled with Tailwind CSS. From the same source the
+generator also writes a Tailwind theme that points at the custom
+properties, so a Tailwind class resolves to a token. The glass and the
+few styles Tailwind cannot express stay as hand-written CSS on the same
+custom properties.
+
+- **Component animations use Motion** (once Framer Motion, MIT), with
+  the timings from the motion tokens.
+- **The approved component pages stay in `docs/` as reference.** They
+  are HTML with hand-written CSS on the tokens. Each component is
+  checked against its page, and the pages are not shipped.
+
 - **Every colour token has a light and a dark value,** and the output
   carries both.
 - **Density has a roomy and a compact value** for the tokens that depend

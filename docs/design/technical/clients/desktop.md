@@ -297,6 +297,10 @@ list is part of the task too. The owner's
 machine has the oldest WebKitGTK of the distributions checked, 2.50.4,
 which looks frozen.
 
+CI builds the task's program and publishes it as a release candidate
+on GitHub's releases page. The owner downloads it from there and runs
+it.
+
 The task draws the glass in two ways on the owner's machine, and the
 owner chooses after seeing them:
 

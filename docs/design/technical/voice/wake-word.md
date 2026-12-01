@@ -109,4 +109,8 @@ The keyword detector planned for later does not use this training.
 
 ## Open questions
 
-None at the moment.
+- Which small model finds the wake word in a stream, after the first
+  release, and is its licence fit for hardware that is sold? The first
+  release finds the wake word in a transcript, so this is not needed
+  before it. The keyword spotting of sherpa-onnx, with a model the
+  project trains itself, is the plan. This is research.

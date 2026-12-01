@@ -74,6 +74,11 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Piper voice "lessac" | Trained on restricted data | Not used |
 | sherpa-onnx | Apache-2.0 | The library that runs the models |
 
+- **The default model and voice are downloaded, not bundled.** The
+  server downloads them when it is first set up, with their attribution
+  shown. This keeps the package small and lets the set-up suggest or
+  download other models. A package with everything inside may come
+  later; it is not part of the first release.
 - **Only Kyutai Pocket TTS voices that allow commercial use are offered.**
   Its voice catalogue mixes voices whose own licence allows commercial use,
   such as CC BY 4.0 and CC0 ones, with ones that do not. The others are not
@@ -112,7 +117,3 @@ Known traps, from the earlier voice assistant:
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
-
-## Open questions
-
-None at the moment.
