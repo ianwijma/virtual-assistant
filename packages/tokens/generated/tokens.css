@@ -74,19 +74,19 @@
   /* Type */
   --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
-  --type-display-xl: 600 96px/1 var(--font-sans); /* read from across a room */
-  --type-display-xl-tracking: -2.88px;
-  --type-display: 600 34px/40px var(--font-sans); /* line height 40px */
-  --type-display-tracking: -0.68px;
-  --type-title: 600 22px/28px var(--font-sans); /* line height 28px */
-  --type-title-tracking: -0.22px;
-  --type-caption: 500 11px/14px var(--font-sans); /* line height 14px */
-  --type-caption-tracking: 0.44px;
-  --type-mono: 400 12px/18px var(--font-mono); /* line height 18px */
-  --type-body: 400 15px/22px var(--font-sans); /* line height 22px */
-  --type-body-strong: 600 15px/22px var(--font-sans); /* line height 22px */
-  --type-label: 500 13px/18px var(--font-sans); /* line height 18px */
-  --type-heading: 600 17px/22px var(--font-sans); /* line height 22px */
+  --type-display-xl: 600 6rem/1 var(--font-sans); /* read from across a room */
+  --type-display-xl-tracking: -0.18rem;
+  --type-display: 600 2.125rem/2.5rem var(--font-sans); /* line height 40px */
+  --type-display-tracking: -0.0425rem;
+  --type-title: 600 1.375rem/1.75rem var(--font-sans); /* line height 28px */
+  --type-title-tracking: -0.0138rem;
+  --type-caption: 500 0.6875rem/0.875rem var(--font-sans); /* line height 14px */
+  --type-caption-tracking: 0.0275rem;
+  --type-mono: 400 0.75rem/1.125rem var(--font-mono); /* line height 18px */
+  --type-body: 400 0.9375rem/1.375rem var(--font-sans); /* line height 22px */
+  --type-body-strong: 600 0.9375rem/1.375rem var(--font-sans); /* line height 22px */
+  --type-label: 500 0.8125rem/1.125rem var(--font-sans); /* line height 18px */
+  --type-heading: 600 1.0625rem/1.375rem var(--font-sans); /* line height 22px */
 
   /* Space: steps of 4 */
   --s-1: 4px;
@@ -131,10 +131,10 @@
 }
 
 .compact {
-  --type-body: 400 13px/18px var(--font-sans); /* line height 18px */
-  --type-body-strong: 600 13px/18px var(--font-sans); /* line height 18px */
-  --type-label: 500 12px/16px var(--font-sans); /* line height 16px */
-  --type-heading: 600 15px/20px var(--font-sans); /* line height 20px */
+  --type-body: 400 0.8125rem/1.125rem var(--font-sans); /* line height 18px */
+  --type-body-strong: 600 0.8125rem/1.125rem var(--font-sans); /* line height 18px */
+  --type-label: 500 0.75rem/1rem var(--font-sans); /* line height 16px */
+  --type-heading: 600 0.9375rem/1.25rem var(--font-sans); /* line height 20px */
   --r-sm: 8px; /* controls */
   --r-md: 10px; /* large controls, fields */
   --r-lg: 14px; /* cards, panels */

@@ -31,7 +31,9 @@ timing of its own, and a component uses tokens only. See
   are built. The source holds them. [The visual tokens](../visual/tokens.md)
   describe them, and the web form
   [tokens.css](../visual/examples/tokens.css) stays for the example
-  pages, kept in step with the source by hand.
+  pages, kept in step with the source by hand. Where the document
+  words a value differently from what is drawn, the source follows what
+  is drawn.
 
 Where it lives:
 
@@ -130,6 +132,13 @@ is sold. See [licensing and hardware](licensing-and-hardware.md).
 
 - **No client uses the font of its platform.** Text looks the same on
   every device. Text still follows the text size set on the device.
+- **The type sizes are relative to the device's base text size,**
+  written in `rem`. At the usual base of 16 pixels they are the sizes
+  of the approved pages. Each client passes the device's setting to the
+  page.
+- **The font families are named as the bundled fonts name themselves:**
+  "Inter Variable" and "JetBrains Mono Variable".
+- **"Feedback" has no sound yet,** as it names no event of its own.
 - **The logo is kept in one place,** `packages/assets/logo`, which the
   clients bundle and the README shows.
 - **The tray icon is the solid small form of the logo,** in one colour.
@@ -163,15 +172,4 @@ Assumed:
 
 ## Open questions
 
-- How do the type sizes follow the text size set on the device? The
-  sizes are in pixels, as on the approved pages, which a larger default
-  text size in a browser does not change. They could be written in
-  `rem`, or each client could scale them from the device's setting.
-- Reading: the first set of sounds is three plain tones: a
-  notification, an alarm that also serves a timer and is repeated while
-  it rings, and the tone when an assistant starts to listen. "Feedback"
-  names no event of its own yet, so it has no sound.
-- Reading: now that the token source exists, it holds the values. The
-  source follows `tokens.css` where the visual tokens document words a
-  value differently. The font families are named as the bundled fonts
-  name themselves, "Inter Variable" and "JetBrains Mono Variable".
+None at the moment.

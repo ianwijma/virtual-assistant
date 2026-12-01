@@ -26,6 +26,9 @@ screens are built.
   [examples/tokens.css](examples/tokens.css). It is used by the example
   pages and the mockups. The source in `packages/tokens/src` holds the
   values; this document and that file are kept in step with it by hand.
+  Where this document words a value differently from what is drawn,
+  such as a line of "black at 10%" that is drawn as the text colour at
+  10%, the source follows what is drawn.
 
 ## Neutral colours
 
@@ -148,8 +151,5 @@ Assumed, needing a check on real screens:
 
 ## Open questions
 
-- Reading: now that the token source exists, it holds the values. The
-  source follows `tokens.css` where this document words a value
-  differently, such as a line of "black at 10%" that is drawn as the
-  text colour at 10%.
+None at the moment.
 

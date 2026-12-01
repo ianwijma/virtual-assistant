@@ -12,6 +12,12 @@ Status: draft.
 - It earns money later by selling hardware, not software.
 - Every dependency, model and voice must allow use in hardware that is
   sold.
+- The licences allowed for a dependency are listed in `deny.toml` for
+  Rust and in `scripts/check-licences.ts` for TypeScript. For TypeScript
+  packages these are allowed beside the usual ones: 0BSD, BSD-2-Clause
+  and Blue Oak 1.0.0 in general; OFL-1.1 only for the two font
+  packages; and CC BY 4.0 only for `caniuse-lite`, a build tool's data
+  that is not shipped.
 - Buyers of hardware must be able to install modified software on it. This
   fits "own your own assistant".
 - Apple's App Store terms conflict with the GPL. So the licence gets an
@@ -121,9 +127,4 @@ Assumed:
 
 ## Open questions
 
-- Reading: a build tool's data under CC BY 4.0 (`caniuse-lite`, which
-  Storybook brings in) is allowed, as it is not shipped, allows
-  commercial use and is compatible with GPLv3. Three permissive
-  licences that Storybook's tools and Motion bring in are allowed for
-  TypeScript packages on the same grounds: 0BSD, BSD-2-Clause and Blue
-  Oak 1.0.0.
+None at the moment.

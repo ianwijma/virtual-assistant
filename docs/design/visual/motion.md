@@ -88,7 +88,10 @@ added to its address. The owner has approved them.
   that talking to an assistant feels like a conversation and not like
   operating a machine.
 - **There is a small set of sounds of our own.** They are plain tones
-  for now, and are replaced later or before the first release. They are
+  for now, and are replaced later or before the first release. The
+  first set is three: a notification, an alarm that also serves a timer
+  and is repeated while it rings, and the tone when an assistant starts
+  to listen. They are
   under CC BY-SA 4.0. See
   [licensing](../technical/licensing-and-hardware.md#bundled-assets).
 - **The sounds of a conversation are off unless switched on,** such as
@@ -112,7 +115,4 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-- Reading: the first set of sounds is three plain tones: a
-  notification, an alarm that also serves a timer and is repeated while
-  it rings, and the tone when an assistant starts to listen. "Feedback"
-  names no event of its own yet, so it has no sound.
+None at the moment.

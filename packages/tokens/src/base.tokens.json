@@ -83,9 +83,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 96, "unit": "px" },
+        "fontSize": { "value": 6, "unit": "rem" },
         "fontWeight": 600,
-        "letterSpacing": { "value": -2.88, "unit": "px" },
+        "letterSpacing": { "value": -0.18, "unit": "rem" },
         "lineHeight": 1
       },
       "$description": "read from across a room",
@@ -95,9 +95,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 34, "unit": "px" },
+        "fontSize": { "value": 2.125, "unit": "rem" },
         "fontWeight": 600,
-        "letterSpacing": { "value": -0.68, "unit": "px" },
+        "letterSpacing": { "value": -0.0425, "unit": "rem" },
         "lineHeight": 1.1764705882352942
       },
       "$description": "line height 40px",
@@ -107,9 +107,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 22, "unit": "px" },
+        "fontSize": { "value": 1.375, "unit": "rem" },
         "fontWeight": 600,
-        "letterSpacing": { "value": -0.22, "unit": "px" },
+        "letterSpacing": { "value": -0.01375, "unit": "rem" },
         "lineHeight": 1.2727272727272727
       },
       "$description": "line height 28px",
@@ -119,9 +119,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 11, "unit": "px" },
+        "fontSize": { "value": 0.6875, "unit": "rem" },
         "fontWeight": 500,
-        "letterSpacing": { "value": 0.44, "unit": "px" },
+        "letterSpacing": { "value": 0.0275, "unit": "rem" },
         "lineHeight": 1.2727272727272727
       },
       "$description": "line height 14px",
@@ -131,9 +131,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.mono}",
-        "fontSize": { "value": 12, "unit": "px" },
+        "fontSize": { "value": 0.75, "unit": "rem" },
         "fontWeight": 400,
-        "letterSpacing": { "value": 0, "unit": "px" },
+        "letterSpacing": { "value": 0, "unit": "rem" },
         "lineHeight": 1.5
       },
       "$description": "line height 18px",

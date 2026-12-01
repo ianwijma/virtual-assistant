@@ -5,9 +5,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 13, "unit": "px" },
+        "fontSize": { "value": 0.8125, "unit": "rem" },
         "fontWeight": 400,
-        "letterSpacing": { "value": 0, "unit": "px" },
+        "letterSpacing": { "value": 0, "unit": "rem" },
         "lineHeight": 1.3846153846153846
       },
       "$description": "line height 18px",
@@ -17,9 +17,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 13, "unit": "px" },
+        "fontSize": { "value": 0.8125, "unit": "rem" },
         "fontWeight": 600,
-        "letterSpacing": { "value": 0, "unit": "px" },
+        "letterSpacing": { "value": 0, "unit": "rem" },
         "lineHeight": 1.3846153846153846
       },
       "$description": "line height 18px",
@@ -29,9 +29,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 12, "unit": "px" },
+        "fontSize": { "value": 0.75, "unit": "rem" },
         "fontWeight": 500,
-        "letterSpacing": { "value": 0, "unit": "px" },
+        "letterSpacing": { "value": 0, "unit": "rem" },
         "lineHeight": 1.3333333333333333
       },
       "$description": "line height 16px",
@@ -41,9 +41,9 @@
       "$type": "typography",
       "$value": {
         "fontFamily": "{type.sans}",
-        "fontSize": { "value": 15, "unit": "px" },
+        "fontSize": { "value": 0.9375, "unit": "rem" },
         "fontWeight": 600,
-        "letterSpacing": { "value": 0, "unit": "px" },
+        "letterSpacing": { "value": 0, "unit": "rem" },
         "lineHeight": 1.3333333333333333
       },
       "$description": "line height 20px",
