@@ -37,7 +37,8 @@ every implementation thread himself. No agent starts one unasked. See
   Follow the review rules under
   [Commits and pull requests](#commits-and-pull-requests).
 - `docs/sources/` is never edited.
-- Work goes through pull requests into `develop`. `main` receives releases.
+- Work goes through pull requests into `develop`. Releases are made from
+  `develop` too, for now; `main` is left as it is.
 - The licence is GPLv3. Every dependency, model and voice must allow use in
   hardware that is sold.
 

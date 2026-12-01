@@ -981,3 +981,4 @@ points through the question input.
 | 870 | The release candidate workflow has no approval step. Starting it is the approval | [repository](design/technical/repository.md) |
 | 871 | The release workflow has a choice of release type from the start: a release candidate, which is the default, or a stable release. This adds to decision 866 | [repository](design/technical/repository.md) |
 | 872 | The release workflow runs from `develop` only, and commits the new version to it | [repository](design/technical/repository.md) |
+| 873 | For now all work and every release is made from `develop`, and `main` is left as it is. The owner expects to change this later | [repository](design/technical/repository.md) |

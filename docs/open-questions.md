@@ -122,6 +122,11 @@ the owner.
     Any other licence fails the check until it is added by hand.
     [repository]
 
+12. Reading: while releases are made from `develop`, the release pull
+    request from `develop` into `main` at the end of the first release
+    is not needed. Whether it comes back is decided when the branches
+    change. [repository], [plan]
+
 ## 1. Now
 
 None at the moment.
@@ -130,15 +135,15 @@ None at the moment.
 
 ### Described screens
 
-12. Which base components does the catalog hold at the first release, and
+13. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-13. How is what a person enters in a composed card checked and sent back to
+14. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-14. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+15. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -148,7 +153,7 @@ None at the moment.
 
 ### Data and settings
 
-15. Sealed data and a password manager, after the first release: data
+16. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -164,21 +169,15 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-16. Where the translations live, when a second language is added. English
+17. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-17. Which web address does the project use? heem.com, heem.app, heem.nl
+18. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-18. How does a stable release reach `main`? The release workflow makes
-    a stable release from `develop`, with its tag. The plan says `main`
-    receives releases through a release pull request that the owner
-    merges and tags. This is settled with the signed packages and the
-    release pull request, at the end of the first release. [repository],
-    [plan]
 
 ## 4. Proposals to review
 

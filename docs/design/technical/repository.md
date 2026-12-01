@@ -252,7 +252,9 @@ publish.
 
 ## Git
 
-- Pull requests go into `develop`. `main` receives releases.
+- Pull requests go into `develop`. For now all work and every release,
+  candidate or stable, is made from `develop`, and `main` is left as it
+  is. This is expected to change later.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - The product name is "Heem", and crates and binaries carry it.
 - The web address is postponed, since nothing in the first release needs
@@ -339,11 +341,9 @@ Assumed:
   of crates (MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0), and
   Unicode-3.0, which the Unicode tables inside common crates carry. Any
   other licence fails the check until it is added by hand.
-- How does a stable release reach `main`? The release workflow makes a
-  stable release from `develop`, with its tag. The plan says `main`
-  receives releases through a release pull request that the owner merges
-  and tags. This is settled with the signed packages and the release
-  pull request, at the end of the first release.
+- Reading: while releases are made from `develop`, the release pull
+  request from `develop` into `main` at the end of the first release is
+  not needed. Whether it comes back is decided when the branches change.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
