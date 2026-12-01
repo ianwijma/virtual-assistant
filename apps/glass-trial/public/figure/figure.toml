@@ -1,0 +1,355 @@
+# DRAFT. The first manifest of the axolotl, written while the figure framework
+# is a proposal (docs/design/technical/voice/character-control.md and
+# docs/design/technical/figure/). Fields marked "addition" are not in those
+# documents yet; they are what this figure needed. Numbers come from
+# figures/axolotl/build.py; keep the two in step. The [limits] section is
+# written by the export (common/manifest.py) between its two marker lines.
+
+format = 1
+id = "axolotl"
+name = "Axolotl"
+version = "0.2.0"
+licence = "CC-BY-SA-4.0"
+model = "axolotl.vrm"
+parts = ["arms", "legs", "gills", "tail"]
+moves = "walk"
+depth = [0.6, 1.0]
+
+# Two materials (rendering.md's budget is three): "body" (one painted texture
+# per colour preset: head with a darker underside and on pale presets a
+# deeper top, body with its soft-edged belly, arms, legs, gills, fringe, tail
+# and fin, the blush) and "face" (a 64 px atlas of the face's flat colours,
+# per preset as the albino's eyes are red). Nothing is see-through. The
+# textures are painted by figures/axolotl/build.py into out/axolotl/textures/;
+# the default preset's are in axolotl.vrm.
+
+# The mouth shapes are the VRM vowel presets in axolotl.vrm; loudness drives "aa".
+# They add onto every mood's mouth: no expression mutes the mouth, and only
+# the closed-eye laugh (happy) stops blinking.
+# Gaze is VRM look-at by expression; its range and origin are in axolotl.vrm.
+# The blink closes the eye over every mood and look (overrideLookAt "blend").
+# addition: handPointLeft and handPointRight are custom expressions in
+# axolotl.vrm that close a mitten into a soft fist with one round-capped
+# finger; the pointing gestures (and a clip's face) set them.
+
+[look]
+by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
+
+# ---------------------------------------------------------------- tags
+# The nine common tags, wave, and two of the axolotl's own.
+
+[[tag]]
+name = "smile"
+does = "Smiles warmly, eyes open"
+when = "Something is pleasant, or you are thanked"
+kind = "expression"
+expression = "smile"           # a custom expression in axolotl.vrm: open eyes pushed up by the cheeks, mouth corners up
+weight = 1.0
+
+[[tag]]
+name = "laugh"
+does = "Laughs with its eyes shut tight"
+when = "Something is funny"
+kind = "reaction"
+expression = "happy"           # the closed-eye laugh, at full weight only
+weight = 1.0
+computed = "laugh-shake"       # the chest's quick shake, from animation.md
+set = { gills-flare = 0.8 }    # addition: an expression may also set a driver
+fallback = "smile"
+
+[[tag]]
+name = "think"
+does = "Puts a hand to its cheek, thinking"
+when = "Working something out before answering"
+kind = "gesture"
+clip = "clips/think.vrma"
+expression = "lookUp"          # addition: a gesture may also hold an expression
+weight = 0.7
+needs = ["arms"]
+fallback = "smile"
+
+[[tag]]
+name = "surprised"
+does = "Looks surprised, eyes wide and mouth round, gills fanned out"
+when = "Something unexpected happens"
+kind = "expression"
+expression = "surprised"
+set = { gills-flare = 1.0 }
+hold = 1.5
+
+[[tag]]
+name = "sad"
+does = "Looks sad, gills laid back"
+when = "Sharing bad news, or something went wrong"
+kind = "expression"
+expression = "sad"
+set = { gills-flare = 0.1 }
+
+[[tag]]
+name = "wink"
+does = "Winks"
+when = "A small joke or a secret"
+kind = "expression"
+expression = "blinkLeft"
+hold = 0.5
+fallback = "smile"
+
+[[tag]]
+name = "eye-roll"
+does = "Rolls its eyes"
+when = "Teasing about something obvious"
+kind = "gesture"
+computed = "eye-roll"          # a gaze path through VRM look-at, from animation.md
+
+[[tag]]
+name = "nod"
+does = "Nods"
+when = "Agreeing, or saying yes"
+kind = "gesture"
+clip = "clips/nod.vrma"        # animation.md computes nods; this clip is a reference and a fallback
+
+[[tag]]
+name = "shake"
+does = "Shakes its head"
+when = "Disagreeing, or saying no"
+kind = "gesture"
+clip = "clips/shake.vrma"
+
+[[tag]]
+name = "wave"
+does = "Waves one hand"
+when = "Greeting someone or saying goodbye"
+kind = "gesture"
+clip = "clips/wave.vrma"
+needs = ["arms"]
+fallback = "smile"
+
+[[tag]]
+name = "flare-gills"
+does = "Fans its feathery gills out wide"
+when = "Excited, delighted, or showing interest"
+kind = "part"                  # from figure-data.md
+set = { gills-flare = 1.0 }
+hold = 1.5
+needs = ["gills"]
+fallback = "smile"
+
+[[tag]]
+name = "swish-tail"
+does = "Swishes its tail from side to side"
+when = "Pleased, playful, or waiting happily"
+kind = "part"
+set = { tail-swish = 1.0 }
+hold = 2.0
+needs = ["tail"]
+fallback = "smile"
+
+# ---------------------------------------------------------------- states and clips
+
+[states]
+idle = "clips/idle.vrma"
+listening = "clips/listen.vrma"
+thinking = "clips/think.vrma"
+speaking = "clips/idle.vrma"
+muted = "clips/stand.vrma"
+waiting = "clips/think.vrma"   # at part weight, from animation.md
+asleep = "clips/asleep.vrma"
+walking = "clips/walk.vrma"
+winding-down = "clips/wind-down.vrma"
+
+# The face each state holds is in its clip (the family's shared clip faces):
+# clips/think.vrma looks up and aside (its gaze track), asleep.vrma closes the
+# eyes, wind-down.vrma yawns then grows sleepy, wave.vrma smiles, nod.vrma
+# smiles a little, gill-flare.vrma looks surprised at the pop and then smiles
+# (expression tracks).
+
+# addition: what each clip is, so the framework knows which loop and which
+# drivers it sets. A clip's humanoid bones and face are in clips/<name>.vrma;
+# its part tracks (gills, tail) are the glTF animation of the same name in
+# axolotl.vrm. Both start at 0 and have the same length, which the files give.
+# The springs carry the gills' second bones and the tail's last two: clips
+# key only the gills' first bones and tail.1 and tail.2. walk: the figure
+# moves `stride` metres in each `cycle` seconds; the framework plays the
+# cycle at the path's speed (stride / cycle) so the planted foot does not
+# slide.
+[clips]
+stand = { loops = false }
+idle = { loops = true, parts = { gill-sway = 1.0, tail-sway = 1.0 } }   # with a gill ripple and a tail flick once a loop (part tracks)
+listen = { loops = false, parts = { gills-flare = 0.75 } }
+think = { loops = true, channels = ["right-arm", "head", "spine"], parts = { gill-sway = 0.6 } }   # the mitten on the cheek, leaning into it
+asleep = { loops = true, parts = { gills-flare = 0.1 } }   # crouched, the tail's root swung round to its right
+walk = { loops = true, stride = 0.108, cycle = 0.8, parts = { tail-swish = 0.8 } }   # a waddle: the whole figure tips over the planted foot, the head a beat late, the swinging side's arm out for balance, the tail swinging wide against the rock
+wave = { loops = false, channels = ["right-arm", "left-arm", "head", "spine"], parts = { gills-flare = 0.7 } }   # leaning away from the raised arm
+wind-down = { loops = false }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+gill-flare = { loops = false, parts = { gills-flare = 1.0 } }   # a squash back, a pop past full spread, a settle; the .vrma holds the head's small lift
+tail-swish = { loops = true, parts = { tail-swish = 1.0 } }   # parts only
+
+# ---------------------------------------------------------------- drivers
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in axolotl.vrm. Every gill and
+# tail bone keeps one roll along its chain (its local x on the bend axis),
+# so each axis is one of the node's own letters, the same for every bone of
+# a driver: a gill swings forward (-) or back (+) about "x" and spreads
+# about "z" (the top gill up with -, the low gill down with +); the tail
+# turns to the figure's right (+) or left (-) about "x" and lifts with -
+# about "z". Values for the .L bone; the .R twin turns by the same degrees
+# about its own x, and the negated degrees about its z (figures/README.md).
+# Degrees from the rest pose.
+
+[[driver]]
+name = "gills-flare"
+kind = "between"
+bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
+axis = "x"                     # swing
+from = 24                      # laid back along the head
+middle = 0                     # addition: the value at 0.5, the modelled rest pose
+to = -36                       # fanned forward (the clip overshoots to -40, inside the joint limit -42)
+rest = 0.5
+# addition: further bones and axes the same number moves: the top and low
+# gills spread wide apart as they flare and close up as they lie back, the
+# middle gill lifts a little as they flare
+also = [
+  { bones = ["gill-top.L.1", "gill-top.R.1"], axis = "z", from = 11, middle = 0, to = -30 },
+  { bones = ["gill-low.L.1", "gill-low.R.1"], axis = "z", from = -11, middle = 0, to = 30 },
+  { bones = ["gill-mid.L.1", "gill-mid.R.1"], axis = "z", from = 0, middle = 0, to = -8 },
+]
+
+[[driver]]
+name = "gill-sway"
+kind = "beat"
+bones = ["gill-top.L.1", "gill-mid.L.1", "gill-low.L.1", "gill-top.R.1", "gill-mid.R.1", "gill-low.R.1"]
+axis = "x"
+amplitude = 3
+rate = 0.25
+lag = 0.9                      # addition: phase in radians between top, mid and low
+
+[[driver]]
+name = "tail-swish"
+kind = "beat"
+bones = ["tail.1", "tail.2"]   # the spring chain's root and the bone before it; the spring carries the rest
+axis = "x"                     # turn
+amplitude = [16, 22]           # addition: one per bone
+rate = 1.0
+lag = 0.7                      # addition: phase in radians down the tail, a wave
+
+[[driver]]
+name = "tail-sway"
+kind = "beat"
+bones = ["tail.1", "tail.2"]
+axis = "x"                     # turn
+amplitude = [4.8, 6.6]
+rate = 0.25
+lag = 0.8
+
+# The springs (gills, tail) are in axolotl.vrm, VRMC_springBone: their
+# followers (the gills' second bones, tail.3 and tail.4) are moved by the
+# springs, never by a clip or a driver.
+
+# ---------------------------------------------------------------- limits
+# Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
+# format is described in common/manifest.py and figures/README.md.
+# Gestures tested: arms resting down, a wave with the hand beside the cheek,
+# a hand under the chin, pointing forward, high (with the spine, neck and
+# head leaning away), across the body and behind, both hands on the tummy,
+# looking up (head 20, neck 6, chest 6). Each [limits] end is clear over the
+# standing pose; [limits.combined] is clear in any mix (validate.py and the
+# review tool's checks).
+
+# limits: begin
+[limits]                      # joint limits: one axis at a time, every other joint at rest
+spine = [{ axis = "x", range = [-10, 10] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }, { axis = "z", range = [-5, 5] }, { axis = "y", range = [-5, 5] }]
+neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-18, 18] }, { axis = "z", range = [-10, 10] }]
+head = [{ axis = "x", range = [-24, 20] }, { axis = "y", range = [-45, 45] }, { axis = "z", range = [-12, 12] }]
+shoulder = [{ axis = "z", range = [0, 30] }, { axis = "y", range = [-16, 0] }]
+upperArm = [{ axis = "z", range = [-46, 46] }, { axis = "y", range = [-62, 50] }]
+lowerArm = [{ axis = "y", range = [-52, 0] }, { axis = "z", range = [0, 75] }]
+upperLeg = [{ axis = "x", range = [-24, 24] }]
+lowerLeg = [{ axis = "x", range = [0, 40] }]
+"gill-top.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-26, 24] }]
+"gill-mid.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-10, 14] }]
+"gill-low.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-14, 30] }]
+"tail.1" = [{ axis = "x", range = [-20, 20] }, { axis = "z", range = [-8, 20] }]
+"tail.2" = [{ axis = "x", range = [-30, 30] }, { axis = "z", range = [-16, 30] }]
+
+[limits.combined]             # safe together: any mix of these on all joints at once is clear
+spine = [{ axis = "x", range = [-10, 10] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-6, 6] }]
+chest = [{ axis = "x", range = [-12, 14] }, { axis = "z", range = [-4, 4] }, { axis = "y", range = [-5, 5] }]
+neck = [{ axis = "x", range = [-4, 0] }, { axis = "y", range = [-3, 3] }, { axis = "z", range = [-4, 4] }]
+head = [{ axis = "x", range = [-20, 4] }, { axis = "y", range = [-36, 36] }, { axis = "z", range = [-8, 8] }]
+shoulder = [{ axis = "z", range = [0, 10] }, { axis = "y", range = [-16, 0] }]
+upperArm = [{ axis = "z", range = [-46, 12] }, { axis = "y", range = [-20, 12] }]
+lowerArm = [{ axis = "y", range = [-16, 0] }, { axis = "z", range = [0, 12] }]
+upperLeg = [{ axis = "x", range = [-24, 10] }]
+lowerLeg = [{ axis = "x", range = [0, 30] }]
+"gill-top.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-24, 24] }]
+"gill-mid.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-10, 14] }]
+"gill-low.1" = [{ axis = "x", range = [-42, 24] }, { axis = "z", range = [-14, 26] }]
+"tail.1" = [{ axis = "x", range = [-18, 18] }, { axis = "z", range = [-14, 14] }]
+"tail.2" = [{ axis = "x", range = [-24, 24] }, { axis = "z", range = [-24, 24] }]
+# limits: end
+
+# ---------------------------------------------------------------- options
+
+[[option]]
+name = "colour"
+label = "Colour"
+# Each choice is one body texture and one face atlas (painted by build.py
+# from the preset's colours); every choice shows the same parts on the same
+# bones. The eyes and the mouth are the family's near-black (albino: a deep red).
+
+[[option.choice]]
+name = "pink"
+label = "Pink"
+textures = { body = "textures/body-pink.png", face = "textures/face-pink.png" }
+preview = "previews/colour-pink.png"
+
+[[option.choice]]
+name = "wild"
+label = "Wild"
+textures = { body = "textures/body-wild.png", face = "textures/face-wild.png" }
+preview = "previews/colour-wild.png"
+
+[[option.choice]]
+name = "gold"
+label = "Gold"
+textures = { body = "textures/body-gold.png", face = "textures/face-gold.png" }
+preview = "previews/colour-gold.png"
+
+[[option.choice]]
+name = "cyan"
+label = "Cyan"
+textures = { body = "textures/body-cyan.png", face = "textures/face-cyan.png" }
+preview = "previews/colour-cyan.png"
+
+[[option.choice]]
+name = "blue"
+label = "Blue"
+textures = { body = "textures/body-blue.png", face = "textures/face-blue.png" }
+preview = "previews/colour-blue.png"
+
+[[option.choice]]
+name = "lavender"
+label = "Lavender"
+textures = { body = "textures/body-lavender.png", face = "textures/face-lavender.png" }
+preview = "previews/colour-lavender.png"
+
+[[option.choice]]
+name = "mint"
+label = "Mint"
+textures = { body = "textures/body-mint.png", face = "textures/face-mint.png" }
+preview = "previews/colour-mint.png"
+
+[[option.choice]]
+name = "albino"
+label = "Albino"
+textures = { body = "textures/body-albino.png", face = "textures/face-albino.png" }
+preview = "previews/colour-albino.png"
+
+[[option.choice]]
+name = "melanoid"
+label = "Melanoid"
+textures = { body = "textures/body-melanoid.png", face = "textures/face-melanoid.png" }
+preview = "previews/colour-melanoid.png"

@@ -40,6 +40,22 @@ xtask/         # Rust build steps, created when the first one is needed
 docs/
 ```
 
+The glass trial is the one exception to the rules of the workspace,
+while it exists:
+
+- Its Rust crate, `apps/glass-trial/src-tauri`, stands outside the Cargo
+  workspace, with its own `Cargo.lock` and a throwaway identifier,
+  `dev.heem.glass-trial`. Its dependencies are not declared at the root,
+  and the workspace's checks and `cargo deny` do not cover it. Its
+  licences were checked by hand against `deny.toml` on 2 December 2026:
+  two are not on that list, Zlib and Apache-2.0 with the LLVM exception,
+  and both allow GPLv3 and hardware that is sold. The desktop shell
+  brings Tauri into the workspace.
+- A built copy of the axolotl is kept in git in
+  `apps/glass-trial/public/figure`: `axolotl.vrm` and three clips, built
+  from `figures/axolotl`, because CI has no Blender. How built figures
+  are packaged is for the figure package to decide.
+
 A folder keeps a short name and its package carries the prefix. The
 browser build of `bridge-wasm` is written into `packages/bridge` and is
 not kept in git. The generated TypeScript types are kept in git, and CI
