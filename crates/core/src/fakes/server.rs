@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{ChangeId, Credential, DeviceId, LogId, PersonId, Seq};
+use heem_protocol::ids::{ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Version};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
@@ -25,6 +25,9 @@ use crate::ports::tool::{Tool, ToolContext};
 
 /// The code the fake server accepts.
 const CODE: &str = "123456";
+
+/// How many events are sent in one `sync.events` message.
+const PAGE: u32 = 100;
 
 fn other(error: impl std::fmt::Display) -> PortError {
     PortError::other(error.to_string())
@@ -115,6 +118,7 @@ impl FakeServer {
         self.end = Some(end);
         self.ids = MessageIds::new();
         self.session = None;
+        self.code_accepted = false;
         self.followed.clear();
     }
 
@@ -229,6 +233,7 @@ impl FakeServer {
     fn on_register(&mut self, id: MessageId, register: Register) -> Result<(), PortError> {
         self.capabilities = register.capabilities;
         if register.kind == DeviceKind::Personal && self.code_accepted {
+            self.code_accepted = false;
             self.identify();
             self.send(
                 &Granted {
@@ -245,12 +250,22 @@ impl FakeServer {
 
     /// Send the events the device has not got yet, log by log.
     async fn flush_events(&mut self) -> Result<(), PortError> {
+        let Some((device, _)) = self.session.clone() else {
+            return Ok(());
+        };
         for index in 0..self.followed.len() {
-            let (log, after) = self.followed[index].clone();
-            let events = self.log.read(&log, after, 100).await?;
-            let Some(last) = events.last() else { continue };
-            self.followed[index].1 = last.seq;
-            self.send(&Events { log, events }, None)?;
+            // Send the backlog in pages, until a page is not full.
+            loop {
+                let (log, after) = self.followed[index].clone();
+                let events = self.log.read(&device, &log, after, PAGE).await?;
+                let Some(last) = events.last() else { break };
+                self.followed[index].1 = last.seq;
+                let full = events.len() == PAGE as usize;
+                self.send(&Events { log, events }, None)?;
+                if !full {
+                    break;
+                }
+            }
         }
         Ok(())
     }
@@ -270,12 +285,24 @@ impl FakeServer {
     }
 
     async fn on_push(&mut self, id: MessageId, push: Push) -> Result<(), PortError> {
-        let by = self.session.as_ref().map(|(_, person)| person.clone());
+        let Some((device, person)) = self.session.clone() else {
+            return Ok(());
+        };
+        let by = Some(person);
+        let allowed = self.log.logs_for(&device).await?;
         let mut result = PushResult {
             accepted: Vec::new(),
             refused: Vec::new(),
         };
         for change in push.changes {
+            if !allowed.contains(&change.log) {
+                result.refused.push(RefusedChange {
+                    change: change.change,
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                });
+                continue;
+            }
             let appended = self
                 .log
                 .append(
@@ -339,10 +366,11 @@ impl FakeServer {
     async fn converse(&mut self, ctx: &ToolContext, text: String) -> Result<(), PortError> {
         let tools = [self.list_tool.clone() as Arc<dyn Tool>];
         let specs = tools.iter().map(|tool| tool.spec()).collect::<Vec<_>>();
-        let mut messages = vec![
-            chat(ChatRole::System, "You are a household assistant."),
-            chat(ChatRole::User, &text),
-        ];
+        let system = format!(
+            "You are a test assistant. Device capabilities: {}",
+            serde_json::to_string(&self.capabilities).map_err(other)?
+        );
+        let mut messages = vec![chat(ChatRole::System, &system), chat(ChatRole::User, &text)];
         let mut speaking = false;
         // One piece is held back, so the last piece can say `done`.
         let mut held: Option<String> = None;

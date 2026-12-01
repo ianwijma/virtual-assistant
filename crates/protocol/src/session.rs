@@ -33,6 +33,7 @@ pub enum CharacterView {
 #[serde(default)]
 pub struct Capabilities {
     /// It has a screen.
+    #[ts(as = "Option<bool>", optional)]
     pub screen: bool,
     /// The A2UI catalog version it knows. Absent means it cannot draw described screens.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -43,28 +44,40 @@ pub struct Capabilities {
     #[ts(optional)]
     pub character: Option<CharacterView>,
     /// A person can type to it.
+    #[ts(as = "Option<bool>", optional)]
     pub text_input: bool,
     /// It has a microphone.
+    #[ts(as = "Option<bool>", optional)]
     pub microphone: bool,
     /// It has a speaker.
+    #[ts(as = "Option<bool>", optional)]
     pub speaker: bool,
     /// It can listen for the wake word itself.
+    #[ts(as = "Option<bool>", optional)]
     pub wake_word_on_device: bool,
     /// It can play media.
+    #[ts(as = "Option<bool>", optional)]
     pub media: bool,
     /// It can pass on the notifications of its system.
+    #[ts(as = "Option<bool>", optional)]
     pub notifications_source: bool,
     /// It can offer actions on notifications.
+    #[ts(as = "Option<bool>", optional)]
     pub notifications_actions: bool,
     /// It can use the clipboard.
+    #[ts(as = "Option<bool>", optional)]
     pub clipboard: bool,
     /// It can control windows.
+    #[ts(as = "Option<bool>", optional)]
     pub window_control: bool,
     /// It can start applications.
+    #[ts(as = "Option<bool>", optional)]
     pub start_applications: bool,
     /// It is always on.
+    #[ts(as = "Option<bool>", optional)]
     pub always_on: bool,
     /// It can show an idle screen.
+    #[ts(as = "Option<bool>", optional)]
     pub idle_screen: bool,
 }
 

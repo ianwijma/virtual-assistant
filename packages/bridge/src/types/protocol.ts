@@ -60,7 +60,7 @@ export type Capabilities = {
 /**
  * It has a screen.
  */
-screen: boolean, 
+screen?: boolean, 
 /**
  * The A2UI catalog version it knows. Absent means it cannot draw described screens.
  */
@@ -72,51 +72,51 @@ character?: CharacterView,
 /**
  * A person can type to it.
  */
-text_input: boolean, 
+text_input?: boolean, 
 /**
  * It has a microphone.
  */
-microphone: boolean, 
+microphone?: boolean, 
 /**
  * It has a speaker.
  */
-speaker: boolean, 
+speaker?: boolean, 
 /**
  * It can listen for the wake word itself.
  */
-wake_word_on_device: boolean, 
+wake_word_on_device?: boolean, 
 /**
  * It can play media.
  */
-media: boolean, 
+media?: boolean, 
 /**
  * It can pass on the notifications of its system.
  */
-notifications_source: boolean, 
+notifications_source?: boolean, 
 /**
  * It can offer actions on notifications.
  */
-notifications_actions: boolean, 
+notifications_actions?: boolean, 
 /**
  * It can use the clipboard.
  */
-clipboard: boolean, 
+clipboard?: boolean, 
 /**
  * It can control windows.
  */
-window_control: boolean, 
+window_control?: boolean, 
 /**
  * It can start applications.
  */
-start_applications: boolean, 
+start_applications?: boolean, 
 /**
  * It is always on.
  */
-always_on: boolean, 
+always_on?: boolean, 
 /**
  * It can show an idle screen.
  */
-idle_screen: boolean, };
+idle_screen?: boolean, };
 
 export type Hello = { 
 /**
@@ -408,15 +408,15 @@ state: DeviceState,
 /**
  * The microphone is muted.
  */
-muted: boolean, 
+muted?: boolean, 
 /**
  * The conversation is about to end.
  */
-winding_down: boolean, 
+winding_down?: boolean, 
 /**
  * A notification has arrived.
  */
-notification_arrived: boolean, };
+notification_arrived?: boolean, };
 
 export type Closed = Record<string, never>;
 

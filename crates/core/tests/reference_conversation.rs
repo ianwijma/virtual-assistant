@@ -62,8 +62,12 @@ fn reference_conversation_key_facts() {
             .items(&actor, &ListId("list-shopping".into()))
             .await
             .unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].text, "eggs");
+        let texts: Vec<&str> = items.iter().map(|item| item.text.as_str()).collect();
+        assert_eq!(texts, ["milk", "eggs"]);
+
+        // The model was told what the device can do.
+        let first = &run.server.ai().requests()[0];
+        assert!(first.messages[0].text.contains("text_input"));
 
         // The reply pieces join to the scripted reply, and the last piece is done.
         let pieces: Vec<VoiceText> = server_messages::<VoiceText>(&run.steps)

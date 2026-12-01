@@ -44,8 +44,14 @@ pub enum Appended {
 pub trait EventLog: SendOutsideWasm + SyncOutsideWasm {
     /// Add an event to one log. Refused when `based_on` is older than the thing's version.
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError>;
-    /// Events of one log after a position, at most `limit`.
-    async fn read(&self, log: &LogId, after: Seq, limit: u32) -> Result<Vec<LogEvent>, PortError>;
+    /// The events of one log that this device may read, after a position, at most `limit`.
+    async fn read(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        after: Seq,
+        limit: u32,
+    ) -> Result<Vec<LogEvent>, PortError>;
     /// The logs a device may follow.
     async fn logs_for(&self, device: &DeviceId) -> Result<Vec<LogId>, PortError>;
 }

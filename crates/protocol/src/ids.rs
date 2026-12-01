@@ -21,7 +21,8 @@ pub struct AssistantId(pub String);
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ListId(pub String);
 
-/// The id a device gives one change, so a resend is recognised. An opaque string.
+/// A random id the device makes (a UUID), unique across all devices.
+/// The server uses it to recognise a resend.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct ChangeId(pub String);
 

@@ -4,8 +4,10 @@ use crate::ports::permission::{Action, Actor, Decision, Owner, PermissionCheck, 
 
 /// A [`PermissionCheck`] that allows everything, or follows the simple role rules.
 ///
-/// Role rules: an admin may do anything. A member may act on the household and
-/// on their own things. A guest, or anyone without a role, may only read.
+/// Role rules: anyone may read household things. A thing owned by a person may be
+/// read only by that person, also by an admin. Other actions: an admin may do
+/// anything, a member may act on the household and on their own things, and a
+/// guest, or anyone without a role, may do nothing.
 pub struct FakePermissionCheck {
     allow_all: bool,
     checks: Mutex<Vec<(Actor, Action)>>,
@@ -42,16 +44,23 @@ impl PermissionCheck for FakePermissionCheck {
             .lock()
             .unwrap()
             .push((actor.clone(), action.clone()));
-        if self.allow_all || action.verb == Risk::Read {
+        if self.allow_all {
             return Decision::Allow;
         }
-        let allowed = match (actor.role, &actor.person) {
-            (Some(Role::Admin), _) => true,
-            (Some(Role::Member), person) => match &action.owner {
+        let allowed = if action.verb == Risk::Read {
+            match &action.owner {
                 Owner::Household => true,
-                Owner::Person(owner) => person.as_ref() == Some(owner),
-            },
-            (None, _) => false,
+                Owner::Person(owner) => actor.person.as_ref() == Some(owner),
+            }
+        } else {
+            match (actor.role, &actor.person) {
+                (Some(Role::Admin), _) => true,
+                (Some(Role::Member), person) => match &action.owner {
+                    Owner::Household => true,
+                    Owner::Person(owner) => person.as_ref() == Some(owner),
+                },
+                (None, _) => false,
+            }
         };
         if allowed {
             Decision::Allow

@@ -75,12 +75,15 @@ pub struct VoiceState {
     pub state: DeviceState,
     /// The microphone is muted.
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub muted: bool,
     /// The conversation is about to end.
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub winding_down: bool,
     /// A notification has arrived.
     #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
     pub notification_arrived: bool,
 }
 

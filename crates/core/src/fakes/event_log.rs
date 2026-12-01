@@ -81,7 +81,16 @@ impl EventLog for MemoryEventLog {
         Ok(Appended::Stored(seq))
     }
 
-    async fn read(&self, log: &LogId, after: Seq, limit: u32) -> Result<Vec<LogEvent>, PortError> {
+    async fn read(
+        &self,
+        device: &DeviceId,
+        log: &LogId,
+        after: Seq,
+        limit: u32,
+    ) -> Result<Vec<LogEvent>, PortError> {
+        if !self.logs_for(device).await?.contains(log) {
+            return Err(PortError::refused("this device may not read that log"));
+        }
         let state = self.state.lock().unwrap();
         Ok(state
             .logs

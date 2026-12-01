@@ -28,7 +28,16 @@ impl SoundIn for FakeSoundIn {
 
 struct Queue {
     frames: Vec<AudioFrame>,
+    /// Samples of the frames that finished playing before the queue last ran empty.
+    completed: u64,
+    /// When the current run of playing began.
     started_at: Option<u64>,
+}
+
+impl Queue {
+    fn queued(&self) -> u64 {
+        self.frames.iter().map(|f| f.samples.len() as u64).sum()
+    }
 }
 
 /// A [`SoundOut`] that records frames. Playback moves with the clock, 16 samples per millisecond.
@@ -44,6 +53,7 @@ impl FakeSoundOut {
             clock,
             queue: Mutex::new(Queue {
                 frames: Vec::new(),
+                completed: 0,
                 started_at: None,
             }),
         }
@@ -60,7 +70,10 @@ impl FakeSoundOut {
 impl SoundOut for FakeSoundOut {
     async fn play(&self, frames: Vec<AudioFrame>) -> Result<(), PortError> {
         let mut queue = self.queue.lock().unwrap();
-        if queue.started_at.is_none() {
+        let queued = queue.queued();
+        if self.played(&queue) >= queued {
+            // The queue is empty: everything so far is done, and time counts anew.
+            queue.completed = queued;
             queue.started_at = Some(self.clock.monotonic_ms());
         }
         queue.frames.extend(frames);
@@ -70,19 +83,25 @@ impl SoundOut for FakeSoundOut {
     async fn stop(&self) {
         let mut queue = self.queue.lock().unwrap();
         queue.frames.clear();
+        queue.completed = 0;
         queue.started_at = None;
     }
 
     fn position(&self) -> PlaybackPosition {
         let queue = self.queue.lock().unwrap();
-        let queued: u64 = queue.frames.iter().map(|f| f.samples.len() as u64).sum();
-        let played = match queue.started_at {
-            Some(start) => (self.clock.monotonic_ms().saturating_sub(start) * 16).min(queued),
-            None => 0,
-        };
         PlaybackPosition {
-            samples_played: played,
+            samples_played: self.played(&queue),
             output_delay_ms: 0,
+        }
+    }
+}
+
+impl FakeSoundOut {
+    fn played(&self, queue: &Queue) -> u64 {
+        match queue.started_at {
+            Some(start) => (queue.completed + self.clock.monotonic_ms().saturating_sub(start) * 16)
+                .min(queue.queued()),
+            None => 0,
         }
     }
 }

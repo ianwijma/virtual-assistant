@@ -16,15 +16,22 @@ use crate::ports::network::{Connection, Frame, Network};
 use crate::ports::storage::Storage;
 use crate::ports::{PortError, Stream};
 
+/// The id of the one change in the conversation. A device makes a random UUID.
+const CHANGE_ID: &str = "3f2b8c1e-7a4d-4e9b-9c55-0d1a6b7e2f10";
+
 fn other(error: impl std::fmt::Display) -> PortError {
     PortError::other(error.to_string())
 }
 
-fn position_key(log: &LogId) -> String {
+fn log_key(log: &LogId) -> String {
     match log {
-        LogId::Household => "sync/position/household".to_string(),
-        LogId::Person(person) => format!("sync/position/person/{}", person.0),
+        LogId::Household => "household".to_string(),
+        LogId::Person(person) => format!("person/{}", person.0),
     }
+}
+
+fn position_key(log: &LogId) -> String {
+    format!("sync/position/{}", log_key(log))
 }
 
 /// The device side of the conversation. It keeps its state in [`MemoryStorage`].
@@ -75,18 +82,38 @@ impl Device {
             });
             if let Some(events) = envelope.decode::<Events>() {
                 let events = events.map_err(other)?;
-                if let Some(last) = events.events.last() {
-                    self.put(position_key(&events.log), &last.seq).await?;
+                if let Some(last) = events.events.last().map(|event| event.seq) {
+                    // The events and the new position are stored together.
+                    let key = log_key(&events.log);
+                    let mut writes = Vec::new();
+                    for event in &events.events {
+                        let bytes = serde_json::to_vec(event).map_err(other)?;
+                        let name = format!("sync/events/{key}/{:020}", event.seq.0);
+                        writes.push((name, Some(bytes)));
+                    }
+                    let bytes = serde_json::to_vec(&last).map_err(other)?;
+                    writes.push((position_key(&events.log), Some(bytes)));
+                    self.storage.put(writes).await?;
+                    self.send(&ReadTo {
+                        log: events.log,
+                        seq: last,
+                    })
+                    .await?;
                 }
             }
             if let Some(result) = envelope.decode::<PushResult>() {
                 let result = result.map_err(other)?;
-                let deletes = result
-                    .accepted
-                    .iter()
-                    .map(|accepted| (format!("outbox/{}", accepted.change.0), None))
-                    .collect();
-                self.storage.put(deletes).await?;
+                let mut writes = Vec::new();
+                for accepted in &result.accepted {
+                    writes.push((format!("outbox/{}", accepted.change.0), None));
+                }
+                // A refused change leaves the outbox. What the thing is now is kept.
+                for refused in &result.refused {
+                    writes.push((format!("outbox/{}", refused.change.0), None));
+                    let bytes = serde_json::to_vec(refused).map_err(other)?;
+                    writes.push((format!("refused/{}", refused.change.0), Some(bytes)));
+                }
+                self.storage.put(writes).await?;
             }
             received.push(envelope);
         }
@@ -234,27 +261,22 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     // First sync.
     device.follow().await?;
     server.handle_pending().await?;
+    // The device sends `sync.read_to` itself, after it has stored a batch.
     device.receive().await?;
-    device
-        .send(&ReadTo {
-            log: LogId::Household,
-            seq: Seq(1),
-        })
-        .await?;
     server.handle_pending().await?;
 
     // The connection drops. The device keeps working: its change waits in the outbox.
     device.disconnect();
     clock.advance(1_000);
     let change = Change {
-        change: ChangeId("change-1".to_string()),
+        change: ChangeId(CHANGE_ID.to_string()),
         log: LogId::Household,
         thing: None,
         based_on: None,
         kind: "list.item_added".to_string(),
         data: json!({ "list": "list-shopping", "item": "local-1", "text": "milk" }),
     };
-    device.put("outbox/change-1".to_string(), &change).await?;
+    device.put(format!("outbox/{CHANGE_ID}"), &change).await?;
 
     // The connection comes back. Hello with the credential, follow, push the outbox.
     device.reconnect().await?;

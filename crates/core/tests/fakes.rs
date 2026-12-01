@@ -115,6 +115,11 @@ fn sound_in_replays_and_sound_out_position_follows_clock() {
         assert_eq!(out.position().samples_played, 320);
         clock.advance(1_000);
         assert_eq!(out.position().samples_played, 640);
+        // Frames queued after the queue ran empty are not yet played.
+        out.play(vec![AudioFrame::silence()]).await.unwrap();
+        assert_eq!(out.position().samples_played, 640);
+        clock.advance(10);
+        assert_eq!(out.position().samples_played, 640 + 160);
         out.stop().await;
         assert_eq!(out.position().samples_played, 0);
         assert!(out.frames().is_empty());
@@ -139,7 +144,11 @@ fn event_log_append_read_stale_and_duplicate() {
         assert_eq!(stale.unwrap(), expected);
         let again = log.append(&id, new_event("c1", "s:volume", None)).await;
         assert_eq!(again.unwrap(), Appended::Duplicate(Seq(1)));
-        assert_eq!(log.read(&id, Seq(1), 10).await.unwrap().len(), 1);
+        let device = DeviceId("device-1".into());
+        assert_eq!(log.read(&device, &id, Seq(1), 10).await.unwrap().len(), 1);
+        // A device may not read another person's log.
+        let other = LogId::Person(PersonId("person-2".into()));
+        assert!(log.read(&device, &other, Seq(0), 10).await.is_err());
     });
 }
 
@@ -196,7 +205,10 @@ fn lists_add_item_shows_in_items_and_event_log() {
         lists.add_item(&who, &list, "eggs").await.unwrap();
         let items = lists.items(&who, &list).await.unwrap();
         assert_eq!(items[0].text, "eggs");
-        let events = log.read(&LogId::Household, Seq(0), 10).await.unwrap();
+        let events = log
+            .read(&who.device, &LogId::Household, Seq(0), 10)
+            .await
+            .unwrap();
         assert_eq!(events[0].kind, "list.item_added");
     });
 }

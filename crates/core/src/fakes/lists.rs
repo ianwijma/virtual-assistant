@@ -1,6 +1,6 @@
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use heem_protocol::ids::ListId;
+use heem_protocol::ids::{ListId, Seq};
 
 use crate::ports::PortError;
 use crate::ports::clock::Clock;
@@ -11,12 +11,17 @@ use heem_protocol::ids::LogId;
 
 /// A [`Lists`] with one household checklist, `list-shopping`.
 ///
-/// Every added item also goes into the household log as a `list.item_added` event.
+/// Every added item goes into the household log as a `list.item_added` event, and the
+/// items of a list are read back from those events. So an item that a device pushed
+/// shows up too.
 pub struct FakeLists {
     log: Arc<dyn EventLog>,
     clock: Arc<dyn Clock>,
-    lists: Mutex<Vec<(ListSummary, Vec<ListItem>)>>,
+    lists: Vec<ListSummary>,
 }
+
+/// How many events are read from the log at once.
+const PAGE: u32 = 100;
 
 impl FakeLists {
     /// Lists that write their events to `log` and take the time from `clock`.
@@ -30,7 +35,7 @@ impl FakeLists {
         Self {
             log,
             clock,
-            lists: Mutex::new(vec![(shopping, Vec::new())]),
+            lists: vec![shopping],
         }
     }
 }
@@ -39,13 +44,7 @@ impl FakeLists {
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Lists for FakeLists {
     async fn lists(&self, _actor: &Actor) -> Result<Vec<ListSummary>, PortError> {
-        Ok(self
-            .lists
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(summary, _)| summary.clone())
-            .collect())
+        Ok(self.lists.clone())
     }
 
     async fn add_item(
@@ -54,21 +53,13 @@ impl Lists for FakeLists {
         list: &ListId,
         text: &str,
     ) -> Result<ListItem, PortError> {
-        let item = {
-            let mut lists = self.lists.lock().unwrap();
-            let (_, items) = lists
-                .iter_mut()
-                .find(|(summary, _)| &summary.id == list)
-                .ok_or_else(|| PortError::not_found("no such list"))?;
-            let item = ListItem {
-                id: format!("item-{}", items.len() + 1),
-                text: text.to_string(),
-                done: false,
-                added_by: actor.person.clone(),
-                added_at: self.clock.now(),
-            };
-            items.push(item.clone());
-            item
+        let count = self.items(actor, list).await?.len();
+        let item = ListItem {
+            id: format!("item-{}", count + 1),
+            text: text.to_string(),
+            done: false,
+            added_by: actor.person.clone(),
+            added_at: self.clock.now(),
         };
         let event = NewEvent {
             change: None,
@@ -82,13 +73,37 @@ impl Lists for FakeLists {
         Ok(item)
     }
 
-    async fn items(&self, _actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
-        self.lists
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(summary, _)| &summary.id == list)
-            .map(|(_, items)| items.clone())
-            .ok_or_else(|| PortError::not_found("no such list"))
+    /// The items are the `list.item_added` events of the household log, in order.
+    async fn items(&self, actor: &Actor, list: &ListId) -> Result<Vec<ListItem>, PortError> {
+        if !self.lists.iter().any(|summary| &summary.id == list) {
+            return Err(PortError::not_found("no such list"));
+        }
+        let mut items = Vec::new();
+        let mut after = Seq(0);
+        loop {
+            let page = self
+                .log
+                .read(&actor.device, &LogId::Household, after, PAGE)
+                .await?;
+            let Some(last) = page.last() else { break };
+            after = last.seq;
+            let full = page.len() == PAGE as usize;
+            for event in page {
+                let text = event.data["text"].as_str().unwrap_or_default();
+                if event.kind == "list.item_added" && event.data["list"] == list.0.as_str() {
+                    items.push(ListItem {
+                        id: event.data["item"].as_str().unwrap_or_default().to_string(),
+                        text: text.to_string(),
+                        done: false,
+                        added_by: event.by,
+                        added_at: event.at,
+                    });
+                }
+            }
+            if !full {
+                break;
+            }
+        }
+        Ok(items)
     }
 }

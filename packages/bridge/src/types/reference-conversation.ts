@@ -261,7 +261,7 @@ export const referenceConversation: Step[] = [
       "body": {
         "changes": [
           {
-            "change": "change-1",
+            "change": "3f2b8c1e-7a4d-4e9b-9c55-0d1a6b7e2f10",
             "data": {
               "item": "local-1",
               "list": "list-shopping",
@@ -283,7 +283,7 @@ export const referenceConversation: Step[] = [
       "body": {
         "accepted": [
           {
-            "change": "change-1",
+            "change": "3f2b8c1e-7a4d-4e9b-9c55-0d1a6b7e2f10",
             "seq": 2
           }
         ],
@@ -317,8 +317,19 @@ export const referenceConversation: Step[] = [
   {
     "step": "device",
     "envelope": {
-      "type": "voice.typed",
+      "type": "sync.read_to",
       "id": 4,
+      "body": {
+        "log": "household",
+        "seq": 2
+      }
+    }
+  },
+  {
+    "step": "device",
+    "envelope": {
+      "type": "voice.typed",
+      "id": 5,
       "body": {
         "assistant": "assistant-1",
         "text": "Add eggs to the shopping list"
@@ -362,16 +373,27 @@ export const referenceConversation: Step[] = [
             "at": 1700000003000,
             "by": "person-1",
             "data": {
-              "item": "item-1",
+              "item": "item-2",
               "list": "list-shopping",
               "text": "eggs"
             },
             "kind": "list.item_added",
             "seq": 3,
-            "thing": "list:list-shopping/item:item-1"
+            "thing": "list:list-shopping/item:item-2"
           }
         ],
         "log": "household"
+      }
+    }
+  },
+  {
+    "step": "device",
+    "envelope": {
+      "type": "sync.read_to",
+      "id": 6,
+      "body": {
+        "log": "household",
+        "seq": 3
       }
     }
   },
@@ -444,7 +466,7 @@ export const referenceConversation: Step[] = [
     "step": "device",
     "envelope": {
       "type": "health.ping",
-      "id": 5,
+      "id": 7,
       "body": {}
     }
   },
@@ -453,7 +475,7 @@ export const referenceConversation: Step[] = [
     "envelope": {
       "type": "health.pong",
       "id": 12,
-      "re": 5,
+      "re": 7,
       "body": {}
     }
   }
