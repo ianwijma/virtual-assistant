@@ -28,6 +28,8 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-tags: true
       - id: tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
@@ -42,6 +44,19 @@ jobs:
           else
             version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
             tag="v${version}-rc.${RUN_NUMBER}"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            echo "::error::Tag '$tag' must look like v1.2.3-rc.4"
+            exit 1
+          fi
+          # An existing tag must point at the commit being built.
+          git fetch --tags --force origin
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            tag_sha="$(git rev-parse "refs/tags/${tag}^{commit}")"
+            if [ "$tag_sha" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag '$tag' already exists at $tag_sha, not at $GITHUB_SHA"
+              exit 1
+            fi
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Release candidate tag: $tag"

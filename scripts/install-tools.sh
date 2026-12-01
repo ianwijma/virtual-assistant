@@ -104,7 +104,11 @@ ensure_node() {
   major="$(node --version 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/' || true)"
   if [ "$major" != "$NODE_MAJOR" ]; then
     echo "Node $NODE_MAJOR missing (found: ${major:-none}); using NodeSource"
-    curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | $SUDO -E bash -
+    if [ -n "$SUDO" ]; then
+      curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | sudo -E bash -
+    else
+      curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
+    fi
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
   fi
 }
@@ -240,7 +244,18 @@ export SCCACHE_CACHE_SIZE=${HEEM_SCCACHE_SIZE:-40G}
 # Secrets (API keys) live in ~/.heem-secrets.env, which is not in any repository.
 [ -f "\$HOME/.heem-secrets.env" ] && . "\$HOME/.heem-secrets.env"
 EOF
-  echo "Add this line to ~/.bashrc (before the interactive guard): . \"$f\""
+}
+
+# Source the env file from ~/.bashrc, once, before the interactive guard of a
+# stock Ubuntu ~/.bashrc, so that agent shells get it too: prepend the line.
+hook_bashrc() {
+  local rc="$HOME/.bashrc" line tmp
+  line=". \"\$HOME/.heem-dev-env\""
+  if [ -f "$rc" ] && grep -qF -- "$line" "$rc"; then return 0; fi
+  say "Adding the env file to $rc"
+  tmp="$(mktemp)"
+  { echo "$line"; [ -f "$rc" ] && cat "$rc"; true; } >"$tmp"
+  mv "$tmp" "$rc"
 }
 
 # ---- Verification -----------------------------------------------------------
@@ -271,7 +286,11 @@ verify() {
   say "Verification"
   printf_row Tool Wanted Found Status
   local f
-  f="$(rustc --version 2>/dev/null | cut -d' ' -f2 || true)"
+  # Never install in check mode: only probe a toolchain that is already there.
+  f=""
+  if rustup toolchain list 2>/dev/null | grep -q "^${RUST_CHANNEL}-"; then
+    f="$(rustup run "$RUST_CHANNEL" rustc --version 2>/dev/null | cut -d' ' -f2 || true)"
+  fi
   row "rust (rust-toolchain.toml)" "$RUST_CHANNEL" "$f" exact
   f="$(rustup component list --installed --toolchain "$RUST_CHANNEL" 2>/dev/null | grep -cE '^(rustfmt|clippy|rust-src)' || true)"
   row "rustfmt+clippy+rust-src" "3" "${f/#0/}"
@@ -302,6 +321,7 @@ verify() {
   row qemu "" "$(ver qemu-system-x86_64 --version)"
   if [ "$DO_ANDROID" = 1 ]; then
     row "android platform $ANDROID_PLATFORM" "" "$([ -d "$ANDROID_HOME/platforms/android-$ANDROID_PLATFORM" ] && echo yes)"
+    row "android platform $ANDROID_TAURI_PLATFORM" "" "$([ -d "$ANDROID_HOME/platforms/android-$ANDROID_TAURI_PLATFORM" ] && echo yes)"
     row "android build-tools" "$ANDROID_BUILD_TOOLS" "$(ls "$ANDROID_HOME/build-tools" 2>/dev/null | grep -Fx "$ANDROID_BUILD_TOOLS" || true)"
     row "android ndk" "$ANDROID_NDK_VERSION" "$(ls "$ANDROID_HOME/ndk" 2>/dev/null | grep -Fx "$ANDROID_NDK_VERSION" || true)"
     row adb "" "$(ver adb --version)"
@@ -325,5 +345,6 @@ if [ "$MODE" = install ]; then
   [ "$DO_ANDROID" = 1 ] && install_android
   [ "$DO_SYSTEM" = 1 ] && [ "$DO_EXTRAS" = 1 ] && install_extras
   write_env_file
+  hook_bashrc
 fi
 verify

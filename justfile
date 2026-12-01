@@ -9,6 +9,8 @@ default:
 
 # Run every check, stopping at the first failure.
 check:
+    @echo "==> install"
+    @just install
     @echo "==> fmt-check"
     @just fmt-check
     @echo "==> lint"
@@ -24,6 +26,10 @@ check:
     @echo "==> unused"
     @just unused
     @echo "==> all checks passed"
+
+# Install the Bun dependencies from the lockfile.
+install:
+    bun install --frozen-lockfile
 
 # Apply formatting.
 fmt:
@@ -62,6 +68,7 @@ wasm-bundle:
 # Check licences and advisories.
 licences:
     cargo deny check
+    bun scripts/check-licences.ts
 
 # Find unused dependencies.
 unused:

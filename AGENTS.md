@@ -203,7 +203,7 @@ pull request. Each check is a recipe of its own:
 | `just typecheck` | TypeScript, in every package |
 | `just test` | cargo-nextest and Vitest |
 | `just wasm` | The core built for the browser |
-| `just licences` | cargo-deny: licences and advisories |
+| `just licences` | Licences of every dependency: cargo-deny for Rust, with advisories, and `scripts/check-licences.ts` for TypeScript |
 | `just unused` | cargo-shear: unused dependencies |
 
 - The tools are on the development machine. `scripts/check-tools.sh`
@@ -243,8 +243,9 @@ Builds and tests load the whole machine.
   `[workspace.dependencies]` of `Cargo.toml` for Rust, and in the
   `catalog` of `package.json` for TypeScript. A crate or package refers
   to it with `workspace = true` or `catalog:`.
-- A new licence in `deny.toml` is added only after checking that it
-  allows GPLv3 and hardware that is sold.
+- A new licence is added to `deny.toml` and
+  `scripts/check-licences.ts` only after checking that it allows GPLv3
+  and hardware that is sold.
 
 ### How a contract changes
 
