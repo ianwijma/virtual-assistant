@@ -4,11 +4,14 @@
 
 mod clock;
 mod event_log;
+mod list_tool;
 mod lists;
 mod network;
 mod permission;
 mod pose;
+mod reference;
 mod scripted_ai;
+mod server;
 mod sound;
 mod speaker_match;
 mod speech_to_text;
@@ -19,11 +22,14 @@ mod wake_word;
 
 pub use clock::FakeClock;
 pub use event_log::MemoryEventLog;
+pub use list_tool::ListTool;
 pub use lists::FakeLists;
 pub use network::{FakeConnection, FakeNetwork, ServerEnd};
 pub use permission::FakePermissionCheck;
 pub use pose::idle_pose;
+pub use reference::{ReferenceRun, reference_conversation};
 pub use scripted_ai::ScriptedAiProvider;
+pub use server::FakeServer;
 pub use sound::{FakeSoundIn, FakeSoundOut};
 pub use speaker_match::FakeSpeakerMatcher;
 pub use speech_to_text::FakeSpeechToText;

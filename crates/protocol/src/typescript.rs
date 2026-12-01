@@ -5,7 +5,7 @@
 
 use ts_rs::TS;
 
-use crate::{Envelope, MessageId};
+use crate::{Envelope, Message, MessageId};
 use crate::{audio, figure, health, ids, reference, session, signin, sync, voice};
 
 const HEADER: &str = "\
@@ -16,77 +16,102 @@ const HEADER: &str = "\
 //   HEEM_UPDATE_TYPES=1 cargo nextest run -p heem-protocol generated_types_are_current
 ";
 
-/// The declaration of one type, ready to export.
-fn declaration<T: TS + 'static>() -> String {
-    format!("export {}", T::decl(&ts_rs::Config::default()))
+/// The pieces of `protocol.ts` while it is being built.
+#[derive(Default)]
+struct Output {
+    declarations: Vec<String>,
+    messages: Vec<String>,
+}
+
+impl Output {
+    /// Export a type.
+    fn plain<T: TS + 'static>(&mut self) {
+        let cfg = ts_rs::Config::default();
+        self.declarations.push(format!("export {}", T::decl(&cfg)));
+    }
+
+    /// Export a message body, and add it to the `Messages` map under its `TYPE`.
+    fn message<T: TS + Message + 'static>(&mut self) {
+        self.plain::<T>();
+        let cfg = ts_rs::Config::default();
+        self.messages
+            .push(format!("  \"{}\": {},", T::TYPE, T::name(&cfg)));
+    }
+
+    fn finish(self) -> String {
+        format!(
+            "{HEADER}\n{}\n\n/** The body of every message, by its `type`. */\nexport type Messages = {{\n{}\n}};\n",
+            self.declarations.join("\n\n"),
+            self.messages.join("\n"),
+        )
+    }
 }
 
 /// The full text of `protocol.ts`. To export a new type, add one line.
 pub fn protocol_ts() -> String {
-    let declarations = [
-        // Envelope and ids.
-        declaration::<MessageId>(),
-        declaration::<Envelope>(),
-        declaration::<ids::PersonId>(),
-        declaration::<ids::DeviceId>(),
-        declaration::<ids::AssistantId>(),
-        declaration::<ids::ListId>(),
-        declaration::<ids::ChangeId>(),
-        declaration::<ids::Credential>(),
-        declaration::<ids::LogId>(),
-        declaration::<ids::Seq>(),
-        declaration::<ids::Version>(),
-        declaration::<ids::Timestamp>(),
-        // Session.
-        declaration::<session::ProtocolVersion>(),
-        declaration::<session::CharacterView>(),
-        declaration::<session::Capabilities>(),
-        declaration::<session::Hello>(),
-        declaration::<session::Welcome>(),
-        declaration::<session::Side>(),
-        declaration::<session::UpdateNeeded>(),
-        declaration::<session::CapabilitiesChanged>(),
-        // Sign-in.
-        declaration::<signin::DeviceKind>(),
-        declaration::<signin::SignInEmail>(),
-        declaration::<signin::CodeSent>(),
-        declaration::<signin::SignInCode>(),
-        declaration::<signin::SignInInvite>(),
-        declaration::<signin::Register>(),
-        declaration::<signin::WaitingForApproval>(),
-        declaration::<signin::Granted>(),
-        declaration::<signin::RefusedReason>(),
-        declaration::<signin::Refused>(),
-        // Sync.
-        declaration::<sync::Change>(),
-        declaration::<sync::Push>(),
-        declaration::<sync::Accepted>(),
-        declaration::<sync::RefusedChange>(),
-        declaration::<sync::PushResult>(),
-        declaration::<sync::LogPosition>(),
-        declaration::<sync::Follow>(),
-        declaration::<sync::LogEvent>(),
-        declaration::<sync::Events>(),
-        declaration::<sync::ReadTo>(),
-        // Voice.
-        declaration::<voice::Typed>(),
-        declaration::<voice::Speaker>(),
-        declaration::<voice::VoiceText>(),
-        declaration::<voice::DeviceState>(),
-        declaration::<voice::VoiceState>(),
-        declaration::<voice::Closed>(),
-        // Health.
-        declaration::<health::Ping>(),
-        declaration::<health::Pong>(),
-        // Audio.
-        declaration::<audio::AudioFrame>(),
-        // Figure.
-        declaration::<figure::BonePose>(),
-        declaration::<figure::ExpressionWeight>(),
-        declaration::<figure::Pose>(),
-        // Reference conversation.
-        declaration::<reference::Step>(),
-        // Add new types here.
-    ];
-    format!("{HEADER}\n{}\n", declarations.join("\n\n"))
+    let mut o = Output::default();
+    // Envelope and ids.
+    o.plain::<MessageId>();
+    o.plain::<Envelope>();
+    o.plain::<ids::PersonId>();
+    o.plain::<ids::DeviceId>();
+    o.plain::<ids::AssistantId>();
+    o.plain::<ids::ListId>();
+    o.plain::<ids::ChangeId>();
+    o.plain::<ids::Credential>();
+    o.plain::<ids::LogId>();
+    o.plain::<ids::Seq>();
+    o.plain::<ids::Version>();
+    o.plain::<ids::Timestamp>();
+    // Session.
+    o.plain::<session::ProtocolVersion>();
+    o.plain::<session::CharacterView>();
+    o.plain::<session::Capabilities>();
+    o.message::<session::Hello>();
+    o.message::<session::Welcome>();
+    o.plain::<session::Side>();
+    o.message::<session::UpdateNeeded>();
+    o.message::<session::CapabilitiesChanged>();
+    // Sign-in.
+    o.plain::<signin::DeviceKind>();
+    o.message::<signin::SignInEmail>();
+    o.message::<signin::CodeSent>();
+    o.message::<signin::SignInCode>();
+    o.message::<signin::SignInInvite>();
+    o.message::<signin::Register>();
+    o.message::<signin::WaitingForApproval>();
+    o.message::<signin::Granted>();
+    o.plain::<signin::RefusedReason>();
+    o.message::<signin::Refused>();
+    // Sync.
+    o.plain::<sync::Change>();
+    o.message::<sync::Push>();
+    o.plain::<sync::Accepted>();
+    o.plain::<sync::RefusedChange>();
+    o.message::<sync::PushResult>();
+    o.plain::<sync::LogPosition>();
+    o.message::<sync::Follow>();
+    o.plain::<sync::LogEvent>();
+    o.message::<sync::Events>();
+    o.message::<sync::ReadTo>();
+    // Voice.
+    o.message::<voice::Typed>();
+    o.plain::<voice::Speaker>();
+    o.message::<voice::VoiceText>();
+    o.plain::<voice::DeviceState>();
+    o.message::<voice::VoiceState>();
+    o.message::<voice::Closed>();
+    // Health.
+    o.message::<health::Ping>();
+    o.message::<health::Pong>();
+    // Audio.
+    o.plain::<audio::AudioFrame>();
+    // Figure.
+    o.plain::<figure::BonePose>();
+    o.plain::<figure::ExpressionWeight>();
+    o.plain::<figure::Pose>();
+    // Reference conversation.
+    o.plain::<reference::Step>();
+    // Add new types here. A message body uses `o.message`, so it also joins `Messages`.
+    o.finish()
 }

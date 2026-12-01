@@ -477,3 +477,30 @@ envelope: Envelope, } | { "step": "server",
  * The message.
  */
 envelope: Envelope, } | { "step": "disconnected" } | { "step": "reconnected" };
+
+/** The body of every message, by its `type`. */
+export type Messages = {
+  "session.hello": Hello,
+  "session.welcome": Welcome,
+  "session.update_needed": UpdateNeeded,
+  "session.capabilities": CapabilitiesChanged,
+  "signin.email": SignInEmail,
+  "signin.code_sent": CodeSent,
+  "signin.code": SignInCode,
+  "signin.invite": SignInInvite,
+  "signin.register": Register,
+  "signin.waiting": WaitingForApproval,
+  "signin.granted": Granted,
+  "signin.refused": Refused,
+  "sync.push": Push,
+  "sync.push_result": PushResult,
+  "sync.follow": Follow,
+  "sync.events": Events,
+  "sync.read_to": ReadTo,
+  "voice.typed": Typed,
+  "voice.text": VoiceText,
+  "voice.state": VoiceState,
+  "voice.closed": Closed,
+  "health.ping": Ping,
+  "health.pong": Pong,
+};
