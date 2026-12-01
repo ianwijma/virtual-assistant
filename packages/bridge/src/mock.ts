@@ -13,9 +13,31 @@ export function createMockBridge(options?: { steps?: Step[] }): MockBridge {
   let cursor = 0;
   let receive: ((text: string) => void) | undefined;
 
+  // Recorded device id -> the id the page really used. Recorded ids restart
+  // at every reconnect, so the map does too.
+  const liveIds = new Map<number, number>();
+
+  // Deliver a recorded server envelope. A `re` that points at a device message
+  // the page never sent is dropped, so it cannot answer another request.
   const deliver = (envelope: Envelope) => {
-    const text = JSON.stringify(envelope);
+    let out = envelope;
+    if (envelope.re !== undefined) {
+      const live = liveIds.get(envelope.re);
+      if (live !== undefined) {
+        out = { ...envelope, re: live };
+      } else {
+        const { re: _re, ...rest } = envelope;
+        out = rest;
+      }
+    }
+    const text = JSON.stringify(out);
     queueMicrotask(() => receive?.(text));
+  };
+
+  // Go over one recorded step that is not a device step.
+  const pass = (step: Step | undefined) => {
+    if (step?.step === "server") deliver(step.envelope);
+    else if (step?.step === "reconnected") liveIds.clear();
   };
 
   const transport: Transport = {
@@ -35,20 +57,12 @@ export function createMockBridge(options?: { steps?: Step[] }): MockBridge {
       if (matched < 0) return;
       const recordedId = (steps[matched] as { envelope: Envelope }).envelope.id;
       // Servers before the match go out as recorded.
-      for (let i = cursor; i < matched; i++) {
-        const step = steps[i];
-        if (step?.step === "server") deliver(step.envelope);
-      }
+      for (let i = cursor; i < matched; i++) pass(steps[i]);
+      liveIds.set(recordedId, sent.id);
       // Servers after it, up to the next device step.
       let i = matched + 1;
       for (; i < steps.length && steps[i]?.step !== "device"; i++) {
-        const step = steps[i];
-        if (step?.step !== "server") continue;
-        deliver(
-          step.envelope.re === recordedId
-            ? { ...step.envelope, re: sent.id }
-            : step.envelope,
-        );
+        pass(steps[i]);
       }
       cursor = i;
     },
@@ -61,10 +75,7 @@ export function createMockBridge(options?: { steps?: Step[] }): MockBridge {
   return {
     ...bridge,
     play() {
-      for (; cursor < steps.length; cursor++) {
-        const step = steps[cursor];
-        if (step?.step === "server") deliver(step.envelope);
-      }
+      for (; cursor < steps.length; cursor++) pass(steps[cursor]);
     },
   };
 }

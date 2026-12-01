@@ -10,7 +10,7 @@ use {heem_bridge as _, js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _
 mod browser {
     use std::sync::Arc;
 
-    use heem_bridge::{Bridge, PingCore};
+    use heem_bridge::{Bridge, Core, PingCore};
     use wasm_bindgen::prelude::*;
 
     /// The bridge for the page.
@@ -19,17 +19,25 @@ mod browser {
         bridge: Bridge,
     }
 
-    #[wasm_bindgen]
     impl WasmBridge {
-        /// `on_message` is called with the JSON text of every message for the UI.
-        #[wasm_bindgen(constructor)]
-        pub fn new(on_message: js_sys::Function) -> WasmBridge {
-            let bridge = Bridge::new(Arc::new(PingCore));
+        /// A bridge in front of `core`. Not for JavaScript: the package that
+        /// brings the real core calls this from the constructor.
+        pub fn with_core(core: Arc<dyn Core>, on_message: js_sys::Function) -> WasmBridge {
+            let bridge = Bridge::new(core);
             bridge.subscribe(move |text| {
                 // A listener that throws must not break the bridge.
                 let _ = on_message.call1(&JsValue::NULL, &JsValue::from_str(text));
             });
             WasmBridge { bridge }
+        }
+    }
+
+    #[wasm_bindgen]
+    impl WasmBridge {
+        /// `on_message` is called with the JSON text of every message for the UI.
+        #[wasm_bindgen(constructor)]
+        pub fn new(on_message: js_sys::Function) -> WasmBridge {
+            WasmBridge::with_core(Arc::new(PingCore), on_message)
         }
 
         /// One message from the UI, as JSON text. Rejects with a string on bad input.

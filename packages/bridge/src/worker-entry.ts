@@ -20,8 +20,11 @@ function forward(text: string) {
   });
 }
 
+// Set when init failed: nothing is queued or forwarded any more.
+let failed = false;
+
 scope.addEventListener("message", (event) => {
-  if (typeof event.data !== "string") return;
+  if (typeof event.data !== "string" || failed) return;
   if (queue) queue.push(event.data);
   else forward(event.data);
 });
@@ -34,5 +37,11 @@ init()
     for (const text of waiting) forward(text);
   })
   .catch((error) => {
-    console.error("bridge worker: init failed", error);
+    failed = true;
+    queue = undefined;
+    // Throw outside the promise: it becomes the worker's `error` event,
+    // which the page side turns into a failed bridge.
+    setTimeout(() => {
+      throw error;
+    });
   });

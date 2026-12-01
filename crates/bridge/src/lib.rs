@@ -8,6 +8,7 @@
 #[cfg(all(feature = "tauri", not(target_arch = "wasm32")))]
 pub mod tauri;
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -53,17 +54,20 @@ impl std::error::Error for BridgeError {
 pub trait Listener: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(&str) + SendOutsideWasm + SyncOutsideWasm + 'static> Listener for T {}
 
-/// The listener, or the messages waiting for one.
+/// Everything the order of messages depends on, under one lock.
 #[derive(Default)]
-struct Sink {
+struct State {
+    ids: MessageIds,
+    /// Outgoing JSON text, oldest first.
+    queue: VecDeque<String>,
     listener: Option<Arc<dyn Listener>>,
-    waiting: Vec<String>,
+    /// Someone is handing the queue to the listener right now.
+    draining: bool,
 }
 
 #[derive(Default)]
 struct Shared {
-    ids: Mutex<MessageIds>,
-    sink: Mutex<Sink>,
+    state: Mutex<State>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -71,29 +75,49 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Shared {
-    fn deliver(&self, text: String) {
-        let listener = {
-            let mut sink = lock(&self.sink);
-            match &sink.listener {
-                Some(listener) => Arc::clone(listener),
-                None => {
-                    sink.waiting.push(text);
-                    return;
-                }
+    /// Hand the queue to the listener, oldest first. One caller at a time does
+    /// it, so messages never overtake each other. The lock is not held while
+    /// the listener runs.
+    fn drain(&self) {
+        {
+            let mut state = lock(&self.state);
+            if state.listener.is_none() || state.draining {
+                return;
             }
-        };
-        listener(&text);
+            state.draining = true;
+        }
+        loop {
+            let (text, listener) = {
+                let mut state = lock(&self.state);
+                // Emptiness is checked and the flag cleared under one lock,
+                // so a message pushed just now is not stranded.
+                let next = state.queue.pop_front().zip(state.listener.clone());
+                match next {
+                    Some(next) => next,
+                    None => {
+                        state.draining = false;
+                        return;
+                    }
+                }
+            };
+            listener(&text);
+        }
     }
 
     fn push(
         &self,
         make: impl FnOnce(MessageId) -> Result<Envelope, serde_json::Error>,
     ) -> Result<MessageId, BridgeError> {
-        let id = lock(&self.ids).next();
-        let text = make(id)
-            .and_then(|envelope| envelope.to_json())
-            .map_err(BridgeError::Serialise)?;
-        self.deliver(text);
+        let id = {
+            let mut state = lock(&self.state);
+            let id = state.ids.next();
+            let text = make(id)
+                .and_then(|envelope| envelope.to_json())
+                .map_err(BridgeError::Serialise)?;
+            state.queue.push_back(text);
+            id
+        };
+        self.drain();
         Ok(id)
     }
 }
@@ -147,15 +171,8 @@ impl Bridge {
     /// A new listener replaces the old one. Messages made before the first
     /// listener are handed over, in order, now.
     pub fn subscribe(&self, listener: impl Listener) {
-        let listener: Arc<dyn Listener> = Arc::new(listener);
-        let waiting = {
-            let mut sink = lock(&self.shared.sink);
-            sink.listener = Some(Arc::clone(&listener));
-            std::mem::take(&mut sink.waiting)
-        };
-        for text in waiting {
-            listener(&text);
-        }
+        lock(&self.shared.state).listener = Some(Arc::new(listener));
+        self.shared.drain();
     }
 
     /// The way to the UI.
@@ -183,6 +200,30 @@ impl Core for PingCore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_message_sent_while_draining_waits_its_turn() {
+        let bridge = Bridge::new(Arc::new(PingCore));
+        let ui = bridge.ui();
+        // A and B wait for the listener.
+        ui.send(&Pong {}).unwrap();
+        ui.send(&Pong {}).unwrap();
+
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&got);
+        let again = bridge.ui();
+        bridge.subscribe(move |text| {
+            let id = Envelope::from_json(text).unwrap().id;
+            sink.lock().unwrap().push(id);
+            if id == MessageId(1) {
+                again.send(&Pong {}).unwrap();
+            }
+        });
+        assert_eq!(
+            *got.lock().unwrap(),
+            [MessageId(1), MessageId(2), MessageId(3)]
+        );
+    }
 
     #[test]
     fn ping_comes_back_as_pong() {

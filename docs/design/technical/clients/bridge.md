@@ -3,8 +3,7 @@
 The one message interface between a UI and the Rust core. Part of
 [clients](README.md).
 
-Status: draft. The first version is built; see the open questions for
-what waits for approval.
+Status: draft. The first version is built.
 
 ## What it is
 
@@ -19,13 +18,33 @@ what waits for approval.
 - **The types are generated from Rust.** See
   [repository](../repository.md).
 
+## Its shape
+
+- **One envelope as JSON text, in each direction.** An adapter or a
+  binding only carries text.
+- **In Rust the core sits behind one trait.** It gets every message
+  from the UI, and a handle with which it sends to the UI at any time.
+- **Nothing is lost at the start.** A message for the UI that is made
+  before a page listens is kept, and handed over in order once it does.
+- **In TypeScript there is one `Bridge`:** send, request (send and wait
+  for the answer), subscribe, on (one type) and close.
+- **A UI checks the core with `health.ping`,** the message a device
+  checks the server with. The core answers `health.pong` itself. Until
+  the core has logic of its own, a stand-in behind the bridge answers
+  only this message.
+
 ## Where it lives
 
 | Part | Folder | Holds |
 |---|---|---|
 | The interface in Rust | `crates/bridge` | Built natively and for the browser |
+| The Tauri glue | `crates/bridge`, behind a Cargo feature | Off by default, since CI has no WebKitGTK. The desktop shell switches it on |
 | The browser binding | `crates/bridge-wasm` | The same interface as WebAssembly. Its build is written into `packages/bridge/wasm` and is not kept in git |
 | The TypeScript side | `packages/bridge` | The interface the screens use, with three adapters |
+| The demo | `packages/bridge/demo` | A plain page and a small Tauri app that send one message round. The Tauri app is outside the Cargo workspace. Removed once the desktop shell and the admin panel exist |
+
+The licences of Tauri's own dependencies are checked when the desktop
+shell brings Tauri into the workspace.
 
 ## The three adapters
 
@@ -35,37 +54,25 @@ what waits for approval.
 | Browser worker | The admin panel, and the voice page later | As WebAssembly in a background worker of the page |
 | Mock | Screens and components while they are built | Nowhere: it replays [the reference conversation](../server/protocol.md) from fixture data |
 
+## The mock
+
+- **The page plays the device.** When the page sends a message, the
+  mock moves to the next device message of that type in the recording
+  and delivers the server's messages around it.
+- **`re` points at the page's own message.** An answer to a message the
+  page did not send carries no `re`.
+- **It can deliver every server message at once,** for a story that
+  only wants the data.
+- **A dropped connection in the recording is passed over,** since no
+  message tells a UI about the connection yet.
+
 ## Open questions
 
 Each is also in [the open questions list](../../../open-questions.md).
 
-- What does the core answer itself, so that a UI can tell the bridge
-  works?
-  Suggested answer: a UI checks the core with `health.ping`, the message
-  a device checks the server with, and the core answers `health.pong`
-  itself. Until the core has logic of its own, a stand-in behind the
-  bridge answers only this message.
-- What shape does the bridge have?
-  Suggested answer: one envelope as JSON text in each direction. In
-  Rust the core sits behind one trait: it gets every message from the
-  UI, and a handle with which it sends to the UI at any time. A message
-  for the UI that is made before a page listens is kept, and handed
-  over in order once it does. In TypeScript there is one `Bridge` with
-  send, request (send and wait for the answer), subscribe, on (one
-  type) and close. An adapter only carries text.
-- How does the mock replay the reference conversation?
-  Suggested answer: the page plays the device. When the page sends a
-  message, the mock moves to the next device message of that type in
-  the recording and delivers the server's messages around it, with `re`
-  pointing at the page's own message. It can also deliver every server
-  message at once, for a story that only wants the data. A dropped
-  connection in the recording is passed over, since no message tells a
-  UI about the connection yet.
-- Where do the Tauri glue and the demo live?
-  Suggested answer: the Tauri glue is in `crates/bridge` behind a Cargo
-  feature that is off by default, since CI has no WebKitGTK; the desktop
-  shell switches it on. The demo that sends one message round is in
-  `packages/bridge/demo`, with its small Tauri app outside the Cargo
-  workspace. It is removed once the desktop shell and the admin panel
-  exist. The licences of Tauri's own dependencies are checked when the
-  desktop shell brings Tauri into the workspace.
+- How do several windows of one app share the bridge?
+  Suggested answer: when an app has more than one window, each window
+  has its own bridge to the one core. An answer goes only to the window
+  that asked, and a message the core sends on its own goes to every
+  window. It is built with the first package that opens a second
+  window.

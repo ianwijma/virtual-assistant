@@ -12,6 +12,7 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 async-trait = "0.1.92"
 futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
+heem-bridge = { path = "crates/bridge" }
 heem-core = { path = "crates/core" }
 heem-protocol = { path = "crates/protocol" }
 js-sys = "0.3.107"

@@ -26,12 +26,20 @@ export interface Bridge {
 /** What an adapter fills in: JSON text out, JSON text in. */
 export interface Transport {
   post(text: string): void | Promise<void>;
-  /** Called once by the bridge; the adapter calls `receive` with every text from the core. */
-  start(receive: (text: string) => void): void;
+  /**
+   * Called once by the bridge. The adapter calls `receive` with every text
+   * from the core, and `fail` when the transport is dead for good.
+   */
+  start(receive: (text: string) => void, fail: (error: unknown) => void): void;
   close(): void;
 }
 
 const MAX_ID = 4294967295;
+
+interface Pending {
+  resolve(envelope: Envelope): void;
+  reject(error: unknown): void;
+}
 
 function parseEnvelope(text: string): Envelope | undefined {
   let value: unknown;
@@ -44,12 +52,29 @@ function parseEnvelope(text: string): Envelope | undefined {
   const v = value as Record<string, unknown>;
   if (typeof v.type !== "string" || typeof v.id !== "number") return undefined;
   if (v.re !== undefined && typeof v.re !== "number") return undefined;
+  if (v.body === undefined) return undefined;
   return value as Envelope;
 }
 
 export function createBridge(transport: Transport): Bridge {
   const listeners = new Set<(envelope: Envelope) => void>();
+  const pending = new Map<number, Pending>();
   let lastId = 0;
+  // Set once the bridge is closed or the transport failed.
+  let dead: { error: unknown } | undefined;
+
+  const rejectAll = (error: unknown) => {
+    const all = [...pending.values()];
+    pending.clear();
+    for (const p of all) p.reject(error);
+  };
+
+  const fail = (error: unknown) => {
+    if (dead) return;
+    dead = { error };
+    console.error("bridge: transport failed", error);
+    rejectAll(error);
+  };
 
   const receive = (text: string) => {
     const envelope = parseEnvelope(text);
@@ -57,7 +82,20 @@ export function createBridge(transport: Transport): Bridge {
       console.warn("bridge: ignored text that is not an envelope");
       return;
     }
-    for (const listener of [...listeners]) listener(envelope);
+    if (envelope.re !== undefined) {
+      const p = pending.get(envelope.re);
+      if (p) {
+        pending.delete(envelope.re);
+        p.resolve(envelope);
+      }
+    }
+    for (const listener of [...listeners]) {
+      try {
+        listener(envelope);
+      } catch (error) {
+        console.error("bridge: a listener threw", error);
+      }
+    }
   };
 
   const subscribe = (listener: (envelope: Envelope) => void) => {
@@ -67,38 +105,46 @@ export function createBridge(transport: Transport): Bridge {
     };
   };
 
-  const send: Bridge["send"] = (type, body, options) => {
+  const nextId = () => {
     lastId = lastId >= MAX_ID ? 1 : lastId + 1;
-    const id = lastId;
+    return lastId;
+  };
+
+  // Post one envelope. `onFail` hears about a post that throws or rejects.
+  const post = (envelope: Envelope, onFail: (error: unknown) => void) => {
+    try {
+      Promise.resolve(transport.post(JSON.stringify(envelope))).catch(onFail);
+    } catch (error) {
+      onFail(error);
+    }
+  };
+
+  const send: Bridge["send"] = (type, body, options) => {
+    const id = nextId();
+    if (dead) {
+      console.error("bridge: send after the bridge ended", dead.error);
+      return id;
+    }
     const envelope: Envelope = { type, id, body };
     if (options?.re !== undefined) envelope.re = options.re;
-    try {
-      Promise.resolve(transport.post(JSON.stringify(envelope))).catch(
-        (error) => {
-          console.error("bridge: post failed", error);
-        },
-      );
-    } catch (error) {
-      console.error("bridge: post failed", error);
-    }
+    post(envelope, (error) => console.error("bridge: post failed", error));
     return id;
   };
 
-  transport.start(receive);
+  transport.start(receive, fail);
 
   return {
     send,
     request(type, body) {
-      return new Promise<Envelope>((resolve) => {
-        // The id this send will get; listen first, so no answer is missed.
-        const id = lastId >= MAX_ID ? 1 : lastId + 1;
-        const stop = subscribe((envelope) => {
-          if (envelope.re === id) {
-            stop();
-            resolve(envelope);
-          }
+      if (dead) return Promise.reject(dead.error);
+      return new Promise<Envelope>((resolve, reject) => {
+        const id = nextId();
+        // Register first, so no answer is missed.
+        pending.set(id, { resolve, reject });
+        post({ type, id, body }, (error) => {
+          pending.delete(id);
+          reject(error);
         });
-        send(type, body);
       });
     },
     subscribe,
@@ -108,6 +154,8 @@ export function createBridge(transport: Transport): Bridge {
       });
     },
     close() {
+      if (!dead) dead = { error: new Error("bridge closed") };
+      rejectAll(dead.error);
       listeners.clear();
       transport.close();
     },

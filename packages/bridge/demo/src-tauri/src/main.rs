@@ -22,6 +22,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             heem_bridge::tauri::bridge_send,
+            heem_bridge::tauri::bridge_ready,
             demo_report
         ])
         .run(tauri::generate_context!())

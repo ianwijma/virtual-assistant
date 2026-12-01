@@ -43,7 +43,19 @@ describe("mock bridge", () => {
     bridge.subscribe((e) => received.push(e));
     bridge.play();
     await flush();
-    expect(received).toEqual(serverEnvelopes);
+    // Nothing was sent, so no `re` points at a live request.
+    expect(received).toEqual(
+      serverEnvelopes.map(({ re: _re, ...rest }) => rest),
+    );
+  });
+
+  it("does not answer a request with a step the page never sent", async () => {
+    const bridge = createMockBridge();
+    const answer = await bridge.request(
+      "health.ping" as keyof Messages,
+      {} as never,
+    );
+    expect(answer.type).toBe("health.pong");
   });
 });
 
@@ -86,5 +98,33 @@ describe("createBridge", () => {
     expect(answer.id).toBe(10);
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+
+  it("rejects a request when the post fails or the bridge closes", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = createBridge({
+      start: () => {},
+      post: () => Promise.reject(new Error("no way")),
+      close: () => {},
+    });
+    await expect(
+      failing.request("health.ping" as keyof Messages, {} as never),
+    ).rejects.toThrow("no way");
+
+    const silent = createBridge({
+      start: () => {},
+      post: () => {},
+      close: () => {},
+    });
+    const waiting = silent.request(
+      "health.ping" as keyof Messages,
+      {} as never,
+    );
+    silent.close();
+    await expect(waiting).rejects.toThrow("bridge closed");
+    await expect(
+      silent.request("health.ping" as keyof Messages, {} as never),
+    ).rejects.toThrow("bridge closed");
+    error.mockRestore();
   });
 });
