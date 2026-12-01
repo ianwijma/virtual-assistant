@@ -16,6 +16,7 @@ fn demo_report(text: String) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(heem_bridge::tauri::plugin())
         .setup(|app| {
             heem_bridge::tauri::attach(app.handle(), Bridge::new(Arc::new(PingCore)));
             Ok(())
@@ -23,6 +24,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             heem_bridge::tauri::bridge_send,
             heem_bridge::tauri::bridge_ready,
+            heem_bridge::tauri::bridge_closed,
             demo_report
         ])
         .run(tauri::generate_context!())

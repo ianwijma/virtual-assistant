@@ -3,7 +3,7 @@ import init, { WasmBridge } from "#heem-bridge-wasm";
 
 // Only the worker globals used here.
 const scope = self as unknown as {
-  postMessage(text: string): void;
+  postMessage(message: string | { failed: string; error: string }): void;
   addEventListener(
     type: "message",
     listener: (event: MessageEvent) => void,
@@ -17,6 +17,8 @@ let queue: string[] | undefined = [];
 function forward(text: string) {
   core?.send(text).catch((error) => {
     console.error("bridge worker: send failed", error);
+    // Tell the page which message failed, so it can reject the request.
+    scope.postMessage({ failed: text, error: String(error) });
   });
 }
 

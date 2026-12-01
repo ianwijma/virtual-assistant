@@ -28,9 +28,14 @@ export interface Transport {
   post(text: string): void | Promise<void>;
   /**
    * Called once by the bridge. The adapter calls `receive` with every text
-   * from the core, and `fail` when the transport is dead for good.
+   * from the core, `fail` when the transport is dead for good, and `rejected`
+   * when the other side refused one posted text.
    */
-  start(receive: (text: string) => void, fail: (error: unknown) => void): void;
+  start(
+    receive: (text: string) => void,
+    fail: (error: unknown) => void,
+    rejected: (text: string, error: unknown) => void,
+  ): void;
   close(): void;
 }
 
@@ -66,10 +71,19 @@ function parseEnvelope(text: string): Envelope | undefined {
   return value as Envelope;
 }
 
-export function createBridge(transport: Transport): Bridge {
+/** Where a bridge keeps the last id it gave out, so a new one can go on from it. */
+export interface IdStore {
+  load(): number | undefined;
+  save(id: number): void;
+}
+
+export function createBridge(transport: Transport, ids?: IdStore): Bridge {
   const listeners = new Set<(envelope: Envelope) => void>();
   const pending = new Map<number, Pending>();
-  let lastId = 0;
+  // Go on from a stored id, so an answer to an earlier bridge of this page
+  // can never answer a request of this one.
+  const stored = ids?.load();
+  let lastId = stored !== undefined && isId(stored) ? stored : 0;
   // Envelopes no listener has taken yet, in order. Kept until the first
   // `subscribe` listener; an `on` listener takes those of its type.
   let early: Envelope[] | undefined = [];
@@ -139,6 +153,7 @@ export function createBridge(transport: Transport): Bridge {
 
   const nextId = () => {
     lastId = lastId >= MAX_ID ? 1 : lastId + 1;
+    ids?.save(lastId);
     return lastId;
   };
 
@@ -163,7 +178,23 @@ export function createBridge(transport: Transport): Bridge {
     return id;
   };
 
-  transport.start(receive, fail);
+  // The other side refused a posted text: reject the request with its id.
+  const rejected = (text: string, error: unknown) => {
+    const id = (() => {
+      try {
+        return (JSON.parse(text) as { id?: unknown }).id;
+      } catch {
+        return undefined;
+      }
+    })();
+    if (typeof id !== "number") return;
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    p.reject(error);
+  };
+
+  transport.start(receive, fail, rejected);
 
   return {
     send,

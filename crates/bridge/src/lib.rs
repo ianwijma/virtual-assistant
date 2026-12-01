@@ -100,8 +100,12 @@ impl Shared {
             let (text, listener) = {
                 let mut state = lock(&self.state);
                 // Emptiness is checked and the flag cleared under one lock,
-                // so a message pushed just now is not stranded.
-                let next = state.queue.pop_front().zip(state.listener.clone());
+                // so a message pushed just now is not stranded. With no
+                // listener left, nothing is popped: the message waits.
+                let next = state
+                    .listener
+                    .clone()
+                    .and_then(|listener| state.queue.pop_front().map(|text| (text, listener)));
                 match next {
                     Some(next) => next,
                     None => {
@@ -185,6 +189,12 @@ impl Bridge {
         self.shared.drain();
     }
 
+    /// Remove the listener. Later messages wait in the queue until the next
+    /// [`subscribe`](Self::subscribe).
+    pub fn unsubscribe(&self) {
+        lock(&self.shared.state).listener = None;
+    }
+
     /// The way to the UI.
     pub fn ui(&self) -> Ui {
         Ui {
@@ -233,6 +243,27 @@ mod tests {
             *got.lock().unwrap(),
             [MessageId(1), MessageId(2), MessageId(3)]
         );
+    }
+
+    #[test]
+    fn messages_wait_while_unsubscribed() {
+        let bridge = Bridge::new(Arc::new(PingCore));
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&got);
+        bridge.subscribe(move |text| sink.lock().unwrap().push(text.to_owned()));
+        bridge.unsubscribe();
+        let ui = bridge.ui();
+        ui.send(&Pong {}).unwrap();
+        ui.send(&Pong {}).unwrap();
+        assert!(got.lock().unwrap().is_empty());
+
+        let sink = Arc::clone(&got);
+        bridge.subscribe(move |text| {
+            sink.lock()
+                .unwrap()
+                .push(Envelope::from_json(text).unwrap().id.0.to_string());
+        });
+        assert_eq!(*got.lock().unwrap(), ["1", "2"]);
     }
 
     #[test]
