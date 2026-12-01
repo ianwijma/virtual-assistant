@@ -2,8 +2,8 @@
 
 How the monorepo is organised. Part of [the technical design](README.md).
 
-Status: draft. The repository holds documents only. No code is written
-until the technical details are clear.
+Status: draft. Planning is finished and code may start. The
+implementation threads are started by the owner.
 
 ## Layout
 
@@ -235,10 +235,10 @@ Speed to a first working product comes before thorough testing.
 
 - There are few tests. They run in CI, and they must pass.
 - The owner starts the research threads, each in a thread of its own.
-- Each pull request is reviewed by an agent.
-- **A review takes at most two rounds,** and fewer is better. What is
-  still open after that is filed as an issue on GitHub, and the pull
-  request is merged once CI is green.
+- **Each pull request is reviewed by Astra** before the owner sees it,
+  and the findings are fixed: two or three rounds, and fewer when a
+  round finds nothing major. What is still open after that is filed as
+  an issue on GitHub. The owner then reviews and merges it.
 
 ## Test machines
 
@@ -268,10 +268,13 @@ What is installed on the machine is in
 
 It can change as we learn.
 
-## No code before planning is finished
+## Planning is finished
 
-The Cargo workspace and CI are created when planning is finished, not
-before.
+Planning is finished, and code may start, from 1 December 2026. The
+Cargo workspace and CI are created by the set-up thread of
+[the implementation plan](../../implementation-plan.md). The owner
+starts each implementation thread himself, to pace how much usage the
+project takes. No agent starts one unasked.
 
 ## Verified and assumed
 
@@ -299,9 +302,6 @@ Assumed:
   does not work with it.
 - Reading: "most of it" in Tailwind means that the glass and the few
   styles Tailwind cannot express stay as hand-written CSS.
-- Reading: planning is finished far enough for code to start. The rule
-  "no code before planning is finished" ends when
-  [the implementation plan](../../implementation-plan.md) is agreed.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

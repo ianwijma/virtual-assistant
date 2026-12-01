@@ -13,6 +13,8 @@ assistant, where this part works. It is to be confirmed in Rust.
   The page sets the household's default voice. An assistant's own voice
   wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
+- **The default voice is downloaded when the server is first set up,**
+  not bundled in the package.
 - **The default is the Piper voice "ljspeech",** released as
   public domain by its publisher, run through the sherpa-onnx library (Apache-2.0), which has a
   Rust crate.

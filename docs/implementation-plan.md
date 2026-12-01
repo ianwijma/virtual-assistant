@@ -1,12 +1,11 @@
-# Proposal: the implementation plan for the first release
+# The implementation plan for the first release
 
 How we get from documents to a first release, with as many threads
 working at the same time as the work allows. The design is in
 [design/](design/README.md); this document only says in which order it is
 built and by whom.
 
-Status: proposal. The owner has not agreed to it yet. The points that
-need the owner are under [Open questions](#open-questions).
+Status: agreed by the owner on 1 December 2026.
 
 ## The idea in short
 
@@ -19,15 +18,16 @@ need the owner are under [Open questions](#open-questions).
   around it. A part that is late does not hold the others up.
 - **Research does not hold the set-up.** The research that is left runs
   beside stages 1 and 2.
-- **Speed before polish.** Few tests, two review rounds at most, and
-  what is still open after that becomes a GitHub issue. This is the
+- **Speed before polish.** Few tests, two or three review rounds by
+  Astra on each pull request before the owner sees it, and what is
+  still open after that becomes a GitHub issue. This is the
   rule in [the repository layout](design/technical/repository.md#review-and-testing).
 
 ## The stages
 
 | Stage | What | Threads that can run at once | Ends when |
 |---|---|---|---|
-| 0 | The owner's decisions | 1 (this one) | The questions below are answered |
+| 0 | The owner's decisions | 1 (this one) | Done on 1 December 2026 |
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
@@ -53,10 +53,9 @@ is merged, not when stage 3 is declared done.
 
 ## Stage 0: the owner's decisions
 
-These are needed before code starts. They are listed under
-[Open questions](#open-questions), most with a suggested answer:
+The owner made these decisions before code starts, on 1 December 2026:
 
-- that code may start now;
+- that code may start;
 - the plan itself.
 
 One decision sits in another thread and holds part of stage 3:
@@ -214,9 +213,9 @@ test client. M1, M2 and the release check the parts together.
   to the two open questions on the catalogue and on entered input.
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
-- **Models and notices:** the local speech model and voice in the
-  packaged install, their attribution, and the generated Licences
-  screen.
+- **Models and notices:** the local speech model and voice, downloaded
+  during the server's first set-up, their attribution, and the
+  generated Licences screen.
 
 ## Stage 6: the release
 
@@ -247,7 +246,9 @@ run at once and how tests are limited on the machine. This plan gives
 the order and what can run at the same time. Each thread is started
 with a one-line goal from [the kick-off](implementation-kickoff.md),
 which points at its entry in
-[the work packages](implementation-packages.md).
+[the work packages](implementation-packages.md). The owner starts every
+thread, to pace how much usage the project takes; no agent starts one
+unasked.
 
 - **A thread owns folders.** The `Owns` line of its package names them.
   It does not edit another thread's folders; it asks for a contract
@@ -317,15 +318,5 @@ Assumed:
 
 Each is also in [the open questions list](open-questions.md).
 
-- Agree to this proposal: the stages, the three milestones, and the
-  rules for working at the same time. Feedback: before agreeing, the
-  owner wants a report in which each part of a stage can be opened to
-  see what is expected of it. That is
-  [the work packages](implementation-packages.md). Further feedback:
-  the owner wants the report as a Claude artifact too, more interactive
-  and with more in it.
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Reading: planning is finished far enough for code to start. The rule
-  "no code before planning is finished" in the repository layout ends
-  when this plan is agreed.

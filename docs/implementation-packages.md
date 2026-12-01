@@ -6,7 +6,7 @@ first, and when it is done. A thread is started with the one-line goal
 in [the kick-off](implementation-kickoff.md), which points at its entry
 here.
 
-Status: proposal, with the plan.
+Status: agreed by the owner on 1 December 2026, with the plan.
 
 - **Owns** names the folders the package writes in. The paths follow
   [the layout](design/technical/repository.md#layout). Where two
@@ -26,6 +26,7 @@ Status: proposal, with the plan.
 
 Needs the owner.
 
+- Done on 1 December 2026.
 - Confirm that planning is finished far enough to write code.
 
 Needs: Nothing.
@@ -38,6 +39,7 @@ Design: [open-questions](open-questions.md).
 
 Needs the owner.
 
+- Done on 1 December 2026.
 - Agree to the stages, the three milestones and the rules for working at the same time.
 
 Needs: Nothing.
@@ -1155,15 +1157,15 @@ Design: [server](design/technical/server/README.md).
 
 A building thread.
 
-- The approved local speech model and voice, bundled or downloaded at first run, as the owner decides.
-- Their attribution.
+- The approved local speech model and voice, downloaded during the first set-up of the server, not bundled in the package.
+- Their attribution, shown where they are downloaded and on the Licences screen.
 - The About → Licences screen, generated at build time, with every model, voice, font, icon and crate.
 
 Owns: `xtask/src/licences`, `packages/ui/src/about`, the model step in `.github/workflows`.
 
-Needs: Set-up, C3 Tokens, assets and the UI base, S8 Speech parts, the owner's answer on bundling the speech models in the open questions list.
+Needs: Set-up, C3 Tokens, assets and the UI base, S8 Speech parts.
 
-Done when: A release candidate installed on a clean virtual machine runs local speech to text and text to speech with no network once the models are in place: straight after the install if they are bundled, or after the first set-up if they are downloaded. Its Licences screen lists each model and voice with its licence.
+Done when: A release candidate installed on a clean virtual machine runs local speech to text and text to speech with no network once the first set-up has downloaded the models. Its Licences screen lists each model and voice with its licence.
 
 Design: [licensing-and-hardware](design/technical/licensing-and-hardware.md), [design-tokens](design/technical/design-tokens.md).
 
