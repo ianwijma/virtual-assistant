@@ -123,4 +123,6 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-None at the moment.
+- What does a binary audio message carry beside the samples: which
+  stream it is, and for speech the clause it belongs to? The Voice loop
+  thread needs this.

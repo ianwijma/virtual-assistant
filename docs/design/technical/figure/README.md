@@ -353,5 +353,10 @@ Assumed:
 
 ## Open questions
 
-
-None at the moment.
+- What is the pose that the figure view draws?
+  Suggested answer: one frame holds a rotation for each bone, named as in
+  VRM, the position of the hips, a weight from 0 to 1 for each
+  expression, and where the eyes look, when they look at something. The
+  type lives in the protocol crate, so that the TypeScript type is
+  generated with the others. How a frame crosses from Rust to the view
+  is for the figure thread.

@@ -120,4 +120,17 @@ real homes.
 
 ## Open questions
 
-None at the moment.
+- Reading: the credential a device gets at pairing is a secret that the
+  server keeps only as a hash, as the pairing design says. Where the work
+  package of the server says a device "reconnects with its key", this
+  credential is meant.
+- Which messages does signing in a device use?
+  Suggested answer: the device sends `signin.email`, and the server
+  answers `signin.code_sent`, whether the address is known or not. The
+  device sends `signin.code` with the address and the six digits, or
+  `signin.invite` with an invite code. It then sends `signin.register`
+  with the kind of device, its name, its room and its capabilities; for a
+  household device this is its announcement. The server answers
+  `signin.granted` with the credential, the device and the person, or
+  `signin.waiting` while an admin has not approved it, or
+  `signin.refused` with the reason: wrong, expired or too many tries.

@@ -351,3 +351,34 @@ Assumed:
 - Do passkeys work with the server's own certificate? They need a secure
   page and a domain name in the browser. The owner
   does not want this worked out now.
+- In what form does a platform fill in storage, network, clock and sound
+  for the core?
+  Suggested answer: as Rust interfaces (traits) that the core calls and
+  awaits, written with the `async-trait` crate (MIT or Apache-2.0), with
+  one small error type for all of them. Storage is a store of keys and
+  values with reading, writing several at once and listing by the start
+  of a key; a platform backs it with SQLite or with memory. Network opens
+  the one connection, which sends and receives text and binary messages;
+  finding the server is not part of it. The clock gives the time and a
+  time that never runs back, and does not wait. Sound in gives a stream
+  of audio frames; sound out plays frames, stops at once, and tells how
+  far playback has got when asked.
+- What are the first shapes of the interfaces between parts?
+  Suggested answer: as written in `crates/core/src/ports`, one file for
+  each. The event log appends to one log, refuses a change based on an
+  old version, and reads from a position. The permission check gets who
+  acts (the device, the person and the role), and what is asked (an area,
+  a risk and whose it is), and answers allow or deny with a reason. A
+  tool has a name, its module, a description and parameters for the
+  model, and a risk. The list interface lists the lists, adds an item and
+  reads the items. The AI provider streams one turn of the model; the
+  conversation runs the tools and asks again. Speech to text takes a
+  stream of audio and gives the events of the speech design, with the
+  text at an end of turn. Text to speech takes clauses and gives audio
+  marked with its clause. The wake word gives a score from 0 to 1. The
+  speaker match gets the voiceprints handed to it and answers a person or
+  unrecognised. A thread that needs a different shape changes it in a
+  small pull request, as for every contract.
+- How does the core wait, for a time-out or the next ping, without a
+  clock of its own: with a timer the platform provides, or with a tick
+  the platform calls?
