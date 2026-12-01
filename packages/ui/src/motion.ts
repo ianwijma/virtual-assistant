@@ -1,14 +1,14 @@
 import { motion } from "@heem/tokens/motion";
-import { useReducedMotion } from "motion/react";
 import {
   createContext,
   createElement,
   type ReactNode,
   useContext,
+  useSyncExternalStore,
 } from "react";
 
 // The app's own choice of reduced motion (the class `reduced-motion` on the
-// page). The operating system's choice is read by Motion.
+// page). The operating system's choice is read by useSystemReducedMotion.
 const ReducedMotionContext = createContext(false);
 
 export function ReducedMotionProvider(props: {
@@ -22,12 +22,29 @@ export function ReducedMotionProvider(props: {
   );
 }
 
+const query = "(prefers-reduced-motion: reduce)";
+
+function subscribe(onChange: () => void) {
+  const list = window.matchMedia(query);
+  list.addEventListener("change", onChange);
+  return () => list.removeEventListener("change", onChange);
+}
+
+// The operating system's choice. It follows a change while the app runs.
+function useSystemReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
 // The timings of @heem/tokens in the form Motion wants: seconds, and
 // easings as four-number arrays. The reduced set is used when the app or
 // the operating system asks for reduced motion.
 export function useMotionTokens() {
   const fromApp = useContext(ReducedMotionContext);
-  const fromSystem = useReducedMotion();
+  const fromSystem = useSystemReducedMotion();
   const set = fromApp || fromSystem ? motion.reduced : motion.full;
   const ease = [...set.ease] as [number, number, number, number];
   const spring = [...set.spring] as [number, number, number, number];

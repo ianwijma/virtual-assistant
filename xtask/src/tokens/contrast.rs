@@ -34,7 +34,8 @@ fn plain_panels(flat: &Flat, surface: &Color) -> Result<Vec<Color>, String> {
         let color = flat.final_color(with)?;
         let stop_color = Color {
             rgb: color.rgb,
-            alpha: percent / 100.0,
+            // The stop's amount, times the alpha the colour itself has.
+            alpha: percent / 100.0 * color.alpha,
         };
         panels.push(stop_color.over(surface));
     }

@@ -103,15 +103,19 @@
 /* The type scale: CSS font shorthands, used as `type-body` and so on. */
 @utility type-display-xl {
   font: var(--type-display-xl);
+  letter-spacing: var(--type-display-xl-tracking);
 }
 @utility type-display {
   font: var(--type-display);
+  letter-spacing: var(--type-display-tracking);
 }
 @utility type-title {
   font: var(--type-title);
+  letter-spacing: var(--type-title-tracking);
 }
 @utility type-caption {
   font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
 }
 @utility type-mono {
   font: var(--type-mono);

@@ -1,6 +1,7 @@
 //! Writing `tailwind.css`: a Tailwind CSS v4 theme that points at the custom
 //! properties of `tokens.css`.
 
+use super::css;
 use super::node::Node;
 use super::source::{Flat, Token};
 
@@ -54,7 +55,13 @@ pub fn generate(flat: &Flat) -> String {
     );
     for token in flat.tokens.iter().filter(|t| t.ty == "typography") {
         let name = token.css().unwrap_or_default();
-        out.push_str(&format!("@utility {name} {{\n  font: var(--{name});\n}}\n"));
+        let spacing = match css::tracking(flat, token) {
+            Ok(Some(_)) => format!("  letter-spacing: var(--{name}-tracking);\n"),
+            _ => String::new(),
+        };
+        out.push_str(&format!(
+            "@utility {name} {{\n  font: var(--{name});\n{spacing}}}\n"
+        ));
     }
     out.push_str("\n/* Tokens that Tailwind has no theme namespace for: the focus ring. */\n");
     for token in flat

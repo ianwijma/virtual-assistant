@@ -1,11 +1,39 @@
+import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { StorybookConfig } from "@storybook/react-vite";
 import tailwindcss from "@tailwindcss/vite";
+
+const require = createRequire(import.meta.url);
+
+// The licence files of the icons and the fonts, copied from the installed
+// packages into a temporary folder that Storybook serves as /licences.
+function licenceFolder(): string {
+  const assets = dirname(require.resolve("@heem/assets/fonts.css"));
+  const root = mkdtempSync(join(tmpdir(), "heem-licences-"));
+  const out = join(root, "licences");
+  mkdirSync(out);
+  const packages = [
+    ["@phosphor-icons/react", "phosphor-icons-react"],
+    ["@fontsource-variable/inter", "fontsource-inter"],
+    ["@fontsource-variable/jetbrains-mono", "fontsource-jetbrains-mono"],
+  ];
+  for (const [name, file] of packages) {
+    copyFileSync(
+      join(assets, "node_modules", name, "LICENSE"),
+      join(out, `${file}-LICENSE`),
+    );
+  }
+  return out;
+}
 
 const config: StorybookConfig = {
   framework: "@storybook/react-vite",
   stories: ["../src/**/*.stories.tsx"],
   addons: [],
   core: { disableTelemetry: true },
+  staticDirs: [{ from: licenceFolder(), to: "/licences" }],
   viteFinal: (config) => {
     // Keep light-dark() as it is: the tokens need it, and the lowered form
     // is worked out once at :root, so .dark would not change it.

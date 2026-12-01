@@ -69,14 +69,19 @@
   --accent: light-dark(#0772B6, #4DB4FF);
   --accent-2: light-dark(#19B8B0, #27CFC3); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 
   /* Type */
   --font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
   --type-display-xl: 600 96px/1 var(--font-sans); /* read from across a room */
+  --type-display-xl-tracking: -2.88px;
   --type-display: 600 34px/40px var(--font-sans); /* line height 40px */
+  --type-display-tracking: -0.68px;
   --type-title: 600 22px/28px var(--font-sans); /* line height 28px */
+  --type-title-tracking: -0.22px;
   --type-caption: 500 11px/14px var(--font-sans); /* line height 14px */
+  --type-caption-tracking: 0.44px;
   --type-mono: 400 12px/18px var(--font-mono); /* line height 18px */
   --type-body: 400 15px/22px var(--font-sans); /* line height 22px */
   --type-body-strong: 600 15px/22px var(--font-sans); /* line height 22px */
@@ -147,31 +152,37 @@
   --accent: light-dark(#0772B6, #4DB4FF);
   --accent-2: light-dark(#19B8B0, #27CFC3); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-ember {
   --accent: light-dark(#C2421D, #FF8A5C);
   --accent-2: light-dark(#F5A13A, #FFB347); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-aurora {
   --accent: light-dark(#5B43E0, #A594FF);
   --accent-2: light-dark(#22C1E6, #3FD0F2); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-moss {
   --accent: light-dark(#39733F, #86CF94);
   --accent-2: light-dark(#A9C46C, #B9D67D); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-blossom {
   --accent: light-dark(#C43370, #FF86B0);
   --accent-2: light-dark(#F4A77A, #F7B48E); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-cherry {
   --accent: light-dark(#CD313A, #FF6B72);
   --accent-2: light-dark(#F07A9A, #FF93B0); /* second colour of the backdrop */
   --on-accent: light-dark(#FFFFFF, #0E1014);
+  --backdrop-a: var(--accent); /* the colour the backdrop is drawn from */
 }
 .accent-graphite {
   --accent: light-dark(#1B1D21, #F2F4F7);

@@ -110,12 +110,15 @@ const found = new Map<string, string>(); // name@version -> licence
 
 // Where each package was found: inside another package's own node_modules
 // (nested), or beside the others (top level, Bun's links included).
-const nestedIds = new Set<string>();
+// For a nested one, the owners are the packages whose node_modules held it
+// (null: the folder had no package.json).
+const nestedOwners = new Map<string, Set<string | null>>();
 const topIds = new Set<string>();
 
 // nm is a node_modules directory (or a @scope directory inside one).
-// nested is true inside the node_modules folder of a package.
-function walk(nm: string, nested = false) {
+// owner is the name@version of the package that owns this node_modules
+// folder, or null for the top level and for a folder without a manifest.
+function walk(nm: string, owner: string | null = null, nested = false) {
   if (!existsSync(nm)) return;
   const real = realpathSync(nm);
   if (seen.has(real)) return;
@@ -124,21 +127,29 @@ function walk(nm: string, nested = false) {
     if (entry === ".bin") continue;
     const dir = join(nm, entry);
     if (entry.startsWith("@")) {
-      walk(dir, nested);
+      walk(dir, owner, nested);
     } else if (entry === ".bun") {
       // Bun's store: .bun/<name@version>/node_modules/...
       for (const s of readdirSync(dir)) walk(join(dir, s, "node_modules"));
     } else {
       const file = join(dir, "package.json");
+      let self: string | null = null;
       if (existsSync(file)) {
         const pkg = JSON.parse(readFileSync(file, "utf8"));
-        if (pkg.name && pkg.version && !String(pkg.name).startsWith("@heem/")) {
-          const id = `${pkg.name}@${pkg.version}`;
-          found.set(id, licenceOf(pkg));
-          (nested ? nestedIds : topIds).add(id);
+        if (pkg.name && pkg.version) {
+          self = `${pkg.name}@${pkg.version}`;
+        }
+        if (self && !String(pkg.name).startsWith("@heem/")) {
+          found.set(self, licenceOf(pkg));
+          if (nested) {
+            const set = nestedOwners.get(self) ?? new Set();
+            nestedOwners.set(self, set.add(owner));
+          } else {
+            topIds.add(self);
+          }
         }
       }
-      walk(join(dir, "node_modules"), true);
+      walk(join(dir, "node_modules"), self, true);
     }
   }
 }
@@ -204,7 +215,12 @@ console.log(
 // versions the lockfile does not name. Their licences are checked above; they
 // are only listed here. Any other package that is not locked fails.
 const extra = [...found.keys()].filter((id) => !locked.has(id));
-const bundled = extra.filter((id) => nestedIds.has(id) && !topIds.has(id));
+// Allowed only inside the node_modules of a package that the lockfile names.
+const bundled = extra.filter(
+  (id) =>
+    !topIds.has(id) &&
+    [...(nestedOwners.get(id) ?? [])].every((o) => o !== null && locked.has(o)),
+);
 const stray = extra.filter((id) => !bundled.includes(id));
 if (bundled.length > 0) {
   console.log(

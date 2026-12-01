@@ -41,11 +41,15 @@ impl Pair {
     /// `var(--name)` when the value is an alias of a token that has a CSS
     /// name. When light and dark point at different tokens, each gets its own
     /// variable inside `light-dark()`.
-    fn alias_var(&self, light: &Node, dark: &Node) -> Option<String> {
+    fn alias_var(&self, ty: &str, light: &Node, dark: &Node) -> Option<String> {
         let (l, d) = (alias_path(light)?, alias_path(dark)?);
         let var = |flat: &Flat, path: &str| Some(format!("var(--{})", flat.get(path)?.css()?));
         if l == d {
             var(&self.light, l)
+        } else if ty != "color" {
+            // `light-dark()` takes colours only; the caller writes one
+            // declaration per scheme.
+            None
         } else {
             Some(format!(
                 "light-dark({}, {})",
@@ -60,7 +64,7 @@ impl Pair {
         let (Some(l), Some(d)) = (self.light.get(path), self.dark.get(path)) else {
             return Ok(None);
         };
-        if let Some(var) = self.alias_var(&l.value, &d.value) {
+        if let Some(var) = self.alias_var(&l.ty, &l.value, &d.value) {
             return Ok(Some(var));
         }
         let value = match l.ty.as_str() {
@@ -78,7 +82,7 @@ impl Pair {
             return Ok(None);
         };
         if matches!(l.ty.as_str(), "color" | "shadow")
-            || self.alias_var(&l.value, &d.value).is_some()
+            || self.alias_var(&l.ty, &l.value, &d.value).is_some()
         {
             return Ok(None);
         }
@@ -287,6 +291,35 @@ fn plain(flat: &Flat, token: &Token) -> Result<String, String> {
     }
 }
 
+/// The letter spacing of a type token, `None` when it is 0. The `font`
+/// shorthand cannot hold it, so it gets a property of its own.
+pub fn tracking(flat: &Flat, token: &Token) -> Result<Option<String>, String> {
+    if token.ty != "typography" {
+        return Ok(None);
+    }
+    let value = flat.value(&token.value)?;
+    let spacing = value
+        .get("letterSpacing")
+        .ok_or("typography: no letterSpacing")?;
+    let number = spacing
+        .get("value")
+        .and_then(Node::num)
+        .ok_or("bad letterSpacing")?;
+    let unit = spacing
+        .get("unit")
+        .and_then(Node::str)
+        .ok_or("bad letterSpacing")?;
+    Ok((number != 0.0).then(|| format!("{}{unit}", num(number))))
+}
+
+/// `  --type-x-tracking: value;`
+fn tracking_declaration(token: &Token, value: &str) -> String {
+    format!(
+        "  --{}-tracking: {value};\n",
+        token.css().unwrap_or_default()
+    )
+}
+
 /// `  --name: value; /* description */`
 fn declaration(token: &Token, value: &str) -> String {
     let note = token
@@ -311,6 +344,19 @@ fn changes(default: &Pair, other: &Pair) -> Result<String, String> {
             && a != b
         {
             out.push_str(&declaration(changed, &b));
+        }
+        let (a, b) = (
+            tracking(&default.light, token)?,
+            other
+                .light
+                .get(&token.path)
+                .map(|t| tracking(&other.light, t))
+                .transpose()?
+                .flatten(),
+        );
+        if a != b {
+            let value = b.unwrap_or_else(|| "0".to_string());
+            out.push_str(&tracking_declaration(token, &value));
         }
     }
     Ok(out)
@@ -352,6 +398,9 @@ pub fn generate(src: &Source) -> Result<String, String> {
                 theme_dark.push_str(&declaration(token, &d));
             } else if let Some(value) = default.render(&token.path)? {
                 section.push_str(&declaration(token, &value));
+                if let Some(spacing) = tracking(&default.light, token)? {
+                    section.push_str(&tracking_declaration(token, &spacing));
+                }
             }
         }
         if !section.is_empty() {
@@ -417,8 +466,10 @@ pub fn generate(src: &Source) -> Result<String, String> {
     for (name, pair) in &accents {
         let mut body = String::new();
         for token in &varying {
-            if let Some(value) = pair.render(&token.path)? {
-                body.push_str(&declaration(token, &value));
+            if let (Some(value), Some(own)) =
+                (pair.render(&token.path)?, pair.light.get(&token.path))
+            {
+                body.push_str(&declaration(own, &value));
             }
         }
         out.push_str(&block(&format!(".accent-{name}"), &body));
