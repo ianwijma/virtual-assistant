@@ -9,7 +9,9 @@ the tools to use it.
 
 ## Why it exists
 
-Reports become issues on the project's GitHub repository. This collects
+Reports become issues in a public GitHub repository of their own,
+[ianwijma/virtual-assistant-feedback](https://github.com/ianwijma/virtual-assistant-feedback),
+apart from the code. This collects
 feedback quickly, and agents can be pointed at the issues to fix bugs and
 add features. It is the main way the project iterates after the first
 release.
@@ -54,4 +56,5 @@ Its repository name is hard-coded, which this design should avoid.
 
 ## Open questions
 
-None at the moment.
+- Reading: the feedback repository is the default value of a server
+  setting, so its name is not hard-coded and a fork can point elsewhere.

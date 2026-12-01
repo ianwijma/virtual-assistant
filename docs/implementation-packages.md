@@ -2,12 +2,12 @@
 
 What each part of [the implementation plan](implementation-plan.md) is
 expected to do: what it builds, what it needs first, and when it is
-done. The lead writes each thread's brief from its entry here and the
-design files it names.
+done. A thread is started with the one-line goal in
+[the kick-off](implementation-kickoff.md), which points at its entry here.
 
 Status: proposal, with the plan.
 
-## Stage 0: The owner's decisions
+## Stage 0: Your decisions
 
 1 thread. Ends when: the questions are answered.
 
@@ -84,15 +84,16 @@ Design: [repository](design/technical/repository.md), [licensing-and-hardware](d
 
 A building thread.
 
-- A script that installs the Rust tools, Node, Bun and the Tauri libraries.
-- Later the Android tools and the emulator.
-- A build cache shared between worktrees.
+- The tools are already installed on the development machine; the list is in the development machine file.
+- A script in the repository that installs the same tools on a fresh machine.
+- The Rust version pinned in the repository, and the wasm-bindgen CLI installed at the version the workspace pins.
+- The example environment file with the names of the keys.
 
 Needs: Nothing.
 
 Done when: A fresh worktree builds without manual steps.
 
-Design: [repository](design/technical/repository.md).
+Design: [repository](design/technical/repository.md), [development-machine](development-machine.md).
 
 ### Rules for agents
 
@@ -104,7 +105,7 @@ Needs: Nothing.
 
 Done when: A new thread can start from `AGENTS.md` and its brief alone.
 
-Design: [AGENTS.md](../AGENTS.md).
+Design: [AGENTS](../AGENTS.md).
 
 ## Stage 2: Contracts
 
@@ -162,11 +163,11 @@ Needs the owner.
 
 - The launcher with the glass in two forms, the figure and a long list, in Tauri 2.
 - A test page for glass over the figure.
-- Built by CI and published as a release candidate; the owner downloads and runs it.
+- Built by CI and published as a release candidate; you download and run it.
 
 Needs: The set-up.
 
-Done when: The owner has seen both forms of the glass on their machine and chosen one.
+Done when: You have seen both forms of the glass on your machine and chosen one.
 
 Design: [desktop](design/technical/clients/desktop.md), [glass](design/visual/glass.md), [figure](design/technical/figure/README.md).
 
@@ -176,7 +177,7 @@ Runs beside the building threads.
 
 - Pull request 9: how a model calls tools, and which providers are in on day one.
 
-Needs: The owner's answers in that thread.
+Needs: Your answers in that thread.
 
 Done when: Pull request 9 is merged.
 
@@ -213,12 +214,14 @@ Design: [a2ui](design/technical/a2ui.md).
 Runs beside the building threads.
 
 - How a reply tag is lined up with its moment in the speech.
+- Measured on the local voice and on ElevenLabs and Cartesia, with the keys on the development machine.
+- You want this early; building it may be postponed if it proves too hard.
 
 Needs: Nothing.
 
 Done when: A way is chosen; until then the estimate stands.
 
-Design: [reply-tags](design/technical/voice/reply-tags.md).
+Design: [reply-tags](design/technical/voice/reply-tags.md), [development-machine](development-machine.md).
 
 ### Design: screens and cards
 
@@ -228,7 +231,7 @@ Runs beside the building threads.
 - The four cards with no design: email, note, feedback preview, media player.
 - The open visual questions.
 
-Needs: The owner, in a design thread.
+Needs: You, in a design thread.
 
 Done when: Each screen and card is approved from a preview.
 
@@ -352,6 +355,20 @@ Needs: C1.
 Done when: A recorded sentence becomes text, and a sentence of text becomes sound, each behind its interface.
 
 Design: [voice](design/technical/voice/README.md), [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md).
+
+### M1 The joined path
+
+A building thread.
+
+- The real parts of S1 to S4 swapped in for the fakes.
+- One test that runs the whole path.
+- What does not fit is fixed, or filed as a GitHub issue.
+
+Needs: S1, S2, S3, S4.
+
+Done when: A paired desktop sends typed text, an assistant calls a tool, and the reply shows.
+
+Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
@@ -527,6 +544,7 @@ A building thread.
 
 - Reports with logs attached.
 - Preview and sending to GitHub by an admin.
+- Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
 - Its module.
 
 Needs: Notifications.
@@ -535,11 +553,35 @@ Done when: A spoken complaint becomes a report an admin can send.
 
 Design: [feedback](design/technical/server/feedback.md).
 
-### Composed components
+### Composed components: frames and settings
 
 A building thread.
 
-- The 37 composed components in React with Tailwind, in three or four threads by group.
+- 12 composed components in React with Tailwind, each with its stories: card, sheet, leave sheet, save bar, top bar, tab bar, all-areas sheet, side bar, list column, page head, settings group, danger section.
+
+Needs: S5.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### Composed components: notifications and conversation
+
+A building thread.
+
+- 10 composed components in React with Tailwind, each with its stories: notification card, notification list, quiet states, call header, call controls, folded call, conversation, chat bar, stage column, idle shelf.
+
+Needs: S5.
+
+Done when: The stories match the approved pages.
+
+Design: [components](design/visual/components.md), [components](design/visual/components/README.md).
+
+### Composed components: tools
+
+A building thread.
+
+- 15 composed components in React with Tailwind, each with its stories: set-up pane, accent picker, colour wheel, device preview, request timeline, audit log, image gallery, character card, launcher head, launcher results, launcher foot, action panel, clipboard item, person picker, timeline.
 
 Needs: S5.
 
@@ -555,7 +597,7 @@ A building thread.
 - Keys for every action.
 - The chosen form of the glass.
 
-Needs: S4, composed components, the owner's glass choice.
+Needs: S4, composed components, your glass choice.
 
 Done when: The launcher opens on its key and runs an action.
 
@@ -593,7 +635,7 @@ A building thread.
 
 - The Android build of the same Tauri project.
 - Set-up and pairing on a phone.
-- The Android tools and emulator on the development machine.
+- The Android tools and the emulator are already on the development machine.
 
 Needs: S4.
 
@@ -760,12 +802,13 @@ A building thread.
 
 - Deepgram for speech to text.
 - ElevenLabs and Cartesia for the voice.
+- Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
 
 Needs: S8.
 
 Done when: An admin can switch an assistant to a cloud voice.
 
-Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md).
+Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-speech](design/technical/voice/text-to-speech.md), [development-machine](development-machine.md).
 
 ### Tailscale
 
@@ -827,11 +870,11 @@ Design: [implementation-plan](implementation-plan.md).
 
 Needs the owner.
 
-- One run of the whole product on a small ARM computer, the owner's Linux desktop, an Android phone and a tablet.
+- One run of the whole product on a small ARM computer, your Linux desktop, an Android phone and a tablet.
 
-Needs: Signed packages; the owner's hardware.
+Needs: Signed packages; your hardware.
 
-Done when: The owner has used it for a day and nothing blocks.
+Done when: You have used it for a day and nothing blocks.
 
 Design: [implementation-plan](implementation-plan.md).
 
