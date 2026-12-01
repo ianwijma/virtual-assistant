@@ -1,0 +1,22 @@
+{
+  "name": "heem",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/client",
+      "apps/web-admin",
+      "apps/web-voice"
+    ],
+    "catalog": {
+      "typescript": "7.0.2",
+      "@biomejs/biome": "2.6.9",
+      "vitest": "5.1.2"
+    }
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "@biomejs/biome": "catalog:",
+    "vitest": "catalog:"
+  }
+}

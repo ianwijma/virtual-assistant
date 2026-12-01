@@ -1,0 +1,4 @@
+# PLACEHOLDER so `just check` runs; the real deny.toml replaces this.
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+private = { ignore = true }

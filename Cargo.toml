@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/server"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[workspace.dependencies]
+wasm-bindgen = "=0.2.130"
+
+[workspace.lints.clippy]
+all = "warn"
