@@ -108,12 +108,12 @@ the owner.
     styles Tailwind cannot express stay as hand-written CSS.
     [repository]
 
-9. Reading: the feedback repository is the default value of a server
-   setting, so its name is not hard-coded and a fork can point
-   elsewhere. [feedback]
-10. Reading: a thread merges its own pull request once CI passes and the
-    review is done, unless a question in it waits for the owner. This
-    is what lets a one-line goal run to its end. [kick-off]
+9. Reading: "discouraged" means the setting for the feedback repository
+   sits with the advanced settings and shows a warning before it is
+   changed. [feedback]
+10. Reading: threads may merge their own pull requests later, when the
+    owner says so. Until then the owner reviews and merges each one.
+    [kick-off]
 
 ## 1. Now
 

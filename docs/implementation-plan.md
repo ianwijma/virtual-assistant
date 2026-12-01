@@ -281,8 +281,8 @@ Each is also in [the open questions list](open-questions.md).
   owner wants a report in which each part of a stage can be opened to
   see what is expected of it. That is
   [the work packages](implementation-packages.md).
-- Reading: a thread merges its own pull request once CI passes and the
-  review is done, unless a question in it waits for the owner.
+- Reading: threads may merge their own pull requests later, when the
+  owner says so. Until then the owner reviews and merges each one.
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.

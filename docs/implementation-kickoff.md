@@ -37,11 +37,18 @@ A goal that says "by the rules" means these.
    it as an open question with a suggested answer, build the logic, and
    carry on. Ask the owner through the question input only when you
    cannot go further without the answer.
-7. **Merge in parts.** Small pull requests into `develop`, each reviewed
+7. **Work in parts.** Small pull requests into `develop`, each reviewed
    by a different model in at most two rounds. What is left after that
    becomes a GitHub issue.
-8. **You are done** when the "Done when" of your package holds on
-   `develop`. Say what you verified and what you did not.
+8. **Do not merge.** The owner reviews the output, answers the open
+   questions and merges. Put those questions to the owner through the
+   question input.
+9. **Show what a person sees.** When the change is visible, show before
+   and after side by side, in the thread and in the pull request. Where
+   that costs too much work, show the new state and say what changed.
+10. **You are done** when the "Done when" of your package holds on your
+    branch, CI passes and the pull request is ready for the owner. Say
+    what you verified and what you did not.
 
 ## Rules for a research thread
 
@@ -54,7 +61,8 @@ A goal that says "by the rules" means these.
 4. Put the choice to the owner through the question input. Record the
    answer in the design file and in `docs/decisions.md`, and remove the
    question.
-5. Open a pull request into `develop`, have it reviewed, and merge it.
+5. Open a pull request into `develop` and have it reviewed. The owner
+   merges it.
 
 ## Rules for a design thread
 
@@ -78,7 +86,7 @@ for the owner's answers there.
 Start when: now. Part of stage 2.
 
 ```text
-Finish "Research: wake and speaker models" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design and merged into develop.
+Finish "Research: wake and speaker models" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review.
 ```
 
 ### Research: a2ui-express
@@ -86,7 +94,7 @@ Finish "Research: wake and speaker models" in docs/implementation-packages.md by
 Start when: now. Part of stage 2.
 
 ```text
-Finish "Research: a2ui-express" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design and merged into develop.
+Finish "Research: a2ui-express" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review.
 ```
 
 ### Research: tag timing
@@ -94,7 +102,7 @@ Finish "Research: a2ui-express" in docs/implementation-packages.md by the resear
 Start when: now. Part of stage 2.
 
 ```text
-Finish "Research: tag timing" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design and merged into develop.
+Finish "Research: tag timing" in docs/implementation-packages.md by the research rules in docs/implementation-kickoff.md, until the owner has chosen from your finding and it is recorded in the design, in a pull request ready for the owner to review.
 ```
 
 ### Design: screens and cards
@@ -102,7 +110,7 @@ Finish "Research: tag timing" in docs/implementation-packages.md by the research
 Start when: now. Part of stage 2.
 
 ```text
-Finish "Design: screens and cards" in docs/implementation-packages.md by the design rules in docs/implementation-kickoff.md, until the owner has approved every screen and card from a preview and it is merged into develop.
+Finish "Design: screens and cards" in docs/implementation-packages.md by the design rules in docs/implementation-kickoff.md, until the owner has approved every screen and card from a preview and its pull request is ready for the owner to review.
 ```
 
 ## Wave 1
@@ -115,7 +123,7 @@ Start when: the plan is agreed and pull request 14 is merged. Part of
 stage 1.
 
 ```text
-Finish every work package of "Stage 1: Set-up" in docs/implementation-packages.md in one pull request, by the rules in docs/implementation-kickoff.md, until `just check` and CI pass and it is merged into develop.
+Finish every work package of "Stage 1: Set-up" in docs/implementation-packages.md in one pull request, by the rules in docs/implementation-kickoff.md, until `just check` and CI pass and its pull request is ready for the owner to review.
 ```
 
 ## Wave 2
@@ -127,7 +135,7 @@ Finish every work package of "Stage 1: Set-up" in docs/implementation-packages.m
 Start when: these are merged: Set-up. Part of stage 2.
 
 ```text
-Finish the work package "C1 Protocol and core interfaces" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "C1 Protocol and core interfaces" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### C3 Tokens, assets and the UI base
@@ -135,7 +143,7 @@ Finish the work package "C1 Protocol and core interfaces" in docs/implementation
 Start when: these are merged: Set-up. Part of stage 2.
 
 ```text
-Finish the work package "C3 Tokens, assets and the UI base" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "C3 Tokens, assets and the UI base" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### First build task
@@ -156,7 +164,7 @@ Start when: these are merged: Set-up, C1 Protocol and core interfaces.
 Part of stage 2.
 
 ```text
-Finish the work package "C2 The bridge" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "C2 The bridge" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S1 Storage and sync
@@ -165,7 +173,7 @@ Start when: these are merged: C1 Protocol and core interfaces. Part of
 stage 3.
 
 ```text
-Finish the work package "S1 Storage and sync" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S1 Storage and sync" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S2 Server, identity and pairing
@@ -174,7 +182,7 @@ Start when: these are merged: C1 Protocol and core interfaces. Part of
 stage 3.
 
 ```text
-Finish the work package "S2 Server, identity and pairing" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S2 Server, identity and pairing" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S3 AI and tools
@@ -183,7 +191,7 @@ Start when: these are merged: C1 Protocol and core interfaces. Part of
 stage 3.
 
 ```text
-Finish the work package "S3 AI and tools" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S3 AI and tools" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S5 Core components
@@ -192,7 +200,7 @@ Start when: these are merged: C3 Tokens, assets and the UI base. Part of
 stage 3.
 
 ```text
-Finish the work package "S5 Core components" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S5 Core components" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S7 Figure
@@ -201,7 +209,7 @@ Start when: these are merged: C1 Protocol and core interfaces. Part of
 stage 3.
 
 ```text
-Finish the work package "S7 Figure" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S7 Figure" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S8 Speech parts
@@ -210,7 +218,7 @@ Start when: these are merged: C1 Protocol and core interfaces. Part of
 stage 3.
 
 ```text
-Finish the work package "S8 Speech parts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S8 Speech parts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 4
@@ -223,7 +231,7 @@ Start when: these are merged: C2 The bridge, C3 Tokens, assets and the UI
 base. Part of stage 3.
 
 ```text
-Finish the work package "S4 Desktop shell" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S4 Desktop shell" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### S6 Admin panel
@@ -232,7 +240,7 @@ Start when: these are merged: C2 The bridge, C3 Tokens, assets and the UI
 base. Part of stage 3.
 
 ```text
-Finish the work package "S6 Admin panel" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "S6 Admin panel" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Voice loop
@@ -241,7 +249,7 @@ Start when: these are merged: S2 Server, identity and pairing, S3 AI and
 tools, S8 Speech parts. Part of stage 4.
 
 ```text
-Finish the work package "Voice loop" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Voice loop" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Wake word
@@ -250,7 +258,7 @@ Start when: these are merged: S8 Speech parts, Research: wake and speaker
 models. Part of stage 4.
 
 ```text
-Finish the work package "Wake word" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Wake word" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Echo cancelling
@@ -258,7 +266,7 @@ Finish the work package "Wake word" in docs/implementation-packages.md by the ru
 Start when: these are merged: S8 Speech parts. Part of stage 4.
 
 ```text
-Finish the work package "Echo cancelling" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Echo cancelling" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Settings and audit log
@@ -267,7 +275,7 @@ Start when: these are merged: S1 Storage and sync, S2 Server, identity and
 pairing. Part of stage 4.
 
 ```text
-Finish the work package "Settings and audit log" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Settings and audit log" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Notifications and routing
@@ -276,7 +284,7 @@ Start when: these are merged: S1 Storage and sync, S2 Server, identity and
 pairing. Part of stage 4.
 
 ```text
-Finish the work package "Notifications and routing" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Notifications and routing" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Lists
@@ -284,7 +292,7 @@ Finish the work package "Notifications and routing" in docs/implementation-packa
 Start when: these are merged: S1 Storage and sync. Part of stage 4.
 
 ```text
-Finish the work package "Lists" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Lists" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Composed components: frames and settings
@@ -292,7 +300,7 @@ Finish the work package "Lists" in docs/implementation-packages.md by the rules 
 Start when: these are merged: S5 Core components. Part of stage 4.
 
 ```text
-Finish the work package "Composed components: frames and settings" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Composed components: frames and settings" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Composed components: notifications and conversation
@@ -300,7 +308,7 @@ Finish the work package "Composed components: frames and settings" in docs/imple
 Start when: these are merged: S5 Core components. Part of stage 4.
 
 ```text
-Finish the work package "Composed components: notifications and conversation" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Composed components: notifications and conversation" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Composed components: tools
@@ -308,7 +316,7 @@ Finish the work package "Composed components: notifications and conversation" in
 Start when: these are merged: S5 Core components. Part of stage 4.
 
 ```text
-Finish the work package "Composed components: tools" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Composed components: tools" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Screens an assistant sends
@@ -317,7 +325,7 @@ Start when: these are merged: S3 AI and tools, Research: a2ui-express,
 Design: screens and cards. Part of stage 5.
 
 ```text
-Finish the work package "Screens an assistant sends" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Screens an assistant sends" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Claude Code and Codex
@@ -326,7 +334,7 @@ Start when: these are merged: S3 AI and tools, Research: agent runtime.
 Part of stage 5.
 
 ```text
-Finish the work package "Claude Code and Codex" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Claude Code and Codex" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Cloud speech
@@ -334,7 +342,7 @@ Finish the work package "Claude Code and Codex" in docs/implementation-packages.
 Start when: these are merged: S8 Speech parts. Part of stage 5.
 
 ```text
-Finish the work package "Cloud speech" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Cloud speech" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Tailscale
@@ -343,7 +351,7 @@ Start when: these are merged: S2 Server, identity and pairing. Part of
 stage 5.
 
 ```text
-Finish the work package "Tailscale" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Tailscale" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 5
@@ -356,7 +364,7 @@ Start when: these are merged: S1 Storage and sync, S2 Server, identity and
 pairing, S3 AI and tools, S4 Desktop shell. Part of stage 3.
 
 ```text
-Finish the work package "M1 The joined path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "M1 The joined path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Summoning
@@ -364,7 +372,7 @@ Finish the work package "M1 The joined path" in docs/implementation-packages.md 
 Start when: these are merged: Voice loop. Part of stage 4.
 
 ```text
-Finish the work package "Summoning" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Summoning" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Speaker match
@@ -373,7 +381,7 @@ Start when: these are merged: Wake word, Research: wake and speaker
 models. Part of stage 4.
 
 ```text
-Finish the work package "Speaker match" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Speaker match" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Reply tags and character state
@@ -381,7 +389,7 @@ Finish the work package "Speaker match" in docs/implementation-packages.md by th
 Start when: these are merged: Voice loop, S7 Figure. Part of stage 4.
 
 ```text
-Finish the work package "Reply tags and character state" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Reply tags and character state" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Approvals
@@ -390,7 +398,7 @@ Start when: these are merged: Notifications and routing, S3 AI and tools.
 Part of stage 4.
 
 ```text
-Finish the work package "Approvals" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Approvals" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Timers and reminders
@@ -398,7 +406,7 @@ Finish the work package "Approvals" in docs/implementation-packages.md by the ru
 Start when: these are merged: Notifications and routing. Part of stage 4.
 
 ```text
-Finish the work package "Timers and reminders" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Timers and reminders" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Feedback
@@ -406,7 +414,7 @@ Finish the work package "Timers and reminders" in docs/implementation-packages.m
 Start when: these are merged: Notifications and routing. Part of stage 4.
 
 ```text
-Finish the work package "Feedback" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Feedback" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Launcher
@@ -416,7 +424,7 @@ frames and settings, Composed components: notifications and conversation,
 Composed components: tools, First build task. Part of stage 4.
 
 ```text
-Finish the work package "Launcher" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Launcher" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Notification cards and settings view
@@ -427,7 +435,7 @@ Composed components: tools, Notifications and routing, Settings and audit
 log. Part of stage 4.
 
 ```text
-Finish the work package "Notification cards and settings view" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Notification cards and settings view" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Shared screens
@@ -437,7 +445,7 @@ Composed components: notifications and conversation, Composed components:
 tools, Design: screens and cards. Part of stage 4.
 
 ```text
-Finish the work package "Shared screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Shared screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Android shell
@@ -445,7 +453,7 @@ Finish the work package "Shared screens" in docs/implementation-packages.md by t
 Start when: these are merged: S4 Desktop shell. Part of stage 4.
 
 ```text
-Finish the work package "Android shell" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Android shell" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Admin pages
@@ -455,7 +463,7 @@ and settings, Composed components: notifications and conversation,
 Composed components: tools. Part of stage 4.
 
 ```text
-Finish the work package "Admin pages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Admin pages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### New-email notifications
@@ -464,7 +472,7 @@ Start when: these are merged: Notifications and routing, S3 AI and tools.
 Part of stage 5.
 
 ```text
-Finish the work package "New-email notifications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "New-email notifications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Wallpapers
@@ -472,7 +480,7 @@ Finish the work package "New-email notifications" in docs/implementation-package
 Start when: these are merged: Settings and audit log. Part of stage 5.
 
 ```text
-Finish the work package "Wallpapers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Wallpapers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Linux glue
@@ -480,7 +488,7 @@ Finish the work package "Wallpapers" in docs/implementation-packages.md by the r
 Start when: these are merged: S4 Desktop shell. Part of stage 5.
 
 ```text
-Finish the work package "Linux glue" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Linux glue" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Updates and backups
@@ -489,7 +497,7 @@ Start when: these are merged: S1 Storage and sync, Notifications and
 routing, Set-up. Part of stage 5.
 
 ```text
-Finish the work package "Updates and backups" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Updates and backups" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 6
@@ -502,7 +510,7 @@ Start when: these are merged: S7 Figure, Reply tags and character state.
 Part of stage 4.
 
 ```text
-Finish the work package "Figure driven by the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Figure driven by the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Android voice service
@@ -510,7 +518,7 @@ Finish the work package "Figure driven by the server" in docs/implementation-pac
 Start when: these are merged: Android shell, Voice loop. Part of stage 4.
 
 ```text
-Finish the work package "Android voice service" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Android voice service" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Clipboard
@@ -519,7 +527,7 @@ Start when: these are merged: S1 Storage and sync, Approvals, Launcher.
 Part of stage 5.
 
 ```text
-Finish the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Glance bars
@@ -528,7 +536,7 @@ Start when: these are merged: Timers and reminders, Notifications and
 routing, Lists. Part of stage 5.
 
 ```text
-Finish the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Device control
@@ -537,7 +545,7 @@ Start when: these are merged: S3 AI and tools, Linux glue. Part of stage
 5.
 
 ```text
-Finish the work package "Device control" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Device control" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 7
@@ -550,7 +558,7 @@ Start when: these are merged: Android shell, Shared screens, Figure driven
 by the server. Part of stage 5.
 
 ```text
-Finish the work package "Household tablet" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Household tablet" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 8
@@ -563,7 +571,7 @@ Start when: these are merged: Updates and backups, Household tablet, Linux
 glue, Android voice service. Part of stage 6.
 
 ```text
-Finish the work package "Signed packages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Signed packages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Wave 9
@@ -575,7 +583,7 @@ Finish the work package "Signed packages" in docs/implementation-packages.md by 
 Start when: these are merged: Signed packages. Part of stage 6.
 
 ```text
-Finish the work package "Install guide" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Install guide" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ### Run on real hardware
@@ -593,11 +601,10 @@ No thread. The owner does this.
 Start when: these are merged: Run on real hardware. Part of stage 6.
 
 ```text
-Finish the work package "Merge into main" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is merged into develop.
+Finish the work package "Merge into main" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
 ```
 
 ## Open questions
 
-- Reading: a thread merges its own pull request once CI passes and the
-  review is done, unless a question in it waits for the owner. This is
-  what lets a one-line goal run to its end.
+- Reading: threads may merge their own pull requests later, when the
+  owner says so. Until then the owner reviews and merges each one.
