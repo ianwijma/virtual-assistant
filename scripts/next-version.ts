@@ -1,23 +1,37 @@
-// Works out the next release candidate version for the release workflow.
+// Works out the next version for the release workflow.
 //
-//   bun scripts/next-version.ts <patch|minor|major>
+//   bun scripts/next-version.ts <patch|minor|major> <prerelease|release>
 //
 // Reads `version` under [workspace.package] in the root Cargo.toml and prints
-// the next candidate. No dependencies.
+// the next version. No dependencies.
+//   prerelease (a release candidate):
 //   1.2.3       + minor -> 1.3.0-rc.0
 //   1.3.0-rc.0  + minor -> 1.3.0-rc.1   (same target: the next candidate)
 //   1.3.0-rc.1  + major -> 2.0.0-rc.0   (a different target starts again)
+//   release (stable):
+//   1.2.3       + minor -> 1.3.0
+//   1.3.0-rc.1  + minor -> 1.3.0        (the candidate becomes the release)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const BUMPS = ["patch", "minor", "major"];
+const RELEASE_TYPES = ["prerelease", "release"];
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.(0|[1-9]\d*))?$/;
 
-export function nextVersion(current: string, bump: string): string {
+export function nextVersion(
+  current: string,
+  bump: string,
+  releaseType: string,
+): string {
   const m = SEMVER.exec(current);
   if (!m)
     throw new Error(`Current version "${current}" is not X.Y.Z or X.Y.Z-rc.N.`);
+  if (!RELEASE_TYPES.includes(releaseType)) {
+    throw new Error(
+      `Unknown release type "${releaseType}". Use one of: ${RELEASE_TYPES.join(", ")}.`,
+    );
+  }
   if (!BUMPS.includes(bump)) {
     throw new Error(`Unknown bump "${bump}". Use one of: ${BUMPS.join(", ")}.`);
   }
@@ -38,6 +52,7 @@ export function nextVersion(current: string, bump: string): string {
           ? [major, minor, patch]
           : [major, minor, patch + 1];
   const targetStr = target.join(".");
+  if (releaseType === "release") return targetStr;
   // A candidate of the same target: the next candidate.
   if (isRc && `${major}.${minor}.${patch}` === targetStr) {
     return `${targetStr}-rc.${Number(m[4]) + 1}`;
@@ -61,7 +76,9 @@ if (import.meta.main) {
     const current = workspaceVersion(
       readFileSync(join(root, "Cargo.toml"), "utf8"),
     );
-    console.log(nextVersion(current, process.argv[2] ?? ""));
+    console.log(
+      nextVersion(current, process.argv[2] ?? "", process.argv[3] ?? ""),
+    );
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);

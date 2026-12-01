@@ -216,9 +216,9 @@ pull request. Each check is a recipe of its own:
 - A crate that also builds for the browser is listed in `wasm_crates` in
   the `justfile`.
 - A release candidate is made by the owner, by hand: Actions → Release
-  candidate → Run workflow, on `develop`, with a patch, minor or major
-  bump. The dry run is on by default. A thread does not start one
-  unless its package says so.
+  → Run workflow, on `develop`, with a patch, minor or major bump. The
+  release type is a release candidate by default, and the dry run is on
+  by default. A thread does not start one unless its package says so.
 
 ### Which tests a subagent runs
 

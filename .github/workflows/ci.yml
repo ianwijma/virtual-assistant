@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [develop, main]
-  # Called by release-candidate.yml.
+  # Called by release.yml.
   workflow_call:
 
 # In a called run `github.workflow` is the caller's name, so the group never

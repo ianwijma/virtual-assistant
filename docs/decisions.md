@@ -979,3 +979,5 @@ points through the question input.
 | 868 | Every thread adds the dependencies it needs at the root in its own pull request, in alphabetical order. Only a change to an existing version goes in a small pull request of its own | [repository](design/technical/repository.md), [kick-off](implementation-kickoff.md) |
 | 869 | Our own code is under "GPLv3 or later" (`GPL-3.0-or-later`) | [licensing and hardware](design/technical/licensing-and-hardware.md) |
 | 870 | The release candidate workflow has no approval step. Starting it is the approval | [repository](design/technical/repository.md) |
+| 871 | The release workflow has a choice of release type from the start: a release candidate, which is the default, or a stable release. This adds to decision 866 | [repository](design/technical/repository.md) |
+| 872 | The release workflow runs from `develop` only, and commits the new version to it | [repository](design/technical/repository.md) |

@@ -1,20 +1,24 @@
-name: Release candidate
+name: Release
 
-# The run's title in the Actions list, e.g. "Release candidate patch · dry run".
-run-name: Release candidate ${{ inputs.version_bump }}${{ inputs.dry_run && ' · dry run' || '' }}
+# The run's title in the Actions list, e.g. "Release minor prerelease · dry run".
+run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ inputs.dry_run && ' · dry run' || '' }}
 
-# Started by hand: Actions -> Release candidate -> "Run workflow". Pick a version
-# bump (1.2.3 + minor -> 1.3.0-rc.0; again -> 1.3.0-rc.1; a bigger bump starts
-# a new target). Every run makes a release candidate, the identifier is `rc`.
+# Started by hand: Actions -> Release -> "Run workflow". Pick a version bump and
+# a release type.
+#   prerelease: a release candidate, identifier `rc`
+#     (1.2.3 + minor -> 1.3.0-rc.0; again -> 1.3.0-rc.1; a bigger bump starts
+#     a new target). Marked as a GitHub pre-release.
+#   release: the stable version (1.2.3 + minor -> 1.3.0; from 1.3.0-rc.1 +
+#     minor -> 1.3.0). Marked as the latest release.
 #
 # 1. `plan` works out the new version and writes a summary. It fails on
 #    blockers (the tag or the release already exists).
 # 2. `checks` runs the same checks as ci.yml. Nothing is changed yet.
 # 3. `version` sets the version in Cargo.toml and Cargo.lock, commits it to the
-#    default branch and pushes the `vX.Y.Z-rc.N` tag. There is no approval
+#    default branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval
 #    step: starting the workflow is the approval.
 # 4. `server` builds the tag, 2 architectures. 5. `publish` creates the GitHub
-#    pre-release with the files.
+#    release with the files.
 #
 # A dry run does everything except push and publish: `server` builds the
 # current commit with the new version applied, and uploads the files as
@@ -33,11 +37,17 @@ on:
         required: true
         default: patch
         options:
-          - patch # 1.2.3 -> 1.2.4-rc.0
-          - minor # 1.2.3 -> 1.3.0-rc.0
-          - major # 1.2.3 -> 2.0.0-rc.0
-      # The "Signed packages" package adds a release_type input here (stable
-      # releases); until then every run is a candidate.
+          - patch # 1.2.3 -> 1.2.4
+          - minor # 1.2.3 -> 1.3.0
+          - major # 1.2.3 -> 2.0.0
+      release_type:
+        description: Release type (prerelease = release candidate, marked as a GitHub pre-release; release = stable, marked as latest)
+        type: choice
+        required: true
+        default: prerelease
+        options:
+          - prerelease # 1.3.0-rc.0
+          - release # 1.3.0
       dry_run:
         description: Dry run (no push, no GitHub release; the build is uploaded as artifacts)
         type: boolean
@@ -58,12 +68,13 @@ env:
 
 jobs:
   plan:
-    name: Plan (${{ inputs.version_bump }})
+    name: Plan (${{ inputs.version_bump }} ${{ inputs.release_type }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       version: ${{ steps.next.outputs.version }}
       tag: ${{ steps.next.outputs.tag }}
+      prerelease: ${{ steps.next.outputs.prerelease }}
     steps:
       # Running a workflow already needs write access. This also limits
       # releases to the logins in the RELEASE_ACTORS repository variable
@@ -103,16 +114,23 @@ jobs:
         id: next
         env:
           BUMP: ${{ inputs.version_bump }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
         run: |
-          version="$(bun scripts/next-version.ts "$BUMP")"
+          version="$(bun scripts/next-version.ts "$BUMP" "$RELEASE_TYPE")"
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "tag=v${version}" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Summarize and check for blockers
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
           VERSION: ${{ steps.next.outputs.version }}
           TAG: ${{ steps.next.outputs.tag }}
         run: |
@@ -139,7 +157,7 @@ jobs:
           fi
 
           {
-            echo "## Release candidate: \`${current}\` -> \`${VERSION}\`"
+            echo "## Release (${RELEASE_TYPE}): \`${current}\` -> \`${VERSION}\`"
             echo
             echo "- Tag: \`${TAG}\`, commit \`$(git rev-parse --short HEAD)\`"
             if [[ "$DRY_RUN" == "true" ]]; then
@@ -258,10 +276,10 @@ jobs:
   #   - desktop app (tauri-action)       : S4 Desktop shell
   #   - Android APK                      : Android shell package
   #   - Storybook page                   : C3
-  #   - container image, signing and the stable release type : Signed packages
+  #   - container image and signing      : Signed packages
 
   publish:
-    name: Publish pre-release
+    name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
     needs: [plan, server]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
@@ -275,13 +293,23 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Create the pre-release, or add the files to it
+      - name: Create the release, or add the files to it
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.plan.outputs.tag }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
         run: |
           ls -l dist
+          if [[ "$PRERELEASE" == "true" ]]; then
+            kind=(--prerelease)
+            title="Release candidate ${TAG}"
+            notes="Release candidate ${TAG}. It is a release candidate, not a release."
+          else
+            kind=(--latest)
+            title="Release ${TAG}"
+            notes="Release ${TAG}."
+          fi
           # `release view` by tag does not find a draft: list releases instead.
           state="$(gh release list --limit 100 --json tagName,isDraft \
             --jq ".[] | select(.tagName == \"${TAG}\") | .isDraft")"
@@ -290,12 +318,12 @@ jobs:
             gh release upload "$TAG" dist/* --clobber
             # An earlier run may have stopped while the release was a draft.
             if [[ "$state" == "true" ]]; then
-              gh release edit "$TAG" --draft=false --prerelease
+              gh release edit "$TAG" --draft=false "${kind[@]}"
             fi
           else
             gh release create "$TAG" dist/* \
               --verify-tag \
-              --prerelease \
-              --title "Release candidate $TAG" \
-              --notes "Release candidate ${TAG}. It is a release candidate, not a release."
+              "${kind[@]}" \
+              --title "$title" \
+              --notes "$notes"
           fi

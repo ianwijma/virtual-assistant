@@ -124,19 +124,22 @@ downloads.
 
 ### Release candidates
 
-A release candidate is made by hand, with the workflow "Release
-candidate" on GitHub. It follows the release workflow of the earlier
-assistant.
+A release candidate is made by hand, with the workflow "Release" on
+GitHub. It follows the release workflow of the earlier assistant.
 
 - **Inputs.** The version bump: patch, minor or major, with patch as the
-  default. And a dry run, which is on by default.
-- **Version.** A run makes a candidate of the next version: 1.2.3 with a
-  minor bump gives `1.3.0-rc.0`, and the same run again gives
-  `1.3.0-rc.1`. The version is kept in one place, the root `Cargo.toml`.
-- **Steps.** It plans the version and stops on a blocker, such as a tag
-  that exists. It runs the checks of CI. Then it commits the version to `develop`,
-  pushes the tag `v<version>`, builds the programs and publishes them as
-  a pre-release on GitHub's releases page.
+  default. The release type: a release candidate, which is the default,
+  or a stable release. And a dry run, which is on by default.
+- **Version.** A candidate is of the next version and is always marked
+  `rc`: 1.2.3 with a minor bump gives `1.3.0-rc.0`, and the same run
+  again gives `1.3.0-rc.1`. A stable release of the same bump then gives
+  `1.3.0`. The version is kept in one place, the root `Cargo.toml`.
+- **Steps.** It runs from `develop` only. It plans the version and
+  stops on a blocker, such as a tag that exists. It runs the checks of
+  CI. Then it commits the version to `develop`, pushes the tag
+  `v<version>`, builds the programs and publishes them on GitHub's
+  releases page: a candidate as a pre-release, a stable release as the
+  latest.
 - **No approval step.** Starting the workflow is the approval. Only the
   owner can start it.
 - **Dry run.** It does everything except push and publish. The programs
@@ -336,14 +339,11 @@ Assumed:
   of crates (MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0), and
   Unicode-3.0, which the Unicode tables inside common crates carry. Any
   other licence fails the check until it is added by hand.
-- Reading: the release candidate workflow has two inputs, the version
-  bump (patch by default) and the dry run (on by default). It has no
-  choice of release type yet: every run makes a release candidate,
-  always marked `rc`. The stable release type is added with the signed
-  packages.
-- Reading: the release candidate workflow runs from `develop` only, and
-  commits the new version to it, as the workflow of the earlier
-  assistant does on its default branch.
+- How does a stable release reach `main`? The release workflow makes a
+  stable release from `develop`, with its tag. The plan says `main`
+  receives releases through a release pull request that the owner merges
+  and tags. This is settled with the signed packages and the release
+  pull request, at the end of the first release.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
