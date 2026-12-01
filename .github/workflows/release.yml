@@ -18,7 +18,8 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 #    default branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval
 #    step: starting the workflow is the approval.
 # 4. `server` builds the tag, 2 architectures. `storybook` builds the
-#    Storybook. 5. `publish` creates the GitHub release with the files.
+#    Storybook. `glass-trial` builds the glass trial, while it exists.
+# 5. `publish` creates the GitHub release with the files.
 # 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
 # A dry run does everything except push and publish: `server` builds the
@@ -266,6 +267,19 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  # The glass trial, the first build task: a .deb and an AppImage. Temporary:
+  # removed with apps/glass-trial once the glass is chosen.
+  glass-trial:
+    name: Glass trial
+    needs: [plan, version]
+    uses: ./.github/workflows/glass-trial.yml
+    permissions:
+      contents: read
+    with:
+      # In a dry run the tag was never pushed: build this commit instead.
+      ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+      tag: ${{ needs.plan.outputs.tag }}
+
   # Later packages add their jobs here, next to `server`, and list them in
   # the `needs` of `publish`:
   #   - desktop app (tauri-action)       : S4 Desktop shell
@@ -313,7 +327,7 @@ jobs:
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server, storybook]
+    needs: [plan, server, storybook, glass-trial]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
