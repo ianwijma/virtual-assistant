@@ -113,6 +113,23 @@ screen in a browser, and it is set up like any other device.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
 
+## The messages
+
+Signing in a device uses these messages, in the envelope of
+[the protocol](protocol.md#the-envelope).
+
+- The device sends `signin.email`, and the server answers
+  `signin.code_sent`, whether the address is known or not.
+- The device sends `signin.code` with the address and the six digits, or
+  `signin.invite` with an invite code.
+- It then sends `signin.register` with the kind of device, its name, its
+  room and its capabilities. For a household device this is its
+  announcement.
+- The server answers with one of:
+  - `signin.granted`, with the credential, the device and the person;
+  - `signin.waiting`, while an admin has not approved the device;
+  - `signin.refused`, with the reason: wrong, expired or too many tries.
+
 ## Verified and assumed
 
 Assumed, needing a build to confirm: how often finding the server fails in
@@ -120,4 +137,7 @@ real homes.
 
 ## Open questions
 
-None at the moment.
+- Reading: the credential a device gets at pairing is a secret that the
+  server keeps only as a hash, as the pairing design says. Where the work
+  package of the server says a device "reconnects with its key", this
+  credential is meant.

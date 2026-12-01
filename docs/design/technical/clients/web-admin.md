@@ -181,4 +181,5 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Where does the admin panel keep its credential? It is a device of the
+  server, but it stores nothing in the browser.

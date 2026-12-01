@@ -1,0 +1,156 @@
+//! Hello, welcome and what a device can do.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::{Credential, DeviceId, PersonId};
+
+/// A protocol version. A breaking change raises `major`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ProtocolVersion {
+    /// The major version.
+    pub major: u16,
+    /// The minor version.
+    pub minor: u16,
+}
+
+/// The protocol version this code speaks.
+pub const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion { major: 1, minor: 0 };
+
+/// How a device shows the character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum CharacterView {
+    /// A live 3D view.
+    Live,
+    /// A still picture.
+    Still,
+}
+
+/// What a device can do. Every field defaults to "no".
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(default)]
+pub struct Capabilities {
+    /// It has a screen.
+    #[ts(as = "Option<bool>", optional)]
+    pub screen: bool,
+    /// The A2UI catalog version it knows. Absent means it cannot draw described screens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub a2ui_catalog: Option<u32>,
+    /// How it shows the character. Absent means not at all.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub character: Option<CharacterView>,
+    /// A person can type to it.
+    #[ts(as = "Option<bool>", optional)]
+    pub text_input: bool,
+    /// It has a microphone.
+    #[ts(as = "Option<bool>", optional)]
+    pub microphone: bool,
+    /// It has a speaker.
+    #[ts(as = "Option<bool>", optional)]
+    pub speaker: bool,
+    /// It can listen for the wake word itself.
+    #[ts(as = "Option<bool>", optional)]
+    pub wake_word_on_device: bool,
+    /// It can play media.
+    #[ts(as = "Option<bool>", optional)]
+    pub media: bool,
+    /// It can pass on the notifications of its system.
+    #[ts(as = "Option<bool>", optional)]
+    pub notifications_source: bool,
+    /// It can offer actions on notifications.
+    #[ts(as = "Option<bool>", optional)]
+    pub notifications_actions: bool,
+    /// It can use the clipboard.
+    #[ts(as = "Option<bool>", optional)]
+    pub clipboard: bool,
+    /// It can control windows.
+    #[ts(as = "Option<bool>", optional)]
+    pub window_control: bool,
+    /// It can start applications.
+    #[ts(as = "Option<bool>", optional)]
+    pub start_applications: bool,
+    /// It is always on.
+    #[ts(as = "Option<bool>", optional)]
+    pub always_on: bool,
+    /// It can show an idle screen.
+    #[ts(as = "Option<bool>", optional)]
+    pub idle_screen: bool,
+}
+
+/// Device to server: the first message on every connection.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Hello {
+    /// The protocol version the device speaks.
+    pub version: ProtocolVersion,
+    /// The build version of the app.
+    pub app_version: String,
+    /// The credential from sign-in. Absent on a device that is not set up yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub credential: Option<Credential>,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+impl Message for Hello {
+    const TYPE: &'static str = "session.hello";
+}
+
+/// Server to device: the connection is accepted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Welcome {
+    /// The protocol version the server speaks.
+    pub version: ProtocolVersion,
+    /// The build version of the server.
+    pub server_version: String,
+    /// The name of the household.
+    pub household_name: String,
+    /// The device this connection is. Absent before sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub device: Option<DeviceId>,
+    /// The person the device belongs to. Absent on a household device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
+}
+
+impl Message for Welcome {
+    const TYPE: &'static str = "session.welcome";
+}
+
+/// Which side has to update.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    /// The app is too old.
+    App,
+    /// The server is too old.
+    Server,
+}
+
+/// Server to device: the two versions cannot work together.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct UpdateNeeded {
+    /// The side that is behind.
+    pub behind: Side,
+}
+
+impl Message for UpdateNeeded {
+    const TYPE: &'static str = "session.update_needed";
+}
+
+/// Device to server: what the device can do has changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct CapabilitiesChanged {
+    /// The new capabilities.
+    pub capabilities: Capabilities,
+}
+
+impl Message for CapabilitiesChanged {
+    const TYPE: &'static str = "session.capabilities";
+}

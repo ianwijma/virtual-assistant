@@ -142,6 +142,30 @@ assistant.
 - **Following several logs is one events table,** keyed by log and
   sequence, and one position per device per log.
 
+## The messages
+
+Sync uses these messages, in the envelope of
+[the protocol](protocol.md#the-envelope).
+
+- After the welcome the device sends `sync.follow` with its position in
+  each log it holds.
+- The server decides which logs a device may follow, and sends
+  `sync.events`, the new events of one log in order.
+- The device answers `sync.read_to` when it has stored them.
+- A change from the outbox travels in `sync.push`. Each change carries:
+  - a random id the device made (a UUID), so that a change sent twice is
+    applied once;
+  - the log it belongs to;
+  - the kind of event as a name, such as `list.item_added`;
+  - its data as free JSON;
+  - when it changes something that exists, a key that names the thing
+    and the version it was based on.
+- The server answers each push with one `sync.push_result`: the accepted
+  changes with their sequence numbers, and the refused ones with the
+  value and version as they are now.
+- The version of a thing is the sequence number of the event that last
+  changed it.
+
 ## Verified and assumed
 
 Assumed, needing a build to confirm:

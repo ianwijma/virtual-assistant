@@ -268,6 +268,19 @@ Not in the first release:
   option of a figure into one picture, run by hand. It is how the owner
   reviews a figure, and how an agent shows that a change looks right.
 
+## The pose
+
+One frame of the pose holds:
+
+- a rotation for each bone, named as in VRM;
+- the position of the hips;
+- a weight from 0 to 1 for each expression;
+- where the eyes look, when they look at something.
+
+The type lives in the protocol crate, so that the TypeScript type is
+generated with the others. How a frame crosses from Rust to the view is
+for the figure thread.
+
 ## The order of the build
 
 Each step ends in something that can be seen.
@@ -352,6 +365,5 @@ Assumed:
   MB to the app.
 
 ## Open questions
-
 
 None at the moment.

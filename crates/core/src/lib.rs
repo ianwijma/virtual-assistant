@@ -1,1 +1,7 @@
 //! The shared core: all logic, no input or output.
+//!
+//! `ports` holds the interfaces the platform and the server parts fill in.
+//! `fakes` holds in-memory versions of them for tests and the browser mock.
+
+pub mod fakes;
+pub mod ports;
