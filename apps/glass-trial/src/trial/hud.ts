@@ -158,7 +158,13 @@ export function readHud() {
     fps: span > 0 ? ((frames.length - 1) * 1000) / span : 0,
     frameP95: p95(dts),
     /** The canvas's draws per second and the CPU time of a draw call. */
-    canvasFps: dspan > 0 ? ((recent.length - 1) * 1000) / dspan : null,
+    // In the canvas view an idle canvas shows 0; other views show nothing.
+    canvasFps:
+      dspan > 0
+        ? ((recent.length - 1) * 1000) / dspan
+        : view === "canvas"
+          ? 0
+          : null,
     canvasMs: live ? recent.reduce((a, d) => a + d.ms, 0) / recent.length : 0,
     canvasP95: live ? p95(recent.map((d) => d.ms)) : 0,
     keyLast: keyMs.length ? keyMs[keyMs.length - 1] : 0,

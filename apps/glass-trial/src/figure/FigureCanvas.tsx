@@ -3,8 +3,6 @@ import { WebGLRenderer } from "three";
 import { loadFigure } from "./figure";
 import { FigureStage } from "./stage";
 
-const FRAME_MS = 1000 / 30; // the figure is drawn at 30 frames a second
-
 /**
  * The figure on a transparent canvas of its own, as large as its parent.
  * Used in the launcher's figure slot (F1) and on the test page (F3).
@@ -47,11 +45,9 @@ export function FigureCanvas({ dark }: { dark: boolean }) {
         size();
         const ro = new ResizeObserver(size);
         ro.observe(canvas);
-        let last = 0;
+        // Every frame, as the canvas form does, so the two compare fairly.
         const loop = (now: number) => {
           raf = requestAnimationFrame(loop);
-          if (now - last < FRAME_MS - 2) return;
-          last = now;
           figure.step(now);
           renderer.render(st.scene, st.camera);
         };

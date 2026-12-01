@@ -268,7 +268,20 @@ export class GlassRenderer {
     }
     const above = (k: GlassRect["kind"]) => k === "menu" || k === "bar";
     const glassQuads: { q: Mesh; above: boolean }[] = [];
+    // The second blur is only worth its cost where glass covers the figure.
+    // A menu over the list gets the thicker tint alone.
+    const slot = inp.figure?.slot;
+    let aboveFigure = false;
     for (const rect of rects) {
+      if (
+        slot &&
+        above(rect.kind) &&
+        rect.x < slot.x + slot.width &&
+        rect.x + rect.width > slot.x &&
+        rect.y < slot.y + slot.height &&
+        rect.y + rect.height > slot.y
+      )
+        aboveFigure = true;
       let q = this.quads[used];
       if (!q) {
         q = this.makeQuad(GLASS_FRAG, {
@@ -321,7 +334,7 @@ export class GlassRenderer {
 
     // Menu and bar glass: blur what is on the screen now, then draw them.
     if (glassQuads.some((g) => g.above)) {
-      if (needBlur) {
+      if (needBlur && aboveFigure) {
         if (
           !this.shot ||
           this.shot.image.width !== this.w ||
