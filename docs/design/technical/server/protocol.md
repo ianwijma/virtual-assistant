@@ -158,6 +158,17 @@ components that its version knows.
 
 ## Open questions
 
+- What does the envelope of a control message look like?
+  Suggested answer: one JSON object with four fields. `type` is the
+  message's name, the group and the message with a dot between, such as
+  `session.hello`. `id` is a number the sender counts up on its
+  connection. `re` is left out, or holds the `id` of the message this
+  one answers; a command's result carries the command's number there.
+  `body` holds the message's own fields. A message of an unknown `type`
+  is ignored, and so is an unknown field. Each message is a Rust type
+  that names its own `type`, with no central list, so every area adds
+  its messages in its own file. The message interface between a UI and
+  the core uses the same envelope.
 - Whether audio on the same connection is fast enough, or needs a
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
