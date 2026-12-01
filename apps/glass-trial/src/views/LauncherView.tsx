@@ -19,12 +19,12 @@ export function LauncherView(
   const { talk, seeThrough, dark, canvas, overFigure } = props;
   return (
     <GlassModeProvider mode={canvas ? "canvas" : "css"}>
-      {canvas && <CanvasLayer talk={talk} />}
+      {canvas && <CanvasLayer figure={talk} />}
       <Launcher
         talk={talk}
         backdrop={!canvas && !seeThrough ? <Backdrop /> : null}
         figure={!canvas && talk ? <FigureCanvas dark={dark} /> : null}
-        extra={canvas && overFigure ? <DragMenu /> : null}
+        extra={overFigure ? <DragMenu /> : null}
       />
     </GlassModeProvider>
   );

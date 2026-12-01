@@ -199,7 +199,12 @@ export class GlassRenderer {
   render(inp: FrameInput) {
     const { tokens: tk, rects } = inp;
     const r = this.renderer;
-    const panel = rects.find((x) => x.kind === "panel");
+    // The field of the backdrop: the test page's stage, else the launcher's
+    // panel. With a stage, every glass is drawn after the figure.
+    const hasStage = rects.some((x) => x.kind === "stage");
+    const panel = hasStage
+      ? rects.find((x) => x.kind === "stage")
+      : rects.find((x) => x.kind === "panel");
     const solid = tk.level === "solid";
     const showBackdrop = !tk.seeThrough && !!panel;
     const needBlur = showBackdrop && !solid;
@@ -235,8 +240,9 @@ export class GlassRenderer {
       this.run(this.backdrop, this.rtScene);
     }
 
-    // 2. The blur of the backdrop, for the glass of the panel.
-    if (needBlur) this.blurInto(this.rtScene.texture, tk);
+    // 2. The blur of the backdrop, for the glass of the panel (not on the
+    // test page: all its glass blurs the screen copy below).
+    if (needBlur && !hasStage) this.blurInto(this.rtScene.texture, tk);
 
     // 3. To the screen: clear, the backdrop, the panel's glass, the figure.
     // Then the glass that floats above them (menu, bar), over a second
@@ -266,13 +272,16 @@ export class GlassRenderer {
         panel.radius,
       );
     }
-    const above = (k: GlassRect["kind"]) => k === "menu" || k === "bar";
+    const above = (k: GlassRect["kind"]) =>
+      k === "menu" || k === "bar" || (hasStage && k === "panel");
     const glassQuads: { q: Mesh; above: boolean }[] = [];
     // The second blur is only worth its cost where glass covers the figure.
-    // A menu over the list gets the thicker tint alone.
+    // A menu over the list gets the thicker tint alone. On the test page all
+    // glass is on the backdrop or the figure, so all of it blurs.
     const slot = inp.figure?.slot;
-    let aboveFigure = false;
+    let aboveFigure = hasStage;
     for (const rect of rects) {
+      if (rect.kind === "stage") continue;
       if (
         slot &&
         above(rect.kind) &&
@@ -302,7 +311,9 @@ export class GlassRenderer {
       if (rect.kind === "panel") tint = tk.glassThick;
       else if (rect.kind === "bar")
         tint = tk.seeThrough && tk.level === "clear" ? tk.glassThick : tk.glass;
-      // A menu: the DOM paints its (thicker) tint; no blur of the list.
+      // A menu: the DOM paints its (thicker) tint; no blur of the list. On
+      // the test page nothing is under it but the canvas, so it draws its own.
+      else if (rect.kind === "menu" && hasStage) tint = tk.glassThick;
       (u.uTint.value as Vector4).set(tint[0], tint[1], tint[2], tint[3]);
       place(q, this.px(rect.x, rect.y, rect.width, rect.height), rect.radius);
       glassQuads.push({ q, above: above(rect.kind) });

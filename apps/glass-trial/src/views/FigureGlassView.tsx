@@ -1,7 +1,15 @@
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import {
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { Backdrop } from "../backdrop/Backdrop";
+import { CanvasLayer } from "../canvas/CanvasLayer";
 import { FigureCanvas } from "../figure/FigureCanvas";
-import { Glass, GlassModeProvider } from "../glass";
+import { Glass, GlassModeProvider, glassRegistry } from "../glass";
 import type { ViewProps } from "./types";
 
 const AREA = { w: 700, h: 440 };
@@ -18,14 +26,29 @@ function Lines(props: { main: string; second: string; chip: ReactNode }) {
 }
 
 /**
- * F3: test page. CSS glass over the figure's own canvas: does the blur
- * follow a moving canvas without stale pixels? The panel can be dragged
- * with the pointer across the figure.
+ * The test page (F3): glass over the figure, in both ways, on the same scene.
+ * CSS (F1): our backdrop and the figure's own canvas, with backdrop-filter
+ * glass over them. Canvas (F2): the one canvas draws the backdrop, the figure
+ * in the same place and size, and all the glass after the figure. The page
+ * stays mounted across F1 and F2, so the dragged panel stays where it is.
  */
-export function FigureGlassView({ seeThrough, dark }: ViewProps) {
+export function FigureGlassView({
+  seeThrough,
+  dark,
+  canvas,
+}: ViewProps & { canvas: boolean }) {
   const [pos, setPos] = useState({ x: 190, y: 40 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const id = useId();
   const PANEL = { w: 250, h: 190 };
+
+  // Canvas way: the canvas needs the box of the page to draw the backdrop.
+  useEffect(() => {
+    const el = stage.current;
+    if (!canvas || !el) return;
+    return glassRegistry.register(id, el, "stage");
+  }, [canvas, id]);
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -44,15 +67,19 @@ export function FigureGlassView({ seeThrough, dark }: ViewProps) {
   };
 
   return (
-    <GlassModeProvider mode="css">
+    <GlassModeProvider mode={canvas ? "canvas" : "css"}>
+      {canvas && <CanvasLayer figure />}
       <div className="figure-page">
         <div
+          ref={stage}
           className="figure-test"
           style={{ width: AREA.w, height: AREA.h }}
           data-figure-test-canvas
         >
-          {seeThrough ? null : <Backdrop />}
-          <FigureCanvas dark={dark} />
+          {canvas || seeThrough ? null : <Backdrop />}
+          <div className="figure-slot" data-figure-slot>
+            {canvas ? null : <FigureCanvas dark={dark} />}
+          </div>
           <Glass
             kind="panel"
             className="ft-panel"

@@ -12,7 +12,8 @@ const systemDark = () =>
 
 export function App() {
   const [s, setS] = useState<TrialState>(() => ({
-    view: "css",
+    way: "css",
+    scene: "launcher",
     talk: false,
     scheme: systemDark() ? "dark" : "light",
     level: "clear",
@@ -39,10 +40,10 @@ export function App() {
     loadFigure().catch(() => {});
   }, []);
 
-  // Each view has its own timing samples, which start empty.
+  // Each way of drawing has its own timing samples, which start empty.
   useEffect(() => {
-    setHudView(s.view);
-  }, [s.view]);
+    setHudView(s.way);
+  }, [s.way]);
 
   // The classes of the tokens go on <html>.
   useEffect(() => {
@@ -72,11 +73,12 @@ export function App() {
         }
       }
       const patch: Record<string, Partial<TrialState> | undefined> = {
-        F1: { view: "css" },
-        F2: { view: "canvas" },
-        F3: { view: "figure" },
+        F1: { way: "css" },
+        F2: { way: "canvas" },
       };
       let p = patch[e.key];
+      if (e.key === "F3")
+        p = { scene: s.scene === "figure" ? "launcher" : "figure" };
       if (e.key === "F4") p = { talk: !s.talk };
       if (e.key === "F5")
         p = { scheme: s.scheme === "dark" ? "light" : "dark" };
@@ -105,12 +107,12 @@ export function App() {
   return (
     <HeemIconProvider small>
       <div className="app">
-        {s.view === "figure" ? (
-          <FigureGlassView {...view} />
+        {s.scene === "figure" ? (
+          <FigureGlassView {...view} canvas={s.way === "canvas"} />
         ) : (
           <LauncherView
             {...view}
-            canvas={s.view === "canvas"}
+            canvas={s.way === "canvas"}
             overFigure={s.overFigure}
           />
         )}

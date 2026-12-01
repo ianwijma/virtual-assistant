@@ -11,12 +11,15 @@
  *   its blur; "menu" and "bar" float above the panel and the figure and blur
  *   what the canvas drew under them. Page content, such as the list, cannot
  *   be read by a canvas, so a menu over it also gets a thicker tint.
+ * - "stage" is not glass: it is the box of the test page, where the canvas
+ *   draws the backdrop and the figure. Every glass element is then drawn
+ *   after the figure (the panel too), over a blur of what is under it.
  * - `getRects()` returns the same array object until something changed, so it
  *   is safe to compare by reference.
  * - The registry measures every registered element on each animation frame
  *   (layout, scroll, resize and animation all included).
  */
-export type GlassKind = "panel" | "menu" | "bar";
+export type GlassKind = "panel" | "menu" | "bar" | "stage";
 
 export interface GlassRect {
   id: string;

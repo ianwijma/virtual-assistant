@@ -13,25 +13,32 @@ const FIGURE_STATES: [FigureState, string, string][] = [
   ["thinking", "Alt 3", "Thinking"],
 ];
 
-export type View = "css" | "canvas" | "figure";
+/** How the glass is drawn. */
+export type Way = "css" | "canvas";
+/** What is shown: the launcher, or the "glass over the figure" test page. */
+export type Scene = "launcher" | "figure";
 export type Level = "clear" | "thick" | "solid";
 export type Scheme = "light" | "dark";
 
 export interface TrialState {
-  view: View;
+  way: Way;
+  scene: Scene;
   talk: boolean;
   scheme: Scheme;
   level: Level;
   seeThrough: boolean;
   hud: boolean;
-  /** F2 only: a small draggable glass menu over the figure. */
+  /** A small draggable glass menu over the figure (launcher, in both ways). */
   overFigure: boolean;
 }
 
-const VIEWS: [View, string, string][] = [
-  ["css", "F1", "CSS glass"],
-  ["canvas", "F2", "Canvas glass"],
-  ["figure", "F3", "Glass over the figure"],
+const WAYS: [Way, string, string][] = [
+  ["css", "F1", "CSS"],
+  ["canvas", "F2", "Canvas"],
+];
+const SCENES: [Scene, string][] = [
+  ["launcher", "Launcher"],
+  ["figure", "Over the figure"],
 ];
 
 function Hud() {
@@ -72,18 +79,31 @@ export function TrialBar(props: {
     <div className="trial-bar" data-tauri-drag-region>
       <div className="bar-row" data-tauri-drag-region>
         <span className="tag">TRIAL</span>
-        {VIEWS.map(([v, key, label]) => (
+        <span className="fig-label">Glass</span>
+        {WAYS.map(([w, key, label]) => (
           <button
             type="button"
-            key={v}
-            className={`tab${s.view === v ? " on" : ""}`}
-            onClick={() => set({ view: v })}
+            key={w}
+            className={`tab${s.way === w ? " on" : ""}`}
+            onClick={() => set({ way: w })}
           >
             {key} {label}
           </button>
         ))}
         <span className="sep" />
-        {toggle(s.talk, "F4 Talk layout", () => set({ talk: !s.talk }))}
+        <span className="fig-label">Scene (F3)</span>
+        {SCENES.map(([sc, label]) => (
+          <button
+            type="button"
+            key={sc}
+            className={`tab${s.scene === sc ? " on" : ""}`}
+            onClick={() => set({ scene: sc })}
+          >
+            {label}
+          </button>
+        ))}
+        <span className="sep" />
+        {toggle(s.talk, "F4 Talk", () => set({ talk: !s.talk }))}
         {toggle(s.scheme === "dark", `F5 ${s.scheme}`, () =>
           set({ scheme: s.scheme === "dark" ? "light" : "dark" }),
         )}
@@ -107,7 +127,7 @@ export function TrialBar(props: {
           set({ seeThrough: !s.seeThrough }),
         )}
         {toggle(s.hud, "F8 HUD", () => set({ hud: !s.hud }))}
-        {toggle(s.overFigure, "F9 Over figure", () =>
+        {toggle(s.overFigure, "F9 Menu", () =>
           set({ overFigure: !s.overFigure }),
         )}
       </div>

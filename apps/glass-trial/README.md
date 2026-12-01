@@ -21,18 +21,21 @@ see-through window is unreliable on an NVIDIA card.
 
 | Key | Shows |
 |---|---|
-| F1 | (a) The glass drawn with CSS `backdrop-filter` |
-| F2 | (b) The glass drawn by one canvas on the graphics card |
-| F3 | The test page: CSS glass over the figure's canvas. One panel can be dragged |
+| F1 | The way of drawing: (a) glass with CSS `backdrop-filter`, for whatever scene is shown |
+| F2 | The way of drawing: (b) glass drawn by one canvas on the graphics card |
+| F3 | The scene: switches between the launcher and the test page "glass over the figure" (a large figure, a draggable panel, a small menu and a bar). It is drawn in both ways |
 | F4 | The talk layout, with the figure on the left |
 | F5 | Light and dark |
 | F6 | The glass level: clear, thicker, solid |
 | F7 | See-through without blur, with no backdrop of our own |
 | F8 | The numbers: the page's frames per second, in F2 also the canvas's own draws per second and the CPU time of a draw call, the time from a key press to the first frame painted after its results, the time to the first frame |
-| F9 | F2 only: a small draggable glass menu over the figure, drawn after it and blurring it |
+| F9 | The launcher: a small draggable glass menu over the figure, in both ways (in F2 drawn after the figure and blurring it) |
 | Ctrl K | The action panel: glass over the list |
 | Alt 1, 2, 3 | The figure idles, listens, thinks |
 | Alt S | The figure speaks: its mouth follows the sound |
+
+To compare glass over the figure, press F3, then switch F1 / F2, and drag
+the panel. Its position stays when you switch.
 
 Type in the search field to filter the 100,000 rows. F1 and F2 show the
 same launcher: the query, selection, scroll and action panel stay when you

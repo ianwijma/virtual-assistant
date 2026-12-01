@@ -56,6 +56,10 @@
 .level-solid .glass-surface[data-mode="canvas"].glass-menu {
   background: var(--glass-solid);
 }
+/* On the test page the canvas draws the menu's tint too. */
+.figure-test .glass-surface[data-mode="canvas"].glass-menu {
+  background: transparent;
+}
 
 /* Levels. Clear is the token default. */
 .level-thick {
