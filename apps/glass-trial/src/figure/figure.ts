@@ -70,6 +70,8 @@ export class Figure {
   private nextBlink = 1.5;
   private blinkAt = -1;
   private mouth = 0;
+  /** Clock time until which the mouth moves without sound (a failed Speak). */
+  private silentUntil = -1;
   private audio: {
     ctx: AudioContext;
     analyser: AnalyserNode;
@@ -161,7 +163,18 @@ export class Figure {
       this.setState("idle");
       setStatus({ speaking: true });
     } catch (e) {
-      setStatus({ speaking: false, phase: `sound: ${String(e)}` });
+      // No sound (no decoder, no device): say so, and still move the mouth.
+      console.error("speak failed", e);
+      this.silentUntil = this.clock + 2.5;
+      this.setState("idle");
+      setStatus({ speaking: true, phase: "no sound (mouth only)" });
+      window.setTimeout(() => {
+        setStatus({ speaking: false });
+        window.setTimeout(() => {
+          if (status.phase.startsWith("no sound"))
+            setStatus({ phase: "ready" });
+        }, 4000);
+      }, 2500);
     }
   }
 
@@ -218,6 +231,8 @@ export class Figure {
         }
         target = Math.max(0, Math.min(1, (rms - 0.01) * 7));
       }
+      if (!a?.source && this.clock < this.silentUntil)
+        target = 0.35 + 0.4 * Math.abs(Math.sin(this.clock * 9));
       this.mouth += (target - this.mouth) * Math.min(1, dt * 18);
       em.setValue("aa", this.mouth);
     }

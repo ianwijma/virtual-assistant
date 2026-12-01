@@ -22,6 +22,7 @@
       "icons/128x128@2x.png",
       "icons/icon.png"
     ],
+    "linux": { "appimage": { "bundleMediaFramework": true } },
     "category": "Utility",
     "shortDescription": "Trial of two ways of drawing frosted glass",
     "licenseFile": "../../../LICENSE"

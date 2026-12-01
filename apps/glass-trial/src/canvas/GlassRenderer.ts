@@ -1,11 +1,13 @@
 import {
   Camera,
+  FramebufferTexture,
   LinearFilter,
   Mesh,
   PlaneGeometry,
   RGBAFormat,
   Scene,
   ShaderMaterial,
+  type Texture,
   UnsignedByteType,
   Vector2,
   Vector3,
@@ -76,7 +78,10 @@ function target(w: number, h: number) {
   });
 }
 
-/** One canvas: our backdrop, glass over it, and the figure on top. */
+/**
+ * One canvas: our backdrop, the panel's glass, the figure, then the glass of
+ * menus and bars, which blurs everything drawn before it.
+ */
 export class GlassRenderer {
   readonly renderer: WebGLRenderer;
   private w = 1; // device pixels
@@ -89,6 +94,8 @@ export class GlassRenderer {
   private rtQuarter = target(1, 1);
   private rtBlur = target(1, 1);
   private rtTmp = target(1, 1);
+  /** A copy of the screen, for the blur under menu and bar glass. */
+  private shot: FramebufferTexture | null = null;
   private readonly backdrop: FullScreenQuad;
   private readonly down: FullScreenQuad;
   private readonly blur: FullScreenQuad;
@@ -204,7 +211,8 @@ export class GlassRenderer {
       const bu = (this.backdrop.material as ShaderMaterial).uniforms;
       bu.uBg.value = new Vector3(tk.bg[0], tk.bg[1], tk.bg[2]);
       bu.uTest.value = inp.test ? 1 : 0;
-      const alpha = [tk.backdrop1, tk.backdrop2, tk.backdrop1];
+      // As backdrop.css: blob a and b use --backdrop-1, blob c --backdrop-2.
+      const alpha = [tk.backdrop1, tk.backdrop1, tk.backdrop2];
       const cols: Rgba[] = [tk.backdropA, tk.accent2, tk.backdropA];
       BLOBS.forEach((b, i) => {
         const u = drift(inp.time, b.dur);
@@ -227,28 +235,12 @@ export class GlassRenderer {
       this.run(this.backdrop, this.rtScene);
     }
 
-    // 2. The blur: halve twice, then a Gaussian in two passes.
-    if (needBlur) {
-      const dst = (t: WebGLRenderTarget) => new Vector2(t.width, t.height);
-      const du = (this.down.material as ShaderMaterial).uniforms;
-      du.tSrc.value = this.rtScene.texture;
-      du.uDst.value = dst(this.rtHalf);
-      this.run(this.down, this.rtHalf);
-      du.tSrc.value = this.rtHalf.texture;
-      du.uDst.value = dst(this.rtQuarter);
-      this.run(this.down, this.rtQuarter);
-      const bu = (this.blur.material as ShaderMaterial).uniforms;
-      bu.uDst.value = dst(this.rtBlur);
-      bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr) / 4);
-      bu.tSrc.value = this.rtQuarter.texture;
-      bu.uDir.value = new Vector2(1, 0);
-      this.run(this.blur, this.rtTmp);
-      bu.tSrc.value = this.rtTmp.texture;
-      bu.uDir.value = new Vector2(0, 1);
-      this.run(this.blur, this.rtBlur);
-    }
+    // 2. The blur of the backdrop, for the glass of the panel.
+    if (needBlur) this.blurInto(this.rtScene.texture, tk);
 
-    // 3. To the screen: clear, the backdrop, the glass, then the figure.
+    // 3. To the screen: clear, the backdrop, the panel's glass, the figure.
+    // Then the glass that floats above them (menu, bar), over a second
+    // blur of what has been drawn, when there is any such glass.
     r.setRenderTarget(null);
     r.setViewport(0, 0, this.cssW, this.cssH);
     r.setScissorTest(false);
@@ -274,6 +266,8 @@ export class GlassRenderer {
         panel.radius,
       );
     }
+    const above = (k: GlassRect["kind"]) => k === "menu" || k === "bar";
+    const glassQuads: { q: Mesh; above: boolean }[] = [];
     for (const rect of rects) {
       let q = this.quads[used];
       if (!q) {
@@ -298,10 +292,19 @@ export class GlassRenderer {
       // A menu: the DOM paints its (thicker) tint; no blur of the list.
       (u.uTint.value as Vector4).set(tint[0], tint[1], tint[2], tint[3]);
       place(q, this.px(rect.x, rect.y, rect.width, rect.height), rect.radius);
+      glassQuads.push({ q, above: above(rect.kind) });
+      q.visible = false; // drawn in its own pass below
     }
-    r.render(this.composite, this.camera);
+    const pass = (which: boolean) => {
+      for (const g of glassQuads) g.q.visible = g.above === which;
+      this.blit.visible = which ? false : this.blit.visible;
+      r.render(this.composite, this.camera);
+    };
 
-    // 4. The figure on top of the glass, crisp, in its slot.
+    // The backdrop picture and the panel's glass.
+    pass(false);
+
+    // The figure on top of them, crisp, in its slot.
     const f = inp.figure;
     if (f && f.slot.width > 8 && f.slot.height > 8) {
       const { x, y, width, height } = f.slot;
@@ -315,6 +318,48 @@ export class GlassRenderer {
       r.setScissorTest(false);
       r.setViewport(0, 0, this.cssW, this.cssH);
     }
+
+    // Menu and bar glass: blur what is on the screen now, then draw them.
+    if (glassQuads.some((g) => g.above)) {
+      if (needBlur) {
+        if (
+          !this.shot ||
+          this.shot.image.width !== this.w ||
+          this.shot.image.height !== this.h
+        ) {
+          this.shot?.dispose();
+          this.shot = new FramebufferTexture(this.w, this.h);
+          this.shot.minFilter = LinearFilter;
+          this.shot.magFilter = LinearFilter;
+        }
+        r.copyFramebufferToTexture(this.shot, new Vector2(0, 0));
+        this.blurInto(this.shot, tk);
+        r.setRenderTarget(null);
+        r.setViewport(0, 0, this.cssW, this.cssH);
+      }
+      pass(true);
+    }
+  }
+
+  /** Halve twice, then a Gaussian in two passes, into `rtBlur`. */
+  private blurInto(src: Texture, tk: GlassTokens) {
+    const dst = (t: WebGLRenderTarget) => new Vector2(t.width, t.height);
+    const du = (this.down.material as ShaderMaterial).uniforms;
+    du.tSrc.value = src;
+    du.uDst.value = dst(this.rtHalf);
+    this.run(this.down, this.rtHalf);
+    du.tSrc.value = this.rtHalf.texture;
+    du.uDst.value = dst(this.rtQuarter);
+    this.run(this.down, this.rtQuarter);
+    const bu = (this.blur.material as ShaderMaterial).uniforms;
+    bu.uDst.value = dst(this.rtBlur);
+    bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr) / 4);
+    bu.tSrc.value = this.rtQuarter.texture;
+    bu.uDir.value = new Vector2(1, 0);
+    this.run(this.blur, this.rtTmp);
+    bu.tSrc.value = this.rtTmp.texture;
+    bu.uDir.value = new Vector2(0, 1);
+    this.run(this.blur, this.rtBlur);
   }
 
   dispose() {
@@ -326,6 +371,7 @@ export class GlassRenderer {
       this.rtTmp,
     ])
       t.dispose();
+    this.shot?.dispose();
     this.geometry.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

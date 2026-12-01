@@ -2,10 +2,10 @@ import { HeemIconProvider } from "@heem/assets/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { figureSpeak, loadFigure, setFigureState } from "./figure/figure";
+import { setHudView } from "./trial/hud";
 import { TrialBar, type TrialState } from "./trial/TrialBar";
-import { CanvasGlassView } from "./views/CanvasGlassView";
-import { CssGlassView } from "./views/CssGlassView";
 import { FigureGlassView } from "./views/FigureGlassView";
+import { LauncherView } from "./views/LauncherView";
 
 const systemDark = () =>
   window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -18,6 +18,7 @@ export function App() {
     level: "clear",
     seeThrough: false,
     hud: true,
+    overFigure: false,
   }));
   const set = useCallback(
     (patch: Partial<TrialState>) => setS((old) => ({ ...old, ...patch })),
@@ -37,6 +38,11 @@ export function App() {
   useEffect(() => {
     loadFigure().catch(() => {});
   }, []);
+
+  // Each view has its own timing samples, which start empty.
+  useEffect(() => {
+    setHudView(s.view);
+  }, [s.view]);
 
   // The classes of the tokens go on <html>.
   useEffect(() => {
@@ -82,6 +88,7 @@ export function App() {
         };
       if (e.key === "F7") p = { seeThrough: !s.seeThrough };
       if (e.key === "F8") p = { hud: !s.hud };
+      if (e.key === "F9") p = { overFigure: !s.overFigure };
       if (!p) return;
       e.preventDefault();
       set(p);
@@ -98,9 +105,15 @@ export function App() {
   return (
     <HeemIconProvider small>
       <div className="app">
-        {s.view === "css" && <CssGlassView {...view} />}
-        {s.view === "canvas" && <CanvasGlassView {...view} />}
-        {s.view === "figure" && <FigureGlassView {...view} />}
+        {s.view === "figure" ? (
+          <FigureGlassView {...view} />
+        ) : (
+          <LauncherView
+            {...view}
+            canvas={s.view === "canvas"}
+            overFigure={s.overFigure}
+          />
+        )}
         <TrialBar state={s} set={set} />
       </div>
     </HeemIconProvider>

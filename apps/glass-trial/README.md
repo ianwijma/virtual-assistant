@@ -28,12 +28,15 @@ see-through window is unreliable on an NVIDIA card.
 | F5 | Light and dark |
 | F6 | The glass level: clear, thicker, solid |
 | F7 | See-through without blur, with no backdrop of our own |
-| F8 | The numbers: frames per second, the time from a key to the next frame, the time to the first frame |
+| F8 | The numbers: the page's frames per second, in F2 also the canvas's own draws per second and the CPU time of a draw call, the time from a key press to the first frame painted after its results, the time to the first frame |
+| F9 | F2 only: a small draggable glass menu over the figure, drawn after it and blurring it |
 | Ctrl K | The action panel: glass over the list |
 | Alt 1, 2, 3 | The figure idles, listens, thinks |
 | Alt S | The figure speaks: its mouth follows the sound |
 
-Type in the search field to filter the 100,000 rows.
+Type in the search field to filter the 100,000 rows. F1 and F2 show the
+same launcher: the query, selection, scroll and action panel stay when you
+switch.
 
 ## Build it
 

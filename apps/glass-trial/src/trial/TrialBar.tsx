@@ -24,6 +24,8 @@ export interface TrialState {
   level: Level;
   seeThrough: boolean;
   hud: boolean;
+  /** F2 only: a small draggable glass menu over the figure. */
+  overFigure: boolean;
 }
 
 const VIEWS: [View, string, string][] = [
@@ -41,9 +43,16 @@ function Hud() {
   const ms = (n: number) => (n ? n.toFixed(1) : "-");
   return (
     <span className="hud">
-      {h.fps.toFixed(0)} fps · frame p95 {ms(h.frameP95)} ms · key→paint{" "}
-      {ms(h.keyLast)}/{ms(h.keyP95)} ms · first paint {ms(h.firstPaintMs)} ms (
-      {h.firstPaintFrom}) · WebKit {h.webkit}
+      page {h.fps.toFixed(0)} fps (p95 {ms(h.frameP95)} ms)
+      {h.canvasFps !== null && (
+        <>
+          {" "}
+          · canvas {h.canvasFps.toFixed(0)} draws/s, draw CPU {ms(h.canvasMs)}{" "}
+          ms (p95 {ms(h.canvasP95)})
+        </>
+      )}{" "}
+      · key→results {ms(h.keyLast)}/{ms(h.keyP95)} ms · first paint{" "}
+      {ms(h.firstPaintMs)} ms · WebKit {h.webkit}
     </span>
   );
 }
@@ -98,6 +107,9 @@ export function TrialBar(props: {
           set({ seeThrough: !s.seeThrough }),
         )}
         {toggle(s.hud, "F8 HUD", () => set({ hud: !s.hud }))}
+        {toggle(s.overFigure, "F9 Over figure", () =>
+          set({ overFigure: !s.overFigure }),
+        )}
       </div>
       <div className="bar-row bar-row-2" data-tauri-drag-region>
         <span className="fig-label">Figure</span>

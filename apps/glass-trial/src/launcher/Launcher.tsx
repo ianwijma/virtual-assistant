@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { Glass } from "../glass";
+import { resultsCommitted } from "../trial/hud";
 import { AREAS, filterRows, makeRows } from "./data";
 import { ICON_MAP } from "./icons";
 import { VirtualList } from "./VirtualList";
@@ -43,11 +44,20 @@ interface Props {
   backdrop?: ReactNode;
   /** Filled by the figure page. Rendered inside the slot. */
   figure?: ReactNode;
+  /** More glass inside the panel's box (the trial's draggable menu). */
+  extra?: ReactNode;
+}
+
+// The 100,000 rows and their index are built once for the app.
+let rowsCache: ReturnType<typeof makeRows> | null = null;
+function getRows() {
+  rowsCache ??= makeRows();
+  return rowsCache;
 }
 
 /** The launcher content. The same tree is used by the CSS and canvas forms. */
-export function Launcher({ talk, backdrop, figure }: Props) {
-  const rows = useMemo(() => makeRows(), []);
+export function Launcher({ talk, backdrop, figure, extra }: Props) {
+  const rows = getRows();
   const [query, setQuery] = useState("");
   const [chip, setChip] = useState(0);
   const [sel, setSel] = useState(0);
@@ -60,6 +70,12 @@ export function Launcher({ talk, backdrop, figure }: Props) {
     () => filterRows(rows, deferred, chip - 1),
     [rows, deferred, chip],
   );
+
+  // The results of this query are in the DOM: the trial times key presses to
+  // the first frame painted after this.
+  useEffect(() => {
+    resultsCommitted(deferred);
+  }, [deferred]);
 
   // Selection follows a new list back to the top.
   useEffect(() => setSel(0), [hits]);
@@ -227,6 +243,7 @@ export function Launcher({ talk, backdrop, figure }: Props) {
             ))}
           </Glass>
         )}
+        {extra}
       </div>
     </div>
   );
