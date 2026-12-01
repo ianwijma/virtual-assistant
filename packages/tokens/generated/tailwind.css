@@ -103,34 +103,39 @@
 /* The type scale: CSS font shorthands, used as `type-body` and so on. */
 @utility type-display-xl {
   font: var(--type-display-xl);
-  letter-spacing: var(--type-display-xl-tracking);
+  letter-spacing: var(--type-display-xl-tracking, 0);
 }
 @utility type-display {
   font: var(--type-display);
-  letter-spacing: var(--type-display-tracking);
+  letter-spacing: var(--type-display-tracking, 0);
 }
 @utility type-title {
   font: var(--type-title);
-  letter-spacing: var(--type-title-tracking);
+  letter-spacing: var(--type-title-tracking, 0);
 }
 @utility type-caption {
   font: var(--type-caption);
-  letter-spacing: var(--type-caption-tracking);
+  letter-spacing: var(--type-caption-tracking, 0);
 }
 @utility type-mono {
   font: var(--type-mono);
+  letter-spacing: var(--type-mono-tracking, 0);
 }
 @utility type-body {
   font: var(--type-body);
+  letter-spacing: var(--type-body-tracking, 0);
 }
 @utility type-body-strong {
   font: var(--type-body-strong);
+  letter-spacing: var(--type-body-strong-tracking, 0);
 }
 @utility type-label {
   font: var(--type-label);
+  letter-spacing: var(--type-label-tracking, 0);
 }
 @utility type-heading {
   font: var(--type-heading);
+  letter-spacing: var(--type-heading-tracking, 0);
 }
 
 /* Tokens that Tailwind has no theme namespace for: the focus ring. */

@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 function licenceFolder(): string {
   const assets = dirname(require.resolve("@heem/assets/fonts.css"));
   const root = mkdtempSync(join(tmpdir(), "heem-licences-"));
+  process.on("exit", () => rmSync(root, { recursive: true, force: true }));
   const out = join(root, "licences");
   mkdirSync(out);
   const packages = [
