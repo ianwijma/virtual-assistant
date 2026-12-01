@@ -42,18 +42,17 @@ Status: agreed.
   backdrop. There is also an option to make it see-through without blur.
 - **On macOS and Windows the system's own material is used behind the
   window:** the macOS material and Windows Acrylic.
-- **How the glass is drawn on Linux is not chosen yet.** The candidates
-  are CSS `backdrop-filter` and one canvas that draws the blur on the
-  graphics card. The first build task compares them on the owner's Linux
-  machine, with a test page for CSS glass over the figure's canvas, and
-  the owner chooses. In the canvas way, glass over page
-  content, such as a menu over a list, gets a thicker tint and no blur,
-  because a canvas cannot read the page's other content in WebKitGTK.
-  See [desktop](../technical/clients/desktop.md).
+- **On Linux the glass is drawn by one canvas.** The canvas draws our
+  backdrop, the figure and the blurred area under each glass panel, on
+  the graphics card. CSS `backdrop-filter` is not used for the glass in
+  the Linux desktop client. Glass over page content, such as a menu over
+  a list, gets a thicker tint and no blur, because a canvas cannot read
+  the page's other content in WebKitGTK. See
+  [desktop](../technical/clients/desktop.md).
 - **Where the blur fails on Linux, the glass shows the flat tint.** This
   is accepted for now and looked at again after the first builds. The
-  figure has no simpler form. Glass over the figure blurs the figure's
-  canvas, like anything else behind it.
+  figure has no simpler form. Glass over the figure blurs the figure,
+  because the same canvas draws both.
 - **The launcher's glass stays as designed over any desktop.** Its text
   can be hard to read over some windows, and that is accepted for now.
   Thickening the glass by what is behind it is an idea for after the
@@ -164,9 +163,14 @@ issue trackers:
 
 Assumed:
 
+- The pictures the owner chose from were made on the development
+  machine, which has no graphics card (software drawing, WebKitGTK
+  2.52.6). In them, CSS glass did not blur the figure's canvas, and the
+  canvas glass did. The speed of the canvas glass on a real graphics card
+  is not measured. Its look on the owner's Pop!_OS 22.04 machine
+  (WebKitGTK 2.50.4) is not measured either.
 - Glass over the figure, drawn in a canvas, looks right in Chromium and
-  Safari. No source was found. The first build task holds a test page for
-  it.
+  Safari. No source was found.
 - The blur is fast enough on a tablet and within the 100 ms of the
   launcher. Nobody has measured this.
 - X11 can blur behind a window only under KDE.
@@ -181,7 +185,3 @@ changes size. iOS was not looked into.
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-  or one canvas that draws the blur on the graphics card? The owner
-  chooses after the first build task. See
-  [desktop](../technical/clients/desktop.md).

@@ -124,6 +124,13 @@ the owner.
     work package of the server says a device "reconnects with its key",
     this credential is meant. [pairing]
 
+12. Who removes the glass trial, and when? Suggested answer: the Launcher
+    thread, in its own pull request, after it has taken what it needs
+    from the trial's canvas glass. It removes `apps/glass-trial`,
+    `.github/workflows/glass-trial.yml` and the trial's job in
+    `release.yml`. Until then the trial stays, and every release
+    candidate carries it. (from 3. Later) [repository]
+
 ## 1. Now
 
 None at the moment.
@@ -132,17 +139,14 @@ None at the moment.
 
 ### Described screens
 
-12. Which base components does the catalog hold at the first release, and
+13. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-13. How is what a person enters in a composed card checked and sent back to
+14. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-14. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-   or one canvas that draws the blur on the graphics card? The owner
-   chooses after the first build task. [desktop], [glass], [clients]
 15. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 

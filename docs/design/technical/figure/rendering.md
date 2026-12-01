@@ -60,8 +60,9 @@ change while it is built.
 **Glass over the figure.** The whole screen is the character's room, so
 the glass column or a sheet may lie over it. In the web UI that is CSS
 glass over the figure's canvas. It blurs the figure's canvas, like
-anything else behind it. The first build task holds a test page where
-this is seen on each engine. See
+anything else behind it. On the Linux desktop it is not CSS: one canvas
+draws the figure and the glass together, as the owner chose after the
+first build task. See
 [the desktop client](../clients/desktop.md#the-first-build-task).
 
 ## The look, and where a style would go
