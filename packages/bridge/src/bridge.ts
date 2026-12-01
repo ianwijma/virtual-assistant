@@ -28,9 +28,14 @@ export interface Transport {
   post(text: string): void | Promise<void>;
   /**
    * Called once by the bridge. The adapter calls `receive` with every text
-   * from the core, and `fail` when the transport is dead for good.
+   * from the core, `fail` when the transport is dead for good, and `rejected`
+   * when the other side refused one posted text.
    */
-  start(receive: (text: string) => void, fail: (error: unknown) => void): void;
+  start(
+    receive: (text: string) => void,
+    fail: (error: unknown) => void,
+    rejected: (text: string, error: unknown) => void,
+  ): void;
   close(): void;
 }
 
@@ -163,7 +168,23 @@ export function createBridge(transport: Transport): Bridge {
     return id;
   };
 
-  transport.start(receive, fail);
+  // The other side refused a posted text: reject the request with its id.
+  const rejected = (text: string, error: unknown) => {
+    const id = (() => {
+      try {
+        return (JSON.parse(text) as { id?: unknown }).id;
+      } catch {
+        return undefined;
+      }
+    })();
+    if (typeof id !== "number") return;
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    p.reject(error);
+  };
+
+  transport.start(receive, fail, rejected);
 
   return {
     send,

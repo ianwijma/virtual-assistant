@@ -17,6 +17,7 @@ bun run --filter @heem/bridge demo:check-browser
 bun run --filter @heem/bridge demo:check-tauri
 ```
 
-`demo:dev` serves the page for `vite dev` (port 5199). Both checks print what
+The page reloads itself once after the first pong and pings again, so a
+reload is covered. `demo:dev` serves the page for `vite dev` (port 5199). Both checks print what
 they saw and exit 0 on success. The browser check needs Firefox, the Tauri
 check needs `xvfb-run` and the WebKitGTK libraries.

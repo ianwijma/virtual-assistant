@@ -85,7 +85,13 @@ export function App() {
         });
       });
       setStatus(`got ${pong.type}`);
-      await report(adapter, JSON.stringify({ ping: id, pong }));
+      // After the first pong the page reloads itself once, then pings again.
+      if (!sessionStorage.getItem("heem-demo-reloaded")) {
+        sessionStorage.setItem("heem-demo-reloaded", "1");
+        window.location.reload();
+        return;
+      }
+      await report(adapter, JSON.stringify({ ping: id, pong, reloaded: true }));
     };
     run().catch((error) => setStatus(`failed: ${String(error)}`));
 

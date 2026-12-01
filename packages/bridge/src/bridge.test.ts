@@ -127,6 +127,20 @@ describe("createBridge", () => {
     expect(got).toEqual([1, 2]);
   });
 
+  it("rejects the request whose text the other side refused", async () => {
+    let rejected: (text: string, error: unknown) => void = () => {};
+    const bridge = createBridge({
+      start: (_receive, _fail, r) => {
+        rejected = r;
+      },
+      post: (text) => rejected(text, new Error("refused")),
+      close: () => {},
+    });
+    await expect(
+      bridge.request("health.ping" as keyof Messages, {} as never),
+    ).rejects.toThrow("refused");
+  });
+
   it("rejects a request when the post fails or the bridge closes", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = createBridge({

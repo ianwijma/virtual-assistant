@@ -6,12 +6,16 @@ import { type Bridge, createBridge, type Transport } from "./bridge";
 export const TAURI_SEND_COMMAND = "bridge_send";
 /** The app command the page calls once it listens; the app then emits messages. */
 export const TAURI_READY_COMMAND = "bridge_ready";
+/** The app command the page calls when it closes; the app then holds messages again. */
+export const TAURI_CLOSED_COMMAND = "bridge_closed";
 /** The event the app emits with every message from the core as a string. */
 export const TAURI_MESSAGE_EVENT = "heem-bridge:message";
 
 export function createTauriBridge(): Bridge {
   let unlisten: (() => void) | undefined;
   let closed = false;
+  // Set once `bridge_ready` is invoked, so `close` knows the app forwards.
+  let readyInvoked = false;
   let ready: Promise<void> = Promise.resolve();
 
   const transport: Transport = {
@@ -27,6 +31,7 @@ export function createTauriBridge(): Bridge {
             return;
           }
           unlisten = stop;
+          readyInvoked = true;
           return invoke<void>(TAURI_READY_COMMAND);
         })
         .catch((error) => {
@@ -46,6 +51,13 @@ export function createTauriBridge(): Bridge {
       closed = true;
       unlisten?.();
       unlisten = undefined;
+      // Tell the app to hold messages again. A failure is only logged.
+      if (readyInvoked) {
+        readyInvoked = false;
+        invoke(TAURI_CLOSED_COMMAND).catch((error) =>
+          console.error("bridge: closing the app side failed", error),
+        );
+      }
     },
   };
 

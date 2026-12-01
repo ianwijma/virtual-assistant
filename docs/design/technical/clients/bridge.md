@@ -29,6 +29,9 @@ Status: draft. The first version is built.
   before a page listens is kept, and handed over in order once it does.
   The page itself keeps at most 1,000 messages that no listener has
   taken yet, and drops the oldest beyond that.
+- **Nothing is lost when a page goes away.** When a page of the app
+  reloads or closes its bridge, the core's messages are kept again
+  until the page listens once more.
 - **In TypeScript there is one `Bridge`:** send, request (send and wait
   for the answer), subscribe, on (one type) and close.
 - **A UI checks the core with `health.ping`,** the message a device
@@ -75,7 +78,10 @@ When an app has more than one window, each window has its own bridge to
 the one core. An answer goes only to the window that asked, and a
 message the core sends on its own goes to every window. This is not
 built yet: it is built with the first package that opens a second
-window. Until then an app has one window on the bridge.
+window. Until then an app has one window on the bridge. The work is
+kept as
+[issue 20](https://github.com/ianwijma/virtual-assistant/issues/20),
+which stays open until it is built.
 
 ## Open questions
 

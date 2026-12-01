@@ -5,9 +5,21 @@ export function createWorkerBridge(worker: Worker): Bridge {
   let onMessage: ((event: MessageEvent) => void) | undefined;
   let onBroken: ((event: Event) => void) | undefined;
   return createBridge({
-    start(receive, fail) {
+    start(receive, fail, rejected) {
       onMessage = (event) => {
-        if (typeof event.data === "string") receive(event.data);
+        const data: unknown = event.data;
+        if (typeof data === "string") receive(data);
+        else if (
+          typeof data === "object" &&
+          data !== null &&
+          typeof (data as { failed?: unknown }).failed === "string"
+        ) {
+          // The core refused one send: `{ failed: text, error }`.
+          rejected(
+            (data as { failed: string }).failed,
+            new Error((data as { error?: string }).error ?? "send failed"),
+          );
+        }
       };
       // An uncaught error in the worker (also a failed start) kills the bridge.
       onBroken = (event) => fail(event);

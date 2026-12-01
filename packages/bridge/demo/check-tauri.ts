@@ -41,14 +41,18 @@ console.log(output);
 const line = output.split("\n").find((l) => l.startsWith("REPORT "));
 let ok = false;
 if (line) {
-  const { ping, pong } = JSON.parse(line.slice("REPORT ".length)) as {
+  const { ping, pong, reloaded } = JSON.parse(line.slice("REPORT ".length)) as {
     ping: number;
     pong: { type: string; re?: number };
+    reloaded?: boolean;
   };
-  ok = pong.type === "health.pong" && pong.re === ping;
+  // The report only comes after the page reloaded and pinged again.
+  ok = pong.type === "health.pong" && pong.re === ping && reloaded === true;
 }
 if (ok && exit === 0) {
-  console.log("PASS tauri: health.pong answers the ping, exit 0");
+  console.log(
+    "PASS tauri: health.pong answers the ping after a page reload, exit 0",
+  );
   process.exit(0);
 }
 console.error(
