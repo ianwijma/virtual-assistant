@@ -27,6 +27,8 @@ Status: draft. The first version is built.
   from the UI, and a handle with which it sends to the UI at any time.
 - **Nothing is lost at the start.** A message for the UI that is made
   before a page listens is kept, and handed over in order once it does.
+  The page itself keeps at most 1,000 messages that no listener has
+  taken yet, and drops the oldest beyond that.
 - **In TypeScript there is one `Bridge`:** send, request (send and wait
   for the answer), subscribe, on (one type) and close.
 - **A UI checks the core with `health.ping`,** the message a device
