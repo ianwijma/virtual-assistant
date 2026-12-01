@@ -362,9 +362,10 @@ jobs:
           fi
 
   # The Storybook as a live page, for every real release (not a dry run).
-  # Two jobs: an artifact uploaded in a job is not listed for the deploy step
-  # of that same job. The artifact is made after `publish`, so that `publish`
-  # does not attach it to the release.
+  # Two jobs: in v0.0.1-rc.0 the deploy step did not yet see the artifact that
+  # the same job had just uploaded. The artifact is made after `publish`, so
+  # that `publish` does not attach it to the release. It is kept for 30 days,
+  # so that a failed `pages` job can be re-run.
   pages-artifact:
     name: Storybook page artifact
     needs: [storybook, publish]
@@ -383,6 +384,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/storybook-static
+          retention-days: 30
 
   pages:
     name: Storybook page
