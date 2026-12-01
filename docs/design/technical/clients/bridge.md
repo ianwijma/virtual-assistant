@@ -22,7 +22,12 @@ Status: draft. The first version is built.
 ## Its shape
 
 - **One envelope as JSON text, in each direction.** An adapter or a
-  binding only carries text.
+  binding only carries envelopes as text. The one exception is the
+  browser worker: when the core refuses a message, the worker tells the
+  page which one, so that the page can fail the request for it.
+- **A page makes its bridge once and keeps it.** In the app, a page's
+  message ids go on across a reload, so that an answer for the page
+  before it never answers a new request.
 - **In Rust the core sits behind one trait.** It gets every message
   from the UI, and a handle with which it sends to the UI at any time.
 - **Nothing is lost at the start.** A message for the UI that is made
