@@ -334,6 +334,13 @@ export class GlassRenderer {
 
     // Menu and bar glass: blur what is on the screen now, then draw them.
     if (glassQuads.some((g) => g.above)) {
+      // Without the second blur these draw their tint alone, so the panel
+      // under them still shows.
+      for (const g of glassQuads) {
+        if (g.above)
+          (g.q.material as ShaderMaterial).uniforms.uBlur.value =
+            needBlur && aboveFigure ? 1 : 0;
+      }
       if (needBlur && aboveFigure) {
         if (
           !this.shot ||
