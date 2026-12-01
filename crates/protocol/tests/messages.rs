@@ -1,0 +1,46 @@
+//! A few checks on the wire shape of the messages.
+
+use heem_protocol::ids::{LogId, PersonId};
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
+use heem_protocol::{Envelope, MessageIds};
+
+#[test]
+fn hello_round_trips_through_the_envelope() {
+    let hello = Hello {
+        version: PROTOCOL_VERSION,
+        app_version: "0.1.0".into(),
+        credential: None,
+        capabilities: Capabilities::default(),
+    };
+    let envelope = Envelope::new(MessageIds::new().next(), &hello).unwrap();
+    let json = envelope.to_json().unwrap();
+    // The body is a `serde_json::Value`, so its keys come out sorted.
+    assert_eq!(
+        json,
+        r#"{"type":"session.hello","id":1,"body":{"app_version":"0.1.0","capabilities":{"always_on":false,"clipboard":false,"idle_screen":false,"media":false,"microphone":false,"notifications_actions":false,"notifications_source":false,"screen":false,"speaker":false,"start_applications":false,"text_input":false,"wake_word_on_device":false,"window_control":false},"version":{"major":1,"minor":0}}}"#
+    );
+    let back = Envelope::from_json(&json).unwrap();
+    assert_eq!(back.decode::<Hello>().unwrap().unwrap(), hello);
+}
+
+#[test]
+fn capabilities_default_and_ignore_unknown_fields() {
+    let empty: Capabilities = serde_json::from_str("{}").unwrap();
+    assert_eq!(empty, Capabilities::default());
+
+    let future: Capabilities = serde_json::from_str(r#"{"screen":true,"hologram":true}"#).unwrap();
+    assert!(future.screen);
+    assert!(!future.speaker);
+}
+
+#[test]
+fn log_id_json() {
+    assert_eq!(
+        serde_json::to_string(&LogId::Household).unwrap(),
+        r#""household""#
+    );
+    assert_eq!(
+        serde_json::to_string(&LogId::Person(PersonId("p".into()))).unwrap(),
+        r#"{"person":"p"}"#
+    );
+}

@@ -1,0 +1,142 @@
+//! Keeping a device and the server in step: the outbox and the logs.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::{ChangeId, LogId, PersonId, Seq, Timestamp, Version};
+
+/// One change from a device's outbox.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Change {
+    /// The id the device gave this change.
+    pub change: ChangeId,
+    /// The log the change goes to.
+    pub log: LogId,
+    /// The thing the change is about. Absent for plain additions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub thing: Option<String>,
+    /// The version the change was based on. Absent for plain additions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub based_on: Option<Version>,
+    /// The kind of event, for example `list.item_added`.
+    pub kind: String,
+    /// The event's own data.
+    #[ts(type = "unknown")]
+    pub data: serde_json::Value,
+}
+
+/// Device to server: changes from the outbox.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Push {
+    /// The changes, in order.
+    pub changes: Vec<Change>,
+}
+
+impl Message for Push {
+    const TYPE: &'static str = "sync.push";
+}
+
+/// A change the server stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Accepted {
+    /// The change.
+    pub change: ChangeId,
+    /// The position it got in its log.
+    pub seq: Seq,
+}
+
+/// A change the server refused because the thing is newer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RefusedChange {
+    /// The change.
+    pub change: ChangeId,
+    /// What the thing is now.
+    #[ts(type = "unknown")]
+    pub current: serde_json::Value,
+    /// The version of the thing now.
+    pub version: Version,
+}
+
+/// Server to device: what happened to each change of one push.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PushResult {
+    /// The changes that were stored.
+    pub accepted: Vec<Accepted>,
+    /// The changes that were refused.
+    pub refused: Vec<RefusedChange>,
+}
+
+impl Message for PushResult {
+    const TYPE: &'static str = "sync.push_result";
+}
+
+/// How far a device has read in one log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct LogPosition {
+    /// The log.
+    pub log: LogId,
+    /// The device has read up to this position.
+    pub after: Seq,
+}
+
+/// Device to server: where to start reading, for each log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Follow {
+    /// The positions.
+    pub from: Vec<LogPosition>,
+}
+
+impl Message for Follow {
+    const TYPE: &'static str = "sync.follow";
+}
+
+/// One event in a log.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Event {
+    /// The position in the log.
+    pub seq: Seq,
+    /// The kind of event, for example `list.item_added`.
+    pub kind: String,
+    /// The thing the event is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub thing: Option<String>,
+    /// The person who caused the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub by: Option<PersonId>,
+    /// When the event was stored.
+    pub at: Timestamp,
+    /// The event's own data.
+    #[ts(type = "unknown")]
+    pub data: serde_json::Value,
+}
+
+/// Server to device: new events of one log, in order.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Events {
+    /// The log.
+    pub log: LogId,
+    /// The events.
+    pub events: Vec<Event>,
+}
+
+impl Message for Events {
+    const TYPE: &'static str = "sync.events";
+}
+
+/// Device to server: the device has stored the events of a log up to here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReadTo {
+    /// The log.
+    pub log: LogId,
+    /// The last position the device stored.
+    pub seq: Seq,
+}
+
+impl Message for ReadTo {
+    const TYPE: &'static str = "sync.read_to";
+}

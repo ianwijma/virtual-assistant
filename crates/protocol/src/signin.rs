@@ -1,0 +1,130 @@
+//! Signing a device in to the server.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::{Credential, DeviceId, PersonId};
+use crate::session::Capabilities;
+
+/// Whether a device belongs to one person or to the household.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceKind {
+    /// A device of one person.
+    Personal,
+    /// A device of the household.
+    Household,
+}
+
+/// Device to server: start a personal sign-in with an email address.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SignInEmail {
+    /// The email address.
+    pub email: String,
+}
+
+impl Message for SignInEmail {
+    const TYPE: &'static str = "signin.email";
+}
+
+/// Server to device: a code was sent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct CodeSent {}
+
+impl Message for CodeSent {
+    const TYPE: &'static str = "signin.code_sent";
+}
+
+/// Device to server: the six-digit code.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SignInCode {
+    /// The email address the code was sent for.
+    pub email: String,
+    /// The code.
+    pub code: String,
+}
+
+impl Message for SignInCode {
+    const TYPE: &'static str = "signin.code";
+}
+
+/// Device to server: an invite code.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SignInInvite {
+    /// The invite code.
+    pub code: String,
+}
+
+impl Message for SignInInvite {
+    const TYPE: &'static str = "signin.invite";
+}
+
+/// Device to server: the last step, with the device's name and room.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Register {
+    /// Whether the device is personal or household.
+    pub kind: DeviceKind,
+    /// The name of the device.
+    pub name: String,
+    /// The room the device is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room: Option<String>,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+impl Message for Register {
+    const TYPE: &'static str = "signin.register";
+}
+
+/// Server to device: waiting for an admin to approve the device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct WaitingForApproval {}
+
+impl Message for WaitingForApproval {
+    const TYPE: &'static str = "signin.waiting";
+}
+
+/// Server to device: the device is signed in and gets its own credential.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Granted {
+    /// The credential to keep in secure storage.
+    pub credential: Credential,
+    /// The id of the device.
+    pub device: DeviceId,
+    /// The person the device belongs to. Absent on a household device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
+}
+
+impl Message for Granted {
+    const TYPE: &'static str = "signin.granted";
+}
+
+/// Why a code or invite was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusedReason {
+    /// The code is wrong.
+    Wrong,
+    /// The code is too old.
+    Expired,
+    /// Too many wrong tries.
+    TooManyTries,
+}
+
+/// Server to device: the code or invite was refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Refused {
+    /// Why it was refused.
+    pub reason: RefusedReason,
+}
+
+impl Message for Refused {
+    const TYPE: &'static str = "signin.refused";
+}
