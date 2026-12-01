@@ -10,9 +10,9 @@ run-name: Release candidate ${{ inputs.version_bump }}${{ inputs.dry_run && ' ·
 # 1. `plan` works out the new version and writes a summary. It fails on
 #    blockers (the tag or the release already exists).
 # 2. `checks` runs the same checks as ci.yml. Nothing is changed yet.
-# 3. `version` waits for approval on the `release` environment. Once approved
-#    it sets the version in Cargo.toml and Cargo.lock, commits it to the default
-#    branch and pushes the `vX.Y.Z-rc.N` tag.
+# 3. `version` sets the version in Cargo.toml and Cargo.lock, commits it to the
+#    default branch and pushes the `vX.Y.Z-rc.N` tag. There is no approval
+#    step: starting the workflow is the approval.
 # 4. `server` builds the tag, 2 architectures. 5. `publish` creates the GitHub
 #    pre-release with the files.
 #
@@ -81,13 +81,14 @@ jobs:
           exit 1
 
       - name: Require the default branch
-        if: github.ref_name != github.event.repository.default_branch
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          BRANCH: ${{ github.ref_name }}
         run: |
-          echo "::error::Releases run from '${DEFAULT_BRANCH}' only (got '${BRANCH}')."
-          exit 1
+          # Case-sensitive, and a tag of the same name does not pass.
+          if [[ "$GITHUB_REF" != "refs/heads/${DEFAULT_BRANCH}" ]]; then
+            echo "::error::Releases run from '${DEFAULT_BRANCH}' only (got '${GITHUB_REF}')."
+            exit 1
+          fi
 
       - uses: actions/checkout@v7
         with:
@@ -143,8 +144,6 @@ jobs:
             echo "- Tag: \`${TAG}\`, commit \`$(git rev-parse --short HEAD)\`"
             if [[ "$DRY_RUN" == "true" ]]; then
               echo "- **Dry run:** nothing is pushed or published."
-            else
-              echo "- Approve the \`release\` environment under **Review deployments** to continue."
             fi
             for b in "${blockers[@]}"; do echo "- BLOCKER: ${b}"; done
             echo
@@ -168,9 +167,6 @@ jobs:
     needs: [plan, checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # The approval gate: give this environment required reviewers so the run
-    # waits here until someone has read the plan summary and approved.
-    environment: release
     permissions:
       contents: write
     steps:
@@ -220,7 +216,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           # In a dry run the tag was never pushed: build this commit instead.
-          ref: ${{ inputs.dry_run && github.sha || needs.plan.outputs.tag }}
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
           persist-credentials: false
 
       # The Rust version is not set here: rustup reads rust-toolchain.toml.
@@ -286,16 +282,20 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           ls -l dist
-          if out="$(gh release view "$TAG" --json tagName --jq .tagName 2>&1)"; then
+          # `release view` by tag does not find a draft: list releases instead.
+          state="$(gh release list --limit 100 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"${TAG}\") | .isDraft")"
+          if [[ -n "$state" ]]; then
             # A re-run: the release exists, replace its files.
             gh release upload "$TAG" dist/* --clobber
-          elif [[ "$out" == "release not found" ]]; then
+            # An earlier run may have stopped while the release was a draft.
+            if [[ "$state" == "true" ]]; then
+              gh release edit "$TAG" --draft=false --prerelease
+            fi
+          else
             gh release create "$TAG" dist/* \
               --verify-tag \
               --prerelease \
               --title "Release candidate $TAG" \
               --notes "Release candidate ${TAG}. It is a release candidate, not a release."
-          else
-            echo "::error::Could not look up the release ${TAG}: ${out}"
-            exit 1
           fi

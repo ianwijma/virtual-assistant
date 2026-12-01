@@ -58,7 +58,10 @@ export function allowed(expr: string): boolean {
     }
     if (tokens[i] === "WITH") {
       const exception = tokens[i + 1];
-      if (exception === undefined || exception === "(" || exception === ")") {
+      if (
+        exception === undefined ||
+        ["(", ")", "AND", "OR", "WITH"].includes(exception)
+      ) {
         throw new Error("bad exception");
       }
       i += 2;
@@ -123,10 +126,53 @@ if (found.size === 0) {
   process.exit(1);
 }
 
+// Bun skips packages whose platform constraint it records as `none`, even with
+// `--cpu='*' --os='*'`. Every locked package that is not installed is checked
+// through the registry manifest of that exact version.
+const locked = new Set<string>();
+const lock = JSON.parse(
+  readFileSync("bun.lock", "utf8").replace(/,(\s*[}\]])/g, "$1"),
+);
+for (const entry of Object.values<unknown[]>(lock.packages ?? {})) {
+  const id = String(entry[0]);
+  if (!id.includes("@workspace:")) locked.add(id);
+}
+
+let fetched = 0;
+const failed: string[] = [];
+for (const id of locked) {
+  if (found.has(id)) continue;
+  const at = id.lastIndexOf("@");
+  const name = id.slice(0, at);
+  const version = id.slice(at + 1);
+  try {
+    const res = await fetch(
+      `https://registry.npmjs.org/${name.replace("/", "%2F")}/${version}`,
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    found.set(id, licenceOf(await res.json()));
+    fetched++;
+    console.log(`  not installed, from the registry: ${id}: ${found.get(id)}`);
+  } catch (e) {
+    failed.push(`${id}: manifest not fetched (${e})`);
+  }
+}
+if (failed.length > 0) {
+  console.error(failed.join("\n"));
+  process.exit(1);
+}
+
 const bad = [...found].filter(([, l]) => !l || !allowed(l));
 if (bad.length > 0) {
   console.error("npm packages with a missing or disallowed licence:");
   for (const [name, l] of bad) console.error(`  ${name}: ${l || "(none)"}`);
   process.exit(1);
 }
-console.log(`npm licences ok (${found.size} packages)`);
+const installed = found.size - fetched;
+console.log(
+  `npm licences ok (installed ${installed}, fetched ${fetched}, total ${found.size}, locked ${locked.size})`,
+);
+if (found.size !== locked.size) {
+  console.error("Checked packages differ from the lockfile.");
+  process.exit(1);
+}

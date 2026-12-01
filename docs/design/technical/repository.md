@@ -134,10 +134,11 @@ assistant.
   minor bump gives `1.3.0-rc.0`, and the same run again gives
   `1.3.0-rc.1`. The version is kept in one place, the root `Cargo.toml`.
 - **Steps.** It plans the version and stops on a blocker, such as a tag
-  that exists. It runs the checks of CI. It waits for approval on the
-  `release` environment. Then it commits the version to `develop`,
+  that exists. It runs the checks of CI. Then it commits the version to `develop`,
   pushes the tag `v<version>`, builds the programs and publishes them as
   a pre-release on GitHub's releases page.
+- **No approval step.** Starting the workflow is the approval. Only the
+  owner can start it.
 - **Dry run.** It does everything except push and publish. The programs
   are built with the new version and can be downloaded from the run.
 
