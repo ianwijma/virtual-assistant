@@ -14,6 +14,8 @@ private = { ignore = true }
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# One of our own crates depends on another by path, without a version.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"
