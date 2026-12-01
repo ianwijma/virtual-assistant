@@ -112,6 +112,21 @@ describe("createBridge", () => {
     expect(got.map((e) => e.id)).toEqual([1]);
   });
 
+  it("keeps early messages of other types for a later `on`", () => {
+    const bridge = createBridge({
+      start: (receive) => {
+        receive(JSON.stringify({ type: "health.pong", id: 1, body: {} }));
+        receive(JSON.stringify({ type: "voice.closed", id: 2, body: {} }));
+      },
+      post: () => {},
+      close: () => {},
+    });
+    const got: number[] = [];
+    bridge.on("health.pong", (_, e) => got.push(e.id));
+    bridge.on("voice.closed", (_, e) => got.push(e.id));
+    expect(got).toEqual([1, 2]);
+  });
+
   it("rejects a request when the post fails or the bridge closes", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = createBridge({

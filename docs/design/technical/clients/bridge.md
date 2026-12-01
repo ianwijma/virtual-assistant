@@ -11,7 +11,8 @@ Status: draft. The first version is built.
   it and through nothing else. See [the UI](README.md#the-ui).
 - **It carries the envelope.** A message between a UI and the core is
   the same envelope as between a device and the server: `type`, `id`,
-  `re` and `body`. An unknown `type` or field is ignored. See
+  `re` and `body`. The bridge passes every envelope on; the screen or
+  the core that receives it ignores an unknown `type` or field. See
   [the envelope](../server/protocol.md#the-envelope).
 - **It holds no logic.** The core does the logic. The bridge and its
   bindings only carry messages.

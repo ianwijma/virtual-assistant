@@ -35,6 +35,8 @@ export interface Transport {
 }
 
 const MAX_ID = 4294967295;
+// The most envelopes kept while no listener takes them.
+const MAX_EARLY = 1000;
 
 interface Pending {
   resolve(envelope: Envelope): void;
@@ -68,8 +70,11 @@ export function createBridge(transport: Transport): Bridge {
   const listeners = new Set<(envelope: Envelope) => void>();
   const pending = new Map<number, Pending>();
   let lastId = 0;
-  // Envelopes that came before the first listener, in order.
+  // Envelopes no listener has taken yet, in order. Kept until the first
+  // `subscribe` listener; an `on` listener takes those of its type.
   let early: Envelope[] | undefined = [];
+  // How many `on` listeners each type has.
+  const onTypes = new Map<string, number>();
   // Set once the bridge is closed or the transport failed.
   let dead: { error: unknown } | undefined;
 
@@ -99,9 +104,10 @@ export function createBridge(transport: Transport): Bridge {
         p.resolve(envelope);
       }
     }
-    if (early) {
+    // Until a `subscribe` listener exists, keep what no `on` listener takes.
+    if (early && !onTypes.get(envelope.type)) {
       early.push(envelope);
-      return;
+      if (early.length > MAX_EARLY) early.shift();
     }
     deliver(envelope, [...listeners]);
   };
@@ -175,9 +181,21 @@ export function createBridge(transport: Transport): Bridge {
     },
     subscribe,
     on(type, listener) {
-      return subscribe((envelope) => {
+      const typed = (envelope: Envelope) => {
         if (envelope.type === type) listener(envelope.body as never, envelope);
-      });
+      };
+      listeners.add(typed);
+      onTypes.set(type, (onTypes.get(type) ?? 0) + 1);
+      if (early) {
+        // Hand over what was kept of this type, and leave the rest waiting.
+        const held = early.filter((envelope) => envelope.type === type);
+        early = early.filter((envelope) => envelope.type !== type);
+        for (const envelope of held) deliver(envelope, [typed]);
+      }
+      return () => {
+        if (!listeners.delete(typed)) return;
+        onTypes.set(type, (onTypes.get(type) ?? 1) - 1);
+      };
     },
     close() {
       if (!dead) dead = { error: new Error("bridge closed") };
