@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use heem_protocol::ids::{ListId, Seq};
 
@@ -18,6 +19,8 @@ pub struct FakeLists {
     log: Arc<dyn EventLog>,
     clock: Arc<dyn Clock>,
     lists: Vec<ListSummary>,
+    /// How many items this fake added itself. Their ids start with `fake-item-`.
+    added: AtomicU64,
 }
 
 /// How many events are read from the log at once.
@@ -36,6 +39,7 @@ impl FakeLists {
             log,
             clock,
             lists: vec![shopping],
+            added: AtomicU64::new(0),
         }
     }
 }
@@ -53,9 +57,9 @@ impl Lists for FakeLists {
         list: &ListId,
         text: &str,
     ) -> Result<ListItem, PortError> {
-        let count = self.items(actor, list).await?.len();
+        let number = self.added.fetch_add(1, Ordering::Relaxed) + 1;
         let item = ListItem {
-            id: format!("item-{}", count + 1),
+            id: format!("fake-item-{number}"),
             text: text.to_string(),
             done: false,
             added_by: actor.person.clone(),

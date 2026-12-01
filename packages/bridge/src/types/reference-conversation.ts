@@ -373,13 +373,13 @@ export const referenceConversation: Step[] = [
             "at": 1700000003000,
             "by": "person-1",
             "data": {
-              "item": "item-2",
+              "item": "fake-item-1",
               "list": "list-shopping",
               "text": "eggs"
             },
             "kind": "list.item_added",
             "seq": 3,
-            "thing": "list:list-shopping/item:item-2"
+            "thing": "list:list-shopping/item:fake-item-1"
           }
         ],
         "log": "household"

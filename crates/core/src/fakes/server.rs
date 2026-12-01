@@ -3,7 +3,7 @@ use std::sync::Arc;
 use futures::StreamExt;
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, Credential, DeviceId, LogId, PersonId, Seq, Version};
-use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
+use heem_protocol::session::{Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
     WaitingForApproval,
@@ -192,6 +192,11 @@ impl FakeServer {
                 }
             }
             Register::TYPE => self.on_register(id, body(&envelope)?),
+            CapabilitiesChanged::TYPE => {
+                let changed: CapabilitiesChanged = body(&envelope)?;
+                self.capabilities = changed.capabilities;
+                Ok(())
+            }
             Follow::TYPE => self.on_follow(body(&envelope)?).await,
             ReadTo::TYPE => Ok(()),
             Push::TYPE => self.on_push(id, body(&envelope)?).await,
@@ -243,6 +248,13 @@ impl FakeServer {
                 },
                 Some(id),
             )
+        } else if register.kind == DeviceKind::Personal {
+            self.send(
+                &Refused {
+                    reason: RefusedReason::Wrong,
+                },
+                Some(id),
+            )
         } else {
             self.send(&WaitingForApproval {}, Some(id))
         }
@@ -275,11 +287,17 @@ impl FakeServer {
             return Ok(());
         };
         let allowed = self.log.logs_for(&device).await?;
-        self.followed = follow
-            .from
+        // The server decides which logs are followed. A log with no position starts at 0.
+        self.followed = allowed
             .into_iter()
-            .filter(|position| allowed.contains(&position.log))
-            .map(|position| (position.log, position.after))
+            .map(|log| {
+                let after = follow
+                    .from
+                    .iter()
+                    .find(|position| position.log == log)
+                    .map_or(Seq(0), |position| position.after);
+                (log, after)
+            })
             .collect();
         self.flush_events().await
     }

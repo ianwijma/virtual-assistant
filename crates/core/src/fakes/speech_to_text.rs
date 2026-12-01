@@ -4,18 +4,24 @@ use heem_protocol::audio::AudioFrame;
 use crate::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use crate::ports::{PortError, Stream, boxed};
 
-/// A [`SpeechToText`] that, once the audio ends, reports one scripted turn.
+/// A [`SpeechToText`] that reports one scripted turn after a set number of frames.
 ///
-/// With no audio it reports nothing. Otherwise it reports speech started, an
-/// early end of turn and the end of turn, each with the set text.
+/// It reports speech started, an early end of turn and the end of turn, each with
+/// the set text. It does this once it has seen the set number of frames, while the
+/// audio is still open. If the audio ends earlier with at least one frame, it
+/// reports then. With no audio it reports nothing.
 pub struct FakeSpeechToText {
     text: String,
+    after_frames: usize,
 }
 
 impl FakeSpeechToText {
-    /// A recogniser that hears this text.
-    pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into() }
+    /// A recogniser that hears this text after this many input frames.
+    pub fn new(text: impl Into<String>, after_frames: usize) -> Self {
+        Self {
+            text: text.into(),
+            after_frames,
+        }
     }
 }
 
@@ -28,8 +34,17 @@ impl SpeechToText for FakeSpeechToText {
         audio: Stream<'static, AudioFrame>,
     ) -> Result<Stream<'static, SttEvent>, PortError> {
         let text = self.text.clone();
+        let after_frames = self.after_frames;
         let events = futures::stream::once(async move {
-            if audio.count().await == 0 {
+            let mut audio = audio;
+            let mut seen = 0;
+            while seen < after_frames {
+                if audio.next().await.is_none() {
+                    break;
+                }
+                seen += 1;
+            }
+            if seen == 0 {
                 return Vec::new();
             }
             vec![

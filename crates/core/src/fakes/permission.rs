@@ -5,7 +5,7 @@ use crate::ports::permission::{Action, Actor, Decision, Owner, PermissionCheck, 
 /// A [`PermissionCheck`] that allows everything, or follows the simple role rules.
 ///
 /// Role rules: anyone may read household things. A thing owned by a person may be
-/// read only by that person, also by an admin. Other actions: an admin may do
+/// read by that person and by an admin. A guest reads household things only. Other actions: an admin may do
 /// anything, a member may act on the household and on their own things, and a
 /// guest, or anyone without a role, may do nothing.
 pub struct FakePermissionCheck {
@@ -48,9 +48,12 @@ impl PermissionCheck for FakePermissionCheck {
             return Decision::Allow;
         }
         let allowed = if action.verb == Risk::Read {
-            match &action.owner {
-                Owner::Household => true,
-                Owner::Person(owner) => actor.person.as_ref() == Some(owner),
+            match (&action.owner, actor.role) {
+                (Owner::Household, _) => true,
+                // An admin may read another person's data. The check is logged.
+                (Owner::Person(_), Some(Role::Admin)) => true,
+                (Owner::Person(owner), Some(Role::Member)) => actor.person.as_ref() == Some(owner),
+                (Owner::Person(_), None) => false,
             }
         } else {
             match (actor.role, &actor.person) {

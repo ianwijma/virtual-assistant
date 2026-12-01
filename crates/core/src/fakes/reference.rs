@@ -107,10 +107,17 @@ impl Device {
                 for accepted in &result.accepted {
                     writes.push((format!("outbox/{}", accepted.change.0), None));
                 }
-                // A refused change leaves the outbox. What the thing is now is kept.
+                // A refused change leaves the outbox. It is kept with the refusal:
+                // what the thing is now, and its version.
                 for refused in &result.refused {
-                    writes.push((format!("outbox/{}", refused.change.0), None));
-                    let bytes = serde_json::to_vec(refused).map_err(other)?;
+                    let outbox_key = format!("outbox/{}", refused.change.0);
+                    let original: Option<Change> = self.get(&outbox_key).await?;
+                    writes.push((outbox_key, None));
+                    let bytes = serde_json::to_vec(&json!({
+                        "change": original,
+                        "refusal": refused,
+                    }))
+                    .map_err(other)?;
                     writes.push((format!("refused/{}", refused.change.0), Some(bytes)));
                 }
                 self.storage.put(writes).await?;

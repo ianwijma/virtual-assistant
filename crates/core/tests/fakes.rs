@@ -239,7 +239,7 @@ fn scripted_provider_streams_turns_in_order() {
 #[test]
 fn speech_to_text_ends_with_end_of_turn_text() {
     block_on(async {
-        let stt = FakeSpeechToText::new("add eggs");
+        let stt = FakeSpeechToText::new("add eggs", 3);
         let settings = SttSettings {
             language: "en".into(),
             early_end_ms: 250,
