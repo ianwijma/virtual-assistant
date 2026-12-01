@@ -192,6 +192,10 @@ How a building thread works in the code. The thread's package in
 and [the kick-off](docs/implementation-kickoff.md) gives the rules. The
 layout is in [repository](docs/design/technical/repository.md).
 
+Every thread keeps its own part up to date on the Heem Build Plan page,
+when its pull request is ready and again when it is merged. See
+[the build plan page](docs/implementation-kickoff.md#the-build-plan-page).
+
 ### The checks
 
 `just check` runs every check, and CI runs the same recipes on every
