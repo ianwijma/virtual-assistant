@@ -34,7 +34,7 @@ apps/
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript; empty until after the first release
-  glass-trial/ # the first build task; temporary, removed once the Launcher has taken what it needs
+  glass-trial/ # the first build task; temporary; its removal is GitHub issue 30
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
 docs/
@@ -416,9 +416,7 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
-- Who removes the glass trial, and when? Suggested answer: the Launcher
-  thread, in its own pull request, after it has taken what it needs
-  from the trial's canvas glass. It removes `apps/glass-trial`,
-  `.github/workflows/glass-trial.yml` and the trial's job in
-  `release.yml`. Until then the trial stays, and every release
-  candidate carries it.
+- Reading: "create an issue for this" means that removing the glass
+  trial is tracked as GitHub issue 30 and is not decided further here.
+  The issue proposes that the Launcher thread removes the trial after
+  it has taken what it needs from the trial's canvas glass.

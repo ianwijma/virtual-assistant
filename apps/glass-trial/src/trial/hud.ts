@@ -41,6 +41,7 @@ export function recordCanvasDraw(ms: number) {
 export function setHudView(v: string) {
   view = v;
   keyByView[v] = [];
+  resetPending();
   frames.length = 0;
   draws.length = 0;
 }
@@ -48,6 +49,13 @@ export function setHudView(v: string) {
 // A key press waits for the results of its query: it is timed to the first
 // frame painted after those results have been committed.
 const pending: { t0: number; query: string; view: string }[] = [];
+// Goes up at every reset, so a late callback can tell it is stale.
+let epoch = 0;
+
+function resetPending() {
+  pending.length = 0;
+  epoch++;
+}
 
 /** The launcher calls this after the results of `query` are in the DOM. */
 export function resultsCommitted(query: string) {
@@ -57,7 +65,10 @@ export function resultsCommitted(query: string) {
   if (at < 0) return;
   // Earlier keys were answered by this commit too (deferred values skip).
   const done = pending.splice(0, at + 1);
+  const at0 = epoch;
   afterPaint(() => {
+    // The view changed in between: these belong to the old samples.
+    if (at0 !== epoch) return;
     const end = performance.now();
     for (const p of done) {
       const list = keyByView[p.view] ?? [];

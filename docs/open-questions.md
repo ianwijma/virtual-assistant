@@ -124,12 +124,11 @@ the owner.
     work package of the server says a device "reconnects with its key",
     this credential is meant. [pairing]
 
-12. Who removes the glass trial, and when? Suggested answer: the Launcher
-    thread, in its own pull request, after it has taken what it needs
-    from the trial's canvas glass. It removes `apps/glass-trial`,
-    `.github/workflows/glass-trial.yml` and the trial's job in
-    `release.yml`. Until then the trial stays, and every release
-    candidate carries it. (from 3. Later) [repository]
+12. Reading: "create an issue for this" means that removing the glass
+    trial is tracked as GitHub issue 30 and is not decided further here.
+    The issue proposes that the Launcher thread removes the trial after
+    it has taken what it needs from the trial's canvas glass.
+    [repository]
 
 ## 1. Now
 
