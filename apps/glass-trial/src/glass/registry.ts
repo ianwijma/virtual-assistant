@@ -7,9 +7,10 @@
  *
  * - Rects are in CSS pixels, relative to the viewport (the window).
  * - `radius` is the top-left border radius in CSS pixels (all four are equal).
- * - `kind` says how thick to draw it: "panel" and "bar" sit over the backdrop
- *   and get the blur; "menu" floats over page content, which a canvas cannot
- *   read, so it gets the thicker tint and no blur.
+ * - `kind` says how thick to draw it: "panel" sits over the backdrop and gets
+ *   its blur; "menu" and "bar" float above the panel and the figure and blur
+ *   what the canvas drew under them. Page content, such as the list, cannot
+ *   be read by a canvas, so a menu over it also gets a thicker tint.
  * - `getRects()` returns the same array object until something changed, so it
  *   is safe to compare by reference.
  * - The registry measures every registered element on each animation frame

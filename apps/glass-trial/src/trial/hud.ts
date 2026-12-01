@@ -23,11 +23,52 @@ function p95(values: number[]): number {
 }
 
 const frames: { t: number; dt: number }[] = [];
-const keyMs: number[] = [];
+/** Key-to-results samples, kept apart for each view. */
+const keyByView: Record<string, number[]> = {};
+let view = "css";
 const stats = { firstPaintMs: 0, firstPaintFrom: "page" as "app" | "page" };
 let started = false;
 
-/** Start the frame loop and the key-to-paint probe. Call once. */
+/** The canvas's own draws: when, and the CPU time of the draw call. */
+const draws: { t: number; ms: number }[] = [];
+export function recordCanvasDraw(ms: number) {
+  const now = performance.now();
+  draws.push({ t: now, ms });
+  while (draws.length > 0 && now - draws[0].t > 2000) draws.shift();
+}
+
+/** A new view: its samples start empty, so its p95 is its own. */
+export function setHudView(v: string) {
+  view = v;
+  keyByView[v] = [];
+  frames.length = 0;
+  draws.length = 0;
+}
+
+// A key press waits for the results of its query: it is timed to the first
+// frame painted after those results have been committed.
+const pending: { t0: number; query: string; view: string }[] = [];
+
+/** The launcher calls this after the results of `query` are in the DOM. */
+export function resultsCommitted(query: string) {
+  const now = performance.now();
+  while (pending.length > 0 && now - pending[0].t0 > 3000) pending.shift();
+  const at = pending.findIndex((p) => p.query === query);
+  if (at < 0) return;
+  // Earlier keys were answered by this commit too (deferred values skip).
+  const done = pending.splice(0, at + 1);
+  afterPaint(() => {
+    const end = performance.now();
+    for (const p of done) {
+      const list = keyByView[p.view] ?? [];
+      list.push(end - p.t0);
+      if (list.length > 100) list.shift();
+      keyByView[p.view] = list;
+    }
+  });
+}
+
+/** Start the frame loop and the key-to-results probe. Call once. */
 export function startHud() {
   if (started) return;
   started = true;
@@ -41,15 +82,25 @@ export function startHud() {
   };
   requestAnimationFrame(loop);
 
+  let keyT0 = 0;
   document.addEventListener(
     "keydown",
     (e) => {
-      const t0 = e.timeStamp;
-      const target = e.target as HTMLElement | null;
+      if ((e.target as HTMLElement | null)?.tagName === "INPUT")
+        keyT0 = e.timeStamp;
+    },
+    true,
+  );
+  // The input event carries the new query of that key.
+  document.addEventListener(
+    "input",
+    (e) => {
+      const target = e.target as HTMLInputElement | null;
       if (target?.tagName !== "INPUT") return;
-      afterPaint(() => {
-        keyMs.push(performance.now() - t0);
-        if (keyMs.length > 100) keyMs.shift();
+      pending.push({
+        t0: keyT0 || e.timeStamp,
+        query: target.value,
+        view,
       });
     },
     true,
@@ -97,9 +148,19 @@ export function readHud() {
   const dts = frames.map((f) => f.dt);
   const span =
     frames.length > 1 ? frames[frames.length - 1].t - frames[0].t : 0;
+  const keyMs = keyByView[view] ?? [];
+  const now = performance.now();
+  const recent = draws.filter((d) => now - d.t <= 2000);
+  const live = recent.length > 1 && now - recent[recent.length - 1].t < 1000;
+  const dspan = live ? recent[recent.length - 1].t - recent[0].t : 0;
   return {
+    /** The page's own frame rate (a requestAnimationFrame loop). */
     fps: span > 0 ? ((frames.length - 1) * 1000) / span : 0,
     frameP95: p95(dts),
+    /** The canvas's draws per second and the CPU time of a draw call. */
+    canvasFps: dspan > 0 ? ((recent.length - 1) * 1000) / dspan : null,
+    canvasMs: live ? recent.reduce((a, d) => a + d.ms, 0) / recent.length : 0,
+    canvasP95: live ? p95(recent.map((d) => d.ms)) : 0,
     keyLast: keyMs.length ? keyMs[keyMs.length - 1] : 0,
     keyP95: p95(keyMs),
     keyCount: keyMs.length,

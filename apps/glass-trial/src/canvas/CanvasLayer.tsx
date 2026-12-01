@@ -2,10 +2,9 @@ import { useEffect, useRef } from "react";
 import { loadFigure } from "../figure/figure";
 import { FigureStage } from "../figure/stage";
 import { glassRegistry } from "../glass";
+import { recordCanvasDraw } from "../trial/hud";
 import { GlassRenderer } from "./GlassRenderer";
 import { type GlassTokens, readTokens } from "./tokens";
-
-const FRAME_MS = 1000 / 30;
 
 const reducedMotion = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -39,7 +38,6 @@ export function CanvasLayer({ talk }: { talk: boolean }) {
     let stage: FigureStage | null = null;
     let stopped = false;
     let raf = 0;
-    let last = -1e9;
     const t0 = performance.now();
     const mark = () => {
       dirty.current = true;
@@ -81,9 +79,8 @@ export function CanvasLayer({ talk }: { talk: boolean }) {
       const slot = slotEl?.getBoundingClientRect();
       const showFigure = !!stage && !!slot && slot.width > 8;
       const moving = !reducedMotion() || showFigure;
-      const due = now - last >= FRAME_MS - 2;
-      if (!(dirty.current || (moving && due))) return;
-      last = now;
+      // Every animation frame while it moves: the owner sees the real cost.
+      if (!(dirty.current || moving)) return;
       dirty.current = false;
       if (!tokens) {
         tokens = readTokens();
@@ -91,6 +88,7 @@ export function CanvasLayer({ talk }: { talk: boolean }) {
       }
       if (showFigure) stage?.figure.step(now);
       const dbg = window as unknown as { __sat?: number };
+      const d0 = performance.now();
       gl.render({
         rects: glassRegistry.getRects(),
         tokens:
@@ -100,6 +98,7 @@ export function CanvasLayer({ talk }: { talk: boolean }) {
         test:
           (window as unknown as { __blurTest?: boolean }).__blurTest === true,
       });
+      recordCanvasDraw(performance.now() - d0);
     };
     raf = requestAnimationFrame(loop);
 

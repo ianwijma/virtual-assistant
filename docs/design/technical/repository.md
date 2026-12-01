@@ -406,7 +406,10 @@ Assumed:
   `dev.heem.glass-trial`. Its dependencies are not declared at the root,
   and the workspace's checks and `cargo deny` do not cover it. The trial
   is removed once the glass is chosen, and the desktop shell (S4) brings
-  Tauri into the workspace.
+  Tauri into the workspace. Its licences were checked by hand against
+  `deny.toml` on 2 December 2026: two are not on that list yet, Zlib
+  and Apache-2.0 with the LLVM exception, and both allow GPLv3 and
+  hardware that is sold.
 - Should a built copy of the axolotl be kept in git for the glass trial?
   Suggested answer: yes, until the trial is removed.
   `apps/glass-trial/public/figure` holds `axolotl.vrm` (1.3 MB) and three
