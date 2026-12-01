@@ -34,6 +34,7 @@ apps/
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
   web-voice/   # TypeScript, later
+  glass-trial/ # the first build task; temporary, removed once the glass is chosen
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
 docs/

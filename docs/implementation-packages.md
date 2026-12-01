@@ -55,7 +55,7 @@ Design: [implementation-plan](implementation-plan.md).
 A building thread.
 
 - A Cargo workspace and a Bun workspace.
-- Every crate, package and app of the layout, created empty.
+- Every crate, package and app of the layout, created empty. Not `apps/glass-trial`: the first build task creates that one.
 - Every dependency and version declared once at the root.
 
 Owns: `Cargo.toml`, `package.json`, and the empty folders of every crate, package and app.
@@ -334,7 +334,7 @@ Design: [data-and-sync](design/technical/server/data-and-sync.md).
 A building thread.
 
 - The server program and the connection.
-- Starting from an empty database: the server sets itself up and serves the admin panel's build.
+- Starting from an empty database: the server sets itself up and serves the admin panel's build. Until S6 has a real build, a plain test page stands in for it.
 - The server's own certificate authority, and the steps a browser takes to trust it once.
 - The outgoing mail account and the one-time sign-in codes sent through it.
 - Creating the first admin.
@@ -347,7 +347,7 @@ Owns: `apps/server` (its root, `src/main.rs`, `src/connection`, `src/bootstrap`,
 
 Needs: C1 Protocol and core interfaces.
 
-Done when: A server started on an empty database serves the admin panel's build over HTTPS, sends a sign-in code through a test mail server and creates the first admin; a new personal device finds the server, pairs with a code and reconnects with its key; a household device that is waiting for approval receives no household data, and once approved gets a credential that an admin can revoke.
+Done when: A server started on an empty database serves a test page in place of the admin panel's build over HTTPS, sends a sign-in code through a test mail server and creates the first admin; a new personal device finds the server, pairs with a code and reconnects with its key; a household device that is waiting for approval receives no household data, and once approved gets a credential that an admin can revoke.
 
 Design: [server](design/technical/server/README.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md), [pairing](design/technical/server/pairing.md), [networking](design/technical/server/networking.md), [vault](design/technical/server/vault.md), [web-admin](design/technical/clients/web-admin.md).
 
@@ -461,7 +461,7 @@ Owns: `apps/server/tests/joined_path`.
 
 Needs: S1 Storage and sync, S2 Server, identity and pairing, S3 AI and tools, S4 Desktop shell, S6 Admin panel.
 
-Done when: A server starts on an empty database, the first admin is set up in the admin panel, a desktop pairs, sends typed text, the assistant calls a tool, and the reply shows.
+Done when: A server starts on an empty database and serves the real admin panel's build, the first admin is set up in the admin panel, a desktop pairs, sends typed text, the assistant calls a tool, and the reply shows.
 
 Design: [implementation-plan](implementation-plan.md).
 
@@ -762,7 +762,7 @@ A building thread.
 
 Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
 
-Needs: S5 Core components, C2 The bridge.
+Needs: S5 Core components, C2 The bridge, Design: the four cards, Design: lists and timers screens.
 
 Done when: Against the mock with the bridge cut off, the bundled list and timer layouts draw from local data, and a newer layout from the mock replaces a bundled one.
 
@@ -1163,7 +1163,7 @@ Owns: `xtask/src/licences`, `packages/ui/src/about`, the model step in `.github/
 
 Needs: Set-up, C3 Tokens, assets and the UI base, S8 Speech parts, the owner's answer on bundling the speech models in the open questions list.
 
-Done when: A release candidate installed on a clean virtual machine runs local speech to text and text to speech with no network, and its Licences screen lists each model and voice with its licence.
+Done when: A release candidate installed on a clean virtual machine runs local speech to text and text to speech with no network once the models are in place: straight after the install if they are bundled, or after the first set-up if they are downloaded. Its Licences screen lists each model and voice with its licence.
 
 Design: [licensing-and-hardware](design/technical/licensing-and-hardware.md), [design-tokens](design/technical/design-tokens.md).
 

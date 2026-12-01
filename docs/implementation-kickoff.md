@@ -150,6 +150,22 @@ Start when: now. Part of stage 2.
 $delegate Finish "Design: the four cards" in docs/implementation-packages.md by the design rules in docs/implementation-kickoff.md, until the owner has approved every card from a preview and its pull request is ready for the owner to review.
 ```
 
+## Before wave 1: the owner's two decisions
+
+No thread. Waves 1 and later wait for both. Wave 0 does not.
+
+### Code may start
+
+Start when: now. Part of stage 0.
+
+No thread. The owner does this.
+
+### The plan
+
+Start when: now. Part of stage 0.
+
+No thread. The owner does this.
+
 ## Wave 1
 
 2 threads.
@@ -367,8 +383,8 @@ $delegate Finish the work package "Composed components: tools" in docs/implement
 
 ### A2UI renderer and bundled layouts
 
-Start when: these are merged: S5 Core components, C2 The bridge. Part of
-stage 4.
+Start when: these are merged: S5 Core components, C2 The bridge, Design:
+the four cards, Design: lists and timers screens. Part of stage 4.
 
 ```text
 $delegate Finish the work package "A2UI renderer and bundled layouts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review.
