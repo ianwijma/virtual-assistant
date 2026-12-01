@@ -95,7 +95,7 @@ impl Message for Follow {
 
 /// One event in a log.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct Event {
+pub struct LogEvent {
     /// The position in the log.
     pub seq: Seq,
     /// The kind of event, for example `list.item_added`.
@@ -121,7 +121,7 @@ pub struct Events {
     /// The log.
     pub log: LogId,
     /// The events.
-    pub events: Vec<Event>,
+    pub events: Vec<LogEvent>,
 }
 
 impl Message for Events {

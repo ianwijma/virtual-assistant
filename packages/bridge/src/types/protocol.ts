@@ -322,7 +322,7 @@ export type Follow = {
  */
 from: Array<LogPosition>, };
 
-export type Event = { 
+export type LogEvent = { 
 /**
  * The position in the log.
  */
@@ -356,7 +356,7 @@ log: LogId,
 /**
  * The events.
  */
-events: Array<Event>, };
+events: Array<LogEvent>, };
 
 export type ReadTo = { 
 /**
@@ -380,7 +380,7 @@ text: string, };
 
 export type Speaker = "heard" | "typed" | "assistant";
 
-export type Text = { 
+export type VoiceText = { 
 /**
  * The line. The same number is sent again with more text.
  */
@@ -400,7 +400,7 @@ done: boolean, };
 
 export type DeviceState = "idle" | "listening" | "thinking" | "speaking" | "follow_up" | "refusing" | "ringing";
 
-export type State = { 
+export type VoiceState = { 
 /**
  * What the device is doing.
  */

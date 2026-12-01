@@ -33,7 +33,7 @@ pub enum Speaker {
 
 /// Server to device: a line of the conversation, as it grows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct Text {
+pub struct VoiceText {
     /// The line. The same number is sent again with more text.
     pub line: u32,
     /// Who the line comes from.
@@ -44,7 +44,7 @@ pub struct Text {
     pub done: bool,
 }
 
-impl Message for Text {
+impl Message for VoiceText {
     const TYPE: &'static str = "voice.text";
 }
 
@@ -70,7 +70,7 @@ pub enum DeviceState {
 
 /// Server to device: the new state of the device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-pub struct State {
+pub struct VoiceState {
     /// What the device is doing.
     pub state: DeviceState,
     /// The microphone is muted.
@@ -84,7 +84,7 @@ pub struct State {
     pub notification_arrived: bool,
 }
 
-impl Message for State {
+impl Message for VoiceState {
     const TYPE: &'static str = "voice.state";
 }
 

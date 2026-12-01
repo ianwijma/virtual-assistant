@@ -65,15 +65,15 @@ pub fn protocol_ts() -> String {
         declaration::<sync::PushResult>(),
         declaration::<sync::LogPosition>(),
         declaration::<sync::Follow>(),
-        declaration::<sync::Event>(),
+        declaration::<sync::LogEvent>(),
         declaration::<sync::Events>(),
         declaration::<sync::ReadTo>(),
         // Voice.
         declaration::<voice::Typed>(),
         declaration::<voice::Speaker>(),
-        declaration::<voice::Text>(),
+        declaration::<voice::VoiceText>(),
         declaration::<voice::DeviceState>(),
-        declaration::<voice::State>(),
+        declaration::<voice::VoiceState>(),
         declaration::<voice::Closed>(),
         // Health.
         declaration::<health::Ping>(),
