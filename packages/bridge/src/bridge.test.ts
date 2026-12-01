@@ -100,6 +100,18 @@ describe("createBridge", () => {
     warn.mockRestore();
   });
 
+  it("keeps a message that arrives before the first listener", () => {
+    const bridge = createBridge({
+      start: (receive) =>
+        receive(JSON.stringify({ type: "health.pong", id: 1, body: {} })),
+      post: () => {},
+      close: () => {},
+    });
+    const got: Envelope[] = [];
+    bridge.subscribe((e) => got.push(e));
+    expect(got.map((e) => e.id)).toEqual([1]);
+  });
+
   it("rejects a request when the post fails or the bridge closes", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = createBridge({

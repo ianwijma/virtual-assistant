@@ -66,13 +66,14 @@ shell brings Tauri into the workspace.
 - **A dropped connection in the recording is passed over,** since no
   message tells a UI about the connection yet.
 
+## More than one window
+
+When an app has more than one window, each window has its own bridge to
+the one core. An answer goes only to the window that asked, and a
+message the core sends on its own goes to every window. This is not
+built yet: it is built with the first package that opens a second
+window. Until then an app has one window on the bridge.
+
 ## Open questions
 
-Each is also in [the open questions list](../../../open-questions.md).
-
-- How do several windows of one app share the bridge?
-  Suggested answer: when an app has more than one window, each window
-  has its own bridge to the one core. An answer goes only to the window
-  that asked, and a message the core sends on its own goes to every
-  window. It is built with the first package that opens a second
-  window.
+None at the moment.

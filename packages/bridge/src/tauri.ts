@@ -22,8 +22,11 @@ export function createTauriBridge(): Bridge {
       )
         .then((stop) => {
           // Closed before listen resolved: stop at once.
-          if (closed) stop();
-          else unlisten = stop;
+          if (closed) {
+            stop();
+            return;
+          }
+          unlisten = stop;
           return invoke<void>(TAURI_READY_COMMAND);
         })
         .catch((error) => {

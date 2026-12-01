@@ -41,6 +41,14 @@ interface Pending {
   reject(error: unknown): void;
 }
 
+function isId(value: unknown): boolean {
+  return (
+    Number.isInteger(value) &&
+    (value as number) >= 0 &&
+    (value as number) <= MAX_ID
+  );
+}
+
 function parseEnvelope(text: string): Envelope | undefined {
   let value: unknown;
   try {
@@ -50,8 +58,8 @@ function parseEnvelope(text: string): Envelope | undefined {
   }
   if (typeof value !== "object" || value === null) return undefined;
   const v = value as Record<string, unknown>;
-  if (typeof v.type !== "string" || typeof v.id !== "number") return undefined;
-  if (v.re !== undefined && typeof v.re !== "number") return undefined;
+  if (typeof v.type !== "string" || !isId(v.id)) return undefined;
+  if (v.re !== undefined && !isId(v.re)) return undefined;
   if (v.body === undefined) return undefined;
   return value as Envelope;
 }
@@ -60,6 +68,8 @@ export function createBridge(transport: Transport): Bridge {
   const listeners = new Set<(envelope: Envelope) => void>();
   const pending = new Map<number, Pending>();
   let lastId = 0;
+  // Envelopes that came before the first listener, in order.
+  let early: Envelope[] | undefined = [];
   // Set once the bridge is closed or the transport failed.
   let dead: { error: unknown } | undefined;
 
@@ -89,7 +99,18 @@ export function createBridge(transport: Transport): Bridge {
         p.resolve(envelope);
       }
     }
-    for (const listener of [...listeners]) {
+    if (early) {
+      early.push(envelope);
+      return;
+    }
+    deliver(envelope, [...listeners]);
+  };
+
+  const deliver = (
+    envelope: Envelope,
+    to: Iterable<(envelope: Envelope) => void>,
+  ) => {
+    for (const listener of to) {
       try {
         listener(envelope);
       } catch (error) {
@@ -100,6 +121,11 @@ export function createBridge(transport: Transport): Bridge {
 
   const subscribe = (listener: (envelope: Envelope) => void) => {
     listeners.add(listener);
+    if (early) {
+      const held = early;
+      early = undefined;
+      for (const envelope of held) deliver(envelope, [listener]);
+    }
     return () => {
       listeners.delete(listener);
     };
@@ -157,6 +183,7 @@ export function createBridge(transport: Transport): Bridge {
       if (!dead) dead = { error: new Error("bridge closed") };
       rejectAll(dead.error);
       listeners.clear();
+      early = undefined;
       transport.close();
     },
   };

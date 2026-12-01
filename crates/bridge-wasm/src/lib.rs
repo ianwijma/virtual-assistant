@@ -7,6 +7,9 @@
 use {heem_bridge as _, js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _};
 
 #[cfg(target_arch = "wasm32")]
+pub use browser::WasmBridge;
+
+#[cfg(target_arch = "wasm32")]
 mod browser {
     use std::sync::Arc;
 

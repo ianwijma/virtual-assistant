@@ -86,6 +86,16 @@ impl Shared {
             }
             state.draining = true;
         }
+        // If the listener panics, clear the flag so the queue does not stall.
+        struct Reset<'a>(&'a Shared);
+        impl Drop for Reset<'_> {
+            fn drop(&mut self) {
+                if std::thread::panicking() {
+                    lock(&self.0.state).draining = false;
+                }
+            }
+        }
+        let _reset = Reset(self);
         loop {
             let (text, listener) = {
                 let mut state = lock(&self.state);
