@@ -982,3 +982,6 @@ points through the question input.
 | 871 | The release workflow has a choice of release type from the start: a release candidate, which is the default, or a stable release. This adds to decision 866 | [repository](design/technical/repository.md) |
 | 872 | The release workflow runs from `develop` only, and commits the new version to it | [repository](design/technical/repository.md) |
 | 873 | For now all work and every release is made from `develop`, and `main` is left as it is. The owner expects to change this later | [repository](design/technical/repository.md) |
+| 874 | `apps/web-voice` is created empty at the set-up, with the other apps. Its content comes after the first release | [repository](design/technical/repository.md) |
+| 875 | The licence check allows MIT, Apache-2.0, BSD-3-Clause, ISC, MPL-2.0 and Unicode-3.0. Any other licence fails until it is added by hand, after checking that it fits GPLv3 and hardware that is sold | [repository](design/technical/repository.md) |
+| 876 | While every release is made from `develop`, the release pull request into `main` at the end of the first release is not needed. It is decided again when the branches change | [repository](design/technical/repository.md) |

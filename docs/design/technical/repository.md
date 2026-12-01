@@ -33,7 +33,7 @@ apps/
   server/      # Rust
   client/      # the web app, with the one Tauri 2 project in src-tauri/
   web-admin/   # TypeScript, with the core built for the browser
-  web-voice/   # TypeScript, later
+  web-voice/   # TypeScript; empty until after the first release
   glass-trial/ # the first build task; temporary, removed once the glass is chosen
 figures/       # the figure build scripts
 xtask/         # Rust build steps, created when the first one is needed
@@ -186,6 +186,11 @@ GitHub. It follows the release workflow of the earlier assistant.
   the list below. After the first release the owner decides whether a
   listed crate is published, once the owner has reviewed its code.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
+  The licence check allows MIT, Apache-2.0, BSD-3-Clause, ISC and
+  MPL-2.0, the licences of the starting list, and Unicode-3.0, which the
+  Unicode tables inside common crates carry. Any other licence fails
+  the check until it is added by hand, after checking that it fits
+  GPLv3 and hardware that is sold.
 
 ### The starting list of crates
 
@@ -254,7 +259,9 @@ publish.
 
 - Pull requests go into `develop`. For now all work and every release,
   candidate or stable, is made from `develop`, and `main` is left as it
-  is. This is expected to change later.
+  is. This is expected to change later. Until it does, the release pull
+  request from `develop` into `main` at the end of the first release is
+  not needed.
 - The plan lives in `docs/` as Markdown, not in GitHub issues.
 - The product name is "Heem", and crates and binaries carry it.
 - The web address is postponed, since nothing in the first release needs
@@ -334,16 +341,6 @@ Assumed:
   does not work with it.
 - Reading: "most of it" in Tailwind means that the glass and the few
   styles Tailwind cannot express stay as hand-written CSS.
-- Reading: `apps/web-voice` is created empty with the other apps, since
-  the set-up creates every app of the layout. Its content comes after
-  the first release.
-- Reading: the licence check allows the licences of the starting list
-  of crates (MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0), and
-  Unicode-3.0, which the Unicode tables inside common crates carry. Any
-  other licence fails the check until it is added by hand.
-- Reading: while releases are made from `develop`, the release pull
-  request from `develop` into `main` at the end of the first release is
-  not needed. Whether it comes back is decided when the branches change.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for
