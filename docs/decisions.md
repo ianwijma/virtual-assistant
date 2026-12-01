@@ -968,4 +968,4 @@ points through the question input.
 | 857 | Feedback reports become issues in the public repository `ianwijma/virtual-assistant-feedback`, apart from the code | [feedback](design/technical/server/feedback.md) |
 | 858 | The feedback repository is a server setting whose default is the project's feedback repository. An admin can change it, but this is discouraged | [feedback](design/technical/server/feedback.md) |
 | 859 | A thread does not merge its own pull request. It stops when the pull request is ready, and the owner reviews the output, answers its open questions and merges. Threads may merge on their own later | [kick-off](implementation-kickoff.md) |
-| 860 | A pull request that changes what a person sees shows before and after side by side. Where that costs too much work, it shows the new state and says what changed | [kick-off](implementation-kickoff.md) |
+| 860 | A pull request that changes what a person sees shows before and after side by side, as an image, or as a film only where that is really needed. This is also in the owner's global instructions | [kick-off](implementation-kickoff.md) |

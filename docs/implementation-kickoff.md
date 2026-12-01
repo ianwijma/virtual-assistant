@@ -43,9 +43,9 @@ A goal that says "by the rules" means these.
 8. **Do not merge.** The owner reviews the output, answers the open
    questions and merges. Put those questions to the owner through the
    question input.
-9. **Show what a person sees.** When the change is visible, show before
-   and after side by side, in the thread and in the pull request. Where
-   that costs too much work, show the new state and say what changed.
+9. **Show what a person sees.** Show every visual change as an image,
+   before and after side by side, in the thread and in the pull request.
+   Use a film only where it is really needed, such as for movement.
 10. **You are done** when the "Done when" of your package holds on your
     branch, CI passes and the pull request is ready for the owner. Say
     what you verified and what you did not.
