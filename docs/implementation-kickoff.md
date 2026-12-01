@@ -105,6 +105,10 @@ what can start next:
 its own part on it up to date, so the owner sees the state of the build
 in one place.
 
+- The page has no source in the repository. The published page is the
+  source: read it with the Artifact tool, which saves its HTML to a
+  file, change that file, and publish it again with the page's address
+  as `url`.
 - Read the page first and build on the version that is there. Another
   thread may have changed it since you last looked.
 - Change only your own part: its state, and the link to your pull
@@ -114,7 +118,7 @@ in one place.
 - Update it when your pull request is ready for the owner, and again
   when it is merged. A part with `"merged": true` in the page's data
   shows as merged, and what waits for it shows as able to start.
-- Change the state only. Do not redraw or rewrite the page.
+- Do not redraw or rewrite the page.
 - Publish to the same address. Do not make a second page.
 
 ## Wave 0: can start now
