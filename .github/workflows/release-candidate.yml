@@ -1,0 +1,126 @@
+name: Release candidate
+
+# Triggers and tag naming live here, in one place.
+#   by hand: tag is the input, or v<workspace version>-rc.<run number>
+#   by tag:  push a tag like v0.1.0-rc.1
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag for the release candidate (empty: v<version>-rc.<run number>)"
+        required: false
+        type: string
+  push:
+    tags: ["v*-rc.*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  prepare:
+    name: Tag
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            version="$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
+            tag="v${version}-rc.${RUN_NUMBER}"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release candidate tag: $tag"
+
+  server:
+    name: Server (${{ matrix.arch }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            arch: x86_64
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            arch: aarch64
+            runner: ubuntu-24.04-arm # GitHub's ARM runner: native build
+    steps:
+      - uses: actions/checkout@v7
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked -p heem-server
+
+      - name: Pack
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          name="heem-server-${TAG}-${ARCH}-linux"
+          mkdir -p dist
+          tar -czf "dist/${name}.tar.gz" -C target/release heem-server -C "$PWD" LICENSE
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  # Later packages add their jobs here, next to `server`, and list them in
+  # the `needs` of `publish`:
+  #   - desktop app (tauri-action)       : S4 Desktop shell
+  #   - Android APK                      : Android shell package
+  #   - Storybook page                   : C3
+  #   - container image and signing      : Signed packages
+
+  publish:
+    name: Publish pre-release
+    needs: [prepare, server]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          ls -l dist
+          gh release create "$TAG" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Release candidate $TAG" \
+            --notes "Release candidate built from commit ${GITHUB_SHA}. It is a release candidate, not a release." \
+            dist/*

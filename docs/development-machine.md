@@ -4,8 +4,9 @@ What is installed on the machine the agent threads run on, and which
 keys are set there. A thread reads this before it installs anything or
 asks for a key.
 
-Status: a record of the machine on 1 December 2026. The set-up thread
-puts the same install into a script in the repository.
+Status: a record of the machine on 1 December 2026. The same install is
+in `scripts/install-tools.sh`, for a fresh machine.
+`scripts/check-tools.sh` lists what is installed, with the versions.
 
 ## Tools
 
@@ -25,7 +26,7 @@ versions are those of 1 December 2026.
 | ALSA and PipeWire development files | | Sound |
 | Node, npm, Bun | 22, 9.2, 1.3.9 | TypeScript |
 | Java | 17 | Android builds |
-| Android SDK: platform 36, build tools 36.0.0, NDK 28.2, `adb`, the emulator | | Android |
+| Android SDK: platforms 36 and 37.0, build tools 36.0.0, NDK 28.2, `adb`, the emulator | | Android. Tauri 2.13 compiles against platform 37.0 |
 | An emulator phone, `heem-phone` | Android 16 | Android tests |
 | Ollama, on this machine only | 0.40.19 | A local AI provider |
 | `ffmpeg`, QEMU, Docker, Blender | 8.0.1, 10.2.1, 29.9, 5.3 | Films and sound, other desktops, containers, figures |
@@ -43,8 +44,15 @@ Things to know:
   crate. Install it again at the version the workspace pins.
 - **Ollama** has no model downloaded, and the machine has no graphics
   card, so it is slow. OpenRouter is the first provider here.
-- **Not yet tried:** a real Tauri build for Linux or Android. The set-up
-  thread is the first to do it.
+- **The Rust targets** for Android and ARM64 Linux are installed on the
+  pinned Rust version. `rust-toolchain.toml` names only the browser
+  target, so a new Rust version gets them from the install script.
+- **A Tauri build works** for Linux and for Android. The set-up thread
+  built the smallest Tauri 2 app outside the repository on 1 December
+  2026: a `.deb` and an AppImage in about 3 minutes, and a debug APK for
+  ARM64 in about 3 minutes.
+- **Not yet tried:** building the server for ARM64 on this machine.
+  There is no cross-linker; CI builds it on GitHub's ARM runners.
 
 ## Keys
 

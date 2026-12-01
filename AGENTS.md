@@ -184,6 +184,78 @@ or approval about how something looks or moves comes with a preview.
   when it is a planning question, and into a GitHub issue when it is
   about code.
 
+## Implementation
+
+How a building thread works in the code. The thread's package in
+[the work packages](docs/implementation-packages.md) says what to build,
+and [the kick-off](docs/implementation-kickoff.md) gives the rules. The
+layout is in [repository](docs/design/technical/repository.md).
+
+### The checks
+
+`just check` runs every check, and CI runs the same recipes on every
+pull request. Each check is a recipe of its own:
+
+| Recipe | Checks |
+|---|---|
+| `just fmt-check` | Formatting: rustfmt and Biome. `just fmt` applies it |
+| `just lint` | Clippy, with warnings as errors, and Biome |
+| `just typecheck` | TypeScript, in every package |
+| `just test` | cargo-nextest and Vitest |
+| `just wasm` | The core built for the browser |
+| `just licences` | cargo-deny: licences and advisories |
+| `just unused` | cargo-shear: unused dependencies |
+
+- The tools are on the development machine. `scripts/check-tools.sh`
+  lists them with their versions, and `scripts/install-tools.sh` installs
+  them on a fresh machine. See
+  [the development machine](docs/development-machine.md).
+- The Rust version is pinned in `rust-toolchain.toml`. The tool versions
+  are pinned at the top of `scripts/install-tools.sh` and mirrored in
+  `.github/workflows/ci.yml`. Change them together.
+- A crate that also builds for the browser is listed in `wasm_crates` in
+  the `justfile`.
+- A release candidate is built by the workflow "Release candidate". Its
+  header says how to start it.
+
+### Which tests a subagent runs
+
+Builds and tests load the whole machine.
+
+- A subagent runs only the checks of the part it touched, one at a time:
+  for example `cargo nextest run -p heem-core`,
+  `cargo clippy -p heem-core -- -D warnings` or
+  `bun run --filter @heem/ui typecheck`.
+- A subagent does not run `just check`. It asks the lead, who runs it
+  once before the pull request is called ready. CI runs the rest.
+
+### Which folders a thread owns
+
+- A thread writes in the folders on the `Owns` line of its package, and
+  in no other thread's folders.
+- The entry points of an app or a crate (`main.rs`, `lib.rs`, the
+  router, the app's root component) are wired by the package that owns
+  that root. Add your own module, and ask for the wiring in a small pull
+  request of its own.
+- A crate is named `heem-<folder>` and a TypeScript package
+  `@heem/<folder>`.
+- Every dependency and its version is declared once at the root: in
+  `[workspace.dependencies]` of `Cargo.toml` for Rust, and in the
+  `catalog` of `package.json` for TypeScript. A crate or package refers
+  to it with `workspace = true` or `catalog:`.
+- A new licence in `deny.toml` is added only after checking that it
+  allows GPLv3 and hardware that is sold.
+
+### How a contract changes
+
+- The protocol crate has one file per area. A feature thread adds its
+  messages in its own file.
+- A change to a shared interface goes in a small pull request of its
+  own, which is merged before the work that needs it.
+- Unknown fields are ignored, so a new field does not break an older
+  part.
+- Build against the fakes. Do not wait for another thread's real part.
+
 ## Keeping this file current
 
 This file is improved all the time. The owner should not have to ask for

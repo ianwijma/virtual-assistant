@@ -302,6 +302,28 @@ Assumed:
   does not work with it.
 - Reading: "most of it" in Tailwind means that the glass and the few
   styles Tailwind cannot express stay as hand-written CSS.
+- Reading: `apps/web-voice` is created empty with the other apps, since
+  the set-up creates every app of the layout. Its content comes after
+  the first release.
+- Reading: the licence check allows the licences of the starting list
+  of crates (MIT, Apache-2.0, BSD-3-Clause, ISC and MPL-2.0), and
+  Unicode-3.0, which the Unicode tables inside common crates carry. Any
+  other licence fails the check until it is added by hand.
+- When is a release candidate made, and how is it named?
+  Suggested answer: by hand from any branch, or by pushing a tag. Its
+  name is `v<version>-rc.<number>`, such as `v0.1.0-rc.1`, and it is
+  published as a pre-release on GitHub's releases page.
+- What are the TypeScript packages called?
+  Suggested answer: `@heem/<folder>`, such as `@heem/ui`, as the crates
+  are called `heem-<folder>`.
+- Who may add a dependency at the root, now that every version is
+  declared once in the root `Cargo.toml` and `package.json`?
+  Suggested answer: every thread adds the lines it needs in its own
+  pull request, kept in alphabetical order. Only a change to an existing
+  version goes in a small pull request of its own.
+- Is our own code "GPLv3 only" or "GPLv3 or later"? The crates carry no
+  licence field until this is answered, and the licence check skips
+  them.
 - Where the translations live, when a second language is added. English
   is the only language at first, so this is not worked out now. The
   strings could sit in one folder at the root with a text direction for

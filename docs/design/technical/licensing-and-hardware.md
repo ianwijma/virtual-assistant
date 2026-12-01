@@ -117,3 +117,9 @@ Known traps, from the earlier voice assistant:
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
+
+## Open questions
+
+- Is our own code "GPLv3 only" or "GPLv3 or later"? The crates carry no
+  licence field until this is answered, and the licence check skips
+  them.

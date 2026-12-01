@@ -763,3 +763,8 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
+- Who may add a dependency at the root, now that every version is
+  declared once in the root `Cargo.toml` and `package.json`?
+  Suggested answer: every thread adds the lines it needs in its own
+  pull request, kept in alphabetical order. Only a change to an existing
+  version goes in a small pull request of its own.
