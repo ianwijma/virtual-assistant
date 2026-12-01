@@ -8,6 +8,8 @@
 | [decisions.md](decisions.md) | The log of decisions, each with the design document it is written into | Append only |
 | [implementation-plan.md](implementation-plan.md) | The order in which the first release is built, and how threads work at the same time. A proposal | Yes, while building |
 | [implementation-packages.md](implementation-packages.md) | What each part of the plan builds, needs and is done by. A proposal | Yes, while building |
+| [implementation-kickoff.md](implementation-kickoff.md) | When each thread can start, with its one-line goal and the rules a thread follows. A proposal | Yes, while building |
+| [development-machine.md](development-machine.md) | The tools and keys on the machine the threads run on | Yes |
 | [open-questions.md](open-questions.md) | Every open question in one list, for the owner to answer from | Yes |
 | [reference/existing-voice-assistant.md](reference/existing-voice-assistant.md) | Findings from the earlier voice assistant project | Rarely |
 | [reference/gpui.md](reference/gpui.md) | Research into GPUI as a toolkit, and into A2UI on it | Rarely |

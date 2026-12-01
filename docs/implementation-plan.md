@@ -30,13 +30,15 @@ need the owner are under [Open questions](#open-questions).
 | 0 | The owner's decisions | 1 (this one) | The questions below are answered |
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research | 3 building, 1 on the owner's machine, 3 to 4 research | Shared types and interfaces are merged, each with a fake |
-| 3 | Milestone 1: the walking skeleton | 8 | A paired desktop sends typed text, an assistant calls a tool and the reply shows |
+| 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | A paired desktop sends typed text, an assistant calls a tool and the reply shows |
 | 4 | Milestone 2: voice, and the first features | 10 to 12 | A person talks to the assistant and the figure answers; notifications, timers and lists work |
 | 5 | Milestone 3: the rest of the first release | 10 to 12 | Every piece in [the first release table](design/technical/README.md#first-release) works |
 | 6 | The release | 2 to 3 | Builds are published and `develop` is merged into `main` |
 
 What each part of a stage builds, what it needs and when it is done is
-in [the work packages](implementation-packages.md).
+in [the work packages](implementation-packages.md). When each thread can
+start, and the one-line goal it is started with, is in
+[the kick-off](implementation-kickoff.md).
 
 The stages overlap. A thread of stage 4 starts as soon as what it needs
 is merged, not when stage 3 is declared done.
@@ -83,10 +85,10 @@ so it is kept small.
   TypeScript type check, the core built for the browser, and the
   licence check of every dependency. CI does the full builds, so
   threads do not have to.
-- **The development machine.** A script that installs what a thread
-  needs: the Rust tools, Node and Bun, the Tauri libraries, and later
-  the Android tools and emulator. A build cache shared between
-  worktrees, so that each does not compile every dependency again.
+- **The development machine.** The tools are installed already, with a
+  build cache shared between worktrees; see
+  [the development machine](development-machine.md). The set-up adds a
+  script that installs the same on a fresh machine.
 - **Rules for agents.** `AGENTS.md` gets a section for implementation:
   how to run the checks, which folders a thread owns, how a contract is
   changed, and that a subagent runs only the tests of the part it
@@ -204,8 +206,10 @@ the tools.
 
 The owner starts and manages the threads himself, and decides how many
 run at once and how tests are limited on the machine. This plan gives
-the order and what can run at the same time. Each thread gets its brief
-from [the work packages](implementation-packages.md).
+the order and what can run at the same time. Each thread is started
+with a one-line goal from [the kick-off](implementation-kickoff.md),
+which points at its entry in
+[the work packages](implementation-packages.md).
 
 - **A thread owns folders.** Its brief names them. It does not edit
   another thread's folders; it asks for a contract change instead.
@@ -235,10 +239,10 @@ None of this holds stages 1 to 3, except the first item.
 - An Android phone and a tablet, for stage 4 onwards. The emulator on
   the development machine covers most of the work before that.
 - A small ARM computer for the release run.
-- Accounts: an AI provider for stage 3 (OpenRouter, or a machine that
-  runs Ollama); Deepgram, ElevenLabs and Cartesia for stage 5; a mail
-  account with an app password; a GitHub token for feedback; a
-  Tailscale account.
+- Accounts. These are done: the keys for OpenRouter, Deepgram,
+  ElevenLabs, Cartesia, a Gmail account, the feedback repository and
+  Tailscale are set and tested on
+  [the development machine](development-machine.md).
 - A key to sign releases, made in stage 6.
 
 ## Left out of the first release
@@ -258,8 +262,8 @@ pull request (1 to 13) on 1 December 2026:
   tokens. They are the picture each component is checked against.
 - Nothing in Rust or TypeScript exists yet. `figures/` holds the Blender
   build scripts; the built figure files are not in git.
-- The Rust tools, the Android tools and the emulator are not installed
-  on the development machine.
+- Every tool for the first release is installed on the development
+  machine, and every key is set and was tested with a real call.
 
 Assumed:
 
@@ -277,6 +281,8 @@ Each is also in [the open questions list](open-questions.md).
   owner wants a report in which each part of a stage can be opened to
   see what is expected of it. That is
   [the work packages](implementation-packages.md).
+- Reading: a thread merges its own pull request once CI passes and the
+  review is done, unless a question in it waits for the owner.
 - Reading: planning is finished far enough for code to start. The rule
   "no code before planning is finished" in the repository layout ends
   when this plan is agreed.
