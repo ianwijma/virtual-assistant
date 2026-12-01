@@ -13,6 +13,10 @@ import { Glass, GlassModeProvider, glassRegistry } from "../glass";
 import type { ViewProps } from "./types";
 
 const AREA = { w: 700, h: 440 };
+// The left edge of the menu (right 28, width 170) and the top of the bar
+// (bottom 24, height 64), as placed below.
+const MENU_LEFT = AREA.w - 28 - 170;
+const BAR_TOP = AREA.h - 24 - 64;
 
 /** A line of main text, one of secondary text and a status chip. */
 function Lines(props: { main: string; second: string; chip: ReactNode }) {
@@ -58,8 +62,10 @@ export function FigureGlassView({
     const d = drag.current;
     if (!d) return;
     setPos({
-      x: Math.max(0, Math.min(AREA.w - PANEL.w, e.clientX - d.dx)),
-      y: Math.max(0, Math.min(AREA.h - PANEL.h, e.clientY - d.dy)),
+      // Kept clear of the menu (right) and the bar (bottom): the canvas
+      // cannot blur one glass through another, so neither way shows it.
+      x: Math.max(0, Math.min(MENU_LEFT - 8 - PANEL.w, e.clientX - d.dx)),
+      y: Math.max(0, Math.min(BAR_TOP - 8 - PANEL.h, e.clientY - d.dy)),
     });
   };
   const up = () => {

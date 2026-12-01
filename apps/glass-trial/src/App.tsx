@@ -40,10 +40,11 @@ export function App() {
     loadFigure().catch(() => {});
   }, []);
 
-  // Each way of drawing has its own timing samples, which start empty.
+  // Each way of drawing has its own timing samples, which start empty,
+  // also when the scene changes.
   useEffect(() => {
     setHudView(s.way);
-  }, [s.way]);
+  }, [s.way, s.scene]);
 
   // The classes of the tokens go on <html>.
   useEffect(() => {
