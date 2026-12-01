@@ -1,0 +1,410 @@
+{
+  "$description": "The colours, shadows and backdrop strengths of the dark theme.",
+  "neutral": {
+    "$type": "color",
+    "$description": "Neutral base",
+    "bg": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.0431, 0.051, 0.0627],
+        "hex": "#0B0D10"
+      },
+      "$description": "behind everything, under the backdrop; takes 3% of the accent",
+      "$extensions": {
+        "heem": {
+          "css": "bg",
+          "tw": "color-bg",
+          "mix": { "with": "{accent.main}", "percent": 3 }
+        }
+      }
+    },
+    "surface": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.0902, 0.098, 0.1176],
+        "alpha": 0.55,
+        "hex": "#17191E"
+      },
+      "$description": "plain content: lists, logs, text. No blur",
+      "$extensions": { "heem": { "css": "surface", "tw": "color-surface" } }
+    },
+    "surface-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.1176, 0.1294, 0.1529],
+        "hex": "#1E2127"
+      },
+      "$description": "a plain area inside plain content",
+      "$extensions": { "heem": { "css": "surface-2", "tw": "color-surface-2" } }
+    },
+    "text": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.949, 0.9569, 0.9686],
+        "hex": "#F2F4F7"
+      },
+      "$extensions": { "heem": { "css": "text", "tw": "color-text" } }
+    },
+    "text-2": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.949, 0.9569, 0.9686],
+        "alpha": 0.82,
+        "hex": "#F2F4F7"
+      },
+      "$extensions": { "heem": { "css": "text-2", "tw": "color-text-2" } }
+    },
+    "text-3": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.949, 0.9569, 0.9686],
+        "alpha": 0.4,
+        "hex": "#F2F4F7"
+      },
+      "$description": "disabled, placeholders",
+      "$extensions": { "heem": { "css": "text-3", "tw": "color-text-3" } }
+    },
+    "line": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "alpha": 0.1,
+        "hex": "#FFFFFF"
+      },
+      "$extensions": { "heem": { "css": "line", "tw": "color-line" } }
+    }
+  },
+  "glass": {
+    "$type": "color",
+    "$description": "Glass",
+    "glass": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.1333, 0.1451, 0.1765],
+        "alpha": 0.28,
+        "hex": "#22252D"
+      },
+      "$description": "bars, cards",
+      "$extensions": { "heem": { "css": "glass", "tw": "color-glass" } }
+    },
+    "glass-thick": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.1176, 0.1294, 0.1569],
+        "alpha": 0.46,
+        "hex": "#1E2128"
+      },
+      "$description": "launcher, sheets, menus",
+      "$extensions": {
+        "heem": { "css": "glass-thick", "tw": "color-glass-thick" }
+      }
+    },
+    "glass-flat": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.1176, 0.1294, 0.1569],
+        "alpha": 0.8,
+        "hex": "#1E2128"
+      },
+      "$description": "glass on a device that cannot blur",
+      "$extensions": {
+        "heem": { "css": "glass-flat", "tw": "color-glass-flat" }
+      }
+    },
+    "glass-solid": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.1373, 0.149, 0.1804],
+        "hex": "#23262E"
+      },
+      "$description": "reduced transparency, or no blur",
+      "$extensions": {
+        "heem": { "css": "glass-solid", "tw": "color-glass-solid" }
+      }
+    },
+    "glass-edge": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "alpha": 0.14,
+        "hex": "#FFFFFF"
+      },
+      "$extensions": {
+        "heem": { "css": "glass-edge", "tw": "color-glass-edge" }
+      }
+    },
+    "control": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "alpha": 0.09,
+        "hex": "#FFFFFF"
+      },
+      "$description": "a control resting on glass",
+      "$extensions": { "heem": { "css": "control", "tw": "color-control" } }
+    },
+    "control-hover": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 1, 1],
+        "alpha": 0.14,
+        "hex": "#FFFFFF"
+      },
+      "$extensions": {
+        "heem": { "css": "control-hover", "tw": "color-control-hover" }
+      }
+    },
+    "backdrop-1": {
+      "$type": "number",
+      "$value": 32,
+      "$description": "how strongly our backdrop takes the accent",
+      "$extensions": { "heem": { "css": "backdrop-1", "unit": "%" } }
+    },
+    "backdrop-2": {
+      "$type": "number",
+      "$value": 21,
+      "$extensions": { "heem": { "css": "backdrop-2", "unit": "%" } }
+    },
+    "shadow-1": {
+      "$type": "shadow",
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [0, 0, 0],
+          "alpha": 0.4,
+          "hex": "#000000"
+        },
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 2, "unit": "px" },
+        "blur": { "value": 8, "unit": "px" },
+        "spread": { "value": -2, "unit": "px" }
+      },
+      "$extensions": { "heem": { "css": "shadow-1", "tw": "shadow-control" } }
+    },
+    "shadow-2": {
+      "$type": "shadow",
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [0, 0, 0],
+          "alpha": 0.5,
+          "hex": "#000000"
+        },
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 12, "unit": "px" },
+        "blur": { "value": 32, "unit": "px" },
+        "spread": { "value": -8, "unit": "px" }
+      },
+      "$extensions": { "heem": { "css": "shadow-2", "tw": "shadow-card" } }
+    },
+    "shadow-3": {
+      "$type": "shadow",
+      "$value": {
+        "color": {
+          "colorSpace": "srgb",
+          "components": [0, 0, 0],
+          "alpha": 0.6,
+          "hex": "#000000"
+        },
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 24, "unit": "px" },
+        "blur": { "value": 64, "unit": "px" },
+        "spread": { "value": -12, "unit": "px" }
+      },
+      "$extensions": { "heem": { "css": "shadow-3", "tw": "shadow-sheet" } }
+    }
+  },
+  "status": {
+    "$type": "color",
+    "$description": "Status",
+    "success": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.298, 0.8431, 0.5294],
+        "hex": "#4CD787"
+      },
+      "$extensions": { "heem": { "css": "success", "tw": "color-success" } }
+    },
+    "warning": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 0.7216, 0.302],
+        "hex": "#FFB84D"
+      },
+      "$extensions": { "heem": { "css": "warning", "tw": "color-warning" } }
+    },
+    "danger": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [1, 0.4196, 0.3686],
+        "hex": "#FF6B5E"
+      },
+      "$extensions": { "heem": { "css": "danger", "tw": "color-danger" } }
+    }
+  },
+  "accents": {
+    "$type": "color",
+    "$description": "The seven built-in accents. The accent modifier points one of them at the accent tokens.",
+    "tide": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.302, 0.7059, 1],
+          "hex": "#4DB4FF"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.1529, 0.8118, 0.7647],
+          "hex": "#27CFC3"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "ember": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 0.5412, 0.3608],
+          "hex": "#FF8A5C"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 0.702, 0.2784],
+          "hex": "#FFB347"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "aurora": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.6471, 0.5804, 1],
+          "hex": "#A594FF"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.2471, 0.8157, 0.949],
+          "hex": "#3FD0F2"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "moss": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.5255, 0.8118, 0.5804],
+          "hex": "#86CF94"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.7255, 0.8392, 0.4902],
+          "hex": "#B9D67D"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "blossom": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 0.5255, 0.6902],
+          "hex": "#FF86B0"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.9686, 0.7059, 0.5569],
+          "hex": "#F7B48E"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "cherry": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 0.4196, 0.4471],
+          "hex": "#FF6B72"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [1, 0.5765, 0.6902],
+          "hex": "#FF93B0"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    },
+    "graphite": {
+      "main": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.949, 0.9569, 0.9686],
+          "hex": "#F2F4F7"
+        }
+      },
+      "second": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4196, 0.4431, 0.4824],
+          "hex": "#6B717B"
+        }
+      },
+      "on": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.0549, 0.0627, 0.0784],
+          "hex": "#0E1014"
+        }
+      }
+    }
+  }
+}

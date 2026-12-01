@@ -24,8 +24,8 @@ screens are built.
 - **Every colour token has a light and a dark value.**
 - **The web form exists already,** as
   [examples/tokens.css](examples/tokens.css). It is used by the example
-  pages and the mockups. Until the tokens have their own source file in
-  the repository, this document and that file are kept in step by hand.
+  pages and the mockups. The source in `packages/tokens/src` holds the
+  values; this document and that file are kept in step with it by hand.
 
 ## Neutral colours
 
@@ -142,4 +142,22 @@ Assumed, needing a check on real screens:
 
 ## Open questions
 
+- Eleven pairs of the agreed colours miss the contrast of 4.5 to 1, all
+  in light. The check of 28 November measured against the untinted
+  `bg`; with the 3% of the accent in `bg` these fall short: Blossom as
+  text on `bg` (3.70), white text on Blossom (4.19), Cherry as text on
+  `bg` (4.35), Tide as text on `bg` (4.40), and `success` on `bg` under
+  each of the seven accents (4.36 to 4.45). Which colours change? Until
+  this is answered the check in CI lists these eleven as known and
+  fails on any other pair, or when one of them gets worse.
+
+  Suggested answer: darken four light values by the smallest step that
+  passes, keeping hue and strength: Blossom `#D6457F` to `#C43370`,
+  Cherry `#D0343C` to `#CD313A`, Tide `#0B74B8` to `#0772B6`, and
+  `success` `#1B7F45` to `#167C42`. The logo keeps Tide as it is drawn
+  until it is drawn properly.
+- Reading: now that the token source exists, it holds the values. The
+  source follows `tokens.css` where this document words a value
+  differently, such as a line of "black at 10%" that is drawn as the
+  text colour at 10%.
 

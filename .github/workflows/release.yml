@@ -269,12 +269,50 @@ jobs:
   # the `needs` of `publish`:
   #   - desktop app (tauri-action)       : S4 Desktop shell
   #   - Android APK                      : Android shell package
-  #   - Storybook page                   : C3
   #   - container image and signing      : Signed packages
+
+  # The Storybook of @heem/ui, as a static site in an archive.
+  storybook:
+    name: Storybook
+    needs: [plan, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # In a dry run the tag was never pushed: build this commit instead.
+          ref: ${{ inputs.dry_run && github.sha || format('refs/tags/{0}', needs.plan.outputs.tag) }}
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run --filter @heem/ui build-storybook
+
+      - name: Pack
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p dist
+          name="heem-storybook-${TAG}"
+          tar -czf "dist/${name}.tar.gz" -C packages/ui storybook-static
+          (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
+          ls -l dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: storybook
+          path: dist/*
+          if-no-files-found: error
 
   publish:
     name: Publish ${{ needs.plan.outputs.prerelease == 'true' && 'pre-release' || 'release' }}
-    needs: [plan, server]
+    needs: [plan, server, storybook]
     # A dry run ends with the build: there is no tag to release.
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04

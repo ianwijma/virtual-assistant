@@ -118,3 +118,12 @@ Known traps, from the earlier voice assistant:
 Assumed:
 
 - three.js is under the MIT licence. It is checked when it is added.
+
+## Open questions
+
+- Reading: a build tool's data under CC BY 4.0 (`caniuse-lite`, which
+  Storybook brings in) is allowed, as it is not shipped, allows
+  commercial use and is compatible with GPLv3. Three permissive
+  licences that Storybook's tools and Motion bring in are allowed for
+  TypeScript packages on the same grounds: 0BSD, BSD-2-Clause and Blue
+  Oak 1.0.0.

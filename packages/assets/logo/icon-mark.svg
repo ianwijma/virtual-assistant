@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <title>Heem</title>
+  <defs>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#19B8B0" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#0B74B8" stop-opacity="0.15"/>
+    </radialGradient>
+  </defs>
+  <!-- clear glass with a bright edge -->
+  <path d="M38 12 H58 A28 28 0 0 1 86 40 V44 A28 28 0 0 1 58 72 H42 L18 88 L26 67 A28 28 0 0 1 10 44 V40 A28 28 0 0 1 38 12 Z" fill="#FFFFFF" fill-opacity="0.18" stroke="#0B74B8" stroke-opacity="0.9" stroke-width="3" stroke-linejoin="round"/>
+  <!-- the glow inside -->
+  <ellipse cx="48" cy="54" rx="30" ry="17" fill="url(#glow)"/>
+  <!-- solid eyes -->
+  <ellipse cx="36" cy="38" rx="5.5" ry="9.5" fill="#14161A"/>
+  <ellipse cx="60" cy="38" rx="5.5" ry="9.5" fill="#14161A"/>
+</svg>

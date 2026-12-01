@@ -112,4 +112,7 @@ In reduced motion every timing is at most a 100 ms fade.
 
 ## Open questions
 
-None at the moment.
+- Reading: the first set of sounds is three plain tones: a
+  notification, an alarm that also serves a timer and is repeated while
+  it rings, and the tone when an assistant starts to listen. "Feedback"
+  names no event of its own yet, so it has no sound.

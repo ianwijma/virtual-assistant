@@ -124,6 +124,60 @@ the owner.
     work package of the server says a device "reconnects with its key",
     this credential is meant. [pairing]
 
+12. Eleven pairs of the agreed colours miss the contrast of 4.5 to 1,
+    all in light. The check of 28 November measured against the
+    untinted `bg`; with the 3% of the accent in `bg` these fall short:
+    Blossom as text on `bg` (3.70), white text on Blossom (4.19), Cherry
+    as text on `bg` (4.35), Tide as text on `bg` (4.40), and `success`
+    on `bg` under each of the seven accents (4.36 to 4.45). Which
+    colours change? Until this is answered the check in CI lists these
+    eleven as known and fails on any other pair, or when one of them
+    gets worse. (from 6. Visual design) [tokens], [design tokens]
+
+    Suggested answer: darken four light values by the smallest step that
+    passes, keeping hue and strength: Blossom `#D6457F` to `#C43370`,
+    Cherry `#D0343C` to `#CD313A`, Tide `#0B74B8` to `#0772B6`, and
+    `success` `#1B7F45` to `#167C42`. The logo keeps Tide as it is drawn
+    until it is drawn properly.
+
+13. Where is the Storybook published? The design says CI publishes it
+    as a web page with every release candidate. (from 3. Later)
+    [repository]
+
+    Suggested answer: for now it is attached to each release candidate
+    as an archive to download, which is built. A live page on GitHub
+    Pages is set up when the repository is public.
+
+14. The logo files now sit in two places: `assets/` at the root, which
+    the README shows, and `packages/assets/logo`, which the clients
+    bundle. Which one stays? (from 3. Later) [repository],
+    [design tokens]
+
+    Suggested answer: `packages/assets/logo` stays, the root `assets/`
+    folder goes, and the README points at the package.
+
+15. Reading: the first set of sounds is three plain tones: a
+    notification, an alarm that also serves a timer and is repeated
+    while it rings, and the tone when an assistant starts to listen.
+    "Feedback" names no event of its own yet, so it has no sound.
+    [motion], [design tokens]
+
+16. Reading: a build tool's data under CC BY 4.0 (`caniuse-lite`, which
+    Storybook brings in) is allowed, as it is not shipped, allows
+    commercial use and is compatible with GPLv3. Three permissive
+    licences that Storybook's tools and Motion bring in are allowed for
+    TypeScript packages on the same grounds: 0BSD, BSD-2-Clause and Blue
+    Oak 1.0.0. [licensing]
+
+17. Reading: now that the token source exists, it holds the values.
+    The visual tokens document describes them, and the web form
+    `examples/tokens.css` stays for the example pages and is kept in
+    step with the source by hand. The source follows `tokens.css` where
+    the document words a value differently, such as a line of "black at
+    10%" that is drawn as the text colour at 10%. The font families are
+    named as the bundled fonts name themselves, "Inter Variable" and
+    "JetBrains Mono Variable". [design tokens], [tokens]
+
 ## 1. Now
 
 None at the moment.

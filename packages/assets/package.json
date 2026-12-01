@@ -4,7 +4,27 @@
   "license": "GPL-3.0-or-later",
   "version": "0.0.0",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./fonts.css": "./fonts.css",
+    "./icons": "./src/icons.ts",
+    "./sounds": "./src/sounds.ts",
+    "./logo": "./src/logo.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "catalog:",
+    "@fontsource-variable/jetbrains-mono": "catalog:",
+    "@phosphor-icons/react": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
   }
 }

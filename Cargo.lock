@@ -1043,6 +1043,14 @@ name = "heem-voice"
 version = "0.0.0"
 
 [[package]]
+name = "heem-xtask"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hex"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

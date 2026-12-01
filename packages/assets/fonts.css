@@ -1,0 +1,7 @@
+/*
+  Inter and JetBrains Mono, variable (weight axis), from the fontsource
+  packages, so nothing loads from the network. The families are named
+  "Inter Variable" and "JetBrains Mono Variable", as the tokens expect.
+*/
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";

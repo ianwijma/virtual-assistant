@@ -376,6 +376,19 @@ Assumed:
 
 ## Open questions
 
+- Where is the Storybook published? The design says CI publishes it as
+  a web page with every release candidate.
+
+  Suggested answer: for now it is attached to each release candidate as
+  an archive to download, which is built. A live page on GitHub Pages
+  is set up when the repository is public.
+- The logo files now sit in two places: `assets/` at the root, which
+  the README shows, and `packages/assets/logo`, which the clients
+  bundle. Which one stays?
+
+  Suggested answer: `packages/assets/logo` stays, the root `assets/`
+  folder goes, and the README points at the package.
+
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.
 - Reading: the Rust tools are approved as suggested. The owner's answer

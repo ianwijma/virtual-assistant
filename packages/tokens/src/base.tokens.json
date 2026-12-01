@@ -1,0 +1,223 @@
+{
+  "$description": "The tokens that are the same in every theme, density, accent and motion mode.",
+  "neutral": {
+    "surface-tint": {
+      "$type": "gradient",
+      "$value": [
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [0, 0, 0],
+            "alpha": 0
+          },
+          "position": 0
+        },
+        {
+          "color": {
+            "colorSpace": "srgb",
+            "components": [0, 0, 0],
+            "alpha": 0
+          },
+          "position": 1
+        }
+      ],
+      "$description": "plain surfaces take a tint of both colours of the accent",
+      "$extensions": {
+        "heem": {
+          "css": "surface-tint",
+          "gradient": {
+            "angle": 135,
+            "stops": [
+              { "with": "{accent.main}", "percent": 5 },
+              { "with": "{accent.second}", "percent": 5 }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "glass": {
+    "glass-blur": {
+      "$type": "dimension",
+      "$value": { "value": 16, "unit": "px" },
+      "$extensions": { "heem": { "css": "glass-blur", "tw": "blur-glass" } }
+    },
+    "glass-saturate": {
+      "$type": "number",
+      "$value": 200,
+      "$extensions": { "heem": { "css": "glass-saturate", "unit": "%" } }
+    }
+  },
+  "accent": {
+    "soft": {
+      "$type": "color",
+      "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 0 },
+      "$extensions": {
+        "heem": {
+          "css": "accent-soft",
+          "tw": "color-accent-soft",
+          "mix": { "with": "{accent.main}", "percent": 14 }
+        }
+      }
+    }
+  },
+  "type": {
+    "$description": "Type",
+    "sans": {
+      "$type": "fontFamily",
+      "$value": ["Inter Variable", "Inter", "system-ui", "sans-serif"],
+      "$extensions": { "heem": { "css": "font-sans", "tw": "font-body" } }
+    },
+    "mono": {
+      "$type": "fontFamily",
+      "$value": [
+        "JetBrains Mono Variable",
+        "JetBrains Mono",
+        "ui-monospace",
+        "DejaVu Sans Mono",
+        "monospace"
+      ],
+      "$extensions": { "heem": { "css": "font-mono", "tw": "font-code" } }
+    },
+    "display-xl": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 96, "unit": "px" },
+        "fontWeight": 600,
+        "lineHeight": 1
+      },
+      "$description": "read from across a room",
+      "$extensions": { "heem": { "css": "type-display-xl" } }
+    },
+    "display": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 34, "unit": "px" },
+        "fontWeight": 600,
+        "lineHeight": 1.1764705882352942
+      },
+      "$description": "line height 40px",
+      "$extensions": { "heem": { "css": "type-display" } }
+    },
+    "title": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 22, "unit": "px" },
+        "fontWeight": 600,
+        "lineHeight": 1.2727272727272727
+      },
+      "$description": "line height 28px",
+      "$extensions": { "heem": { "css": "type-title" } }
+    },
+    "caption": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.sans}",
+        "fontSize": { "value": 11, "unit": "px" },
+        "fontWeight": 500,
+        "lineHeight": 1.2727272727272727
+      },
+      "$description": "line height 14px",
+      "$extensions": { "heem": { "css": "type-caption" } }
+    },
+    "mono-text": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{type.mono}",
+        "fontSize": { "value": 12, "unit": "px" },
+        "fontWeight": 400,
+        "lineHeight": 1.5
+      },
+      "$description": "line height 18px",
+      "$extensions": { "heem": { "css": "type-mono" } }
+    }
+  },
+  "space": {
+    "$type": "dimension",
+    "$description": "Space: steps of 4",
+    "1": {
+      "$value": { "value": 4, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-1", "tw": "spacing-1" } }
+    },
+    "2": {
+      "$value": { "value": 8, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-2", "tw": "spacing-2" } }
+    },
+    "3": {
+      "$value": { "value": 12, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-3", "tw": "spacing-3" } }
+    },
+    "4": {
+      "$value": { "value": 16, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-4", "tw": "spacing-4" } }
+    },
+    "5": {
+      "$value": { "value": 20, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-5", "tw": "spacing-5" } }
+    },
+    "6": {
+      "$value": { "value": 24, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-6", "tw": "spacing-6" } }
+    },
+    "8": {
+      "$value": { "value": 32, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-8", "tw": "spacing-8" } }
+    },
+    "10": {
+      "$value": { "value": 40, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-10", "tw": "spacing-10" } }
+    },
+    "12": {
+      "$value": { "value": 48, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-12", "tw": "spacing-12" } }
+    },
+    "16": {
+      "$value": { "value": 64, "unit": "px" },
+      "$extensions": { "heem": { "css": "s-16", "tw": "spacing-16" } }
+    }
+  },
+  "shape": {
+    "$type": "dimension",
+    "$description": "Shape",
+    "r-xs": {
+      "$value": { "value": 6, "unit": "px" },
+      "$description": "tags, keys",
+      "$extensions": { "heem": { "css": "r-xs", "tw": "radius-xs" } }
+    },
+    "r-full": {
+      "$value": { "value": 999, "unit": "px" },
+      "$description": "toggles, avatars",
+      "$extensions": { "heem": { "css": "r-full", "tw": "radius-full" } }
+    }
+  },
+  "focus": {
+    "$type": "dimension",
+    "$description": "Focus",
+    "ring": {
+      "$value": { "value": 2, "unit": "px" },
+      "$description": "the width of the focus ring",
+      "$extensions": {
+        "heem": {
+          "css": "focus-ring",
+          "utility": { "name": "outline-focus", "property": "outline-width" }
+        }
+      }
+    },
+    "gap": {
+      "$value": { "value": 2, "unit": "px" },
+      "$description": "the space between a control and its ring",
+      "$extensions": {
+        "heem": {
+          "css": "focus-gap",
+          "utility": {
+            "name": "outline-offset-focus",
+            "property": "outline-offset"
+          }
+        }
+      }
+    }
+  }
+}

@@ -12,6 +12,17 @@ const ALLOWED = new Set([
   "ISC",
   "MPL-2.0",
   "Unicode-3.0",
+  // Fonts only: Inter and JetBrains Mono, see docs/design/technical/design-tokens.md.
+  "OFL-1.1",
+  // Data only: caniuse-lite, a build tool's browser table that Storybook
+  // brings in. It is not shipped. CC BY 4.0 allows commercial use and is
+  // compatible with GPLv3; it asks for attribution.
+  "CC-BY-4.0",
+  // Permissive licences that Storybook's tools and Motion bring in. Each
+  // allows commercial use and is compatible with GPLv3.
+  "0BSD",
+  "BlueOak-1.0.0",
+  "BSD-2-Clause",
 ]);
 
 // SPDX expression: OR binds looser than AND; parentheses are optional.
@@ -172,7 +183,17 @@ const installed = found.size - fetched;
 console.log(
   `npm licences ok (installed ${installed}, fetched ${fetched}, total ${found.size}, locked ${locked.size})`,
 );
-if (found.size !== locked.size) {
-  console.error("Checked packages differ from the lockfile.");
+// A package can carry copies of its own dependencies inside its tarball, at
+// versions the lockfile does not name. Their licences are checked above; they
+// are only listed here.
+const extra = [...found.keys()].filter((id) => !locked.has(id));
+if (extra.length > 0) {
+  console.log(
+    `  bundled inside a package, not in the lockfile: ${extra.join(", ")}`,
+  );
+}
+const missing = [...locked].filter((id) => !found.has(id));
+if (missing.length > 0) {
+  console.error(`Locked packages not checked: ${missing.join(", ")}`);
   process.exit(1);
 }

@@ -1,0 +1,43 @@
+{
+  "$description": "Reduced motion: every timing is at most a 100 ms fade, and the curves are linear.",
+  "motion": {
+    "instant": {
+      "$type": "duration",
+      "$value": { "value": 0, "unit": "ms" },
+      "$extensions": {
+        "heem": { "css": "t-instant", "tw": "transition-duration-instant" }
+      }
+    },
+    "fast": {
+      "$type": "duration",
+      "$value": { "value": 0, "unit": "ms" },
+      "$extensions": {
+        "heem": { "css": "t-fast", "tw": "transition-duration-fast" }
+      }
+    },
+    "base": {
+      "$type": "duration",
+      "$value": { "value": 100, "unit": "ms" },
+      "$extensions": {
+        "heem": { "css": "t-base", "tw": "transition-duration-base" }
+      }
+    },
+    "slow": {
+      "$type": "duration",
+      "$value": { "value": 100, "unit": "ms" },
+      "$extensions": {
+        "heem": { "css": "t-slow", "tw": "transition-duration-slow" }
+      }
+    },
+    "ease": {
+      "$type": "cubicBezier",
+      "$value": [0, 0, 1, 1],
+      "$extensions": { "heem": { "css": "ease", "tw": "ease-standard" } }
+    },
+    "spring": {
+      "$type": "cubicBezier",
+      "$value": [0, 0, 1, 1],
+      "$extensions": { "heem": { "css": "spring", "tw": "ease-spring" } }
+    }
+  }
+}
