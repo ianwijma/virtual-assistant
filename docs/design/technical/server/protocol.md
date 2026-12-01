@@ -2,7 +2,7 @@
 
 How devices and the server talk. Part of [the server design](README.md).
 
-Status: draft. The message set is not designed yet.
+Status: draft. The first messages are designed; the set grows while we build.
 
 ## Design
 
@@ -92,9 +92,55 @@ with four fields:
 - The message interface between a UI and the core uses the same
   envelope.
 
+### The session messages
+
+- `session.hello` carries the protocol version as a major and a minor
+  number, the app's own version, the device's credential and its
+  capabilities.
+- The credential travels inside the hello, since a browser cannot add a
+  header to a WebSocket. A device that is not paired sends no credential.
+- `session.welcome` carries the server's protocol version and own
+  version, the household's name, and the device and the person the
+  connection belongs to.
+- "Update needed" is `session.update_needed` and says which side is
+  behind, the app or the server.
+- A change of capabilities during a connection is a message of its own,
+  `session.capabilities`. The record is described under
+  [the list of capabilities](#the-capability-record-on-the-wire).
+
+### Typed text and the reply
+
+- `voice.typed` carries the text and names the assistant.
+- The server sends the text of the conversation as `voice.text`: a
+  numbered line, who it is from (heard, typed or the assistant), the next
+  piece of text to add, and a mark when the line is complete.
+- A streamed reply is one line that grows piece by piece. The typed line
+  comes back the same way, so that every device shows it.
+- `voice.state` carries the state of the device with the flags muted,
+  winding down and a notification arrived.
+- `voice.closed` says the conversation has closed.
+- A conversation has no id of its own: a device is in one conversation at
+  a time.
+- A device is not told that a tool is called: it sees the reply, and the
+  tool's effect through sync.
+
+### Ids, positions and times
+
+- The id of a person, a device, an assistant or a list is a string the
+  server makes, with no meaning to the client.
+- A position in a log and a version are whole numbers.
+- A time is the number of milliseconds since 1 January 1970, UTC.
+
+### Sign-in and sync
+
+- The sign-in messages are in [pairing](pairing.md#the-messages).
+- The sync messages are in
+  [data and sync](data-and-sync.md#the-messages).
+
 ## What the messages must carry
 
-The shapes are not designed. What must be carried follows from the
+Only the first shapes are designed, see [the messages](#the-messages).
+What must be carried follows from the
 design. Approvals travel with Notifications and settings through Sync,
 since they are kept in the logs. Glance bars are a small group of their
 own.
@@ -178,71 +224,23 @@ own.
 The catalog version is one number. The server sends a device only
 components that its version knows.
 
+### The capability record on the wire
+
+- The record has one named yes-or-no field for each capability of the
+  list.
+- A field that is left out means no, so a new capability never breaks an
+  older side.
+- A2UI holds the catalog version in place of yes. Character holds how the
+  figure is shown, live or still.
+- Whether a device is personal or a household device is not a
+  capability: it is set at pairing.
+
 ## Open questions
 
 - Whether audio on the same connection is fast enough, or needs a
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- What do the session messages carry?
-  Suggested answer: `session.hello` carries the protocol version as a
-  major and a minor number, the app's own version, the device's
-  credential and its capabilities. The credential travels inside the
-  hello, since a browser cannot add a header to a WebSocket. A device
-  that is not paired sends no credential. `session.welcome` carries the
-  server's protocol version and own version, the household's name, and
-  the device and the person the connection belongs to. "Update needed" is
-  `session.update_needed` and says which side is behind, the app or the
-  server. A change of capabilities during a connection is a message of
-  its own, `session.capabilities`.
-- What does the capability record look like on the wire?
-  Suggested answer: a record with one named yes-or-no field for each
-  capability of the list. A field that is left out means no, so a new
-  capability never breaks an older side. A2UI holds the catalog version
-  in place of yes. Character holds how the figure is shown, live or
-  still. Whether a device is personal or a household device is not a
-  capability: it is set at pairing.
-- Which messages does signing in a device use?
-  Suggested answer: the device sends `signin.email`, and the server
-  answers `signin.code_sent`, whether the address is known or not. The
-  device sends `signin.code` with the address and the six digits, or
-  `signin.invite` with an invite code. It then sends `signin.register`
-  with the kind of device, its name, its room and its capabilities; for a
-  household device this is its announcement. The server answers
-  `signin.granted` with the credential, the device and the person, or
-  `signin.waiting` while an admin has not approved it, or
-  `signin.refused` with the reason: wrong, expired or too many tries.
-- Which messages does sync use?
-  Suggested answer: after the welcome the device sends `sync.follow` with
-  its position in each log it holds. The server decides which logs a
-  device may follow, and sends `sync.events`, the new events of one log
-  in order. The device answers `sync.read_to` when it has stored them. A
-  change from the outbox travels in `sync.push`. Each change carries an
-  id the device made, so that a change sent twice is applied once; the
-  log it belongs to; the kind of event as a name, such as
-  `list.item_added`; its data as free JSON; and, when it changes
-  something that exists, a key that names the thing and the version it
-  was based on. The server answers each push with one `sync.push_result`:
-  the accepted changes with their sequence numbers, and the refused ones
-  with the value and version as they are now. The version of a thing is
-  the sequence number of the event that last changed it.
-- Which messages carry typed text and the reply?
-  Suggested answer: `voice.typed` carries the text and names the
-  assistant. The server sends the text of the conversation as
-  `voice.text`: a numbered line, who it is from (heard, typed or the
-  assistant), the next piece of text to add, and a mark when the line is
-  complete. A streamed reply is one line that grows piece by piece. The
-  typed line comes back the same way, so that every device shows it.
-  `voice.state` carries the state of the device with the flags muted,
-  winding down and a notification arrived, and `voice.closed` says the
-  conversation has closed. A conversation has no id of its own: a device
-  is in one conversation at a time. A device is not told that a tool is
-  called: it sees the reply, and the tool's effect through sync.
-- What do ids, positions and times look like on the wire?
-  Suggested answer: the id of a person, a device, an assistant or a list
-  is a string the server makes, with no meaning to the client. A position
-  in a log and a version are whole numbers. A time is the number of
-  milliseconds since 1 January 1970, UTC.
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
 - What does a binary audio message carry beside the samples: which
