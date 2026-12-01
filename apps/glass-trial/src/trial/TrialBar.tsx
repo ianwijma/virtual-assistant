@@ -1,5 +1,17 @@
 import { useEffect, useState } from "react";
-import { readHud } from "./hud";
+import {
+  type FigureState,
+  figureSpeak,
+  setFigureState,
+  useFigureStatus,
+} from "../figure/figure";
+import { readHud, webglRenderer } from "./hud";
+
+const FIGURE_STATES: [FigureState, string, string][] = [
+  ["idle", "Alt 1", "Idle"],
+  ["listening", "Alt 2", "Listening"],
+  ["thinking", "Alt 3", "Thinking"],
+];
 
 export type View = "css" | "canvas" | "figure";
 export type Level = "clear" | "thick" | "solid";
@@ -41,6 +53,7 @@ export function TrialBar(props: {
   set: (patch: Partial<TrialState>) => void;
 }) {
   const { state: s, set } = props;
+  const fig = useFigureStatus();
   const toggle = (on: boolean, label: string, onClick: () => void) => (
     <button type="button" className={`tog${on ? " on" : ""}`} onClick={onClick}>
       {label}
@@ -85,6 +98,33 @@ export function TrialBar(props: {
           set({ seeThrough: !s.seeThrough }),
         )}
         {toggle(s.hud, "F8 HUD", () => set({ hud: !s.hud }))}
+      </div>
+      <div className="bar-row bar-row-2" data-tauri-drag-region>
+        <span className="fig-label">Figure</span>
+        {FIGURE_STATES.map(([st, key, label]) => (
+          <button
+            type="button"
+            key={st}
+            className={`tog${fig.state === st ? " on" : ""}`}
+            onClick={() => setFigureState(st)}
+          >
+            {key} {label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`tog${fig.speaking ? " on" : ""}`}
+          onClick={figureSpeak}
+        >
+          Alt S Speak
+        </button>
+        {fig.phase !== "ready" && (
+          <span className="fig-status">{fig.phase}</span>
+        )}
+        <span className="sp" />
+        <span className="hud" title="The renderer WebGL reports">
+          WebGL: {webglRenderer()}
+        </span>
       </div>
       {s.hud && (
         <div className="hud-row">

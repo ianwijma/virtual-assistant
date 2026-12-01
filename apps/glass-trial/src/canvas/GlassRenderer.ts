@@ -1,0 +1,333 @@
+import {
+  Camera,
+  LinearFilter,
+  Mesh,
+  PlaneGeometry,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+  Vector4,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from "three";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import type { FigureStage } from "../figure/stage";
+import type { GlassRect } from "../glass/registry";
+import {
+  BACKDROP_FRAG,
+  BLIT_FRAG,
+  BLUR_FRAG,
+  DOWN_FRAG,
+  FULL_VERT,
+  GLASS_FRAG,
+  RECT_VERT,
+} from "./shaders";
+import type { GlassTokens, Rgba } from "./tokens";
+
+export interface FrameInput {
+  rects: readonly GlassRect[];
+  tokens: GlassTokens;
+  /** Seconds of the drift; the same instant every frame when motion is off. */
+  time: number;
+  /** The figure's stage and the slot (CSS px) it stands in, if shown. */
+  figure: { stage: FigureStage; slot: DOMRect } | null;
+  /** Debug: draw sharp stripes into the backdrop. */
+  test: boolean;
+}
+
+// The three blobs of src/backdrop/backdrop.css: the centre and half sizes as
+// fractions of the field, how far each drifts (fractions of its own size),
+// its scale at the far end, and the length of one way (seconds).
+const BLOBS = [
+  { c: [0.2, 0.2], r: [0.4, 0.55], to: [0.4, 0.3], s: 1.15, dur: 38 },
+  { c: [0.845, 0.25], r: [0.375, 0.5], to: [-0.45, 0.4], s: 0.9, dur: 46 },
+  { c: [0.525, 1.1], r: [0.475, 0.45], to: [-0.3, -0.25], s: 1.2, dur: 52 },
+] as const;
+
+/** ease-in-out, alternate: 0 -> 1 -> 0 over twice `dur`. */
+function drift(t: number, dur: number): number {
+  const x = (t / dur) % 2;
+  const p = x < 1 ? x : 2 - x;
+  // cubic-bezier(.42, 0, .58, 1) is close to smootherstep.
+  return p * p * p * (p * (p * 6 - 15) + 10);
+}
+
+function mat(vert: string, frag: string, uniforms: ShaderMaterial["uniforms"]) {
+  const m = new ShaderMaterial({
+    vertexShader: vert,
+    fragmentShader: frag,
+    uniforms,
+    depthTest: false,
+    depthWrite: false,
+  });
+  return m;
+}
+
+function target(w: number, h: number) {
+  return new WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    format: RGBAFormat,
+    type: UnsignedByteType,
+    depthBuffer: false,
+  });
+}
+
+/** One canvas: our backdrop, glass over it, and the figure on top. */
+export class GlassRenderer {
+  readonly renderer: WebGLRenderer;
+  private w = 1; // device pixels
+  private h = 1;
+  private cssW = 1;
+  private cssH = 1;
+  private dpr = 1;
+  private rtScene = target(1, 1);
+  private rtHalf = target(1, 1);
+  private rtQuarter = target(1, 1);
+  private rtBlur = target(1, 1);
+  private rtTmp = target(1, 1);
+  private readonly backdrop: FullScreenQuad;
+  private readonly down: FullScreenQuad;
+  private readonly blur: FullScreenQuad;
+  private readonly composite = new Scene();
+  private readonly camera = new Camera();
+  private readonly blit: Mesh;
+  private readonly quads: Mesh[] = [];
+  private readonly geometry = new PlaneGeometry(2, 2);
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+      premultipliedAlpha: true,
+    });
+    this.renderer.autoClear = false;
+    this.renderer.setClearColor(0x000000, 0);
+
+    this.backdrop = new FullScreenQuad(
+      mat(FULL_VERT, BACKDROP_FRAG, {
+        uBg: { value: new Vector3() },
+        uCol: { value: [0, 1, 2].map(() => new Vector4()) },
+        uCenter: { value: [0, 1, 2].map(() => new Vector2()) },
+        uSize: { value: [0, 1, 2].map(() => new Vector2(1, 1)) },
+        uTest: { value: 0 },
+      }),
+    );
+    this.down = new FullScreenQuad(
+      mat(FULL_VERT, DOWN_FRAG, {
+        tSrc: { value: null },
+        uDst: { value: new Vector2() },
+      }),
+    );
+    this.blur = new FullScreenQuad(
+      mat(FULL_VERT, BLUR_FRAG, {
+        tSrc: { value: null },
+        uDst: { value: new Vector2() },
+        uDir: { value: new Vector2() },
+        uSigma: { value: 1 },
+      }),
+    );
+    this.blit = this.makeQuad(BLIT_FRAG, { tScene: { value: null } });
+  }
+
+  private makeQuad(frag: string, extra: ShaderMaterial["uniforms"]) {
+    const m = mat(RECT_VERT, frag, {
+      uRect: { value: new Vector4() },
+      uRadius: { value: 0 },
+      uRes: { value: new Vector2() },
+      ...extra,
+    });
+    m.transparent = true;
+    m.premultipliedAlpha = true;
+    const q = new Mesh(this.geometry, m);
+    q.frustumCulled = false;
+    this.composite.add(q);
+    return q;
+  }
+
+  /** Size the canvas and the targets. CSS pixels in. */
+  resize(cssW: number, cssH: number) {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.cssW = Math.max(1, cssW);
+    this.cssH = Math.max(1, cssH);
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.cssW, this.cssH, false);
+    this.w = Math.max(1, Math.round(this.cssW * this.dpr));
+    this.h = Math.max(1, Math.round(this.cssH * this.dpr));
+    for (const t of [
+      this.rtScene,
+      this.rtHalf,
+      this.rtQuarter,
+      this.rtBlur,
+      this.rtTmp,
+    ])
+      t.dispose();
+    const q = (n: number) => [Math.ceil(this.w / n), Math.ceil(this.h / n)];
+    this.rtScene = target(this.w, this.h);
+    this.rtHalf = target(q(2)[0], q(2)[1]);
+    this.rtQuarter = target(q(4)[0], q(4)[1]);
+    this.rtBlur = target(q(4)[0], q(4)[1]);
+    this.rtTmp = target(q(4)[0], q(4)[1]);
+  }
+
+  /** Device-pixel rectangle (origin bottom left) of a CSS rectangle. */
+  private px(x: number, y: number, w: number, h: number): Vector4 {
+    return new Vector4(
+      x * this.dpr,
+      (this.cssH - y - h) * this.dpr,
+      w * this.dpr,
+      h * this.dpr,
+    );
+  }
+
+  private run(q: FullScreenQuad, to: WebGLRenderTarget) {
+    this.renderer.setRenderTarget(to);
+    q.render(this.renderer);
+  }
+
+  render(inp: FrameInput) {
+    const { tokens: tk, rects } = inp;
+    const r = this.renderer;
+    const panel = rects.find((x) => x.kind === "panel");
+    const solid = tk.level === "solid";
+    const showBackdrop = !tk.seeThrough && !!panel;
+    const needBlur = showBackdrop && !solid;
+
+    // 1. Our backdrop, over the whole window (the blur reads past the
+    // panel's edge), into the scene target. Nothing in see-through.
+    if (showBackdrop) {
+      const f = panel as GlassRect; // the field is the launcher panel's box
+      const bu = (this.backdrop.material as ShaderMaterial).uniforms;
+      bu.uBg.value = new Vector3(tk.bg[0], tk.bg[1], tk.bg[2]);
+      bu.uTest.value = inp.test ? 1 : 0;
+      const alpha = [tk.backdrop1, tk.backdrop2, tk.backdrop1];
+      const cols: Rgba[] = [tk.backdropA, tk.accent2, tk.backdropA];
+      BLOBS.forEach((b, i) => {
+        const u = drift(inp.time, b.dur);
+        const bw = b.r[0] * 2 * f.width;
+        const bh = b.r[1] * 2 * f.height;
+        const s = 1 + (b.s - 1) * u;
+        const cx = f.x + (b.c[0] + b.to[0] * u * b.r[0] * 2) * f.width;
+        const cy = f.y + (b.c[1] + b.to[1] * u * b.r[1] * 2) * f.height;
+        const [cr, cg, cb, ca] = cols[i];
+        (bu.uCol.value[i] as Vector4).set(cr, cg, cb, alpha[i] * ca);
+        (bu.uCenter.value[i] as Vector2).set(
+          cx * this.dpr,
+          (this.cssH - cy) * this.dpr,
+        );
+        (bu.uSize.value[i] as Vector2).set(
+          (bw / 2) * s * this.dpr,
+          (bh / 2) * s * this.dpr,
+        );
+      });
+      this.run(this.backdrop, this.rtScene);
+    }
+
+    // 2. The blur: halve twice, then a Gaussian in two passes.
+    if (needBlur) {
+      const dst = (t: WebGLRenderTarget) => new Vector2(t.width, t.height);
+      const du = (this.down.material as ShaderMaterial).uniforms;
+      du.tSrc.value = this.rtScene.texture;
+      du.uDst.value = dst(this.rtHalf);
+      this.run(this.down, this.rtHalf);
+      du.tSrc.value = this.rtHalf.texture;
+      du.uDst.value = dst(this.rtQuarter);
+      this.run(this.down, this.rtQuarter);
+      const bu = (this.blur.material as ShaderMaterial).uniforms;
+      bu.uDst.value = dst(this.rtBlur);
+      bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr) / 4);
+      bu.tSrc.value = this.rtQuarter.texture;
+      bu.uDir.value = new Vector2(1, 0);
+      this.run(this.blur, this.rtTmp);
+      bu.tSrc.value = this.rtTmp.texture;
+      bu.uDir.value = new Vector2(0, 1);
+      this.run(this.blur, this.rtBlur);
+    }
+
+    // 3. To the screen: clear, the backdrop, the glass, then the figure.
+    r.setRenderTarget(null);
+    r.setViewport(0, 0, this.cssW, this.cssH);
+    r.setScissorTest(false);
+    r.clear();
+
+    const res = new Vector2(this.w, this.h);
+    let used = 0;
+    const place = (m: Mesh, rect: Vector4, radius: number) => {
+      const u = (m.material as ShaderMaterial).uniforms;
+      u.uRect.value = rect;
+      u.uRadius.value = radius * this.dpr;
+      u.uRes.value = res;
+      m.visible = true;
+    };
+    for (const q of this.composite.children) q.visible = false;
+
+    if (showBackdrop && panel) {
+      const u = (this.blit.material as ShaderMaterial).uniforms;
+      u.tScene.value = this.rtScene.texture;
+      place(
+        this.blit,
+        this.px(panel.x, panel.y, panel.width, panel.height),
+        panel.radius,
+      );
+    }
+    for (const rect of rects) {
+      let q = this.quads[used];
+      if (!q) {
+        q = this.makeQuad(GLASS_FRAG, {
+          tBlur: { value: null },
+          uTint: { value: new Vector4() },
+          uSat: { value: 1 },
+          uBlur: { value: 0 },
+        });
+        q.renderOrder = this.quads.length + 1;
+        this.quads.push(q);
+      }
+      used++;
+      const u = (q.material as ShaderMaterial).uniforms;
+      u.tBlur.value = this.rtBlur.texture;
+      u.uSat.value = tk.saturate;
+      u.uBlur.value = needBlur ? 1 : 0;
+      let tint: Rgba = [0, 0, 0, 0];
+      if (rect.kind === "panel") tint = tk.glassThick;
+      else if (rect.kind === "bar")
+        tint = tk.seeThrough && tk.level === "clear" ? tk.glassThick : tk.glass;
+      // A menu: the DOM paints its (thicker) tint; no blur of the list.
+      (u.uTint.value as Vector4).set(tint[0], tint[1], tint[2], tint[3]);
+      place(q, this.px(rect.x, rect.y, rect.width, rect.height), rect.radius);
+    }
+    r.render(this.composite, this.camera);
+
+    // 4. The figure on top of the glass, crisp, in its slot.
+    const f = inp.figure;
+    if (f && f.slot.width > 8 && f.slot.height > 8) {
+      const { x, y, width, height } = f.slot;
+      const vy = this.cssH - y - height;
+      r.clearDepth();
+      r.setViewport(x, vy, width, height);
+      r.setScissor(x, vy, width, height);
+      r.setScissorTest(true);
+      f.stage.setAspect(width / height);
+      r.render(f.stage.scene, f.stage.camera);
+      r.setScissorTest(false);
+      r.setViewport(0, 0, this.cssW, this.cssH);
+    }
+  }
+
+  dispose() {
+    for (const t of [
+      this.rtScene,
+      this.rtHalf,
+      this.rtQuarter,
+      this.rtBlur,
+      this.rtTmp,
+    ])
+      t.dispose();
+    this.geometry.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+}

@@ -45,13 +45,17 @@ fn main() {
                 .decorations(false)
                 .transparent(!opaque)
                 .build()?;
-            // Test hook for screenshots: run this script once, after start-up.
+            // Test hook for screenshots, debug builds only: run this script
+            // once, after start-up.
+            #[cfg(debug_assertions)]
             if let Ok(script) = std::env::var("GLASS_TRIAL_EVAL") {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_millis(2500));
                     let _ = window.eval(&script);
                 });
             }
+            #[cfg(not(debug_assertions))]
+            let _ = window;
             Ok(())
         })
         .run(tauri::generate_context!())

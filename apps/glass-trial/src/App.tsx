@@ -1,6 +1,7 @@
 import { HeemIconProvider } from "@heem/assets/icons";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { figureSpeak, loadFigure, setFigureState } from "./figure/figure";
 import { TrialBar, type TrialState } from "./trial/TrialBar";
 import { CanvasGlassView } from "./views/CanvasGlassView";
 import { CssGlassView } from "./views/CssGlassView";
@@ -32,6 +33,11 @@ export function App() {
       .catch(() => document.documentElement.classList.add("opaque"));
   }, []);
 
+  // Load the figure at start, so that a view has it at once.
+  useEffect(() => {
+    loadFigure().catch(() => {});
+  }, []);
+
   // The classes of the tokens go on <html>.
   useEffect(() => {
     const c = document.documentElement.classList;
@@ -45,6 +51,20 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        const fig: Record<string, () => void> = {
+          Digit1: () => setFigureState("idle"),
+          Digit2: () => setFigureState("listening"),
+          Digit3: () => setFigureState("thinking"),
+          KeyS: figureSpeak,
+        };
+        const act = fig[e.code];
+        if (act) {
+          e.preventDefault();
+          act();
+          return;
+        }
+      }
       const patch: Record<string, Partial<TrialState> | undefined> = {
         F1: { view: "css" },
         F2: { view: "canvas" },
@@ -70,7 +90,11 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [s, set]);
 
-  const view = { talk: s.talk, seeThrough: s.seeThrough };
+  const view = {
+    talk: s.talk,
+    seeThrough: s.seeThrough,
+    dark: s.scheme === "dark",
+  };
   return (
     <HeemIconProvider small>
       <div className="app">

@@ -400,3 +400,15 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
+- Should the Rust crate of the glass trial stand outside the Cargo
+  workspace? Suggested answer: yes. `apps/glass-trial/src-tauri` is a crate
+  on its own, with its own `Cargo.lock` and a throwaway identifier,
+  `dev.heem.glass-trial`. Its dependencies are not declared at the root,
+  and the workspace's checks and `cargo deny` do not cover it. The trial
+  is removed once the glass is chosen, and the desktop shell (S4) brings
+  Tauri into the workspace.
+- Should a built copy of the axolotl be kept in git for the glass trial?
+  Suggested answer: yes, until the trial is removed.
+  `apps/glass-trial/public/figure` holds `axolotl.vrm` (1.3 MB) and three
+  clips, built from `figures/axolotl`, because CI has no Blender. The
+  figure package (S7) decides how built figures are packaged.

@@ -67,6 +67,32 @@ export function startHud() {
   });
 }
 
+let rendererName: string | null = null;
+
+/**
+ * Which renderer WebGL reports. WebGL can fall back to software drawing with
+ * no error, so the owner must be able to see it (llvmpipe, SwiftShader).
+ */
+export function webglRenderer(): string {
+  if (rendererName !== null) return rendererName;
+  rendererName = "unknown";
+  try {
+    const gl = document.createElement("canvas").getContext("webgl2");
+    if (gl) {
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = ext
+        ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+        : undefined;
+      if (typeof name === "string" && name) rendererName = name;
+      else rendererName = "unknown";
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    } else rendererName = "none (WebGL 2 did not start)";
+  } catch {
+    rendererName = "unknown";
+  }
+  return rendererName;
+}
+
 export function readHud() {
   const dts = frames.map((f) => f.dt);
   const span =
@@ -79,6 +105,7 @@ export function readHud() {
     keyCount: keyMs.length,
     firstPaintMs: stats.firstPaintMs,
     firstPaintFrom: stats.firstPaintFrom,
+    renderer: webglRenderer(),
     webkit: /AppleWebKit\/([\d.]+)/.exec(navigator.userAgent)?.[1] ?? "?",
   };
 }
