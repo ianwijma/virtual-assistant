@@ -112,6 +112,13 @@ the owner.
     owner says so. Until then the owner reviews and merges each one.
     [kick-off], [plan]
 
+10. Reading: "updating the page" means that a thread sets the state of
+    its own part on the build plan page, ready for review and then
+    merged, with a link to its pull request. The page records "merged"
+    for each part today. It has no state for "ready for review" and no
+    place for a link yet; the first thread that needs them adds them.
+    [kick-off]
+
 ## 1. Now
 
 None at the moment.
@@ -120,15 +127,15 @@ None at the moment.
 
 ### Described screens
 
-10. Which base components does the catalog hold at the first release, and
+11. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-11. How is what a person enters in a composed card checked and sent back to
+12. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-12. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+13. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
 
@@ -138,7 +145,7 @@ None at the moment.
 
 ### Data and settings
 
-13. Sealed data and a password manager, after the first release: data
+14. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
@@ -154,13 +161,13 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-14. Where the translations live, when a second language is added. English
+15. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-15. Which web address does the project use? heem.com, heem.app, heem.nl
+16. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
 
@@ -195,7 +202,7 @@ product, not a complete study.
 
 ### Data and settings
 
-16. Whether audio on the same connection is fast enough, or needs a
+17. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -208,16 +215,16 @@ product, not a complete study.
 
 ### Voice and the character
 
-17. Which model matches a speaker, and is its licence fit for hardware
+18. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-18. Which small model finds the wake word in a stream, after the first
+19. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-19. How is a tag lined up with the moment in the speech where it stands,
+20. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -234,14 +241,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-20. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+21. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-21. Do passkeys work with the server's own certificate? They need a secure
+22. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-22. What does the renderer cost in time against plain React? This is
+23. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -257,7 +264,7 @@ detail.
 
 ### The glass
 
-23. Can the launcher find out how bright the windows behind it are? This
+24. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -268,7 +275,7 @@ detail.
 
 ### Shape, spacing and icons
 
-24. Which icons are added to the set? Builders missed: a phone (a call),
+25. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -278,18 +285,18 @@ detail.
 
 ### Tokens and components
 
-25. Email, note, feedback preview and media player cards
+26. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-26. Should the tablet's welcome step have the languages and the language
+27. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-27. Should a bar over text be more solid where glass cannot be blurred?
+28. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-28. What does a touch on the person's chip during a call offer? The tablet
+29. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -299,13 +306,13 @@ detail.
 
 ### The clients
 
-29. How does a person reach the settings of the voice page, which has no
+30. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-30. What fills the last place of the idle tablet's shelf? The glance bar
+31. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-31. What does the All chip open in the launcher? The launcher head page
+32. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual

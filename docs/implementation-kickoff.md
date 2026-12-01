@@ -66,9 +66,13 @@ A goal that says "by the rules" means these.
     before and after side by side, in the thread and in the pull
     request. Use a film only where it is really needed, such as for
     movement.
-11. **You are done** when the "Done when" of your package holds on your
-    branch, CI passes and the pull request is ready for the owner. Say
-    what you verified and what you did not.
+11. **Update the build plan page.** Bring your part up to date on
+    [the Heem Build Plan](#the-build-plan-page) when your pull request
+    is ready, and again when it is merged.
+12. **You are done** when the "Done when" of your package holds on your
+    branch, CI passes, the build plan page is up to date and the pull
+    request is ready for the owner. Say what you verified and what you
+    did not.
 
 ## Rules for a research thread
 
@@ -83,12 +87,35 @@ A goal that says "by the rules" means these.
    question.
 5. Open a pull request into `develop` and have it reviewed. The owner
    merges it.
+6. Update [the build plan page](#the-build-plan-page), as a building
+   thread does.
 
 ## Rules for a design thread
 
 Follow "Previews" and "Design work" in `AGENTS.md`: narrow to wide,
 several designs of one thing first, a preview before every question,
-four items at a time.
+four items at a time. Update
+[the build plan page](#the-build-plan-page), as a building thread does.
+
+## The build plan page
+
+The Heem Build Plan is a page that shows every part of the plan and
+what can start next:
+<https://claude.ai/artifact/7QZYoxQqhskwZCwkJxurtQ>. Every thread keeps
+its own part on it up to date, so the owner sees the state of the build
+in one place.
+
+- Read the page first and build on the version that is there. Another
+  thread may have changed it since you last looked.
+- Change only your own part: its state, and the link to your pull
+  request. When your package changed what the part builds, owns or
+  needs, bring that in step with
+  [the work packages](implementation-packages.md) too.
+- Update it when your pull request is ready for the owner, and again
+  when it is merged. A part with `"merged": true` in the page's data
+  shows as merged, and what waits for it shows as able to start.
+- Change the state only. Do not redraw or rewrite the page.
+- Publish to the same address. Do not make a second page.
 
 ## Wave 0: can start now
 
@@ -766,3 +793,8 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
+- Reading: "updating the page" means that a thread sets the state of its
+  own part on the build plan page, ready for review and then merged,
+  with a link to its pull request. The page records "merged" for each
+  part today. It has no state for "ready for review" and no place for a
+  link yet; the first thread that needs them adds them.
