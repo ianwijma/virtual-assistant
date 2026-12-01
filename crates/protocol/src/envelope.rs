@@ -14,7 +14,10 @@ use ts_rs::TS;
 pub struct MessageId(pub u32);
 
 /// Hands out message ids for one connection. The first id is 1.
-#[derive(Clone, Debug, Default)]
+///
+/// It cannot be cloned: every sender on a connection shares the one
+/// counter, so that no id is given out twice.
+#[derive(Debug, Default)]
 pub struct MessageIds {
     last: u32,
 }
@@ -56,7 +59,6 @@ pub struct Envelope {
     #[ts(optional)]
     pub re: Option<MessageId>,
     /// The message's own fields. Their shape depends on `type`.
-    #[serde(default)]
     #[ts(type = "unknown")]
     pub body: serde_json::Value,
 }
