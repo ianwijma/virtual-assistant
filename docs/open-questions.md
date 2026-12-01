@@ -344,6 +344,7 @@ detail.
 [notifications]: design/technical/server/notifications-and-routing.md
 [ai providers]: design/technical/server/ai-providers.md
 [modules]: design/technical/modules/README.md
+[bridge]: design/technical/clients/bridge.md
 [clients]: design/technical/clients/README.md
 [desktop]: design/technical/clients/desktop.md
 [mobile]: design/technical/clients/mobile.md

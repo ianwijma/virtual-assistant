@@ -36,7 +36,7 @@ Status: draft. Nothing here is built yet.
 | Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md), [character control](voice/character-control.md) |
 | Figure | [figure/README.md](figure/README.md) | [figure data](figure/figure-data.md), [animation](figure/animation.md), [rendering](figure/rendering.md), [standards](figure/standards.md) |
 | Modules | [modules/README.md](modules/README.md) | None yet; the first five are named there |
-| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md) |
+| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | |
 | Project | | [repository layout](repository.md), [licensing and hardware](licensing-and-hardware.md), [design tokens and bundled assets](design-tokens.md) |
 
