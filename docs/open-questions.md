@@ -124,52 +124,20 @@ the owner.
     work package of the server says a device "reconnects with its key",
     this credential is meant. [pairing]
 
-12. Eleven pairs of the agreed colours miss the contrast of 4.5 to 1,
-    all in light. The check of 28 November measured against the
-    untinted `bg`; with the 3% of the accent in `bg` these fall short:
-    Blossom as text on `bg` (3.70), white text on Blossom (4.19), Cherry
-    as text on `bg` (4.35), Tide as text on `bg` (4.40), and `success`
-    on `bg` under each of the seven accents (4.36 to 4.45). Which
-    colours change? Until this is answered the check in CI lists these
-    eleven as known and fails on any other pair, or when one of them
-    gets worse. (from 6. Visual design) [tokens], [design tokens]
-
-    Suggested answer: darken four light values by the smallest step that
-    passes, keeping hue and strength: Blossom `#D6457F` to `#C43370`,
-    Cherry `#D0343C` to `#CD313A`, Tide `#0B74B8` to `#0772B6`, and
-    `success` `#1B7F45` to `#167C42`. The logo keeps Tide as it is drawn
-    until it is drawn properly.
-
-13. Where is the Storybook published? The design says CI publishes it
-    as a web page with every release candidate. (from 3. Later)
-    [repository]
-
-    Suggested answer: for now it is attached to each release candidate
-    as an archive to download, which is built. A live page on GitHub
-    Pages is set up when the repository is public.
-
-14. The logo files now sit in two places: `assets/` at the root, which
-    the README shows, and `packages/assets/logo`, which the clients
-    bundle. Which one stays? (from 3. Later) [repository],
-    [design tokens]
-
-    Suggested answer: `packages/assets/logo` stays, the root `assets/`
-    folder goes, and the README points at the package.
-
-15. Reading: the first set of sounds is three plain tones: a
+12. Reading: the first set of sounds is three plain tones: a
     notification, an alarm that also serves a timer and is repeated
     while it rings, and the tone when an assistant starts to listen.
     "Feedback" names no event of its own yet, so it has no sound.
     [motion], [design tokens]
 
-16. Reading: a build tool's data under CC BY 4.0 (`caniuse-lite`, which
+13. Reading: a build tool's data under CC BY 4.0 (`caniuse-lite`, which
     Storybook brings in) is allowed, as it is not shipped, allows
     commercial use and is compatible with GPLv3. Three permissive
     licences that Storybook's tools and Motion bring in are allowed for
     TypeScript packages on the same grounds: 0BSD, BSD-2-Clause and Blue
     Oak 1.0.0. [licensing]
 
-17. Reading: now that the token source exists, it holds the values.
+14. Reading: now that the token source exists, it holds the values.
     The visual tokens document describes them, and the web form
     `examples/tokens.css` stays for the example pages and is kept in
     step with the source by hand. The source follows `tokens.css` where
@@ -186,23 +154,23 @@ None at the moment.
 
 ### Described screens
 
-12. Which base components does the catalog hold at the first release, and
+15. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-13. How is what a person enters in a composed card checked and sent back to
+16. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-14. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+17. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
-15. Where does the admin panel keep its credential? It is a device of the
+18. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 
 ### Speech
 
-16. What does a binary audio message carry beside the samples: which
+19. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
 
@@ -210,11 +178,11 @@ None at the moment.
 
 ### Data and settings
 
-17. Sealed data and a password manager, after the first release: data
+20. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-18. How often is a ping sent, and after how long without an answer does a
+21. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -228,16 +196,21 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-19. Where the translations live, when a second language is added. English
+22. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-20. Which web address does the project use? heem.com, heem.app, heem.nl
+23. How do the type sizes follow the text size set on the device? The
+    sizes are in pixels, as on the approved pages, which a larger
+    default text size in a browser does not change. They could be
+    written in `rem`, or each client could scale them from the device's
+    setting. [design tokens]
+24. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-21. How does the core wait, for a time-out or the next ping, without a
+25. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -272,7 +245,7 @@ product, not a complete study.
 
 ### Data and settings
 
-22. Whether audio on the same connection is fast enough, or needs a
+26. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -285,16 +258,16 @@ product, not a complete study.
 
 ### Voice and the character
 
-23. Which model matches a speaker, and is its licence fit for hardware
+27. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-24. Which small model finds the wake word in a stream, after the first
+28. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-25. How is a tag lined up with the moment in the speech where it stands,
+29. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -311,14 +284,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-26. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+30. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-27. Do passkeys work with the server's own certificate? They need a secure
+31. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-28. What does the renderer cost in time against plain React? This is
+32. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -334,7 +307,7 @@ detail.
 
 ### The glass
 
-29. Can the launcher find out how bright the windows behind it are? This
+33. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -345,7 +318,7 @@ detail.
 
 ### Shape, spacing and icons
 
-30. Which icons are added to the set? Builders missed: a phone (a call),
+34. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -355,18 +328,18 @@ detail.
 
 ### Tokens and components
 
-31. Email, note, feedback preview and media player cards
+35. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-32. Should the tablet's welcome step have the languages and the language
+36. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-33. Should a bar over text be more solid where glass cannot be blurred?
+37. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-34. What does a touch on the person's chip during a call offer? The tablet
+38. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -376,13 +349,13 @@ detail.
 
 ### The clients
 
-35. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-36. What fills the last place of the idle tablet's shelf? The glance bar
+40. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-37. What does the All chip open in the launcher? The launcher head page
+41. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual

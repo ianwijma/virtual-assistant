@@ -84,8 +84,10 @@ For TypeScript:
   component of the library has its stories, which is how a component is
   checked against its approved page. The library is written so that
   other people can use it to build on top of the project.
-- **Publishing.** CI publishes the Storybook as a web page with every
-  release candidate. The library goes to npm after the first release,
+- **Publishing.** CI publishes the Storybook with every release
+  candidate, in two forms: a live web page on GitHub Pages, at
+  <https://ianwijma.github.io/virtual-assistant/>, and an archive
+  attached to the release. A dry run publishes neither. The library goes to npm after the first release,
   when the owner has reviewed it, as for our crates.
 
 For Rust:
@@ -376,18 +378,6 @@ Assumed:
 
 ## Open questions
 
-- Where is the Storybook published? The design says CI publishes it as
-  a web page with every release candidate.
-
-  Suggested answer: for now it is attached to each release candidate as
-  an archive to download, which is built. A live page on GitHub Pages
-  is set up when the repository is public.
-- The logo files now sit in two places: `assets/` at the root, which
-  the README shows, and `packages/assets/logo`, which the clients
-  bundle. Which one stays?
-
-  Suggested answer: `packages/assets/logo` stays, the root `assets/`
-  folder goes, and the README points at the package.
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.

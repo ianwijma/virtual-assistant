@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.svg" alt="" width="128">
+  <img src="packages/assets/logo/icon.svg" alt="" width="128">
 </p>
 
 # Virtual Assistant
@@ -32,7 +32,7 @@ plan for the first release is agreed. Building has not started yet.
   what we learned from the earlier voice assistant project.
 - [docs/README.md](docs/README.md): how the documents are organised.
 
-- [assets/](assets/README.md): the project icon.
+- [packages/assets/logo/](packages/assets/logo/README.md): the project icon.
 
 ## Licence
 

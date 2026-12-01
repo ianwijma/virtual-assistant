@@ -17,8 +17,9 @@ run-name: Release ${{ inputs.version_bump }} ${{ inputs.release_type }}${{ input
 # 3. `version` sets the version in Cargo.toml and Cargo.lock, commits it to the
 #    default branch and pushes the `vX.Y.Z[-rc.N]` tag. There is no approval
 #    step: starting the workflow is the approval.
-# 4. `server` builds the tag, 2 architectures. 5. `publish` creates the GitHub
-#    release with the files.
+# 4. `server` builds the tag, 2 architectures. `storybook` builds the
+#    Storybook. 5. `publish` creates the GitHub release with the files.
+# 6. `pages` puts the Storybook on GitHub Pages, after `publish`.
 #
 # A dry run does everything except push and publish: `server` builds the
 # current commit with the new version applied, and uploads the files as
@@ -359,3 +360,32 @@ jobs:
               --title "$title" \
               --notes "$notes"
           fi
+
+  # The Storybook as a live page, for every real release (not a dry run).
+  pages:
+    name: Storybook page
+    needs: [storybook, publish]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: storybook
+          path: dist
+
+      - name: Unpack
+        run: tar -xzf dist/heem-storybook-*.tar.gz -C dist
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/storybook-static
+
+      - uses: actions/deploy-pages@v5
+        id: deploy

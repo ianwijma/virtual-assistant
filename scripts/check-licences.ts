@@ -12,18 +12,23 @@ const ALLOWED = new Set([
   "ISC",
   "MPL-2.0",
   "Unicode-3.0",
-  // Fonts only: Inter and JetBrains Mono, see docs/design/technical/design-tokens.md.
-  "OFL-1.1",
-  // Data only: caniuse-lite, a build tool's browser table that Storybook
-  // brings in. It is not shipped. CC BY 4.0 allows commercial use and is
-  // compatible with GPLv3; it asks for attribution.
-  "CC-BY-4.0",
   // Permissive licences that Storybook's tools and Motion bring in. Each
   // allows commercial use and is compatible with GPLv3.
   "0BSD",
   "BlueOak-1.0.0",
   "BSD-2-Clause",
 ]);
+
+// Reviewed licences that are accepted for these packages only.
+const ALLOWED_FOR: Record<string, string> = {
+  // Fonts only: Inter and JetBrains Mono, see docs/design/technical/design-tokens.md.
+  "@fontsource-variable/inter": "OFL-1.1",
+  "@fontsource-variable/jetbrains-mono": "OFL-1.1",
+  // Data only: caniuse-lite, a build tool's browser table that Storybook
+  // brings in. It is not shipped. CC BY 4.0 allows commercial use and is
+  // compatible with GPLv3; it asks for attribution.
+  "caniuse-lite": "CC-BY-4.0",
+};
 
 // SPDX expression: OR binds looser than AND; parentheses are optional.
 export function allowed(expr: string): boolean {
@@ -103,8 +108,14 @@ function licenceOf(pkg: { license?: Lic; licenses?: Lic[] }): string {
 const seen = new Set<string>();
 const found = new Map<string, string>(); // name@version -> licence
 
+// Where each package was found: inside another package's own node_modules
+// (nested), or beside the others (top level, Bun's links included).
+const nestedIds = new Set<string>();
+const topIds = new Set<string>();
+
 // nm is a node_modules directory (or a @scope directory inside one).
-function walk(nm: string) {
+// nested is true inside the node_modules folder of a package.
+function walk(nm: string, nested = false) {
   if (!existsSync(nm)) return;
   const real = realpathSync(nm);
   if (seen.has(real)) return;
@@ -113,7 +124,7 @@ function walk(nm: string) {
     if (entry === ".bin") continue;
     const dir = join(nm, entry);
     if (entry.startsWith("@")) {
-      walk(dir);
+      walk(dir, nested);
     } else if (entry === ".bun") {
       // Bun's store: .bun/<name@version>/node_modules/...
       for (const s of readdirSync(dir)) walk(join(dir, s, "node_modules"));
@@ -122,10 +133,12 @@ function walk(nm: string) {
       if (existsSync(file)) {
         const pkg = JSON.parse(readFileSync(file, "utf8"));
         if (pkg.name && pkg.version && !String(pkg.name).startsWith("@heem/")) {
-          found.set(`${pkg.name}@${pkg.version}`, licenceOf(pkg));
+          const id = `${pkg.name}@${pkg.version}`;
+          found.set(id, licenceOf(pkg));
+          (nested ? nestedIds : topIds).add(id);
         }
       }
-      walk(join(dir, "node_modules"));
+      walk(join(dir, "node_modules"), true);
     }
   }
 }
@@ -173,7 +186,11 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
-const bad = [...found].filter(([, l]) => !l || !allowed(l));
+const bad = [...found].filter(([id, l]) => {
+  if (!l) return true;
+  if (ALLOWED_FOR[id.slice(0, id.lastIndexOf("@"))] === l) return false;
+  return !allowed(l);
+});
 if (bad.length > 0) {
   console.error("npm packages with a missing or disallowed licence:");
   for (const [name, l] of bad) console.error(`  ${name}: ${l || "(none)"}`);
@@ -185,12 +202,18 @@ console.log(
 );
 // A package can carry copies of its own dependencies inside its tarball, at
 // versions the lockfile does not name. Their licences are checked above; they
-// are only listed here.
+// are only listed here. Any other package that is not locked fails.
 const extra = [...found.keys()].filter((id) => !locked.has(id));
-if (extra.length > 0) {
+const bundled = extra.filter((id) => nestedIds.has(id) && !topIds.has(id));
+const stray = extra.filter((id) => !bundled.includes(id));
+if (bundled.length > 0) {
   console.log(
-    `  bundled inside a package, not in the lockfile: ${extra.join(", ")}`,
+    `  bundled inside a package, not in the lockfile: ${bundled.join(", ")}`,
   );
+}
+if (stray.length > 0) {
+  console.error(`Installed but not in the lockfile: ${stray.join(", ")}`);
+  process.exit(1);
 }
 const missing = [...locked].filter((id) => !found.has(id));
 if (missing.length > 0) {

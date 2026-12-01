@@ -63,6 +63,7 @@ const cells = [
 // Ignores the toolbar: each cell sets its own scheme and density.
 export const LightAndDarkBothDensities: Story = {
   name: "Light and dark, both densities",
+  parameters: { ownScheme: true },
   render: () => (
     <div className="grid grid-cols-2 gap-4">
       {cells.map((cell) => (

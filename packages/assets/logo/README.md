@@ -1,10 +1,10 @@
-# Assets
+# Logo
 
 The project icon: the glass drop, a speech bubble that is also a head,
 with two eyes. It is drawn as clear glass with a bright edge and a glow
 inside. This is "D2. Glass drop" on
-[the second logo board](../docs/design/visual/examples/logo-board-2.html),
-and it is decided in [identity](../docs/design/visual/identity.md). The
+[the second logo board](../../../docs/design/visual/examples/logo-board-2.html),
+and it is decided in [identity](../../../docs/design/visual/identity.md). The
 name "Heem" is accepted. The icon is a candidate, to be drawn properly. It
 has no lettering.
 
@@ -17,7 +17,7 @@ has no lettering.
 ## Colours
 
 The colours are Tide, the accent a new household starts with (see
-[colour](../docs/design/visual/colour.md)).
+[colour](../../../docs/design/visual/colour.md)).
 
 | Part | Hex | Token |
 |---|---|---|

@@ -38,10 +38,21 @@ impl Pair {
         })
     }
 
-    /// `var(--name)` when the value is an alias of a token that has a CSS name.
-    fn alias_var(&self, value: &Node) -> Option<String> {
-        let target = self.light.get(alias_path(value)?)?;
-        Some(format!("var(--{})", target.css()?))
+    /// `var(--name)` when the value is an alias of a token that has a CSS
+    /// name. When light and dark point at different tokens, each gets its own
+    /// variable inside `light-dark()`.
+    fn alias_var(&self, light: &Node, dark: &Node) -> Option<String> {
+        let (l, d) = (alias_path(light)?, alias_path(dark)?);
+        let var = |flat: &Flat, path: &str| Some(format!("var(--{})", flat.get(path)?.css()?));
+        if l == d {
+            var(&self.light, l)
+        } else {
+            Some(format!(
+                "light-dark({}, {})",
+                var(&self.light, l)?,
+                var(&self.dark, d)?
+            ))
+        }
     }
 
     /// The CSS value of a token, or `None` when this input has no such token.
@@ -49,7 +60,7 @@ impl Pair {
         let (Some(l), Some(d)) = (self.light.get(path), self.dark.get(path)) else {
             return Ok(None);
         };
-        if let Some(var) = self.alias_var(&l.value) {
+        if let Some(var) = self.alias_var(&l.value, &d.value) {
             return Ok(Some(var));
         }
         let value = match l.ty.as_str() {
@@ -66,7 +77,9 @@ impl Pair {
         let (Some(l), Some(d)) = (self.light.get(path), self.dark.get(path)) else {
             return Ok(None);
         };
-        if matches!(l.ty.as_str(), "color" | "shadow") || self.alias_var(&l.value).is_some() {
+        if matches!(l.ty.as_str(), "color" | "shadow")
+            || self.alias_var(&l.value, &d.value).is_some()
+        {
             return Ok(None);
         }
         let (a, b) = (plain(&self.light, l)?, plain(&self.dark, d)?);
@@ -204,19 +217,26 @@ fn typography(flat: &Flat, value: &Node) -> Result<String, String> {
             .get(key)
             .ok_or_else(|| format!("typography: no {key}"))
     };
-    let size = need("fontSize")?
+    let font_size = need("fontSize")?;
+    let size = font_size
         .get("value")
         .and_then(Node::num)
         .ok_or("bad fontSize")?;
+    let unit = font_size
+        .get("unit")
+        .and_then(Node::str)
+        .ok_or("bad fontSize")?;
     let weight = need("fontWeight")?.num().ok_or("bad fontWeight")?;
     let ratio = need("lineHeight")?.num().ok_or("bad lineHeight")?;
+    // The Design Tokens format requires it. The `font` shorthand cannot hold it.
+    need("letterSpacing")?;
     let line = if ratio.fract() == 0.0 {
         num(ratio)
     } else {
-        format!("{}px", num((size * ratio * 1000.0).round() / 1000.0))
+        format!("{}{unit}", num((size * ratio * 1000.0).round() / 1000.0))
     };
     Ok(format!(
-        "{} {}px/{line} {}",
+        "{} {}{unit}/{line} {}",
         num(weight),
         num(size),
         family(flat, need("fontFamily")?)?
@@ -383,8 +403,12 @@ pub fn generate(src: &Source) -> Result<String, String> {
             .iter()
             .filter(|t| t.css().is_some() && !t.is_derived())
         {
+            // The tokens the accent modifier sets are written in every class,
+            // even when all accents agree (such as `--on-accent`), so an accent
+            // inside another accent gets its own values.
+            let owned = token.path.starts_with("accent.");
             let changed = pair.render(&token.path)? != default.render(&token.path)?;
-            if changed && !varying.iter().any(|v| v.path == token.path) {
+            if (changed || owned) && !varying.iter().any(|v| v.path == token.path) {
                 varying.push(token);
             }
         }

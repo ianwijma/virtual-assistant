@@ -24,7 +24,9 @@ timing of its own, and a component uses tokens only. See
 - **The build checks the contrast.** Text on each accent, status colour
   and background must reach a contrast of at least 4.5 to 1. It is one
   of the few tests in CI, a small calculation that guards every later
-  change of a colour.
+  change of a colour. It measures on what is really drawn: `bg` with
+  its 3% of the accent, and a plain panel with its tint, under each of
+  the seven accents, in light and dark.
 - **The first token values are agreed** and are tuned when real screens
   are built. The source holds them. [The visual tokens](../visual/tokens.md)
   describe them, and the web form
@@ -128,6 +130,8 @@ is sold. See [licensing and hardware](licensing-and-hardware.md).
 
 - **No client uses the font of its platform.** Text looks the same on
   every device. Text still follows the text size set on the device.
+- **The logo is kept in one place,** `packages/assets/logo`, which the
+  clients bundle and the README shows.
 - **The tray icon is the solid small form of the logo,** in one colour.
 - **The sounds are plain tones for now,** made by us, and are replaced
   later or before the first release. There are three: a notification,
@@ -145,9 +149,12 @@ Verified on 28 November 2026:
   in October 2025. Its resolver module can hold a light and a dark value
   for one token.
 - Style Dictionary is under the Apache 2.0 licence.
-- The text and accent colours of the first values reach a contrast of at
-  least 4.5 to 1, by calculation. See
-  [the visual tokens](../visual/tokens.md).
+
+Verified on 2 December 2026, by the generator's check:
+
+- Every checked pair reaches a contrast of at least 4.5 to 1, after
+  four light values were darkened a little. The lowest is Cherry as
+  text on `bg`, at 4.50. See [the visual tokens](../visual/tokens.md).
 
 Assumed:
 
@@ -156,26 +163,10 @@ Assumed:
 
 ## Open questions
 
-- Eleven pairs of the agreed colours miss the contrast of 4.5 to 1, all
-  in light. The check of 28 November measured against the untinted
-  `bg`; with the 3% of the accent in `bg` these fall short: Blossom as
-  text on `bg` (3.70), white text on Blossom (4.19), Cherry as text on
-  `bg` (4.35), Tide as text on `bg` (4.40), and `success` on `bg` under
-  each of the seven accents (4.36 to 4.45). Which colours change? Until
-  this is answered the check in CI lists these eleven as known and
-  fails on any other pair, or when one of them gets worse.
-
-  Suggested answer: darken four light values by the smallest step that
-  passes, keeping hue and strength: Blossom `#D6457F` to `#C43370`,
-  Cherry `#D0343C` to `#CD313A`, Tide `#0B74B8` to `#0772B6`, and
-  `success` `#1B7F45` to `#167C42`. The logo keeps Tide as it is drawn
-  until it is drawn properly.
-- The logo files now sit in two places: `assets/` at the root, which
-  the README shows, and `packages/assets/logo`, which the clients
-  bundle. Which one stays?
-
-  Suggested answer: `packages/assets/logo` stays, the root `assets/`
-  folder goes, and the README points at the package.
+- How do the type sizes follow the text size set on the device? The
+  sizes are in pixels, as on the approved pages, which a larger default
+  text size in a browser does not change. They could be written in
+  `rem`, or each client could scale them from the device's setting.
 - Reading: the first set of sounds is three plain tones: a
   notification, an alarm that also serves a timer and is repeated while
   it rings, and the tone when an assistant starts to listen. "Feedback"
