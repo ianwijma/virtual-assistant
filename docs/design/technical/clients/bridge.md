@@ -34,9 +34,9 @@ Status: draft. The first version is built.
   before a page listens is kept, and handed over in order once it does.
   The page itself keeps at most 1,000 messages that no listener has
   taken yet, and drops the oldest beyond that.
-- **Nothing is lost when a page goes away.** When a page of the app
-  reloads or closes its bridge, the core's messages are kept again
-  until the page listens once more.
+- **Messages wait while a page is away.** Once the app sees that a
+  page reloads, or has handled the page closing its bridge, the core's
+  messages are kept again until the page listens once more.
 - **In TypeScript there is one `Bridge`:** send, request (send and wait
   for the answer), subscribe, on (one type) and close.
 - **A UI checks the core with `health.ping`,** the message a device
