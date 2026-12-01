@@ -362,18 +362,16 @@ jobs:
           fi
 
   # The Storybook as a live page, for every real release (not a dry run).
-  pages:
-    name: Storybook page
+  # Two jobs: in v0.0.1-rc.0 the deploy step did not yet see the artifact that
+  # the same job had just uploaded. The artifact is made after `publish`, so
+  # that `publish` does not attach it to the release. It is kept for 30 days,
+  # so that a failed `pages` job can be re-run.
+  pages-artifact:
+    name: Storybook page artifact
     needs: [storybook, publish]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -386,6 +384,19 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/storybook-static
+          retention-days: 30
 
+  pages:
+    name: Storybook page
+    needs: pages-artifact
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v5
         id: deploy
