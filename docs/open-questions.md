@@ -124,6 +124,43 @@ the owner.
     work package of the server says a device "reconnects with its key",
     this credential is meant. [pairing]
 
+12. Suggested answer: a UI checks the core with `health.ping`, the
+    message a device checks the server with, and the core answers
+    `health.pong` itself. Until the core has logic of its own, a
+    stand-in behind the bridge answers only this message. The question:
+    what does the core answer itself, so that a UI can tell the bridge
+    works? (from 2. Next) [bridge]
+
+13. Suggested answer: the bridge carries one envelope as JSON text in
+    each direction. In Rust the core sits behind one trait: it gets
+    every message from the UI, and a handle with which it sends to the
+    UI at any time. A message for the UI that is made before a page
+    listens is kept, and handed over in order once it does. In
+    TypeScript there is one `Bridge` with send, request (send and wait
+    for the answer), subscribe, on (one type) and close. An adapter only
+    carries text. The question: what shape does the bridge have?
+    (from 2. Next) [bridge]
+
+14. Suggested answer: in the mock the page plays the device. When the
+    page sends a message, the mock moves to the next device message of
+    that type in the recording and delivers the server's messages
+    around it, with `re` pointing at the page's own message. It can
+    also deliver every server message at once, for a story that only
+    wants the data. A dropped connection in the recording is passed
+    over, since no message tells a UI about the connection yet. The
+    question: how does the mock replay the reference conversation?
+    (from 2. Next) [bridge]
+
+15. Suggested answer: the Tauri glue is in `crates/bridge` behind a
+    Cargo feature that is off by default, since CI has no WebKitGTK;
+    the desktop shell switches it on. The demo that sends one message
+    round is in `packages/bridge/demo`, with its small Tauri app
+    outside the Cargo workspace. It is removed once the desktop shell
+    and the admin panel exist. The licences of Tauri's own dependencies
+    are checked when the desktop shell brings Tauri into the workspace.
+    The question: where do the Tauri glue and the demo live?
+    (from 2. Next) [bridge]
+
 ## 1. Now
 
 None at the moment.
@@ -132,23 +169,23 @@ None at the moment.
 
 ### Described screens
 
-12. Which base components does the catalog hold at the first release, and
+16. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-13. How is what a person enters in a composed card checked and sent back to
+17. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-14. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+18. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
    or one canvas that draws the blur on the graphics card? The owner
    chooses after the first build task. [desktop], [glass], [clients]
-15. Where does the admin panel keep its credential? It is a device of the
+19. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 
 ### Speech
 
-16. What does a binary audio message carry beside the samples: which
+20. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
 
@@ -156,11 +193,11 @@ None at the moment.
 
 ### Data and settings
 
-17. Sealed data and a password manager, after the first release: data
+21. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-18. How often is a ping sent, and after how long without an answer does a
+22. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -174,16 +211,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-19. Where the translations live, when a second language is added. English
+23. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-20. Which web address does the project use? heem.com, heem.app, heem.nl
+24. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-21. How does the core wait, for a time-out or the next ping, without a
+25. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -218,7 +255,7 @@ product, not a complete study.
 
 ### Data and settings
 
-22. Whether audio on the same connection is fast enough, or needs a
+26. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -231,16 +268,16 @@ product, not a complete study.
 
 ### Voice and the character
 
-23. Which model matches a speaker, and is its licence fit for hardware
+27. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-24. Which small model finds the wake word in a stream, after the first
+28. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-25. How is a tag lined up with the moment in the speech where it stands,
+29. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -257,14 +294,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-26. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+30. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-27. Do passkeys work with the server's own certificate? They need a secure
+31. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-28. What does the renderer cost in time against plain React? This is
+32. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -280,7 +317,7 @@ detail.
 
 ### The glass
 
-29. Can the launcher find out how bright the windows behind it are? This
+33. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -291,7 +328,7 @@ detail.
 
 ### Shape, spacing and icons
 
-30. Which icons are added to the set? Builders missed: a phone (a call),
+34. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -301,18 +338,18 @@ detail.
 
 ### Tokens and components
 
-31. Email, note, feedback preview and media player cards
+35. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-32. Should the tablet's welcome step have the languages and the language
+36. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-33. Should a bar over text be more solid where glass cannot be blurred?
+37. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-34. What does a touch on the person's chip during a call offer? The tablet
+38. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -322,13 +359,13 @@ detail.
 
 ### The clients
 
-35. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-36. What fills the last place of the idle tablet's shelf? The glance bar
+40. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-37. What does the All chip open in the launcher? The launcher head page
+41. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -344,6 +381,7 @@ detail.
 [notifications]: design/technical/server/notifications-and-routing.md
 [ai providers]: design/technical/server/ai-providers.md
 [modules]: design/technical/modules/README.md
+[bridge]: design/technical/clients/bridge.md
 [clients]: design/technical/clients/README.md
 [desktop]: design/technical/clients/desktop.md
 [mobile]: design/technical/clients/mobile.md

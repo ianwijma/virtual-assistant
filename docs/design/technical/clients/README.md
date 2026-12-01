@@ -209,6 +209,8 @@ what holds the UI.
 | Admin panel | A web application, served by the server. The Rust data layer runs in the page, compiled to WebAssembly, and speaks the message interface to the server over a WebSocket |
 | Voice page (later) | A web page that runs the same Rust core in the browser as the admin panel. See [voice page](web-voice.md) |
 
+- **The UI reaches the core through the bridge,** the one message
+  interface. See [the bridge](bridge.md).
 - **Every client shares the same Rust data layer.** In the apps it runs
   inside Tauri. In the admin panel it runs as WebAssembly in the page, so
   the browser build of the core is part of the first release. See

@@ -1,0 +1,16 @@
+[package]
+name = "heem-bridge-demo"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Not a member of the root workspace: the demo is a harness that is removed later.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+heem-bridge = { path = "../../../../crates/bridge", features = ["tauri"] }
+tauri = { version = "2.13.0", features = [] }

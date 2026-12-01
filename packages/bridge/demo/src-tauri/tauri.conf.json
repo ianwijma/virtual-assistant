@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Heem bridge demo",
+  "version": "0.0.0",
+  "identifier": "app.heem.bridge-demo",
+  "build": {
+    "beforeDevCommand": "bun run --filter @heem/bridge demo:dev",
+    "devUrl": "http://localhost:5199",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "Heem bridge demo", "width": 900, "height": 600 }],
+    "security": { "csp": null }
+  },
+  "bundle": { "active": false }
+}

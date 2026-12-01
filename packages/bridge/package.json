@@ -15,9 +15,21 @@
     "#heem-bridge-wasm": "./wasm/heem_bridge_wasm.js"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "demo:dev": "vite --config demo/vite.config.ts demo",
+    "demo:build": "vite build --config demo/vite.config.ts demo",
+    "demo:check-browser": "bun demo/check-browser.ts",
+    "demo:check-tauri": "bun demo/check-tauri.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vite": "catalog:"
   }
 }
