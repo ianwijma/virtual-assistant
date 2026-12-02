@@ -12,6 +12,7 @@
   .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
   .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
   .vp-s { width: 100%; max-width: 380px; height: 560px; }
+  .vp-t { width: 100%; max-width: 380px; height: 780px; }
   .vp-l { width: 100%; max-width: 380px; height: 480px; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .col-w { max-width: 520px; }
@@ -23,7 +24,7 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
   <h1>Note card <span class="state">To approve</span></h1>
-  <p>The card of one note, the plain-text entry of Lists. The closed row has a pen, the title, who wrote it and when, and two small buttons: edit, and send to a device. A touch lifts it into a sheet that shows the note on one plain block, with the same two actions in words. It is the checklist card's sibling.</p>
+  <p>The card of one note, the plain-text entry of Lists. The closed row has a pen, the title, who wrote it and when, and two small buttons: edit, and send to a device. A touch lifts it into a sheet that shows the note on one plain block, with the same two actions in words. It is the checklist card's sibling, and in the edit sheet a note can be turned into a checklist and back.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -47,8 +48,20 @@
 
 <section class="spec">
   <h2>Editing</h2>
-  <p>To confirm: editing happens in the same sheet. The title and the text turn into fields; Save is the primary button, with a tick, and Cancel is quiet.</p>
+  <p>Editing happens in the same sheet. The title and the text turn into fields, and <b>Kind</b> sits between them as a segmented control: <b>Note</b> or <b>Checklist</b>. Save is the primary button, with a tick, and Cancel is quiet.</p>
   <div class="demo" data-ground="bare" data-k="edit"></div>
+</section>
+
+<section class="spec">
+  <h2>Editing, turned into a checklist</h2>
+  <p>Choosing <b>Checklist</b> turns each line of the note into an item with the round tick, still editable in place, and ends with the row <b>Add an item</b>. The changed dot sits after Kind. Ticking an item here marks it done, as in the checklist card.</p>
+  <div class="demo" data-ground="bare" data-k="kind"></div>
+</section>
+
+<section class="spec">
+  <h2>Back to a note</h2>
+  <p>Choosing <b>Note</b> again turns the items back into lines. Which ones were ticked is kept, so turning the note into a checklist again shows the same ticks. One quiet line under the text says so.</p>
+  <div class="demo" data-ground="bare" data-k="back"></div>
 </section>
 
 <section class="spec">
@@ -79,6 +92,9 @@
     <tr><td>A line of the note: padding above and below</td><td><code>s-2</code>, a hairline <code>line</code> between lines</td><td>8</td><td>8</td></tr>
     <tr><td>Author line</td><td><code>avatar sm</code>, <code>type-label</code>, <code>text-2</code>, gap <code>s-2</code></td><td>24</td><td>24</td></tr>
     <tr><td>Text field: padding</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
+    <tr><td>Kind: control</td><td colspan="3">Core <a href="../core/segmented.html">segmented</a>, <code>segmented-block</code>, in a <code>field-wrap</code> labelled Kind, <code>s-3</code> from the next field</td></tr>
+    <tr><td>Checklist items in the field: padding; line</td><td><code>s-3</code>; core <a href="../core/checkbox.html">round tick</a>, <code>control-h-sm</code> high</td><td>12 / 32</td><td>12 / 32</td></tr>
+    <tr><td>Hint under the text</td><td colspan="3"><code>field-hint</code>, secondary text</td></tr>
     <tr><td>Large in place: block padding</td><td><code>s-3</code> and <code>s-4</code></td><td>12 / 16</td><td>12 / 16</td></tr>
     <tr><td>Ground</td><td colspan="3">Block <code>surface</code> with a <code>line</code> outline; empty sentence <code>text-2</code></td></tr>
   </table>
@@ -88,6 +104,7 @@
   <h2>Where it is used</h2>
   <ul class="rules">
     <li><b>Lists:</b> a note is an entry beside the checklists, with the same row.</li>
+    <li><b>Kind:</b> a note is turned into a checklist, and back, in its edit sheet; the checklist card's items are the note's lines.</li>
     <li><b>The phone home, the tablet stage and the chat:</b> as every card, see Card.</li>
     <li><b>Described screens:</b> a note is shown by an assistant as this card; a touch opens its sheet.</li>
   </ul>
@@ -113,8 +130,8 @@
   var HEAD = '<div class="sheet-head"><i data-i="pen"></i><span class="t-strong">Saturday plans</span></div>';
   function sheet(inner) { return '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet note-sheet glass-thick">' + X + inner + '</div></div>'; }
   var ACTIONS = '<div class="actions"><span class="btn btn-primary"><i data-i="pencil-simple"></i>Edit</span><span class="btn btn-quiet"><i data-i="devices"></i>Send to a device</span></div>';
-  function view(body, cls, h) {
-    return '<div class="stack" data-k="' + (h || '') + '"><span class="cap-under">' + cls + '</span><div class="vp backdrop vp-s">' + behind() + body + '</div></div>';
+  function view(body, cls, h, tall) {
+    return '<div class="stack" data-k="' + (h || '') + '"><span class="cap-under">' + cls + '</span><div class="vp backdrop ' + (tall ? 'vp-t' : 'vp-s') + '">' + behind() + body + '</div></div>';
   }
   function paper(inner) { return '<div class="sheet-scroll is-end"><div class="note-paper">' + inner + '</div></div>'; }
 
@@ -125,12 +142,28 @@
 
   H.long = view(sheet(HEAD + '<div class="sheet-scroll"><div class="note-paper"><ul class="note-lines">' + lis(LINES.concat(MORE)) + '</ul>' + WHO + '</div></div>' + ACTIONS), 'A long note: the block scrolls, the buttons stay', 3);
 
-  H.edit = view(sheet(HEAD +
-    '<div class="sheet-scroll is-end" style="display:flex;flex-direction:column;gap:var(--s-3)">' +
-    '<div class="field-wrap is-changed"><span class="field-label">Title</span><div class="field"><span class="field-text">Saturday plans</span></div></div>' +
-    '<div class="field-wrap"><span class="field-label">Text</span><div class="field note-ta"><ul class="note-lines">' + lis(LINES).replace('Dad</li>', 'Dad<span class="field-caret"></span></li>') + '</ul></div></div></div>' +
-    '<div class="actions"><span class="btn btn-primary"><i data-i="check"></i>Save</span><span class="btn btn-quiet">Cancel</span></div>'),
-    'To confirm: editing happens in the same sheet', 4);
+  var SAVE = '<div class="actions"><span class="btn btn-primary"><i data-i="check"></i>Save</span><span class="btn btn-quiet">Cancel</span></div>';
+  var TITLE = '<div class="field-wrap is-changed"><span class="field-label">Title</span><div class="field"><span class="field-text">Saturday plans</span></div></div>';
+  function kind(on, changed) {
+    return '<div class="field-wrap' + (changed ? ' is-changed' : '') + '"><span class="field-label">Kind</span><span class="segmented segmented-block"><span class="' + (on ? '' : 'is-on') + '"><span>Note</span></span><span class="' + (on ? 'is-on' : '') + '"><span>Checklist</span></span></span></div>';
+  }
+  var CARET = '<span class="field-caret"></span>';
+  function ticks(a) {
+    return a.map(function (l, i) {
+      var on = (l.indexOf('drill') > -1 || l.indexOf('Bins') > -1) ? ' is-on' : '';
+      return '<span class="check' + on + '"><span class="tick"><i data-i="check"></i></span><span class="check-t">' + l + (i === a.length - 1 ? CARET : '') + '</span></span>';
+    }).join('') + '<span class="check add"><i data-i="plus"></i><span class="check-t">Add an item</span></span>';
+  }
+  function edit(inner) { return sheet(HEAD + '<div class="sheet-scroll is-end" style="display:flex;flex-direction:column;gap:var(--s-3)">' + TITLE + inner + '</div>' + SAVE); }
+  var TEXT = '<div class="field-wrap"><span class="field-label">Text</span><div class="field note-ta"><ul class="note-lines">' + lis(LINES).replace('Dad</li>', 'Dad' + CARET + '</li>') + '</ul></div></div>';
+
+  H.edit = view(edit(kind(false, false) + TEXT), 'Editing', 4, 1);
+
+  H.kind = view(edit(kind(true, true) + '<div class="field-wrap"><span class="field-label">Items</span><div class="field note-ta"><div class="check-list">' + ticks(LINES) + '</div></div></div>'),
+    'Editing, turned into a checklist', 8, 1);
+
+  H.back = view(edit(kind(false, false) + TEXT.replace(/<\/div><\/div>$/, '</div><span class="field-hint">The ticks are kept if you turn it into a checklist again.</span></div>')),
+    'Back to a note', 9, 1);
 
   H.empty = view(sheet(HEAD + paper('<p class="note-empty">Nothing written yet.</p>' + WHO) + ACTIONS), 'An empty note', 5);
 

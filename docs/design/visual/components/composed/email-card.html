@@ -26,14 +26,14 @@
 
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
-  <h1>Email card <span class="state">To approve</span></h1>
-  <p>The card for one new email. The row names the sender and the subject and has one or two small buttons. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
+  <h1>Email card <span class="state">Approved</span></h1>
+  <p>The card for one new email. The row names the sender and the subject and has one small button, Reply, whatever the email holds. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
   <div class="page-tools"></div>
 </header>
 
 <section class="spec">
   <h2>Compact row</h2>
-  <p>The sender leads and the subject is the second line. When a sign-in code was found in the text, the row has <b>Copy code</b> as its one primary button, and <b>Reply</b> beside it. Without a code only a small quiet <b>Reply</b> is left.</p>
+  <p>The sender leads and the subject is the second line. The row has one small quiet <b>Reply</b> button, whatever the email holds. When a sign-in code was found in the text, <b>Copy code</b> is not on the row: it lives in the sheet and in the large form.</p>
   <div class="demo" data-ground="bare" id="d-rows"></div>
 </section>
 
@@ -45,7 +45,7 @@
 
 <section class="spec">
   <h2>Without a code</h2>
-  <p><b>To confirm:</b> with no code and no attachments the sheet has no Copy code button and no chip. Reply is then the one large primary button, and Summarise and Ask a question stay rows.</p>
+  <p>With no code and no attachments the sheet has no Copy code button and no chip. Reply is then the one large primary button, and Summarise and Ask a question stay rows.</p>
   <div class="demo" data-ground="bare" id="d-nocode"></div>
 </section>
 
@@ -65,7 +65,7 @@
   <h2>Measures</h2>
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
-    <tr><td>Row, buttons, large form</td><td colspan="3">As the <a href="card.html">card</a>: row, <code>btn-sm</code> at the end, large in place</td></tr>
+    <tr><td>Row, buttons, large form</td><td colspan="3">As the <a href="card.html">card</a>: row, one <code>btn-sm btn-quiet</code> Reply at the end, large in place</td></tr>
     <tr><td>Sheet</td><td colspan="3">As the <a href="sheet.html">sheet</a>: card sheet, at most 384 wide</td></tr>
     <tr><td>Text of the email: padding; corner</td><td><code>s-3</code>; <code>r-md</code></td><td>12 / 12</td><td>12 / 12</td></tr>
     <tr><td>Text: lines before the cut</td><td><code>type-body</code></td><td>4</td><td>4</td></tr>
@@ -103,7 +103,7 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
   function two(t, s) { return '<span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + s + '</span></span>'; }
   function cls(c) { return c ? ' ' + c : ''; }
 
-  function ends(m) { return m.code ? btn('Copy code', 'primary', 1) + btn('Reply', '', 1) : btn('Reply', 'quiet', 1); }
+  function ends() { return btn('Reply', 'quiet', 1); }
   function row(m, o) {
     o = o || {};
     return '<div class="row row-float card tap is-new' + cls(o.form || 'glass') + (o.lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' +
@@ -145,15 +145,15 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
   function vpi(size, list, sheet) { return vp('', size, list, sheet).replace('backdrop  ', 'backdrop '); }
 
   fill('d-rows', '<div class="opts">' +
-    stack('1. With a code: Copy code and Reply', vpi('vp-r vp-s', row(mA) + other)) +
-    stack('2. Without a code: Reply only, quiet', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
+    stack('1. With a code: Reply; Copy code is in the sheet', vpi('vp-r vp-s', row(mA) + other)) +
+    stack('2. Without a code: the same row', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
 
   fill('d-sheets', '<div class="opts">' +
     stack('3. With a code, text cut, Show more', vpi('vp-s vp-s3', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, {}))) +
     stack('4. After Show more: whole text, Show less', vpi('vp-s vp-s4', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { open: 1 }))) + '</div>');
 
   fill('d-nocode', '<div class="opts">' +
-    stack('5. To confirm: Reply is primary when there is no code', vpi('vp-s vp-s5', row(mB, { lifted: 1 }) + other + other2, head(mB, X) + content(mB, {}))) + '</div>');
+    stack('5. Without a code: Reply is the large button', vpi('vp-s vp-s5', row(mB, { lifted: 1 }) + other + other2, head(mB, X) + content(mB, {}))) + '</div>');
 
   fill('d-big', '<div class="opts">' +
     stack('6. Large in place, in its list, 10 seconds',

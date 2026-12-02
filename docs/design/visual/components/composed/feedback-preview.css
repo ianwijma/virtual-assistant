@@ -4,9 +4,14 @@
   card sheet. Its content is one document: .doc.
   Parts:  .doc (the report as one box of text on a control ground, like a group inside a sheet)
           .doc .meta (the row of chips)  .kv (the facts the app attached by itself, name and value)
+          .facts (the same facts as lines, each with a small quiet remove button at its end: .fact > .k .v .btn)
+          .logs-head (the head line of the logs: the count and a small quiet Open)
           .logs (a piece of the logs, mono, cut after a few lines)
+          .doc-note (one quiet line in the document after a removal: the words and an Undo link)
           .goes (where the report goes: an icon and one or two lines; put .b on the repository name)
           .notice (a line under the sheet's content that explains why the button is off)
+  Logs opened: .sheet.is-logs holds .logs-top (the back link), the title, a .sheet-scroll with .logfull and its .logline
+          lines (a remove X shows on pointing or focus; .is-hover draws one pointed at) and .logs-all at the foot.
   Large in place: put .glass.card.card-big.card-feedback on a card; it holds the same content as the sheet.
   Local custom properties: none.
 */
@@ -17,7 +22,29 @@
 .kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); font: var(--type-mono); margin: 0; }
 .kv dt { color: var(--text-2); }
 .kv dd { margin: 0; color: var(--text); }
+
+/* Facts that can be removed: the same mono lines, a small quiet X at the end of each. */
+.facts { display: grid; grid-template-columns: auto 1fr auto; column-gap: var(--s-3); margin: 0; font: var(--type-mono); }
+.fact { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.fact .k { color: var(--text-2); }
+.fact .v { color: var(--text); min-width: 0; }
+
+.logs-head, .doc-note { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h-sm); font: var(--type-label); color: var(--text-2); }
+.logs-head .btn { margin-left: auto; }
 .logs { font: var(--type-mono); color: var(--text-2); margin: 0; white-space: pre-wrap; overflow: hidden; }
+
+/* The logs in full, in place of the report. */
+.sheet.is-logs { max-height: 85%; }
+.logs-top { display: flex; align-items: center; min-height: var(--control-h-sm); padding-right: calc(var(--control-h-sm) + var(--s-2)); }
+.logfull { display: flex; flex-direction: column; }
+.logline { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h-sm); padding-inline: var(--s-2);
+  border-radius: var(--r-sm); font: var(--type-mono); color: var(--text-2); }
+.logline .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logline .btn { flex: none; opacity: 0; }
+.logline:hover, .logline.is-hover, .logline:focus-within { background: var(--control); color: var(--text); }
+.logline:hover .btn, .logline.is-hover .btn, .logline:focus-within .btn { opacity: 1; }
+.logs-all { align-self: center; }
+
 .goes, .notice { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
 .goes svg.ic, .notice svg.ic { flex: none; margin-top: 1px; }
 .goes .b { color: var(--text); font-weight: 600; }

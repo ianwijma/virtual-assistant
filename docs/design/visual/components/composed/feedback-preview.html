@@ -23,7 +23,7 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
   <h1>Feedback preview <span class="state">To approve</span></h1>
-  <p>The card for "a report as it will be sent". An admin sees it before creating the issue on GitHub. It is the core card row, closed; a touch opens a sheet where the report reads top to bottom as the issue will: its kind, its title, the person's words, what the app attached by itself, and a piece of the logs. Under it come where it goes and one large button, Create issue.</p>
+  <p>The card for "a report as it will be sent". An admin sees it before creating the issue on GitHub. It is the core card row, closed; a touch opens a sheet where the report reads top to bottom as the issue will: its kind, its title, the person's words, what the app attached by itself, and a piece of the logs. The repository is public, so the admin can <b>remove</b> what the app attached and any part of the logs before sending, in case they hold something private. The person's own words are not editable here. Under it come where it goes and one large button, Create issue.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -47,10 +47,10 @@
 
 <section class="spec">
   <h2>Opened sheet, one document</h2>
-  <p>A card sheet, at most 384 wide. The report is one box of text that reads as the issue will: <b>chips</b> for the kind, the device and the person, the <b>title</b>, the person's <b>words</b>, then what is <b>attached automatically</b> (app version, platform, device type) and a piece of the recent logs. Under it: where it goes, the public feedback repository under the admin's own GitHub account. The last line is one full-width <b>Create issue</b>. The repository is public, and logs can hold email subjects or clipboard text, so the logs are inside the document, where the admin reads them before sending.</p>
+  <p>A card sheet, at most 384 wide. The report is one box of text that reads as the issue will: <b>chips</b> for the kind, the device and the person, the <b>title</b>, the person's <b>words</b>, then what is <b>attached automatically</b> (app version, platform, device type) and a piece of the recent logs. Each attached fact is a line with a <b>small quiet remove button</b> (the X) at its end. The logs have a head line, the count and a small quiet <b>Open</b>, with the excerpt under it. Under the document: where it goes, the public feedback repository under the admin's own GitHub account. The last line is one full-width <b>Create issue</b>. The repository is public, and logs can hold email subjects or clipboard text, so the logs are inside the document, where the admin reads them, and can remove from them, before sending.</p>
   <div class="demo" data-ground="bare" data-density="compact">
     <div class="opts">
-      <div class="stack"><span class="cap-under">A bug report</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+      <div class="stack"><span class="cap-under">A bug report, with its remove buttons</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
         <div class="sheet glass-thick">
           <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
           <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
@@ -60,12 +60,12 @@
             <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
             <hr class="divider">
             <span class="label form">Attached automatically</span>
-            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
             <pre class="logs">14:19:58 timer 1 ringing
 14:20:01 stop requested (voice)
 14:20:01 card dismissed
-14:20:03 audio still playing …
-… 200 lines in all</pre>
+14:20:03 audio still playing …</pre>
           </div>
           <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
           <span class="btn btn-primary btn-lg btn-block">Create issue</span>
@@ -81,12 +81,117 @@
             <span class="t-body">When a timer rings I would like to say "five more minutes" and have it start again, without touching the tablet with wet hands.</span>
             <hr class="divider">
             <span class="label form">Attached automatically</span>
-            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
             <pre class="logs">16:04:41 timer 1 ringing
 16:04:44 stop requested (voice)
 16:04:44 card dismissed
-16:05:02 voice: "five more minutes"
-… 200 lines in all</pre>
+16:05:02 voice: "five more minutes"</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+        </div>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Removing attachments</h2>
+  <p>Removing asks no question: the line goes at once and one quiet line under the facts, in secondary text, says what went and offers <b>Undo</b>, a core link. Nothing else on the sheet moves. Only attachments and logs can be removed: the title and the words of the person are shown as they were written and cannot be edited here.</p>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="opts">
+      <div class="stack"><span class="cap-under">A fact removed: the Device line is gone</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="doc-note"><span>Device removed.</span><span class="link">Undo</span></div>
+            <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
+            <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+        </div>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Removing from the logs</h2>
+  <p><b>Open</b> shows the logs in full <b>in place of the report</b>, in the same sheet: a core <b>back link</b> "Report" above the title "Recent logs", and the X. The lines scroll inside the sheet, which grows to at most 85% of the screen, with the usual fade at the cut-off. At the foot sits one quiet, danger-coloured, words-only button, <b>Remove all logs</b>. Removing a line, or all of them, asks no question either: back on the report a quiet line says how many lines went and offers Undo. The excerpt under the head line is cut from what is left.</p>
+  <p><b>Drawn: with a pointer.</b> Pointing at a line, or giving it focus, shows a small quiet X at its end (one line is drawn pointed at). <b>On touch</b> a line is held or swiped to remove it; this is only named here, not drawn. Lines are one line each and cut with an ellipsis; the full text is in the issue.</p>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="opts">
+      <div class="stack"><span class="cap-under">The logs opened: one line pointed at</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick is-logs">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="logs-top"><span class="back"><i data-i="caret-left"></i>Report</span></div>
+          <span class="t-heading">Recent logs</span>
+          <div class="sheet-scroll"><div class="logfull">
+            <div class="logline"><span class="t">14:19:41 audio device opened</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:44 wake word heard</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:46 voice: set a pasta timer</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:46 timer 1 created, 9 min</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:47 card shown: timer 1</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:52 clipboard changed (text)</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:55 mail: new message, “Your parcel”</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:58 timer 1 ringing</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline is-hover"><span class="t">14:20:01 stop requested (voice)</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:01 card dismissed</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:03 audio still playing …</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:06 timer 1 ringing</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:09 audio still playing …</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:11 timer 1 stopped</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:20:11 audio closed</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+          </div></div>
+          <span class="btn btn-quiet btn-danger logs-all">Remove all logs</span>
+        </div>
+      </div></div></div>
+      <div class="stack"><span class="cap-under">Three lines removed</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="logs-head"><span>Recent logs, 197 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
+            <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …</pre>
+            <div class="doc-note"><span>3 lines removed.</span><span class="link">Undo</span></div>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+        </div>
+      </div></div></div>
+      <div class="stack"><span class="cap-under">All logs removed</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="doc-note"><span>Logs removed.</span><span class="link">Undo</span></div>
           </div>
           <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
           <span class="btn btn-primary btn-lg btn-block">Create issue</span>
@@ -111,12 +216,12 @@
             <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
             <hr class="divider">
             <span class="label form">Attached automatically</span>
-            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm is-disabled" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm is-disabled" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm is-disabled" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm is-disabled">Open</span></div>
             <pre class="logs">14:19:58 timer 1 ringing
 14:20:01 stop requested (voice)
 14:20:01 card dismissed
-14:20:03 audio still playing …
-… 200 lines in all</pre>
+14:20:03 audio still playing …</pre>
           </div>
           <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
           <span class="btn btn-primary btn-lg btn-block is-waiting">Create issue</span>
@@ -132,12 +237,12 @@
             <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
             <hr class="divider">
             <span class="label form">Attached automatically</span>
-            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+            <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
             <pre class="logs">14:19:58 timer 1 ringing
 14:20:01 stop requested (voice)
 14:20:01 card dismissed
-14:20:03 audio still playing …
-… 200 lines in all</pre>
+14:20:03 audio still playing …</pre>
           </div>
           <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
           <div class="notice"><i data-i="lock"></i><span>You have no GitHub token, so you can read this report but not send it on.</span></div>
@@ -150,7 +255,7 @@
 
 <section class="spec">
   <h2>Large in place</h2>
-  <p>A feedback preview that was asked for, for example when an admin opens the report from its notification, grows <b>in its place in the list</b> for <b>ten seconds</b> and shows the content of its sheet. Nothing is dimmed, nothing is modal, there is no X, and then it folds back into a row.</p>
+  <p>A feedback preview that was asked for, for example when an admin opens the report from its notification, grows <b>in its place in the list</b> for <b>ten seconds</b> and shows the content of its sheet, with the same remove buttons. Nothing is dimmed, nothing is modal, there is no X, and then it folds back into a row.</p>
   <div class="demo" data-ground="bare" data-density="roomy">
     <div class="stack" style="width:380px"><span class="cap-under">A bug report, in a list</span><div class="list float">
       <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Reminder, 08:00</span></span><span class="row-end"><span class="row-time">now</span></span></div>
@@ -162,12 +267,12 @@
           <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
           <hr class="divider">
           <span class="label form">Attached automatically</span>
-          <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+          <div class="facts"><div class="fact"><span class="k">App</span><span class="v">0.0.1-rc.3</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Platform</span><span class="v">Linux</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div><div class="fact"><span class="k">Device</span><span class="v">Tablet</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove"><i data-i="x"></i></span></div></div>
+          <div class="logs-head"><span>Recent logs, 200 lines</span><span class="btn btn-quiet btn-sm">Open</span></div>
           <pre class="logs">14:19:58 timer 1 ringing
 14:20:01 stop requested (voice)
 14:20:01 card dismissed
-14:20:03 audio still playing …
-… 200 lines in all</pre>
+14:20:03 audio still playing …</pre>
         </div>
         <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
         <span class="btn btn-primary btn-lg btn-block">Create issue</span>
@@ -186,6 +291,13 @@
     <tr><td>Document: padding; gap; corner</td><td><code>s-3</code>; <code>s-2</code>; <code>r-md</code></td><td>12 / 8 / 12</td></tr>
     <tr><td>Document: ground</td><td><code>control</code> with a <code>line</code> hairline</td><td></td></tr>
     <tr><td>Facts and logs</td><td><code>type-mono</code>; names in <code>text-2</code></td><td></td></tr>
+    <tr><td>Remove button on a fact</td><td><code>btn-quiet btn-icon btn-sm</code>, the X; name "Remove"</td><td>at the line's end</td></tr>
+    <tr><td>Logs head line</td><td><code>type-label</code>, <code>text-2</code>; <code>btn-quiet btn-sm</code> Open at its end</td><td>min height <code>control-h-sm</code></td></tr>
+    <tr><td>Removed line</td><td><code>type-label</code>, <code>text-2</code>; the core <code>link</code> Undo</td><td>gap <code>s-2</code></td></tr>
+    <tr><td>Logs opened: sheet height</td><td>the sheet, scrolling inside</td><td>at most 85% of the screen</td></tr>
+    <tr><td>Log line</td><td><code>type-mono</code>, <code>text-2</code>; <code>r-sm</code>; X <code>btn-quiet btn-icon btn-sm</code> on pointing or focus</td><td>min height <code>control-h-sm</code></td></tr>
+    <tr><td>Back link</td><td>the core <code>back</code>, "Report"</td><td></td></tr>
+    <tr><td>Remove all logs</td><td><code>btn-quiet btn-danger</code>, words only</td><td>centred at the foot</td></tr>
     <tr><td>Where it goes</td><td><code>type-label</code>, <code>text-2</code>; the repository in <code>text</code></td><td></td></tr>
     <tr><td>Create issue</td><td><code>btn-primary btn-lg btn-block</code></td><td>full width</td></tr>
   </table>
@@ -194,8 +306,8 @@
 <section class="spec">
   <h2>Where it is used</h2>
   <ul class="rules">
-    <li><b>The admin panel:</b> a report that has arrived is a compact row in the list of notifications; Review opens the sheet.</li>
-    <li><b>Described screens:</b> the preview of the GitHub issue exactly as it will be created, before an admin sends it.</li>
+    <li><b>The admin panel:</b> a report that has arrived is a compact row in the list of notifications; Review opens the sheet. There the admin can remove attached facts and logs before sending.</li>
+    <li><b>Described screens:</b> the preview of the GitHub issue exactly as it will be created, before an admin sends it, with what the admin removed already left out.</li>
   </ul>
 </section>
 

@@ -7,6 +7,7 @@
           .note-paper (the plain block: .note-lines, then .note-foot)  .note-lines (the lines, a rule between them)
           .note-foot (the author line: .avatar.sm and the words)  .note-empty (the one sentence of an empty note, secondary text)
           .note-ta (the text field: lines in a field when the note is edited)
+          .note-ta .check-list (the items of a note turned into a checklist: .check lines and a .check.add row)
   Large in place: .card-big (card.css) with .note-paper inside it.
   States: the row's own (see card.css), .is-waiting on the row (the crossed cloud and "Waiting to send" in the second line)
   Local custom properties: none.
@@ -26,6 +27,11 @@
 .note-ta { align-items: flex-start; height: auto; padding: var(--s-3); }
 .note-ta .note-lines { flex: 1; min-width: 0; }
 .note-ta .note-lines > li { padding: var(--s-1) 0; border-bottom: 0; }
+
+/* A note turned into a checklist: the items, with the core round tick, in the same field. */
+.note-ta .check-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.note-ta .check { min-height: var(--control-h-sm); }
+.note-ta .check.add { color: var(--text-2); }
 
 /* Large in place: the paper block sits in the card, between the head and the buttons. */
 .card-big .note-paper { padding: var(--s-3) var(--s-4); }
