@@ -142,7 +142,7 @@ exist so far:
   comes after the first designs, possibly before the first release. The
   client has what it needs, since it holds the saved value.
 - **Each change says what it was based on.** See
-  [data and sync](data-and-sync.md#two-changes-to-the-same-thing): when
+  [data and sync](data-and-sync.md#two-changes-to-the-same-record): when
   someone else changed the same setting first, the server refuses the
   change with an error that says so, and what the value is now. The
   other changes of the batch are applied and the refused one is
