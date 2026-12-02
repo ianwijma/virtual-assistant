@@ -173,6 +173,51 @@
         sf({ page: 'tl', tablet: true, four: TAB4, rest: [['timer', 'Timers']], selected: 'Timeline' })) +
     '</div>');
 
+  // Question 7: the tablet's Needs attention. A is the screen page as drawn; B swaps the personal approval for a household one.
+  var TABLET = { page: 'ov', tablet: true, h: 480, four: [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']], rest: [['lists', 'Lists'], ['timer', 'Timers']] };
+  function householdApproval() {
+    var t = document.createElement('template');
+    t.innerHTML = sf(TABLET);
+    var rows = t.content.querySelectorAll('.nl-sec')[0].querySelectorAll('.row');
+    var timer = rows[0], approval = rows[1];
+    approval.querySelector('.row-title').textContent = 'Add oat milk to Shopping?';
+    approval.querySelector('.row-main').insertAdjacentElement('afterend', (function () {
+      var e = document.createElement('span');
+      e.className = 'row-end';
+      e.innerHTML = '<span class="btn btn-sm btn-primary">Add</span><span class="btn btn-sm">No</span>';
+      return e;
+    })());
+    timer.parentNode.insertBefore(approval, timer);
+    return t.innerHTML;
+  }
+  html += q('q7', '7. A personal approval on the household tablet',
+    'The Overview of a household tablet at 1280. An approval waits for one person. Does the tablet show it by name, or only approvals anyone in the household may answer? The top of each frame is shown.',
+    '<div class="opts col">' +
+      opt('A', 'As drawn now: by name, no content, no buttons', '“Approval waiting for Alex”', sf(TABLET)) +
+      opt('B', 'Only household approvals', 'The one that needs an answer comes first; the ringing timer after it', householdApproval()) +
+    '</div>');
+
+  // Question 8: the new-notification state of the phone Overview, top of the list.
+  function pRow(icon, title, sub, end, cls) {
+    return '<div class="row row-float glass card tap' + (cls ? ' ' + cls : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub">' + sub + '</span></span>' + (end ? '<span class="row-end">' + end + '</span>' : '') + '</div>';
+  }
+  function phone(order, stopBtn) {
+    var egg = pRow('timer', 'Egg timer done', 'Kitchen · now', '<span class="chip accent">New</span>' + stopBtn, 'is-new');
+    var sam = pRow('sparkle', 'Send this to Sam?', 'Juno asks', '<span class="btn btn-sm btn-primary">Yes</span><span class="btn btn-sm">No</span>');
+    var parcel = pRow('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago');
+    var talk = '<div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div>';
+    var rows = (order === 'card' ? egg + sam : sam + egg) + parcel;
+    return '<div class="stage backdrop roomy light" style="width:max-content"><div class="sp"style="height:480px"><div class="sp-body top-room"><div class="nl">' + talk +
+      '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' + rows + '</div></div></div></div>' +
+      '<div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div></div></div>';
+  }
+  html += q('q8', '8. One primary action: per card or per screen',
+    'The Overview at phone width 390, with a new notification. A question (Yes) and a ringing timer (Stop) are both waiting. Is a card’s own main button primary, or only one button on the whole screen? The top of the list is shown.',
+    '<div class="opts">' +
+      opt('A', 'Per card', 'Both Stop and Yes are primary', phone('card', '<span class="btn btn-sm btn-primary">Stop</span>')) +
+      opt('B', 'Per screen', 'Yes stays primary; Stop is the default button', phone('screen', '<span class="btn btn-sm">Stop</span>')) +
+    '</div>');
+
   document.getElementById('board').innerHTML = html;
 })();
 </script>
