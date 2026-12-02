@@ -107,7 +107,8 @@ an approved screen counts as approved with it.
   title, one sentence, the primary "New" button at the top right, and the
   three sections as plain cards in one column of at most 640.
 - **In the desktop launcher the timers area is compact rows in the
-  groups Timers, Alarms and Reminders.** The highlighted row shows the
+  groups Timers, Alarms and Reminders.** A running timer shows the time
+  that is left and where it rings, on one line. The highlighted row shows the
   Enter key, and an alarm that is off is dimmed with "Off". The foot
   shows Enter Open, Ctrl Space Pause and Ctrl N New; Ctrl K Actions drops
   from its end where the window is too narrow.
