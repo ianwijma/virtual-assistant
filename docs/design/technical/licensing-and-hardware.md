@@ -99,6 +99,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
   the table. A model whose publisher ties the weights to the licence of
   the data is not used. See
   [speaker identification](voice/speaker-identification.md#the-model).
+  Two earlier choices stand as they are: the Piper voice "lessac" is not
+  used, and the project trains its own model for the later
+  [wake word](voice/wake-word.md) detector.
 
 ## Referral links
 

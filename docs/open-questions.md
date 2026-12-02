@@ -141,7 +141,12 @@ the owner.
     set up, as the default speech model and voice are (decision 863),
     and is not bundled. And because the recordings are kept on the
     server, a change of speaker model makes the voiceprints again from
-    them; nobody has to enrol again. [speaker identification]
+    them; nobody has to enrol again. A second reading, of the approved
+    rule that the licence of the weights decides (decision 904): it does
+    not reopen two earlier choices that named the training data as their
+    reason. The Piper voice "lessac" stays unused (decision 722), and
+    the project still trains its own model for the later wake word
+    detector (decision 768). [speaker identification], [licensing]
 
 ## 1. Now
 

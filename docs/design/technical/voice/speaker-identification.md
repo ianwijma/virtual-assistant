@@ -77,8 +77,8 @@ word. There were 880 trials with the person's own voice and 43,120 with
 another voice. The strict setting lets 1 other voice in 1,000 through.
 The noisy clips have household noise mixed in at 10 dB.
 
-This is the hardest case, a wake word alone. A household device compares
-the wake word and the request together, which is longer. On two-second
+A wake word alone gives the model less speech to compare. A household
+device compares the wake word and the request together, which is longer. On two-second
 pieces of read English the chosen model missed 1.9% at the same setting,
 against 11% on one-second pieces.
 
