@@ -822,6 +822,12 @@ Drawn on [the email card page](components/composed/email-card.html).
   Ask a question and Reply are rows under it.
 - **When the email has no code, Reply is the large primary button** and is
   not repeated as a row.
+- **The sheet's last row is Open in mail,** after Reply, or after Ask a
+  question when Reply is the large button. It opens the person's mail
+  application at the message. See [email](../technical/server/email.md).
+- **A touch on the card opens its sheet** on the person's own devices. The
+  row of a device that keeps to the least level has no buttons and opens
+  no sheet.
 
 ### Note card
 
@@ -1011,15 +1017,6 @@ dark, built from [components.css](examples/components.css).
 
 - Who gives the media player its items, and does a video ever have a next
   one?
-- What does a touch on a new email do? [email](../technical/server/email.md)
-  says a notification opens the person's own mail application, and also
-  that the text can be shown as plain text from the notification; the card
-  rule says a touch on a card lifts it into its sheet.
-  Suggested answer: on the person's own devices a touch opens the email
-  card's sheet, and the sheet has a last row "Open in mail" that opens the
-  person's mail application at the message. On a device that keeps to the
-  least level, the row says only "New email", has no buttons and opens no
-  sheet.
 - Where does a checklist get the switch that turns it into a note? The
   note has "Kind" in its edit view, but the checklist's sheet has no edit
   view. This is for the lists and timers screens thread.

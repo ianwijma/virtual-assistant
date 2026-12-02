@@ -36,11 +36,14 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
-- **A notification opens the person's own mail application.** In
-  Thunderbird on Linux it opens the exact message, through a `mid:` link;
-  for Gmail on the web it opens the exact message through a search link;
-  elsewhere it opens the application's inbox. This is assumed until
-  tested on devices.
+- **A touch on the notification opens the email card's sheet** on the
+  person's own devices. The sheet's last row, "Open in mail", opens the
+  person's own mail application. In Thunderbird on Linux it opens the
+  exact message, through a `mid:` link; for Gmail on the web it opens the
+  exact message through a search link; elsewhere it opens the
+  application's inbox. This is assumed until tested on devices.
+- **A device that keeps to the least level** shows only "New email". The
+  row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
   first release supports Gmail and other IMAP providers that accept an
   app password. Outlook.com is not one of them: Microsoft requires its
@@ -84,13 +87,4 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- What does a touch on a new email do? This file says a notification opens
-  the person's own mail application, and also that the text can be shown as
-  plain text from the notification; the card rule says a touch on a card
-  lifts it into its sheet. See
-  [components](../../visual/components.md#email-card).
-  Suggested answer: on the person's own devices a touch opens the email
-  card's sheet, and the sheet has a last row "Open in mail" that opens the
-  person's mail application at the message. On a device that keeps to the
-  least level, the row says only "New email", has no buttons and opens no
-  sheet.
+None at the moment.

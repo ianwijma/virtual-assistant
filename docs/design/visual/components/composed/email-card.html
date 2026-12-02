@@ -16,10 +16,9 @@
   .vp-r { width: 380px; height: 112px; }
   .vp-r1 { width: 380px; height: 76px; }
   .vp-s { width: 380px; }
-  .vp-s3 { height: 590px; }
-  .vp-s3b { height: 645px; }
-  .vp-s4 { height: 700px; }
-  .vp-s5 { height: 485px; }
+  .vp-s3 { height: 645px; }
+  .vp-s4 { height: 755px; }
+  .vp-s5 { height: 540px; }
   .cap-r { max-width: 380px; }
 </style>
 </head>
@@ -29,7 +28,7 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
   <h1>Email card <span class="state">Approved</span></h1>
-  <p>The card for one new email. The row names the sender and the subject and has a small Reply button, the same on every email, with a Copy code button before it when the email holds a sign-in code. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
+  <p>The card for one new email. The row names the sender and the subject and has a small Reply button, the same on every email, with a Copy code button before it when the email holds a sign-in code. On the person's own devices a touch lifts it into a sheet with the plain text, cut after four lines, and the actions, the last of them Open in mail. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -47,13 +46,13 @@
 
 <section class="spec">
   <h2>Opened sheet</h2>
-  <p>The sender leads, the subject is the title and the text is cut after four lines, with <b>Show more</b>. Under it the attachments chip, one large primary <b>Copy code</b>, and Summarise, Ask a question and Reply as rows. Show more opens the whole text, and the row then says <b>Show less</b>. The sheet has the close button of every sheet. Sheet 3b is a proposal, to confirm: a fourth row, <b>Open in mail</b>.</p>
+  <p>The sender leads, the subject is the title and the text is cut after four lines, with <b>Show more</b>. Under it the attachments chip, one large primary <b>Copy code</b>, and Summarise, Ask a question and Reply as rows. The last row is always <b>Open in mail</b>: it opens the person's own mail application at the message. Show more opens the whole text, and the row then says <b>Show less</b>. The sheet has the close button of every sheet.</p>
   <div class="demo" data-ground="bare" id="d-sheets"></div>
 </section>
 
 <section class="spec">
   <h2>Without a code</h2>
-  <p>With no code and no attachments the sheet has no Copy code button and no chip. Reply is then the one large primary button, and Summarise and Ask a question stay rows.</p>
+  <p>With no code and no attachments the sheet has no Copy code button and no chip. Reply is then the one large primary button, and Summarise, Ask a question and Open in mail stay rows, Open in mail last.</p>
   <div class="demo" data-ground="bare" id="d-nocode"></div>
 </section>
 
@@ -79,6 +78,7 @@
     <tr><td>Text: lines before the cut</td><td><code>type-body</code></td><td>4</td><td>4</td></tr>
     <tr><td>Paperclip in the chip</td><td><code>icon-sm</code></td><td>14</td><td>14</td></tr>
     <tr><td>Primary button in the sheet</td><td><code>btn-lg</code>, <code>btn-block</code></td><td>48</td><td>40</td></tr>
+    <tr><td>Rows in the sheet</td><td colspan="3">Summarise, Ask a question, Reply (only with a code), then <b>Open in mail</b> last: <code>open</code> icon and chevron, as the other rows</td></tr>
     <tr><td>Ground</td><td colspan="3">Text <code>control</code> with <code>line</code>; new row <code>accent-soft</code></td></tr>
   </table>
 </section>
@@ -136,7 +136,7 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
       ? '<span class="btn btn-quiet btn-sm is-less" data-more><i data-i="caret-down"></i>Show less</span>'
       : '<span class="btn btn-quiet btn-sm" data-more><i data-i="caret-down"></i>Show more</span>';
     var meta = '<div class="mail-meta">' + more + (m.att ? chip(m.att) : '') + '</div>';
-    var rows = '<div class="list inset">' + rw('sparkle', 'Summarise') + rw('chat', 'Ask a question') + (m.code ? rw('reply', 'Reply') : '') + (o.openMail ? rw('open', 'Open in mail') : '') + '</div>';
+    var rows = '<div class="list inset">' + rw('sparkle', 'Summarise') + rw('chat', 'Ask a question') + (m.code ? rw('reply', 'Reply') : '') + rw('open', 'Open in mail') + '</div>';
     return tx(m, 'subj', 't-heading') +
       '<div class="mail-body">' + (o.open ? tx(m, 'body') : tx(m, 'body', 'cut')) + '</div>' + meta +
       '<span class="btn btn-primary btn-lg btn-block">' + (m.code ? 'Copy code' : 'Reply') + '</span>' + rows;
@@ -164,13 +164,12 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
     stack('2. Without a code: Reply, the same button', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
 
   fill('d-levels', '<div class="opts opts-col">' +
-    stack('The least: a household device keeps to this unless the person allows more.', vpi('vp-r1', row(mA, { least: 'Ian’s mail' }))) +
+    stack('The least: a household device keeps to this unless the person allows more. It has no buttons and opens no sheet.', vpi('vp-r1', row(mA, { least: 'Ian’s mail' }))) +
     stack('With the title: the sender, the subject and the buttons.', vpi('vp-r1', row(mA))) +
     stack('With a summary: the sender, then a summary made by AI, with the same buttons. A long summary is cut with dots.', vpi('vp-r1', row(mA, { sub: 'Code 482 913, valid 10 minutes' }))) + '</div>');
 
   fill('d-sheets', '<div class="opts">' +
     stack('3. With a code, text cut, Show more', vpi('vp-s vp-s3', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, {}))) +
-    stack('3b. To confirm: the sheet has a row Open in mail', vpi('vp-s vp-s3b', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { openMail: 1 }))) +
     stack('4. After Show more: whole text, Show less', vpi('vp-s vp-s4', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { open: 1 }))) + '</div>');
 
   fill('d-nocode', '<div class="opts">' +
