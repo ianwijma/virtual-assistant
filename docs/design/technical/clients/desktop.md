@@ -186,15 +186,16 @@ open the launcher, the settings, the state of the connection, and quit.
 The launcher is clear glass over whatever is behind it. How it blurs the
 real desktop depends on the desktop. See [glass](../../visual/glass.md).
 
-- **Blur inside the window has two candidates, and neither is chosen**
-  until the owner has seen both in the first build task. One is CSS
-  `backdrop-filter`, drawn by the system's web engine, WebKitGTK, on the
-  processor. On a transparent window with an NVIDIA card it is
-  unreliable, and the flat tint shows. These are properties of the CSS
-  candidate. The other is one canvas that draws the blur on the graphics
-  card. The weaker form of the glass is accepted for now: the flat tint
-  where the blur fails. It is looked at again after the first builds.
-  The figure has no simpler form; the same figure is drawn everywhere. See
+- **Blur inside the window is drawn by one canvas** that draws our
+  backdrop, the figure and the blurred area under each glass panel, on
+  the graphics card. CSS `backdrop-filter` is not used for the glass in
+  the Linux desktop client: WebKitGTK draws it on the processor, and on a
+  transparent window with an NVIDIA card it is unreliable. Glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK. The
+  weaker form of the glass is accepted for now: the flat tint where the
+  blur fails. It is looked at again after the first builds. The figure
+  has no simpler form; the same figure is drawn everywhere. See
   [the first build task](#the-first-build-task).
 - **On Linux the real desktop behind the window** is blurred by a small
   crate of our own that asks the desktop for it, following the Tauri app
@@ -204,7 +205,8 @@ real desktop depends on the desktop. See [glass](../../visual/glass.md).
   offer it. The protocol is offered by GNOME 51, KWin 6.7, COSMIC 1.11,
   Hyprland 0.57 and niri 26.04, and not by Sway (verified from
   documentation). Nobody has confirmed a working blur this way, so the
-  first build shows it (assumed).
+  first build shows it (assumed). Where it works, the launcher is
+  see-through and does not show our own backdrop.
 - **Where the desktop cannot blur,** such as under Sway and on most of
   X11, the launcher shows our own backdrop. On Pop!_OS 22.04, the owner's
   machine (GNOME 42 on X11), no blur exists, so the launcher shows our own
@@ -299,21 +301,12 @@ owner's machine has the oldest WebKitGTK of the distributions checked,
 
 CI builds the trial and publishes it as a release candidate on GitHub's
 releases page with every release candidate. The owner downloads it from
-there and runs it. Release candidate v0.0.1-rc.2 was the first.
+there and runs it.
 
 The trial draws the glass in two ways on the same scene, also over the
-figure, and the owner chooses after seeing them:
-
-- **(a) CSS `backdrop-filter`.**
-- **(b) One canvas** that draws our backdrop, the figure, and the blurred
-  area under each glass panel, on the graphics card. Glass over page
-  content, such as a menu over a list, gets a thicker tint and no blur,
-  because a canvas cannot read the page's other content in WebKitGTK.
-
-The trial also holds a test page for CSS glass over the figure's canvas.
-A third release candidate is to show the CSS glass for the whole
-application, with the desktop shining through a see-through window. See
-the open question below.
+figure: CSS `backdrop-filter`, and one canvas. The owner ran it on his
+own machine (v0.0.1-rc.3) and chose the canvas, as written under
+[Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
 client. See [the figure framework](../figure/README.md).
@@ -349,6 +342,14 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
 - That page ran at 60 frames per second (95th percentile frame time
   17 ms), and the trial read 624 ms from the start of the program to just
   after its first frame.
+
+Verified on 2 December 2026, on the same machine, with release candidate
+v0.0.1-rc.3:
+
+- Nothing inside the window can blur what is behind the window on GNOME
+  42 on X11: the desktop shows through the glass sharp, and only what the
+  window itself draws is blurred.
+- The canvas glass looks better than the CSS glass on our own elements.
 
 Assumed, needing a build to confirm:
 
@@ -389,10 +390,8 @@ are not gates.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-  or one canvas that draws the blur on the graphics card? The owner
-  chooses after the first build task.
-  Feedback of 2 December 2026: on the owner's machine the CSS glass over
-  the figure looks the nicest and the canvas glass a bit less nice. The
-  owner wants to see the CSS glass for the whole application, with the
-  desktop shining through, in a third release candidate before choosing.
+- Reading: "the canvas effect looks way better on our own elements"
+  means that the owner chose the canvas for the glass on Linux. "If the
+  operating system supports blurring behind the window, we should be
+  see-through; where it does not, we show our own background" is what
+  the design already says, so nothing changed there.

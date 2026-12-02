@@ -42,14 +42,14 @@ Status: agreed.
   backdrop. There is also an option to make it see-through without blur.
 - **On macOS and Windows the system's own material is used behind the
   window:** the macOS material and Windows Acrylic.
-- **How the glass is drawn on Linux is not chosen yet.** The candidates
-  are CSS `backdrop-filter` and one canvas that draws the blur on the
-  graphics card. The trial (`apps/glass-trial`) draws both, also over the
-  figure, and CI publishes it with every release candidate. The owner
-  chooses. In the canvas way, glass over page
-  content, such as a menu over a list, gets a thicker tint and no blur,
-  because a canvas cannot read the page's other content in WebKitGTK.
-  See [desktop](../technical/clients/desktop.md).
+- **On Linux the glass is drawn by one canvas.** It draws our backdrop,
+  the figure and the blurred area under each glass panel, on the graphics
+  card. CSS `backdrop-filter` is not used for the glass in the Linux
+  desktop client. Glass over page content, such as a menu over a list,
+  gets a thicker tint and no blur, because a canvas cannot read the
+  page's other content in WebKitGTK. Other clients are as described
+  elsewhere in this file. See
+  [desktop](../technical/clients/desktop.md).
 - **Where the blur fails on Linux, the glass shows the flat tint.** This
   is accepted for now and looked at again after the first builds. The
   figure has no simpler form. Glass over the figure blurs the figure's
@@ -172,6 +172,14 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
   17 ms), and the trial read 624 ms from the start of the program to just
   after its first frame.
 
+Verified on 2 December 2026, on the same machine, with release candidate
+v0.0.1-rc.3:
+
+- Nothing inside the window can blur what is behind the window on GNOME
+  42 on X11: the desktop shows through the glass sharp, and only what the
+  window itself draws is blurred.
+- The canvas glass looks better than the CSS glass on our own elements.
+
 Assumed:
 
 - The speed of the canvas glass on a real graphics card is not measured.
@@ -193,10 +201,8 @@ changes size. iOS was not looked into.
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
-- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-  or one canvas that draws the blur on the graphics card? The owner
-  chooses. See [desktop](../technical/clients/desktop.md).
-  Feedback of 2 December 2026: on the owner's machine the CSS glass over
-  the figure looks the nicest and the canvas glass a bit less nice. The
-  owner wants to see the CSS glass for the whole application, with the
-  desktop shining through, in a third release candidate before choosing.
+- Reading: "the canvas effect looks way better on our own elements"
+  means that the owner chose the canvas for the glass on Linux. "If the
+  operating system supports blurring behind the window, we should be
+  see-through; where it does not, we show our own background" is what
+  the design already says, so nothing changed there.

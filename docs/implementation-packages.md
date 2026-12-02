@@ -194,6 +194,7 @@ Design: [design-tokens](design/technical/design-tokens.md), [tokens](design/visu
 
 A building thread.
 
+- Done on 2 December 2026: the owner ran the trial on his machine and chose one canvas.
 - The launcher with the glass in two forms, the figure and a long list, in Tauri 2.
 - A test page for glass over the figure.
 - A trial app in its own folder, so it does not collide with the desktop shell.

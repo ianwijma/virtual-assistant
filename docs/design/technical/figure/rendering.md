@@ -62,9 +62,9 @@ the glass column or a sheet may lie over it. In the web UI that is CSS
 glass over the figure's canvas. It blurs the figure's canvas, like
 anything else behind it. The glass trial (`apps/glass-trial`) has a test
 page where this is seen, and on the owner's Linux machine it works in
-WebKitGTK. How the glass is drawn on the Linux desktop is not chosen yet.
-See
-[the desktop client](../clients/desktop.md#the-first-build-task).
+WebKitGTK. In the Linux desktop client the glass is drawn by one canvas
+instead, which draws the figure too. See
+[the desktop client](../clients/desktop.md#glass-over-the-desktop).
 
 ## The look, and where a style would go
 
