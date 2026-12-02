@@ -57,7 +57,7 @@ characters, taken over the clause's audio length.
 | Voice | Timings | How exact | Extra cost seen |
 |---|---|---|---|
 | ElevenLabs | The time of each character, on the streaming endpoint and on the websocket, in the same message as the audio they cover | Flash: -57 to +32 ms of the audio. v4 turbo: -20 to +130 ms | None |
-| Cartesia sonic-3 | The time of each word, and of each phoneme if asked, with `add_timestamps` on the websocket | Slightly before the audio, within about 47 to 74 ms | None |
+| Cartesia sonic-3 | The time of each word, and of each phoneme if asked, with `add_timestamps` on the websocket, slightly before the audio they cover | About 47 to 74 ms early against the spoken words | None |
 | Piper | The model already works out a duration for each phoneme. A one-off edit of the voice file makes it an output | Exact to one 11.6 ms frame | None |
 | Kokoro | The same, through another node of the model | Not measured | None |
 

@@ -59,8 +59,7 @@ assistant, where this part works. It is to be confirmed in Rust.
 
 **One interface for every provider.** A provider takes a stream of
 clauses and returns a stream of audio, each piece marked with the clause
-it belongs to, and with the voice's timings of that piece where the voice
-gives them.
+it belongs to.
 
 **Speaking early.** The answer is cut into clauses while the AI model is
 still writing, and each clause is sent to the voice at once. Speech starts
