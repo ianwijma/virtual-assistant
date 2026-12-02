@@ -142,27 +142,6 @@ the owner.
     on this device or on another, as the design already said. [timers],
     [visual lists and timers]
 
-15. Reading: the menu at the foot of the side bar is the account switch.
-    It changes which person's profile the device shows, and its heading
-    "Switch person" stands. It never changes who the assistant takes the
-    speaker to be: a wrong match of a voice can only be reported, as the
-    chip's one item does. On a personal device, not a household device,
-    the app can take it that the signed-in person is the one talking.
-    This matches the design, which says speaker identification is not
-    needed on a personal device, where the owner is known. [components],
-    [talking screens], [speaker identification]
-
-16. Reading: a conversation is not deleted by default, and a person can
-    always continue an old conversation. An option, off by default,
-    archives a conversation that has not been touched for a month, or for
-    a time that can be set, and deletes it later. How the assistant's
-    short memory of a conversation works does not change (2 minutes at
-    first, at most an hour): continuing an old conversation starts again
-    from its kept text. A new conversation starts with the "New
-    conversation" button, or by itself when the person speaks or types
-    after the earlier one is no longer remembered. [assistants],
-    [talking screens]
-
 ## 1. Now
 
 None at the moment.
@@ -171,22 +150,22 @@ None at the moment.
 
 ### Described screens
 
-17. Which base components does the catalog hold at the first release, and
+15. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-18. How is what a person enters in a composed card checked and sent back to
+16. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-19. Where does the admin panel keep its credential? It is a device of the
+17. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 ### Speech
 
-20. What does a binary audio message carry beside the samples: which
+18. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
-21. How is a clause cut when it is longer than a local voice takes at a
+19. How is a clause cut when it is longer than a local voice takes at a
    time? Kokoro is reported to take at most 510 tokens. The Speech parts
    thread needs this. [text to speech]
 
@@ -194,29 +173,26 @@ None at the moment.
 
 ### Data and settings
 
-22. Sealed data and a password manager, after the first release: data
+20. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-23. How often is a ping sent, and after how long without an answer does a
+21. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-24. Where does an archived conversation show, and how long after it is
+22. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
-25. Who may switch on the archiving of old conversations, and whose
-   conversations does it cover: the whole household's, or each person's
-   own? [assistants], [settings], [talking screens]
 
 ### Identity and guests
 
 
 ### Voice and the character
 
-26. How strict is the speaker match by default? A stricter match lets
+23. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-27. Which sentences does a person read when enrolling, and in which
+24. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
 
@@ -225,16 +201,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-28. Where the translations live, when a second language is added. English
+25. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-29. Which web address does the project use? heem.com, heem.app, heem.nl
+26. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-30. How does the core wait, for a time-out or the next ping, without a
+27. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -269,7 +245,7 @@ product, not a complete study.
 
 ### Data and settings
 
-31. Whether audio on the same connection is fast enough, or needs a
+28. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -282,7 +258,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-32. Which small model finds the wake word in a stream, after the first
+29. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -295,16 +271,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-33. Can a model repair a screen well enough from one mistake per round,
+30. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-34. Does `@a2ui/react` draw a surface whose components come from two
+31. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-35. Do passkeys work with the server's own certificate? They need a secure
+32. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-36. What does the renderer cost in time against plain React? This is
+33. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -320,7 +296,7 @@ detail.
 
 ### The glass
 
-37. Can the launcher find out how bright the windows behind it are? This
+34. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -331,7 +307,7 @@ detail.
 
 ### Shape, spacing and icons
 
-38. Which icons are added to the set? Builders missed: a phone (a call),
+35. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -342,15 +318,15 @@ detail.
 
 ### Tokens and components
 
-39. Should the tablet's welcome step have the languages and the language
+36. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-40. Should a bar over text be more solid where glass cannot be blurred?
+37. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-41. Who gives the media player its items, and does a video ever have a
+38. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
 
 ### Assistant visuals
@@ -358,20 +334,20 @@ detail.
 
 ### The clients
 
-42. How does a person reach the settings of the voice page, which has no
+39. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-43. What fills the last place of the idle tablet's shelf? The glance bar
+40. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-44. What does the All chip open in the launcher? The launcher head page
+41. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-45. How does a person get from the idle screen of a household tablet to
+42. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-46. Which four areas does a household tablet have at first? The tablet
+43. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

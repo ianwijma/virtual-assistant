@@ -93,7 +93,8 @@ drawn on their pages (2 December 2026).
   and a person can always continue an old conversation.
 - **An option, off by default, archives old conversations.** A
   conversation that has not been touched for a month, or for a time that
-  can be set, is archived first and deleted later.
+  can be set, is archived first and deleted later. Only an admin
+  switches it on, and it holds for the whole household.
 - **Continuing an old conversation starts again from its kept text.** How
   the assistant's short memory of a conversation works does not change:
   2 minutes at first, at most an hour.
@@ -105,6 +106,3 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
-- Who may switch on the archiving of old conversations, and whose
-  conversations does it cover: the whole household's, or each person's
-  own?

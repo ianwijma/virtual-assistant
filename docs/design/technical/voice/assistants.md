@@ -49,7 +49,8 @@ device. A household can have several, each a distinct character.
   from its kept text, and the short memory above works as before (two
   minutes at first, at most an hour). An option, off by default, archives
   a conversation that has not been touched for a month, or for a time
-  that can be set, and deletes it later. A new conversation starts with
+  that can be set, and deletes it later. Only an admin switches it on,
+  and it holds for the whole household. A new conversation starts with
   the "New conversation" button, or by itself when the person speaks or
   types after the earlier one is no longer remembered. See
   [the talking screens](../../visual/talking-screens.md).
@@ -169,6 +170,3 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
-- Who may switch on the archiving of old conversations, and whose
-  conversations does it cover: the whole household's, or each person's
-  own? See [settings](../server/settings.md).
