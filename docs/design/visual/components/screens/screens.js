@@ -47,6 +47,7 @@
   function waitRow(icon, title, cls) {
     return '<div class="row row-float card card-plain tap is-waiting' + (cls ? ' ' + cls : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div>';
   }
+  var stop = '<span class="btn btn-sm btn-primary">Stop</span>';
   var time = function (t) { return '<span class="row-time">' + t + '</span>'; };
   var snoozed = '<div class="row row-float card card-plain tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div>';
   var sam = '<div class="row row-float card card-plain tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div>';
@@ -57,21 +58,21 @@
     var talk = '<div class="list float"><div class="row row-float card card-plain tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">' +
       (unreach ? 'Cannot reach home right now' : 'Tap or say “Hey Juno”') + '</span></span></div></div>';
     if (st === 'empty') {
-      return '<div class="nl">' + talk + '<div class="nl-quiet"><div class="empty-line" style="padding:0;max-width:34ch">You are all caught up, and nothing is running.</div></div></div>';
+      return '<div class="nl is-fill">' + talk + '<div class="nl-quiet"><div class="empty-line" style="padding:0;max-width:34ch">You are all caught up, and nothing is running.</div></div></div>';
     }
     if (o.tablet) {
       return '<div class="nl">' + talk +
         '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' +
-          row('timer', 'Kitchen timer done', 'Kitchen · now') +
+          row('timer', 'Kitchen timer done', 'Kitchen · now', stop) +
           row('sparkle', 'Approval waiting for Alex', 'Juno asks') + '</div></div>' +
         '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' +
-          row('lists', 'Shopping', '2 left of 3') + row('alarm', 'Bins go out tonight', 'Reminder, 19:30') + '</div></div></div>';
+          row('lists', 'Shopping', '2 left of 3') + row('timer', 'Oven timer', '12:30 left', '<span class="btn btn-sm">Pause</span>') + '</div></div></div>';
     }
     var newRow = '';
     if (st === 'new') {
       newRow = o.newMark === 'plain'
-        ? row('timer', 'Egg timer done', 'Kitchen · now')
-        : row('timer', 'Egg timer done', 'Kitchen · now', '<span class="chip accent">New</span>', 'is-new');
+        ? row('timer', 'Egg timer done', 'Kitchen · now', stop)
+        : row('timer', 'Egg timer done', 'Kitchen · now', '<span class="chip accent">New</span>' + stop, 'is-new');
     }
     var pasta = row('timer', 'Pasta timer', '07:42 left', '<span class="btn btn-sm">Pause</span>');
     var shopping = unreach ? waitRow('lists', 'Shopping') : row('lists', 'Shopping', '2 left of 3');
@@ -169,7 +170,7 @@
 
   // A Timeline opens at Now: where the stream overflows, the Now mark sits near the top third.
   S.scrollToNow = function () {
-    [].slice.call(document.querySelectorAll('.sp-body, .wf .nl-body')).forEach(function (c) {
+    [].slice.call(document.querySelectorAll('.sp-body, .wf .nl-body, .fr:not(.crop) .nl-body')).forEach(function (c) {
       var now = c.querySelector('.tl-now');
       if (!now) return;
       var cr = c.getBoundingClientRect(), nr = now.getBoundingClientRect();

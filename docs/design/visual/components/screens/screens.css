@@ -46,6 +46,7 @@
 /* The list or stream scrolls inside the page; the head, the banner and the card stay in place. */
 .wf .nl-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: var(--s-1); margin: calc(var(--s-1) * -1); width: calc(100% + var(--s-1) * 2); max-width: calc(var(--nl-w) + var(--s-1) * 2); box-sizing: border-box; }
 .wf .nl-body > * { flex: none; }
+.wf .nl-body > .is-fill { flex: 1; min-height: 0; }
 .nl-page > .top-wide { margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0; flex: none; }
 .wf-notif { position: absolute; top: var(--s-4); right: var(--s-4); z-index: 5; width: calc(var(--s-16) * 5 + var(--s-5)); }
 

@@ -111,10 +111,10 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 
 ## The screens
 
-| Screen | What it is | State |
-|---|---|---|
-| [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | Approved |
-| [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | Approved |
+| Screen | What it is | Previews | State |
+|---|---|---|---|
+| [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/overview-phone.png), [medium](screens/previews/overview-medium.png), [wide](screens/previews/overview-wide.png), [household tablet](screens/previews/overview-tablet.png) | Approved |
+| [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/timeline-phone.png), [medium](screens/previews/timeline-medium.png), [wide](screens/previews/timeline-wide.png), [household tablet](screens/previews/timeline-tablet.png) | Approved |
 
 ## How the core components move
 

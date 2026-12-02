@@ -31,7 +31,10 @@
     overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; }
   .fr.crop { height: 320px; }
   .fr > .sidebar { flex: none; }
-  .fr > .nl-page { flex: 1; min-width: 0; }
+  .fr > .nl-page { flex: 1; min-width: 0; position: relative; }
+  /* As in screens.css: a full-height frame scrolls its list inside the page; a crop is cut on purpose. */
+  .fr:not(.crop) .nl-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding: var(--s-1); margin: calc(var(--s-1) * -1); width: calc(100% + var(--s-1) * 2); max-width: calc(var(--nl-w) + var(--s-1) * 2); box-sizing: border-box; }
+  .fr:not(.crop) .nl-body > * { flex: none; }
   .fr.dark { color: var(--text); }
 </style>
 </head>
