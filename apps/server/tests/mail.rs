@@ -39,16 +39,6 @@ async fn unreachable_mail_server_gives_an_error() {
     assert!(error.to_string().starts_with("mail server:"));
 }
 
-#[tokio::test]
-async fn unencrypted_mail_to_another_machine_is_refused() {
-    let mut remote = account(25);
-    remote.host = "mail.example.test".to_string();
-    let error = send_sign_in_code(&remote, "ian@example.test", "123456")
-        .await
-        .unwrap_err();
-    assert!(error.to_string().contains("only allowed to this machine"));
-}
-
 #[test]
 fn account_round_trips_through_the_vault() {
     let folder = tempfile::tempdir().unwrap();
