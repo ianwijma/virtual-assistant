@@ -137,6 +137,16 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
+14. Reading: a checklist and a note are one kind of entry. In a
+    checklist every line is an item that can be ticked. An entry can be
+    switched between the two at any time, in the New list sheet and in
+    the open entry, and the ticks are kept when it is switched to a note
+    and back. [lists], [visual lists and timers]
+
+15. Reading: "we should just pin, call it pin list" means that the
+    action that puts a list on the tab bar is worded "Pin list", in
+    place of "Put on the bar". [visual lists and timers]
+
 ## 1. Now
 
 None at the moment.
@@ -409,5 +419,6 @@ detail.
 [visual desktop]: design/visual/desktop.md
 [visual phone]: design/visual/phone.md
 [visual tablet]: design/visual/tablet.md
+[visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md

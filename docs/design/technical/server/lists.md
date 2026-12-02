@@ -11,6 +11,10 @@ Status: draft. Only the outline is decided.
   the server.
 - **An entry is like a note in Google Keep.** It is either a list of
   items that can be ticked off, or plain text.
+- **A checklist and a note are one kind of entry.** In a checklist every
+  line is an item that can be ticked. An entry can be switched between
+  the two at any time. The ticks are kept when it is switched to a note
+  and back, so a switch by mistake loses nothing.
 - Lists are shown and edited in every client, as a screen described with
   [A2UI](../a2ui.md).
 - A lists [module](../modules/README.md) gives an assistant the tools to
@@ -38,4 +42,7 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-None at the moment.
+- Reading: a checklist and a note are one kind of entry. In a checklist
+  every line is an item that can be ticked. An entry can be switched
+  between the two at any time, in the New list sheet and in the open
+  entry, and the ticks are kept when it is switched to a note and back.
