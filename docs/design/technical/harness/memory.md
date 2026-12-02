@@ -40,9 +40,11 @@ a person the model names.
 | Facts of the household | Open: who may add them. See the open questions | In the prompt or through a tool | Small | Open: see the open questions |
 | Ways of doing things | Approved by an admin only | A tool | None | By scope |
 
-Past conversations are built first, then the profile. Both work with a
-local model alone: searching needs no model, and filling a fixed form of
-proposals is one call in the background.
+The profile is built after the first release. Open: whether an assistant
+may search past conversations, and whether that comes before the
+profile. See the open questions. Both would work with a local model
+alone: searching needs no model, and filling a fixed form of proposals
+is one call in the background.
 
 - **Only what a recognised person said themselves is written to their
   memory.** Never the result of a tool, an email, or what a guest said.

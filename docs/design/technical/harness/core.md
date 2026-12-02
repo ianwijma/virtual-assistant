@@ -68,7 +68,7 @@ Codex has about ninety, most of them for writing code.
 |---|---|
 | Turn started | Time marks |
 | Text | Feeds the speech, see [text to speech](../voice/text-to-speech.md) |
-| Tool call started, tool call done | A sound or a short word while waiting; the chat's history |
+| Tool call started, tool call done | The character's thinking state; the chat's history. No sound or spoken word covers the wait in the first release, see [voice](voice.md) |
 | Tool progress | Tools that take long |
 | Approval asked | The card and the notification, see [approvals](../server/approvals.md) |
 | Trying again | Time marks |
