@@ -47,7 +47,8 @@ fn parse_number(bytes: &[u8]) -> Result<u64, PortError> {
 }
 
 /// The device's side of sync. All state lives in the [`Storage`], so it
-/// survives a restart.
+/// survives a restart. Make one client per store: two clients on the same
+/// store would hand out the same outbox keys.
 pub struct SyncClient {
     storage: Arc<dyn Storage>,
     /// Held while the outbox is read, written or emptied. Holds the last outbox
