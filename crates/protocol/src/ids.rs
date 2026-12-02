@@ -50,7 +50,7 @@ pub enum LogId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct Seq(#[ts(type = "number")] pub u64);
 
-/// The version of one changeable thing. It is the `Seq` of the event that last changed it.
+/// The version of one changeable record. It is the `Seq` of the event that last changed it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 pub struct Version(#[ts(type = "number")] pub u64);
 

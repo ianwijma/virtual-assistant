@@ -12,8 +12,8 @@ pub struct NewEvent {
     pub change: Option<ChangeId>,
     /// The kind of event, for example `list.item_added`.
     pub kind: String,
-    /// The thing the event is about.
-    pub thing: Option<String>,
+    /// The key of the record the event is about.
+    pub record_key: Option<String>,
     /// The version the change was based on.
     pub based_on: Option<Version>,
     /// The person who caused the event.
@@ -27,11 +27,11 @@ pub struct NewEvent {
 pub enum Appended {
     /// The event was stored at this position.
     Stored(Seq),
-    /// The thing is newer than the change was based on.
+    /// The record is newer than the change was based on.
     Refused {
-        /// What the thing is now.
+        /// What the record is now.
         current: Option<serde_json::Value>,
-        /// The version of the thing now.
+        /// The version of the record now.
         version: Version,
     },
     /// The same change was stored before, at this position.
@@ -42,7 +42,7 @@ pub enum Appended {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait EventLog: SendOutsideWasm + SyncOutsideWasm {
-    /// Add an event to one log. Refused when `based_on` is older than the thing's version.
+    /// Add an event to one log. Refused when `based_on` is older than the record's version.
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError>;
     /// The events of one log that this device may read, after a position, at most `limit`.
     async fn read(

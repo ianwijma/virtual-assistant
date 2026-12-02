@@ -13,10 +13,10 @@ pub struct Change {
     pub change: ChangeId,
     /// The log the change goes to.
     pub log: LogId,
-    /// The thing the change is about. Absent for plain additions.
+    /// The key of the record the change is about. Absent for plain additions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub thing: Option<String>,
+    pub record_key: Option<String>,
     /// The version the change was based on. Absent for plain additions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -48,15 +48,15 @@ pub struct Accepted {
     pub seq: Seq,
 }
 
-/// A change the server refused because the thing is newer.
+/// A change the server refused because the record is newer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct RefusedChange {
     /// The change.
     pub change: ChangeId,
-    /// What the thing is now.
+    /// What the record is now.
     #[ts(type = "unknown")]
     pub current: serde_json::Value,
-    /// The version of the thing now.
+    /// The version of the record now.
     pub version: Version,
 }
 
@@ -100,10 +100,10 @@ pub struct LogEvent {
     pub seq: Seq,
     /// The kind of event, for example `list.item_added`.
     pub kind: String,
-    /// The thing the event is about.
+    /// The key of the record the event is about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub thing: Option<String>,
+    pub record_key: Option<String>,
     /// The person who caused the event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

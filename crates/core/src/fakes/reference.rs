@@ -108,7 +108,7 @@ impl Device {
                     writes.push((format!("outbox/{}", accepted.change.0), None));
                 }
                 // A refused change leaves the outbox. It is kept with the refusal:
-                // what the thing is now, and its version.
+                // what the record is now, and its version.
                 for refused in &result.refused {
                     let outbox_key = format!("outbox/{}", refused.change.0);
                     // A refusal that comes twice finds the outbox empty and
@@ -282,7 +282,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
     let change = Change {
         change: ChangeId(CHANGE_ID.to_string()),
         log: LogId::Household,
-        thing: None,
+        record_key: None,
         based_on: None,
         kind: "list.item_added".to_string(),
         data: json!({ "list": "list-shopping", "item": "local-1", "text": "milk" }),

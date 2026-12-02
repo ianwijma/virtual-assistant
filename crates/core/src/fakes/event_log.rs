@@ -11,8 +11,8 @@ use crate::ports::event_log::{Appended, EventLog, NewEvent};
 #[derive(Default)]
 struct State {
     logs: HashMap<LogId, Vec<LogEvent>>,
-    /// The version and latest data of each thing.
-    things: HashMap<(LogId, String), (Version, serde_json::Value)>,
+    /// The version and latest data of each record.
+    record_versions: HashMap<(LogId, String), (Version, serde_json::Value)>,
     /// Where each change was stored.
     changes: HashMap<(LogId, ChangeId), Seq>,
     /// Which person a device belongs to.
@@ -50,8 +50,10 @@ impl EventLog for MemoryEventLog {
         {
             return Ok(Appended::Duplicate(*seq));
         }
-        if let (Some(thing), Some(based_on)) = (&event.thing, event.based_on)
-            && let Some((version, current)) = state.things.get(&(log.clone(), thing.clone()))
+        if let (Some(record_key), Some(based_on)) = (&event.record_key, event.based_on)
+            && let Some((version, current)) = state
+                .record_versions
+                .get(&(log.clone(), record_key.clone()))
             && *version > based_on
         {
             return Ok(Appended::Refused {
@@ -65,15 +67,15 @@ impl EventLog for MemoryEventLog {
         events.push(LogEvent {
             seq,
             kind: event.kind,
-            thing: event.thing.clone(),
+            record_key: event.record_key.clone(),
             by: event.by,
             at,
             data: event.data.clone(),
         });
-        if let Some(thing) = event.thing {
+        if let Some(record_key) = event.record_key {
             state
-                .things
-                .insert((log.clone(), thing), (Version(seq.0), event.data));
+                .record_versions
+                .insert((log.clone(), record_key), (Version(seq.0), event.data));
         }
         if let Some(change) = event.change {
             state.changes.insert((log.clone(), change), seq);

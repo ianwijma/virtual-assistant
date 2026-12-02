@@ -158,8 +158,8 @@ export const referenceConversation: Step[] = [
               "name": "Shopping"
             },
             "kind": "list.created",
-            "seq": 1,
-            "thing": "list:list-shopping"
+            "record_key": "list:list-shopping",
+            "seq": 1
           }
         ],
         "log": "household"
@@ -378,8 +378,8 @@ export const referenceConversation: Step[] = [
               "text": "eggs"
             },
             "kind": "list.item_added",
-            "seq": 3,
-            "thing": "list:list-shopping/item:fake-item-1"
+            "record_key": "list:list-shopping/item:fake-item-1",
+            "seq": 3
           }
         ],
         "log": "household"
