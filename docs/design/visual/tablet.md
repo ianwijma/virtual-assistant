@@ -146,3 +146,12 @@ Status: agreed.
 - Which four areas does a household tablet have at first? The tablet
   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
   another four: Overview, Timers, Lists and Assistant.
+- May a household tablet's Overview show a personal approval that waits
+  for one person, by name and without its content, such as "Approval
+  waiting for Alex"? The routing design lets a household device say who a
+  personal notification is for. This design says a personal approval that
+  is not answered counts as No, and that the tablet shows household items
+  only. Two ways: show it by name, without content and without buttons; or
+  show only approvals that anyone in the household may answer. Also in the
+  [household tablet](../technical/clients/household-tablet.md#open-questions)
+  design.

@@ -169,4 +169,12 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-None at the moment.
+- May a household tablet's Overview show a personal approval that waits
+  for one person, by name and without its content, such as "Approval
+  waiting for Alex"? The routing design lets a household device say who a
+  personal notification is for, but this design says a personal approval
+  that is not answered counts as No, and that the tablet shows household
+  items only. Two ways: show it by name, without content and without
+  buttons; or show only approvals that anyone in the household may answer.
+  Also in the [visual tablet](../../visual/tablet.md#open-questions)
+  design.
