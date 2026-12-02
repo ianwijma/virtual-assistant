@@ -216,6 +216,7 @@ everywhere is written in the file of its subject, such as
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |
+| [talking-screens.md](talking-screens.md) | The assistant, call and chat screens at every width | Started |
 | [admin-panel.md](admin-panel.md) | The admin panel | Started |
 | [voice-page.md](voice-page.md) | The voice page | Started |
 | [mockups/](mockups/README.md) | The low-fidelity mockups of each client | Agreed |
@@ -284,6 +285,8 @@ The boards in `examples/`:
 | [white-board.html](examples/white-board.html) | Four whites for the plain surfaces in light | Chosen from |
 | [tint-board.html](examples/tint-board.html) | Four ways the two colours of the accent tint the plain surfaces | Chosen from |
 | [call-controls-board.html](examples/call-controls-board.html) | Muting and a line of text on the call screen, in four designs | Chosen from |
+| [talk-widths-board.html](examples/talk-widths-board.html) | The assistant screen, the call, the stage and the chat at a medium and a wide width | To choose from |
+| [talk-details-board.html](examples/talk-details-board.html) | Several assistants, the person's chip and the tab bar during a call | To choose from |
 | [idle-figures-board.html](examples/idle-figures-board.html) | Several assistants on the idle screen of a tablet, and the screen at night | Chosen from |
 | [welcome-board.html](examples/welcome-board.html) | Four designs of the welcome of the first-run setup | Chosen from |
 | [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |

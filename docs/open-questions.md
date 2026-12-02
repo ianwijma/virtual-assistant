@@ -137,6 +137,21 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
+14. Suggested answer, for: is the tab bar hidden during a call on a
+    narrow screen? The agreed phone mockup draws the call without it.
+    The tab bar page says the call sits above the bar, as a sheet does.
+    Suggested answer: it is hidden. The call has the whole screen, as
+    the mockup draws it, and the line on the tab bar page is corrected.
+    (from 6. Visual design) [talking screens]
+
+15. Suggested answer, for: how does the stage fill a very wide screen,
+    such as a monitor of 2560? The column stops at 400 wide, and the
+    design says the figure gets more of the room on a wider screen.
+    Suggested answer: the stage fills the window. The column stays at
+    400, against the far edge. The figure grows with the height of the
+    window and stands in the middle of the room beside the column.
+    (from 6. Visual design) [talking screens]
+
 ## 1. Now
 
 None at the moment.
@@ -145,20 +160,20 @@ None at the moment.
 
 ### Described screens
 
-14. Which base components does the catalog hold at the first release, and
+16. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-15. How is what a person enters in a composed card checked and sent back to
+17. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-16. Where does the admin panel keep its credential? It is a device of the
+18. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 
 ### Speech
 
-17. What does a binary audio message carry beside the samples: which
+19. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
 
@@ -166,11 +181,11 @@ None at the moment.
 
 ### Data and settings
 
-18. Sealed data and a password manager, after the first release: data
+20. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-19. How often is a ping sent, and after how long without an answer does a
+21. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -184,16 +199,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-20. Where the translations live, when a second language is added. English
+22. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-21. Which web address does the project use? heem.com, heem.app, heem.nl
+23. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-22. How does the core wait, for a time-out or the next ping, without a
+24. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -228,7 +243,7 @@ product, not a complete study.
 
 ### Data and settings
 
-23. Whether audio on the same connection is fast enough, or needs a
+25. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -241,16 +256,16 @@ product, not a complete study.
 
 ### Voice and the character
 
-24. Which model matches a speaker, and is its licence fit for hardware
+26. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-25. Which small model finds the wake word in a stream, after the first
+27. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-26. How is a tag lined up with the moment in the speech where it stands,
+28. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -267,14 +282,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-27. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+29. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-28. Do passkeys work with the server's own certificate? They need a secure
+30. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-29. What does the renderer cost in time against plain React? This is
+31. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -290,7 +305,7 @@ detail.
 
 ### The glass
 
-30. Can the launcher find out how bright the windows behind it are? This
+32. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -301,7 +316,7 @@ detail.
 
 ### Shape, spacing and icons
 
-31. Which icons are added to the set? Builders missed: a phone (a call),
+33. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -311,38 +326,59 @@ detail.
 
 ### Tokens and components
 
-32. Email, note, feedback preview and media player cards
+34. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-33. Should the tablet's welcome step have the languages and the language
+35. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-34. Should a bar over text be more solid where glass cannot be blurred?
+36. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-35. What does a touch on the person's chip during a call offer? The tablet
+37. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
-   on as a guest”. [components]
+   on as a guest”. [components], [talking screens]
 
 ### Assistant visuals
 
 
 ### The clients
 
-36. How does a person reach the settings of the voice page, which has no
+38. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-37. What fills the last place of the idle tablet's shelf? The glance bar
+39. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-38. What does the All chip open in the launcher? The launcher head page
+40. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
+41. At a medium width, 600 to 1000, is talking to an assistant the call
+    or the stage? The design says the call on a narrow screen and the
+    stage on a wide one. A note in the voice page mockup says the call
+    opens out from 600; the chosen stage and call board drew the medium
+    width as a wider call. At 600 the figure has about 256 beside a
+    column of 320. The folded call exists at a medium width only if it
+    is the call. [talking screens]
+42. Does the side bar stay during a call or on the stage, on a personal
+    screen of medium or wide width? On a narrow screen the tab bar is
+    not shown during a call. A household tablet has no side bar on the
+    stage. [talking screens]
+43. What is the assistant screen at a medium and a wide width? It is
+    drawn only on a phone: the figure in the middle, its name and state,
+    and one line on how to start. [talking screens]
+44. What is the chat at a medium and a wide width: the side bar with one
+    conversation, or also a column that lists conversations? Nothing
+    records a list of conversations. [talking screens]
+45. Which assistant do the assistant screen and the chat show when a
+    person has several, and how does the person change it? The tab bar
+    names one assistant. The idle tablet changes its figure with dots.
+    [talking screens]
 
 ### The mockups
 
@@ -411,3 +447,4 @@ detail.
 [visual tablet]: design/visual/tablet.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md
+[talking screens]: design/visual/talking-screens.md
