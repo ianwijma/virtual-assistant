@@ -38,8 +38,9 @@ rest of this file stands on.
   tablet is named and nothing is measured on one beforehand. A problem on
   a tablet is fixed when it shows up. The design stays as written: the
   budget, 30 frames a second and graphics within what a browser can do.
-- **The first release moves the mouth by loudness** and estimates a tag's
-  time from the text.
+- **The first release moves the mouth by loudness** and places a tag by
+  the voice's own timings, with an estimate from the text as the
+  fallback.
 - **There is never more than one character on a screen.** It is never
   drawn inside an A2UI screen, and while it is on the screen no card,
   row or notification draws it a second time; it reacts itself instead.

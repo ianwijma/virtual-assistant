@@ -81,7 +81,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Piper voice "lessac" | Trained on restricted data | Not used |
 | 3D-Speaker CAM++, Chinese and English | Apache-2.0; its training data is not named | The speaker model |
 | WeSpeaker ResNet34 and CAM++, trained on VoxCeleb | [Follow the licence of their data](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md): VoxCeleb, CC BY 4.0 and offered for research purposes | Not used, by the rule below |
-| sherpa-onnx | Apache-2.0 | The library that runs the models |
+| sherpa-onnx 2 | Apache-2.0 | The library that runs the speech to text, speech finding, speaker match and wake word models |
+| `ort` and ONNX Runtime | MIT or Apache-2.0; MIT | Run the Piper and Kokoro voice files; one copy of ONNX Runtime, the one sherpa-onnx brings |
+| espeak-ng | GPL-3.0-or-later, with its data | Makes the phonemes for Piper and Kokoro. Built from source in our build; its sources must ship |
 
 - **The default model and voice are downloaded, not bundled.** The
   server downloads them when it is first set up, with their attribution
