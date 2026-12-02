@@ -40,11 +40,11 @@ fn frames(n: usize) -> Stream<'static, AudioFrame> {
     boxed(futures::stream::iter(vec![AudioFrame::silence(); n]))
 }
 
-fn new_event(change: &str, thing: &str, based_on: Option<u64>) -> NewEvent {
+fn new_event(change: &str, record_key: &str, based_on: Option<u64>) -> NewEvent {
     NewEvent {
         change: Some(ChangeId(change.into())),
         kind: "setting.changed".into(),
-        thing: Some(thing.into()),
+        record_key: Some(record_key.into()),
         based_on: based_on.map(Version),
         by: None,
         data: json!({ "value": change }),
@@ -135,7 +135,7 @@ fn event_log_append_read_stale_and_duplicate() {
         assert_eq!(first.unwrap(), Appended::Stored(Seq(1)));
         let second = log.append(&id, new_event("c2", "s:volume", Some(1))).await;
         assert_eq!(second.unwrap(), Appended::Stored(Seq(2)));
-        // Based on version 1, but the thing is at version 2 now.
+        // Based on version 1, but the record is at version 2 now.
         let stale = log.append(&id, new_event("c3", "s:volume", Some(1))).await;
         let expected = Appended::Refused {
             current: Some(json!({ "value": "c2" })),

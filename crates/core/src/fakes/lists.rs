@@ -76,7 +76,7 @@ impl Lists for FakeLists {
         let event = NewEvent {
             change: None,
             kind: "list.item_added".to_string(),
-            thing: Some(format!("list:{}/item:{}", list.0, item.id)),
+            record_key: Some(format!("list:{}/item:{}", list.0, item.id)),
             based_on: None,
             by: item.added_by.clone(),
             data: serde_json::json!({ "list": list.0, "item": item.id, "text": item.text }),

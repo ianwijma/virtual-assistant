@@ -71,7 +71,7 @@ impl FakeServer {
             NewEvent {
                 change: None,
                 kind: "list.created".to_string(),
-                thing: Some("list:list-shopping".to_string()),
+                record_key: Some("list:list-shopping".to_string()),
                 based_on: None,
                 by: None,
                 data: json!({ "list": "list-shopping", "name": "Shopping" }),
@@ -328,7 +328,7 @@ impl FakeServer {
                     NewEvent {
                         change: Some(change.change.clone()),
                         kind: change.kind,
-                        thing: change.thing,
+                        record_key: change.record_key,
                         based_on: change.based_on,
                         by: by.clone(),
                         data: change.data,
