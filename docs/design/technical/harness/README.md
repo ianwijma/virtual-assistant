@@ -118,7 +118,8 @@ These recur across the code that was read, and the design follows them.
    and that is what makes an answer fast.
 2. **Every tool call gets exactly one result,** also when the turn is
    stopped or the server restarts.
-3. **A tool call from an answer that was cut off is not run.**
+3. **A tool call that was not complete when the answer was cut off is
+   not run.**
 4. **When interrupted, keep what was said and tell the model** that it
    was interrupted.
 5. **Start a tool as soon as its call is complete,** while the model is

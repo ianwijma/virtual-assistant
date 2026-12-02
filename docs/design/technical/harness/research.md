@@ -110,6 +110,53 @@ possible base, for its long-term memory. It is not proposed as the base:
 
 What is worth taking is in [memory](memory.md).
 
+## What is reused and what is written
+
+Looked at on 3 December 2026, from crates.io, docs.rs and the source
+repositories, with no prototype. It asks, part by part, whether a Rust
+crate could supply a part of the first release, not whether a whole
+harness fits. It records findings and decides nothing.
+
+| Part of the harness | Reuse or write | Why |
+|---|---|---|
+| Talking to OpenRouter and Ollama | Reuse `genai` | Already chosen (decision 972). It sends requests and streams; it has no loop and no tool runner |
+| The loop with tool calls and streaming | Write; a question in [the core](core.md) | rig's loop (`rig-agent`) is the only close fit, but it runs tools after the model's answer, not while it writes, and brings a second model client beside `genai`. Goose's loop (`oi-kit-agent`) is an alpha, renamed in November 2026. The loop is about 700 lines |
+| Running a tool while the model writes | Write | No crate that was read does this |
+| Stopping a turn, keeping what was spoken | Write | Dropping a stream stops it in `genai` and rig alike. Cutting the history to the words played is ours alone |
+| Step limit, guard against repeated calls | Write | A few dozen lines. rig and Goose have a turn budget, but it is tied to their loop |
+| The history of a conversation | Write | It needs the speech operations of [the core](core.md) and SQLite (decision 715). rig's memory saves nothing for a stopped run |
+| The gateway in front of tools | Write | It knows who speaks and the risk of a tool. No crate has this. rig's hooks could deny a call, but only inside rig's loop |
+| The MCP client | Reuse `rmcp` | Already on the starting list. Official, Apache-2.0, released 26 November 2026 |
+| Driving Claude Code | Write the types, about 450 lines as in Vibe Kanban; a question in [backends](backends.md) | No official Rust crate. The community crates are MIT, but each has one maintainer, and none had a release after April 2026, while Claude Code changes often |
+| Driving Codex | Reuse Codex's own `codex-app-server-protocol`, at a fixed version from its repository; a question in [backends](backends.md) | Not on crates.io from OpenAI; it pulls in about a dozen other Codex crates. Codex can also write the protocol out as JSON Schema |
+| A common way to drive both (ACP) | Not used now | `agent-client-protocol` is alive and Apache-2.0, but ACP stays out of the first release (see [backends](backends.md)). Its types are worth using when ACP is added as a third kind of backend |
+
+- **rig** (`rig`, `rig-core`, `rig-agent`): MIT, 0.47.1 of 25 November
+  2026, very active. Its loop is a state machine that steps from a model
+  call to the tool calls; it builds for the browser, but its MCP part
+  does not.
+  [README of rig-agent](https://github.com/0xPlaygrounds/rig/blob/main/crates/rig-agent/README.md)
+- **genai**: MIT or Apache-2.0, 0.7.6 of 28 November 2026. Requests and
+  streams only; the loop is left to the program that uses it.
+  [rust-genai](https://github.com/jeremychone/rust-genai)
+- **Goose as a library**: the `goose` name on crates.io is an unrelated
+  load-testing tool. Goose's own loop was published as `goose-agent`,
+  now renamed `oi-kit-agent`, Apache-2.0, 0.1.0-alpha.16 of 25 November
+  2026. [oi-kit-agent](https://docs.rs/oi-kit-agent)
+- **Codex**: `codex-core` is not published. The crates named
+  `codex-protocol` and `codex-app-server-protocol` on crates.io come from
+  a fork and stopped at December 2025.
+  [Codex app-server-protocol](https://github.com/openai/codex/tree/main/codex-rs/app-server-protocol)
+- **Claude Code crates**: `claude-agent-sdk-rs` (MIT, 0.6.4 of
+  9 February 2026), `cc-sdk` (MIT on crates.io, no licence named on
+  GitHub, 0.8.1 of 3 April 2026), `anthropic-agent-sdk` (MIT, December
+  2025). Anthropic has none of its own.
+  [claude-agent-sdk-rs](https://github.com/tyrchen/claude-agent-sdk-rs)
+- **Others, alive, not a fit**: `swiftide-agents` (MIT, December 2026)
+  has a loop inside a library made mostly for search over documents; `async-openai` (MIT) and
+  `ollama-rs` (MIT) only send requests, like `genai`.
+  [swiftide-agents](https://docs.rs/swiftide-agents)
+
 ## Open questions
 
 None of its own. The questions that follow from this research are in

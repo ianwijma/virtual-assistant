@@ -72,9 +72,13 @@ Status: draft.
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
   admin approval, and a personal approval from background work, stays.
+- **A tool that needs an approval is not run until the approval is
+  given.** The assistant asks first. The answer can come at once or
+  later, and when it comes the assistant runs the tool.
 - **A tool that needs an approval ends the turn.** The assistant says
-  that it has asked, and the turn ends. The answer starts a new turn. A
-  turn does not stay open for an approval. See
+  that it has asked, and the turn ends. The answer starts a new turn, in
+  which the assistant runs the tool. A turn does not stay open for an
+  approval. See
   [the harness core](../harness/core.md).
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
@@ -86,7 +90,10 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Reading: in the "Done when" of the package Approvals, "a tool that
-  needs approval waits until a fake person answers" means that the
-  approval waits. The turn ends when the assistant has asked, and the
-  answer starts a new turn, as decision 970 says.
+- Reading: "the agent first asks for approval before it can call the
+  tool; this could be instantly or a little bit later; the agent gets
+  the approval and calls the tool" means that a tool that needs an
+  approval is not run until the approval is given, at once or later.
+  When it is given, the assistant runs the tool, in the new turn that
+  the answer starts (decision 970). "A tool that needs approval waits",
+  in the "Done when" of the package Approvals, means this.

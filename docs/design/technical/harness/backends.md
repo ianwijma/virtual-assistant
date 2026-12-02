@@ -120,6 +120,15 @@ OpenCode and Goose do, with a copy shipped in the server.
   Rust project under Apache-2.0, does this: the types for Claude Code's
   protocol are about 450 lines, and for Codex it uses the vendor's own
   Rust library at a fixed version.
+- **We write the types for Claude Code's protocol ourselves,** about
+  450 lines, and test them against the fixed version of Claude Code.
+  Anthropic has no Rust crate, and no community crate had a release
+  after April 2026.
+- **The types for Codex's protocol come from Codex's own crate,**
+  `codex-app-server-protocol`, taken from the Codex repository at the
+  same fixed version as the tool. If its dependencies get in the way,
+  the types are made from the JSON Schema that Codex writes out. See
+  [research](research.md#what-is-reused-and-what-is-written).
 - **Our tools reach them as a tool server** on the server itself, with a
   key for each conversation. This is the way T3 Code and OpenCode use.
   Codex can also take tools directly, but marks that as experimental.

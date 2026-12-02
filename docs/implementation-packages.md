@@ -1109,6 +1109,7 @@ A building thread.
 - The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
 - Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
 - The admin panel states Codex's warning at its sign-in.
+- The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
 
 Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`.
 

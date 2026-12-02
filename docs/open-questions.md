@@ -142,19 +142,21 @@ the owner.
     on this device or on another, as the design already said. [timers],
     [visual lists and timers]
 
-15. A tool starts as soon as its call is complete, while the model is
-    still writing. But a call from an answer that is cut off is never run,
-    and a second try must not repeat an action. Which tools may start that
-    early? Suggested answer: only tools that only read. A tool that
-    changes something starts when the model's answer is complete, and a
-    turn in which such a tool has run is not tried again. (from 2. Next)
-    [harness core]
+15. Reading: "a tool starts as soon as the model knows a tool has to be
+    called, no reason to wait" means that every tool starts as soon as
+    its call is complete, also one that changes something. So a call
+    from an answer that is cut off is left out only when the call was
+    not complete, and a turn in which a tool has run is not tried again
+    from the start: it goes on from the tool's result. [harness core]
 
-16. Reading: in the "Done when" of the package Approvals, "a tool that
-    needs approval waits until a fake person answers" means that the
-    approval waits. The turn ends when the assistant has asked, and the
-    answer starts a new turn, as decision 970 says. [approvals],
-    [packages]
+16. Reading: "the agent first asks for approval before it can call the
+    tool; this could be instantly or a little bit later; the agent gets
+    the approval and calls the tool" means that a tool that needs an
+    approval is not run until the approval is given, at once or later.
+    When it is given, the assistant runs the tool, in the new turn that
+    the answer starts (decision 970). "A tool that needs approval
+    waits", in the "Done when" of the package Approvals, means this.
+    [approvals], [packages]
 
 ## 1. Now
 

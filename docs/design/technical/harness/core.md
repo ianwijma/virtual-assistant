@@ -29,16 +29,27 @@ waiting ──► preparing ──► asking the model ──words──► spee
 from any state: interrupted ──► stop the model, stop the tools, keep what was spoken
 ```
 
+- **We write the loop ourselves,** about 700 lines, over `AiProvider`
+  and `genai`. No crate supplies it in the form speech needs: rig's
+  loop runs tools only after the model's answer, brings a model client
+  beside `genai`, and keeps its own history. Its code is read for ideas
+  only. See [research](research.md#what-is-reused-and-what-is-written).
 - **A tool starts as soon as its call is complete,** while the model is
-  still writing.
+  still writing. This holds for every tool, also one that changes
+  something. Before the person's turn is confirmed, only tools that only
+  read run, as set out under answering early.
 - **Tools that only read run side by side.** Tools that change something
   run one after another.
 - **Every tool call passes the gateway.** See [tools](tools.md).
 - **A turn has a step limit,** and a guard against the same call being
   made again and again. At the limit the model must give its answer
   without tools.
-- **A tool call from an answer that was cut off is not run.**
-- **A failed request is tried again only before the first word.**
+- **A tool call from an answer that was cut off is not run** when the
+  call was not complete. A complete call has already run, and its result
+  is kept.
+- **A failed request is tried again only before the first word,** and
+  not once a tool has run in the turn. The turn then goes on from the
+  tool's result, so that no action happens twice.
 - **A tool that waits for an approval ends the turn.** The assistant
   says that it has asked, and the turn ends. The answer starts a new
   turn. A turn does not stay open for an approval, since a model
@@ -144,9 +155,9 @@ about half a second of speech.
 
 ## Open questions
 
-- A tool starts as soon as its call is complete, while the model is
-  still writing. But a call from an answer that is cut off is never run,
-  and a second try must not repeat an action. Which tools may start that
-  early? Suggested answer: only tools that only read. A tool that
-  changes something starts when the model's answer is complete, and a
-  turn in which such a tool has run is not tried again.
+- Reading: "a tool starts as soon as the model knows a tool has to be
+  called, no reason to wait" means that every tool starts as soon as its
+  call is complete, also one that changes something. So a call from an
+  answer that is cut off is left out only when the call was not
+  complete, and a turn in which a tool has run is not tried again from
+  the start: it goes on from the tool's result.
