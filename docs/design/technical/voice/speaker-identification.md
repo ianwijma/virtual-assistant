@@ -150,8 +150,8 @@ Members missed in noise:
 - Enrolling with more speech helps next, most of all in noise. Past
   about 20 seconds it showed no clear gain in this test: 40 seconds did
   no better than 20.
-- Small differences between cells are within the noise of the test,
-  since few trials decide the strict setting. The speech is read from
+- Few trials decide the strict setting, so small differences between
+  cells should be read with care. The speech is read from
   audiobooks, with one microphone for each person.
 - A voiceprint made from wake words and sentences together was not
   measured; the sets used have no person who recorded both.
