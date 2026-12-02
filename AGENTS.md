@@ -274,6 +274,10 @@ Builds and tests load the whole machine.
   own, which is merged before the work that needs it.
 - Unknown fields are ignored, so a new field does not break an older
   part.
+- Before the first release, nothing is kept backwards compatible: no
+  alias for a renamed field, no handling of older builds or old stored
+  data. Things may break during development. A reviewer does not ask
+  for it.
 - Build against the fakes. Do not wait for another thread's real part.
 
 ## Keeping this file current
