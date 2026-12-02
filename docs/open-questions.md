@@ -166,16 +166,19 @@ None at the moment.
 18. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
+19. How is a clause cut when it is longer than a local voice takes at a
+   time? Kokoro is reported to take at most 510 tokens. The Speech parts
+   thread needs this. [text to speech]
 
 ## 3. Later
 
 ### Data and settings
 
-19. Sealed data and a password manager, after the first release: data
+20. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-20. How often is a ping sent, and after how long without an answer does a
+21. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -189,16 +192,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-21. Where the translations live, when a second language is added. English
+22. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-22. Which web address does the project use? heem.com, heem.app, heem.nl
+23. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-23. How does the core wait, for a time-out or the next ping, without a
+24. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -233,7 +236,7 @@ product, not a complete study.
 
 ### Data and settings
 
-24. Whether audio on the same connection is fast enough, or needs a
+25. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -246,28 +249,15 @@ product, not a complete study.
 
 ### Voice and the character
 
-25. Which model matches a speaker, and is its licence fit for hardware
+26. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-26. Which small model finds the wake word in a stream, after the first
+27. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-27. How is a tag lined up with the moment in the speech where it stands,
-    so that it is reliable and the voice does not sound cut? The owner
-    wants the two to line up for certain. One way he proposes: split the
-    spoken text at the tags, so that the text of each part is known, and
-    use the length of each part's audio to know when a tag fires. The
-    research compares this with other ways, such as timings from the
-    voice engine and lining the text up with the audio afterwards. Until
-    then decisions 839 and 840 stand: the moment is estimated from the
-    tag's place in the text. The owner finds this important and wants
-    it researched early, beside the set-up and the contracts. If the
-    research finds it too hard, building it is postponed. [reply tags],
-    [text to speech]
-
 ### Clients
 
 ### Described screens, tokens and the repository
@@ -384,9 +374,9 @@ detail.
 [voice]: design/technical/voice/README.md
 [reply tags]: design/technical/voice/reply-tags.md
 [speech to text]: design/technical/voice/speech-to-text.md
-[text to speech]: design/technical/voice/text-to-speech.md
 [repository]: design/technical/repository.md
 [technical]: design/technical/README.md
+[text to speech]: design/technical/voice/text-to-speech.md
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
 [approvals]: design/technical/server/approvals.md

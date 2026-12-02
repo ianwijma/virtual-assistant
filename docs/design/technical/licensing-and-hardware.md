@@ -79,7 +79,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Kokoro-82M | Apache-2.0 | Suggested voice |
 | Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
 | Piper voice "lessac" | Trained on restricted data | Not used |
-| sherpa-onnx | Apache-2.0 | The library that runs the models |
+| sherpa-onnx 2 | Apache-2.0 | The library that runs the speech to text, speech finding, speaker match and wake word models |
+| `ort` and ONNX Runtime | MIT or Apache-2.0; MIT | Run the Piper and Kokoro voice files; one copy of ONNX Runtime, the one sherpa-onnx brings |
+| espeak-ng | GPL-3.0-or-later, with its data | Makes the phonemes for Piper and Kokoro. Built from source in our build; its sources must ship |
 
 - **The default model and voice are downloaded, not bundled.** The
   server downloads them when it is first set up, with their attribution
