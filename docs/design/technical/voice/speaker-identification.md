@@ -189,6 +189,16 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
+- Does a person also read a few sentences when enrolling, besides
+  recording the wake words? A household device compares the wake word
+  and the request together, and a voiceprint made from more speech
+  matches that better. Measured on read English, on three seconds of
+  speech at the strict setting: enrolled from three one-second clips,
+  2.8% of members were missed in quiet and 14% in noise; enrolled from
+  five four-second clips, 1.0% and 2.6%. More than about 20 seconds
+  brought nothing more.
+  Suggested answer: yes, the wake words and about five short sentences,
+  some 20 seconds in all.
 - How strict is the speaker match by default? A stricter match lets
   fewer guests through as a member and leaves more members unrecognised,
   most of all in noise. A number is set after a test in a real room,
