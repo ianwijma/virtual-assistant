@@ -25,7 +25,23 @@
   body.shot .notes, body.shot .page-head, body.shot .page-tools, body.shot .sub > span.t { display: none; }
   body.shot .page { padding: 12px 20px; }
   body.shot .page > .rows > .row-wrap { display: none; }
-  body.shot.r14 #w14, body.shot.r58 #w58 { display: block; }
+  body.shot.r14 #w14, body.shot.r58 #w58, body.shot.r9 #w9, body.shot.r1011 #w1011 { display: block; }
+  body.shot .scr.wide h2 { font: var(--type-heading); }
+
+  /* Wide screens: the tablet frame (1280 by 800, shown at 75 percent) and the desktop frame with the launcher window. */
+  .frame.kiosk { width: 1280px; height: 800px; border-radius: 28px; zoom: .75; position: relative; overflow: hidden; flex: none; border: 1px solid var(--line); display: flex; }
+  .set { position: absolute; inset: 0; padding: var(--s-3); display: flex; gap: var(--s-2); }
+  .set .nl-page { overflow: hidden; }
+  .set .pghead-row .btn { margin-left: auto; }
+  .set .nl-body .label { padding-top: var(--s-2); }
+  .frame.dk { width: 600px; height: 590px; border-radius: 12px; position: relative; overflow: hidden; flex: none; border: 1px solid var(--line); }
+  .frame.dk .window { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 94%; display: flex; flex-direction: column; overflow: hidden; }
+  .frame.dk .window .lr { flex: 1; min-height: 0; }
+  .lform { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
+  .lform .f2 { display: flex; gap: var(--s-2); }
+  .lform .f2 > .field-wrap { flex: 1; min-width: 0; }
+  .scr.wide .row-s2 { display: flex; gap: 20px; }
+  #row1011 { flex-wrap: nowrap; }
 
   .frame.pm { width: 300px; height: 650px; border-radius: 32px; position: relative; overflow: hidden; flex: none;
     border: 1px solid var(--line); display: flex; flex-direction: column;
@@ -188,6 +204,40 @@
 </div>
 </div>
 
+<div class="row-wrap" id="w9">
+<div class="row-s" id="row9">
+<figure class="scr wide">
+  <h2><b>9</b> Tablet width</h2>
+  <div class="frame kiosk backdrop accent-tide" data-screen="9"></div>
+  <div class="notes">
+    <div class="note"><b>Side bar:</b> glass, the areas listed with Timers marked. There is no floating top bar or tab bar at this width. <b>Page:</b> plain, beside the side bar, with a page head (the title, one sentence, and New as the one primary button at the end of the title line), then a column of at most 640 with the three sections as plain card rows. Same content as screen 1.</div>
+    <div class="note"><b>Described screen, built from:</b> timer card, alarm card, notification card (reminder), device picker (the device in the second line), toggle, button. The side bar, the page head and the New button belong to the app.</div>
+  </div>
+</figure>
+</div>
+</div>
+
+<div class="row-wrap" id="w1011">
+<div class="row-s" id="row1011">
+<figure class="scr wide">
+  <h2><b>10</b> Desktop launcher: the Timers area</h2>
+  <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="10"></div>
+  <div class="notes">
+    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted with its key, Ctrl Space, to pause; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right. Keys of a timer: Ctrl Space pause or resume, Ctrl + one minute more, Ctrl Backspace cancel, Ctrl K for the rest.</div>
+    <div class="note"><b>Described screen, built from:</b> timer card, alarm card, notification card (reminder) in their compact launcher-row form, toggle state shown as the word Off, text field (the search line). The launcher window, chips and foot belong to the app.</div>
+  </div>
+</figure>
+<figure class="scr wide">
+  <h2><b>11</b> Desktop launcher: a new timer</h2>
+  <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="11"></div>
+  <div class="notes">
+    <div class="note"><b>After Ctrl N and Timer:</b> the form of screen 5 in compact density, in the window in place of the list. The first line is the title, New timer. The foot has the keys of this view: Enter starts, Esc goes back.</div>
+    <div class="note"><b>Described screen, built from:</b> settings fields, text field, select, device picker (Rings on), button. The window and foot belong to the app.</div>
+  </div>
+</figure>
+</div>
+</div>
+
 </div>
 </div>
 
@@ -262,6 +312,48 @@
         fab() + TABS;
     }
   };
+  /* Wide screens 9 to 11 */
+  function plainify(h) { return h.split('row-float glass card tap').join('row-float card card-plain tap'); }
+  function sbItem(i, t, on) { return '<a class="row tap sb-item' + (on ? ' is-selected' : '') + '"><span class="sb-ic"><i data-i="' + i + '"></i></span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
+  function kbd(a) { return '<span class="keys">' + a.map(function (k) { return '<span class="kbd">' + k + '</span>'; }).join('') + '</span>'; }
+  function hint(a, t) { return '<span class="hint">' + kbd(a) + t + '</span>'; }
+  var FOOT = function (h) { return '<div class="lfoot"><span class="lfoot-who"><span class="avatar sm accent-tide">A</span><span>Alex</span></span><div class="lfoot-hints">' + h + '</div></div>'; };
+  function lrow(icon, title, sub, end, cls) {
+    return '<div class="row is-inline tap' + (cls ? ' ' + cls : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub">' + sub + '</span></span><span class="row-end">' + (end || '') + '</span></div>';
+  }
+  S['9'] = function () {
+    var body = '<div class="nl-body"><div class="nl"><div class="nl-sec"><div class="label">Timers</div><div class="list float">' +
+      timer('Pasta', '18:40 · Kitchen tablet', B('Pause')) + timer('Tea', 'Paused · Alex’s phone', B('Resume')) + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Alarms</div><div class="list float">' + alarm('Wake up', '07:00 · Every weekday', true) + alarm('Market', '09:00 · Saturday', false) + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Reminders</div><div class="list float">' + rem('Bins go out', 'Today', '20:00') + rem('Call the dentist', 'Tomorrow', '9:00') + '</div></div></div></div>';
+    return '<div class="set"><aside class="sidebar glass"><div class="sidebar-search"><div class="field field-search"><i data-i="magnifying-glass" data-s="14"></i><span class="field-text"><span class="ph">Search</span></span></div></div>' +
+      '<div class="sidebar-body"><div class="sidebar-group"><div class="list inset">' + sbItem('home', 'Overview') + sbItem('assistant', 'Juno') + sbItem('timeline', 'Timeline') + sbItem('chat', 'Chat') + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group"><div class="label">All areas</div><div class="list inset">' + sbItem('timer', 'Timers', 1) + sbItem('lists', 'Lists') + sbItem('clip', 'Clipboard') + sbItem('gear', 'Settings') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person"><span class="who"><span class="avatar accent-tide">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>' +
+      '<div class="surface nl-page"><div class="pghead"><span class="icon-box l"><i data-i="timer"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">Timers</h2><span class="btn btn-primary"><i data-i="plus"></i>New</span></div><p class="pghead-s">Timers, alarms and reminders of the household.</p></div></div>' +
+      plainify(body) + '</div></div>';
+  };
+  function lhead(chips) {
+    return '<div class="lhead"><div class="search"><i data-i="magnifying-glass"></i><span class="search-text"><span class="caret"></span><span class="ph">Search timers, alarms and reminders</span></span></div>' + chips + '</div>';
+  }
+  S['10'] = function () {
+    var chips = '<div class="chips lchips"><span class="chip pick"><i data-i="clip"></i><span>Clipboard</span></span><span class="chip pick is-on"><i data-i="timer"></i><span>Timers</span></span><span class="chip pick"><i data-i="lists"></i><span>Lists</span></span><span class="chip pick"><i data-i="bell"></i><span>Notifications</span></span><span class="chip pick all"><i data-i="all"></i><span>All</span></span></div>';
+    var list = '<div class="list inset lr"><div class="label">Timers</div>' +
+      lrow('timer', 'Pasta', '04:32 · Kitchen tablet', hint(['Ctrl', 'Space'], 'Pause'), 'is-selected') +
+      lrow('timer', 'Tea', 'Paused · Alex’s phone', '') +
+      '<div class="label">Alarms</div>' +
+      lrow('alarm', 'Wake up', '07:00 · Every weekday', '') +
+      lrow('alarm', 'Market', '09:00 · Saturday', '<span class="row-val">Off</span>', 'is-dimmed') +
+      '<div class="label">Reminders</div>' +
+      lrow('bell', 'Bins go out', 'Today 20:00', '') +
+      lrow('bell', 'Call the dentist', 'Tomorrow 9:00', '') + '</div>';
+    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'N'], 'New') + hint(['Ctrl', 'K'], 'Actions')) + '</div>';
+  };
+  S['11'] = function () {
+    var head = '<div class="lhead"><div class="search"><i data-i="timer"></i><span class="search-text"><b>New timer</b></span></div></div>';
+    var form = '<div class="lform"><div class="f2">' + fld('Minutes', '10', 0, 'field-num') + fld('Seconds', '00', 0, 'field-num') + '</div>' + fld('Name', 'Optional', 1) + sel('Rings on', 'This computer') + '<span class="btn btn-primary btn-block">Start</span></div>';
+    return '<div class="window glass-thick">' + head + form + FOOT(hint(['↵'], 'Start') + hint(['Esc'], 'Back')) + '</div>';
+  };
   document.querySelectorAll('.frame[data-screen]').forEach(function (f) { f.innerHTML = S[f.dataset.screen](); });
   document.querySelectorAll('i[data-i]').forEach(function (e) {
     var n = e.getAttribute('data-i');
@@ -275,7 +367,7 @@
   }
   document.querySelectorAll('.page-tools button').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.t); }); });
   var q = /theme=(dark|light)/.exec(location.search); setTheme(q ? q[1] : 'light');
-  var r = /shot=(14|58)/.exec(location.search); if (r) document.body.classList.add('shot', 'r' + r[1]);
+  var r = /shot=(14|58|9|1011)/.exec(location.search); if (r) document.body.classList.add('shot', 'r' + r[1]);
 </script>
 </body>
 </html>
