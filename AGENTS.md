@@ -256,6 +256,16 @@ Builds and tests load the whole machine.
   `scripts/check-licences.ts` only after checking that it allows GPLv3
   and hardware that is sold.
 
+### Names
+
+- A name says what it holds. Vague words such as `thing`, `things`,
+  `stuff`, `data`, `info` or `item` on their own are not allowed in a
+  database schema: not for a table, a column or an index.
+- The same holds for the fields of a message and of a shared interface,
+  and as far as possible for variables.
+- A table is named after what one row is, such as `record_versions`,
+  and a column after its value, such as `record_key`.
+
 ### How a contract changes
 
 - The protocol crate has one file per area. A feature thread adds its

@@ -103,7 +103,7 @@ mod migration_tests {
         let tables: i64 = db
             .with(|c| {
                 c.query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE name IN ('events','things','positions','shares')",
+                    "SELECT count(*) FROM sqlite_master WHERE name IN ('events','record_versions','positions','shares')",
                     [],
                     |r| r.get(0),
                 )

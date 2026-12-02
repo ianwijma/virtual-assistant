@@ -38,7 +38,7 @@ fn change(id: &str, log: LogId) -> Change {
     Change {
         change: ChangeId(id.to_string()),
         log,
-        thing: None,
+        record_key: None,
         based_on: None,
         kind: "test.added".to_string(),
         data: json!({ "id": id }),

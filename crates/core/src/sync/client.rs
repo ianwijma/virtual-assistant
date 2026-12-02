@@ -212,11 +212,11 @@ mod tests {
     use crate::fakes::{FakeClock, MemoryEventLog, MemoryStorage};
     use crate::sync::{MemoryPositions, SyncSession};
 
-    fn change(id: &str, log: LogId, thing: Option<&str>, based_on: Option<u64>) -> Change {
+    fn change(id: &str, log: LogId, record_key: Option<&str>, based_on: Option<u64>) -> Change {
         Change {
             change: ChangeId(id.to_string()),
             log,
-            thing: thing.map(str::to_string),
+            record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
             kind: "list.item_added".to_string(),
             data: json!({ "id": id }),
@@ -298,13 +298,13 @@ mod tests {
             let mut s = session(&log, "a");
             let household = LogId::Household;
 
-            // Someone else changed the thing: its version is now 1.
+            // Someone else changed the record: its version is now 1.
             let first = Push {
                 changes: vec![change("c0", household.clone(), Some("t"), None)],
             };
             s.on_push(first).await.unwrap();
 
-            // Version 0 is older than the thing's version 1.
+            // Version 0 is older than the record's version 1.
             client
                 .change(change("c1", household.clone(), Some("t"), Some(0)))
                 .await

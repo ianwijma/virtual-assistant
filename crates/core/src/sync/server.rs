@@ -133,7 +133,7 @@ impl SyncSession {
                     NewEvent {
                         change: Some(change.change.clone()),
                         kind: change.kind,
-                        thing: change.thing,
+                        record_key: change.record_key,
                         based_on: change.based_on,
                         by: self.person.clone(),
                         data: change.data,
@@ -233,7 +233,7 @@ mod tests {
         Change {
             change: heem_protocol::ids::ChangeId(id.to_string()),
             log: LogId::Household,
-            thing: None,
+            record_key: None,
             based_on: None,
             kind: "k".to_string(),
             data: serde_json::Value::Null,

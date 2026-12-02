@@ -51,14 +51,14 @@ fn to_i64(value: u64) -> i64 {
 }
 
 fn row_event(row: &rusqlite::Row<'_>) -> rusqlite::Result<LogEvent> {
-    let data: String = row.get(5)?;
+    let event_json: String = row.get(5)?;
     Ok(LogEvent {
         seq: Seq(row.get::<_, i64>(0)? as u64),
         kind: row.get(1)?,
-        thing: row.get(2)?,
+        record_key: row.get(2)?,
         by: row.get::<_, Option<String>>(3)?.map(PersonId),
         at: Timestamp(row.get(4)?),
-        data: serde_json::from_str(&data).map_err(|e| {
+        data: serde_json::from_str(&event_json).map_err(|e| {
             rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Text, Box::new(e))
         })?,
     })
@@ -69,7 +69,7 @@ impl EventLog for SqliteEventLog {
     async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
         let key = log_key(log);
         let at = self.clock.now().0;
-        let data = event.data.to_string();
+        let event_json = event.data.to_string();
         self.db.with(|c| {
             let tx = c.transaction()?;
             if let Some(ChangeId(change)) = &event.change {
@@ -84,11 +84,12 @@ impl EventLog for SqliteEventLog {
                     return Ok(Appended::Duplicate(Seq(seq as u64)));
                 }
             }
-            if let (Some(thing), Some(Version(based_on))) = (&event.thing, event.based_on) {
+            if let (Some(record_key), Some(Version(based_on))) = (&event.record_key, event.based_on)
+            {
                 let version: Option<i64> = tx
                     .query_row(
-                        "SELECT version FROM things WHERE log = ?1 AND thing = ?2",
-                        params![key, thing],
+                        "SELECT version FROM record_versions WHERE log = ?1 AND record_key = ?2",
+                        params![key, record_key],
                         |r| r.get(0),
                     )
                     .optional()?;
@@ -97,7 +98,7 @@ impl EventLog for SqliteEventLog {
                 {
                     let current: Option<String> = tx
                         .query_row(
-                            "SELECT data FROM events WHERE log = ?1 AND seq = ?2",
+                            "SELECT event_json FROM events WHERE log = ?1 AND seq = ?2",
                             params![key, version],
                             |r| r.get(0),
                         )
@@ -115,24 +116,24 @@ impl EventLog for SqliteEventLog {
                 |r| r.get(0),
             )?;
             tx.execute(
-                "INSERT INTO events (log, seq, kind, thing, by_person, at, data, change_id)
+                "INSERT INTO events (log, seq, kind, record_key, by_person, at, event_json, change_id)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                 params![
                     key,
                     seq,
                     event.kind,
-                    event.thing,
+                    event.record_key,
                     event.by.as_ref().map(|p| &p.0),
                     at,
-                    data,
+                    event_json,
                     event.change.as_ref().map(|c| &c.0),
                 ],
             )?;
-            if let Some(thing) = &event.thing {
+            if let Some(record_key) = &event.record_key {
                 tx.execute(
-                    "INSERT INTO things (log, thing, version) VALUES (?1, ?2, ?3)
-                     ON CONFLICT (log, thing) DO UPDATE SET version = excluded.version",
-                    params![key, thing, seq],
+                    "INSERT INTO record_versions (log, record_key, version) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (log, record_key) DO UPDATE SET version = excluded.version",
+                    params![key, record_key, seq],
                 )?;
             }
             tx.commit()?;
@@ -154,7 +155,7 @@ impl EventLog for SqliteEventLog {
         }
         let key = log_key(log);
         let after = to_i64(after.0);
-        // Another person's log is only open through shares: filter to the shared things.
+        // Another person's log is only open through shares: filter to the shared records.
         let shared_with = match (&access, log) {
             (Some(DeviceAccess::Personal(me)), LogId::Person(owner)) if owner != me => {
                 Some((owner.0.clone(), me.0.clone()))
@@ -162,7 +163,7 @@ impl EventLog for SqliteEventLog {
             _ => None,
         };
         self.db.with(|c| {
-            let columns = "seq, kind, thing, by_person, at, data";
+            let columns = "seq, kind, record_key, by_person, at, event_json";
             match shared_with {
                 None => {
                     let mut statement = c.prepare(&format!(
@@ -176,7 +177,7 @@ impl EventLog for SqliteEventLog {
                 Some((owner, me)) => {
                     let mut statement = c.prepare(&format!(
                         "SELECT {columns} FROM events WHERE log = ?1 AND seq > ?2
-                         AND thing IN (SELECT thing FROM shares WHERE owner = ?4 AND shared_with = ?5)
+                         AND record_key IN (SELECT record_key FROM shares WHERE owner = ?4 AND shared_with = ?5)
                          ORDER BY seq LIMIT ?3"
                     ))?;
                     statement
@@ -252,11 +253,16 @@ mod tests {
         DeviceId(id.to_string())
     }
 
-    fn event(change: Option<&str>, thing: Option<&str>, based_on: Option<u64>, n: i64) -> NewEvent {
+    fn event(
+        change: Option<&str>,
+        record_key: Option<&str>,
+        based_on: Option<u64>,
+        n: i64,
+    ) -> NewEvent {
         NewEvent {
             change: change.map(|c| ChangeId(c.to_string())),
             kind: "test.event".to_string(),
-            thing: thing.map(str::to_string),
+            record_key: record_key.map(str::to_string),
             based_on: based_on.map(Version),
             by: None,
             data: json!({ "n": n }),
@@ -303,7 +309,7 @@ mod tests {
     fn change_on_old_version_is_refused() {
         let s = setup();
         let log = LogId::Household;
-        // The thing is created at version 1, then changed at version 2.
+        // The record is created at version 1, then changed at version 2.
         block_on(s.log.append(&log, event(None, Some("t"), None, 1))).unwrap();
         block_on(s.log.append(&log, event(None, Some("t"), Some(1), 2))).unwrap();
         let result = block_on(s.log.append(&log, event(None, Some("t"), Some(1), 3))).unwrap();
