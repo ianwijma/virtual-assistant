@@ -33,8 +33,76 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   exception is a desktop set to always listen, which answers only its
   owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
-The expected technology is voice embeddings with sherpa-onnx, matched
-against voices enrolled per person.
+## The model
+
+- **The speaker model is 3D-Speaker CAM++, Chinese and English.** Its
+  file is `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
+  from the speaker models that
+  [sherpa-onnx publishes](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models).
+  It runs in sherpa-onnx, the library that also runs speech to text. The
+  owner chose it from the measurement below, as the best of the eight.
+- **How it works.** The model turns a clip of speech into a list of 192
+  numbers that describes the voice, not the words. Two clips of one
+  person give lists that lie close together; clips of two people give
+  lists that lie far apart.
+  - Enrolling: the lists of a person's wake-word recordings are averaged
+    into their voiceprint.
+  - Matching: the list of the new wake word is compared with every
+    voiceprint. The closest one wins, but only when it is closer than
+    the strictness allows. Otherwise the voice is unrecognised.
+- **Licence.** The code and the weights are under Apache-2.0, see
+  [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
+  The publisher does not name the data it was trained on. This is
+  allowed by the rule in
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **Size and speed.** The file is 28 MB. A clip of one second takes
+  about 15 ms on one processor core, without a graphics card.
+- **It is downloaded, not bundled.** The server downloads it when it is
+  first set up, as it does the default speech model and voice. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **It stays a part that can be replaced.** A voiceprint belongs to the
+  model that made it. When the model changes, the voiceprints are made
+  again from the kept recordings, and nobody has to enrol again.
+
+### What was measured
+
+Measured on 2 December 2026 with sherpa-onnx 2.0.3, on one processor
+core. The clips are single words of about one second from Speech
+Commands v2, said by many people. A person is enrolled from three clips
+of a word and tested with later clips of the same word, as with a wake
+word. There were 880 trials with the person's own voice and 43,120 with
+another voice. The strict setting lets 1 other voice in 1,000 through.
+The noisy clips have household noise mixed in at 10 dB.
+
+| Model | Size | Time for 1 s | Members missed, quiet | Members missed, noisy | Trained on |
+|---|---|---|---|---|---|
+| **3D-Speaker CAM++, Chinese and English** | 28 MB | 15 ms | 3.8% | 20% | Not named |
+| 3D-Speaker ERes2NetV2, Chinese | 71 MB | 77 ms | 5.7% | 22% | Not named |
+| 3D-Speaker ERes2Net, English | 27 MB | 29 ms | 7.8% | 25% | VoxCeleb |
+| 3D-Speaker CAM++, English | 30 MB | 15 ms | 9.1% | 29% | VoxCeleb |
+| WeSpeaker ResNet34 | 27 MB | 32 ms | 9.2% | 36% | VoxCeleb |
+| NVIDIA TitaNet small | 40 MB | 13 ms | 10.5% | 56% | VoxCeleb and paid corpora |
+| NVIDIA TitaNet large | 101 MB | 41 ms | 10.6% | 29% | VoxCeleb and paid corpora |
+| WeSpeaker CAM++ | 29 MB | 15 ms | 12.0% | 45% | VoxCeleb |
+
+- The chosen model was also the best with five enrolment clips (1.5%
+  missed in quiet, from 326 trials) and on one-second pieces of read
+  English from LibriSpeech.
+- In 3,000 simulated households of four members and four guests, at the
+  strict setting, it named the right member 96% of the time in quiet and
+  75% in noise. A guest was taken for a member 0.4% of the time, and a
+  member for another member almost never. At a setting ten times looser
+  these were 99%, 90% and 3.8%.
+- More guests get through as a household grows: about the number of
+  members times the share the setting lets through.
+- The WeSpeaker models give wrong results in sherpa-onnx as they are
+  published: 17.6% error where 2.5% is right. sherpa-onnx leaves out a
+  step these models need. The numbers above are with that step added.
+  Their licence also follows the licence of their data, so they are not
+  used.
+- Not measured, for their licence or for having no file for sherpa-onnx:
+  WeSpeaker's VoxBlink2 models (non-commercial), SpeechBrain ECAPA,
+  pyannote and Resemblyzer.
 
 ## What a household device shows
 
@@ -76,10 +144,28 @@ against voices enrolled per person.
 
 ## Verified and assumed
 
+Verified by measurement on 2 December 2026:
+
+- The numbers under [what was measured](#what-was-measured).
+
+Verified from the publishers' pages on 2 December 2026:
+
+- The licences of the models in the table. VoxCeleb is offered "for
+  research purposes", see <https://mm.kaist.ac.kr/datasets/voxceleb/>.
+- The Rust crate of sherpa-onnx has the speaker embedding and an example
+  of matching against enrolled voices.
+
 Assumed, needing a build to confirm:
 
-- Accuracy in a real home, with several people, background noise and
-  children's voices.
+- Accuracy in a real home. The measured clips of a person were mostly
+  recorded in one sitting on one microphone. In a home a person enrols
+  on a phone and is heard by a device across the room, so the real
+  numbers will be worse.
+- Children's voices. Models trained on adults do clearly worse on
+  children, see <https://arxiv.org/abs/2402.15214>.
+- Dutch. The model was best on English, which it was trained on, and a
+  model trained on Chinese alone did as well as the English ones on
+  single English words. Dutch itself was not measured.
 
 ## Settings
 
@@ -88,16 +174,6 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which model matches a speaker, and is its licence fit for hardware
-  that is sold? The design expects voice embeddings with sherpa-onnx.
-  This is research, and the speaker match is built once it is answered.
-- May a model be used when its publisher licenses the weights for
-  commercial use, but the data it was trained on is for research only,
-  or is not named? The research found this for every candidate.
-  Suggested answer: yes, when the publisher licenses the weights for
-  commercial use and attaches no non-commercial term to them. The data
-  is noted in the licence table. A model whose publisher ties the
-  weights to the licence of the data is not used.
 - How strict is the speaker match by default? A stricter match lets
   fewer guests through as a member and leaves more members unrecognised,
   most of all in noise. A number is set after a test in a real room,

@@ -79,6 +79,8 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Kokoro-82M | Apache-2.0 | Suggested voice |
 | Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
 | Piper voice "lessac" | Trained on restricted data | Not used |
+| 3D-Speaker CAM++, Chinese and English | Apache-2.0; its training data is not named | The speaker model |
+| WeSpeaker speaker models | Follow the licence of their data, VoxCeleb, which is for research | Not used |
 | sherpa-onnx | Apache-2.0 | The library that runs the models |
 
 - **The default model and voice are downloaded, not bundled.** The
@@ -90,6 +92,13 @@ sold. See [speech to text](voice/speech-to-text.md) and
   Its voice catalogue mixes voices whose own licence allows commercial use,
   such as CC BY 4.0 and CC0 ones, with ones that do not. The others are not
   shown.
+- **The licence of the weights decides, not the training data.** A model
+  may be used when its publisher licenses the weights for commercial use
+  and attaches no non-commercial term to them, also when the data it was
+  trained on is for research only or is not named. The data is noted in
+  the table. A model whose publisher ties the weights to the licence of
+  the data is not used. See
+  [speaker identification](voice/speaker-identification.md#the-model).
 
 ## Referral links
 
@@ -127,11 +136,4 @@ Assumed:
 
 ## Open questions
 
-- May a model be used when its publisher licenses the weights for
-  commercial use, but the data it was trained on is for research only,
-  or is not named? The speaker research found this for every candidate.
-  Suggested answer: yes, when the publisher licenses the weights for
-  commercial use and attaches no non-commercial term to them. The data
-  is noted in the licence table. A model whose publisher ties the
-  weights to the licence of the data is not used. See
-  [speaker identification](voice/speaker-identification.md).
+None at the moment.
