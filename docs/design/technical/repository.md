@@ -274,7 +274,7 @@ building.
 | Opus | `opus` | MIT or Apache-2.0 |
 | Resampling | `rubato` | MIT or Apache-2.0 |
 | Speech models | `sherpa-onnx` (version 2) | Apache-2.0 |
-| Local voices | `ort`, linked to sherpa-onnx's ONNX Runtime, and espeak-ng built from source | MIT or Apache-2.0; GPL-3.0-or-later |
+| Local voices | `ort`, linked to sherpa-onnx's ONNX Runtime, and espeak-ng built from source | `ort`: MIT or Apache-2.0. ONNX Runtime: MIT. espeak-ng: GPL-3.0-or-later |
 | Echo cancellation | `sonora` | BSD-3-Clause |
 | Time and schedules | `croner`, `jiff` | MIT |
 | Email | `async-imap`, `mail-parser`, `lettre` | MIT or Apache-2.0; Apache-2.0 or MIT; MIT |

@@ -98,7 +98,7 @@ on ARM64.
   espeak-ng phonemes, ONNX Runtime on the changed ljspeech voice, then
   audio, a duration for each phoneme, a start time for each word and tag
   times, for all 6 clauses. With the voice's random noise off, the audio
-  equals sherpa-onnx 1.13.8's sample for sample (largest difference
+  matches sherpa-onnx 1.13.8's (largest sample difference
   2e-5).
 - In Rust, `ort` 2.0.0-rc.15 (MIT or Apache-2.0) loads the changed voice
   and returns audio and durations. The durations add up to exactly the
@@ -135,7 +135,8 @@ on ARM64.
 - Timings on ARM.
 - The cloud providers' terms on a paid plan for hardware that is sold.
 - Anything on ARM64: the build of espeak-ng, the linking of `ort`, speed.
-- Kokoro's limit of 510 tokens, and how long texts are cut.
+- Kokoro's limit, reported as 510 tokens, and how a longer clause is
+  cut.
 - Whether Kokoro sounds different with espeak-ng's phonemes than with
   misaki. It was not compared by ear.
 

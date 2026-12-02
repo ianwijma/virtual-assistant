@@ -57,8 +57,7 @@ assistant, where this part works. It is to be confirmed in Rust.
 
 ## Local voices
 
-How Piper and Kokoro are run. This replaces the earlier project's
-"through sherpa-onnx" in the providers table below.
+How Piper and Kokoro are run.
 
 - **sherpa-onnx 2 is used unchanged,** through its official Rust crate
   (Apache-2.0), for speech to text, finding speech, the speaker match and
@@ -145,9 +144,9 @@ numbers are in [the research](../../../reference/tag-timing.md):
   of espeak-ng phonemes, then ONNX Runtime on the changed ljspeech voice,
   gives audio, a duration for each phoneme, a start time for each word and
   tag times, for all 6 test clauses. With the voice's random noise off,
-  the audio equals sherpa-onnx 1.13.8's sample for sample (largest
+  the audio matches sherpa-onnx 1.13.8's (largest sample
   difference 2e-5).
-- Measured the same way: `ort` 2.0.0-rc.15 (MIT or Apache-2.0) loads the
+- A separate, small check in Rust, not the whole path: `ort` 2.0.0-rc.15 (MIT or Apache-2.0) loads the
   changed voice and returns audio and durations that add up to exactly
   the audio's length, in 236 ms for 3.4 s of audio on one thread.
 - sherpa-onnx 2.0.3 together with `ort` on its defaults links but fails at
@@ -168,10 +167,13 @@ Assumed, needing a build to confirm:
 - Local voices are fast enough on a low-power ARM box.
 - espeak-ng builds, and `ort` links to sherpa-onnx's ONNX Runtime, on
   ARM64. Nothing was run on ARM64.
-- Kokoro's limit of 510 tokens: how long texts are cut is not settled.
+- Kokoro takes at most 510 tokens at a time. This is reported, not
+  checked. See the open question.
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
 
 ## Open questions
 
-None at the moment.
+- How is a clause cut when it is longer than a local voice takes at a
+  time? Kokoro is reported to take at most 510 tokens. The Speech parts
+  thread needs this.

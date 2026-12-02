@@ -161,15 +161,19 @@ None at the moment.
 17. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
+18. How is a clause cut when it is longer than a local voice takes at a
+   time? Kokoro is reported to take at most 510 tokens. The Speech parts
+   thread needs this. [text to speech]
+
 ## 3. Later
 
 ### Data and settings
 
-18. Sealed data and a password manager, after the first release: data
+19. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-19. How often is a ping sent, and after how long without an answer does a
+20. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -183,16 +187,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-20. Where the translations live, when a second language is added. English
+21. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-21. Which web address does the project use? heem.com, heem.app, heem.nl
+22. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-22. How does the core wait, for a time-out or the next ping, without a
+23. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -227,7 +231,7 @@ product, not a complete study.
 
 ### Data and settings
 
-23. Whether audio on the same connection is fast enough, or needs a
+24. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -240,11 +244,11 @@ product, not a complete study.
 
 ### Voice and the character
 
-24. Which model matches a speaker, and is its licence fit for hardware
+25. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-25. Which small model finds the wake word in a stream, after the first
+26. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -253,14 +257,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-26. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+27. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-27. Do passkeys work with the server's own certificate? They need a secure
+28. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-28. What does the renderer cost in time against plain React? This is
+29. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -276,7 +280,7 @@ detail.
 
 ### The glass
 
-29. Can the launcher find out how bright the windows behind it are? This
+30. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -287,7 +291,7 @@ detail.
 
 ### Shape, spacing and icons
 
-30. Which icons are added to the set? Builders missed: a phone (a call),
+31. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -297,18 +301,18 @@ detail.
 
 ### Tokens and components
 
-31. Email, note, feedback preview and media player cards
+32. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-32. Should the tablet's welcome step have the languages and the language
+33. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-33. Should a bar over text be more solid where glass cannot be blurred?
+34. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-34. What does a touch on the person's chip during a call offer? The tablet
+35. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -318,13 +322,13 @@ detail.
 
 ### The clients
 
-35. How does a person reach the settings of the voice page, which has no
+36. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-36. What fills the last place of the idle tablet's shelf? The glance bar
+37. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-37. What does the All chip open in the launcher? The launcher head page
+38. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -366,6 +370,7 @@ detail.
 [speech to text]: design/technical/voice/speech-to-text.md
 [repository]: design/technical/repository.md
 [technical]: design/technical/README.md
+[text to speech]: design/technical/voice/text-to-speech.md
 [settings]: design/technical/server/settings.md
 [wallpapers]: design/technical/server/wallpapers.md
 [approvals]: design/technical/server/approvals.md
