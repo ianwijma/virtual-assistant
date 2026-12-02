@@ -51,8 +51,8 @@ which screen it opens on, in the settings of the app on that device.
   one that needs no answer. While another area is open, a dot on the
   Overview button shows that something new arrived. The model is in
   [notifications and routing](../server/notifications-and-routing.md).
-- **Talking is a call.** The figure has the whole screen, with Mute, Chat
-  and End. A line of text under the figure can be switched on with a
+- **Talking is a call.** The figure has the screen above the tab bar,
+  which stays, with Mute, Chat and End. A line of text under the figure can be switched on with a
   button, and the app remembers it. Chat folds the call into the
   conversation without leaving it. What an assistant shows pops up as a
   sheet low on the screen, with everything behind it dimmed. See

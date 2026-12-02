@@ -160,7 +160,6 @@ None at the moment.
 
 17. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
-
 ### Speech
 
 18. What does a binary audio message carry beside the samples: which
@@ -180,18 +179,20 @@ None at the moment.
    [vault]
 21. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
+22. Where does an archived conversation show, and how long after it is
+   archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
 
 
 ### Voice and the character
 
-22. How strict is the speaker match by default? A stricter match lets
+23. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-23. Which sentences does a person read when enrolling, and in which
+24. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
 
@@ -200,16 +201,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-24. Where the translations live, when a second language is added. English
+25. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-25. Which web address does the project use? heem.com, heem.app, heem.nl
+26. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-26. How does the core wait, for a time-out or the next ping, without a
+27. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -244,7 +245,7 @@ product, not a complete study.
 
 ### Data and settings
 
-27. Whether audio on the same connection is fast enough, or needs a
+28. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -257,7 +258,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-28. Which small model finds the wake word in a stream, after the first
+29. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -270,16 +271,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-29. Can a model repair a screen well enough from one mistake per round,
+30. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-30. Does `@a2ui/react` draw a surface whose components come from two
+31. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-31. Do passkeys work with the server's own certificate? They need a secure
+32. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-32. What does the renderer cost in time against plain React? This is
+33. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -295,7 +296,7 @@ detail.
 
 ### The glass
 
-33. Can the launcher find out how bright the windows behind it are? This
+34. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -306,9 +307,10 @@ detail.
 
 ### Shape, spacing and icons
 
-34. Which icons are added to the set? Builders missed: a phone (a call),
-   code, an eye and a crossed eye (show and hide), a wrench (tools), and
-   an arrow pointing left (back). [shape]
+35. Which icons are added to the set? Builders missed: a phone (a call),
+   code, an eye and a crossed eye (show and hide), a wrench (tools), an
+   arrow pointing left (back), and a side bar (to show and hide it).
+   [shape]
 
 
 ### Motion and sound
@@ -316,18 +318,14 @@ detail.
 
 ### Tokens and components
 
-35. Should the tablet's welcome step have the languages and the language
+36. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-36. Should a bar over text be more solid where glass cannot be blurred?
+37. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-37. What does a touch on the person's chip during a call offer? The tablet
-   design says a wrong match is only reported. Two ways are drawn: a
-   list of the other people and Guest to choose from, or one item “Carry
-   on as a guest”. [components]
 38. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
 
@@ -421,3 +419,4 @@ detail.
 [visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md
+[talking screens]: design/visual/talking-screens.md

@@ -43,6 +43,17 @@ device. A household can have several, each a distinct character.
   recognised. A household device closes the conversation sooner, as set
   out in [summoning](summoning.md), and the next wake word still carries
   on from the memory.
+- **The text of a conversation is kept and listed in the chat,** apart
+  from what the assistant remembers. A conversation is not deleted by
+  default, and a person can always continue an old one: it starts again
+  from its kept text, and the short memory above works as before (two
+  minutes at first, at most an hour). An option, off by default, archives
+  a conversation that has not been touched for a month, or for a time
+  that can be set, and deletes it later. Only an admin switches it on,
+  and it holds for the whole household. A new conversation starts with
+  the "New conversation" button, or by itself when the person speaks or
+  types after the earlier one is no longer remembered. See
+  [the talking screens](../../visual/talking-screens.md).
 - **The memory belongs to a person.** Another person who speaks next does
   not get it: the assistant does not know what they mean. For example,
   one person adds something to a secret Christmas shopping list. Another
@@ -156,4 +167,6 @@ is used.
 
 ## Open questions
 
-None at the moment.
+- Where does an archived conversation show, and how long after it is
+  archived is it deleted? See [the talking
+  screens](../../visual/talking-screens.md).

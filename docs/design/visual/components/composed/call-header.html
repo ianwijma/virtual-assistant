@@ -56,17 +56,12 @@
   </div></div>
 </section>
 
-<section class="spec undecided">
-  <h2>The menu "Not Alex?"</h2>
-  <p>A touch on the chip opens a small thick-glass menu under it, headed <b>Not Alex?</b>. Drawn first (A): it lists the other people of the household, then a divider and a <b>guest</b>, so a wrong match can be put right by choosing. Another reading (B) follows the tablet design and the speaker identification design as written: a touch only <b>reports</b> the match as wrong, <b>does not offer other people</b>, and the call carries on as a guest. Drawn: one item, Carry on as a guest. Which one is right? Choosing someone else gives them that person's permissions by a touch, which the speaker design rules out.</p>
+<section class="spec">
+  <h2>The menu under the chip</h2>
+  <p>A touch on the chip opens a small thick-glass menu under it with <b>one item</b>, <b>This is not Alex</b>, with the person's name. It only <b>reports</b> the match as wrong and offers no other people. The assistant then carries on by its rules for a voice it does not recognise. This follows the tablet design and the speaker identification design. Decided.</p>
   <div class="demo" data-ground="bare"><div class="cells top tight">
-    <figure class="cell"><div class="menu-room"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span><div class="menu glass-thick call-menu"><div class="menu-head">Not Alex?</div>
-      <span class="menu-item"><span class="avatar sm accent-moss">S</span><span class="grow">Sam</span></span>
-      <span class="menu-item"><span class="avatar sm accent-tide">R</span><span class="grow">Robin</span></span>
-      <hr class="menu-sep">
-      <span class="menu-item"><span class="avatar sm is-guest"><i data-i="user"></i></span><span class="grow">A guest</span></span></div></span></div></div><figcaption>A. A list of people and a guest</figcaption></figure>
-    <figure class="cell"><div class="menu-room" style="min-height:200px"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span><div class="menu glass-thick call-menu"><div class="menu-head">Not Alex?</div>
-      <span class="menu-item"><span class="avatar sm is-guest"><i data-i="user"></i></span><span class="grow">Carry on as a guest</span></span></div></span></div></div><figcaption>B. A report only</figcaption></figure>
+    <figure class="cell"><div class="menu-room" style="min-height:200px"><div class="call-head accent-ember"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div><span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex<i data-i="caretdown"></i></span><div class="menu glass-thick call-menu">
+      <span class="menu-item"><span class="grow">This is not Alex</span></span></div></span></div></div><figcaption>A report only</figcaption></figure>
   </div></div>
 </section>
 
@@ -127,7 +122,7 @@
     <tr><td>Chip</td><td>core person chip: <code>control-h-sm</code> + <code>s-1</code> high; ring <code>control-h-sm</code> - <code>s-1</code>; caret <code>icon-sm</code>, <code>text-2</code></td><td>36 / 28</td><td>28 / 20</td></tr>
     <tr><td>Space to the chip</td><td><code>s-2</code> under the state line (narrow); <code>s-4</code> beside the name (wide)</td><td>8 / 16</td><td>8 / 16</td></tr>
     <tr><td>Ground over a photo</td><td><code>glass</code> with <code>glass-blur</code>, <code>glass-edge</code>, <code>r-lg</code>, padding <code>s-1</code> by <code>s-4</code>; without blur <code>glass-flat</code></td><td colspan="2">only over a photo</td></tr>
-    <tr><td>Menu</td><td>core menu: <code>menu-head</code>, items <code>control-h</code> high, avatar small (24), <code>s-3</code> between avatar and name; <code>s-1</code> under the chip; at least 220 wide</td><td>44</td><td>32</td></tr>
+    <tr><td>Menu</td><td>core menu with one item, <code>control-h</code> high, no heading and no avatar; <code>s-1</code> under the chip; at least 220 wide</td><td>44</td><td>32</td></tr>
     <tr><td>Place, narrow</td><td>centred over the figure, <code>s-5</code> from the top edge</td><td>20</td><td>20</td></tr>
     <tr><td>Place, wide</td><td>top left of the stage, <code>s-5</code> from the edges</td><td>20</td><td>20</td></tr>
     <tr><td>Room reserved</td><td colspan="2">The state line changes its words, never its height; the chip and the menu are out of the flow, so nothing round them moves</td></tr>

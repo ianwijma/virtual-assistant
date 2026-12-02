@@ -10,9 +10,11 @@ the Call controls page) and the four cards of the A2UI catalog that had no
 design (email, note, feedback preview and media player), which the owner
 chose from previews. The five mockups are drawn from both levels, and
 the owner has agreed to the redraw. Level 3, the screens, has begun with
-the lists and timers areas and the Overview and the Timeline. The
-Overview and the Timeline are approved, at phone, medium and wide width
-and on the household tablet. The other screens are still to come. The
+the lists and timers areas, the Overview and the Timeline, and the
+assistant, call, stage and chat screens. The Overview and the Timeline
+are approved, at phone, medium and wide width and on the household
+tablet. The assistant, call, stage and chat screens are approved. The
+other screens are designed in their own threads. The
 base components inside a card are designed in a thread of their own. The
 films of the composed components beyond the two made are still to come.
 
@@ -22,7 +24,7 @@ films of the composed components beyond the two made are still to come.
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
 | 2. Composed | Parts made from core components. The 37 and the four cards of the A2UI catalog are listed in [components.md](../components.md). The base components inside a card, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The lists and timers areas have begun, and the Overview and the Timeline are approved, see [the screens](#the-screens). The other screens are still to come | Started |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The lists, timers, Overview, Timeline, assistant, call, stage and chat screens are approved, see [the screens](#the-screens). The other screens are designed in their own threads | Started |
 
 A level is started when the owner has approved the level under it.
 The five mockups were drawn again from the approved core components and
@@ -106,7 +108,7 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Launcher foot](composed/launcher-foot.html) | Desktop launcher | The bottom bar of the desktop launcher. At its start the signed-in person, a small avatar and the name, which opens the account switch. At its end the key hints of the view that is open, such as Enter, Ctrl K and Esc. Compact, used with the keyboard. | Approved |
 | [Action panel](composed/action-panel.html) | Desktop launcher | The more actions of the highlighted thing, as one menu. With a keyboard it opens with Ctrl and K and every action ends in its key. By touch or right click it is the same actions as the menu of a held row, with no keys. The tray icon's menu is this same menu. It also serves the phone, as the menu of a held row. | Approved |
 | [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | Approved |
-| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
+| [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
 | [Email card](composed/email-card.html) | A2UI cards | A new email as a row and as a sheet: the sender, the subject, the plain text cut after four lines, a chip for attachments, and the actions. Copy code comes first where a sign-in code was found. | Approved |
 | [Note card](composed/note-card.html) | A2UI cards | A note as a row and as a sheet: the title, the lines on one plain block, who changed it and when, with Edit and Send to a device. Edit turns the sheet into fields, with Note and Checklist as its kind. | Approved |
@@ -124,6 +126,13 @@ note for whoever builds it.
 | [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | On the page | Approved |
 | [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/overview-phone.png), [medium](screens/previews/overview-medium.png), [wide](screens/previews/overview-wide.png), [household tablet](screens/previews/overview-tablet.png) | Approved |
 | [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | [phone](screens/previews/timeline-phone.png), [medium](screens/previews/timeline-medium.png), [wide](screens/previews/timeline-wide.png), [household tablet](screens/previews/timeline-tablet.png) | Approved |
+| [Assistant](screens/assistant.html) | The assistant screen at every width. See [the talking screens](../talking-screens.md) | [1](screens/previews/assistant-1.png), [2](screens/previews/assistant-2.png), [3](screens/previews/assistant-3.png), [4](screens/previews/assistant-4.png) | Approved |
+| [Call](screens/call.html) | The call on a phone, and the folded call. See [the talking screens](../talking-screens.md) | [1](screens/previews/call-1.png), [2](screens/previews/call-2.png), [3](screens/previews/call-3.png) | Approved |
+| [Stage](screens/stage.html) | The stage from 600 wide. See [the talking screens](../talking-screens.md) | [1](screens/previews/stage-1.png), [2](screens/previews/stage-2.png), [3](screens/previews/stage-3.png), [4](screens/previews/stage-4.png), [5](screens/previews/stage-5.png) | Approved |
+| [Chat](screens/chat.html) | The chat at every width, with the list of conversations. See [the talking screens](../talking-screens.md) | [1](screens/previews/chat-1.png), [2](screens/previews/chat-2.png), [3](screens/previews/chat-3.png), [4](screens/previews/chat-4.png) | Approved |
+
+`screens/screen.css` is the shared frame of the talking screens pages,
+and `screens/figure/` holds the stills of the butterfly used on them.
 
 ## How the core components move
 

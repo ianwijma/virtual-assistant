@@ -1,0 +1,26 @@
+/*
+  The stage (600 wide and up): the call opened out. Layout only: where the figure's half, the glass column,
+  the side-bar button and the side bar sit. Every part inside a frame is its composed component.
+*/
+/* The figure's half: everything of the call except the column. */
+.half { position: absolute; left: 0; top: 0; bottom: 0; right: calc(var(--stage-col-w) + var(--stage-col-inset) * 2); }
+.half.is-full { right: 0; }
+.half-head { position: absolute; left: var(--s-5); top: var(--s-5); z-index: 3; }
+/* A personal screen: the side-bar button at the very top left, the call header to its right. */
+.half-tools { position: absolute; left: var(--s-3); top: var(--s-3); z-index: 3; display: flex; align-items: center; gap: var(--s-3); }
+.half > .fig { left: 0; right: 0; }
+.half .call-foot-dock { --call-foot-bottom: var(--s-6); }
+.half .call-cc-dock { --call-inset: var(--s-4); }
+.sf-screen.compact .half .call-foot-dock { --call-foot-bottom: var(--s-5); }
+
+/* Home out of reach: the banner across the top, the stage a little smaller below it. */
+.pushed { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.sf-screen.has-banner { display: flex; flex-direction: column; }
+
+/* The side bar slid in over the stage. */
+.slide-layer { position: absolute; inset: 0; z-index: 5; }
+/* The panel starts below the side-bar button, which stays above the dim layer so it can close the panel. */
+.half-tools.is-over { z-index: auto; }
+.half-tools.is-over > .btn { position: relative; z-index: 6; }
+.slide-panel { position: absolute; left: var(--s-3); top: calc(var(--s-3) * 2 + var(--control-h)); bottom: var(--s-3); display: flex; }
+.slide-panel > .sidebar { height: 100%; }

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screens: the stage</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="screen.css">
+<link rel="stylesheet" href="stage.css">
+</head>
+<body class="va screens-page stage-page">
+<h1>The stage</h1>
+<p class="lede">The call opened out, from 600 wide: the figure on one side, the glass column beside it. Juno is the assistant, Alex is the person. Frames are true size, scaled down. Every part is an approved component; the page only places them. State: approved by the owner on 2 December 2026.</p>
+<div id="page" style="display:contents"></div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  var FIG = 'figure/butterfly-';
+  function ic(n) { return '<i data-i="' + n + '"></i>'; }
+
+  /* ---------- parts ---------- */
+  function fig(still, h, top, dark) {
+    return '<div class="fig' + (dark ? ' is-dark' : '') + '" style="--fh:' + Math.round(h) + ';top:' + Math.round(top) + 'px"><img src="' + FIG + still + '.webp" alt="Juno, the butterfly"></div>';
+  }
+  function bubble(t, me) { return '<div class="bubble' + (me ? ' me' : '') + '">' + t + '</div>'; }
+  function who(p, open) {
+    if (!p) return '';
+    return '<span class="call-who-wrap"><span class="chip person call-who' + (open ? ' is-open' : '') + '" tabindex="0"><span class="chip-ring photo"></span>' + p + ic('caretdown') + '</span>' +
+      (open ? '<div class="menu glass-thick call-menu"><span class="menu-item"><span class="grow">This is not ' + p + '</span></span></div>' : '') + '</span>';
+  }
+  function rb(k, cap, lg, cls) {
+    return '<span class="rb-item"><span class="rb' + (lg ? ' rb-lg' : '') + (k === 'end' ? ' rb-end' : '') + (cls ? ' ' + cls : '') + '">' + ic(k) + '</span><span class="rb-cap">' + cap + '</span></span>';
+  }
+  var CHECKS = [['Bread', 1], ['Milk', 0], ['Eggs', 0], ['Butter', 0], ['Pasta sauce', 0], ['Apples', 0]];
+  function checks() {
+    return '<div class="check-list">' + CHECKS.map(function (c) {
+      return '<div class="check' + (c[1] ? ' is-on' : '') + '"><span class="tick">' + (c[1] ? ic('check') : '') + '</span><span class="check-t">' + c[0] + '</span></div>'; }).join('') + '</div>';
+  }
+  var BIGCARD = '<div class="stage-cards"><div class="card card-big card-plain is-new"><div class="card-head">' + ic('lists') + '<span class="t-strong grow">Shopping</span><span class="row-time">now</span></div>' + checks() + '</div></div>';
+  var TALK = bubble('Put milk and eggs on the shopping list', 1) + bubble('Done. I added milk and eggs to Shopping.') + bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.');
+  var SHORT = bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.');
+
+  /* The stage. W, H: the room it stands in. o: personal, still, state, dot, dark, hide, line, person, menu, muted, off, chat, cards, out */
+  function stage(W, H, o) {
+    var colW = Math.max(320, Math.min(400, W * .3)), halfW = o.hide ? W : W - colW - 24;
+    var lg = !o.personal;
+    var foot = (o.personal ? 112 : 136) + (o.line ? (lg ? 70 : 56) : 0);
+    var topZone = o.personal ? 76 : 112;
+    var avail = H - foot - topZone;
+    var h = o.hide ? Math.min(W * .4, avail * .98) : Math.min(halfW * .86 / 1.17, avail * .95);
+    var top = topZone + (avail - h) / 2;
+    var dot = o.dot || (o.state === 'Muted' ? 'danger' : o.state === 'Closing' ? 'neutral' : 'accent');
+    var state = o.state || 'Listening';
+    if (state === 'Listening') state += ' · <span class="num">02:14</span>';
+    var stateLine = o.out ? '' : '<span class="call-state"><span class="dot ' + dot + '"></span><span>' + state + '</span></span>';
+    var headIn = '<div class="call-head is-wide' + (lg ? ' is-far' : '') + '"><div class="call-id"><span class="call-name">Juno</span>' + stateLine + '</div>' + who(o.person, o.menu) + '</div>';
+    var head = o.personal
+      ? '<div class="half-tools' + (o.open ? ' is-over' : '') + '"><span class="btn btn-icon' + (o.open ? ' is-pressed' : '') + '" title="' + (o.open ? 'Hide' : 'Show') + ' the side bar">' + ic('list') + '</span>' + headIn + '</div>'
+      : '<div class="half-head">' + headIn + '</div>';
+    var mic = o.muted ? rb('micoff', 'Muted', lg, 'is-muted') : rb('mic', 'Mute', lg, o.off ? 'is-disabled' : '');
+    var ccBtn = '<span class="rb-item"><span class="rb' + (lg ? ' rb-lg' : '') + (o.line ? ' is-on' : '') + (o.off ? ' is-disabled' : '') + '">' + ic('cc') + '</span><span class="rb-cap">Captions</span></span>';
+    var line = o.line ? '<div class="call-line' + (lg ? ' is-far' : '') + '"><span class="old">The pasta timer has seven</span> minutes left.</div>' : '';
+    var half = '<div class="half' + (o.hide ? ' is-full' : '') + '">' + head + fig(o.still || 'listening', h, top, o.dark) +
+      '<div class="call-cc-dock">' + ccBtn + '</div>' +
+      '<div class="call-foot-dock"><div class="call-foot">' + line + '<div class="rb-row' + (lg ? ' lg' : '') + '">' + mic + rb('chat', 'Chat', lg, o.hide ? '' : 'is-on') + rb('end', 'End', lg, o.off ? 'is-disabled' : '') + '</div></div></div></div>';
+    var barOff = o.out;
+    var field = '<div class="field-bar chat-bar is-in-column"><div class="field field-round' + (barOff ? ' is-disabled' : '') + '"><span class="field-text"><span class="ph">' + (barOff ? 'Cannot reach home right now' : 'Type to Juno…') + '</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
+    var conv = o.out ? '<div class="chat conv is-small">' + bubble('How long is left on the pasta timer?', 1) + '<div class="conv-line is-danger">' + ic('cloudoff') + 'Cannot reach home right now</div></div>'
+      : '<div class="chat conv is-small">' + (o.chat || '<div class="conv-empty">Say something, or type below.</div>') + '</div>';
+    var col = o.hide ? '' : '<div class="glass-thick stage-col is-docked"><div class="conv-scroll is-fade">' + conv + '</div>' + (o.cards || '') + field + '</div>';
+    return half + col;
+  }
+  function sidebar() {
+    var four = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+    var all = [['lists', 'Lists'], ['clip', 'Clipboard'], ['timer', 'Timers'], ['bell', 'Alerts'], ['gear', 'Settings']];
+    function it(a) { return '<a class="row tap sb-item' + (a[1] === 'Juno' ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(a[0]) + '</span><span class="row-main"><span class="row-title">' + a[1] + '</span></span></a>'; }
+    return '<aside class="sidebar glass-thick"><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass') + '<span class="field-text"><span class="ph">Search areas</span></span></div></div><div class="sidebar-body">' +
+      '<div class="sidebar-group"><div class="sidebar-lab"><div class="label">Your four</div><span class="btn btn-quiet btn-icon btn-sm" title="Change the four">' + ic('pencil-simple') + '</span></div><div class="list inset">' + four.map(it).join('') + '</div></div><hr class="divider sidebar-line">' +
+      '<div class="sidebar-group"><div class="label">All areas</div><div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>';
+  }
+
+  /* ---------- frames ---------- */
+  function frame(W, H, k, cls, inner, name, notes) {
+    return '<figure class="sf" style="--w:' + W + '; --h:' + H + '; --k:' + k + '"><div class="sf-screen stage-room ' + cls + '">' + inner + '</div>' +
+      '<figcaption>' + name + ' <span class="size">· ' + W + ' × ' + H + '</span></figcaption>' +
+      (notes || []).map(function (n) { return '<p class="note">' + n + '</p>'; }).join('') + '</figure>';
+  }
+  var PL = 'backdrop light accent-tide compact';     /* a personal screen: compact density */
+  var HL = 'backdrop light accent-tide';             /* the household tablet: roomy density */
+  var HD = 'backdrop dark accent-tide';
+  var groups = [];
+
+  groups.push(['Medium', [
+    frame(600, 900, .55, PL, stage(600, 900, { personal: 1 }), 'Medium, narrowest stage',
+      ['From 600 the call is the stage. The column is 320 wide here, 12 in from the edges, so the figure has 256 beside it.',
+       'Personal screen, compact density. The side bar is not shown; the button at the top left shows it.']),
+    frame(820, 1100, .55, PL, stage(820, 1100, { personal: 1, chat: TALK }), 'Medium',
+      ['Column 30% of the width: 320 here (the lowest it goes). The figure stands in the middle of the rest.',
+       'Mute, Chat (on, since the column shows) and End sit under the figure, in the figure’s part. Captions at the top right of that part.'])
+  ]]);
+
+  groups.push(['Household tablet 1280 × 800', [
+    frame(1280, 800, .5, HL, stage(1280, 800, { chat: TALK, person: 'Alex' }), 'Listening, column shown',
+      ['Roomy density: the header in title size with the chip of the recognised person beside the name. Round buttons are 76. No side bar and no side-bar button.',
+       'Column 384 wide (30%), thick glass, 12 in from the edges, no heading. Newest line at the foot, chat bar in its column form.']),
+    frame(1280, 800, .5, HL, stage(1280, 800, { hide: 1, still: 'listening', line: 1, person: 'Alex' }), 'Column hidden, captions on',
+      ['Chat is off: the column is gone, the figure walks to the middle of the screen and grows.',
+       'The captions line shows only now, on its glass ground above the buttons, in the large form.']),
+    frame(1280, 800, .5, HL, stage(1280, 800, { chat: SHORT, person: 'Alex', menu: 1 }), 'A recognised person, menu open',
+      ['A touch on the chip opens a menu with one item, “This is not Alex”. It only reports the wrong match.',
+       'The menu opens under the chip, at its left edge, over the figure’s part.'])
+  ]]);
+
+  groups.push(['More tablet states', [
+    frame(1280, 800, .5, HL, stage(1280, 800, { chat: SHORT, cards: BIGCARD, still: 'speaking', state: 'Speaking', person: 'Alex' }), 'A large card in the column',
+      ['The card sits between the lines and the chat bar. It takes at most 45% of the column’s height, then scrolls inside.',
+       'The card is plain (no glass of its own) since the column is glass.']),
+    frame(1280, 800, .5, HD, stage(1280, 800, { muted: 1, state: 'Muted', still: 'idle', dark: 1, chat: SHORT, person: 'Alex' }), 'Muted',
+      ['Slashed microphone in the danger colour on a solid ground, the word Muted under it, a danger dot. The figure is darker and still.']),
+    frame(1280, 800, .5, HL, stage(1280, 800, { state: 'Closing', still: 'winding-down', chat: SHORT, person: 'Alex' }), 'Closing',
+      ['State line Closing with a grey dot and the winding-down figure. No countdown. Speech or a touch starts it again.']),
+    frame(1280, 800, .5, HL + ' has-banner',
+      '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 9:38.</span><span class="btn btn-sm">Try again</span></div><div class="pushed stage-room">' +
+      stage(1280, 800 - 44, { out: 1, still: 'puzzled', off: 1 }) + '</div>', 'Home out of reach',
+      ['The banner runs across the top and pushes the stage down; the stage is a little shorter, not covered.',
+       'The figure has the puzzled tilt. The device does not listen, so there is no state line. Only Chat works: Mute, End and Captions are off, and the chat bar says it cannot reach home.'])
+  ]]);
+
+  groups.push(['Laptop 1440 × 900, personal, compact', [
+    frame(1440, 900, .55, PL, stage(1440, 900, { personal: 1, chat: TALK }), 'The stage with the side-bar button',
+      ['A personal screen: no side bar on the stage. The button at the very top left (the “list” icon) shows it; the call header sits to its right.',
+       'Compact density: round buttons are regular, 40 (the household tablet has the large ones, 76), the column is 400 wide (30% of 1440 is 432, capped at 400).']),
+    frame(1440, 900, .55, PL, stage(1440, 900, { personal: 1, chat: TALK, open: 1 }) +
+      '<div class="slide-layer"><div class="sheet-dim"></div><div class="slide-panel">' + sidebar() + '</div></div>', 'The side bar slid in over the stage',
+      ['The side bar slides in from the left over the stage, as thick glass, 12 in from the edges, starting below the button. The stage behind is dimmed as a sheet dims a page (page colour at 55%, a slight blur).',
+       'The button stays above the dim layer, drawn pressed (on). A touch on it, or outside the panel, hides the side bar again.'])
+  ]]);
+
+  groups.push(['Monitor 2560 × 1440', [
+    frame(2560, 1440, .32, PL, stage(2560, 1440, { personal: 1, chat: TALK }), 'The stage fills the window',
+      ['The column stays 400 wide against the right edge. The figure grows with the height of the window and stands in the middle of the room beside the column.',
+       'Personal screen, compact density, with the side-bar button.']),
+    frame(1280, 800, .5, HD, stage(1280, 800, { chat: TALK, person: 'Alex', state: 'Listening' }), 'The tablet stage, dark',
+      ['The household tablet in the dark theme. Same parts and places as in the light frames.'])
+  ]]);
+
+  document.getElementById('page').innerHTML = groups.map(function (g) {
+    return '<section class="screen-group"><h2>' + g[0] + '</h2><div class="frames">' + g[1].join('') + '</div></section>';
+  }).join('');
+
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    e.outerHTML = '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + ((window.ICONS || {})[e.getAttribute('data-i')] || '') + '</svg>';
+  });
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    return Promise.all([].slice.call(document.images).map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; }));
+  }).then(function () { document.body.setAttribute('data-ready', '1'); });
+</script>
+</body>
+</html>

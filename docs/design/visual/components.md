@@ -253,8 +253,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The lower sheet with a grab handle also has an X.**
 - **Where glass cannot be blurred a sheet is solid,** not see-through,
   because rows showing through clash with its text.
-- **During a call a sheet sits above the call buttons,** about 112 from the
-  bottom, set by the screen.
+- **During a call a sheet sits above the call buttons,** and on a phone
+  above the tab bar too. How far from the bottom is set by the screen.
 - **The lower sheet grows to at most 85% of the screen,** then it scrolls
   inside.
 
@@ -498,6 +498,10 @@ rules above hold for all of them. Each is drawn on its page in
 - **The call header is the assistant's name, under it a dot and the state,
   and the chip of the person.** It is centred on a narrow screen and at the
   top left on a wide one. Muted has its dot in the danger colour.
+- **A touch on the person's chip only reports the wrong match.** Its menu
+  has one item, "This is not Alex", with the person's name. The assistant
+  then carries on by its rules for a voice it does not recognise. The
+  menu lists no other people.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -782,9 +786,14 @@ rules above hold for all of them. Each is drawn on its page in
 - **The person picker shows people as large avatars in their rings.**
   Choosing one in the account switch asks for their passcode, with Show
   and Hide.
-- **The account switch, the "Not Alex?" menu and the person and device
-  pickers of A2UI are one component, the person picker,** in two forms: a
+- **The account switch, the menu of the person at the foot of the side
+  bar and the person and device pickers of A2UI are one component, the
+  person picker,** in two forms: a
   row of photos, and a menu. The device boxes are a variant of the same row.
+- **The menu at the foot of the side bar is headed "Switch person".** It
+  changes which person's profile the device shows. It never changes who
+  the assistant takes the speaker to be: a wrong match of a voice can
+  only be reported, as the chip's one item does.
 - **The row wraps, three to a line,** in the window and in the card. After
   three lines it stops growing and scrolls inside, with a fade at the cut. A
   name that is too long is cut with dots on one line. A search field for a
@@ -1020,9 +1029,9 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core and composed components are approved. Of the
-screens, the Overview and the Timeline are approved; the other screens
-are still to come.
+and the screens. The core and composed components are approved. Which
+screens are approved is in the table of screens in
+[the component library](components/README.md#the-screens).
 
 ## The examples
 
@@ -1057,10 +1066,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- What does a touch on the person's chip during a call offer? The tablet
-  design says a wrong match is only reported. Two ways are drawn: a list
-  of the other people and Guest to choose from, or one item “Carry on as
-  a guest”.
 
 ### Work for the components thread
 
