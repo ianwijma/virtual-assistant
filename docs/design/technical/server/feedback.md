@@ -30,7 +30,12 @@ release.
 - **An admin reviews it** in the
   [admin panel](../clients/web-admin.md), and sees a preview of the
   GitHub issue exactly as it will be created. The repository is public,
-  and logs can contain email subjects or clipboard text.
+  and logs can contain email subjects or clipboard text. The preview is
+  drawn in [components](../../visual/components.md#feedback-preview).
+- **The admin can remove attached facts, single log lines or all logs**
+  before the issue is created, in case they hold sensitive information.
+  The issue is created from what is left. The person's own words cannot be
+  changed in the preview. The person who files a report sees no preview.
 - **The admin creates the issue,** and it is filed under their own GitHub
   account. Each admin enters their own GitHub token for this. An
   admin without a token can read reports but cannot send them on. No app
@@ -63,3 +68,6 @@ Its repository name is hard-coded. Here it is a setting with a default.
 - Reading: "discouraged" means the setting for the feedback repository
   sits with the advanced settings and shows a warning before it is
   changed.
+- Reading: the person who removes attachments and logs from a report is
+  the admin who reviews it before the issue is created; the person who
+  files a report sees no preview.

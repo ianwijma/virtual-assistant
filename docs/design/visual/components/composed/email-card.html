@@ -27,13 +27,13 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
   <h1>Email card <span class="state">Approved</span></h1>
-  <p>The card for one new email. The row names the sender and the subject and has one small button, Reply, whatever the email holds. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
+  <p>The card for one new email. The row names the sender and the subject and has a small Reply button, the same on every email, with a Copy code button before it when the email holds a sign-in code. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
   <div class="page-tools"></div>
 </header>
 
 <section class="spec">
   <h2>Compact row</h2>
-  <p>The sender leads and the subject is the second line. The row has one small quiet <b>Reply</b> button, whatever the email holds. When a sign-in code was found in the text, <b>Copy code</b> is not on the row: it lives in the sheet and in the large form.</p>
+  <p>The sender leads and the subject is the second line. <b>Reply</b> is the same small button on every email, the last button of the row. When a sign-in code was found in the text, a small primary <b>Copy code</b> sits before it. The subject may be cut with dots to keep the row on one line.</p>
   <div class="demo" data-ground="bare" id="d-rows"></div>
 </section>
 
@@ -65,7 +65,7 @@
   <h2>Measures</h2>
   <table class="measures">
     <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
-    <tr><td>Row, buttons, large form</td><td colspan="3">As the <a href="card.html">card</a>: row, one <code>btn-sm btn-quiet</code> Reply at the end, large in place</td></tr>
+    <tr><td>Row, buttons, large form</td><td colspan="3">As the <a href="card.html">card</a>: row, <code>btn-sm</code> Reply as the last button, <code>btn-sm btn-primary</code> Copy code before it when there is a code, large in place</td></tr>
     <tr><td>Sheet</td><td colspan="3">As the <a href="sheet.html">sheet</a>: card sheet, at most 384 wide</td></tr>
     <tr><td>Text of the email: padding; corner</td><td><code>s-3</code>; <code>r-md</code></td><td>12 / 12</td><td>12 / 12</td></tr>
     <tr><td>Text: lines before the cut</td><td><code>type-body</code></td><td>4</td><td>4</td></tr>
@@ -103,7 +103,7 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
   function two(t, s) { return '<span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + s + '</span></span>'; }
   function cls(c) { return c ? ' ' + c : ''; }
 
-  function ends() { return btn('Reply', 'quiet', 1); }
+  function ends(m) { return (m.code ? btn('Copy code', 'primary', 1) : '') + btn('Reply', '', 1); }
   function row(m, o) {
     o = o || {};
     return '<div class="row row-float card tap is-new' + cls(o.form || 'glass') + (o.lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' +
@@ -145,8 +145,8 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
   function vpi(size, list, sheet) { return vp('', size, list, sheet).replace('backdrop  ', 'backdrop '); }
 
   fill('d-rows', '<div class="opts">' +
-    stack('1. With a code: Reply; Copy code is in the sheet', vpi('vp-r vp-s', row(mA) + other)) +
-    stack('2. Without a code: the same row', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
+    stack('1. With a code: Copy code and Reply', vpi('vp-r vp-s', row(mA) + other)) +
+    stack('2. Without a code: Reply, the same button', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
 
   fill('d-sheets', '<div class="opts">' +
     stack('3. With a code, text cut, Show more', vpi('vp-s vp-s3', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, {}))) +

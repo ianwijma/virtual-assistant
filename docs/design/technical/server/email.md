@@ -22,6 +22,8 @@ reader, and it does not mirror a mailbox.
   plainly and so that information can be taken from it.
 - **The text can be shown as plain text** on the person's own devices,
   from the notification.
+- **The card that shows a new email is drawn** in
+  [components](../../visual/components.md#email-card).
 - **The email is never shown with its formatting.** To see the real
   thing, the person is pointed to their own email application.
 - **What can be done with a new email:**

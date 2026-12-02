@@ -3,8 +3,10 @@
 The shared components and how they behave. Part of
 [the visual design](README.md).
 
-Status: the core components and the 37 composed components, with their
-small points, are approved by the owner. They are drawn in
+Status: the core components, the 37 composed components and the four
+cards of the A2UI catalog (email, note, feedback preview and media
+player), with their small points, are approved by the owner. They are
+drawn in
 [the component library](components/README.md).
 
 ## Design
@@ -150,14 +152,14 @@ small points, are approved by the owner. They are drawn in
   [the second composed board](examples/composed-2-board.html).
 - **The checklist's sheet ends with a row "Add an item".** It has no
   button under the list, and there is no "Clear ticked" for now.
-- **The cards of the catalog that are not drawn yet (note, email,
-  feedback preview and media player), and the base components inside a
-  card, come next, in a thread of their own after this pull request.** The
-  thread starts with several designs of each.
-- **The composed level holds 37 components,** built from the core ones,
-  with the cards of the A2UI catalog last (timer and alarm, checklist,
-  note, email, approval prompt, device picker, feedback preview and media
-  player). The launcher window, the three-column settings layout, the
+- **The four cards of the catalog that had no design (email, note,
+  feedback preview and media player) are drawn and approved.** They are
+  the last four rows of the table below. The base components inside a
+  card are still to come, in a thread of their own.
+- **The composed level holds 37 components and the four cards of the
+  catalog,** built from the core ones, with the four new cards of the A2UI
+  catalog last (email, note, feedback preview and media player). The
+  launcher window, the three-column settings layout, the
   stage, the call screen, the Overview and the tablet idle screen are
   whole screens of level 3, not composed components. They are in this
   order:
@@ -201,16 +203,22 @@ small points, are approved by the owner. They are drawn in
 | clipboard item | the clipboard preview, row and item sheet |
 | person picker | people as photos in their rings |
 | timeline | the day's stream with the Now mark |
+| email card | a new email as a row and a sheet |
+| note card | a note as a row and a sheet, with its edit view |
+| feedback preview | a report as the issue will be, for the admin |
+| media player | audio and video as a row and a sheet |
 
 - **The composed components are built and shown four at a time,** four
   components per review round, with their questions asked four at a time. A
-  batch is approved before the next is shown. All 37 are approved as drawn.
+  batch is approved before the next is shown. All 37 are approved as drawn,
+  and so are the four cards.
 - **The base components an assistant may use in a card are the core
   components;** see [described screens](../technical/a2ui.md).
 
 ## The composed components
 
-What is decided about each of the 37 composed components. The general
+What is decided about each of the 37 composed components and the four
+cards of the A2UI catalog. The general
 rules above hold for all of them. Each is drawn on its page in
 [the component library](components/README.md).
 
@@ -784,6 +792,112 @@ rules above hold for all of them. Each is drawn on its page in
 - **The Timeline opens at Now.** Each side runs newest first. A day is marked
   by a label in the card column, and the rail runs on.
 
+### Email card
+
+Drawn on [the email card page](components/composed/email-card.html).
+
+- **The compact row leads with the sender,** with the subject as its
+  second line. This is "A" on
+  [the email board](examples/four-cards-email-board.html).
+- **Its Reply button is the same on every email.** An email in which a
+  sign-in code was found also shows a primary button Copy code before it.
+- **The opened sheet leads with the sender,** with the subject as its
+  title. This is "C" on
+  [the email board](examples/four-cards-email-board.html).
+- **The plain text is cut after four lines,** with a row "Show more" under
+  it, which becomes "Show less". The text is plain text only, see
+  [A2UI](../technical/a2ui.md).
+- **A chip with a paperclip says that the email has attachments,** with
+  their number. The attachments themselves are not shown.
+- **In the sheet Copy code is the one large primary button.** Summarise,
+  Ask a question and Reply are rows under it.
+- **When the email has no code, Reply is the large primary button** and is
+  not repeated as a row.
+
+### Note card
+
+Drawn on [the note card page](components/composed/note-card.html).
+
+- **The compact row has the pen icon, the title, and who changed the note
+  and when,** such as "Sam, 2 h ago", with two small icon buttons: edit and
+  send to a device. This is "C" on
+  [the note board](examples/four-cards-note-board.html).
+- **The opened sheet has the title in its head.** The lines of the note
+  sit on one plain block with a rule between the lines, and the author with
+  their avatar and the time at its foot. This is "A" on
+  [the note board](examples/four-cards-note-board.html), holding the paper
+  of "C".
+- **A long note scrolls inside the block and the buttons stay in view.**
+  An empty note says "Nothing written yet."
+- **The sheet's buttons are Edit (primary) and Send to a device (quiet),**
+  each with its icon before the word.
+- **Edit turns the same sheet into fields:** Title, Kind and Text, with
+  Save (primary, with a tick) and Cancel.
+- **Kind is a segmented control with Note and Checklist.** It turns a note
+  into a checklist and back: each line of the note becomes one item. Turning
+  a checklist back into a note keeps which lines were ticked, so turning it
+  into a checklist again shows the same ticks. See [lists](../technical/server/lists.md).
+
+### Feedback preview
+
+Drawn on [the feedback preview page](components/composed/feedback-preview.html).
+It is what an admin sees before creating the issue. This is "A", one
+document, on [the feedback board](examples/four-cards-feedback-board.html).
+
+- **The compact row says the kind and who sent it,** "Bug report from
+  Sam" or "Suggestion from Sam", with the report's title as second line and
+  a primary small button Review. A bug carries a bug icon, a suggestion a
+  lightbulb.
+- **A report that waits for internet says "Waiting to send"** in its second
+  line.
+- **The opened sheet reads top to bottom as the issue will.** Chips for the
+  kind, the device and the sender, the title, the person's words, then
+  "Attached automatically" with the app version, platform and device, then
+  the recent logs as a short excerpt under a line with their count.
+- **Under the report a line says where it goes:** the repository, that it
+  is public, and that it is filed under the admin's own GitHub account.
+  Then comes a full-width Create issue button.
+- **A bug report and a suggestion have the same layout.**
+- **An admin without a GitHub token sees Create issue off,** with the
+  line "You have no GitHub token, so you can read this report but not send
+  it on."
+- **Attachments and logs can be removed before the report is sent,** in
+  case they hold sensitive information. Each attached fact has a small
+  remove button. "Open" on the logs shows every line, where a single line
+  can be removed, and "Remove all logs" at the foot removes them all. See
+  [feedback](../technical/server/feedback.md).
+- **A removal asks no question.** A line says what was removed and offers
+  Undo.
+- **The person's own words cannot be changed in the preview.**
+
+### Media player
+
+Drawn on [the media player page](components/composed/media-player.html).
+This is "A", the picture on top, on
+[the media board](examples/four-cards-media-board.html).
+
+- **The compact row has the icon of its kind,** audio or video, the title,
+  and a second line such as "Playing, 2:38 left", with two small buttons:
+  Next, then play or pause as the last one. With one item only it shows play
+  or pause alone.
+- **The opened sheet has the title, the picture, a thick time slider,**
+  with the time played and the time left under it. The picture is square
+  artwork for audio and 16:9 for video.
+- **Three round buttons sit under the slider:** Previous, a large play or
+  pause in the accent, and Next. A volume slider sits under them between a
+  quiet and a loud speaker.
+- **Audio and video look and behave the same.** Previous and Next go to the
+  previous and next track or video. With one item only they are off.
+- **A touch or click on the left half of the picture goes back 10
+  seconds, and on the right half forward 10 seconds.** A soft round mark
+  with an arrow and "10 s" shows for a moment.
+- **While it loads the picture shows the quiet waiting mark** and the
+  controls for playing are off.
+- **What cannot be played says "This cannot be played here."** with every
+  control off.
+- **There is no full-screen button, queue list, speed, captions or casting
+  for now.**
+
 ## The core components
 
 What is decided about each is drawn on its page in
@@ -881,9 +995,20 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Email, note, feedback preview and media player cards of
-  A2UI have no design. They need previews approved before anyone builds
-  them. What do they look like?
+- Reading: the media player can hold several items in a row, such as the
+  tracks of an album, since it has Previous and Next. Who gives it the
+  items, and whether a video ever has a next one, is not recorded.
+- Reading: the person who removes attachments and logs from a report is
+  the admin who reviews it before the issue is created; the person who
+  files a report sees no preview.
+- Where does a checklist get the switch that turns it into a note? The
+  note has "Kind" in its edit view, but the checklist's sheet has no edit
+  view. This is for the lists and timers screens thread.
+- The four card pages draw eight icons the icon library
+  ([icons.js](components/lib/icons.js)) does not hold: paperclip, bug,
+  lightbulb, play, pause, skip-back, skip-forward and video. Should they be
+  added to the library? Suggested answer: yes, when C3 or S5 builds the
+  icon set.
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
