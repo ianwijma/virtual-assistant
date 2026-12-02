@@ -250,9 +250,9 @@ change: ChangeId,
  */
 log: LogId, 
 /**
- * The thing the change is about. Absent for plain additions.
+ * The key of the record the change is about. Absent for plain additions.
  */
-thing?: string, 
+record_key?: string, 
 /**
  * The version the change was based on. Absent for plain additions.
  */
@@ -288,11 +288,11 @@ export type RefusedChange = {
  */
 change: ChangeId, 
 /**
- * What the thing is now.
+ * What the record is now.
  */
 current: unknown, 
 /**
- * The version of the thing now.
+ * The version of the record now.
  */
 version: Version, };
 
@@ -332,9 +332,9 @@ seq: Seq,
  */
 kind: string, 
 /**
- * The thing the event is about.
+ * The key of the record the event is about.
  */
-thing?: string, 
+record_key?: string, 
 /**
  * The person who caused the event.
  */

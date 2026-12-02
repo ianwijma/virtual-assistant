@@ -168,12 +168,12 @@ Sync uses these messages, in the envelope of
   - the log it belongs to;
   - the kind of event as a name, such as `list.item_added`;
   - its data as free JSON;
-  - when it changes something that exists, a key that names the thing
-    and the version it was based on.
+  - when it changes something that exists, a record key that names the
+    record and the version it was based on.
 - The server answers each push with one `sync.push_result`: the accepted
   changes with their sequence numbers, and the refused ones with the
   value and version as they are now.
-- The version of a thing is the sequence number of the event that last
+- The version of a record is the sequence number of the event that last
   changed it.
 
 ## Verified and assumed
