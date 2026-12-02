@@ -39,7 +39,7 @@ fn main() {
         .setup(move |app| {
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("Heem glass trial")
-                .inner_size(1008.0, 560.0)
+                .inner_size(1008.0, 660.0)
                 .center()
                 .resizable(false)
                 .decorations(false)

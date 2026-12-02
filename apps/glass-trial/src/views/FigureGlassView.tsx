@@ -11,6 +11,7 @@ import { CanvasLayer } from "../canvas/CanvasLayer";
 import { FigureCanvas } from "../figure/FigureCanvas";
 import { Glass, GlassModeProvider, glassRegistry } from "../glass";
 import type { ViewProps } from "./types";
+import { useAutoMove } from "./useAutoMove";
 
 const AREA = { w: 700, h: 440 };
 // The left edge of the menu (right 28, width 170) and the top of the bar
@@ -40,12 +41,22 @@ export function FigureGlassView({
   seeThrough,
   dark,
   canvas,
+  move: auto,
 }: ViewProps & { canvas: boolean }) {
   const [pos, setPos] = useState({ x: 190, y: 40 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const id = useId();
   const PANEL = { w: 250, h: 190 };
+  // The move test: the same room as the drag has.
+  useAutoMove(
+    auto,
+    () => ({
+      x: MENU_LEFT - 8 - PANEL.w,
+      y: BAR_TOP - 8 - PANEL.h,
+    }),
+    setPos,
+  );
 
   // Canvas way: the canvas needs the box of the page to draw the backdrop.
   useEffect(() => {

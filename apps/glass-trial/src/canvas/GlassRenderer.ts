@@ -49,6 +49,10 @@ const BLOBS = [
   { c: [0.525, 1.1], r: [0.475, 0.45], to: [-0.3, -0.25], s: 1.2, dur: 52 },
 ] as const;
 
+// WebKit's backdrop-filter: blur(16px) looks like a Gaussian of about 10 px
+// on the owner's machine (his screenshot), so the canvas uses 0.6 of the token.
+const BLUR_MATCH = 0.6;
+
 /** ease-in-out, alternate: 0 -> 1 -> 0 over twice `dur`. */
 function drift(t: number, dur: number): number {
   const x = (t / dur) % 2;
@@ -207,7 +211,9 @@ export class GlassRenderer {
       : rects.find((x) => x.kind === "panel");
     const solid = tk.level === "solid";
     const showBackdrop = !tk.seeThrough && !!panel;
-    const needBlur = showBackdrop && !solid;
+    // The panel blurs our backdrop; with none (see-through) it draws its
+    // tint alone. Glass over the figure blurs the screen copy, backdrop or not.
+    const panelBlur = showBackdrop && !solid;
 
     // 1. Our backdrop, over the whole window (the blur reads past the
     // panel's edge), into the scene target. Nothing in see-through.
@@ -242,7 +248,7 @@ export class GlassRenderer {
 
     // 2. The blur of the backdrop, for the glass of the panel (not on the
     // test page: all its glass blurs the screen copy below).
-    if (needBlur && !hasStage) this.blurInto(this.rtScene.texture, tk);
+    if (panelBlur && !hasStage) this.blurInto(this.rtScene.texture, tk);
 
     // 3. To the screen: clear, the backdrop, the panel's glass, the figure.
     // Then the glass that floats above them (menu, bar), over a second
@@ -306,11 +312,11 @@ export class GlassRenderer {
       const u = (q.material as ShaderMaterial).uniforms;
       u.tBlur.value = this.rtBlur.texture;
       u.uSat.value = tk.saturate;
-      u.uBlur.value = needBlur ? 1 : 0;
+      u.uBlur.value = panelBlur ? 1 : 0;
       let tint: Rgba = [0, 0, 0, 0];
-      if (rect.kind === "panel") tint = tk.glassThick;
-      else if (rect.kind === "bar")
-        tint = tk.seeThrough && tk.level === "clear" ? tk.glassThick : tk.glass;
+      if (rect.kind === "panel")
+        tint = tk.thin && !hasStage ? tk.glass : tk.glassThick;
+      else if (rect.kind === "bar") tint = tk.glass;
       // A menu: the DOM paints its (thicker) tint; no blur of the list. On
       // the test page nothing is under it but the canvas, so it draws its own.
       else if (rect.kind === "menu" && hasStage) tint = tk.glassThick;
@@ -350,9 +356,9 @@ export class GlassRenderer {
       for (const g of glassQuads) {
         if (g.above)
           (g.q.material as ShaderMaterial).uniforms.uBlur.value =
-            needBlur && aboveFigure ? 1 : 0;
+            !solid && aboveFigure ? 1 : 0;
       }
-      if (needBlur && aboveFigure) {
+      if (!solid && aboveFigure) {
         if (
           !this.shot ||
           this.shot.image.width !== this.w ||
@@ -384,7 +390,7 @@ export class GlassRenderer {
     this.run(this.down, this.rtQuarter);
     const bu = (this.blur.material as ShaderMaterial).uniforms;
     bu.uDst.value = dst(this.rtBlur);
-    bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr) / 4);
+    bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr * BLUR_MATCH) / 4);
     bu.tSrc.value = this.rtQuarter.texture;
     bu.uDir.value = new Vector2(1, 0);
     this.run(this.blur, this.rtTmp);

@@ -60,9 +60,10 @@ change while it is built.
 **Glass over the figure.** The whole screen is the character's room, so
 the glass column or a sheet may lie over it. In the web UI that is CSS
 glass over the figure's canvas. It blurs the figure's canvas, like
-anything else behind it. On the Linux desktop it is not CSS: one canvas
-draws the figure and the glass together, as the owner chose after the
-first build task. See
+anything else behind it. The glass trial (`apps/glass-trial`) has a test
+page where this is seen, and on the owner's Linux machine it works in
+WebKitGTK. How the glass is drawn on the Linux desktop is not chosen yet.
+See
 [the desktop client](../clients/desktop.md#the-first-build-task).
 
 ## The look, and where a style would go
@@ -214,7 +215,8 @@ Assumed:
   when it is added.
 - That WebGL's multisampling works in the Android web view on a tablet of
   about five years old at an acceptable cost.
-- That CSS glass over the figure's canvas blurs it in each web engine.
+- That CSS glass over the figure's canvas blurs it in Chromium and
+  Safari. In WebKitGTK it is verified on the owner's machine.
 - That glass over a canvas the size of the figure costs less than over
   one the size of the screen.
 - That 8 ms a frame on a tablet of about five years old keeps it cool.

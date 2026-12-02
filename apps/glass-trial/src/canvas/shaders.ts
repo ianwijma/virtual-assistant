@@ -108,12 +108,15 @@ uniform float uBlur;
 ${SDF}
 void main() {
   float cov = coverage();
-  vec3 b = texture2D(tBlur, gl_FragCoord.xy / uRes).rgb;
+  // The blurred picture is premultiplied: where nothing is drawn (the
+  // desktop shows through) its alpha is below 1.
+  vec4 bp = texture2D(tBlur, gl_FragCoord.xy / uRes);
+  vec3 b = bp.rgb;
   float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
-  b = clamp(mix(vec3(l), b, uSat), 0.0, 1.0);
+  b = clamp(mix(vec3(l), b, uSat), 0.0, bp.a);
   float under = uBlur;
   vec3 rgb = uTint.rgb * uTint.a + b * under * (1.0 - uTint.a);
-  float a = uTint.a + under * (1.0 - uTint.a);
+  float a = uTint.a + under * bp.a * (1.0 - uTint.a);
   rgb += dither() * a;
   gl_FragColor = vec4(rgb, a) * cov;
 }`;

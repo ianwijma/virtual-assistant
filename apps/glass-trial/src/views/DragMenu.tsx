@@ -1,5 +1,6 @@
 import { type PointerEvent, useRef, useState } from "react";
 import { Glass } from "../glass";
+import { useAutoMove } from "./useAutoMove";
 
 const SIZE = { w: 200, h: 96 };
 
@@ -9,9 +10,20 @@ const SIZE = { w: 200, h: 96 };
  * over the figure's canvas; in canvas mode it is drawn after the figure and
  * blurs it. The same start, size and clamp in both.
  */
-export function DragMenu() {
+export function DragMenu({ auto }: { auto: boolean }) {
   const [pos, setPos] = useState({ x: 50, y: 150 });
   const drag = useRef<{ dx: number; dy: number } | null>(null);
+  useAutoMove(
+    auto,
+    () => {
+      const box = document.querySelector<HTMLElement>(".drag-menu")
+        ?.offsetParent as HTMLElement | null;
+      return box
+        ? { x: box.clientWidth - SIZE.w, y: box.clientHeight - SIZE.h }
+        : null;
+    },
+    setPos,
+  );
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);

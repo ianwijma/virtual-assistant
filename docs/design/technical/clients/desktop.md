@@ -186,17 +186,15 @@ open the launcher, the settings, the state of the connection, and quit.
 The launcher is clear glass over whatever is behind it. How it blurs the
 real desktop depends on the desktop. See [glass](../../visual/glass.md).
 
-- **Blur inside the window is drawn by one canvas.** It draws our
-  backdrop, the figure and the blurred area under each glass panel, on
-  the graphics card. CSS `backdrop-filter` is not used for the glass in
-  the Linux desktop client: it is drawn by the system's web engine,
-  WebKitGTK, on the processor, and on a transparent window with an NVIDIA
-  card it is unreliable. Glass over page content, such as a menu over a
-  list, gets a thicker tint and no blur, because a canvas cannot read
-  the page's other content in WebKitGTK. The weaker form of the glass is
-  accepted for now: the flat tint where the blur fails. It is looked at
-  again after the first builds. The figure has no simpler form; the same
-  figure is drawn everywhere. See
+- **Blur inside the window has two candidates, and neither is chosen**
+  until the owner has seen both in the first build task. One is CSS
+  `backdrop-filter`, drawn by the system's web engine, WebKitGTK, on the
+  processor. On a transparent window with an NVIDIA card it is
+  unreliable, and the flat tint shows. These are properties of the CSS
+  candidate. The other is one canvas that draws the blur on the graphics
+  card. The weaker form of the glass is accepted for now: the flat tint
+  where the blur fails. It is looked at again after the first builds.
+  The figure has no simpler form; the same figure is drawn everywhere. See
   [the first build task](#the-first-build-task).
 - **On Linux the real desktop behind the window** is blurred by a small
   crate of our own that asks the desktop for it, following the Tauri app
@@ -292,18 +290,30 @@ core.
 
 ## The first build task
 
-The first build task was a trial app, `apps/glass-trial`: the launcher
-with the glass and the figure, in Tauri 2 on Linux. CI builds it and
-publishes it as a release candidate on GitHub's releases page (v0.0.1-rc.2
-was the first). The owner's machine has the oldest WebKitGTK of the
-distributions checked, 2.50.4, which looks frozen.
+The first build task is a trial app, `apps/glass-trial`: the launcher
+with the glass and the figure, in Tauri 2 on the owner's own Linux
+machine. Its aim is to see the weaker form of the glass and the figure
+before more is built on it. A long list is part of the task too. The
+owner's machine has the oldest WebKitGTK of the distributions checked,
+2.50.4, which looks frozen.
 
-The trial drew the glass in two ways on the same scene: CSS
-`backdrop-filter`, and one canvas that draws our backdrop, the figure and
-the blurred area under each glass panel. In the trial's pictures, CSS
-glass did not blur the figure's canvas, and the canvas glass did. The
-owner chose the canvas on 2 December 2026. The pictures were made on the
-development machine, which has no graphics card (see below).
+CI builds the trial and publishes it as a release candidate on GitHub's
+releases page with every release candidate. The owner downloads it from
+there and runs it. Release candidate v0.0.1-rc.2 was the first.
+
+The trial draws the glass in two ways on the same scene, also over the
+figure, and the owner chooses after seeing them:
+
+- **(a) CSS `backdrop-filter`.**
+- **(b) One canvas** that draws our backdrop, the figure, and the blurred
+  area under each glass panel, on the graphics card. Glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK.
+
+The trial also holds a test page for CSS glass over the figure's canvas.
+A third release candidate is to show the CSS glass for the whole
+application, with the desktop shining through a see-through window. See
+the open question below.
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
 client. See [the figure framework](../figure/README.md).
@@ -330,13 +340,20 @@ issue trackers:
 - An empty Tauri app on Linux starts in 0.7 s and uses about 250 MB at its
   peak, by Tauri's own benchmark.
 
+Verified on 2 December 2026, on the owner's machine (Pop!_OS 22.04,
+GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
+
+- A see-through (transparent) Tauri window works there: the desktop shows
+  around the launcher.
+- CSS `backdrop-filter` blurs the figure's WebGL canvas there.
+- That page ran at 60 frames per second (95th percentile frame time
+  17 ms), and the first frame came 624 ms after the program started.
+
 Assumed, needing a build to confirm:
 
-- The trial's pictures were made on the development machine, which has
-  no graphics card (software drawing, WebKitGTK 2.52.6). The speed of the
-  canvas glass on a real graphics card is not measured. Its look on the
-  owner's Pop!_OS 22.04 machine (WebKitGTK 2.50.4) is not measured
-  either.
+- The speed of the canvas glass on a real graphics card is not measured.
+  Which graphics card the owner's machine has is not known; WebKit hides
+  its name.
 - The launcher appears within 100 ms and its results update within 50 ms
   over a long list, such as 100,000 items.
 - The blur is fast enough within the 100 ms of the launcher.
@@ -371,3 +388,10 @@ are not gates.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card? The owner
+  chooses after the first build task.
+  Feedback of 2 December 2026: on the owner's machine the CSS glass over
+  the figure looks the nicest and the canvas glass a bit less nice. The
+  owner wants to see the CSS glass for the whole application, with the
+  desktop shining through, in a third release candidate before choosing.

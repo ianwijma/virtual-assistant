@@ -46,6 +46,17 @@ export function setHudView(v: string) {
   draws.length = 0;
 }
 
+/** The key-to-results samples of the current view (a copy). */
+export function keySamples(): number[] {
+  return [...(keyByView[view] ?? [])];
+}
+
+/** Start the current view's key samples empty (the type test does this). */
+export function resetKeySamples() {
+  keyByView[view] = [];
+  resetPending();
+}
+
 // A key press waits for the results of its query: it is timed to the first
 // frame painted after those results have been committed.
 const pending: { t0: number; query: string; view: string }[] = [];

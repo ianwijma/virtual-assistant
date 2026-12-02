@@ -16,7 +16,7 @@ import type { ViewProps } from "./types";
 export function LauncherView(
   props: ViewProps & { canvas: boolean; overFigure: boolean },
 ) {
-  const { talk, seeThrough, dark, canvas, overFigure } = props;
+  const { talk, seeThrough, dark, canvas, overFigure, move } = props;
   return (
     <GlassModeProvider mode={canvas ? "canvas" : "css"}>
       {canvas && <CanvasLayer figure={talk} />}
@@ -24,7 +24,7 @@ export function LauncherView(
         talk={talk}
         backdrop={!canvas && !seeThrough ? <Backdrop /> : null}
         figure={!canvas && talk ? <FigureCanvas dark={dark} /> : null}
-        extra={overFigure ? <DragMenu /> : null}
+        extra={overFigure ? <DragMenu auto={move} /> : null}
       />
     </GlassModeProvider>
   );

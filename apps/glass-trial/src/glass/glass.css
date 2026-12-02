@@ -77,11 +77,12 @@
   backdrop-filter: none;
 }
 
-/* See-through without blur: the half see-through tint, no filter. */
-.see-through .glass-surface[data-mode="css"] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.see-through.level-clear .glass-surface[data-mode="css"].glass-bar {
-  background: var(--glass-thick);
+/* See-through: only our backdrop is gone. The glass keeps its blur, which
+   blurs what is drawn in the window (figure, list, other glass). It cannot
+   blur the desktop behind the window. */
+
+/* Look "Thin": the launcher's panel takes the thin tint of the bar and of
+   the cards (--glass) instead of the thicker one of launchers (--glass-thick). */
+.look-thin .glass-surface[data-mode="css"].glass-panel.launcher {
+  background: var(--glass);
 }

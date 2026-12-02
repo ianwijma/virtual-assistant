@@ -42,17 +42,18 @@ Status: agreed.
   backdrop. There is also an option to make it see-through without blur.
 - **On macOS and Windows the system's own material is used behind the
   window:** the macOS material and Windows Acrylic.
-- **On Linux the glass is drawn by one canvas.** The canvas draws our
-  backdrop, the figure and the blurred area under each glass panel, on
-  the graphics card. CSS `backdrop-filter` is not used for the glass in
-  the Linux desktop client. Glass over page content, such as a menu over
-  a list, gets a thicker tint and no blur, because a canvas cannot read
-  the page's other content in WebKitGTK. See
-  [desktop](../technical/clients/desktop.md).
+- **How the glass is drawn on Linux is not chosen yet.** The candidates
+  are CSS `backdrop-filter` and one canvas that draws the blur on the
+  graphics card. The trial (`apps/glass-trial`) draws both, also over the
+  figure, and CI publishes it with every release candidate. The owner
+  chooses. In the canvas way, glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK.
+  See [desktop](../technical/clients/desktop.md).
 - **Where the blur fails on Linux, the glass shows the flat tint.** This
   is accepted for now and looked at again after the first builds. The
-  figure has no simpler form. Glass over the figure blurs the figure,
-  because the same canvas draws both.
+  figure has no simpler form. Glass over the figure blurs the figure's
+  canvas, like anything else behind it.
 - **The launcher's glass stays as designed over any desktop.** Its text
   can be hard to read over some windows, and that is accepted for now.
   Thickening the glass by what is behind it is an idea for after the
@@ -161,16 +162,22 @@ issue trackers:
 - On Android the screens are drawn by the system web view, which blurs
   with `backdrop-filter`.
 
+Verified on 2 December 2026, on the owner's machine (Pop!_OS 22.04,
+GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
+
+- A see-through (transparent) Tauri window works there: the desktop shows
+  around the launcher.
+- CSS `backdrop-filter` blurs the figure's WebGL canvas there.
+- That page ran at 60 frames per second (95th percentile frame time
+  17 ms), and the first frame came 624 ms after the program started.
+
 Assumed:
 
-- The pictures the owner chose from were made on the development
-  machine, which has no graphics card (software drawing, WebKitGTK
-  2.52.6). In them, CSS glass did not blur the figure's canvas, and the
-  canvas glass did. The speed of the canvas glass on a real graphics card
-  is not measured. Its look on the owner's Pop!_OS 22.04 machine
-  (WebKitGTK 2.50.4) is not measured either.
-- Glass over the figure, drawn in a canvas, looks right in Chromium and
-  Safari. No source was found.
+- The speed of the canvas glass on a real graphics card is not measured.
+  Which graphics card the owner's machine has is not known; WebKit hides
+  its name.
+- Glass over the figure looks right in Chromium and Safari. No source was
+  found.
 - The blur is fast enough on a tablet and within the 100 ms of the
   launcher. Nobody has measured this.
 - X11 can blur behind a window only under KDE.
@@ -185,3 +192,10 @@ changes size. iOS was not looked into.
 
 - Can the launcher find out how bright the windows behind it are? This
   is to be looked into for after the first release.
+- Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
+  or one canvas that draws the blur on the graphics card? The owner
+  chooses. See [desktop](../technical/clients/desktop.md).
+  Feedback of 2 December 2026: on the owner's machine the CSS glass over
+  the figure looks the nicest and the canvas glass a bit less nice. The
+  owner wants to see the CSS glass for the whole application, with the
+  desktop shining through, in a third release candidate before choosing.

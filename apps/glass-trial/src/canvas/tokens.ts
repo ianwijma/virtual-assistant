@@ -9,6 +9,8 @@ export interface GlassTokens {
   dark: boolean;
   level: "clear" | "thick" | "solid";
   seeThrough: boolean;
+  /** The "Thin" look: the launcher's panel takes the thin tint. */
+  thin: boolean;
   bg: Rgba;
   backdropA: Rgba;
   accent2: Rgba;
@@ -92,6 +94,7 @@ export function readTokens(): GlassTokens {
         ? "thick"
         : "clear",
     seeThrough: cl.contains("see-through"),
+    thin: cl.contains("look-thin"),
     bg: c("bg"),
     backdropA: c("backdropA"),
     accent2: c("accent2"),

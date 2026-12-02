@@ -5,4 +5,6 @@ export interface ViewProps {
   seeThrough: boolean;
   /** The dark scheme (the figure's light follows it). */
   dark: boolean;
+  /** The test: the draggable panel or menu moves by itself. */
+  move: boolean;
 }
