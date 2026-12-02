@@ -118,7 +118,8 @@ TypeScript. See [clients](../technical/clients/README.md).
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
   from 600 to 1000 and three above. A notification becomes a card at the
-  top right from 600.
+  top right from 600. In the app the side bar is a rail of icons from 600
+  to 900 and the full side bar from 900.
 - **The desktop launcher is the one window that does not fold.** It has
   its own sizes.
 - **A household tablet has four pinned areas, set by an admin.**
@@ -263,6 +264,7 @@ The boards in `examples/`:
 | [setup-board.html](examples/setup-board.html) | Four designs of the first-run setup | Chosen from; a second round follows |
 | [setup-board-2.html](examples/setup-board-2.html) | The first-run setup after Apple's, with the steps on top | Chosen from |
 | [readability-board.html](examples/readability-board.html) | The measured contrast of text on glass, and four ways to mend it | Chosen from |
+| [overview-timeline-width-board.html](examples/overview-timeline-width-board.html) | The Overview and the Timeline at medium and wide width: the assistant's card, the name of the area and the medium layout | Chosen from |
 | [desktop-settings-board.html](examples/desktop-settings-board.html) | Four places for the settings of a device on the desktop | Chosen from; a second round follows |
 | [desktop-settings-board-2.html](examples/desktop-settings-board-2.html) | Four ways the launcher becomes the settings view | Chosen from |
 | [phone-areas-board.html](examples/phone-areas-board.html) | Four ways to reach the lists, the clipboard and the settings on the phone | Chosen from; a second round follows |

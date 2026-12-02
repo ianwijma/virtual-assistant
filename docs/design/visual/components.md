@@ -324,6 +324,10 @@ rules above hold for all of them. Each is drawn on its page in
   under "All areas". The person is at its foot.
 - **The side bar is 240 wide when roomy and 216 when compact.** The rail of
   icons is 64 and 56. An item is as high as a control.
+- **Below 600 there is one column with the tab bar.** From 600 to 900 the
+  side bar is a rail of icons and the page fills the rest. From 900 it is
+  the full side bar and the page. This is "B" of question 3 on
+  [the overview and timeline width board](examples/overview-timeline-width-board.html).
 - **In the rail of icons the search is an icon.** A touch opens the full side
   bar with the search field in focus.
 - **At the foot of the side bar the admin panel shows the avatar, name and
@@ -417,7 +421,7 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Notification list
 
-- **On a wide screen the list of Notifications has a head "Notifications"
+- **From 600 up the list has a head "Overview"
   with a chip that counts what needs the person,** such as "3 need you".
   A snoozed item and a change that waits to be sent sit in Being worked
   on, the snoozed one dimmed. Settled items are dimmed.
@@ -426,10 +430,14 @@ rules above hold for all of them. Each is drawn on its page in
   [the second composed board](examples/composed-2-board.html).
 - **In the Overview on a narrow screen a new notification carries a chip
   "New"** at the end of its row, on a soft accent ground.
-- **The items of Notifications are plain cards on the page on a wide
-  screen,** and glass cards over the backdrop on a narrow one.
-- **The list of Notifications is at most 640 wide on a wide screen,** at the
+- **The items of Notifications are plain cards on a plain page from 600
+  up,** and glass cards over the backdrop on a narrow screen.
+- **The list of Notifications is at most 640 wide from 600 up,** at the
   left of the page.
+- **The area is called Overview at every width in the phone and tablet
+  app.** The side bar says Overview and the page head says Overview, with
+  the house icon. "Notifications" stays the name of the hub in the desktop
+  launcher and of what the Overview holds.
 - **An empty Notifications says "You are all caught up, and nothing is
   running."** An empty section says "Nothing needs you right now."
 - **The days of Settled are named Today, Yesterday, then the date,** such as
@@ -441,8 +449,11 @@ rules above hold for all of them. Each is drawn on its page in
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
   "Use mine".
-- **On a wide screen the head of Notifications also holds a bell in front of
+- **From 600 up the head of the Overview also holds a house icon in front of
   the title and the sentence** "Questions, reminders and what is running."
+- **The Overview keeps the "Talk to Juno" card at every width.** From 600
+  it sits on top of the list, above the three sections, at the list's
+  width (at most 640), as a plain card.
 
 ### Quiet states
 
@@ -778,7 +789,9 @@ rules above hold for all of them. Each is drawn on its page in
   "Nothing has happened today, and nothing is coming." With only the past
   empty the sentence under Now says "Nothing has happened yet today." With
   only what is coming empty, nothing is said.
-- **On a wide screen the Timeline is one column of at most 640 on a plain
+- **A change that waits to be sent sits among what happened, at the time
+  it was made,** while home cannot be reached.
+- **From 600 up the Timeline is one column of at most 640 on a plain
   page beside the side bar,** with the cards plain and a page head above; the
   rail and the times stay the same. Two days side by side are left out.
 - **The Timeline opens at Now.** Each side runs newest first. A day is marked
@@ -898,33 +911,15 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Where on the Timeline does a change that waits to be sent sit while
-  home cannot be reached? Drawn on [the Timeline screen
-  page](components/screens/timeline.html).
-  Suggested answer: among what happened, at the time it was made.
-- Does the Overview keep the assistant's card on a screen of 600 wide and
-  up?
-  Suggested answer: no. The side bar already lists the assistant, and the
-  visual design says the card will probably go later.
-- Are the items of Notifications and of the Timeline plain cards on a
-  medium screen (600 to 1000) too? The design says so only for a wide
-  screen.
-  Suggested answer: yes, plain cards on a plain page from 600, as on a
-  wide screen.
 - On a screen of 600 and up, how is a new item marked in the list of
   Notifications, and does its card still show at the top right while
   Notifications is open?
   Suggested answer: the row carries the "New" chip as on a narrow screen,
   and no card shows at the top right while Notifications is the open page.
-- What is the area called on a screen of 600 and up, "Overview" or
-  "Notifications"? The side bar page lists "Overview" and the notification
-  list page heads it "Notifications". Three ways: the side bar says
-  Overview and the page head says Notifications; Notifications in both;
-  Overview in both.
-- How is the medium width (600 to 1000) laid out for Notifications and the
-  Timeline? At 600 a full side bar of 240 leaves about 330 for the list.
-  Three ways: the full side bar at every medium width; the side bar as a
-  rail of icons below about 900; the rail at every medium width.
+- Reading: in the phone and tablet app the area is called Overview at
+  every width, and its page head says Overview. "Notifications" stays the
+  name of the hub in the desktop launcher and as the name of what the
+  Overview holds.
 
 ### Work for the components thread
 

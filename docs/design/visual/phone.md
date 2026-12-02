@@ -106,21 +106,21 @@ Status: agreed.
   event "home not reachable", such as a puzzled tilt of the head, beside
   the one line that says it cannot reach home. This follows "As quiet as
   possible" in [components](components.md).
+- **On the Overview the assistant's card stays while home cannot be
+  reached.** Its second line says that home cannot be reached, in place of
+  the hint to tap or speak.
+- **A change that waits to be sent sits on the Timeline among what
+  happened, at the time it was made,** while home cannot be reached.
+- **The area is called Overview at every width.** The side bar says
+  Overview and the page head says Overview, with the house icon.
+- **The Overview keeps the "Talk to Juno" card at every width.** From 600
+  it sits on top of the list, above the three sections, at the list's
+  width (at most 640), as a plain card. This is "B" of question 1 on
+  [the overview and timeline width board](examples/overview-timeline-width-board.html).
 
 ## Open questions
 
-- While home cannot be reached, what does the assistant's card on the
-  Overview say? This page says the assistant does not listen without
-  home, but the card still says "Tap or say “Hey Juno”". Drawn on [the
-  Overview screen page](components/screens/overview.html).
-  Suggested answer: the card stays, and its second line says that home
-  cannot be reached, in place of the hint to tap or speak.
-- Where on the Timeline does a change that waits to be sent sit while
-  home cannot be reached? Drawn on [the Timeline screen
-  page](components/screens/timeline.html).
-  Suggested answer: among what happened, at the time it was made.
-- What is the area called on a screen of 600 and up, "Overview" or
-  "Notifications"? The side bar page lists "Overview" and the notification
-  list page heads it "Notifications". Three ways: the side bar says
-  Overview and the page head says Notifications; Notifications in both;
-  Overview in both.
+- Reading: in the phone and tablet app the area is called Overview at
+  every width, and its page head says Overview. "Notifications" stays the
+  name of the hub in the desktop launcher and as the name of what the
+  Overview holds.
