@@ -115,7 +115,17 @@ Status: agreed.
   event "home not reachable", such as a puzzled tilt of the head, beside
   the one line that says it cannot reach home. This follows "As quiet as
   possible" in [components](components.md).
-
-## Open questions
-
-None at the moment.
+- **On the Overview the assistant's card stays while home cannot be
+  reached.** Its second line says that home cannot be reached, in place of
+  the hint to tap or speak.
+- **A change that waits to be sent sits on the Timeline among what
+  happened, at the time it was made,** while home cannot be reached.
+- **The area is called Overview at every width.** The side bar says
+  Overview and the page head says Overview, with the house icon.
+- **The Overview keeps the "Talk to Juno" card at every width.** From 600
+  it sits on top of the list, above the three sections, at the list's
+  width (at most 640), as a plain card. This is "B" of question 1 on
+  [the overview and timeline width board](examples/overview-timeline-width-board.html).
+- **"Notifications" stays the name of the hub** in the desktop launcher,
+  and of what the Overview holds. Only the area in the phone and tablet
+  app is called Overview.

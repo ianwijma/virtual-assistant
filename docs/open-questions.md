@@ -202,18 +202,21 @@ None at the moment.
    connection count as lost? [protocol]
 24. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
+25. Who may switch on the archiving of old conversations, and whose
+   conversations does it cover: the whole household's, or each person's
+   own? [assistants], [settings], [talking screens]
 
 ### Identity and guests
 
 
 ### Voice and the character
 
-25. How strict is the speaker match by default? A stricter match lets
+26. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-26. Which sentences does a person read when enrolling, and in which
+27. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
 
@@ -222,16 +225,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-27. Where the translations live, when a second language is added. English
+28. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-28. Which web address does the project use? heem.com, heem.app, heem.nl
+29. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-29. How does the core wait, for a time-out or the next ping, without a
+30. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -266,7 +269,7 @@ product, not a complete study.
 
 ### Data and settings
 
-30. Whether audio on the same connection is fast enough, or needs a
+31. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -279,7 +282,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-31. Which small model finds the wake word in a stream, after the first
+32. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -292,16 +295,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-32. Can a model repair a screen well enough from one mistake per round,
+33. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-33. Does `@a2ui/react` draw a surface whose components come from two
+34. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-34. Do passkeys work with the server's own certificate? They need a secure
+35. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-35. What does the renderer cost in time against plain React? This is
+36. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -317,7 +320,7 @@ detail.
 
 ### The glass
 
-36. Can the launcher find out how bright the windows behind it are? This
+37. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -328,7 +331,7 @@ detail.
 
 ### Shape, spacing and icons
 
-37. Which icons are added to the set? Builders missed: a phone (a call),
+38. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -339,15 +342,15 @@ detail.
 
 ### Tokens and components
 
-38. Should the tablet's welcome step have the languages and the language
+39. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-39. Should a bar over text be more solid where glass cannot be blurred?
+40. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-40. Who gives the media player its items, and does a video ever have a
+41. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
 
 ### Assistant visuals
@@ -355,17 +358,22 @@ detail.
 
 ### The clients
 
-41. How does a person reach the settings of the voice page, which has no
+42. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-42. What fills the last place of the idle tablet's shelf? The glance bar
+43. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-43. What does the All chip open in the launcher? The launcher head page
+44. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
+45. How does a person get from the idle screen of a household tablet to
+   its areas, such as the Overview? [visual tablet]
+46. Which four areas does a household tablet have at first? The tablet
+   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
+   another four: Overview, Timers, Lists and Assistant. [visual tablet]
 
 ### The mockups
 

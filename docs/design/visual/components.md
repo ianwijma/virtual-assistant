@@ -67,8 +67,10 @@ drawn in
   no mark. That a screen was composed is shown in the chat's history
   and in the request timeline of the admin panel. See
   [described screens](../technical/a2ui.md).
-- **A screen has one primary action,** in the accent. Other actions are
-  quiet.
+- **A card has one primary action and at most one other,** in the
+  accent for the primary. A screen may show several cards, each with its
+  own primary button, as the Overview does. Outside its cards, a page or
+  a sheet has one primary action, in the accent. Other actions are quiet.
 - **Focus is always visible,** as a ring in the accent, since the desktop
   is used with the keyboard.
 - **Waiting, empty and out of reach are shown as quietly as possible,**
@@ -336,6 +338,10 @@ rules above hold for all of them. Each is drawn on its page in
   under "All areas". The person is at its foot.
 - **The side bar is 240 wide when roomy and 216 when compact.** The rail of
   icons is 64 and 56. An item is as high as a control.
+- **Below 600 there is one column with the tab bar.** From 600 to 900 the
+  side bar is a rail of icons and the page fills the rest. From 900 it is
+  the full side bar and the page. This is "B" of question 3 on
+  [the overview and timeline width board](examples/overview-timeline-width-board.html).
 - **In the rail of icons the search is an icon.** A touch opens the full side
   bar with the search field in focus.
 - **At the foot of the side bar the admin panel shows the avatar, name and
@@ -399,6 +405,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Notification card
 
+- **A new notification always shows as a card at the top right on a
+  screen of 600 and up,** also while the Overview is open. See
+  [Notification list](#notification-list).
 - **A notification card at the top right has a header line with an icon,
   its title and the time, then one line of text.** It has no buttons: it
   is answered in Notifications. This is "A" of question 8 on [the first composed board](examples/composed-1-board.html).
@@ -429,19 +438,29 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Notification list
 
-- **On a wide screen the list of Notifications has a head "Notifications"
-  with a chip that counts what needs the person,** such as "3 need you".
-  A snoozed item and a change that waits to be sent sit in Being worked
+- **From 600 up the list has a head "Overview"
+  with a chip that counts what needs the person,** such as "2 need you".
+  When nothing needs the person the head shows no chip. A snoozed item and a change that waits to be sent sit in Being worked
   on, the snoozed one dimmed. Settled items are dimmed.
 - **The Settled section of Notifications is open at every width,** with a
   label for each day. This is "C" of question 3 on
   [the second composed board](examples/composed-2-board.html).
-- **In the Overview on a narrow screen a new notification carries a chip
-  "New"** at the end of its row, on a soft accent ground.
-- **The items of Notifications are plain cards on the page on a wide
-  screen,** and glass cards over the backdrop on a narrow one.
-- **The list of Notifications is at most 640 wide on a wide screen,** at the
-  left of the page.
+- **In the Overview a new notification carries a chip "New"** at the end
+  of its row, on a soft accent ground, on a narrow screen and from 600 up.
+- **On a screen of 600 and up a new notification always shows as its card
+  at the top right, wherever the person is,** also while the Overview is
+  the open page. Its row in the Overview carries the "New" chip. This is
+  "B" of question 5 on [the overview and timeline width
+  board](examples/overview-timeline-width-board.html).
+- **The items of Notifications are plain cards on a plain page from 600
+  up,** and glass cards over the backdrop on a narrow screen.
+- **The list of Notifications is at most 640 wide from 600 up,** at the
+  left of the page. The Overview has one level, so at every width up to
+  2560 it is the side bar (or its rail) and this one page.
+- **The area is called Overview at every width in the phone and tablet
+  app.** The side bar says Overview and the page head says Overview, with
+  the house icon. "Notifications" stays the name of the hub in the desktop
+  launcher and of what the Overview holds.
 - **An empty Notifications says "You are all caught up, and nothing is
   running."** An empty section says "Nothing needs you right now."
 - **The days of Settled are named Today, Yesterday, then the date,** such as
@@ -453,8 +472,11 @@ rules above hold for all of them. Each is drawn on its page in
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
   "Use mine".
-- **On a wide screen the head of Notifications also holds a bell in front of
+- **From 600 up the head of the Overview also holds a house icon in front of
   the title and the sentence** "Questions, reminders and what is running."
+- **The Overview keeps the "Talk to Juno" card at every width.** From 600
+  it sits on top of the list, above the three sections, at the list's
+  width (at most 640), as a plain card.
 
 ### Quiet states
 
@@ -799,9 +821,13 @@ rules above hold for all of them. Each is drawn on its page in
   "Nothing has happened today, and nothing is coming." With only the past
   empty the sentence under Now says "Nothing has happened yet today." With
   only what is coming empty, nothing is said.
-- **On a wide screen the Timeline is one column of at most 640 on a plain
+- **A change that waits to be sent sits among what happened, at the time
+  it was made,** while home cannot be reached.
+- **From 600 up the Timeline is one column of at most 640 on a plain
   page beside the side bar,** with the cards plain and a page head above; the
-  rail and the times stay the same. Two days side by side are left out.
+  rail and the times stay the same. Two days side by side are left out. It
+  has one level, so at every width up to 2560 it is the side bar (or its
+  rail) and this one page.
 - **The Timeline opens at Now.** Each side runs newest first. A day is marked
   by a label in the card column, and the rail runs on.
 
@@ -1003,8 +1029,9 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core and composed components are approved. The
-screens are next.
+and the screens. The core and composed components are approved. Of the
+screens, the Overview and the Timeline are approved; the other screens
+are still to come.
 
 ## The examples
 

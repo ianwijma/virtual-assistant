@@ -42,9 +42,11 @@ which screen it opens on, in the settings of the app on that device.
   area, a single list such as Shopping, and later a screen of a module.
   The four are set per device, on that device. See
   [settings](../server/settings.md).
-- **The Overview is Notifications.** It has the same three sections as on
-  every device, with the assistant's card on top and no greeting. The
-  settled section is folded to one line with a count. A new notification
+- **The Overview is Notifications, at every width.** It has the same
+  three sections as on every device, with the assistant's card on top and
+  no greeting. On a household tablet it has no Settled section; see
+  [household tablet](household-tablet.md). The
+  settled section is open at every width, with a label for each day. A new notification
   enters the top of the list and stays there until it has been seen, also
   one that needs no answer. While another area is open, a dot on the
   Overview button shows that something new arrived. The model is in

@@ -66,6 +66,10 @@ of its width.
 | 600 to 1000 | Two | A card at the top right |
 | Above 1000 | Three | A card at the top right |
 
+The columns are levels: a screen shows as many levels as fit. The
+Overview and the Timeline have one level, so from 600 they are the side
+bar (or its rail below 900) and one page, at every width up to 2560.
+
 The desktop launcher is the one window that does not fold. It has its own
 sizes. See [desktop](desktop.md).
 

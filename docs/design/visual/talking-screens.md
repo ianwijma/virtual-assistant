@@ -105,3 +105,6 @@ drawn on their pages (2 December 2026).
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
+- Who may switch on the archiving of old conversations, and whose
+  conversations does it cover: the whole household's, or each person's
+  own?
