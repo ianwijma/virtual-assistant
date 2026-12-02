@@ -87,9 +87,9 @@ own components through a catalog. We build against A2UI version 1.0. See
     nothing of a screen that is later rejected.
 - **The crate reports one mistake at a time,** and a checking mistake
   comes with the type of the component and no line number. The model
-  fixes a screen one mistake per round.
+  gets only the first mistake each round.
 - **The licence Zlib is allowed for `foldhash` only.** The crate brings
-  in `foldhash`, which is under Zlib. Zlib is permissive, goes with
+  in `foldhash` through `serde_json`, and it is under Zlib. Zlib is permissive, goes with
   GPLv3 and allows hardware that is sold. The thread that adds the crate
   adds an exception for `foldhash` to `deny.toml`.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
@@ -146,7 +146,7 @@ Verified from documentation and source code on 30 November 2026:
 - The `a2ui-express` crate is a Rust port of the A2UI project's own
   Express compiler, under the Apache-2.0 licence. It passes the upstream
   conformance suite for A2UI 1.0, checks against a catalogue given at
-  run time, depends only on `serde_json` and `thiserror`, and builds for
+  run time, depends directly only on `serde_json` and `thiserror`, and builds for
   WebAssembly. It has one maintainer and was first published on 22
   November 2026. See
   <https://github.com/Niach/a2ui-express-compiler-rust>.
