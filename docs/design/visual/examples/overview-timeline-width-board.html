@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview and Timeline: medium and wide</title>
+<!--
+  Options for the points of the Overview and the Timeline at medium and wide width that are not decided.
+  Built from the composed components only. Nothing here is decided.
+-->
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<style>
+  /* This board only: the frames, the labels and where the columns sit. */
+  .board { padding: 12px; display: flex; flex-direction: column; gap: 56px; width: max-content; background: var(--bg); color: var(--text); }
+  .board { align-items: flex-start; }
+  .q { width: max-content; padding: 0 4px 4px; background: var(--bg); }
+  .q > h2 { font: var(--type-display); letter-spacing: -.02em; margin: 0 0 4px; }
+  .q > p { font: var(--type-label); color: var(--text-2); margin: 0 0 16px; max-width: 90ch; }
+  .opts { display: flex; gap: 24px; align-items: flex-start; }
+  .opts.col { flex-direction: column; gap: 28px; }
+  .opt { display: flex; flex-direction: column; gap: 8px; }
+  .lab { display: flex; align-items: center; gap: 12px; font: 600 20px/24px var(--font-sans); }
+  .lab .letter { width: 36px; height: 36px; border-radius: var(--r-lg); display: grid; place-items: center; flex: none; font: 700 22px/1 var(--font-sans); background: var(--accent); color: var(--on-accent); }
+  .lab .sub { font: var(--type-label); color: var(--text-2); font-weight: 500; }
+  .sizes { display: flex; gap: 24px; align-items: flex-start; }
+  .size { display: flex; flex-direction: column; gap: 4px; }
+  .size > span { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+  .fr { position: relative; height: 800px; box-sizing: border-box; padding: var(--s-2); gap: var(--s-2); display: flex; flex-direction: row; align-items: stretch;
+    overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; }
+  .fr.crop { height: 320px; }
+  .fr > .sidebar { flex: none; }
+  .fr > .nl-page { flex: 1; min-width: 0; }
+  .fr.dark { color: var(--text); }
+</style>
+</head>
+<body class="va">
+<div class="board" id="board"></div>
+<script>
+(function () {
+  // Content: the same items as screens/overview.html and screens/timeline.html.
+  function sideBar(name, mode, selected) {
+    var rail = mode === 'rail';
+    var item = function (icon, label, sel) {
+      return '<a class="row tap sb-item' + (sel ? ' is-selected' : '') + '"><span class="sb-ic"><i data-i="' + icon + '"></i></span><span class="row-main"><span class="row-title">' + label + '</span></span></a>';
+    };
+    var four = item('home', name, selected === 'ov') + item('assistant', 'Juno') + item('timeline', 'Timeline', selected === 'tl') + item('chat', 'Chat');
+    var all = item('lists', 'Lists') + item('clip', 'Clipboard') + item('timer', 'Timers') + item('bell', 'Alerts') + item('gear', 'Settings');
+    var search = rail
+      ? '<div class="sidebar-search"><span class="btn btn-quiet btn-icon rail-search" title="Search"><i data-i="magnifying-glass"></i></span></div>'
+      : '<div class="sidebar-search"><div class="field field-search"><i data-i="magnifying-glass" data-s="14"></i><span class="field-text"><span class="ph">Search areas</span></span></div></div>';
+    return '<aside class="sidebar glass' + (rail ? ' is-rail' : '') + '">' + search +
+      '<div class="sidebar-body"><div class="sidebar-group"><div class="sidebar-lab"><div class="label">Your four</div><span class="btn btn-quiet btn-icon btn-sm" title="Change the four"><i data-i="pencil-simple"></i></span></div><div class="list inset">' + four + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group"><div class="label">All areas</div><div class="list inset">' + all + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar accent-tide">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>';
+  }
+  function row(icon, title, sub, end, cls) {
+    return '<div class="row row-float card card-plain tap' + (cls ? ' ' + cls : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub">' + sub + '</span></span>' + (end ? '<span class="row-end">' + end + '</span>' : '') + '</div>';
+  }
+  var talk = '<div class="row row-float card card-plain tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div>';
+  function list(withCard) {
+    var time = function (t) { return '<span class="row-time">' + t + '</span>'; };
+    return '<div class="nl">' + (withCard ? '<div class="list float">' + talk + '</div>' : '') +
+      '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' +
+        '<div class="row row-float card card-plain tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div>' +
+        row('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago') + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' +
+        row('timer', 'Pasta timer', '07:42 left', '<span class="btn btn-sm">Pause</span>') +
+        row('lists', 'Shopping', '2 left of 3') +
+        row('alarm', 'Bins go out tonight', '', '', 'is-dimmed').replace('<span class="row-sub"></span>', '<span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span>') + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Settled</div><div class="label day">Today</div><div class="list float">' +
+        row('timer', 'Kettle timer', 'Done at 7:50', time('7:50'), 'is-dimmed') + row('mail', 'Dinner on Sunday', 'Email from Mia', time('7:12'), 'is-dimmed') + '</div>' +
+        '<div class="label day">Yesterday</div><div class="list float">' + row('bell', 'Water the plants', 'Reminder, 17:00', time('17:01'), 'is-dimmed') + '</div></div></div>';
+  }
+  function tl(dayOnly) {
+    var item = function (t, cls, icon, title, sub, end, dim) {
+      return '<div class="tl-item ' + cls + '"><span class="tl-t">' + t + '</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float card-plain card tap' + (dim ? ' is-dimmed' : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub">' + sub + '</span></span>' + (end || '') + '</div></div>';
+    };
+    var day = function (name, first) { return '<div class="tl-day' + (first ? ' is-first' : '') + '"><span></span><span class="tl-rail"></span><div class="label day">' + name + '</div></div>'; };
+    return '<div class="tl">' + day('Tomorrow', true) + item('8:00', 'is-soon is-first', 'bell', 'Bin day', 'Reminder') +
+      day('Today') + item('19:30', 'is-soon', 'bell', 'Bins go out tonight', 'Reminder') +
+      '<div class="tl-now has-card"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float card-plain card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div></div>' +
+      item('18:12', 'is-past', 'assistant', 'Call with Juno', '4 minutes', '', true) + item('8:10', 'is-past', 'mail', 'Parcel arrives tomorrow', 'Email from Jo', '', true) +
+      item('7:54', 'is-past', 'lists', 'Sam added milk', 'Shopping list', '', true) + day('Yesterday') +
+      item('18:52', 'is-past', 'timer', 'Pasta', 'Ran for 8 minutes', '', true) + item('13:05', 'is-past', 'mail', 'Dinner on Sunday', 'Email from Mia', '', true) +
+      day('Friday 27 November') + item('17:01', 'is-past is-last', 'bell', 'Water the plants', 'Reminder', '', true) + '</div>';
+  }
+  function head(icon, title, chip, sentence) {
+    return '<div class="pghead"><span class="icon-box l"><i data-i="' + icon + '"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">' + title + '</h2>' + (chip ? '<span class="chip accent">3 need you</span>' : '') + '</div><p class="pghead-s">' + sentence + '</p></div></div>';
+  }
+  // o: w, mode (light|dark), side (full|rail), sideName, page (ov|tl), headName, card, crop
+  function frame(o) {
+    var ov = o.page !== 'tl';
+    var headIcon = ov ? (o.headName === 'Overview' ? 'home' : 'bell') : 'timeline';
+    var h = ov ? head(headIcon, o.headName, true, 'Questions, reminders and what is running.') : head('timeline', 'Timeline', false, 'What happened today, and what is coming.');
+    var body = ov ? list(o.card) : tl();
+    return '<div class="fr stage backdrop roomy ' + o.mode + (o.crop ? ' crop' : '') + '" style="width:' + o.w + 'px">' +
+      sideBar(o.sideName || 'Overview', o.side || 'full', ov ? 'ov' : 'tl') +
+      '<div class="surface nl-page">' + h + '<div class="nl-body">' + body + '</div></div></div>';
+  }
+  function opt(letter, name, sub, inner) {
+    return '<div class="opt"><div class="lab"><span class="letter">' + letter + '</span><span>' + name + '</span>' + (sub ? '<span class="sub">' + sub + '</span>' : '') + '</div>' + inner + '</div>';
+  }
+  function size(label, f) { return '<div class="size"><span>' + label + '</span>' + f + '</div>'; }
+  function q(id, title, text, inner) { return '<section class="q" id="' + id + '"><h2>' + title + '</h2><p>' + text + '</p>' + inner + '</section>'; }
+
+  var base = { mode: 'light', page: 'ov', side: 'full', sideName: 'Overview', headName: 'Notifications', card: false };
+  function f(extra) { var o = {}; for (var k in base) o[k] = base[k]; for (var j in extra) o[j] = extra[j]; return frame(o); }
+
+  var html = '';
+
+  html += q('q1', '1. The assistant’s card on a wide screen',
+    'Same page, 1280 by 800. Does the Talk to Juno card sit on top of the list, or is there no card? The Juno area is one click away in the side bar either way.',
+    '<div class="opts">' +
+      opt('A', 'No card', 'Side bar, page head, the list', f({ w: 1280 })) +
+      opt('B', 'The Talk to Juno card on top', 'Above the three sections, same 640 width', f({ w: 1280, card: true })) +
+    '</div>');
+
+  html += q('q2', '2. What the area is called from 600 up',
+    'Top of the page, 1280 wide. Only the names differ. The icon of the page head follows its name: a bell for Notifications, a house for Overview.',
+    '<div class="opts col">' +
+      opt('A', 'Side bar “Overview”, page head “Notifications”', '', f({ w: 1280, crop: true, sideName: 'Overview', headName: 'Notifications' })) +
+      opt('B', '“Notifications” in both', '', f({ w: 1280, crop: true, sideName: 'Notifications', headName: 'Notifications' })) +
+      opt('C', '“Overview” in both', '', f({ w: 1280, crop: true, sideName: 'Overview', headName: 'Overview' })) +
+    '</div>');
+
+  function med(extra) {
+    return '<div class="sizes">' + size('600 wide', f({ w: 600, ...extra })) + size('900 wide', f({ w: 900, ...extra })) + '</div>';
+  }
+  function med3(a600, a900) {
+    return '<div class="sizes">' + size('600 wide', f({ w: 600, side: a600 })) + size('900 wide', f({ w: 900, side: a900 })) + '</div>';
+  }
+  html += q('q3', '3. The medium width',
+    'Each option at 600 by 800 and at 900 by 800. The page is Notifications. No assistant’s card.',
+    '<div class="opts col">' +
+      opt('A', 'Full side bar at every medium width', 'The list fills the rest', med3('full', 'full')) +
+      opt('B', 'Rail of icons below 900, full from 900', '', med3('rail', 'full')) +
+      opt('C', 'The rail at every medium width', '', med3('rail', 'rail')) +
+    '</div>');
+
+  html += q('q4', '4. The Timeline, medium and wide',
+    'Not options: the decided layout drawn once. One column of at most 640 on a plain page beside the side bar, plain cards. 1280 and 800 wide in light, then 1280 in dark.',
+    '<div class="opts col"><div class="sizes">' +
+      size('1280 wide, light', f({ w: 1280, page: 'tl', side: 'full' })) +
+      size('800 wide, light, full side bar', f({ w: 800, page: 'tl', side: 'full' })) + '</div>' +
+      '<div class="sizes">' + size('1280 wide, dark', f({ w: 1280, page: 'tl', side: 'full', mode: 'dark' })) + '</div></div>');
+
+  document.getElementById('board').innerHTML = html;
+})();
+</script>
+<script src="../components/lib/icons.js"></script>
+<script src="../components/lib/page.js"></script>
+</body>
+</html>

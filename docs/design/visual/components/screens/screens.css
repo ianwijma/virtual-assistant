@@ -1,0 +1,36 @@
+/*
+  Screens: the layout of a whole screen. Level 3 of the component library. See overview.html and timeline.html.
+  This file holds only where things sit on a screen. Every part inside a screen is a composed component (composed.css), unchanged.
+  It is not a component. It is the frame a page draws a screen in, and what a client does to place the parts.
+
+  Phone (under 600 wide), drawn at 390:
+  Parts:  .sp (the phone frame: 390 wide, 800 high, round corners; put .has-tab-bar on it so the tab bar's room is known)
+            .sp-body (the screen's own room: it holds the list or the stream, scrolls under the bars, and is cut at the frame)
+              put .top-room on it (room under the top bar; set --top-extra for a wait line or a banner)
+            .top-dock (the floating top bar, then the wait line or the banner)   .tab-dock (the floating tab bar)
+          .sp-body keeps the tab bar's room under it (--tab-bar-space) and 12 (s-3) at each side.
+  Fill:   .is-fill on the list (.nl) when one sentence stands alone in the room that is left (an empty Overview)
+  Notes:  .notes (the notes under an example)  .note (one note, in the style of the mockups)  .note.is-open (a point that is not decided)
+
+  Medium (600 to 1000) and Wide (above 1000): not drawn yet. They are added as their own sections of each page, with their own frame parts here.
+*/
+
+/* The phone frame. */
+.sp { --top-inset: var(--s-3); position: relative; width: 390px; max-width: 100%; height: 800px; overflow: hidden; flex: none; display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: 44px; }
+.sp-body { flex: 1; min-height: 0; overflow: hidden; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--s-2);
+  padding-inline: var(--s-3); padding-bottom: var(--tab-bar-space); }
+.sp-body > * { flex: none; min-width: 0; max-width: 100%; }
+.sp-body > .is-fill { flex: 1; min-height: 0; }
+
+/* One screen under its title, then its notes. */
+.screen-demo { display: flex; flex-direction: column; gap: var(--s-3); }
+.notes { display: flex; flex-direction: column; gap: 6px; max-width: 86ch; }
+.note { font: var(--type-caption); color: var(--text-2); border-left: 2px solid var(--accent); padding-left: var(--s-2); }
+.note b { color: var(--text); font-weight: 600; }
+.note.is-open { border-left-color: var(--warning); }
+.note.is-open::before { content: "Not decided: "; color: var(--warning); font-weight: 700; }
+
+/* The headings of the widths on a page. */
+.width-head { font: var(--type-display); letter-spacing: -.02em; padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.width-sub { font: var(--type-label); color: var(--text-2); max-width: 86ch; }
