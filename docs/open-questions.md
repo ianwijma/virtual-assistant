@@ -260,8 +260,17 @@ product, not a complete study.
     then decisions 839 and 840 stand: the moment is estimated from the
     tag's place in the text. The owner finds this important and wants
     it researched early, beside the set-up and the contracts. If the
-    research finds it too hard, building it is postponed. [reply tags],
-    [text to speech]
+    research finds it too hard, building it is postponed. The research
+    of 2 December 2026 raised these parts:
+    - Are the voice's own timings used in the first release: for the
+      cloud voices, for the local voices, or both?
+    - What places a tag for a voice that gives no timings?
+    - sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
+      version is used, and what makes the phonemes? And is a local
+      voice's timing taken from a changed sherpa-onnx, or by running the
+      voice file directly? This part is for the Speech parts thread.
+
+    [reply tags], [text to speech]
 
 ### Clients
 
