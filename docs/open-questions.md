@@ -166,6 +166,17 @@ None at the moment.
    timing taken from a changed sherpa-onnx, or by running the voice file
    directly with `ort` and espeak-ng? The Speech parts thread needs
    this. [text to speech]
+   Suggested answer: sherpa-onnx 2, unchanged, for speech to text,
+   finding speech, the speaker match and the wake word. The Piper and
+   Kokoro voice files are run directly with `ort`, linked to the ONNX
+   Runtime that sherpa-onnx brings, so there is one copy. espeak-ng
+   makes the phonemes. Tested on 2 December 2026. It raised these parts:
+   - Does espeak-ng make Kokoro's phonemes too, or misaki?
+   - Is espeak-ng built from source in our own build, or taken prebuilt
+     through the `piper-phonemize` crate?
+   - Where is a voice file changed so that it gives its durations: by
+     the server when it downloads a voice, or do we publish changed
+     copies?
 
 ## 3. Later
 
