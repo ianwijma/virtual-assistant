@@ -36,6 +36,10 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
+- **A turn that has read an email is marked.** From then on a tool that
+  sends a message, spends money or touches security needs an approval in
+  that turn. This is added with this feature in milestone 3. See
+  [harness tools](../harness/tools.md#safety-in-a-home).
 - **A touch on the notification opens the email card's sheet** on the
   person's own devices. The sheet's last row, "Open in mail", opens the
   person's own mail application. In Thunderbird on Linux it opens the

@@ -29,6 +29,7 @@ and tablet app, the admin panel and the voice page.
 | Approvals and questions from an assistant | [approvals.md](approvals.md) |
 | The glance bars of an idle household tablet | [glance-bars.md](glance-bars.md) |
 | The AI providers behind assistants | [ai-providers.md](ai-providers.md) |
+| The harness: how a model calls tools and remembers | [../harness/README.md](../harness/README.md) |
 | Home network, remote access and certificates | [networking.md](networking.md) |
 | Assistants, summoning and speech | [../voice/README.md](../voice/README.md) |
 | Feedback: bug reports and feature suggestions | [feedback.md](feedback.md) |

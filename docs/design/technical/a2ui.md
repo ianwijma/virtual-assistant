@@ -73,6 +73,11 @@ own components through a catalog. We build against A2UI version 1.0. See
   and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
+- **A screen is always written as the input of one of our tools,** for
+  every provider. A wrong screen then comes back as that tool's error,
+  and the words for speech stay apart from it. With a vendor's loop this
+  is the only way to send it back in the same turn. See
+  [harness backends](harness/backends.md).
 - **The Express compiler is the community `a2ui-express` crate, used as
   it is and pinned to the exact version 0.3.0.** It takes our catalogue
   at run time, on top of the basic one, and compiles each statement as

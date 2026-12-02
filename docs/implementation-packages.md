@@ -482,6 +482,7 @@ A building thread.
 - Sound through the server on the device's connection.
 - The conversation loop: speech in, the assistant, speech out.
 - Interruption, keeping only what was heard.
+- The numbers for interrupting are settled here, starting from about half a second of speech.
 - The request timeline.
 
 Owns: `apps/server/src/voice`, `crates/voice/src/stream`.
@@ -626,6 +627,7 @@ A building thread.
 
 - The three kinds of approval and questions.
 - Expiry and reminders.
+- A tool that needs an approval ends the turn; the answer starts a new turn.
 
 Owns: `crates/core/src/approvals`, `apps/server/src/approvals`.
 
@@ -828,6 +830,7 @@ Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.
 A building thread.
 
 - Ollama as a second AI provider, behind the same `AiProvider` interface.
+- Checks that `genai` can set the window size, keep the model loaded and handle tool calls without an id.
 
 Owns: `crates/ai/src/ollama`.
 
@@ -994,6 +997,7 @@ A building thread.
 - Watching a mailbox over IMAP with an app password.
 - Three levels of notification and copying a code.
 - A reply sent over SMTP only after it is read back and approved.
+- A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 
 Owns: `apps/server/src/email`.
 
@@ -1102,6 +1106,10 @@ A building thread.
 
 - The two vendor tools as providers.
 - Installing and signing in from the admin panel, on a page of its own.
+- The backend is a new interface beside `AiProvider`, added first in a small pull request of its own.
+- Tries throwing away a prepared turn in a running Claude Code; until that works, it starts at the real end of the turn.
+- The admin panel states Codex's warning at its sign-in.
+- The types for Claude Code's protocol are written by us; those for Codex come from Codex's own crate at the tool's fixed version.
 
 Owns: `crates/ai/src/cli`, `apps/web-admin/src/pages/vendor-tools`.
 
@@ -1109,7 +1117,7 @@ Needs: S3 AI and tools, Research: agent runtime.
 
 Done when: An assistant runs a turn through each tool, signed in on the development machine.
 
-Design: [ai-providers](design/technical/server/ai-providers.md).
+Design: [ai-providers](design/technical/server/ai-providers.md), [harness backends](design/technical/harness/backends.md).
 
 ### Cloud speech
 

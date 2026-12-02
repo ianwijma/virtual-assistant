@@ -22,10 +22,14 @@ Providers supported from day one:
 
 ### The first working path
 
-Until the agent runtime is decided, the first working path uses one
-provider, OpenRouter or Ollama, called with `genai` behind the
-`AiProvider` interface. It is kept or replaced when the agent runtime
-is decided.
+The first working path uses one provider, OpenRouter or Ollama, called
+with `genai` behind the `AiProvider` interface. The agent runtime is
+the server's own [harness](../harness/README.md). `genai` behind
+`AiProvider` is kept for OpenRouter and Ollama, and is replaced only if
+the Ollama provider package shows that it cannot set the window size,
+keep the model loaded, or handle tool calls without an id. Claude Code
+and Codex run behind their own interface, beside `AiProvider`, see
+[harness backends](../harness/backends.md).
 
 ## What the model is told about the device
 
@@ -67,6 +71,11 @@ never needs a terminal. Every device can then use it, and nothing depends on a d
   the terms do not allow another application to offer the sign-in of a
   Claude plan or to send requests through it. The account could be
   closed. The admin panel states both risks where the sign-in is made.
+- **A ChatGPT plan is used through the Codex tool,** as for every
+  vendor's tool. OpenAI's "Sign in with ChatGPT" is not used for now.
+  The admin panel states Codex's own warning, that its sign-in is not
+  meant for commercial services, where the sign-in is made. See
+  [harness research](../harness/research.md).
 - **API keys are the other way.**
 
 Verified from
@@ -95,6 +104,12 @@ buys anything, and a message or a broadcast to the household goes out
 directly. Confirmation is added when
 a tool arrives that needs it, or when use shows that one does. The gateway
 every tool call passes is where it would be added.
+
+One addition is decided. A turn that has read something from outside the
+house, such as an email, is marked, and from then on a tool that sends a
+message, spends money or touches security needs an approval. This adds
+to the rule above. It is added with the email feature in milestone 3, see
+[harness tools](../harness/tools.md#safety-in-a-home).
 
 ## A2UI screens
 
