@@ -199,7 +199,7 @@ async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
     let id = member
         .send(&push_of(&[
             ("c1", "lists.item_added"),
-            ("c2", "settings.changed"),
+            ("c2", "setting.changed"),
         ]))
         .await;
     let (denied, envelope) = member.expect::<PermissionDenied>().await;

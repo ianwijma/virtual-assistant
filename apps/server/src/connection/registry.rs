@@ -23,6 +23,8 @@ pub enum Command {
     /// The waiting device was not approved (or its invite ran out): tell it, as the
     /// answer to its `signin.register`, and end the connection.
     Refuse {
+        /// The waiting device the refusal is for.
+        device: DeviceId,
         /// Why.
         reason: RefusedReason,
         /// The id of the message the refusal answers.

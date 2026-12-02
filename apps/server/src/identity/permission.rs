@@ -12,6 +12,22 @@ use super::Identity;
 /// The areas of the household that only an admin changes. Anyone may read them.
 const ADMIN_AREAS: [&str; 5] = ["settings", "people", "roles", "devices", "galleries"];
 
+/// The permission area an event kind belongs to. A kind is `<subject>.<what
+/// happened>`. The core names the subject in the singular (`setting.changed`,
+/// `list.item_added`), the protected areas are plural, so the singular subjects
+/// of the admin areas are mapped onto them. Any other subject is its own area.
+pub fn area_of_kind(kind: &str) -> &str {
+    let subject = kind.split('.').next().unwrap_or_default();
+    match subject {
+        "setting" => "settings",
+        "person" => "people",
+        "role" => "roles",
+        "device" => "devices",
+        "gallery" => "galleries",
+        other => other,
+    }
+}
+
 /// The first rules of the permission check.
 ///
 /// An admin may do everything. A member may do everything with their own
@@ -92,6 +108,13 @@ mod tests {
             verb,
             owner,
         }
+    }
+
+    #[test]
+    fn event_kinds_map_onto_areas() {
+        assert_eq!(area_of_kind("setting.changed"), "settings");
+        assert_eq!(area_of_kind("device.renamed"), "devices");
+        assert_eq!(area_of_kind("list.item_added"), "list");
     }
 
     #[test]
