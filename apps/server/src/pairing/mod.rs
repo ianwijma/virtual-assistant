@@ -1,3 +1,12 @@
-//! Pairing: how a device finds the server. The pairing steps themselves come later.
+//! Pairing: how a device finds the server and becomes one of its devices.
 
 pub mod announce;
+pub mod announcer;
+pub mod codes;
+pub mod invites;
+pub mod waiting;
+
+pub use announcer::Announcer;
+pub use codes::SignInCodes;
+pub use invites::DeviceInvites;
+pub use waiting::{WaitingDevices, WaitingRequest};

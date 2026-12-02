@@ -1,0 +1,767 @@
+//! What the server does with the messages of one connection.
+
+use std::sync::Arc;
+
+use heem_core::ports::PortError;
+use heem_core::ports::event_log::EventLog;
+use heem_core::ports::permission::{Action, Decision, Owner, Risk};
+use heem_core::sync::{Positions, SyncSession};
+use heem_protocol::devices::{
+    ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
+    RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
+};
+use heem_protocol::health::{Ping, Pong};
+use heem_protocol::ids::{DeviceId, PersonId};
+use heem_protocol::people::{InvitePerson, PersonInvited};
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::session::{
+    Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
+};
+use heem_protocol::setup::{
+    MailSecurity as WireMailSecurity, SetupHousehold, SetupMailAccount, SetupNeeded, SetupRefused,
+    SetupRefusedReason, SetupSaved,
+};
+use heem_protocol::signin::{
+    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
+    SignInInvite, WaitingForApproval,
+};
+use heem_protocol::sync::{Follow, Push, ReadTo};
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::registry::{Command, ConnectionId};
+use crate::bootstrap::AppState;
+use crate::identity::secrets::new_id;
+use crate::identity::{NewDevice, normalize_email};
+use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
+use crate::pairing::WaitingRequest;
+
+/// How many wrong invite codes one connection may try.
+const MAX_INVITE_TRIES: u32 = 5;
+
+/// The device a connection is, once it is a registered device.
+struct Principal {
+    device: DeviceId,
+    person: Option<PersonId>,
+}
+
+/// One connection's state and its handling of messages. It does no input or
+/// output itself: it collects what it wants to send, and the connection task
+/// sends it.
+pub struct Session {
+    state: AppState,
+    connection: ConnectionId,
+    commands: UnboundedSender<Command>,
+    ids: MessageIds,
+    outgoing: Vec<Envelope>,
+    closing: bool,
+    greeted: bool,
+    capabilities: Capabilities,
+    principal: Option<Principal>,
+    confirmed_email: Option<String>,
+    invite: Option<String>,
+    wrong_invites: u32,
+    waiting_device: Option<DeviceId>,
+    sync: Option<SyncSession>,
+}
+
+impl Session {
+    /// A session for a connection that has not said hello yet.
+    pub fn new(
+        state: AppState,
+        connection: ConnectionId,
+        commands: UnboundedSender<Command>,
+    ) -> Self {
+        Self {
+            state,
+            connection,
+            commands,
+            ids: MessageIds::new(),
+            outgoing: Vec::new(),
+            closing: false,
+            greeted: false,
+            capabilities: Capabilities::default(),
+            principal: None,
+            confirmed_email: None,
+            invite: None,
+            wrong_invites: 0,
+            waiting_device: None,
+            sync: None,
+        }
+    }
+
+    /// The envelopes to send now, in order.
+    pub fn take_outgoing(&mut self) -> Vec<Envelope> {
+        std::mem::take(&mut self.outgoing)
+    }
+
+    /// Whether the connection is to be closed once the outgoing envelopes are sent.
+    pub fn is_closing(&self) -> bool {
+        self.closing
+    }
+
+    /// The connection ended: forget its request to join, if it had one.
+    pub fn ended(&mut self) {
+        if let Some(device) = self.waiting_device.take() {
+            self.state.waiting_devices.remove(&device);
+        }
+    }
+
+    fn send<M: Message>(&mut self, message: &M) {
+        let id = self.ids.next();
+        if let Ok(envelope) = Envelope::new(id, message) {
+            self.outgoing.push(envelope);
+        }
+    }
+
+    fn reply<M: Message>(&mut self, re: MessageId, message: &M) {
+        let id = self.ids.next();
+        if let Ok(envelope) = Envelope::reply(id, re, message) {
+            self.outgoing.push(envelope);
+        }
+    }
+
+    fn deny(&mut self, re: MessageId, reason: &str) {
+        self.reply(
+            re,
+            &PermissionDenied {
+                reason: reason.to_string(),
+            },
+        );
+    }
+
+    /// Handle one message from the device. A failure inside is logged and the
+    /// message is dropped.
+    pub async fn handle(&mut self, envelope: Envelope) {
+        if let Err(error) = self.dispatch(envelope).await {
+            tracing::warn!("a message could not be handled: {error}");
+        }
+    }
+
+    /// Handle a command from the rest of the server.
+    pub async fn command(&mut self, command: Command) {
+        let result = match command {
+            Command::Granted { message, re } => {
+                self.waiting_device = None;
+                self.become_device(message.device.clone(), message.person.clone());
+                self.reply(re, &message);
+                Ok(())
+            }
+            Command::Wake => self.send_new_events().await,
+            Command::Close => {
+                self.closing = true;
+                Ok(())
+            }
+        };
+        if let Err(error) = result {
+            tracing::warn!("a command could not be handled: {error}");
+        }
+    }
+
+    async fn dispatch(&mut self, envelope: Envelope) -> Result<(), PortError> {
+        let re = envelope.id;
+        if !self.greeted {
+            // The first message must be a hello.
+            match envelope.decode::<Hello>() {
+                Some(Ok(hello)) => return self.on_hello(re, hello),
+                _ => {
+                    self.closing = true;
+                    return Ok(());
+                }
+            }
+        }
+        match envelope.kind.as_str() {
+            Ping::TYPE => self.reply(re, &Pong {}),
+            CapabilitiesChanged::TYPE => {
+                if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
+                    self.capabilities = changed.capabilities;
+                    if let Some(principal) = &self.principal {
+                        self.state
+                            .identity
+                            .set_capabilities(&principal.device, &self.capabilities)?;
+                    }
+                }
+            }
+            SetupMailAccount::TYPE => {
+                if let Some(Ok(account)) = envelope.decode::<SetupMailAccount>() {
+                    self.on_setup_mail_account(re, account).await?;
+                }
+            }
+            SetupHousehold::TYPE => {
+                if let Some(Ok(household)) = envelope.decode::<SetupHousehold>() {
+                    self.on_setup_household(re, household).await?;
+                }
+            }
+            SignInEmail::TYPE => {
+                if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
+                    self.on_sign_in_email(re, email).await?;
+                }
+            }
+            SignInCode::TYPE => {
+                if let Some(Ok(code)) = envelope.decode::<SignInCode>() {
+                    self.on_sign_in_code(re, code);
+                }
+            }
+            SignInInvite::TYPE => {
+                if let Some(Ok(invite)) = envelope.decode::<SignInInvite>() {
+                    self.on_sign_in_invite(re, invite)?;
+                }
+            }
+            Register::TYPE => {
+                if let Some(Ok(register)) = envelope.decode::<Register>() {
+                    self.on_register(re, register)?;
+                }
+            }
+            InvitePerson::TYPE => {
+                if let Some(Ok(invite)) = envelope.decode::<InvitePerson>() {
+                    self.on_invite_person(re, invite).await?;
+                }
+            }
+            ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
+            ApproveDevice::TYPE => {
+                if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
+                    self.on_approve(re, approve).await?;
+                }
+            }
+            RevokeDevice::TYPE => {
+                if let Some(Ok(revoke)) = envelope.decode::<RevokeDevice>() {
+                    self.on_revoke(re, revoke).await?;
+                }
+            }
+            CreateDeviceInvite::TYPE => {
+                if let Some(Ok(create)) = envelope.decode::<CreateDeviceInvite>() {
+                    self.on_invite_create(re, create).await?;
+                }
+            }
+            WithdrawDeviceInvite::TYPE => {
+                if let Some(Ok(withdraw)) = envelope.decode::<WithdrawDeviceInvite>() {
+                    self.on_invite_withdraw(re, withdraw).await?;
+                }
+            }
+            Follow::TYPE => {
+                if let Some(Ok(follow)) = envelope.decode::<Follow>() {
+                    self.on_follow(re, follow).await?;
+                }
+            }
+            Push::TYPE => {
+                if let Some(Ok(push)) = envelope.decode::<Push>() {
+                    self.on_push(re, push).await?;
+                }
+            }
+            ReadTo::TYPE => {
+                if let Some(Ok(read_to)) = envelope.decode::<ReadTo>() {
+                    match self.sync.as_mut() {
+                        Some(sync) => sync.on_read_to(read_to).await?,
+                        None => self.deny(re, NOT_SIGNED_IN),
+                    }
+                }
+            }
+            // A message type this server does not know is ignored.
+            _ => {}
+        }
+        Ok(())
+    }
+
+    // Session
+
+    fn on_hello(&mut self, re: MessageId, hello: Hello) -> Result<(), PortError> {
+        if hello.version.major != PROTOCOL_VERSION.major {
+            let behind = if hello.version.major < PROTOCOL_VERSION.major {
+                Side::App
+            } else {
+                Side::Server
+            };
+            self.reply(re, &UpdateNeeded { behind });
+            self.closing = true;
+            return Ok(());
+        }
+        self.greeted = true;
+        self.capabilities = hello.capabilities;
+        let device = match &hello.credential {
+            Some(credential) => self.state.identity.device_by_credential(credential)?,
+            None => None,
+        };
+        if let Some(device) = &device {
+            self.state
+                .identity
+                .set_capabilities(&device.id, &self.capabilities)?;
+            self.become_device(device.id.clone(), device.person.clone());
+        }
+        let welcome = Welcome {
+            version: PROTOCOL_VERSION,
+            server_version: env!("CARGO_PKG_VERSION").to_string(),
+            household_name: self.state.identity.household_name()?,
+            device: device.as_ref().map(|device| device.id.clone()),
+            person: device.and_then(|device| device.person),
+        };
+        self.reply(re, &welcome);
+        if self.principal.is_none() && !self.state.identity.has_admin()? {
+            self.send(&SetupNeeded {
+                mail_account_set: self.mail_account().is_some(),
+            });
+        }
+        Ok(())
+    }
+
+    /// From now on this connection is that registered device.
+    fn become_device(&mut self, device: DeviceId, person: Option<PersonId>) {
+        let log: Arc<dyn EventLog> = self.state.event_log.clone();
+        let positions: Arc<dyn Positions> = self.state.event_log.clone();
+        self.sync = Some(SyncSession::new(
+            log,
+            positions,
+            device.clone(),
+            person.clone(),
+        ));
+        self.state
+            .connections
+            .set_device(self.connection, device.clone());
+        self.principal = Some(Principal { device, person });
+    }
+
+    fn mail_account(&self) -> Option<MailAccount> {
+        MailAccount::load(&self.state.vault).ok().flatten()
+    }
+
+    // Permission
+
+    /// Whether this connection's device may do an action. A connection that is
+    /// not a registered device may do nothing.
+    async fn decide(&self, area: &str, verb: Risk, owner: Owner) -> Result<Decision, PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(Decision::Deny {
+                reason: NOT_SIGNED_IN.to_string(),
+            });
+        };
+        let actor = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())?;
+        let action = Action {
+            area: area.to_string(),
+            verb,
+            owner,
+        };
+        Ok(self.state.permissions.check(&actor, &action).await)
+    }
+
+    /// Check an action, and answer `permission.denied` when it is not allowed.
+    async fn allowed(
+        &mut self,
+        re: MessageId,
+        area: &str,
+        verb: Risk,
+        owner: Owner,
+    ) -> Result<bool, PortError> {
+        match self.decide(area, verb, owner).await? {
+            Decision::Allow => Ok(true),
+            Decision::Deny { reason } => {
+                self.deny(re, &reason);
+                Ok(false)
+            }
+        }
+    }
+
+    // Set-up
+
+    /// Set-up is open while the household has no admin, and after that only for an admin.
+    async fn setup_open(&self) -> Result<bool, PortError> {
+        if !self.state.identity.has_admin()? {
+            return Ok(true);
+        }
+        let decision = self
+            .decide("settings", Risk::Change, Owner::Household)
+            .await?;
+        Ok(decision == Decision::Allow)
+    }
+
+    fn refuse_setup(&mut self, re: MessageId) {
+        self.reply(
+            re,
+            &SetupRefused {
+                reason: SetupRefusedReason::AlreadySetUp,
+                detail: None,
+            },
+        );
+    }
+
+    async fn on_setup_mail_account(
+        &mut self,
+        re: MessageId,
+        account: SetupMailAccount,
+    ) -> Result<(), PortError> {
+        if !self.setup_open().await? {
+            self.refuse_setup(re);
+            return Ok(());
+        }
+        let account = MailAccount {
+            host: account.host,
+            port: account.port,
+            security: match account.security {
+                WireMailSecurity::Tls => MailSecurity::Tls,
+                WireMailSecurity::StartTls => MailSecurity::StartTls,
+                WireMailSecurity::None => MailSecurity::None,
+            },
+            username: account.username,
+            password: account.password,
+            from_address: account.from_address,
+        };
+        account
+            .save(&self.state.vault)
+            .map_err(|e| PortError::other(e.to_string()))?;
+        self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
+    async fn on_setup_household(
+        &mut self,
+        re: MessageId,
+        household: SetupHousehold,
+    ) -> Result<(), PortError> {
+        if !self.setup_open().await? {
+            self.refuse_setup(re);
+            return Ok(());
+        }
+        let name = household.household_name.trim().to_string();
+        self.state.identity.set_household_name(&name)?;
+        if self.state.config.announce_on_mdns {
+            self.state.announcer.rename(name).await;
+        }
+        self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
+    // Signing in
+
+    async fn on_sign_in_email(
+        &mut self,
+        re: MessageId,
+        email: SignInEmail,
+    ) -> Result<(), PortError> {
+        let email = normalize_email(&email.email);
+        if !self.state.identity.has_admin()? {
+            // Set-up: a code goes to any address, and a failing mail is told.
+            let Some(account) = self.mail_account() else {
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::MailFailed,
+                        detail: Some("no mail account is set".to_string()),
+                    },
+                );
+                return Ok(());
+            };
+            let code = self.state.sign_in_codes.issue(&email);
+            match send_sign_in_code(&account, &email, &code).await {
+                Ok(()) => self.reply(re, &CodeSent {}),
+                Err(error) => self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::MailFailed,
+                        detail: Some(error.to_string()),
+                    },
+                ),
+            }
+            return Ok(());
+        }
+        // Whether the address is known is not told.
+        let known = self
+            .state
+            .identity
+            .person_by_email(&email)?
+            .is_some_and(|person| !person.removed);
+        if known {
+            match self.mail_account() {
+                Some(account) => {
+                    let code = self.state.sign_in_codes.issue(&email);
+                    if let Err(error) = send_sign_in_code(&account, &email, &code).await {
+                        tracing::warn!("a sign-in code could not be mailed: {error}");
+                    }
+                }
+                None => tracing::warn!("a sign-in code could not be mailed: no mail account"),
+            }
+        }
+        self.reply(re, &CodeSent {});
+        Ok(())
+    }
+
+    fn on_sign_in_code(&mut self, re: MessageId, code: SignInCode) {
+        let email = normalize_email(&code.email);
+        match self.state.sign_in_codes.check(&email, &code.code) {
+            Ok(()) => self.confirmed_email = Some(email),
+            Err(reason) => self.reply(re, &Refused { reason }),
+        }
+    }
+
+    fn on_sign_in_invite(&mut self, re: MessageId, invite: SignInInvite) -> Result<(), PortError> {
+        if self.wrong_invites >= MAX_INVITE_TRIES {
+            self.reply(
+                re,
+                &Refused {
+                    reason: RefusedReason::TooManyTries,
+                },
+            );
+            return Ok(());
+        }
+        match self.state.device_invites.check(&invite.code)? {
+            Ok(()) => self.invite = Some(invite.code.trim().to_string()),
+            Err(reason) => {
+                self.wrong_invites += 1;
+                let reason = if self.wrong_invites >= MAX_INVITE_TRIES {
+                    RefusedReason::TooManyTries
+                } else {
+                    reason
+                };
+                self.reply(re, &Refused { reason });
+            }
+        }
+        Ok(())
+    }
+
+    fn on_register(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+        // A device that is a registered device already is not registered twice.
+        if self.principal.is_some() {
+            return Ok(());
+        }
+        self.capabilities = register.capabilities.clone();
+        match register.kind {
+            DeviceKind::Personal => self.register_personal(re, register),
+            DeviceKind::Household => {
+                // A new announcement replaces an earlier one of this connection.
+                if let Some(old) = self.waiting_device.take() {
+                    self.state.waiting_devices.remove(&old);
+                }
+                let device = DeviceId(new_id());
+                self.state.waiting_devices.add(WaitingRequest {
+                    device: device.clone(),
+                    name: register.name,
+                    room: register.room,
+                    capabilities: register.capabilities,
+                    invite: self.invite.clone(),
+                    register_message: re,
+                    connection: self.commands.clone(),
+                });
+                self.waiting_device = Some(device);
+                self.reply(re, &WaitingForApproval {});
+                Ok(())
+            }
+        }
+    }
+
+    fn register_personal(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+        let refused = Refused {
+            reason: RefusedReason::Wrong,
+        };
+        let Some(email) = self.confirmed_email.take() else {
+            self.reply(re, &refused);
+            return Ok(());
+        };
+        let person = match self.state.identity.person_by_email(&email)? {
+            Some(person) => Some(person).filter(|person| !person.removed),
+            // Without an admin the first person to confirm an address becomes the admin.
+            None => self.state.identity.create_first_admin(&email)?,
+        };
+        let Some(person) = person else {
+            self.reply(re, &refused);
+            return Ok(());
+        };
+        let device = DeviceId(new_id());
+        let credential = self.state.identity.register_device(NewDevice {
+            id: device.clone(),
+            kind: DeviceKind::Personal,
+            person: Some(person.id.clone()),
+            name: register.name,
+            room: register.room,
+            capabilities: register.capabilities,
+        })?;
+        self.become_device(device.clone(), Some(person.id.clone()));
+        self.reply(
+            re,
+            &Granted {
+                credential,
+                device,
+                person: Some(person.id),
+            },
+        );
+        Ok(())
+    }
+
+    // What an admin does
+
+    async fn on_invite_person(
+        &mut self,
+        re: MessageId,
+        invite: InvitePerson,
+    ) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "people", Risk::Change, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        let person = self
+            .state
+            .identity
+            .invite_person(&invite.email, invite.role)?;
+        self.reply(re, &PersonInvited { person: person.id });
+        Ok(())
+    }
+
+    async fn on_list_waiting(&mut self, re: MessageId) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "devices", Risk::Read, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        let devices = self.state.waiting_devices.list();
+        self.reply(re, &WaitingDevices { devices });
+        Ok(())
+    }
+
+    async fn on_approve(&mut self, re: MessageId, approve: ApproveDevice) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "devices", Risk::Change, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        let Some(request) = self.state.waiting_devices.remove(&approve.device) else {
+            self.deny(re, "that device is not waiting for approval");
+            return Ok(());
+        };
+        let credential = self.state.identity.register_device(NewDevice {
+            id: request.device.clone(),
+            kind: DeviceKind::Household,
+            person: None,
+            name: request.name,
+            room: request.room,
+            capabilities: request.capabilities,
+        })?;
+        if let Some(code) = &request.invite {
+            self.state.device_invites.count_use(code)?;
+        }
+        let _ = request.connection.send(Command::Granted {
+            message: Granted {
+                credential,
+                device: request.device,
+                person: None,
+            },
+            re: request.register_message,
+        });
+        self.reply(re, &DeviceDone {});
+        Ok(())
+    }
+
+    async fn on_revoke(&mut self, re: MessageId, revoke: RevokeDevice) -> Result<(), PortError> {
+        let device = self.state.identity.device_by_id(&revoke.device)?;
+        // A person may remove their own device; anything else is for an admin.
+        let owner = match device.as_ref().and_then(|device| device.person.clone()) {
+            Some(person) => Owner::Person(person),
+            None => Owner::Household,
+        };
+        if let Decision::Deny { reason } = self.decide("devices", Risk::Change, owner).await? {
+            self.deny(re, &reason);
+            return Ok(());
+        }
+        if device.is_some() {
+            self.state.identity.revoke_device(&revoke.device)?;
+            self.state.connections.close_device(&revoke.device);
+        } else if let Some(request) = self.state.waiting_devices.remove(&revoke.device) {
+            let _ = request.connection.send(Command::Close);
+        } else {
+            self.deny(re, "there is no such device");
+            return Ok(());
+        }
+        self.reply(re, &DeviceDone {});
+        Ok(())
+    }
+
+    async fn on_invite_create(
+        &mut self,
+        re: MessageId,
+        create: CreateDeviceInvite,
+    ) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "devices", Risk::Change, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        let Some(person) = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.clone())
+        else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        let code =
+            self.state
+                .device_invites
+                .create(&person, create.max_devices, create.valid_until)?;
+        self.reply(
+            re,
+            &DeviceInviteCreated {
+                code,
+                server_key_fingerprint: self.state.server_key_fingerprint.to_string(),
+            },
+        );
+        Ok(())
+    }
+
+    async fn on_invite_withdraw(
+        &mut self,
+        re: MessageId,
+        withdraw: WithdrawDeviceInvite,
+    ) -> Result<(), PortError> {
+        if !self
+            .allowed(re, "devices", Risk::Change, Owner::Household)
+            .await?
+        {
+            return Ok(());
+        }
+        self.state.device_invites.withdraw(&withdraw.code)?;
+        self.reply(re, &DeviceDone {});
+        Ok(())
+    }
+
+    // Sync
+
+    async fn on_follow(&mut self, re: MessageId, follow: Follow) -> Result<(), PortError> {
+        let Some(sync) = self.sync.as_mut() else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        for page in sync.on_follow(follow).await? {
+            self.send(&page);
+        }
+        Ok(())
+    }
+
+    async fn on_push(&mut self, re: MessageId, push: Push) -> Result<(), PortError> {
+        let Some(sync) = self.sync.as_mut() else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        let result = sync.on_push(push).await?;
+        self.reply(re, &result);
+        self.send_new_events().await?;
+        self.state.connections.wake_others(self.connection);
+        Ok(())
+    }
+
+    /// Send the events of the followed logs that this device has not got yet.
+    async fn send_new_events(&mut self) -> Result<(), PortError> {
+        let Some(sync) = self.sync.as_mut() else {
+            return Ok(());
+        };
+        for page in sync.new_events().await? {
+            self.send(&page);
+        }
+        Ok(())
+    }
+}
+
+/// The reason given to a connection that is not a registered device.
+const NOT_SIGNED_IN: &str = "this device is not signed in";

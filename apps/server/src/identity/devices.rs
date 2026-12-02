@@ -1,0 +1,175 @@
+//! Devices, their credentials, and the answer to "what may this device follow".
+
+use heem_core::ports::PortError;
+use heem_protocol::ids::{Credential, DeviceId, PersonId};
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::DeviceKind;
+use rusqlite::{OptionalExtension, Row, params};
+
+use super::Identity;
+use super::secrets::{hash_credential, new_credential};
+use crate::db::devices::{DeviceAccess, Devices};
+
+/// A registered device whose credential still works.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Device {
+    /// The device's id.
+    pub id: DeviceId,
+    /// Whether the device is personal or household.
+    pub kind: DeviceKind,
+    /// The person a personal device belongs to.
+    pub person: Option<PersonId>,
+    /// The name of the device.
+    pub name: String,
+    /// The room the device is in.
+    pub room: Option<String>,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+/// A device that is about to be registered.
+#[derive(Clone, Debug)]
+pub struct NewDevice {
+    /// The id the device gets.
+    pub id: DeviceId,
+    /// Whether the device is personal or household.
+    pub kind: DeviceKind,
+    /// The person a personal device belongs to.
+    pub person: Option<PersonId>,
+    /// The name of the device.
+    pub name: String,
+    /// The room the device is in.
+    pub room: Option<String>,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+fn kind_text(kind: DeviceKind) -> &'static str {
+    match kind {
+        DeviceKind::Personal => "personal",
+        DeviceKind::Household => "household",
+    }
+}
+
+/// The columns of a device, then the join that leaves out revoked devices and
+/// devices of a removed person.
+const ACTIVE_DEVICES: &str =
+    "SELECT d.device_id, d.device_kind, d.person_id, d.device_name, d.room, d.capabilities_json
+     FROM devices d LEFT JOIN people p ON p.person_id = d.person_id
+     WHERE d.revoked_at IS NULL AND (d.person_id IS NULL OR p.removed_at IS NULL)";
+
+fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
+    let kind: String = row.get(1)?;
+    let capabilities_json: String = row.get(5)?;
+    Ok(Device {
+        id: DeviceId(row.get(0)?),
+        kind: if kind == "personal" {
+            DeviceKind::Personal
+        } else {
+            DeviceKind::Household
+        },
+        person: row.get::<_, Option<String>>(2)?.map(PersonId),
+        name: row.get(3)?,
+        room: row.get(4)?,
+        capabilities: serde_json::from_str(&capabilities_json).unwrap_or_default(),
+    })
+}
+
+impl Identity {
+    /// Register a device and give it a new credential. Only the credential's hash is kept.
+    pub fn register_device(&self, device: NewDevice) -> Result<Credential, PortError> {
+        let credential = new_credential();
+        let capabilities_json = serde_json::to_string(&device.capabilities)
+            .map_err(|e| PortError::other(e.to_string()))?;
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            c.execute(
+                "INSERT INTO devices (device_id, device_kind, person_id, device_name, room,
+                     capabilities_json, credential_hash, registered_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    device.id.0,
+                    kind_text(device.kind),
+                    device.person.map(|person| person.0),
+                    device.name,
+                    device.room,
+                    capabilities_json,
+                    hash_credential(&credential),
+                    now
+                ],
+            )
+        })?;
+        Ok(credential)
+    }
+
+    /// The device that holds this credential. `None` when it is unknown, revoked,
+    /// or belongs to a person who was removed.
+    pub fn device_by_credential(
+        &self,
+        credential: &Credential,
+    ) -> Result<Option<Device>, PortError> {
+        let hash = hash_credential(credential);
+        self.db.with(|c| {
+            c.query_row(
+                &format!("{ACTIVE_DEVICES} AND d.credential_hash = ?1"),
+                [&hash],
+                device_from_row,
+            )
+            .optional()
+        })
+    }
+
+    /// The device with this id, when its credential still works.
+    pub fn device_by_id(&self, id: &DeviceId) -> Result<Option<Device>, PortError> {
+        self.db.with(|c| {
+            c.query_row(
+                &format!("{ACTIVE_DEVICES} AND d.device_id = ?1"),
+                [&id.0],
+                device_from_row,
+            )
+            .optional()
+        })
+    }
+
+    /// Cancel a device's credential. Returns whether a working device was revoked.
+    pub fn revoke_device(&self, id: &DeviceId) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        self.db
+            .with(|c| {
+                c.execute(
+                    "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+                    params![id.0, now],
+                )
+            })
+            .map(|changed| changed > 0)
+    }
+
+    /// Store what a device can do now.
+    pub fn set_capabilities(
+        &self,
+        id: &DeviceId,
+        capabilities: &Capabilities,
+    ) -> Result<(), PortError> {
+        let capabilities_json =
+            serde_json::to_string(capabilities).map_err(|e| PortError::other(e.to_string()))?;
+        self.db
+            .with(|c| {
+                c.execute(
+                    "UPDATE devices SET capabilities_json = ?2 WHERE device_id = ?1",
+                    params![id.0, capabilities_json],
+                )
+            })
+            .map(|_| ())
+    }
+}
+
+impl Devices for Identity {
+    fn access(&self, device: &DeviceId) -> Result<Option<DeviceAccess>, PortError> {
+        Ok(self
+            .device_by_id(device)?
+            .map(|device| match device.person {
+                Some(person) => DeviceAccess::Personal(person),
+                None => DeviceAccess::Household,
+            }))
+    }
+}

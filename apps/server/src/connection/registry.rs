@@ -1,0 +1,101 @@
+//! The live connections, so that other parts can reach them.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use heem_protocol::MessageId;
+use heem_protocol::ids::DeviceId;
+use heem_protocol::signin::Granted;
+use tokio::sync::mpsc::UnboundedSender;
+
+/// What the rest of the server asks a connection to do.
+#[derive(Debug)]
+pub enum Command {
+    /// The waiting device was approved: send its credential, as the answer to its
+    /// `signin.register`, and treat the connection as that device from now on.
+    Granted {
+        /// The credential, device and person.
+        message: Granted,
+        /// The id of the message the grant answers.
+        re: MessageId,
+    },
+    /// New events were stored: send the ones this device has not got.
+    Wake,
+    /// End the connection.
+    Close,
+}
+
+/// The id of one connection, for as long as it lasts.
+pub type ConnectionId = u64;
+
+struct Entry {
+    device: Option<DeviceId>,
+    commands: UnboundedSender<Command>,
+}
+
+/// The live connections, by connection and by device.
+#[derive(Default)]
+pub struct Registry {
+    next: AtomicU64,
+    entries: Mutex<HashMap<ConnectionId, Entry>>,
+}
+
+impl Registry {
+    /// No connections.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a connection that is not a registered device yet.
+    pub fn register(&self, commands: UnboundedSender<Command>) -> ConnectionId {
+        let id = self.next.fetch_add(1, Ordering::Relaxed);
+        self.entries.lock().unwrap().insert(
+            id,
+            Entry {
+                device: None,
+                commands,
+            },
+        );
+        id
+    }
+
+    /// Say which device a connection is.
+    pub fn set_device(&self, connection: ConnectionId, device: DeviceId) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.device = Some(device);
+        }
+    }
+
+    /// Forget a connection that ended.
+    pub fn remove(&self, connection: ConnectionId) {
+        self.entries.lock().unwrap().remove(&connection);
+    }
+
+    /// End every live connection of a device.
+    pub fn close_device(&self, device: &DeviceId) {
+        for entry in self.entries.lock().unwrap().values() {
+            if entry.device.as_ref() == Some(device) {
+                let _ = entry.commands.send(Command::Close);
+            }
+        }
+    }
+
+    /// Tell every connection that new events were stored.
+    pub fn wake_all(&self) {
+        self.wake(None);
+    }
+
+    /// Tell every connection but one that new events were stored.
+    pub fn wake_others(&self, except: ConnectionId) {
+        self.wake(Some(except));
+    }
+
+    fn wake(&self, except: Option<ConnectionId>) {
+        for (id, entry) in self.entries.lock().unwrap().iter() {
+            if Some(*id) != except {
+                let _ = entry.commands.send(Command::Wake);
+            }
+        }
+    }
+}

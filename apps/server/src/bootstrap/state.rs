@@ -3,8 +3,15 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use heem_core::ports::clock::Clock;
+use heem_core::ports::permission::PermissionCheck;
+
 use super::ServerConfig;
+use crate::connection::Registry;
 use crate::db::Database;
+use crate::db::event_log::SqliteEventLog;
+use crate::identity::{Identity, Permissions, SystemClock};
+use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -25,9 +32,64 @@ pub struct AppState {
     pub ca_certificate_fingerprint: Arc<str>,
     /// The address the HTTPS listener is bound to.
     pub https_addr: SocketAddr,
+    /// The time.
+    pub clock: Arc<dyn Clock>,
+    /// People, devices and the household's name.
+    pub identity: Identity,
+    /// Who may do what.
+    pub permissions: Arc<dyn PermissionCheck>,
+    /// The sign-in codes that were sent.
+    pub sign_in_codes: Arc<SignInCodes>,
+    /// The invite codes for household devices.
+    pub device_invites: DeviceInvites,
+    /// The household devices that wait for approval.
+    pub waiting_devices: Arc<WaitingDevices>,
+    /// The live connections.
+    pub connections: Arc<Registry>,
+    /// The event logs, as the connections read and write them.
+    pub event_log: Arc<SqliteEventLog>,
+    /// The announcement on the home network.
+    pub announcer: Announcer,
 }
 
 impl AppState {
+    /// The state of a server whose listeners are bound and whose files are open.
+    pub fn new(
+        config: ServerConfig,
+        database: Database,
+        vault: Vault,
+        server_key_fingerprint: &str,
+        ca_certificate_pem: &str,
+        ca_certificate_fingerprint: &str,
+        https_addr: SocketAddr,
+    ) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
+        let identity = Identity::new(database.clone(), clock.clone());
+        let event_log = Arc::new(SqliteEventLog::new(
+            database.clone(),
+            Arc::new(identity.clone()),
+            clock.clone(),
+        ));
+        Self {
+            config: Arc::new(config),
+            device_invites: DeviceInvites::new(database.clone(), clock.clone()),
+            sign_in_codes: Arc::new(SignInCodes::new(clock.clone())),
+            database,
+            vault,
+            server_key_fingerprint: server_key_fingerprint.into(),
+            ca_certificate_pem: ca_certificate_pem.into(),
+            ca_certificate_fingerprint: ca_certificate_fingerprint.into(),
+            https_addr,
+            clock,
+            identity,
+            permissions: Arc::new(Permissions),
+            waiting_devices: Arc::new(WaitingDevices::new()),
+            connections: Arc::new(Registry::new()),
+            event_log,
+            announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
+        }
+    }
+
     /// The port the HTTPS listener is bound to.
     pub fn https_port(&self) -> u16 {
         self.https_addr.port()

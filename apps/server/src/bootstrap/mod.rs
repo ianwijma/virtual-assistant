@@ -7,7 +7,6 @@ use std::fmt;
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -20,7 +19,6 @@ pub use routes::{http_router, https_router};
 pub use state::AppState;
 
 use crate::db::Database;
-use crate::pairing::announce::{self, MdnsAnnouncement};
 use crate::tls::{self, TlsError};
 use crate::vault::{Vault, VaultError};
 
@@ -92,15 +90,12 @@ pub struct RunningServer {
     https_handle: Handle<SocketAddr>,
     http_handle: Handle<SocketAddr>,
     tasks: Vec<JoinHandle<()>>,
-    announcement: Option<MdnsAnnouncement>,
 }
 
 impl RunningServer {
     /// Stop the listeners and the announcement, and wait until they are done.
     pub async fn shutdown(self) {
-        if let Some(announcement) = self.announcement {
-            announcement.stop();
-        }
+        self.state.announcer.stop();
         self.https_handle
             .graceful_shutdown(Some(Duration::from_secs(2)));
         self.http_handle
@@ -127,15 +122,15 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let https_addr = local_addr(&https_listener)?;
     let http_addr = local_addr(&http_listener)?;
 
-    let state = AppState {
-        config: Arc::new(config),
+    let state = AppState::new(
+        config,
         database,
         vault,
-        server_key_fingerprint: identity.server_key_fingerprint.as_str().into(),
-        ca_certificate_pem: identity.ca_certificate_pem.as_str().into(),
-        ca_certificate_fingerprint: identity.ca_certificate_fingerprint.as_str().into(),
+        &identity.server_key_fingerprint,
+        &identity.ca_certificate_pem,
+        &identity.ca_certificate_fingerprint,
         https_addr,
-    };
+    );
 
     let https_handle = Handle::new();
     let http_handle = Handle::new();
@@ -162,18 +157,12 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         ),
     ];
 
-    let announcement = if state.config.announce_on_mdns {
-        // The identity part supplies the household's real name later.
-        match announce::announce("Heem", https_addr.port(), &identity.server_key_fingerprint) {
-            Ok(announcement) => Some(announcement),
-            Err(error) => {
-                tracing::warn!("could not announce the server on the network: {error}");
-                None
-            }
+    if state.config.announce_on_mdns {
+        match state.identity.household_name() {
+            Ok(name) => state.announcer.announce(&name),
+            Err(error) => tracing::warn!("could not read the household's name: {error}"),
         }
-    } else {
-        None
-    };
+    }
 
     tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");
     Ok(RunningServer {
@@ -186,7 +175,6 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         https_handle,
         http_handle,
         tasks,
-        announcement,
     })
 }
 
