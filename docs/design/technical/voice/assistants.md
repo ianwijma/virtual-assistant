@@ -162,6 +162,7 @@ is used.
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
 | Recordings of each wake word when a person enrols | 5; a new wake word asks for new recordings |
+| Sentences a person reads when they enrol | About 5, some 20 seconds in all |
 
 ## Open questions
 

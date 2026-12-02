@@ -18,6 +18,7 @@
 | [reference/tauri.md](reference/tauri.md) | Research into Tauri 2 as the shell on Linux and Android, checked against the design language | Rarely |
 | [reference/core-in-the-browser.md](reference/core-in-the-browser.md) | Research into the Rust core compiled to WebAssembly, and what a page cannot do | Rarely |
 | [reference/repository-layouts.md](reference/repository-layouts.md) | Research into how nine projects lay out a repository of Rust and TypeScript, and which Rust tools they use | Rarely |
+| [reference/tag-timing.md](reference/tag-timing.md) | Research into lining a reply tag up with the speech: the estimate, the voices' own timings, splitting the text, and lining up afterwards | Rarely |
 | [sources/](sources/) | The original brief and design conversation, unedited | Never |
 
 ## Rules for these documents
