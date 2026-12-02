@@ -209,6 +209,19 @@ where
 fn bind(port: u16) -> Result<TcpListener, StartError> {
     match bind_dual_stack(port) {
         Ok(listener) => Ok(listener),
+        // A port that is taken or not allowed is a real failure, not a
+        // machine without IPv6: falling back would leave IPv6 to another program.
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            Err(StartError::Io(
+                format!("cannot listen on port {port}"),
+                error,
+            ))
+        }
         Err(error) => {
             tracing::warn!("cannot listen on IPv6 port {port} ({error}); using IPv4 only");
             TcpListener::bind(("0.0.0.0", port))
