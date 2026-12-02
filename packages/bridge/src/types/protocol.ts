@@ -232,7 +232,7 @@ device: DeviceId,
  */
 person?: PersonId, };
 
-export type RefusedReason = "wrong" | "expired" | "too_many_tries";
+export type RefusedReason = "wrong" | "expired" | "too_many_tries" | "not_approved";
 
 export type Refused = { 
 /**

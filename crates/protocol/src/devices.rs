@@ -55,7 +55,8 @@ impl Message for ApproveDevice {
 
 /// Device to server: remove a device and cancel its credential.
 ///
-/// A waiting device is refused instead.
+/// A waiting device is refused instead: it is told with `signin.refused`
+/// and the reason `not_approved`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct RevokeDevice {
     /// The device to remove.
