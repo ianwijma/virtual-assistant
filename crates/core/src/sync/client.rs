@@ -50,16 +50,23 @@ fn parse_number(bytes: &[u8]) -> Result<u64, PortError> {
 /// survives a restart.
 pub struct SyncClient {
     storage: Arc<dyn Storage>,
+    /// Held while a change gets its outbox key and is written.
+    lock: futures::lock::Mutex<()>,
 }
 
 impl SyncClient {
     /// A client that keeps its state in this storage.
     pub fn new(storage: Arc<dyn Storage>) -> Self {
-        Self { storage }
+        Self {
+            storage,
+            lock: futures::lock::Mutex::new(()),
+        }
     }
 
     /// Put a change in the outbox. It waits there until the server answers.
     pub async fn change(&self, change: Change) -> Result<(), PortError> {
+        // One at a time, so two changes never get the same key.
+        let _guard = self.lock.lock().await;
         let last = self.storage.scan(OUTBOX).await?.pop();
         let counter = match last {
             Some((key, _)) => parse_number(&key.as_bytes()[OUTBOX.len()..])? + 1,

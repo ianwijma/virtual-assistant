@@ -187,3 +187,13 @@ Assumed, needing a build to confirm:
   of the person the share was with, naming the owner and the thing,
   and a device that reads it drops its copy of that thing's events.
   (from 2. Next)
+- A change that names a thing but no version it was based on is
+  applied as it comes, also when the thing already exists. Two devices
+  that were both out of reach can so make the same thing, and the
+  second one replaces the first without a refusal. Should a change
+  without a version be refused when the thing already exists?
+  Suggested answer: yes, for a change that makes a thing. A change
+  that makes a thing says so, and it is refused with the value that
+  stands when the thing is already there. A change that only adds to a
+  thing, such as an item to a list, carries no version and is always
+  applied. (from 3. Later)

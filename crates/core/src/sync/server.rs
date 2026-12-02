@@ -23,6 +23,8 @@ pub struct SyncSession {
     person: Option<PersonId>,
     /// The logs the device follows, and how far events were sent in each.
     followed: Vec<(LogId, Seq)>,
+    /// Whether the device has sent a follow.
+    following: bool,
 }
 
 impl SyncSession {
@@ -39,6 +41,7 @@ impl SyncSession {
             device,
             person,
             followed: Vec::new(),
+            following: false,
         }
     }
 
@@ -58,6 +61,7 @@ impl SyncSession {
                 (log, after)
             })
             .collect();
+        self.following = true;
         self.new_events().await
     }
 
@@ -65,13 +69,30 @@ impl SyncSession {
     /// pages, log by log. Call it after any append by any device. Empty before
     /// a follow.
     pub async fn new_events(&mut self) -> Result<Vec<Events>, PortError> {
+        if !self.following {
+            return Ok(Vec::new());
+        }
+        // Work on a copy of the cursors; keep it only when every read worked.
+        let allowed = self.log.logs_for(&self.device).await?;
+        let mut staged: Vec<(LogId, Seq)> = self
+            .followed
+            .iter()
+            .filter(|(log, _)| allowed.contains(log))
+            .cloned()
+            .collect();
+        for log in allowed {
+            if !staged.iter().any(|(followed, _)| *followed == log) {
+                let after = self.positions.read_to(&self.device, &log).await?;
+                staged.push((log, after));
+            }
+        }
         let mut pages = Vec::new();
-        for index in 0..self.followed.len() {
+        for cursor in &mut staged {
             loop {
-                let (log, after) = self.followed[index].clone();
+                let (log, after) = cursor.clone();
                 let events = self.log.read(&self.device, &log, after, PAGE).await?;
                 let Some(last) = events.last() else { break };
-                self.followed[index].1 = last.seq;
+                cursor.1 = last.seq;
                 let full = events.len() == PAGE as usize;
                 pages.push(Events { log, events });
                 if !full {
@@ -79,6 +100,7 @@ impl SyncSession {
                 }
             }
         }
+        self.followed = staged;
         Ok(pages)
     }
 
@@ -86,12 +108,13 @@ impl SyncSession {
     /// change does not stop the others. The caller then calls
     /// [`SyncSession::new_events`].
     pub async fn on_push(&mut self, push: Push) -> Result<PushResult, PortError> {
-        let allowed = self.log.logs_for(&self.device).await?;
         let mut result = PushResult {
             accepted: Vec::new(),
             refused: Vec::new(),
         };
         for change in push.changes {
+            // Checked again for every change: access can end in the middle of a push.
+            let allowed = self.log.logs_for(&self.device).await?;
             if !self.may_write(&change.log, &allowed) {
                 result.refused.push(RefusedChange {
                     change: change.change,
@@ -132,13 +155,14 @@ impl SyncSession {
     }
 
     /// Remember how far the device has stored a log. Ignored for a log the
-    /// device may not follow.
+    /// device may not follow. Never beyond what was sent to the device.
     pub async fn on_read_to(&mut self, read_to: ReadTo) -> Result<(), PortError> {
-        if !self.followed.iter().any(|(log, _)| *log == read_to.log) {
+        let Some((_, sent)) = self.followed.iter().find(|(log, _)| *log == read_to.log) else {
             return Ok(());
-        }
+        };
+        let seq = read_to.seq.min(*sent);
         self.positions
-            .set_read_to(&self.device, &read_to.log, read_to.seq)
+            .set_read_to(&self.device, &read_to.log, seq)
             .await
     }
 
@@ -150,5 +174,124 @@ impl SyncSession {
             LogId::Person(person) => self.person.as_ref() == Some(person),
         };
         own && allowed.contains(log)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use futures::executor::block_on;
+    use heem_protocol::ids::Timestamp;
+    use heem_protocol::sync::{Change, LogEvent};
+
+    use super::*;
+    use crate::fakes::{FakeClock, MemoryEventLog};
+    use crate::sync::MemoryPositions;
+
+    /// A log set that can also share another person's log, and stop sharing it.
+    struct Shared {
+        inner: MemoryEventLog,
+        shared: LogId,
+        on: Mutex<bool>,
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+    #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+    impl EventLog for Shared {
+        async fn append(&self, log: &LogId, event: NewEvent) -> Result<Appended, PortError> {
+            self.inner.append(log, event).await
+        }
+        async fn read(
+            &self,
+            device: &DeviceId,
+            log: &LogId,
+            after: Seq,
+            limit: u32,
+        ) -> Result<Vec<LogEvent>, PortError> {
+            if *log == self.shared && !*self.on.lock().unwrap() {
+                return Err(PortError::refused("share ended"));
+            }
+            if *log == self.shared {
+                return Ok(Vec::new());
+            }
+            self.inner.read(device, log, after, limit).await
+        }
+        async fn logs_for(&self, device: &DeviceId) -> Result<Vec<LogId>, PortError> {
+            let mut logs = self.inner.logs_for(device).await?;
+            if *self.on.lock().unwrap() {
+                logs.push(self.shared.clone());
+            }
+            Ok(logs)
+        }
+    }
+
+    fn change(id: &str) -> Change {
+        Change {
+            change: heem_protocol::ids::ChangeId(id.to_string()),
+            log: LogId::Household,
+            thing: None,
+            based_on: None,
+            kind: "k".to_string(),
+            data: serde_json::Value::Null,
+        }
+    }
+
+    fn setup() -> (Arc<Shared>, Arc<MemoryPositions>, SyncSession) {
+        let inner = MemoryEventLog::new(Arc::new(FakeClock::new(Timestamp(1))));
+        let device = DeviceId("d".to_string());
+        let person = PersonId("p1".to_string());
+        inner.register_device(device.clone(), person.clone());
+        let log = Arc::new(Shared {
+            inner,
+            shared: LogId::Person(PersonId("p2".to_string())),
+            on: Mutex::new(true),
+        });
+        let positions = Arc::new(MemoryPositions::new());
+        let session = SyncSession::new(log.clone(), positions.clone(), device, Some(person));
+        (log, positions, session)
+    }
+
+    #[test]
+    fn ended_share_does_not_stall_other_logs() {
+        block_on(async {
+            let (log, _, mut session) = setup();
+            session.on_follow(Follow { from: vec![] }).await.unwrap();
+            *log.on.lock().unwrap() = false;
+            session
+                .on_push(Push {
+                    changes: vec![change("c1")],
+                })
+                .await
+                .unwrap();
+            let pages = session.new_events().await.unwrap();
+            assert_eq!(pages.len(), 1);
+            assert_eq!(pages[0].log, LogId::Household);
+        });
+    }
+
+    #[test]
+    fn read_to_is_capped_at_what_was_sent() {
+        block_on(async {
+            let (_, positions, mut session) = setup();
+            session.on_follow(Follow { from: vec![] }).await.unwrap();
+            session
+                .on_push(Push {
+                    changes: vec![change("c1")],
+                })
+                .await
+                .unwrap();
+            session.new_events().await.unwrap();
+            let read_to = ReadTo {
+                log: LogId::Household,
+                seq: Seq(99),
+            };
+            session.on_read_to(read_to).await.unwrap();
+            let device = DeviceId("d".to_string());
+            assert_eq!(
+                positions.read_to(&device, &LogId::Household).await.unwrap(),
+                Seq(1)
+            );
+        });
     }
 }
