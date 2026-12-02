@@ -14,7 +14,7 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
   <h1>Overview <span class="state">Draft</span></h1>
-  <p>The first screen of the phone: the card of the assistant, then the notification list under it. It is the notification list with the Talk card on top; there is no greeting. Drawn here on the phone, 390 wide, from the composed components only: top bar, card, notification list, tab bar and the quiet states. The medium and wide widths come later.</p>
+  <p>The first screen of the phone: the card of the assistant, then the notification list under it. It is the notification list with the Talk card on top; there is no greeting. Drawn here on the phone, 390 wide, then at medium and wide width at true size, from the composed components only: top bar, side bar, page head, card, notification list, tab bar and the quiet states.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -50,7 +50,7 @@
   <div class="notes">
     <div class="note">One sentence in secondary text, no picture and no button. The three section labels are not drawn when all three are empty. An empty section on its own keeps its label and says “Nothing needs you right now.”</div>
     <div class="note">The Talk to Juno card stays, since the Overview is always the card of the assistant and then the list.</div>
-    <div class="note is-open">Where the sentence stands with the Talk card above it: drawn centred in the room that is left under the card. The design says it “stands alone in the list” and gives no place.</div>
+    <div class="note">The sentence is centred in the room that is left under the card.</div>
   </div>
 </section>
 
@@ -67,22 +67,114 @@
 <section class="spec" id="unreachable">
   <h2>Home cannot be reached</h2>
   <p>Everything looks as usual; changes wait. A banner under the top bar, a count chip in the bar, and a mark on each change kept on the device.</p>
-  <div class="demo screen-demo" data-ground="bare" data-id="unreachable"><div class="sp has-tab-bar"><div class="sp-body top-room" style="--top-extra:54px"><div class="nl"><div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Tap or say “Hey Juno”</span></span></div><div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float"><div class="row row-float glass card tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="nl-sec"><div class="label">Being worked on</div><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Runs on this phone</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap is-waiting"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div></div></div><div class="nl-sec"><div class="label">Settled</div><div class="label day">Today</div><div class="list float"><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Kettle timer</span><span class="row-sub">Done at 7:50</span></span><span class="row-end"><span class="row-time">7:50</span></span></div></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>1 waiting</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="demo screen-demo" data-ground="bare" data-id="unreachable"><div class="sp has-tab-bar"><div class="sp-body top-room" style="--top-extra:54px"><div class="nl"><div class="row row-float glass card tap"><span class="figure card-fig"><span class="character"></span></span><span class="row-main"><span class="row-title">Talk to Juno</span><span class="row-sub">Cannot reach home right now</span></span></div><div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float"><div class="row row-float glass card tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email · 2 min ago</span></span></div></div></div><div class="nl-sec"><div class="label">Being worked on</div><div class="list float"><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta timer</span><span class="row-sub">Runs on this phone</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div><div class="row row-float glass card tap is-waiting"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div></div></div><div class="nl-sec"><div class="label">Settled</div><div class="label day">Today</div><div class="list float"><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Kettle timer</span><span class="row-sub">Done at 7:50</span></span><span class="row-end"><span class="row-time">7:50</span></span></div></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Overview</span><span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>1 waiting</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab is-on"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
   <div class="notes">
     <div class="note">The banner says “Home cannot be reached. Showing the copy from 14:02.” with Try again at its end, and pushes the content down. It goes by itself when home answers, and the wait line is not shown while it is there.</div>
     <div class="note">Everything stays usable and looks as usual. A change is kept on the device and marked “Waiting to send” in its second line, with the crossed cloud. The top bar counts the changes that wait. A timer runs on the phone and is sent when home is back. When the changes have been sent, the marks and the count go away and nothing else is said.</div>
     <div class="note is-open">The wording of the count chip at the root of an area: drawn “1 waiting”, as the Top bar and Quiet states pages have it. The phone mockup draws only the number.</div>
-    <div class="note is-open">What the Talk to Juno card says while home cannot be reached: drawn unchanged. Speech needs home, so “Tap or say “Hey Juno”” may not hold.</div>
+    <div class="note">The Talk to Juno card stays while home cannot be reached. Speech needs home, so its second line says <b>“Cannot reach home right now”</b> in place of “Tap or say “Hey Juno””, in the words of the chat field.</div>
   </div>
 </section>
 
 <!-- ===== MEDIUM, 600 to 1000 ===== -->
-<!-- To come: a section "Medium, 600 to 1000" with the same states, in the frame parts added to screens.css. -->
+<h2 class="width-head">Medium, 600 to 1000 wide</h2>
+<p class="width-sub">From 600 there is no top bar and no tab bar. The areas are in the side bar at the left: a rail of icons below 900, the full side bar from 900. Beside it a plain page: the page head, then one column of at most 640 with the Talk to Juno card on top. Every item is a plain card. Drawn at true size, 800 high; the list scrolls inside the page.</p>
+
+<section class="spec" id="medium">
+  <h2>600 and 900 wide</h2>
+  <p>Below 900 the side bar is a <b>rail</b> of icons, with Overview marked; from 900 it is the <b>full side bar</b>. The page head says <b>Overview</b> with the house icon, the chip <b>3 need you</b> and the sentence.</p>
+  <div class="wd-row" id="medium-row"><div class="wd" data-w="600" data-page="ov" data-side="rail" data-cap="rail"></div><div class="wd" data-w="900" data-page="ov" data-side="full" data-cap="full side bar"></div></div>
+  <div class="notes">
+    <div class="note">The page is the same at both widths; only the side bar changes. In the rail the words and the person's name go, the pencil goes with the label “Your four”, and the chosen icon stays marked. A touch on the search icon turns the rail back into the full side bar with the field in focus.</div>
+    <div class="note">The page head and the column sit at the left of the page, the column at most 640 wide; at 600 it takes what is left beside the rail. The Talk to Juno card is a plain card at the list's width, above Needs attention, Being worked on and Settled.</div>
+    <div class="note">The side bar holds <b>the person's four</b>: Overview, Juno, Timeline and Chat, then All areas. The pencil changes the four. The person's name is at the foot.</div>
+  </div>
+</section>
 
 <!-- ===== WIDE, ABOVE 1000 ===== -->
-<!-- To come: a section "Wide, above 1000" with the same states. -->
+<h2 class="width-head">Wide, above 1000 wide</h2>
+<p class="width-sub">The full side bar, then the plain page with the column of at most 640 at its left. A wider window gives more plain page, not a wider column. Drawn at 1280, 1440 and 2560, light and dark at 1280.</p>
+
+<section class="spec" id="wide">
+  <h2>1280 by 800, light and dark</h2>
+  <p>The usual state: the same page as at medium width, in the same place.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-modes="light dark"></div>
+  <div class="notes">
+    <div class="note">The full side bar is 240 wide with Overview chosen: the icon and the word in the accent on a soft accent ground. The page head is at the top of the plain page, 24 from its edges, and the column of 640 starts under it, at the left. The rest of the page stays plain.</div>
+    <div class="note">Where the list is longer than the window, it scrolls inside the page; the side bar stays. Settled is open, with a label for each day.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-1440">
+  <h2>1440 by 900</h2>
+  <div class="wd" data-w="1440" data-h="900" data-page="ov"></div>
+  <div class="notes">
+    <div class="note">Nothing moves but the page: the column keeps its 640 and its place at the left.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-2560">
+  <h2>2560 by 1440</h2>
+  <div class="wd" data-w="2560" data-h="1440" data-page="ov"></div>
+  <div class="notes">
+    <div class="note">On a very wide window the column is still 640 and at the left, and the plain page is empty at its right. That is where the notification card lands (below), so the page is not meant to be filled.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-new">
+  <h2>A new notification, 1280</h2>
+  <p>It enters the top of Needs attention, marked <b>New</b>, as on the phone.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-state="new"></div>
+  <div class="notes">
+    <div class="note">The row has a soft accent fill and the New chip at its end, and it stays at the top until it has been seen. The count in the head follows what is in Needs attention.</div>
+    <div class="note is-open">Whether the row carries the New chip from 600 up, and whether the notification card at the top right also shows while the Overview is the open page: drawn with the chip and without the card here. The design says only that from 600 the card is at the top right. The options are on the <a href="../../examples/overview-timeline-width-board.html#q5">width board</a>.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-empty">
+  <h2>Nothing in it, 1280</h2>
+  <p>One sentence under the Talk card: <b>“You are all caught up, and nothing is running.”</b></p>
+  <div class="wd" data-w="1280" data-page="ov" data-state="empty"></div>
+  <div class="notes">
+    <div class="note">The card stays; the three section labels are not drawn. The sentence is in secondary text, centred in the room of the column under the card, with no picture and no button.</div>
+    <div class="note is-open">The chip in the page head when nothing needs the person: drawn without. The design says the chip counts what needs the person and gives no empty form (“0 need you” would be the other reading).</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-waiting">
+  <h2>Waiting, 1280</h2>
+  <p>The thin accent line at the very top of the page column, shown only once the wait has lasted about half a second. It is drawn at rest here; it moves while it waits.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-state="waiting"></div>
+  <div class="notes">
+    <div class="note">The line runs across the whole page column, edge to edge, above the page head. Nothing else changes: the page is as last known and can be used. The line goes when the answer arrives.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-unreachable">
+  <h2>Home cannot be reached, 1280</h2>
+  <p>Everything looks as usual; changes wait. The banner is at the very top of the page column, the count of waiting changes beside the title, and a mark on each change kept on the device.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-state="unreachable"></div>
+  <div class="notes">
+    <div class="note">The banner says “Home cannot be reached. Showing the copy from 14:02.” with Try again at its end, edge to edge, and pushes the page head down. The side bar is not covered. The Talk to Juno card stays, and its second line says “Cannot reach home right now”.</div>
+    <div class="note">The count is the chip with the crossed cloud at the far end of the title's line, “1 change waiting”, as in the wide page column of the Quiet states page. A change is marked “Waiting to send” in its second line. When the changes have been sent the marks, the count and the banner go and nothing else is said.</div>
+    <div class="note is-open">The wording of the count chip at wide width: drawn “1 change waiting”, as the Quiet states page has it for a wide page column; the phone draws “1 waiting”. Where the head already has the chip “3 need you”, the count sits at the far end of the line.</div>
+  </div>
+</section>
+
+<section class="spec" id="notes-wide">
+  <h2>For the builder</h2>
+  <div class="notes">
+    <div class="note"><b>Breakpoints.</b> Under 600 the phone layout (top bar, tab bar). From 600 the side bar and the plain page. The side bar is a rail below 900 and the full column from 900. The column of the list is at most 640 at every width and always at the left of the page.</div>
+    <div class="note"><b>The area.</b> It is called <b>Overview</b> in the side bar and in the page head, with the house icon, at every width. The sentence “Questions, reminders and what is running.” and the chip “3 need you” are in the head from 600.</div>
+    <div class="note"><b>The person's four.</b> Overview, Juno, Timeline and Chat, in the side bar's first group with the pencil. The rest is under All areas. Each is chosen with the accent word and ground; the rail keeps only the icon marked.</div>
+    <div class="note"><b>Items.</b> Plain cards on a plain page, not glass. The Talk to Juno card is the first card of the column, above the labels.</div>
+    <div class="note"><b>Quiet states.</b> The wait line and the banner sit at the top of the page column, not over the side bar. The count of waiting changes is beside the title. Nothing else is added.</div>
+    <div class="note"><b>The notification card.</b> From 600 it is the glass card at the top right of the page, over the plain page. Whether the row also shows New is not decided (see above).</div>
+  </div>
+</section>
 
 </div>
+<script src="screens.js"></script>
 <script src="../lib/icons.js"></script>
 <script src="../lib/page.js"></script>
 </body>

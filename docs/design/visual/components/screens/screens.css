@@ -12,7 +12,14 @@
   Fill:   .is-fill on the list (.nl) when one sentence stands alone in the room that is left (an empty Overview)
   Notes:  .notes (the notes under an example)  .note (one note, in the style of the mockups)  .note.is-open (a point that is not decided)
 
-  Medium (600 to 1000) and Wide (above 1000): not drawn yet. They are added as their own sections of each page, with their own frame parts here.
+  Medium (600 to 1000) and Wide (above 1000), drawn at true size by screens.js from placeholders (.wd):
+  Parts:  .wf (the window frame: side bar at the left, the plain page beside it; give it the width and height)
+            .wf > .sidebar (full column 240, or .is-rail 64)   .wf > .nl-page (the plain page; its list or stream is at most 640 wide, at the left)
+            .nl-page > .top-wide (the wait line or the banner, at the very top of the page column, edge to edge)
+            .wf-notif (the notification card, top right of the page; from 600 up)
+          .wd-scroll (holds one or two frames side by side; scrolls across when the page is narrower)  .wd-pair  .wd-cell  .wd-cap
+  Rules:  the page is a plain surface and every item on it a plain card (.card-plain); glass is only the side bar.
+          The window is the room: the list scrolls inside the page, so a tall list is cut at the frame's foot.
 */
 
 /* The phone frame. */
@@ -30,6 +37,22 @@
 .note b { color: var(--text); font-weight: 600; }
 .note.is-open { border-left-color: var(--warning); }
 .note.is-open::before { content: "Not decided: "; color: var(--warning); font-weight: 700; }
+
+/* A window at medium or wide width. */
+.wf { position: relative; box-sizing: border-box; padding: var(--s-2); gap: var(--s-2); display: flex; flex-direction: row; align-items: stretch;
+  overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; }
+.wf > .sidebar { flex: none; }
+.wf > .nl-page { flex: 1; min-width: 0; position: relative; }
+.nl-page > .top-wide { margin: calc(var(--s-4) * -1) calc(var(--s-4) * -1) 0; flex: none; }
+.wf-notif { position: absolute; top: var(--s-4); right: var(--s-4); z-index: 5; width: calc(var(--s-16) * 5 + var(--s-5)); }
+
+/* Frames in a row, each with its caption. */
+.wd-scroll { overflow-x: auto; max-width: 100%; padding-bottom: var(--s-2); }
+.wd-row { display: flex; gap: var(--s-4); align-items: flex-start; width: max-content; max-width: 100%; overflow-x: auto; }
+.wd-row > .wd-scroll { overflow: visible; max-width: none; flex: none; }
+.wd-pair { display: flex; gap: var(--s-4); align-items: flex-start; width: max-content; }
+.wd-cell { display: flex; flex-direction: column; gap: var(--s-1); flex: none; }
+.wd-cap { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
 
 /* The headings of the widths on a page. */
 .width-head { font: var(--type-display); letter-spacing: -.02em; padding-top: var(--s-2); border-top: 1px solid var(--line); }
