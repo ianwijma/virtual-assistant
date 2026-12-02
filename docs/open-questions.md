@@ -137,10 +137,9 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-14. Reading: in the phone and tablet app the area is called Overview at
-    every width, and its page head says Overview. "Notifications" stays the
-    name of the hub in the desktop launcher and as the name of what the
-    Overview holds. [components], [visual phone]
+14. Reading: "Notifications" stays the name of the hub in the desktop
+    launcher, and of what the Overview holds; only the area in the phone
+    and tablet app is called Overview. [components], [visual phone]
 
 ## 1. Now
 

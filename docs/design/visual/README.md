@@ -82,8 +82,10 @@ TypeScript. See [clients](../technical/clients/README.md).
   person:** notifications, reminders, approvals and questions from an
   assistant. It is called "Notifications" on every device. It has three
   sections: what needs attention, what is being worked on, and what is
-  settled. On a narrow screen the Overview is Notifications: the
-  same three sections, with the card of the assistant on top. That card
+  settled. In the phone and tablet app the area is the Overview, at every
+  width. It holds Notifications: the same three sections, with the card
+  of the assistant on top. A household tablet's Overview has no Settled
+  section; see [the tablet](tablet.md). That card
   will probably go later, since the bar has a button for the assistant.
   See [desktop](desktop.md).
 - **A thing moves between the sections by itself and by hand.** What is
@@ -120,7 +122,10 @@ TypeScript. See [clients](../technical/clients/README.md).
   from 600 to 1000 and three above. A notification becomes a card at the
   top right from 600, always, also while the Overview is the open page.
   In the app the side bar is a rail of icons from 600
-  to 900 and the full side bar from 900.
+  to 900 and the full side bar from 900. The columns are levels, and a
+  screen shows as many levels as fit. The Overview and the Timeline have
+  one level, so from 600 they are the side bar (or its rail) and one page,
+  at every width up to 2560.
 - **The desktop launcher is the one window that does not fold.** It has
   its own sizes.
 - **A household tablet has four pinned areas, set by an admin.**

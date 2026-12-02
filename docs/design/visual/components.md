@@ -441,7 +441,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The items of Notifications are plain cards on a plain page from 600
   up,** and glass cards over the backdrop on a narrow screen.
 - **The list of Notifications is at most 640 wide from 600 up,** at the
-  left of the page.
+  left of the page. The Overview has one level, so at every width up to
+  2560 it is the side bar (or its rail) and this one page.
 - **The area is called Overview at every width in the phone and tablet
   app.** The side bar says Overview and the page head says Overview, with
   the house icon. "Notifications" stays the name of the hub in the desktop
@@ -801,7 +802,9 @@ rules above hold for all of them. Each is drawn on its page in
   it was made,** while home cannot be reached.
 - **From 600 up the Timeline is one column of at most 640 on a plain
   page beside the side bar,** with the cards plain and a page head above; the
-  rail and the times stay the same. Two days side by side are left out.
+  rail and the times stay the same. Two days side by side are left out. It
+  has one level, so at every width up to 2560 it is the side bar (or its
+  rail) and this one page.
 - **The Timeline opens at Now.** Each side runs newest first. A day is marked
   by a label in the card column, and the rail runs on.
 
@@ -919,10 +922,9 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Reading: in the phone and tablet app the area is called Overview at
-  every width, and its page head says Overview. "Notifications" stays the
-  name of the hub in the desktop launcher and as the name of what the
-  Overview holds.
+- Reading: "Notifications" stays the name of the hub in the desktop
+  launcher, and of what the Overview holds; only the area in the phone
+  and tablet app is called Overview.
 
 ### Work for the components thread
 

@@ -75,13 +75,8 @@
     }
     var pasta = row('timer', 'Pasta timer', '07:42 left', '<span class="btn btn-sm">Pause</span>');
     var shopping = unreach ? waitRow('lists', 'Shopping') : row('lists', 'Shopping', '2 left of 3');
-    if (st === 'new') {
-      return '<div class="nl">' + talk +
-        '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' + newRow + sam + row('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago') + '</div></div>' +
-        '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' + shopping + '</div></div></div>';
-    }
     return '<div class="nl">' + talk +
-      '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' + sam + row('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago') + '</div></div>' +
+      '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' + newRow + sam + row('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago') + '</div></div>' +
       '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' + pasta + shopping + snoozed + '</div></div>' +
       '<div class="nl-sec"><div class="label">Settled</div><div class="label day">Today</div><div class="list float">' +
         row('timer', 'Kettle timer', 'Done at 7:50', time('7:50'), 'is-dimmed') + row('mail', 'Dinner on Sunday', 'Email from Mia', time('7:12'), 'is-dimmed') + '</div>' +
@@ -171,4 +166,17 @@
     });
   };
   S.mount();
+
+  // A Timeline opens at Now: where the Now mark is not in view, scroll to it.
+  S.scrollToNow = function () {
+    [].slice.call(document.querySelectorAll('.sp-body, .wf .nl-body')).forEach(function (c) {
+      var now = c.querySelector('.tl-now');
+      if (!now) return;
+      var cr = c.getBoundingClientRect(), nr = now.getBoundingClientRect();
+      var foot = cr.bottom - parseFloat(getComputedStyle(c).paddingBottom || 0);
+      if (nr.top >= cr.top && nr.bottom <= foot) return;
+      c.scrollTop += nr.top - cr.top - c.clientHeight / 3;
+    });
+  };
+  window.addEventListener('load', S.scrollToNow);
 })();

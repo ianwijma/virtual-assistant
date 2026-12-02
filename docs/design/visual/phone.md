@@ -120,7 +120,6 @@ Status: agreed.
 
 ## Open questions
 
-- Reading: in the phone and tablet app the area is called Overview at
-  every width, and its page head says Overview. "Notifications" stays the
-  name of the hub in the desktop launcher and as the name of what the
-  Overview holds.
+- Reading: "Notifications" stays the name of the hub in the desktop
+  launcher, and of what the Overview holds; only the area in the phone
+  and tablet app is called Overview.
