@@ -79,6 +79,8 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Kokoro-82M | Apache-2.0 | Suggested voice |
 | Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
 | Piper voice "lessac" | Trained on restricted data | Not used |
+| 3D-Speaker CAM++, Chinese and English | Apache-2.0; its training data is not named | The speaker model |
+| WeSpeaker ResNet34 and CAM++, trained on VoxCeleb | [Follow the licence of their data](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md): VoxCeleb, CC BY 4.0 and offered for research purposes | Not used, by the rule below |
 | sherpa-onnx 2 | Apache-2.0 | The library that runs the speech to text, speech finding, speaker match and wake word models |
 | `ort` and ONNX Runtime | MIT or Apache-2.0; MIT | Run the Piper and Kokoro voice files; one copy of ONNX Runtime, the one sherpa-onnx brings |
 | espeak-ng | GPL-3.0-or-later, with its data | Makes the phonemes for Piper and Kokoro. Built from source in our build; its sources must ship |
@@ -92,6 +94,18 @@ sold. See [speech to text](voice/speech-to-text.md) and
   Its voice catalogue mixes voices whose own licence allows commercial use,
   such as CC BY 4.0 and CC0 ones, with ones that do not. The others are not
   shown.
+- **The licence of the weights decides, not the training data.** A model
+  may be used when its publisher licenses the weights for commercial use
+  and attaches no non-commercial term to them, also when the data it was
+  trained on is for research only or is not named. The data is noted in
+  the table. A model whose publisher ties the weights to the licence of
+  the data is not used. See
+  [speaker identification](voice/speaker-identification.md#the-model).
+  Two earlier choices stand as they are: the Piper voice "lessac" is not
+  used, and the project trains its own model for the later
+  [wake word](voice/wake-word.md) detector. The wake word research,
+  after the first release, checks the published model's weights against
+  this rule.
 
 ## Referral links
 
