@@ -34,11 +34,14 @@ Status: draft.
 - **A tag takes effect where it stands, and the speech is never
   compromised for it.** A tag does not cut the reply into a new clause,
   so the voice is never cut or broken by a tag. Speech is produced clause
-  by clause, and a tag's time within its clause is estimated from its
-  place in the text, as a share of the clause's length in audio, for
-  every voice in the first release. Exact timings from the voice are used
-  later, where a voice gives them. The device fires the tag at that
-  moment by its own clock as the clause plays.
+  by clause, and a tag's time within its clause comes from the voice's
+  own timings, for every voice in the first release: ElevenLabs,
+  Cartesia, Piper and Kokoro. For a voice that gives no timings, or when
+  the timings fail, the time is estimated from the tag's place in the
+  text, as a share of the clause's length in audio, with the silence at
+  the start and end of the clause's audio left out first. The device
+  fires the tag at that moment by its own clock as the clause plays. See
+  [the research](../../../reference/tag-timing.md).
 - **A tag with no audio after it still fires.** A tag at the end of a
   reply fires when the last clause has finished playing. In a silent
   typed chat a tag fires when its place in the text is shown, and "keep
@@ -97,14 +100,4 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 ## Open questions
 
-- How is a tag lined up with the moment in the speech where it stands,
-  so that it is reliable and the voice does not sound cut? The owner
-  wants the two to line up for certain. One way he proposes: split the
-  spoken text at the tags, so that the text of each part is known, and
-  use the length of each part's audio to know when a tag fires. This is
-  research, to be compared with other ways, such as timings from the
-  voice engine and lining the text up with the audio afterwards. Until
-  then the moment is estimated from the tag's place in the text. The
-  owner finds this important and wants it researched early, beside the
-  set-up and the contracts. If the research finds it too hard, building
-  it is postponed.
+None at the moment.

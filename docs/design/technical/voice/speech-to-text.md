@@ -19,7 +19,7 @@ assistant, where this part works. It is to be confirmed in Rust.
   not bundled in the package. See
   [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
 - **The default is Moonshine** (MIT), a small local model, run through
-  the sherpa-onnx library (Apache-2.0), which has a Rust crate. A small
+  the sherpa-onnx 2 library (Apache-2.0), which has a Rust crate. A small
   footprint makes the system easy to adopt, even if accuracy is modest.
   One model transcribes a finished request, once the person has finished
   their turn; the pauses that end a turn are found by voice activity
