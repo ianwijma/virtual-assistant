@@ -84,6 +84,8 @@ pub struct RunningServer {
     pub server_key_fingerprint: String,
     /// The certificate authority's certificate, in PEM.
     pub ca_certificate_pem: String,
+    /// The SHA-256 of the authority's certificate, as upper-case hex with colons.
+    pub ca_certificate_fingerprint: String,
     /// The shared state of the running server.
     pub state: AppState,
     https_handle: Handle<SocketAddr>,
@@ -130,6 +132,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         vault,
         server_key_fingerprint: identity.server_key_fingerprint.as_str().into(),
         ca_certificate_pem: identity.ca_certificate_pem.as_str().into(),
+        ca_certificate_fingerprint: identity.ca_certificate_fingerprint.as_str().into(),
         https_addr,
     };
 
@@ -177,6 +180,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         http_addr,
         server_key_fingerprint: identity.server_key_fingerprint,
         ca_certificate_pem: identity.ca_certificate_pem,
+        ca_certificate_fingerprint: identity.ca_certificate_fingerprint,
         state,
         https_handle,
         http_handle,

@@ -54,7 +54,24 @@ async fn restart_keeps_the_keys() {
     let second = start_server(folder.path()).await;
     assert_eq!(second.server_key_fingerprint, fingerprint);
     assert_eq!(second.ca_certificate_pem, certificate);
+    assert_eq!(second.ca_certificate_fingerprint.len(), 32 * 3 - 1);
     let test_page = https_get(&second, &certificate, "/").await;
     assert_eq!(test_page.status, 200);
     second.shutdown().await;
+}
+
+#[tokio::test]
+async fn missing_authority_key_stops_the_start() {
+    let folder = tempfile::tempdir().unwrap();
+    start_server(folder.path()).await.shutdown().await;
+    std::fs::remove_file(folder.path().join("ca.key")).unwrap();
+
+    let config = heem_server::bootstrap::ServerConfig {
+        https_port: 0,
+        http_port: 0,
+        announce_on_mdns: false,
+        ..heem_server::bootstrap::ServerConfig::new(folder.path())
+    };
+    let error = heem_server::bootstrap::start(config).await.err().unwrap();
+    assert!(error.to_string().contains("ca.key is missing"));
 }

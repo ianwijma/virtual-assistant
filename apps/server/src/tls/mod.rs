@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
-    Issuer, KeyPair, KeyUsagePurpose, PublicKeyData, date_time_ymd,
+    Issuer, KeyPair, KeyUsagePurpose, PublicKeyData, SerialNumber, date_time_ymd,
 };
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use sha2::{Digest, Sha256};
@@ -63,6 +63,9 @@ impl From<rcgen::Error> for TlsError {
 pub struct TlsIdentity {
     /// The certificate authority's certificate, in PEM, for devices to trust.
     pub ca_certificate_pem: String,
+    /// The SHA-256 of the authority's certificate (DER) as upper-case hex pairs
+    /// separated by colons, the way browsers and operating systems show it.
+    pub ca_certificate_fingerprint: String,
     /// The SHA-256 of the server key's public key (its SubjectPublicKeyInfo), as
     /// lowercase hex. It stays the same across restarts.
     pub server_key_fingerprint: String,
@@ -73,24 +76,16 @@ pub struct TlsIdentity {
 /// Load the certificate authority and the server's key from the data folder,
 /// making them on first start, and sign a fresh certificate for the server.
 pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, TlsError> {
-    let ca_key = load_or_create_key(&data_dir.join("ca.key"))?;
     let server_key = load_or_create_key(&data_dir.join("server.key"))?;
-
-    let ca_certificate_path = data_dir.join("ca.crt");
-    let ca_certificate_pem = match fs::read_to_string(&ca_certificate_path) {
-        Ok(pem) => pem,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let pem = ca_params().self_signed(&ca_key)?.pem();
-            write_private_atomic(&ca_certificate_path, pem.as_bytes())?;
-            pem
-        }
-        Err(error) => return Err(error.into()),
-    };
+    let (ca_key, ca_certificate_pem) = load_or_create_authority(data_dir)?;
+    let ca_certificate_fingerprint = certificate_fingerprint(&ca_certificate_pem)?;
+    tracing::info!("certificate authority fingerprint (SHA-256): {ca_certificate_fingerprint}");
 
     let ca_parameters = ca_params();
     let issuer = Issuer::from_params(&ca_parameters, &ca_key);
-    let server_certificate =
-        server_params(&host_name(), &interface_addresses())?.signed_by(&server_key, &issuer)?;
+    let mut leaf_parameters = server_params(&host_name(), &interface_addresses())?;
+    leaf_parameters.serial_number = Some(random_serial_number()?);
+    let server_certificate = leaf_parameters.signed_by(&server_key, &issuer)?;
 
     let server_key_fingerprint = fingerprint(&server_key.subject_public_key_info());
     let private_key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(server_key.serialize_der()));
@@ -106,6 +101,7 @@ pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, TlsError> {
 
     Ok(TlsIdentity {
         ca_certificate_pem,
+        ca_certificate_fingerprint,
         server_key_fingerprint,
         server_config: Arc::new(server_config),
     })
@@ -117,6 +113,77 @@ pub fn fingerprint(public_key_der: &[u8]) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+/// The certificate authority's key and certificate. Both are made on first start.
+/// When only one of the two files exists, or the certificate is not for the key,
+/// this fails: a new key would silently make every trusted device distrust us.
+fn load_or_create_authority(data_dir: &Path) -> Result<(KeyPair, String), TlsError> {
+    let key_path = data_dir.join("ca.key");
+    let certificate_path = data_dir.join("ca.crt");
+    let restore = "Restore the data folder from a backup, or make the certificate authority \
+                   again by removing both ca.key and ca.crt (every device must then trust the \
+                   new certificate again)";
+    match (key_path.exists(), certificate_path.exists()) {
+        (false, false) => {
+            let key = KeyPair::generate()?;
+            let pem = ca_params().self_signed(&key)?.pem();
+            write_private_atomic(&key_path, key.serialize_pem().as_bytes())?;
+            write_private_atomic(&certificate_path, pem.as_bytes())?;
+            Ok((key, pem))
+        }
+        (true, true) => {
+            let key = KeyPair::from_pem(&fs::read_to_string(&key_path)?)?;
+            let pem = fs::read_to_string(&certificate_path)?;
+            let der = certificate_der(&pem)?;
+            let public_key = key.subject_public_key_info();
+            if !der.windows(public_key.len()).any(|w| w == public_key) {
+                return Err(TlsError::Certificate(format!(
+                    "{} does not belong to {}. {restore}.",
+                    certificate_path.display(),
+                    key_path.display()
+                )));
+            }
+            Ok((key, pem))
+        }
+        (true, false) => Err(TlsError::Certificate(format!(
+            "{} exists but {} is missing. {restore}.",
+            key_path.display(),
+            certificate_path.display()
+        ))),
+        (false, true) => Err(TlsError::Certificate(format!(
+            "{} exists but {} is missing. {restore}.",
+            certificate_path.display(),
+            key_path.display()
+        ))),
+    }
+}
+
+/// The DER bytes of the first certificate in a PEM text.
+fn certificate_der(pem: &str) -> Result<Vec<u8>, TlsError> {
+    use rustls::pki_types::pem::PemObject;
+    rustls::pki_types::CertificateDer::from_pem_slice(pem.as_bytes())
+        .map(|der| der.as_ref().to_vec())
+        .map_err(|e| TlsError::Certificate(format!("ca.crt is not a certificate: {e}")))
+}
+
+/// The SHA-256 of a certificate in PEM, as upper-case hex pairs with colons.
+pub fn certificate_fingerprint(pem: &str) -> Result<String, TlsError> {
+    let der = certificate_der(pem)?;
+    Ok(Sha256::digest(der)
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<Vec<_>>()
+        .join(":"))
+}
+
+/// A fresh random serial number: 16 random bytes, positive and not zero.
+fn random_serial_number() -> Result<SerialNumber, TlsError> {
+    // The random bytes come from the cryptographic generator behind key making.
+    let random = Sha256::digest(KeyPair::generate()?.serialize_der());
+    let mut bytes = random[..16].to_vec();
+    bytes[0] = (bytes[0] & 0x7f) | 0x40;
+    Ok(SerialNumber::from_slice(&bytes))
 }
 
 /// Read a key from a file, or make one and keep it there.

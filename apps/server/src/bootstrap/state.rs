@@ -21,6 +21,8 @@ pub struct AppState {
     pub server_key_fingerprint: Arc<str>,
     /// The certificate authority's certificate, in PEM.
     pub ca_certificate_pem: Arc<str>,
+    /// The SHA-256 of the authority's certificate, as upper-case hex with colons.
+    pub ca_certificate_fingerprint: Arc<str>,
     /// The address the HTTPS listener is bound to.
     pub https_addr: SocketAddr,
 }

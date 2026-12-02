@@ -95,6 +95,15 @@ impl fmt::Display for MailError {
 
 impl std::error::Error for MailError {}
 
+/// Whether a mail host is this machine: `localhost` or a loopback address.
+fn is_local_host(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+}
+
 /// Send a sign-in code to an email address. `from_address` of the account and
 /// `to_address` are plain addresses (`ian@example.org`), without a display name.
 pub async fn send_sign_in_code(
@@ -125,6 +134,13 @@ pub async fn send_sign_in_code(
          Your Heem sign-in code is {code}.\r\n\r\nIt is valid for 10 minutes.\r\n",
         mail_date_now()
     );
+
+    if account.security == MailSecurity::None && !is_local_host(&account.host) {
+        return Err(MailError::Server(format!(
+            "unencrypted mail is only allowed to this machine, not to {}",
+            account.host
+        )));
+    }
 
     let builder = match account.security {
         MailSecurity::Tls => AsyncSmtpTransport::<Tokio1Executor>::relay(&account.host),
