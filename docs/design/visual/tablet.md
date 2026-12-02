@@ -65,9 +65,11 @@ Status: agreed.
   The side bar has no pencil and no person at its foot. This is "A" of
   question 6 on [the overview and timeline width
   board](examples/overview-timeline-width-board.html).
-- Reading: the Timeline on a household tablet follows the same rule as the
-  Overview: it shows household items only, which may carry a person's name
-  but no personal content.
+- **The Timeline of a household tablet follows the same rule as its
+  Overview:** it shows household items only, which may carry a person's
+  name but no personal content.
+- **The Overview of a household tablet has no Settled section.** It shows
+  what needs attention and what is running.
 - **Text is sized to be read from across a room.**
 - The designs these came from are on
   [the tablet idle board](examples/tablet-idle-board.html) and
@@ -141,9 +143,6 @@ Status: agreed.
   page](components/composed/idle-shelf.html).
 - How does a person get from the idle screen of a household tablet to its
   areas, such as the Overview?
-- Reading: the Timeline on a household tablet follows the same rule as the
-  Overview: it shows household items only, which may carry a person's name
-  but no personal content.
 - Which four areas does a household tablet have at first? The tablet
   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
   another four: Overview, Timers, Lists and Assistant.

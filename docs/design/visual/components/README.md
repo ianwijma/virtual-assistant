@@ -8,8 +8,8 @@ Status: the owner has approved the 25 core components and the films, and
 all 37 composed components (the folded call counts as its own, drawn on
 the Call controls page). The five mockups are drawn from both levels, and
 the owner has agreed to the redraw. Level 3, the screens, is started: the
-Overview and the Timeline are drawn, at phone, medium and wide width and
-on the household tablet. The
+Overview and the Timeline are approved, at phone, medium and wide width
+and on the household tablet. The other screens are still to come. The
 cards of the A2UI catalog that have no page yet (note, email, feedback
 preview and media player) and the base components inside a card are
 designed next, in a thread of their own after this pull request, starting
@@ -22,7 +22,7 @@ the two made are still to come.
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
 | 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The Overview and the Timeline are drawn, see [the screens](#the-screens) | Drawn |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The Overview and the Timeline are approved, see [the screens](#the-screens). The other screens are still to come | Started |
 
 A level is started when the owner has approved the level under it.
 The five mockups were drawn again from the approved core components and
@@ -113,8 +113,8 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 
 | Screen | What it is | State |
 |---|---|---|
-| [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | Drawn |
-| [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | Drawn |
+| [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | Approved |
+| [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | Approved |
 
 ## How the core components move
 

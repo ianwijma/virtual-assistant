@@ -6,7 +6,7 @@ How the system looks and feels. The vision and principles are in
 Status: agreed for the first release, apart from the character, which
 has a thread of its own. The core components and the 37 composed
 components are approved. The mockups of each client are drawn from them
-and agreed. The screens (level 3 of the component library) are next.
+and agreed. Of the screens (level 3 of the component library) the Overview and the Timeline are approved; the others are still to come.
 
 ## What is being designed
 

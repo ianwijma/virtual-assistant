@@ -37,7 +37,6 @@
 .note b { color: var(--text); font-weight: 600; }
 .note.is-open { border-left-color: var(--warning); }
 .note.is-open::before { content: "Not decided: "; color: var(--warning); font-weight: 700; }
-.note.is-confirm { border-left-color: var(--warning); }
 
 /* A window at medium or wide width. */
 .wf { position: relative; box-sizing: border-box; padding: var(--s-2); gap: var(--s-2); display: flex; flex-direction: row; align-items: stretch;
