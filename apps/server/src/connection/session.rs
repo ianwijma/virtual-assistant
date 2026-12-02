@@ -803,7 +803,13 @@ impl Session {
             return Ok(());
         }
         if device.is_some() {
-            self.state.identity.revoke_device(&revoke.device)?;
+            {
+                // Under the set-up lock, so a set-up write that passed its device check
+                // finishes before the revoke is acknowledged.
+                let lock = self.state.setup_lock.clone();
+                let _held = lock.lock().await;
+                self.state.identity.revoke_device(&revoke.device)?;
+            }
             self.state.connections.close_device(&revoke.device);
         } else if let Some(request) = self.state.waiting_devices.remove(&revoke.device) {
             let _ = request.connection.send(Command::Refuse {
