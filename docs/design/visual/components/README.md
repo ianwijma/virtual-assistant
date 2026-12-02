@@ -111,16 +111,20 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 
 ## The screens
 
-| Screen | What it is | State |
-|---|---|---|
-| [Assistant](screens/assistant.html) | The assistant screen at every width | Approved |
-| [Call](screens/call.html) | The call on a phone, and the folded call | Approved |
-| [Stage](screens/stage.html) | The stage from 600 wide | Approved |
-| [Chat](screens/chat.html) | The chat at every width, with the list of conversations | Approved |
+Level 3. A page holds the screens of one area, each in a frame, with a
+note for whoever builds it.
 
-`screens/screen.css` is the shared frame of a screens page, and
-`screens/figure/` holds the stills of the butterfly used on them. What
-the screens hold is in [the talking screens](../talking-screens.md).
+| Page | What it holds | State |
+|---|---|---|
+| [Lists](screens/lists.html) | The lists area: fourteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+| [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+| [Assistant](screens/assistant.html) | The assistant screen at every width. See [the talking screens](../talking-screens.md) | Approved |
+| [Call](screens/call.html) | The call on a phone, and the folded call. See [the talking screens](../talking-screens.md) | Approved |
+| [Stage](screens/stage.html) | The stage from 600 wide. See [the talking screens](../talking-screens.md) | Approved |
+| [Chat](screens/chat.html) | The chat at every width, with the list of conversations. See [the talking screens](../talking-screens.md) | Approved |
+
+`screens/screen.css` is the shared frame of the talking screens pages,
+and `screens/figure/` holds the stills of the butterfly used on them.
 
 ## How the core components move
 
