@@ -267,4 +267,14 @@ components that its version knows.
   `devices.done`; `devices.invite_create` answered by
   `devices.invite_created`, with the code and the fingerprint of the
   server's key. A message the sender may not send is answered by
-  `permission.denied` with the reason.
+  `permission.denied` with the reason. A message that names a device or
+  a person that does not exist is answered the same way.
+- How does a device learn that its sign-in code or invite code was
+  accepted? Today a correct code gets no answer, and only a wrong one
+  gets `signin.refused`, so the code boxes cannot show success before
+  the last pane. Suggested answer: the server answers a correct code or
+  invite with a new message, `signin.accepted`. It is not built yet: it
+  changes the fake server too, in a small pull request of its own.
+- How does the admin panel get the list of invites that are in use, so
+  that an admin can withdraw one? `devices.invite_withdraw` needs the
+  code.

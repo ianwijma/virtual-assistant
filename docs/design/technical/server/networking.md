@@ -81,3 +81,7 @@ Assumed, needing a build to confirm:
   the same when the certificate is renewed. The mDNS service is
   `_heem._tcp`, and its record holds the household's name, the
   fingerprint and the protocol version.
+- On which network addresses does the server listen? It listens on every
+  IPv4 address of the machine now, which includes a Tailscale address
+  before remote access is switched on, and it does not listen on IPv6
+  although mDNS may give out an IPv6 address.

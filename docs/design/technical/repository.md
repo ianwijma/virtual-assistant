@@ -417,6 +417,11 @@ Assumed:
 - How does the core wait, for a time-out or the next ping, without a
   clock of its own: with a timer the platform provides, or with a tick
   the platform calls?
+- May the licence 0BSD be added to the allowed licences? The message
+  builder of `lettre` needs a crate under it (`quoted_printable`). 0BSD
+  asks for nothing, so it fits GPLv3 and hardware that is sold. Until
+  then the sign-in mail is written by hand, with plain addresses only.
+  Suggested answer: yes, allow 0BSD.
 - Reading: "create an issue for this" means that removing the glass
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after

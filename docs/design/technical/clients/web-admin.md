@@ -190,3 +190,5 @@ Browsers need HTTPS. See [networking](../server/networking.md).
   or `setup.refused`. The first admin is the first person who confirms an
   emailed code with the ordinary sign-in messages while the server has no
   admin. After that only an admin may send the `setup.*` messages.
+- Which message saves the language that is chosen on the welcome of the
+  first-run set-up? `setup.household` carries the household's name only.

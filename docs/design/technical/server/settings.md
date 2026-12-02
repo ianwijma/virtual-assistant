@@ -188,4 +188,5 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Which message saves the language that is chosen on the welcome of the
+  first-run set-up? `setup.household` carries the household's name only.

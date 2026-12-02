@@ -149,13 +149,22 @@ real homes.
   `devices.done`; `devices.invite_create` answered by
   `devices.invite_created`, with the code and the fingerprint of the
   server's key. A message the sender may not send is answered by
-  `permission.denied` with the reason.
+  `permission.denied` with the reason. A message that names a device or
+  a person that does not exist is answered the same way.
 - What happens to a household device that waits for approval when its
   connection drops? Suggested answer: the request lasts as long as the
   connection. A device that loses the connection announces itself again
   when it is back. On approval the server sends `signin.granted` on the
   open connection. An invite is counted as used when the device is
-  approved.
+  approved. A waiting device that an admin does not approve is told with
+  `signin.refused` and the new reason `not_approved`, and its connection
+  is closed.
+- How does a device learn that its sign-in code or invite code was
+  accepted? Today a correct code gets no answer, and only a wrong one
+  gets `signin.refused`, so the code boxes cannot show success before
+  the last pane. Suggested answer: the server answers a correct code or
+  invite with a new message, `signin.accepted`. It is not built yet: it
+  changes the fake server too, in a small pull request of its own.
 - What is "the server's key" that a native app pins and an invite
   carries, and how is the server named on mDNS? Suggested answer: the
   fingerprint is the SHA-256 of the public key of the server's
@@ -163,3 +172,6 @@ real homes.
   the same when the certificate is renewed. The mDNS service is
   `_heem._tcp`, and its record holds the household's name, the
   fingerprint and the protocol version.
+- How does the admin panel get the list of invites that are in use, so
+  that an admin can withdraw one? `devices.invite_withdraw` needs the
+  code.

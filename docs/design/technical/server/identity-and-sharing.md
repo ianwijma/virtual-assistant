@@ -256,3 +256,6 @@ The settings model is in [settings](settings.md).
 - Which work package builds the two offline ways to sign in: a code from
   a device that is already signed in, and a code an admin issues
   (decision 167)? S2 builds the emailed code only.
+- When a person is removed, what happens to the open connections of
+  their devices? Suggested answer: they are closed at once, as for a
+  removed device. Removing a person is not built in S2.
