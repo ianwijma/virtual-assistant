@@ -105,4 +105,15 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: a ChatGPT plan is used through the Codex tool, as decision
+  717 says for every vendor's tool, and OpenAI's "Sign in with
+  ChatGPT" is not used for now. The admin panel states Codex's own
+  warning, that its sign-in is not meant for commercial services, where
+  the sign-in is made, as it does for Claude. See
+  [harness research](../harness/research.md).
+- Is `genai` kept for OpenRouter and Ollama, now that the harness keeps
+  its own loop (decision 847)? See
+  [harness backends](../harness/backends.md).
+  Suggested answer: kept, behind `AiProvider`. It is replaced only if
+  the Ollama provider package shows that it cannot set the window size,
+  keep the model loaded, or handle tool calls without an id.

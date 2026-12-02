@@ -30,7 +30,9 @@ what they save.
 ### The fast path
 
 - **Simple commands are matched without the model,** before the model
-  is asked: a timer, a list, a light. Home Assistant does this, and on
+  is asked, such as a timer or a list. There is no smart-home control
+  in the first release, see [modules](../modules/README.md). Home
+  Assistant does this, and on
   a Raspberry Pi 5 a command takes about 150 ms.
 - **It still passes the gateway.** A matched command is a tool call like
   any other, as the person speaking.
@@ -42,6 +44,11 @@ what they save.
 
 ### Covering a wait
 
+- **What is decided:** on a screen the character shows the thinking
+  state while the AI model works, see
+  [character control](../voice/character-control.md). The first set of
+  sounds has no thinking sound, see
+  [design tokens](../design-tokens.md).
 - **A thinking sound** when nothing was said after about a second.
 - **A tool that takes long runs on** while the assistant says that it is
   working on it, and tells the result when it comes. The model is told
@@ -66,11 +73,14 @@ answers in the background, and the fast one tells the person.
   marks, numbers and dates as words.
 - **One reader of the stream** takes the model's words apart as they
   come: words to the speech, [reply tags](../voice/reply-tags.md) to
-  the character, and the whole, tags included, to the history. A tag
-  that arrives in two pieces is held back until it is complete.
+  the character, and the whole, tags included, to the history. After an
+  interruption the history keeps only the clauses the person heard, see
+  [text to speech](../voice/text-to-speech.md). A tag that arrives in
+  two pieces is held back until it is complete.
 - **A screen is sent as a tool call,** not inside the words. No
   framework that was read makes speech and a screen from one answer in
-  another way. See [A2UI](../a2ui.md).
+  another way. The model writes the screen in A2UI's "Express", which
+  the server compiles and checks, see [A2UI](../a2ui.md).
 
 ### Several people, devices and assistants
 
@@ -126,13 +136,25 @@ as a conversation of their own.
 
 - Agree to the proposal above.
 - Is there a fast path that answers simple commands without the AI
-  model? It is the only measure that brings a command such as "set a
-  timer for five minutes" under one second with any provider. Its
-  price: those commands are understood by fixed patterns, not by the
-  model, in each language.
-- With a subscription the first word comes after 0.67 to 1.2 seconds,
-  and a turn with a tool takes 2 to 5 seconds. What covers the wait in
-  the first release: a thinking sound, a short spoken word, or nothing?
+  model? It is the only measure that brings "set a timer for five
+  minutes" under one second with any provider. Its price: those
+  commands are understood by fixed patterns, in each language.
+  Suggested answer: not in the first release. Once the voice loop runs,
+  commands are measured against the
+  [speed targets](../voice/README.md#speed-targets), and the fast path
+  comes after the first release if they miss them.
+- On a screen the character shows that it is thinking. What else covers
+  the wait in the first release, also where no figure is shown: a
+  thinking sound, a short spoken word, or nothing? With a subscription
+  the first word comes after 0.67 to 1.2 seconds, and a turn with a
+  tool takes 2 to 5 seconds.
+  Suggested answer: nothing more in the first release; a thinking sound
+  is added if use shows that the wait is felt.
+- Is a screen always written as the input of one of our tools, so that
+  a wrong screen comes back as that tool's error and the words for
+  speech stay apart from it? With a vendor's loop this is the only way
+  to send it back in the same turn.
+  Suggested answer: yes, for every provider.
 - After the first release: is a fast model put in front of a slow one,
   so that a subscription can be used for speech without waiting for it?
 - Is there a limit to what one person, or one piece of background work,

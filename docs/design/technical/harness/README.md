@@ -5,8 +5,10 @@ runs the tools the model calls, gives the results back and asks again,
 until there is an answer. Part of
 [the technical design](../README.md).
 
-Status: proposal. The server has its own harness; that is decided. What
-it consists of is proposed in the files below, from research done on
+Status: proposal. The server has its own harness, with outside tool
+servers (MCP) and long-term memory supported by design; that is decided
+(decision 966 in [decisions](../../../decisions.md)). What it consists
+of is proposed in the files below, from research done on
 1 December 2026 into the code of Codex, Goose, Pi, OpenCode, Hermes
 Agent, T3 Code, Vibe Kanban, Zed, Home Assistant, LiveKit Agents,
 Pipecat and OpenClaw.
@@ -67,6 +69,14 @@ one interface with two kinds of backend behind it:
 Everything above the backends is the same for both: the conversation,
 the tools, the gateway, the memory and the events a device receives.
 
+In the code that exists, the model interface is the `AiProvider` port in
+`crates/core/src/ports/ai.rs`, and a tool is the `Tool` port in
+`crates/core/src/ports/tool.rs`. Until the agent runtime is decided, the
+first working path uses one provider through `genai` behind
+`AiProvider` (decision 847, see
+[AI providers](../server/ai-providers.md#the-first-working-path)). How
+the proposal fits these ports is in [backends](backends.md).
+
 ### How big it is
 
 The size of each part was counted in the harnesses that were read. It
@@ -114,7 +124,13 @@ These recur across the code that was read, and the design follows them.
 ## Open questions
 
 - Agree to the proposal above and in the files it lists.
-- To confirm, as a reading of the owner's answer: "our own harness"
-  means our own loop, tools, gateway and memory for every provider,
-  with Claude Code and Codex kept as backends that run their own loop,
-  since a subscription cannot be used any other way.
+- Reading: "our own harness" is read as: our own loop, tools, gateway
+  and memory for every provider, with Claude Code and Codex kept as
+  backends that run their own loop, since a subscription cannot be used
+  any other way.
+- Where does the harness live in the code: is it the code the packages
+  already build (the conversation in the server, the gateway in the
+  modules crate, the vendor tools in the AI crate), grown in place, or
+  a crate of its own?
+  Suggested answer: grown in place; no crate and no package of its own
+  before the first working product.

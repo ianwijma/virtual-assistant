@@ -170,3 +170,5 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
+- The open questions on long-term memory and on a long conversation are
+  in [harness memory](../harness/memory.md#open-questions).

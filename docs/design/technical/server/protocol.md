@@ -248,3 +248,7 @@ components that its version knows.
   thread needs this.
 - How often is a ping sent, and after how long without an answer does a
   connection count as lost?
+- The advanced line of a conversation shows "Tools: ..." (decision 675),
+  while a device is not told that a tool is called (decision 883). Which
+  holds: is the line dropped, or does the server tell a device which
+  tools ran, for a person who has the advanced mode on?

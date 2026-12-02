@@ -23,8 +23,8 @@ drive a harness.
 | Pi | TypeScript on Node | MIT | 0.4 s | 113 MB | Needs Node on the server |
 | Hermes Agent | Python | MIT | 1.5 s | 177 MB | A whole assistant product; its memory is shared, not per person |
 
-What no harness offers, and why the owner chose to build our own, see
-[decisions](../../../decisions.md): none knows about several people at
+What no harness offers, and why the owner chose to build our own
+(decision 966 in [decisions](../../../decisions.md)): none knows about several people at
 one device, none keeps memory apart per person, none is made for
 speech, and each brings a long prompt of its own that a small local
 model must read before it can answer.
@@ -76,14 +76,21 @@ This shapes which providers can be offered, and to whom.
     [AI providers](../server/ai-providers.md) already says. The server must never
     hold the token itself.
   - What is unclear: a household where several people and guests talk
-    through one person's plan, and a box that is sold.
+    through one person's plan, and a box that is sold. The owner chose
+    to offer it anyway: one shared subscription of an admin may serve
+    the household, and the admin panel states the risks where the
+    sign-in is made (decisions 717 and 751).
 - **Codex subscription.** Codex is open source under Apache-2.0 and can
   be shipped. But its documentation says sign-in through the app-server
   "has never been permitted for commercial or hosted services". OpenAI
   has an official programme, "Sign in with ChatGPT", which lets an
   application use a person's plan directly, without the Codex tool. It
-  needs a registration.
-- **An API key is always allowed,** for both harnesses.
+  needs a registration. Decision 717 uses every vendor's own
+  command-line tool, Codex included; whether this programme is used
+  instead is an open question in
+  [AI providers](../server/ai-providers.md).
+- **An API key is always allowed,** for both harnesses. Decision 717
+  keeps API keys as the other way.
 
 ## Hermes Agent, looked at for long-term memory
 
@@ -107,4 +114,5 @@ What is worth taking is in [memory](memory.md).
 ## Open questions
 
 None of its own. The questions that follow from this research are in
-the files of [the harness design](README.md).
+the files of [the harness design](README.md) and in
+[AI providers](../server/ai-providers.md).

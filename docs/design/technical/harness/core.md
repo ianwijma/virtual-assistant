@@ -12,7 +12,7 @@ Status: proposal.
 
 | Word | Meaning |
 |---|---|
-| Conversation | One person's talk with one assistant, as long as the server remembers it. See [assistants](../voice/assistants.md) |
+| Conversation | One person's talk with one assistant. Its text is kept and can be continued; the assistant remembers it for a short time only (decision 964). See [assistants](../voice/assistants.md) |
 | Turn | One thing a person said or typed, and everything it causes |
 | Item | One entry in the history: what the person said, what the assistant said, a tool call, a tool result, an approval |
 
@@ -101,7 +101,8 @@ LiveKit Agents and Pipecat both prepare an answer early. Neither runs
 any tool before the turn is confirmed: LiveKit lets the model write the
 call and runs it after, Pipecat drops the prepared answer as soon as it
 wants a tool. Our decided rule, that tools that only read may run early,
-goes further than both.
+goes further than both. In the code a tool states this as its risk,
+`Read`, in `crates/core/src/ports/tool.rs`.
 
 ### Interrupting
 
@@ -121,7 +122,7 @@ settled while building.
 - A conversation is saved as a list that only grows, so a restart loses
   nothing and every tool call can get its result.
 - A conversation can be copied, which is what a prepared turn uses.
-- Where it is saved follows the choice of database, see
+- It is saved in the server's SQLite database (decision 715), see
   [data and sync](../server/data-and-sync.md).
 
 ### What the core does not have
@@ -141,10 +142,15 @@ settled while building.
   stays open longer answers slowly. The second fits
   [approvals](../server/approvals.md), where the assistant reminds the
   person while they keep talking.
-- Answering early: neither LiveKit nor Pipecat runs any tool before the
+  Suggested answer: the assistant says that it has asked and ends the
+  turn; the answer starts a new turn.
+- Answering early: neither LiveKit nor Pipecat runs a tool before the
   turn is confirmed. Does our rule stay, that tools that only read may
-  run early? And if it stays: is the result still used when the person
-  recognised at the end of the turn is not the person assumed at the
-  early end?
+  run early? And is the result still used when the person recognised at
+  the end of the turn is not the person assumed at the early end?
+  Suggested answer: the rule stays; a prepared turn is thrown away when
+  the person differs.
 - The numbers for interrupting: how much speech interrupts, and how
-  long a silence lets the answer go on. Settled while building.
+  long a silence lets the answer go on.
+  Suggested answer: settled while building, in the package "Voice
+  loop", starting from about half a second of speech.

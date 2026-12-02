@@ -313,3 +313,9 @@ first release. Each has a spoken form.
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to
   the assistant?
+- Is a screen always written as the input of one of our tools, so that
+  a wrong screen comes back as that tool's error and the words for
+  speech stay apart from it? With a vendor's loop this is the only way
+  to send it back in the same turn. See
+  [harness backends](harness/backends.md).
+  Suggested answer: yes, for every provider.

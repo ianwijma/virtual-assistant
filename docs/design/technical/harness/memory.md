@@ -2,10 +2,17 @@
 
 Keeping a long conversation short, and what an assistant remembers for
 longer. Part of [the harness design](README.md). How long a
-conversation is remembered today is decided in
-[assistants](../voice/assistants.md).
+conversation is remembered, and that the text of every conversation is
+kept, is decided in [assistants](../voice/assistants.md).
 
 Status: proposal. Long-term memory is after the first release.
+
+Decided in [assistants](../voice/assistants.md) (decision 761): an
+assistant keeps a fact when a person asks it to, or when it proposes one
+and the person agrees. A person sees, changes and removes their memories
+in the app. Nothing is forgotten by itself. A long conversation is
+summarised for the model when it no longer fits, and the full text stays
+in the history. The proposal below fits inside these rules.
 
 ## Proposal
 
@@ -28,14 +35,14 @@ a person the model names.
 | Layer | Who writes it, and when | How it is recalled | Cost before the first word | Who may read it |
 |---|---|---|---|---|
 | The conversation, decided today | Every turn | Always in the prompt | None | The person; guests share one |
-| Past conversations | The server saves the text when a conversation is forgotten, without the model. One call to the model afterwards adds a short summary | A tool the model calls, which searches the text | None, unless the tool is used | The person only |
-| A profile of the person | After a conversation, the model fills a fixed form of things worth keeping; code removes doubles and keeps it small | Always in the prompt, about 300 to 400 tokens, the same for a whole conversation | None for fetching; the model reads it once | The person only |
+| Past conversations | The text is kept already, as decided in [assistants](../voice/assistants.md). One call to the model after a conversation adds a short summary | A tool the model calls, which searches the text | None, unless the tool is used | The person only |
+| A profile of the person | A fact is kept when the person asks, or when the model proposes it and the person agrees (decision 761). The model may look for facts to propose after a conversation, in a fixed form; code removes doubles and keeps it small | Always in the prompt, about 300 to 400 tokens, the same for a whole conversation | None for fetching; the model reads it once | The person only |
 | Facts of the household | Only when a person says it is for everyone, or by an admin | In the prompt or through a tool | Small | To be decided |
 | Ways of doing things | Approved by an admin only | A tool | None | By scope |
 
 Past conversations are built first, then the profile. Both work with a
-local model alone: searching needs no model, and filling a fixed form is
-one call in the background.
+local model alone: searching needs no model, and filling a fixed form of
+proposals is one call in the background.
 
 - **Only what a recognised person said themselves is written to their
   memory.** Never the result of a tool, an email, or what a guest said.
@@ -63,15 +70,18 @@ one call in the background.
   itself, small models score 15 to 28 where a large one scores 74, and
   Hermes Agent's documentation warns that small models say they saved
   something without doing it. So a small model fills a fixed form in
-  the background, and code decides what changes.
+  the background, code checks it, and the person agrees before anything
+  is kept.
 - **Fetching is fast, the extra call to a model is not.** A search takes
   0.1 to 0.6 seconds without a model. That is why nothing is fetched
   before every answer.
 
 ### Keeping a long conversation short
 
-Today a conversation is remembered for minutes, so nothing is needed.
-With a longer memory:
+An assistant remembers a conversation for two minutes by default, at
+most an hour, and a person can continue an old conversation from its
+kept text, see [assistants](../voice/assistants.md). Summarising a long
+conversation comes after the first release (decision 761). With it:
 
 1. Old results of tools are shortened first, without the model.
 2. The last six to ten exchanges stay word for word.
@@ -80,8 +90,9 @@ With a longer memory:
    answer was spoken. Never before the first word.
 4. If the window is full in the middle of a turn, the oldest turns are
    dropped; nothing is summarised while the person waits.
-5. When the conversation is forgotten, that summary becomes the summary
-   kept with past conversations. One call serves both.
+5. When the assistant no longer remembers the conversation, that
+   summary becomes the summary kept with past conversations. One call
+   serves both. The full text stays in the history.
 6. The order of the prompt stays the same, so the model keeps its start
    ready: instructions, profile, summary, recent turns.
 
@@ -95,11 +106,11 @@ Mem0 (Apache-2.0), Graphiti (Apache-2.0), Letta (Apache-2.0) and Honcho
 (AGPL). Each adds a program in Python or TypeScript, and most ask a
 model on every write, which competes with the voice on a small box.
 
-- **Memory is part of the server,** in its own database. Searching text
-  is built into both PostgreSQL and SQLite, see
+- **Memory is part of the server,** in its own database. The server uses
+  SQLite, whose full-text index (FTS5) searches text (decision 715), see
   [data and sync](../server/data-and-sync.md).
-- **Searching by meaning comes later,** if searching by words falls
-  short. Small models for it exist that run on a small box and allow
+- **Searching by meaning comes later,** after the first release, as
+  decision 715 also says, if searching by words falls short. Small models for it exist that run on a small box and allow
   hardware that is sold, for English and Dutch.
 - **The harness keeps a place where a memory system could be plugged
   in,** with four moments: before a turn, after a turn, when a
@@ -119,26 +130,31 @@ words alone works in Dutch.
 ## Open questions
 
 - Agree to the proposal above.
-- What is kept for longer: the text of past conversations, a summary of
-  each, a profile of the person, or only some of these?
-- How long is each kept? The text for about a week, as thought earlier?
-  A summary longer? A line in the profile until it is removed, or until
-  it was not used for some time?
-- Does an assistant learn about a person by itself, or only when told?
-  Where is the line with "remember this for me", which is a tool of
-  [lists](../server/lists.md)?
-- Is each new line in a profile approved by the person first, or
-  written freely and shown afterwards?
+- A person can continue an old conversation from its kept text, and
+  summarising comes after the first release. When that text no longer
+  fits the model's window, what is sent?
+  Suggested answer: the newest turns that fit, word for word; the
+  oldest are left out, and nothing is summarised in the first release.
+- After the first release: may an assistant search a person's past
+  conversations, and is a short summary of each kept for that? The
+  text itself is kept already.
+- After the first release: does "remember this for me" go to memory
+  instead of a [lists](../server/lists.md) entry, and are the entries
+  kept that way before then moved into memory?
 - Is there a memory of the household, who may add to it, and may guests
   hear it?
-- May an admin see or remove what is remembered for another person?
-  And for a child, once that role exists: is memory on, and may a
-  parent see it?
+- May an admin remove what is remembered for another person? And for a
+  child, once that role exists: is memory on, and may a parent see it?
+  Suggested answer: an admin can read memories, as all data, and that
+  is logged; only the person changes or removes them. Memory for a
+  child waits for the children's role.
 - Is memory one for a person across all assistants, or one for each
   assistant?
+  Suggested answer: one for a person, shared by all their assistants,
+  since a person manages their memories in one place in the app.
 - Does an assistant say when it uses something it remembered, such as
-  "you told me last week"?
-- Is there a way to say "do not remember this", and a switch to turn
-  memory off for a person?
-- To research: how fast a small box reads the profile, and whether
-  searching by words is enough in Dutch.
+  "you told me last week"? Is there a switch to turn memory off for a
+  person?
+- To research: how fast a small box reads the kept memories at the
+  start of a conversation, and whether searching by words is enough in
+  Dutch.

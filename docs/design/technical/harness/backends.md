@@ -44,6 +44,23 @@ Each backend also states what it can do, since they differ:
 | How it gets our tools | Directly | As a tool server | As a tool server |
 | Conversations in one process | Any number | One | Any number |
 
+**How this fits the interface that is built.** The merged `AiProvider`
+port, in `crates/core/src/ports/ai.rs`, is for a single request, not a
+conversation: `stream` takes the model, the messages and our tools, and
+gives back text, tool calls and a stop reason. Dropping the stream
+cancels it. It keeps no conversation and does not run tools.
+
+- It fits our loop: it is the small interface to a model described
+  below.
+- It does not fit a vendor's loop. A vendor's tool keeps the
+  conversation in its own process, runs the loop, and calls our tools
+  itself. Open, start a turn, add to a turn, throw away, copy, answer
+  and check have no place in `AiProvider`, and the stop reason "tool
+  calls" never comes back to us.
+- So the conversation-level interface above would be a new port, or a
+  change to `AiProvider`. Decision 886 lets the thread that needs a
+  different shape change the ports in a small pull request.
+
 ### What cannot be made the same
 
 - **The history.** With a vendor's loop the vendor keeps the history. We
@@ -70,9 +87,11 @@ to a model: send a prompt, receive words and tool calls as they come.
 Two forms cover the providers: the form OpenAI made common, which
 OpenRouter and Ollama speak, and Anthropic's.
 
-A library saves writing these. genai and rig are the candidates; rig
-changed its main interface in a recent version, so both are looked at
-again before one is chosen.
+A library saves writing these. The first working path uses `genai`
+behind `AiProvider` (decision 847, and the
+[starting list of crates](../repository.md#the-starting-list-of-crates)).
+It is kept or replaced when the agent runtime is decided. rig was the
+other candidate; it changed its main interface in a recent version.
 
 What each provider needs, as found in the code of others:
 
@@ -94,6 +113,8 @@ OpenCode and Goose do, with a copy shipped in the server.
 - **Our tools reach them as a tool server** on the server itself, with a
   key for each conversation. This is the way T3 Code and OpenCode use.
   Codex can also take tools directly, but marks that as experimental.
+  `rmcp` is the MCP crate in the
+  [starting list of crates](../repository.md#the-starting-list-of-crates).
 - **ACP is not the interface.** It has no way to go back or throw away
   a turn, it cannot replace the prompt, and it reaches Claude Code and
   Codex only through adapters that others maintain, written for Node.
@@ -112,11 +133,16 @@ OpenCode and Goose do, with a copy shipped in the server.
   conversation goes on in a new process.
 - **The versions are fixed.** A version that was not tested is not
   used, and recorded answers of each tool are replayed in the tests.
-  This fits installing the tool on request, see
-  [AI providers](../server/ai-providers.md).
+  This fits installing the tool on request, as decided in 717: the
+  vendor's own signed release, downloaded into a tools folder in the
+  server's data. See [AI providers](../server/ai-providers.md).
 - **Whether it is signed in** is asked from the tool itself. The server
-  never reads or stores the sign-in. See
-  [research](research.md) for what the terms allow.
+  never reads or stores the sign-in; the tool keeps its own credential
+  file (decision 717). See [research](research.md) for what the terms
+  allow.
+- **The driver is native only.** It starts processes, so it cannot run
+  in the browser, while `crates/ai` is listed among the crates that
+  also build for the browser (see [repository](../repository.md)).
 - **A tool that waits long** for an approval needs the vendor's time
   limit for tools raised.
 
@@ -137,7 +163,23 @@ stable enough to follow.
 - To research, with a small prototype: whether a prepared turn can be
   thrown away in a running Claude Code, and whether a spare process
   hides the restart when it cannot.
-- To research: genai against rig as the library for talking to models,
-  and how a local model on a small box fares with our own loop,
-  including whether Ollama keeps the start of a prompt ready between
-  requests.
+  Suggested answer: tried inside the package "Claude Code and Codex";
+  until then a Claude Code backend starts at the real end of the turn.
+- Is `genai` kept for OpenRouter and Ollama, now that the harness keeps
+  its own loop (decision 847)?
+  Suggested answer: kept, behind `AiProvider`. It is replaced only if
+  the Ollama provider package shows that it cannot set the window size,
+  keep the model loaded, or handle tool calls without an id.
+- To research: how a local model on a small box fares with our own
+  loop, and whether Ollama keeps the start of a prompt ready between
+  requests. Measured in the package "Ollama provider".
+- Claude Code and Codex run their own loop, which does not fit
+  `AiProvider`, an interface for one request. Is their backend a new
+  interface beside `AiProvider`, or is `AiProvider` changed?
+  Suggested answer: a new interface beside it, added by the package
+  "Claude Code and Codex" in a small pull request of its own.
+- Is a screen always written as the input of one of our tools, so that
+  a wrong screen comes back as that tool's error and the words for
+  speech stay apart from it? With a vendor's loop this is the only way
+  to send it back in the same turn.
+  Suggested answer: yes, for every provider.

@@ -40,7 +40,18 @@ server.
   two servers cannot clash.
 - **A long result is cut in the middle** before the model sees it.
 
+Built so far: the `Tool` interface in `crates/core/src/ports/tool.rs`.
+Its `ToolSpec` holds the name, the module, the description, the inputs
+as a JSON Schema, and the risk, with the same five risks. A tool whose
+risk is read may run early. The other fields in the table are not
+built. Our own tools are named `module.tool`, such as `lists.add_item`.
+
 ### The gateway's checks, in order
+
+The gateway is built in `crates/modules/src/gateway` by the package "S3
+AI and tools", which checks the person, the module and the risk. It
+asks the permission check in `crates/core/src/ports/permission.rs`,
+which answers allow or refuse.
 
 Every tool call passes these, whichever backend asks.
 
@@ -48,7 +59,10 @@ Every tool call passes these, whichever backend asks.
    server, or a skill. For a tool from outside, the fingerprint must
    still match.
 2. **Who is speaking.** A voice that is not recognised with certainty,
-   or a turn that mixes two speakers, has the rights of a guest.
+   or a turn that mixes two speakers, has the rights of a guest. A
+   follow-up after a "keep listening" tag is decided otherwise: anyone
+   may give it, with the rights of the person who started the
+   conversation, see [reply tags](../voice/reply-tags.md).
 3. **Whether the assistant has the module** or the tool server.
 4. **Whether the person may,** by role and by rule.
 5. **The risk,** together with what the turn has already read, decides:
@@ -132,11 +146,11 @@ relied on here.
 ## Open questions
 
 - Agree to the proposal above.
-- The mark on a turn that has read something from outside the house:
-  from then on a tool that sends a message, spends money or touches
-  security needs an approval. This asks more often than the decision
-  that an assistant does not ask before it acts, for now. Is it added
-  with the first tool that reads from outside, such as email?
+- A turn that has read something from outside the house, such as an
+  email, is marked, and from then on a tool that sends a message,
+  spends money or touches security needs an approval. This asks more
+  often than decision 78 and its two exceptions allow for now. Is it
+  added with the email feature in milestone 3?
 - May a person have an answer remembered ("always allow this"), and for
   which risks?
 - After the first release: may a household install outside tool
