@@ -104,7 +104,8 @@ against 11% on one-second pieces.
 - More guests get through as a household grows: about the number of
   members times the share the setting lets through.
 - The two WeSpeaker models gave wrong results in sherpa-onnx 2.0.3 as
-  they are published. On this test WeSpeaker ResNet34 had an equal error
+  they are published. On the quiet one-word clips above, with three enrolment clips,
+  WeSpeaker ResNet34 had an equal error
   rate of 17.6%, and 2.5% once the mean of each recording was taken off
   its features, as WeSpeaker's own code does. The numbers above are with
   that step added. WeSpeaker also says a model follows the licence of
