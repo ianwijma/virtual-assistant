@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talking screens: three details</title>
+<!--
+  Options for three open questions in ../talking-screens.md:
+  which assistant the assistant screen and the chat show, what the person's
+  chip offers during a call, and whether the tab bar is hidden during a call.
+  Nothing here is decided. Every part is an approved component
+  (../components/composed/composed.css); only frames, positions and scaling are
+  local. The figure is the still of the built butterfly.
+-->
+<link rel="stylesheet" href="../components/composed/composed.css">
+<style>
+  /* Layout only: boards, frames, scaling. */
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  .page { width: fit-content; max-width: 1700px; margin: 0 auto; padding: var(--s-4); display: flex; flex-direction: column; gap: 56px; }
+  h1 { font: var(--type-title); margin: 0; }
+  section { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); background: var(--bg); width: fit-content; }
+  section > h2 { font: var(--type-display); margin: 0; max-width: 60ch; }
+  .opts { display: flex; gap: 48px; align-items: flex-start; }
+  .choice { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; gap: var(--s-2); }
+  .choice h3 { display: flex; align-items: center; gap: var(--s-3); font: var(--type-heading); margin: 0; }
+  .choice .letter { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font: 700 16px/1 var(--font-sans); }
+  .choice p { font: var(--type-label); color: var(--text-2); margin: 0 0 var(--s-2); max-width: 44ch; min-height: 34px; }
+  .set { display: flex; gap: 16px; align-items: flex-start; }
+  .fcell { display: flex; flex-direction: column; gap: 6px; }
+  .cap { font: var(--type-caption); color: var(--text-2); }
+
+  /* A frame at true size, scaled by --s inside a box of the scaled size. */
+  .fw { width: calc(var(--w) * var(--s) * 1px); height: calc(var(--h) * var(--s) * 1px); flex: none; }
+  .fw > .frame { transform: scale(var(--s)); transform-origin: 0 0; }
+  .frame { position: relative; overflow: hidden; display: flex; flex-direction: column; border: 1px solid var(--line); background-color: var(--bg); color: var(--text); box-shadow: var(--shadow-3); }
+  .frame.phone { width: 390px; height: 844px; border-radius: 44px; }
+  .frame.tab { width: 1280px; height: 800px; border-radius: 28px; }
+  .crop { overflow: hidden; border-radius: 14px; flex: none; position: relative; }
+  .crop > .frame { transform: scale(var(--s)); transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+
+  /* The screens inside a phone (as the phone mockup lays them out). */
+  .sb { display: flex; justify-content: space-between; padding: 14px 28px 2px; font: var(--type-label); font-weight: 600; flex: none; }
+  .pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+  .pb.tabs { padding-bottom: var(--tab-bar-space); }
+  .pb > * { min-width: 0; max-width: 100%; flex: none; }
+  .phone .top-dock { top: 34px; }
+  .phone .call-cc-dock { top: 40px; }
+  .center-col { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .stage-fill { flex: 1 !important; justify-content: center; }
+  .pb.call { padding-top: var(--s-2); padding-bottom: 150px; }
+  .pb.call > .call-head { margin-top: var(--s-4); }
+
+  /* The figure: a picture, a soft glow behind it and a floor shadow under it. */
+  .figbox { position: relative; display: inline-block; line-height: 0; }
+  .figbox img { position: relative; z-index: 1; height: var(--fh); width: auto; display: block; }
+  .figbox.milo img { filter: hue-rotate(150deg) saturate(1.05); }
+  .figbox::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--fh) * 1.7); height: calc(var(--fh) * 1.7); transform: translate(-50%, -52%); border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 32%, transparent), transparent); }
+  .figbox .floor { position: absolute; z-index: 0; left: 12%; right: 12%; bottom: calc(var(--fh) * -.03); height: calc(var(--fh) * .09); border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0, 0, 0, .38), transparent); }
+
+  /* Local places: a menu under the top bar, a row of chips, a second figure behind the first. */
+  .bar-menu { position: absolute; left: var(--s-3); top: 96px; z-index: 8; min-width: 240px; }
+  .top-title.has-caret { display: flex; align-items: center; gap: var(--s-1); }
+  .chip-row { position: absolute; left: var(--s-3); right: var(--s-3); top: 96px; z-index: 2; display: flex; gap: var(--s-2); }
+  .pb.has-row { --top-extra: 44px; }
+  .sb + .pb { padding-top: 0; }
+
+  /* The tablet stage: the figure's half, cropped. */
+  .half { position: absolute; left: 0; top: 0; bottom: 0; right: 440px; }
+  .half-head { position: absolute; left: var(--s-5); top: var(--s-5); z-index: 3; }
+  .stagefig { position: absolute; left: 0; right: 0; top: 150px; margin: 0 auto; width: max-content; }
+  .stage-col-ph { position: absolute; right: var(--s-3); top: var(--s-3); bottom: var(--s-3); width: 400px; border-radius: var(--r-xl); padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); justify-content: flex-end; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+<h1>Talking screens: three details</h1>
+<div id="board"></div>
+</div>
+
+<script src="../components/lib/icons.js"></script>
+<script>
+  var FIG = '../components/screens/figure/';
+  function svg(n, s) {
+    return '<svg class="ic' + (s ? ' ' + s : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + ((window.ICONS || {})[n] || '') + '</svg>';
+  }
+  function ic(n) { return '<i data-i="' + n + '"></i>'; }
+
+  /* ---------- parts ---------- */
+  function figure(img, h, o) {
+    o = o || {};
+    return '<span class="figbox ' + (o.milo ? 'milo' : '') + '" style="--fh:' + h + 'px"><span class="floor"></span><img src="' + FIG + img + '" alt=""></span>';
+  }
+  function sb() { return '<div class="sb"><span>9:41</span><span></span></div>'; }
+  function tab(icon, name, on) { return '<span class="tab' + (on ? ' is-on' : '') + '"><span class="tab-ic">' + ic(icon) + '</span><span>' + name + '</span></span>'; }
+  function tabbar(list, on) {
+    return '<div class="tab-dock"><div class="glass-thick tab-bar">' + list.map(function (t) { return tab(t[0], t[1], t[1] === on); }).join('') +
+      '<span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  }
+  var TABS_ONE = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+  var TABS_TWO = [['home', 'Overview'], ['assistant', 'Juno'], ['assistant', 'Milo'], ['chat', 'Chat']];
+  function topbar(title, caret) {
+    return '<div class="top-dock"><div class="glass top-bar"><span class="top-title' + (caret ? ' has-caret' : '') + '">' + title + (caret ? ic('caretdown') : '') +
+      '</span><span class="top-avatar"><span class="avatar photo"></span></span></div></div>';
+  }
+  function head(name, state) {
+    return '<div class="call-head"><div class="call-id"><span class="call-name">' + name + '</span><span class="call-state"><span class="dot accent"></span><span>' + state + '</span></span></div></div>';
+  }
+  function item(avatar, text, tick) {
+    return '<span class="menu-item">' + avatar + '<span class="grow">' + text + '</span>' + (tick ? '<span class="menu-tick">' + ic('check') + '</span>' : '') + '</span>';
+  }
+  function phone(cls, inner) {
+    return '<div class="frame phone backdrop light accent-tide ' + (cls || '') + '">' + inner + '</div>';
+  }
+  function scaled(s, html, w, h, cap) {
+    return '<div class="fcell"><div class="fw" style="--s:' + s + ';--w:' + w + ';--h:' + h + '">' + html + '</div><span class="cap">' + cap + '</span></div>';
+  }
+  function chatBubbles(who) {
+    return '<div class="chat conv"><div class="bubble">Hi Alex. What can I do?</div><div class="bubble me">Put milk and eggs on the shopping list</div><div class="bubble">Done. I added milk and eggs to Shopping.</div><div class="bubble me">What is on it now?</div><div class="bubble">Bread, milk and eggs.</div></div>';
+  }
+  function chatBar(who) {
+    return '<div class="chat-dock above-tabs"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Message ' + who + '</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+  }
+
+  /* The assistant screen. o.dots, o.menu, o.tabs, o.milo */
+  function assistant(o) {
+    var name = o.milo ? 'Milo' : 'Juno';
+    var dots = o.dots ? '<div class="shelf-dots" style="margin-top:var(--s-2)"><span class="shelf-dot' + (o.milo ? '' : ' is-on') + '"></span><span class="shelf-dot' + (o.milo ? ' is-on' : '') + '"></span></div>' : '';
+    var menu = o.menu ? '<div class="menu glass-thick bar-menu"><div class="menu-head">Talk to</div>' +
+      item('<span class="avatar sm accent-aurora">J</span>', 'Juno', true) + item('<span class="avatar sm accent-moss">M</span>', 'Milo') + '</div>' : '';
+    return phone('has-tab-bar', sb() +
+      '<div class="pb top-room tabs"><div class="center-col stage-fill">' + figure('butterfly-listening.webp', 300, { milo: o.milo }) +
+      '<div style="margin-top:var(--s-5)">' + head(name, 'Listening') + '</div>' + dots +
+      '<div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey ' + name + '”</div></div></div>' +
+      topbar(name, o.caret) + tabbar(o.tabs, name) + menu);
+  }
+  /* The chat. o.row: chips under the top bar */
+  function chat(o) {
+    var row = o.row ? '<div class="chip-row"><span class="chip pick is-on">Juno</span><span class="chip pick">Milo</span></div>' : '';
+    return phone('has-tab-bar', sb() +
+      '<div class="pb top-room chat-room' + (o.row ? ' has-row' : '') + '" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end">' + chatBubbles() + '</div>' +
+      topbar('Juno', o.caret) + row + tabbar(o.tabs, 'Chat') + chatBar('Juno'));
+  }
+
+  /* The call on a phone. o.bar: the tab bar stays */
+  function call(o) {
+    var foot = '<div class="rb-row"><span class="rb-item"><span class="rb">' + ic('mic') + '</span><span class="rb-cap">Mute</span></span><span class="rb-item"><span class="rb">' + ic('chat') +
+      '</span><span class="rb-cap">Chat</span></span><span class="rb-item"><span class="rb rb-end">' + ic('end') + '</span><span class="rb-cap">End</span></span></div>';
+    return phone(o.bar ? 'has-tab-bar' : '', sb() +
+      '<div class="pb call" style="' + (o.bar ? 'padding-bottom:236px' : '') + '"><div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening · <span class="num">02:14</span></span></span></div></div>' +
+      '<div class="center-col stage-fill">' + figure('butterfly-listening.webp', o.bar ? 270 : 360) + '</div></div>' +
+      '<div class="call-cc-dock"><span class="rb-item"><span class="rb rb-sm">' + ic('cc') + '</span></span></div>' +
+      '<div class="call-foot-dock"' + (o.bar ? ' style="--call-foot-bottom:calc(var(--tab-bar-space) + var(--s-3))"' : '') + '><div class="call-foot">' + foot + '</div></div>' +
+      (o.bar ? tabbar(TABS_ONE, 'Juno') : ''));
+  }
+
+  /* The tablet stage, cropped to its top left. menuHtml: the items of the open menu */
+  function stage(items) {
+    var who = '<span class="call-who-wrap"><span class="chip person call-who is-open" tabindex="0"><span class="chip-ring photo"></span>Alex' + ic('caretdown') + '</span>' +
+      '<div class="menu glass-thick call-menu"><div class="menu-head">Not Alex?</div>' + items + '</div></span>';
+    var h = '<div class="half-head"><div class="call-head is-wide is-far"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div>' + who + '</div></div>';
+    return '<div class="frame tab backdrop light accent-ember"><div class="half">' + h + '<div class="stagefig">' + figure('butterfly-listening.webp', 440) + '</div></div>' +
+      '<div class="glass-thick stage-col-ph"><div class="chat is-small"><div class="bubble me">How long is left on the pasta timer?</div><div class="bubble">Seven minutes.</div></div></div></div>';
+  }
+  function crop(items, s) {
+    var w = 700, h = 450;
+    return '<div class="fcell"><div class="crop" style="width:' + Math.round(w * s) + 'px;height:' + Math.round(h * s) + 'px;--s:' + s + '">' + stage(items) + '</div>' +
+      '<span class="cap">Tablet stage, 1280 × 800, cut to the top left</span></div>';
+  }
+
+  function opt(letter, name, line, body, extra) {
+    return '<div class="choice"><h3><span class="letter">' + letter + '</span>' + name + (extra || '') + '</h3><p>' + line + '</p>' + body + '</div>';
+  }
+  function section(id, q, opts) { return '<section id="' + id + '"><h2>' + q + '</h2><div class="opts">' + opts.join('') + '</div></section>'; }
+
+  /* ---------- section 1 ---------- */
+  var S1 = .55;
+  function pair(a, c) {
+    return '<div class="set">' + scaled(S1, a, 390, 844, 'Assistant screen · 390 × 844') + scaled(S1, c, 390, 844, 'Chat · 390 × 844') + '</div>';
+  }
+  var s1 = section('s1', 'With several assistants, which one do the assistant screen and the chat show, and how do you change it?', [
+    opt('A', 'Dots under the figure', 'A touch or a swipe changes the figure. The chat shows that assistant, and its top bar names it.',
+      pair(assistant({ dots: true, tabs: TABS_ONE }), chat({ tabs: TABS_ONE }))),
+    opt('B', 'A menu on the name', 'The name in the top bar opens a list of assistants, on both screens. Shown open on the first, closed on the second.',
+      pair(assistant({ caret: true, menu: true, tabs: TABS_ONE }), chat({ caret: true, tabs: TABS_ONE }))),
+    opt('C', 'Each assistant is its own area', 'The tab bar and the all-areas sheet list Juno and Milo by name. The chat has a chip for each.',
+      pair(assistant({ tabs: TABS_TWO }), chat({ tabs: TABS_TWO, row: true })))
+  ]);
+
+  /* ---------- section 2 ---------- */
+  var S2 = .72;
+  var NOTA = item('<span class="avatar sm">' + ic('x') + '</span>', 'This is not Alex');
+  var GUEST = item('<span class="avatar sm is-guest">' + ic('user') + '</span>', 'Carry on as a guest');
+  var LIST = item('<span class="avatar sm accent-moss">S</span>', 'Sam') + item('<span class="avatar sm accent-tide">M</span>', 'Mia') +
+    '<hr class="menu-sep">' + item('<span class="avatar sm is-guest">' + ic('user') + '</span>', 'Guest');
+  var s2 = section('s2', 'What does a touch on the person’s chip offer during a call?', [
+    opt('A', 'Report only', 'One item. Juno then carries on by its rules for an unrecognised voice.', crop(NOTA, S2)),
+    opt('B', 'Carry on as a guest', 'One item. The call carries on as a guest.', crop(GUEST, S2)),
+    opt('C', 'Choose who it is', 'A list of the other people, then Guest. A touch gives that person’s permissions.', crop(LIST, S2))
+  ]);
+
+  /* ---------- section 3 ---------- */
+  var S3 = .8;
+  var s3 = section('s3', 'Is the tab bar hidden during a call on a phone?', [
+    opt('A', 'Hidden', 'The call has the whole screen: header, figure, Mute, Chat and End, and the captions button.',
+      scaled(S3, call({}), 390, 844, 'Phone call · 390 × 844'), '<span class="chip accent" style="margin-left:var(--s-2)">Suggested</span>'),
+    opt('B', 'The call sits above the bar', 'The tab bar stays at the foot. The round buttons sit above it.',
+      scaled(S3, call({ bar: true }), 390, 844, 'Phone call · 390 × 844'))
+  ]);
+
+  document.getElementById('board').innerHTML = '<div style="display:flex;flex-direction:column;gap:56px">' + s1 + s2 + s3 + '</div>';
+
+  /* ---------- icons, tab lines, ready flag ---------- */
+  document.querySelectorAll('i[data-i]').forEach(function (e) { e.outerHTML = svg(e.getAttribute('data-i'), e.className); });
+  function lines() {
+    document.querySelectorAll('.tab-bar').forEach(function (b) {
+      var on = b.querySelector('.tab.is-on'); if (!on) return;
+      var l = document.createElement('i'); l.className = 'tab-line'; b.appendChild(l);
+      var k = b.getBoundingClientRect().width / b.offsetWidth;
+      var br = b.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+      b.style.setProperty('--tab-line-x', ((r.left - br.left) / k - 1 + (r.width / k - w) / 2) + 'px');
+    });
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    return Promise.all([].slice.call(document.images).map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; }));
+  }).then(function () { lines(); document.body.setAttribute('data-ready', '1'); });
+</script>
+</body>
+</html>
