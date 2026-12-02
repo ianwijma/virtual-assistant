@@ -293,10 +293,10 @@ PostgreSQL clients are not needed.
 Our own code, where no crate fits:
 
 - the event log and sync;
-- checking and compiling A2UI: the `a2ui-express` crate is tried first
-  when the server is built, and if it falls short we fork it or write our
-  own (see [how screens are produced](a2ui.md#how-screens-are-produced));
-  what the crate covers is a question in [A2UI](a2ui.md#open-questions);
+- checking A2UI: the `a2ui-express` crate compiles, pinned to an exact
+  version, and our own code adds the type check and holds a screen back
+  until it checks out (see
+  [how screens are produced](a2ui.md#how-screens-are-produced));
 - driving AI command-line tools;
 - a certificate-pinning verifier;
 - a thin WebSocket wrapper over native and browser;

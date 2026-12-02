@@ -73,9 +73,31 @@ own components through a catalog. We build against A2UI version 1.0. See
   and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
-- **The Express compiler is built on the community `a2ui-express` crate
-  if it covers all we need.** That is tried first. If it falls short, we
-  fork it or write our own compiler and checking.
+- **The Express compiler is the community `a2ui-express` crate, used as
+  it is and pinned to the exact version 0.3.0.** It takes our catalogue
+  at run time, on top of the basic one, and compiles each statement as
+  soon as the model has written it. We do not fork it and do not write
+  our own compiler. A fork stays possible later.
+- **We add what the crate lacks around it, in our own code:**
+  - A type check. The crate does not check the type of a value, so
+    text where a number belongs passes. The server checks every
+    compiled component against its schema in the catalogue.
+  - The server always compiles through the crate's streaming path. Only
+    that path finds a child that does not exist and a component that
+    nothing refers to.
+  - A screen is held back until it checks out. The crate hands out
+    messages before it meets a mistake, so the server sends a device
+    nothing of a screen that is later rejected.
+  - After a mistake on the streaming path, the server compiles the whole
+    text once more to get the full error with its help text, and sends
+    that to the model.
+- **The crate reports one mistake at a time,** and a checking mistake
+  comes with the type of the component and no line number. The model
+  fixes a screen one mistake per round.
+- **The licence Zlib is allowed.** The crate brings in `foldhash`, which
+  is under Zlib. Zlib is permissive, goes with GPLv3 and allows hardware
+  that is sold. The thread that adds the crate adds Zlib to `deny.toml`
+  and `scripts/check-licences.ts`.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the
@@ -137,6 +159,31 @@ Verified from documentation and source code on 30 November 2026:
 - The official grammar of Express is `Express.g4` in the A2UI
   repository. See
   <https://github.com/a2ui-project/a2ui>.
+
+Measured on 2 December 2026, by building and running `a2ui-express`
+0.3.0 with a trial catalogue of seven of our components:
+
+- It builds on our pinned Rust version and for WebAssembly, and passes
+  all 282 cases of the upstream conformance suite for A2UI 1.0.
+- It compiles a card with a compact and an opened form, a data binding,
+  a list from a template, actions and a choice value against our own
+  catalogue.
+- It catches an unknown component, an unknown property, a missing
+  required property, a wrong choice value, a binding where none is
+  allowed, and a syntax error with its line and column.
+- It does not catch a wrong type: six of six tries passed.
+- It stops at the first mistake.
+- On the streaming path an error loses its kind and help text, and its
+  line number counts from the text not yet compiled.
+- A screen of 20 KB that arrives in 1,021 pieces is compiled in 64 ms in
+  total, and the slowest piece takes 0.77 ms. Compiling the whole text
+  again at each piece takes 852 ms.
+- The surface is created when the `root` line is complete, so the model
+  writes `root` first.
+- The repository has one maintainer, was made on 22 November 2026, and
+  its code is mostly written by a bot. Between versions 0.2 and 0.3, two
+  days apart, the interface changed incompatibly. The crate is 16,900
+  lines.
 
 Assumed, needing a build to confirm:
 
@@ -251,10 +298,13 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
-- Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
-  published 26 November 2026) cover all we need: our own catalogue, the
-  checking, and compiling while the model still writes? This is tried
-  when the server is built.
+- Can a model repair a screen well enough from one mistake per round,
+  with no line number on a checking mistake? If not, we fork
+  `a2ui-express` to report every mistake with its place. This is tried
+  with a real model when the cards are built.
+- Does `@a2ui/react` draw a surface whose components come from two
+  catalogues, the basic one and ours? The crate marks each component
+  with its catalogue. This is tried when the renderer is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
 - Email, note, feedback preview and media player cards of
