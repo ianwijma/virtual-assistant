@@ -56,10 +56,13 @@ first-run setup of the server does, in the density of that device. See
 1. The app finds the server and shows its name. It remembers the server's
    key from now on.
 2. The person enters their email address.
-3. The server emails a one-time code, and the person enters it.
-4. The server gives the device its own credential. The device keeps it in
+3. The server emails a one-time code. The person enters it, and the
+   server answers that it is accepted.
+4. The device registers with its name, room and
+   [capabilities](protocol.md).
+5. The server gives the device its own credential. The device keeps it in
    the operating system's secure storage. The server keeps only a hash.
-5. The device reports its [capabilities](protocol.md), and sync starts.
+   Sync starts.
 
 Steps 2 and 3 can be replaced by a code or QR code from a device where the
 person is already signed in, or by a code an admin issues. Both also work
@@ -166,8 +169,11 @@ and to make an invite:
   has added, until when it is valid and who made it. Only an admin may
   ask. An admin withdraws an invite from this list.
 - A message that the sender may not send is answered by
-  `permission.denied` with the reason. A message that names a device or
-  a person that does not exist is answered the same way.
+  `permission.denied` with the reason. A message that names a device, a
+  person or an invite that does not exist is answered the same way. One
+  exception: once the server has an admin, a `setup.*` message from
+  someone who may not send it is answered `setup.refused` with
+  `already_set_up`.
 
 ## Verified and assumed
 

@@ -20,7 +20,9 @@ Status: draft. The first messages are designed; the set grows while we build.
   [identity and sharing](identity-and-sharing.md).
 - **A message the sender may not send** is answered by
   `permission.denied`, with the reason. So is a message that names a
-  device or a person that does not exist.
+  device, a person or an invite that does not exist. One exception: once
+  the server has an admin, a `setup.*` message from someone who may not
+  send it is answered `setup.refused` with `already_set_up`.
 - A device acts as a node of the server:
   - it **sends events up**, such as a copied item or a desktop
     notification;

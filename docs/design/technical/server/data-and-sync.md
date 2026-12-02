@@ -76,7 +76,9 @@ home cannot be reached.
 - **A change that makes a record says so.** It is refused, with the
   value that stands, when the record is already there. A change that
   only adds to a record, such as an item to a list, carries no version
-  and is always applied.
+  and is always applied when the sender may make the change and the
+  record's key and the event's kind name the same subject. Otherwise
+  that change is refused with its reason.
 - **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data

@@ -7,16 +7,18 @@ Status: draft.
 
 ## Home network by default
 
-By default the server is reachable only on the home network. Data stays in
-the house unless the household chooses otherwise.
+By default devices are given only the home-network address of the server.
+Data stays in the house unless the household chooses otherwise.
 
 ## Remote access
 
 Remote access is opt-in, through Tailscale, and is hidden behind one
-`tailnet` crate with three backends:
+`tailnet` crate with three backends. The server listens on every address
+of the machine, a Tailscale address included. Switching remote access on
+is what gives devices the Tailscale address.
 
 1. **The installed Tailscale app.** Works on every platform now. The
-   server also listens on its Tailscale address.
+   server is reached on its Tailscale address.
 2. **Embedded `tailscale-rs`,** on the server and the desktop, as an
    experimental setting.
 3. **Embedded `libtailscale`,** on phones, if it proves workable from the
