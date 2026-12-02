@@ -31,3 +31,6 @@
   transform: translateX(-50%); border-radius: 50%; z-index: 0;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 38%, transparent), transparent); }
 .fig.is-dark > img { filter: brightness(.45) saturate(.6); }
+/* A scaled frame: Chromium draws the blur of a dim layer wrongly inside a transformed box, so the frames show the dim
+   layer without its blur. The component itself keeps the blur; see ../composed/sheet.css. */
+.sf-screen .sheet-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }

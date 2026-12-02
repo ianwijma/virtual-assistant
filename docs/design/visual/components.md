@@ -1029,9 +1029,9 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core and composed components are approved. Of the
-screens, the Overview and the Timeline are approved; the other screens
-are still to come.
+and the screens. The core and composed components are approved. Which
+screens are approved is in the table of screens in
+[the component library](components/README.md#the-screens).
 
 ## The examples
 
