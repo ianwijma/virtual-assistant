@@ -25,9 +25,11 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **The wake word part is modular,** so that a detector can replace the
   transcript route later. **The detector planned for later is the keyword
   spotting of sherpa-onnx, with a model the project trains itself.** A
-  wake word is given to it as text and needs no training. Its published English model was trained on data that is for
-  non-commercial use, so the project trains that small model itself, on
-  data that allows commercial use, before it is shipped. The detector
+  wake word is given to it as text and needs no training. Its published
+  English model was trained on data that is for non-commercial use. The
+  project trains that small model itself, on data that allows commercial
+  use, before it is shipped. The research after the first release checks
+  the licence of the published weights against the rule. The detector
   itself needs no training per person or per room.
 - **A device can override it.** A device can use a different wake word for
   an assistant. This is expected to be rare, so the setting sits in an

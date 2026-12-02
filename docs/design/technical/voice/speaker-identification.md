@@ -13,9 +13,10 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
 - **A person enrols by recording the wake words** of the assistants they
   use, **and by reading about five short sentences,** some 20 seconds in
   all. The voiceprint is made from both. A household device compares the
-  wake word and the request together, and a voiceprint made from more
-  speech matches that better. See [wake word](wake-word.md) and
-  [what was measured](#what-was-measured). They can do it on any of their
+  wake word and the request together, which is longer than a wake word
+  alone. In the measurement on read English, enrolling with longer
+  samples of speech left fewer members unrecognised. See
+  [wake word](wake-word.md) and [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
 - **Voice data stays on the server.** The recordings and the voiceprint
@@ -79,8 +80,10 @@ core. The clips are single words of about one second from Speech
 Commands v2, said by many people. A person is enrolled from three clips
 of a word and tested with later clips of the same word, as with a wake
 word. There were 880 trials with the person's own voice and 43,120 with
-another voice. The strict setting lets 1 other voice in 1,000 through.
-The noisy clips have household noise mixed in at 10 dB.
+another voice. The strict setting of the measurement lets 1 in 1,000
+comparisons with another person's voice through, per comparison of one
+clip with one voiceprint. It is not the product's default, which is
+still open (see "Open questions"). The noisy clips have household noise mixed in at 10 dB.
 
 A wake word alone gives the model less speech to compare. A household
 device compares the wake word and the request together, which is longer.
