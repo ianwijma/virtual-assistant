@@ -252,7 +252,7 @@ Runs beside the building threads.
 - Done on 2 December 2026: the owner chose the voice's own timings for every voice, with the estimate as the fallback.
 - How a reply tag is lined up with its moment in the speech.
 - Measured on the local voice and on ElevenLabs and Cartesia, with the keys on the development machine.
-- You want this early; building it may be postponed if it proves too hard.
+- It is built in the first release, by the Speech parts, Cloud speech and Reply tags packages.
 
 Needs: Nothing.
 
@@ -560,7 +560,7 @@ A building thread.
 - Reading tags out of the reply and stripping them before speech.
 - The character's state and tag events sent to the device.
 - The tag section of the prompt, built from the manifest.
-- A tag's time within its clause from the voice's timings, or the estimate when the voice gives none.
+- A tag's time within its clause from the voice's timings, or the estimate when the voice gives none or the timings fail.
 
 Owns: `apps/server/src/tags`, `crates/core/src/character`.
 

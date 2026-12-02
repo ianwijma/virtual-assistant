@@ -332,8 +332,8 @@ timings for every voice.
 - **The server turns the tag's place in the clause into a time from the
   clause's start,** using the voice's timings. Cartesia gives the time of
   each word, and of each phoneme if asked. ElevenLabs gives the time of
-  each character. Piper and Kokoro give the duration of each sound, from
-  a patched voice file. The timings come with the audio they cover.
+  each character. Piper and Kokoro are to give the duration of each
+  sound, from a patched voice file; reading it out is still to be built. The timings come with the audio they cover.
 - **When the voice gives none, or the timings fail,** the time is
   estimated from the tag's place in the text, as a share of the clause's
   length in audio, with the silence at the start and end of the clause's
@@ -581,14 +581,15 @@ Verified on 29 November 2026, from each project's own pages and source:
   29 November 2026.
 - VRChat's mobile limits: 7,500 triangles for "Excellent" and 10,000 for
   "Good"; 75 bones for "Excellent"; 10 MB of textures for "Excellent".
+- Measured on 2 December 2026, while streaming: ElevenLabs' timings
+  arrive in the same message as the audio they cover, and Cartesia's
+  slightly before it. Against the spoken audio they are right within -57
+  to +130 ms for ElevenLabs and within about 47 to 74 ms for Cartesia.
 
 Assumed:
 
 - About four characters a token for English, so a tag's line costs 15 to
   20 tokens.
-- Cartesia's and ElevenLabs' timings arrive with the audio of the same
-  part, not after it. Measured on 2 December 2026: ElevenLabs within -57
-  to +130 ms of the audio and Cartesia within about 47 to 74 ms.
 - Shared clips play acceptably on imported figures with other
   proportions.
 - VRM 0.x files can be converted to 1.0 on import. That the VRM Add-on

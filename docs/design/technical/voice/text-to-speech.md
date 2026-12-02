@@ -39,13 +39,14 @@ assistant, where this part works. It is to be confirmed in Rust.
   speech would be cut anyway, never at a tag, so a tag cannot make the
   voice sound broken. A tag's moment within its clause is placed by the
   voice's own timings. See [reply tags](reply-tags.md).
-- **Every voice gives timings in the first release,** and the provider
-  interface returns them with the audio, where the voice gives them:
+- **Timings are required of every voice in the first release,** and the
+  provider interface returns them with the audio:
   - ElevenLabs gives the time of each character, and Cartesia the time
     of each word.
   - Piper and Kokoro already work out a duration for each phoneme. A
     one-off edit of the voice file makes it an output, with no
-    retraining.
+    retraining. Reading it out through the voice engine is still to be
+    built; see the open question.
   - For a voice that gives no timings, or when timings fail, a tag's time
     is estimated from its place in the text, as a share of the clause's
     audio, with the silence at the start and end of the clause's audio
