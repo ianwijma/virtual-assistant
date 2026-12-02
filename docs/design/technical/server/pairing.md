@@ -141,3 +141,25 @@ real homes.
   server keeps only as a hash, as the pairing design says. Where the work
   package of the server says a device "reconnects with its key", this
   credential is meant.
+- Which messages does an admin use to invite a person, to approve or
+  remove a device, and to make an invite? Suggested answer:
+  `people.invite` answered by `people.invited`; `devices.list_waiting`
+  answered by `devices.waiting_list`; `devices.approve`,
+  `devices.revoke` and `devices.invite_withdraw`, each answered by
+  `devices.done`; `devices.invite_create` answered by
+  `devices.invite_created`, with the code and the fingerprint of the
+  server's key. A message the sender may not send is answered by
+  `permission.denied` with the reason.
+- What happens to a household device that waits for approval when its
+  connection drops? Suggested answer: the request lasts as long as the
+  connection. A device that loses the connection announces itself again
+  when it is back. On approval the server sends `signin.granted` on the
+  open connection. An invite is counted as used when the device is
+  approved.
+- What is "the server's key" that a native app pins and an invite
+  carries, and how is the server named on mDNS? Suggested answer: the
+  fingerprint is the SHA-256 of the public key of the server's
+  certificate. That key is made once and kept, so the fingerprint stays
+  the same when the certificate is renewed. The mDNS service is
+  `_heem._tcp`, and its record holds the household's name, the
+  fingerprint and the protocol version.

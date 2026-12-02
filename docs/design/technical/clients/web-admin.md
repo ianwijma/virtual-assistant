@@ -183,3 +183,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
+- How does the first-run set-up talk to the server? Suggested answer:
+  over the one connection, with `setup.*` messages. While the server has
+  no admin it sends `setup.needed` after the welcome. The set-up sends
+  `setup.mail_account` and `setup.household`, answered by `setup.saved`
+  or `setup.refused`. The first admin is the first person who confirms an
+  emailed code with the ordinary sign-in messages while the server has no
+  admin. After that only an admin may send the `setup.*` messages.

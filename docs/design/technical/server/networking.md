@@ -67,4 +67,17 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- On which ports does the server listen, and where does a browser get
+  the server's certificate authority? Suggested answer: HTTPS on port
+  443, for the admin panel and for the connection, at the path
+  `/connection`. Plain HTTP on port 80 serves one page only: the
+  certificate of the server's own certificate authority as a download,
+  with the steps to trust it, and a link to the HTTPS address. Both ports
+  can be changed when the server is started.
+- What is "the server's key" that a native app pins and an invite
+  carries, and how is the server named on mDNS? Suggested answer: the
+  fingerprint is the SHA-256 of the public key of the server's
+  certificate. That key is made once and kept, so the fingerprint stays
+  the same when the certificate is renewed. The mDNS service is
+  `_heem._tcp`, and its record holds the household's name, the
+  fingerprint and the protocol version.

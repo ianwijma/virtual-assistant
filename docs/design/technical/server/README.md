@@ -163,3 +163,8 @@ when a service is ready (`sd_notify`).
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- Where does the server keep its files? Suggested answer: in one data
+  folder that holds the database, the vault file, the certificate
+  authority and the server's key. It is named when the server is started,
+  with `--data-dir` or `HEEM_DATA_DIR`, and is `/var/lib/heem` when not
+  named.

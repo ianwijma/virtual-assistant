@@ -252,3 +252,19 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
+- How does the first-run set-up talk to the server? Suggested answer:
+  over the one connection, with `setup.*` messages. While the server has
+  no admin it sends `setup.needed` after the welcome. The set-up sends
+  `setup.mail_account` and `setup.household`, answered by `setup.saved`
+  or `setup.refused`. The first admin is the first person who confirms an
+  emailed code with the ordinary sign-in messages while the server has no
+  admin. After that only an admin may send the `setup.*` messages.
+- Which messages does an admin use to invite a person, to approve or
+  remove a device, and to make an invite? Suggested answer:
+  `people.invite` answered by `people.invited`; `devices.list_waiting`
+  answered by `devices.waiting_list`; `devices.approve`,
+  `devices.revoke` and `devices.invite_withdraw`, each answered by
+  `devices.done`; `devices.invite_create` answered by
+  `devices.invite_created`, with the code and the fingerprint of the
+  server's key. A message the sender may not send is answered by
+  `permission.denied` with the reason.
