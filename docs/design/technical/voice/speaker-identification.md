@@ -82,8 +82,9 @@ of a word and tested with later clips of the same word, as with a wake
 word. There were 880 trials with the person's own voice and 43,120 with
 another voice. The strict setting of the measurement lets 1 in 1,000
 comparisons with another person's voice through, per comparison of one
-clip with one voiceprint. It is not the product's default, which is
-still open (see "Open questions"). The noisy clips have household noise mixed in at 10 dB.
+clip with one voiceprint. The product's default is set after a test in
+a real room; see the open questions. The noisy clips have household
+noise mixed in at 10 dB.
 
 A wake word alone gives the model less speech to compare. A household
 device compares the wake word and the request together, which is longer.
@@ -106,8 +107,9 @@ See [what more speech does](#what-more-speech-does).
 - In 3,000 simulated households of four members and four guests, at the
   strict setting, it named the right member 96% of the time in quiet and
   75% in noise. A guest was taken for a member 0.4% of the time, and a
-  member for another member almost never. At a setting ten times looser
-  these were 99%, 90% and 3.8%.
+  member for another member almost never. At a setting ten times
+  looser it named the right member 99% of the time in quiet and 90% in
+  noise, and took a guest for a member 3.8% of the time.
 - More guests get through as a household grows: about the number of
   members times the share the setting lets through.
 - The two WeSpeaker models gave wrong results in sherpa-onnx 2.0.3 as
