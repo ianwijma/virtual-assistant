@@ -7,7 +7,9 @@ follow are in [components.md](../components.md).
 Status: the owner has approved the 25 core components and the films, and
 all 37 composed components (the folded call counts as its own, drawn on
 the Call controls page). The five mockups are drawn from both levels, and
-the owner has agreed to the redraw. Level 3, the screens, is next. The
+the owner has agreed to the redraw. Level 3, the screens, is started:
+the assistant, call, stage and chat screens are approved, and the others
+are designed in their own threads. The
 cards of the A2UI catalog that have no page yet (note, email, feedback
 preview and media player) and the base components inside a card are
 designed next, in a thread of their own after this pull request, starting
@@ -20,7 +22,7 @@ the two made are still to come.
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
 | 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed | Next |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The assistant, call, stage and chat screens are approved; the others are designed in their own threads | Started |
 
 A level is started when the owner has approved the level under it.
 The five mockups were drawn again from the approved core components and
@@ -106,6 +108,19 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | Approved |
 | [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
+
+## The screens
+
+| Screen | What it is | State |
+|---|---|---|
+| [Assistant](screens/assistant.html) | The assistant screen at every width | Approved |
+| [Call](screens/call.html) | The call on a phone, and the folded call | Approved |
+| [Stage](screens/stage.html) | The stage from 600 wide | Approved |
+| [Chat](screens/chat.html) | The chat at every width, with the list of conversations | Approved |
+
+`screens/screen.css` is the shared frame of a screens page, and
+`screens/figure/` holds the stills of the butterfly used on them. What
+the screens hold is in [the talking screens](../talking-screens.md).
 
 ## How the core components move
 

@@ -38,5 +38,5 @@ Status: agreed. The exact values are in the design tokens.
 ## Open questions
 
 - Which icons are added to the set? Builders missed: a phone (a call),
-  code, an eye and a crossed eye (show and hide), a wrench (tools), and
-  an arrow pointing left (back).
+  code, an eye and a crossed eye (show and hide), a wrench (tools), an
+  arrow pointing left (back), and a side bar (to show and hide it).

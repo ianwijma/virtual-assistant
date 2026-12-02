@@ -28,6 +28,9 @@ possible, and its note says "Not decided".
   agent.
 - **The five mockups are agreed** as the layouts to build from. A part
   whose note says "Not decided" is not agreed by being drawn.
+- **The screens pages of level 3 replace a mockup's screens once they are
+  approved.** For the assistant, the call, the stage and the chat, see
+  [the talking screens](../talking-screens.md).
 - **A mockup is a web page.** Open it in a browser. It needs the internet
   once, to load the typeface.
 

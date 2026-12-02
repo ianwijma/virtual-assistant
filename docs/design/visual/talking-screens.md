@@ -5,12 +5,22 @@ Part of [the visual design](README.md). They are level 3 of
 [the component library](components/README.md), built from its core and
 composed components.
 
-Status: being drawn. The narrow call, the stage on a tablet and the
-narrow chat are agreed as [mockups](mockups/README.md). The questions on
-the widths are answered; the screens pages are being drawn.
+Status: the four screens are approved by the owner, at every width, as
+drawn on their pages (2 December 2026).
 
 ## Design
 
+| Screen | What it draws | State |
+|---|---|---|
+| [Assistant](components/screens/assistant.html) | The assistant screen at every width, with the Chat button and the glass column | Approved |
+| [Call](components/screens/call.html) | The call on a phone, and the folded call | Approved |
+| [Stage](components/screens/stage.html) | The stage from 600 wide, with its glass column | Approved |
+| [Chat](components/screens/chat.html) | The chat at every width, with the list of conversations | Approved |
+
+- **The screens pages replace the mockups for these screens.** Where a
+  mockup in [mockups/](mockups/README.md) differs (the call without a
+  tab bar, the small whole figure in the folded call, the earlier flat
+  figure), the screens page holds.
 - **There are four screens:** the assistant screen, the call with its
   folded form, the stage, and the chat. What each holds is in
   [phone](phone.md), [tablet](tablet.md),
@@ -32,16 +42,26 @@ the widths are answered; the screens pages are being drawn.
   shown during a call or on the stage.** A button at the top left of the
   stage shows the side bar, which slides in from the side over the stage,
   and hides it again. A household tablet has no side bar on the stage.
+- **The stage behind the slid-in side bar is dimmed,** as behind a sheet.
+  A touch outside the side bar, or the button, hides it.
 - **The assistant screen at a medium and a wide width is the figure
   alone,** as on the phone: the figure large in the room beside the side
   bar, its name and state, and the one line on how to start. A Chat
   button on this screen shows and hides the glass column with the
   conversation and the field to type, as Chat does on the stage. The
   column is hidden at first.
+- **On the assistant screen at a medium and a wide width the Chat button
+  is a round button under the figure,** and the assistant's name with its
+  caret stands at the top left.
 - **The chat at a medium and a wide width has a list of conversations:**
   the side bar, then a column that lists earlier conversations by day,
   then the thread. At a medium width the side bar becomes the rail of
   icons, as the three-level rule says.
+- **A "New conversation" button stands under the list of conversations:**
+  at the foot of the list column on a medium and a wide width, and under
+  the list on a phone.
+- **At a medium and a wide width the assistant's name with its menu
+  stands at the top of the thread column.**
 - **With several assistants, the name in the top bar opens a menu of the
   assistants,** on the assistant screen and on the chat.
 - **A touch on the person's chip during a call only reports the wrong

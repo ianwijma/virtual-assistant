@@ -6,7 +6,8 @@ How the system looks and feels. The vision and principles are in
 Status: agreed for the first release, apart from the character, which
 has a thread of its own. The core components and the 37 composed
 components are approved. The mockups of each client are drawn from them
-and agreed. The screens (level 3 of the component library) are next.
+and agreed. The screens (level 3 of the component library) have started:
+the assistant, call, stage and chat screens are approved.
 
 ## What is being designed
 
@@ -288,8 +289,8 @@ The boards in `examples/`:
 | [white-board.html](examples/white-board.html) | Four whites for the plain surfaces in light | Chosen from |
 | [tint-board.html](examples/tint-board.html) | Four ways the two colours of the accent tint the plain surfaces | Chosen from |
 | [call-controls-board.html](examples/call-controls-board.html) | Muting and a line of text on the call screen, in four designs | Chosen from |
-| [talk-widths-board.html](examples/talk-widths-board.html) | The assistant screen, the call, the stage and the chat at a medium and a wide width | To choose from |
-| [talk-details-board.html](examples/talk-details-board.html) | Several assistants, the person's chip and the tab bar during a call | To choose from |
+| [talk-widths-board.html](examples/talk-widths-board.html) | The assistant screen, the call, the stage and the chat at a medium and a wide width | Chosen from |
+| [talk-details-board.html](examples/talk-details-board.html) | Several assistants, the person's chip and the tab bar during a call | Chosen from |
 | [idle-figures-board.html](examples/idle-figures-board.html) | Several assistants on the idle screen of a tablet, and the screen at night | Chosen from |
 | [welcome-board.html](examples/welcome-board.html) | Four designs of the welcome of the first-run setup | Chosen from |
 | [core-follow-ups-board.html](examples/core-follow-ups-board.html) | Six follow-up questions on the core components, each with its options drawn | Chosen from |
