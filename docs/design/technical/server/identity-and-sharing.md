@@ -190,6 +190,9 @@ Removing a person is a soft deletion: their data is marked as removed. It
 is never erased, and the person can always be restored. An admin has no
 way to erase it from inside the system.
 
+The open connections of the person's devices are closed at once, as for
+a removed device.
+
 ## Admin access
 
 - An admin can read all data for now. Clipboard history is the
@@ -236,6 +239,15 @@ On a household device:
 | A household tablet's volume, brightness, chat text size and how dark it gets | Anyone at the tablet |
 | The rest of a household tablet's settings | An admin |
 
+The first rules of the permission check:
+
+- **An admin may do everything.**
+- **A member may do everything with their own things,** and may read and
+  change the household's things, except the household's settings,
+  people, roles, devices and galleries, which only an admin changes.
+- **A guest,** who is no known person, may read and change the
+  household's things that a member may, and nothing of a person's.
+
 Who may approve what an assistant asks is in
 [approvals](approvals.md).
 
@@ -247,15 +259,12 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- What are the first rules of the permission check? Suggested answer: an
-  admin may do everything. A member may do everything with their own
-  things, and may read and change the household's things, except the
-  household's settings, people, roles, devices and galleries, which only
-  an admin changes. A guest, who is no known person, may read and change
-  the household's things that a member may, and nothing of a person's.
 - Which work package builds the two offline ways to sign in: a code from
   a device that is already signed in, and a code an admin issues
   (decision 167)? S2 builds the emailed code only.
-- When a person is removed, what happens to the open connections of
-  their devices? Suggested answer: they are closed at once, as for a
-  removed device. Removing a person is not built in S2.
+- [data], [identity] How is a change that a device pushes through sync
+  tied to the area the permission check protects? Today the server takes
+  the area from the first part of the event's kind, such as `setting` in
+  `setting.changed`. The key of the record that the change is about is
+  not tied to an area, so a change of an allowed kind could name the
+  record of a protected one.

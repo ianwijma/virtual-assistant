@@ -18,6 +18,9 @@ Status: draft. The first messages are designed; the set grows while we build.
   not allowed, whatever the client shows. A client hides or greys out what
   is not allowed as a courtesy only; the check is the server's. See
   [identity and sharing](identity-and-sharing.md).
+- **A message the sender may not send** is answered by
+  `permission.denied`, with the reason. So is a message that names a
+  device or a person that does not exist.
 - A device acts as a node of the server:
   - it **sends events up**, such as a copied item or a desktop
     notification;
@@ -64,7 +67,8 @@ Audio travels on the same connection as binary frames.
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
 | Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
-| Sign-in | Email address, code, invite | Credential; "waiting for approval" |
+| Set-up | The mail account; the household's name | That set-up is needed; saved or refused |
+| Sign-in | Email address, code, invite | Code accepted; credential; "waiting for approval" |
 | Glance bars | | The glance bars of a household device with an idle screen, with the time each applies to |
 | Health | Ping | Pong |
 
@@ -136,6 +140,26 @@ with four fields:
 - The sign-in messages are in [pairing](pairing.md#the-messages).
 - The sync messages are in
   [data and sync](data-and-sync.md#the-messages).
+- The messages an admin sends to invite a person and to approve or
+  remove a device are in [pairing](pairing.md#the-messages).
+
+### The set-up messages
+
+The first-run set-up of the server uses the one connection, with these
+messages:
+
+- `setup.needed`: while the server has no admin, the server sends it
+  after the welcome.
+- `setup.mail_account`: the set-up sends the mail account the server
+  sends its codes from.
+- `setup.household`: the set-up sends the household's name.
+- `setup.saved`: the server's answer when it kept what was sent.
+- `setup.refused`: the server's answer when it did not. The reasons are
+  `already_set_up` (the server has an admin already, and the sender is
+  none) and `mail_failed` (the mail account did not work).
+- **The first admin** is the first person who confirms an emailed code
+  with the ordinary sign-in messages while the server has no admin.
+  After that only an admin may send the `setup.*` messages.
 
 ## What the messages must carry
 
@@ -252,29 +276,6 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- How does the first-run set-up talk to the server? Suggested answer:
-  over the one connection, with `setup.*` messages. While the server has
-  no admin it sends `setup.needed` after the welcome. The set-up sends
-  `setup.mail_account` and `setup.household`, answered by `setup.saved`
-  or `setup.refused`. The first admin is the first person who confirms an
-  emailed code with the ordinary sign-in messages while the server has no
-  admin. After that only an admin may send the `setup.*` messages.
-- Which messages does an admin use to invite a person, to approve or
-  remove a device, and to make an invite? Suggested answer:
-  `people.invite` answered by `people.invited`; `devices.list_waiting`
-  answered by `devices.waiting_list`; `devices.approve`,
-  `devices.revoke` and `devices.invite_withdraw`, each answered by
-  `devices.done`; `devices.invite_create` answered by
-  `devices.invite_created`, with the code and the fingerprint of the
-  server's key. A message the sender may not send is answered by
-  `permission.denied` with the reason. A message that names a device or
-  a person that does not exist is answered the same way.
-- How does a device learn that its sign-in code or invite code was
-  accepted? Today a correct code gets no answer, and only a wrong one
-  gets `signin.refused`, so the code boxes cannot show success before
-  the last pane. Suggested answer: the server answers a correct code or
-  invite with a new message, `signin.accepted`. It is not built yet: it
-  changes the fake server too, in a small pull request of its own.
 - How does the admin panel get the list of invites that are in use, so
   that an admin can withdraw one? `devices.invite_withdraw` needs the
   code.

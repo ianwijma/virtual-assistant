@@ -184,4 +184,9 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- [data], [identity] How is a change that a device pushes through sync
+  tied to the area the permission check protects? Today the server takes
+  the area from the first part of the event's kind, such as `setting` in
+  `setting.changed`. The key of the record that the change is about is
+  not tied to an area, so a change of an allowed kind could name the
+  record of a protected one.

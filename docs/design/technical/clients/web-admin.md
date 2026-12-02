@@ -155,6 +155,18 @@ The mail account is set first. The first admin then confirms their email
 address with a code sent to it, like everyone else, which also proves the
 mail account works.
 
+The set-up talks to the server over the one connection, with `setup.*`
+messages. They are listed in
+[protocol](../server/protocol.md#the-set-up-messages).
+
+- While the server has no admin, it sends `setup.needed` after the
+  welcome, and the page shows the set-up.
+- The set-up sends `setup.mail_account` and `setup.household`. The server
+  answers each with `setup.saved` or `setup.refused`.
+- The first admin is the first person who confirms an emailed code with
+  the ordinary sign-in messages while the server has no admin. After
+  that only an admin may send the `setup.*` messages.
+
 Set-up starts small: a small local speech model and a small local voice,
 downloaded during set-up, so the system runs on modest hardware. It
 then suggests better options, local or cloud, and the cloud ones can be configured
@@ -183,12 +195,5 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
-- How does the first-run set-up talk to the server? Suggested answer:
-  over the one connection, with `setup.*` messages. While the server has
-  no admin it sends `setup.needed` after the welcome. The set-up sends
-  `setup.mail_account` and `setup.household`, answered by `setup.saved`
-  or `setup.refused`. The first admin is the first person who confirms an
-  emailed code with the ordinary sign-in messages while the server has no
-  admin. After that only an admin may send the `setup.*` messages.
 - Which message saves the language that is chosen on the welcome of the
   first-run set-up? `setup.household` carries the household's name only.

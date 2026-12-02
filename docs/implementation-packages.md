@@ -1244,3 +1244,9 @@ Needs: Install guide, the owner's confirmation of Run on real hardware.
 Done when: The release pull request is open and ready for you to merge and tag.
 
 Design: [implementation-plan](implementation-plan.md).
+
+## Open questions
+
+- Which work package builds the two offline ways to sign in: a code from
+  a device that is already signed in, and a code an admin issues
+  (decision 167)? S2 builds the emailed code only.

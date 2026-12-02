@@ -20,7 +20,12 @@ Status: draft. The rules it builds on are in
    are opened by their address.
 
 A QR code or an invite carries the server's address and the fingerprint
-of its key, so the device knows it is talking to the right server.
+of its key, so the device knows it is talking to the right server. What
+the key and its fingerprint are is in
+[networking](networking.md#certificates).
+
+The mDNS service is `_heem._tcp`. Its record holds the household's name,
+the fingerprint of the server's key and the protocol version.
 
 ## The five steps of setting up a device
 
@@ -74,6 +79,18 @@ it ends by waiting for an admin's approval.
    and can then name its room and assign assistants to it.
 5. The server gives the device its credential, as for a personal device.
 
+Waiting lasts as long as the connection:
+
+- **The request lives with the connection.** A device that loses the
+  connection announces itself again when it is back.
+- **Approval is granted on the open connection:** the server sends
+  `signin.granted` to the waiting device.
+- **An invite is counted as used when the device is approved,** not when
+  it is entered.
+- **A device that an admin does not approve** is told with
+  `signin.refused` and the reason `not_approved`, and its connection is
+  closed.
+
 An invite, as a code or a QR code, is the other way to do steps 1 and 2.
 It carries the server's address, so it also works when the server is not
 found on the network. Approval is needed either way.
@@ -125,10 +142,26 @@ Signing in a device uses these messages, in the envelope of
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
   announcement.
-- The server answers with one of:
+- The server answers a correct code or invite with `signin.accepted`,
+  so the code boxes can show success before the last pane.
+- The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device;
-  - `signin.refused`, with the reason: wrong, expired or too many tries.
+  - `signin.refused`, with the reason: wrong, expired, too many tries
+    or `not_approved`.
+
+What an admin sends to invite a person, to approve or remove a device
+and to make an invite:
+
+- `people.invite`, answered by `people.invited`.
+- `devices.list_waiting`, answered by `devices.waiting_list`.
+- `devices.approve`, `devices.revoke` and `devices.invite_withdraw`,
+  each answered by `devices.done`.
+- `devices.invite_create`, answered by `devices.invite_created`, with
+  the code and the fingerprint of the server's key.
+- A message that the sender may not send is answered by
+  `permission.denied` with the reason. A message that names a device or
+  a person that does not exist is answered the same way.
 
 ## Verified and assumed
 
@@ -141,37 +174,6 @@ real homes.
   server keeps only as a hash, as the pairing design says. Where the work
   package of the server says a device "reconnects with its key", this
   credential is meant.
-- Which messages does an admin use to invite a person, to approve or
-  remove a device, and to make an invite? Suggested answer:
-  `people.invite` answered by `people.invited`; `devices.list_waiting`
-  answered by `devices.waiting_list`; `devices.approve`,
-  `devices.revoke` and `devices.invite_withdraw`, each answered by
-  `devices.done`; `devices.invite_create` answered by
-  `devices.invite_created`, with the code and the fingerprint of the
-  server's key. A message the sender may not send is answered by
-  `permission.denied` with the reason. A message that names a device or
-  a person that does not exist is answered the same way.
-- What happens to a household device that waits for approval when its
-  connection drops? Suggested answer: the request lasts as long as the
-  connection. A device that loses the connection announces itself again
-  when it is back. On approval the server sends `signin.granted` on the
-  open connection. An invite is counted as used when the device is
-  approved. A waiting device that an admin does not approve is told with
-  `signin.refused` and the new reason `not_approved`, and its connection
-  is closed.
-- How does a device learn that its sign-in code or invite code was
-  accepted? Today a correct code gets no answer, and only a wrong one
-  gets `signin.refused`, so the code boxes cannot show success before
-  the last pane. Suggested answer: the server answers a correct code or
-  invite with a new message, `signin.accepted`. It is not built yet: it
-  changes the fake server too, in a small pull request of its own.
-- What is "the server's key" that a native app pins and an invite
-  carries, and how is the server named on mDNS? Suggested answer: the
-  fingerprint is the SHA-256 of the public key of the server's
-  certificate. That key is made once and kept, so the fingerprint stays
-  the same when the certificate is renewed. The mDNS service is
-  `_heem._tcp`, and its record holds the household's name, the
-  fingerprint and the protocol version.
 - How does the admin panel get the list of invites that are in use, so
   that an admin can withdraw one? `devices.invite_withdraw` needs the
   code.

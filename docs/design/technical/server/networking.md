@@ -32,10 +32,28 @@ neither address works from its saved copy, keeps what can wait in its
 outbox and says that home is out of reach. The admin panel stores nothing
 in the browser and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
+## Ports and addresses
+
+- **HTTPS on port 443** serves the admin panel and the connection, at
+  the path `/connection`.
+- **Plain HTTP on port 80** serves one page only: the certificate of the
+  server's own certificate authority as a download, with the steps to
+  trust it, and a link to the HTTPS address. This is where a browser
+  gets the certificate authority.
+- **Both ports can be changed** when the server is started.
+- **The server listens on every address of the machine,** IPv4 and
+  IPv6, a Tailscale address included. Remote access only decides whether
+  that address is given out to devices.
+
 ## Certificates
 
 - **Native apps** need no web certificate. They pin the server's key at
   pairing.
+- **The server's key** is the public key of the server's certificate. It
+  is made once and kept, so it stays the same when the certificate is
+  renewed. Its fingerprint is the SHA-256 of that public key. A native
+  app pins the fingerprint, and an invite or a QR code carries it. See
+  [pairing](pairing.md#finding-the-server).
 - **Browsers** need HTTPS to use the microphone. For now the browser
   pages use the server's own certificate authority, which each browser
   device trusts once and which needs no internet. After the first
@@ -67,21 +85,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- On which ports does the server listen, and where does a browser get
-  the server's certificate authority? Suggested answer: HTTPS on port
-  443, for the admin panel and for the connection, at the path
-  `/connection`. Plain HTTP on port 80 serves one page only: the
-  certificate of the server's own certificate authority as a download,
-  with the steps to trust it, and a link to the HTTPS address. Both ports
-  can be changed when the server is started.
-- What is "the server's key" that a native app pins and an invite
-  carries, and how is the server named on mDNS? Suggested answer: the
-  fingerprint is the SHA-256 of the public key of the server's
-  certificate. That key is made once and kept, so the fingerprint stays
-  the same when the certificate is renewed. The mDNS service is
-  `_heem._tcp`, and its record holds the household's name, the
-  fingerprint and the protocol version.
-- On which network addresses does the server listen? It listens on every
-  IPv4 address of the machine now, which includes a Tailscale address
-  before remote access is switched on, and it does not listen on IPv6
-  although mDNS may give out an IPv6 address.
+None at the moment.
