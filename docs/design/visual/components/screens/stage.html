@@ -75,7 +75,7 @@
     var all = [['lists', 'Lists'], ['clip', 'Clipboard'], ['timer', 'Timers'], ['bell', 'Alerts'], ['gear', 'Settings']];
     function it(a) { return '<a class="row tap sb-item' + (a[1] === 'Juno' ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(a[0]) + '</span><span class="row-main"><span class="row-title">' + a[1] + '</span></span></a>'; }
     return '<aside class="sidebar glass-thick"><div class="sidebar-search"><div class="field field-search">' + ic('magnifying-glass') + '<span class="field-text"><span class="ph">Search areas</span></span></div></div><div class="sidebar-body">' +
-      '<div class="sidebar-group"><div class="label">Your four</div><div class="list inset">' + four.map(it).join('') + '</div></div><hr class="divider sidebar-line">' +
+      '<div class="sidebar-group"><div class="sidebar-lab"><div class="label">Your four</div><span class="btn btn-quiet btn-icon btn-sm" title="Change the four">' + ic('pencil-simple') + '</span></div><div class="list inset">' + four.map(it).join('') + '</div></div><hr class="divider sidebar-line">' +
       '<div class="sidebar-group"><div class="label">All areas</div><div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
       '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>';
   }
@@ -116,9 +116,9 @@
     frame(1280, 800, .5, HL, stage(1280, 800, { chat: SHORT, cards: BIGCARD, still: 'speaking', state: 'Speaking', person: 'Alex' }), 'A large card in the column',
       ['The card sits between the lines and the chat bar. It takes at most 45% of the column’s height, then scrolls inside.',
        'The card is plain (no glass of its own) since the column is glass.']),
-    frame(1280, 800, .5, HD, stage(1280, 800, { muted: 1, state: 'Muted', still: 'idle', dark: 1, chat: SHORT }), 'Muted',
+    frame(1280, 800, .5, HD, stage(1280, 800, { muted: 1, state: 'Muted', still: 'idle', dark: 1, chat: SHORT, person: 'Alex' }), 'Muted',
       ['Slashed microphone in the danger colour on a solid ground, the word Muted under it, a danger dot. The figure is darker and still.']),
-    frame(1280, 800, .5, HL, stage(1280, 800, { state: 'Closing', still: 'winding-down', chat: SHORT }), 'Closing',
+    frame(1280, 800, .5, HL, stage(1280, 800, { state: 'Closing', still: 'winding-down', chat: SHORT, person: 'Alex' }), 'Closing',
       ['State line Closing with a grey dot and the winding-down figure. No countdown. Speech or a touch starts it again.']),
     frame(1280, 800, .5, HL + ' has-banner',
       '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 9:38.</span><span class="btn btn-sm">Try again</span></div><div class="pushed stage-room">' +

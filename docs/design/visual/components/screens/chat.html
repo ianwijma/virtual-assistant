@@ -111,7 +111,7 @@
     var search = rail ? '<span class="btn btn-quiet btn-icon rail-search" title="Search">' + ic('magnifying-glass') + '</span>'
       : '<div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search areas</span></span></div>';
     return '<aside class="sidebar glass' + (rail ? ' is-rail' : '') + '"><div class="sidebar-search">' + search + '</div><div class="sidebar-body">' +
-      '<div class="sidebar-group">' + (rail ? '' : '<div class="label">Your four</div>') + '<div class="list inset">' + four.map(it).join('') + '</div></div>' +
+      '<div class="sidebar-group">' + (rail ? '' : '<div class="sidebar-lab"><div class="label">Your four</div><span class="btn btn-quiet btn-icon btn-sm" title="Change the four">' + ic('pencil-simple') + '</span></div>') + '<div class="list inset">' + four.map(it).join('') + '</div></div>' +
       '<hr class="divider sidebar-line"><div class="sidebar-group">' + (rail ? '' : '<div class="label">All areas</div>') + '<div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
       '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span>' + (rail ? '' : '<div><span class="t-label">Alex</span></div>') + '</span></span></div></aside>';
   }
