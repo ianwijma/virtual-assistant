@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback preview</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<link rel="stylesheet" href="card.css">
+<link rel="stylesheet" href="feedback-preview.css">
+<style>
+  /* This page only. */
+  .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+  .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  .vp-row { width: 440px; height: 76px; }
+  .vp-sheet { width: 440px; height: 590px; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Feedback preview <span class="state">To approve</span></h1>
+  <p>The card for "a report as it will be sent". An admin sees it before creating the issue on GitHub. It is the core card row, closed; a touch opens a sheet where the report reads top to bottom as the issue will: its kind, its title, the person's words, what the app attached by itself, and a piece of the logs. Under it come where it goes and one large button, Create issue.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Compact row</h2>
+  <p>The row says who sent it and what it is about: the first line is the kind and the person, the second line is the report's title. It has <b>one small primary button</b>, Review. A suggestion is the same row with its own icon.</p>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="opts">
+      <div class="stack"><span class="cap-under">A bug report</span><div class="vp backdrop vp-row"><div class="page-in"><div class="list float">
+        <div class="row row-float glass card tap"><i data-i="bug"></i><span class="row-main"><span class="row-title">Bug report from Sam</span><span class="row-sub">Timer keeps ringing after I say stop</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+      </div></div></div></div>
+      <div class="stack"><span class="cap-under">A feature suggestion</span><div class="vp backdrop vp-row"><div class="page-in"><div class="list float">
+        <div class="row row-float glass card tap"><i data-i="lightbulb"></i><span class="row-main"><span class="row-title">Suggestion from Sam</span><span class="row-sub">Let a timer be snoozed by voice</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+      </div></div></div></div>
+      <div class="stack"><span class="cap-under">Kept on the server until there is internet</span><div class="vp backdrop vp-row"><div class="page-in"><div class="list float">
+        <div class="row row-float glass card tap is-waiting"><i data-i="bug"></i><span class="row-main"><span class="row-title">Bug report from Sam</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+      </div></div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Opened sheet, one document</h2>
+  <p>A card sheet, at most 384 wide. The report is one box of text that reads as the issue will: <b>chips</b> for the kind, the device and the person, the <b>title</b>, the person's <b>words</b>, then what is <b>attached automatically</b> (app version, platform, device type) and a piece of the recent logs. Under it: where it goes, the public feedback repository under the admin's own GitHub account. The last line is one full-width <b>Create issue</b>. The repository is public, and logs can hold email subjects or clipboard text, so the logs are inside the document, where the admin reads them before sending.</p>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="opts">
+      <div class="stack"><span class="cap-under">A bug report</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …
+… 200 lines in all</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+        </div>
+      </div></div></div>
+      <div class="stack"><span class="cap-under">A feature suggestion: the same layout, its own chip</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="lightbulb"></i><span class="t-strong">Suggestion</span><span class="row-time">Tue 16:05</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Suggestion</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Let a timer be snoozed by voice</span>
+            <span class="t-body">When a timer rings I would like to say "five more minutes" and have it start again, without touching the tablet with wet hands.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <pre class="logs">16:04:41 timer 1 ringing
+16:04:44 stop requested (voice)
+16:04:44 card dismissed
+16:05:02 voice: "five more minutes"
+… 200 lines in all</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+        </div>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>While sending, and with no token</h2>
+  <p>While the issue is being created, Create issue shows the waiting state of the core button: the label is hidden and a spinner turns. A press does nothing until it ends. An admin without a GitHub token can read the report but cannot send it on, so Create issue is off, and a line says so.</p>
+  <div class="demo" data-ground="bare" data-density="compact">
+    <div class="opts">
+      <div class="stack"><span class="cap-under">Sending</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …
+… 200 lines in all</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <span class="btn btn-primary btn-lg btn-block is-waiting">Create issue</span>
+        </div>
+      </div></div></div>
+      <div class="stack"><span class="cap-under">An admin with no token</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+        <div class="sheet glass-thick">
+          <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+          <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+          <div class="doc">
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <span class="t-heading">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+            <hr class="divider">
+            <span class="label form">Attached automatically</span>
+            <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+            <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …
+… 200 lines in all</pre>
+          </div>
+          <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+          <div class="notice"><i data-i="lock"></i><span>You have no GitHub token, so you can read this report but not send it on.</span></div>
+          <span class="btn btn-primary btn-lg btn-block is-disabled">Create issue</span>
+        </div>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Large in place</h2>
+  <p>A feedback preview that was asked for, for example when an admin opens the report from its notification, grows <b>in its place in the list</b> for <b>ten seconds</b> and shows the content of its sheet. Nothing is dimmed, nothing is modal, there is no X, and then it folds back into a row.</p>
+  <div class="demo" data-ground="bare" data-density="roomy">
+    <div class="stack" style="width:380px"><span class="cap-under">A bug report, in a list</span><div class="list float">
+      <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Reminder, 08:00</span></span><span class="row-end"><span class="row-time">now</span></span></div>
+      <div class="glass card card-big card-feedback is-new">
+        <div class="card-head"><i data-i="bug"></i><span class="t-strong grow">Bug report</span><span class="row-time">Tue 14:20</span></div>
+        <div class="doc">
+          <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+          <span class="t-heading">Timer keeps ringing after I say stop</span>
+          <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+          <hr class="divider">
+          <span class="label form">Attached automatically</span>
+          <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+          <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …
+… 200 lines in all</pre>
+        </div>
+        <div class="goes"><i data-i="globe"></i><span><span class="b">ianwijma/virtual-assistant-feedback</span>, public. Filed under your GitHub account.</span></div>
+        <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+      </div>
+      <div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub">Sam added milk</span></span><span class="row-end"><span class="row-time">1 h</span></span></div>
+    </div></div>
+  </div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Value</th></tr>
+    <tr><td>Row</td><td colspan="2">The core card row; one <code>btn-sm btn-primary</code> at its end</td></tr>
+    <tr><td>Sheet: widest</td><td><code>sheet-w</code></td><td>384</td></tr>
+    <tr><td>Document: padding; gap; corner</td><td><code>s-3</code>; <code>s-2</code>; <code>r-md</code></td><td>12 / 8 / 12</td></tr>
+    <tr><td>Document: ground</td><td><code>control</code> with a <code>line</code> hairline</td><td></td></tr>
+    <tr><td>Facts and logs</td><td><code>type-mono</code>; names in <code>text-2</code></td><td></td></tr>
+    <tr><td>Where it goes</td><td><code>type-label</code>, <code>text-2</code>; the repository in <code>text</code></td><td></td></tr>
+    <tr><td>Create issue</td><td><code>btn-primary btn-lg btn-block</code></td><td>full width</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The admin panel:</b> a report that has arrived is a compact row in the list of notifications; Review opens the sheet.</li>
+    <li><b>Described screens:</b> the preview of the GitHub issue exactly as it will be created, before an admin sends it.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script>
+/* Two icons the library does not have yet, drawn here in the same line style (regular weight, outlined). */
+(function () {
+  var s = ' fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"';
+  window.ICONS.bug = '<g' + s + '><path d="M92 76a36 36 0 0 1 72 0"/><path d="M80 100h96v56a48 48 0 0 1-96 0z"/><path d="M128 100v104"/><path d="M80 132H36M176 132h44M80 172H48M176 172h40M84 90 56 62M172 90l28-28"/></g>';
+  window.ICONS.lightbulb = '<g' + s + '><path d="M96 200h64M104 224h48"/><path d="M80 168c0-20-24-32-24-64a72 72 0 0 1 144 0c0 32-24 44-24 64z"/></g>';
+})();
+</script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

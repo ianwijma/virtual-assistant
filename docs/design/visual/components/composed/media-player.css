@@ -1,0 +1,45 @@
+/*
+  Media player: the card for audio or video that is playing. See media-player.html.
+  The row is the core card row (.card on .row.row-float); the opened form is a .sheet, and the large form is a .card-big
+  that shows the content of the sheet. This file adds the picture, the time under the slider and the skip buttons.
+  Parts:  .mp-art (the picture: a soft gradient from the accent tokens, standing in for artwork or a video frame)
+          .mp-audio (square artwork, small and centred)  .mp-video (16:9)
+          .mp-art.is-quiet (no picture: a plain ground for the waiting loader or for the sentence that it cannot be played)
+          .mp-time (the thick time slider with .mp-times, the time played and the time left, under it)
+          .mp-tt (the title and the second line in the head of the sheet)
+          .rb-skip (a round button for back or forward 10 s: a larger icon, so that the numeral can be read)
+  Local custom properties: none.
+*/
+.mp-tt { display: flex; flex-direction: column; min-width: 0; }
+.mp-tt .t-strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.mp-art { position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--r-lg); flex: none;
+  color: color-mix(in srgb, var(--on-accent) 80%, transparent);
+  background:
+    radial-gradient(70% 60% at 25% 20%, color-mix(in srgb, var(--on-accent) 28%, transparent), transparent 70%),
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 75%, var(--bg)), color-mix(in srgb, var(--accent-2) 75%, var(--bg))); }
+.mp-art > svg.ic { width: var(--s-12); height: var(--s-12); }
+.mp-video { aspect-ratio: 16 / 9; }
+.mp-video::after { content: ""; position: absolute; inset: auto 0 0 0; height: 38%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, transparent)); }
+.mp-audio { aspect-ratio: 1 / 1; width: calc(var(--s-16) * 2.5); align-self: center; }
+.compact .mp-audio { width: calc(var(--s-16) * 2); }
+
+/* No picture to show: a quiet ground, never the gradient. */
+.mp-art.is-quiet { background: var(--control); border: 1px solid var(--line); color: var(--text-2); }
+.mp-art.is-quiet::after { content: none; }
+.mp-art .mp-say { font: var(--type-label); color: var(--text-2); text-align: center; padding: 0 var(--s-4); }
+
+/* The time played and the time left, under the time slider. */
+.mp-time .slider-bar { width: 100%; }
+.mp-times { display: flex; justify-content: space-between; font: var(--type-caption); color: var(--text-2);
+  font-variant-numeric: tabular-nums; padding-top: var(--s-1); }
+.mp-time.is-disabled .mp-times { color: var(--text-3); }
+
+/* Back and forward 10 seconds: the same small round button, with the icon larger than usual so that the 10 reads. */
+.rb-skip { --rb-icon: calc(var(--rb) * .8); }
+.rb-row.mp-ctl { align-items: center; }
+
+/* The page's own frame: a stage with a lifted row behind a sheet. */
+.mp-vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+.mp-vp .mp-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }

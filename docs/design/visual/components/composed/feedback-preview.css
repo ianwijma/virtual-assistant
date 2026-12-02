@@ -1,0 +1,27 @@
+/*
+  Feedback preview: the card for "a report as it will be sent". See feedback-preview.html.
+  The closed row is the core card row (.row.row-float.glass.card) with a small primary button. The opened form is a
+  card sheet. Its content is one document: .doc.
+  Parts:  .doc (the report as one box of text on a control ground, like a group inside a sheet)
+          .doc .meta (the row of chips)  .kv (the facts the app attached by itself, name and value)
+          .logs (a piece of the logs, mono, cut after a few lines)
+          .goes (where the report goes: an icon and one or two lines; put .b on the repository name)
+          .notice (a line under the sheet's content that explains why the button is off)
+  Large in place: put .glass.card.card-big.card-feedback on a card; it holds the same content as the sheet.
+  Local custom properties: none.
+*/
+.doc { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); min-width: 0;
+  background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
+.doc .meta { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.doc .t-body { color: var(--text); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); font: var(--type-mono); margin: 0; }
+.kv dt { color: var(--text-2); }
+.kv dd { margin: 0; color: var(--text); }
+.logs { font: var(--type-mono); color: var(--text-2); margin: 0; white-space: pre-wrap; overflow: hidden; }
+.goes, .notice { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
+.goes svg.ic, .notice svg.ic { flex: none; margin-top: 1px; }
+.goes .b { color: var(--text); font-weight: 600; }
+
+/* The large form keeps the sheet's content, on the card's own ground. */
+.card-feedback .doc { background: var(--control); }
+.card-feedback .btn-block { align-self: stretch; }

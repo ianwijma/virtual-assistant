@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email card</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="email-card.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+  .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+  .col-g { padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+  .opts { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .vp-r { width: 380px; height: 112px; }
+  .vp-s { width: 380px; }
+  .vp-s3 { height: 590px; }
+  .vp-s4 { height: 700px; }
+  .vp-s5 { height: 485px; }
+  .cap-r { max-width: 380px; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Email card <span class="state">To approve</span></h1>
+  <p>The card for one new email. The row names the sender and the subject and has one or two small buttons. A touch lifts it into a sheet with the plain text, cut after four lines, and the actions. The text is plain: nothing in it acts, and attachments are only mentioned.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Compact row</h2>
+  <p>The sender leads and the subject is the second line. When a sign-in code was found in the text, the row has <b>Copy code</b> as its one primary button, and <b>Reply</b> beside it. Without a code only a small quiet <b>Reply</b> is left.</p>
+  <div class="demo" data-ground="bare" id="d-rows"></div>
+</section>
+
+<section class="spec">
+  <h2>Opened sheet</h2>
+  <p>The sender leads, the subject is the title and the text is cut after four lines, with <b>Show more</b>. Under it the attachments chip, one large primary <b>Copy code</b>, and Summarise, Ask a question and Reply as rows. Show more opens the whole text, and the row then says <b>Show less</b>. The sheet has the close button of every sheet.</p>
+  <div class="demo" data-ground="bare" id="d-sheets"></div>
+</section>
+
+<section class="spec">
+  <h2>Without a code</h2>
+  <p><b>To confirm:</b> with no code and no attachments the sheet has no Copy code button and no chip. Reply is then the one large primary button, and Summarise and Ask a question stay rows.</p>
+  <div class="demo" data-ground="bare" id="d-nocode"></div>
+</section>
+
+<section class="spec">
+  <h2>Large in place</h2>
+  <p>An email that was asked for, such as "read my new email", grows in its place in the list for <b>ten seconds</b> and shows the content of its sheet. Nothing is dimmed, there is no X, and then it folds back into a row.</p>
+  <div class="demo" data-ground="bare" id="d-big"></div>
+</section>
+
+<section class="spec">
+  <h2>Plain, and in a chat</h2>
+  <p>Inside a glass column the row has the quiet ground of the column. In a chat it sits on the plain surface, in line with the bubbles.</p>
+  <div class="demo" data-ground="bare" id="d-ctx"></div>
+</section>
+
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Row, buttons, large form</td><td colspan="3">As the <a href="card.html">card</a>: row, <code>btn-sm</code> at the end, large in place</td></tr>
+    <tr><td>Sheet</td><td colspan="3">As the <a href="sheet.html">sheet</a>: card sheet, at most 384 wide</td></tr>
+    <tr><td>Text of the email: padding; corner</td><td><code>s-3</code>; <code>r-md</code></td><td>12 / 12</td><td>12 / 12</td></tr>
+    <tr><td>Text: lines before the cut</td><td><code>type-body</code></td><td>4</td><td>4</td></tr>
+    <tr><td>Paperclip in the chip</td><td><code>icon-sm</code></td><td>14</td><td>14</td></tr>
+    <tr><td>Primary button in the sheet</td><td><code>btn-lg</code>, <code>btn-block</code></td><td>48</td><td>40</td></tr>
+    <tr><td>Ground</td><td colspan="3">Text <code>control</code> with <code>line</code>; new row <code>accent-soft</code></td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>Every column of cards:</b> a new email arrives as a row, after the assistant read the inbox.</li>
+    <li><b>The chat:</b> the row inline after the bubble that asked for it.</li>
+    <li><b>Never:</b> links, buttons or formatting from inside the email. Its text is plain text.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script>
+/* The library has no paperclip. Drawn here in the same line style (Phosphor regular, 256 box). */
+window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56,56,0,0,1-79.2-79.21L147.67,35.73a40,40,0,1,1,56.61,56.55L105,193A24,24,0,1,1,71,159L154.3,74.38A8,8,0,1,1,165.7,85.6L82.39,170.31a8,8,0,1,0,11.27,11.36L192.93,81A24,24,0,1,0,159,47L59.76,147.68a40,40,0,1,0,56.53,56.62l82.06-82A8,8,0,0,1,209.66,122.34Z"/>';
+</script>
+<script>
+(function () {
+  var A = {
+    from: 'Northwind Bank', subj: 'Your sign-in code', time: '9 m',
+    body: 'Hello Ian,\n\nYour sign-in code is 482 913. It expires in 10 minutes. If you did not ask for it, you can ignore this email.\n\nYour March statement is attached.\n\nNorthwind Bank'
+  };
+  var B = { from: 'Sam Visser', subj: 'Dinner on Friday?', time: '2 h', body: 'Hi Ian,\n\nFriday at seven, new place on Hart Street?\n\nSam' };
+  var CHIP = '<span class="chip"><i data-i="paperclip"></i>This email has 2 attachments</span>';
+  var X = '<span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>';
+  function btn(t, k, sm) { return '<span class="btn' + (sm ? ' btn-sm' : '') + (k ? ' btn-' + k : '') + '">' + t + '</span>'; }
+  function two(t, s) { return '<span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + s + '</span></span>'; }
+  function cls(c) { return c ? ' ' + c : ''; }
+
+  function ends(m) { return m.code ? btn('Copy code', 'primary', 1) + btn('Reply', '', 1) : btn('Reply', 'quiet', 1); }
+  function row(m, o) {
+    o = o || {};
+    return '<div class="row row-float card tap is-new' + cls(o.form || 'glass') + (o.lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' +
+      two(m.from, m.subj) + '<span class="row-end">' + ends(m) + '</span></div>';
+  }
+  var other = '<div class="row row-float glass card tap"><i data-i="bell"></i>' + two('Bin day is tomorrow', 'Reminder, 08:00') + '<span class="row-end"><span class="row-time">now</span></span></div>';
+  var other2 = '<div class="row row-float glass card tap"><i data-i="timer"></i>' + two('Pasta', 'Ends at 18:40') + '<span class="row-end"><span class="btn btn-sm">Pause</span></span></div>';
+  function rw(icon, t) { return '<div class="row tap"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + t + '</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>'; }
+
+  /* The content of the sheet: the same for the sheet and the large form. */
+  function content(m, o) {
+    var meta = '';
+    if (m.code) {
+      var more = o.open
+        ? '<span class="btn btn-quiet btn-sm"><i data-i="caret-down" style="transform:rotate(180deg)"></i>Show less</span>'
+        : '<span class="btn btn-quiet btn-sm"><i data-i="caret-down"></i>Show more</span>';
+      meta = '<div class="mail-meta">' + more + (m.att ? CHIP : '') + '</div>';
+    }
+    var rows = (m.code ? '' : '') + '<div class="list inset">' + rw('sparkle', 'Summarise') + rw('chat', 'Ask a question') + (m.code ? rw('reply', 'Reply') : '') + '</div>';
+    return '<span class="t-heading">' + m.subj + '</span>' +
+      '<div class="mail-body">' + (m.code && !o.open ? '<div class="cut">' + m.body + '</div>' : m.body) + '</div>' + meta +
+      '<span class="btn btn-primary btn-lg btn-block">' + (m.code ? 'Copy code' : 'Reply') + '</span>' + rows;
+  }
+  function head(m, x) { return (x || '') + '<div class="sheet-head"><i data-i="mail"></i><span class="t-strong grow">' + m.from + '</span><span class="row-time">' + m.time + '</span></div>'; }
+
+  function stack(cap, inner, w) { return '<div class="stack"' + (w ? ' style="width:' + w + 'px"' : '') + '><span class="cap-under cap-r">' + cap + '</span>' + inner + '</div>'; }
+  function vp(mode, size, list, sheet) {
+    return '<div class="vp backdrop ' + mode + ' ' + size + '"><div class="page-in"><div class="list float">' + list + '</div></div>' +
+      (sheet ? '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick">' + sheet + '</div></div>' : '') + '</div>';
+  }
+  var mA = { from: A.from, subj: A.subj, time: A.time, body: A.body, code: true, att: true };
+  var mB = { from: B.from, subj: B.subj, time: B.time, body: B.body, code: false, att: false };
+
+  function fill(id, fn) { var d = document.getElementById(id); d.dataset.m = ''; d.innerHTML = fn; }
+  var modeOf = function () { return 'light'; };
+
+  /* The demos are shown in light and in dark by page.js, so the viewports take the mode of their stage: they sit on the
+     stage's own backdrop. A viewport here uses .backdrop without a mode class and so inherits the stage. */
+  function vpi(size, list, sheet) { return vp('', size, list, sheet).replace('backdrop  ', 'backdrop '); }
+
+  fill('d-rows', '<div class="opts">' +
+    stack('1. With a code: Copy code and Reply', vpi('vp-r vp-s', row(mA) + other)) +
+    stack('2. Without a code: Reply only, quiet', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
+
+  fill('d-sheets', '<div class="opts">' +
+    stack('3. With a code, text cut, Show more', vpi('vp-s vp-s3', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, {}))) +
+    stack('4. After Show more: whole text, Show less', vpi('vp-s vp-s4', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { open: 1 }))) + '</div>');
+
+  fill('d-nocode', '<div class="opts">' +
+    stack('5. To confirm: Reply is primary when there is no code', vpi('vp-s vp-s5', row(mB, { lifted: 1 }) + other + other2, head(mB, X) + content(mB, {}))) + '</div>');
+
+  fill('d-big', '<div class="opts">' +
+    stack('6. Large in place, in its list, 10 seconds',
+      '<div class="list float">' + other +
+      '<div class="glass card card-big is-new">' + head(mA).replace('sheet-head', 'card-head') + content(mA, {}) + '</div>' + other2 + '</div>', 380) + '</div>');
+
+  fill('d-ctx', '<div class="opts">' +
+    stack('7. Plain, inside a glass column', '<div class="glass col-g">' + row(mA, { form: 'card-plain' }) + row(mB, { form: 'card-plain' }) + '</div>', 380) +
+    '<div class="stack grow" style="min-width:300px;max-width:600px"><span class="cap-under">8. Inline in a chat</span><div class="surface" style="padding:var(--s-3)"><div class="chat">' +
+      '<div class="bubble me">Read my new email</div><div class="bubble">One new email, from Northwind Bank.</div>' +
+      '<div class="row row-float surface card card-inline tap"><i data-i="mail"></i>' + two(mA.from, mA.subj) + '<span class="row-end">' + ends(mA) + '</span></div>' +
+    '</div></div></div></div>');
+})();
+</script>
+<script src="../lib/page.js"></script>
+</body>
+</html>
