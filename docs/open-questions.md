@@ -130,6 +130,13 @@ the owner.
     it has taken what it needs from the trial's canvas glass.
     [repository]
 
+13. Reading: "the canvas effect looks way better on our own elements"
+    means that the owner chose the canvas for the glass on Linux. "If the
+    operating system supports blurring behind the window, we should be
+    see-through; where it does not, we show our own background" is what
+    the design already says, so nothing changed there. [glass], [desktop],
+    [clients]
+
 ## 1. Now
 
 None at the moment.
@@ -138,21 +145,14 @@ None at the moment.
 
 ### Described screens
 
-13. Which base components does the catalog hold at the first release, and
+14. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-14. How is what a person enters in a composed card checked and sent back to
+15. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-15. Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
-   or one canvas that draws the blur on the graphics card? The owner
-   chooses after the first build task. Feedback of 2 December 2026: on
-   the owner's machine the CSS glass over the figure looks the nicest and
-   the canvas glass a bit less nice. The owner wants to see the CSS glass
-   for the whole application, with the desktop shining through, in a
-   third release candidate before choosing. [desktop], [glass], [clients]
 16. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 
