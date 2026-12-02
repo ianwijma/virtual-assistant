@@ -67,7 +67,7 @@
       '<span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
   }
   function chatBar(cls, off) {
-    return '<div class="chat-dock ' + cls + '"><div class="glass field-bar chat-bar"><span class="rb rb-sm" title="Start a call">' + ic('mic') + '</span>' +
+    return '<div class="chat-dock ' + cls + '"><div class="glass field-bar chat-bar"><span class="rb rb-sm' + (off ? ' is-disabled' : '') + '" title="Start a call">' + ic('mic') + '</span>' +
       '<div class="field field-round' + (off ? ' is-disabled' : '') + '"><span class="field-text"><span class="ph">' + (off ? 'Cannot reach home right now' : 'Message Juno') + '</span></span>' +
       '<span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
   }
@@ -153,7 +153,7 @@
     frame(390, 844, .6, P, phoneEmpty(), 'Empty', [
       'One short sentence in the middle of the room. Typing or the microphone starts the conversation.']),
     frame(390, 844, .6, P, phoneOut(), 'Home out of reach', [
-      'The banner, one line in the danger colour after the last bubble, and the chat bar off. A bubble that was not sent keeps its note and a small Try again button.'])
+      'The banner, one line in the danger colour after the last bubble, and the chat bar off, its microphone too, since home cannot be reached. A bubble that was not sent keeps its note and a small Try again button.'])
   ]));
 
   groups.push(group('Medium 820 × 1100', 'Going into the third level turns the side bar into a rail of icons.', [

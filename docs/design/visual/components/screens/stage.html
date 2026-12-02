@@ -51,13 +51,13 @@
     var top = topZone + (avail - h) / 2;
     var dot = o.dot || (o.state === 'Muted' ? 'danger' : o.state === 'Closing' ? 'neutral' : 'accent');
     var state = o.state || 'Listening';
-    var headIn = '<div class="call-head is-wide' + (lg ? ' is-far' : '') + '"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot ' + dot + '"></span><span>' + state + '</span></span></div>' + who(o.person, o.menu) + '</div>';
+    var stateLine = o.out ? '' : '<span class="call-state"><span class="dot ' + dot + '"></span><span>' + state + '</span></span>';
+    var headIn = '<div class="call-head is-wide' + (lg ? ' is-far' : '') + '"><div class="call-id"><span class="call-name">Juno</span>' + stateLine + '</div>' + who(o.person, o.menu) + '</div>';
     var head = o.personal
-      ? '<div class="half-tools"><span class="btn btn-icon" title="Show the side bar">' + ic('list') + '</span>' + headIn + '</div>'
+      ? '<div class="half-tools' + (o.open ? ' is-over' : '') + '"><span class="btn btn-icon' + (o.open ? ' is-pressed' : '') + '" title="' + (o.open ? 'Hide' : 'Show') + ' the side bar">' + ic('list') + '</span>' + headIn + '</div>'
       : '<div class="half-head">' + headIn + '</div>';
     var mic = o.muted ? rb('micoff', 'Muted', lg, 'is-muted') : rb('mic', 'Mute', lg, o.off ? 'is-disabled' : '');
-    var ccBtn = lg ? '<span class="rb-item"><span class="rb rb-lg' + (o.line ? ' is-on' : '') + '">' + ic('cc') + '</span><span class="rb-cap">Captions</span></span>'
-      : '<span class="rb-item"><span class="rb rb-sm' + (o.line ? ' is-on' : '') + '">' + ic('cc') + '</span></span>';
+    var ccBtn = '<span class="rb-item"><span class="rb' + (lg ? ' rb-lg' : '') + (o.line ? ' is-on' : '') + (o.off ? ' is-disabled' : '') + '">' + ic('cc') + '</span><span class="rb-cap">Captions</span></span>';
     var line = o.line ? '<div class="call-line' + (lg ? ' is-far' : '') + '"><span class="old">The pasta timer has seven</span> minutes left.</div>' : '';
     var half = '<div class="half' + (o.hide ? ' is-full' : '') + '">' + head + fig(o.still || 'listening', h, top, o.dark) +
       '<div class="call-cc-dock">' + ccBtn + '</div>' +
@@ -123,17 +123,17 @@
       '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 9:38.</span><span class="btn btn-sm">Try again</span></div><div class="pushed stage-room">' +
       stage(1280, 800 - 44, { out: 1, still: 'puzzled', off: 1 }) + '</div>', 'Home out of reach',
       ['The banner runs across the top and pushes the stage down; the stage is a little shorter, not covered.',
-       'The figure has the puzzled tilt. Only Chat works: Mute and End are off, and the chat bar says it cannot reach home.'])
+       'The figure has the puzzled tilt. The device does not listen, so there is no state line. Only Chat works: Mute, End and Captions are off, and the chat bar says it cannot reach home.'])
   ]]);
 
   groups.push(['Laptop 1440 × 900, personal, compact', [
     frame(1440, 900, .55, PL, stage(1440, 900, { personal: 1, chat: TALK }), 'The stage with the side-bar button',
       ['A personal screen: no side bar on the stage. The button at the very top left (the “list” icon) shows it; the call header sits to its right.',
-       'Compact density: round buttons are 64, the column is 400 wide (30% of 1440 is 432, capped at 400).']),
-    frame(1440, 900, .55, PL, stage(1440, 900, { personal: 1, chat: TALK }) +
-      '<div class="slide-layer"><div class="sheet-dim no-blur"></div><div class="slide-panel">' + sidebar() + '</div></div>', 'The side bar slid in over the stage',
-      ['The side bar slides in from the left over the stage, as thick glass, 12 in from the edges. The stage behind is dimmed as a sheet dims a page (page colour at 55%, a slight blur).',
-       'A touch outside the panel, or the button, hides it again.'])
+       'Compact density: round buttons are regular, 40 (the large 64 is the household tablet’s), the column is 400 wide (30% of 1440 is 432, capped at 400).']),
+    frame(1440, 900, .55, PL, stage(1440, 900, { personal: 1, chat: TALK, open: 1 }) +
+      '<div class="slide-layer"><div class="sheet-dim"></div><div class="slide-panel">' + sidebar() + '</div></div>', 'The side bar slid in over the stage',
+      ['The side bar slides in from the left over the stage, as thick glass, 12 in from the edges, starting below the button. The stage behind is dimmed as a sheet dims a page (page colour at 55%, a slight blur).',
+       'The button stays above the dim layer, drawn pressed (on). A touch on it, or outside the panel, hides the side bar again.'])
   ]]);
 
   groups.push(['Monitor 2560 × 1440', [

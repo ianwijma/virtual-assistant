@@ -26,9 +26,12 @@ drawn on their pages (2 December 2026).
   [phone](phone.md), [tablet](tablet.md),
   [assistant visuals](assistant-visuals.md) and
   [components](components.md).
-- **Each is drawn at the four sizes of the design,** and at one medium
-  width: a phone of 390 wide, a medium screen of 820 wide, a tablet of
-  1280 by 800, a laptop of 1440 by 900 and a monitor of 2560 by 1440.
+- **Across the four pages the screens are drawn at** a phone of 390
+  wide, medium widths of 600 and 820, a tablet of 1280 by 800, a laptop
+  of 1440 by 900 and a monitor of 2560 by 1440. The call is drawn only on
+  the phone, since it exists below 600; the stage from 600 up. The
+  household tablet's size is on the stage page only, since the assistant
+  screen and the chat at that width are those of the laptop.
 - **The screens draw the real figure.** The butterfly, the default
   assistant, stands in for every character. The pictures are stills of
   the built figure, in
