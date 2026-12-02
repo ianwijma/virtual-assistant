@@ -1,0 +1,214 @@
+<!doctype html>
+<!--
+  Board: the Timers area of the phone app, four designs of one screen (A sections, B one kind at a time,
+  C now and what is coming, D start quickly). Same sample content in all four, drawn from the real components.
+  Nothing here is decided. See ../phone.md.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timers area: four designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../mockups/mockup.css">
+<style>
+  /* Layout only. Every part inside a frame is its real component. Tokens as in the phone mockup, frame 300 wide. */
+  body { margin: 0; background: var(--bg); color: var(--text); }
+  .board { max-width: 1320px; margin: 0 auto; padding: 24px 20px 32px; display: flex; flex-direction: column; gap: 20px; }
+  .board > header { display: flex; flex-direction: column; gap: 4px; position: relative; }
+  .board > header h1 { font: var(--type-title); margin: 0; }
+  .board > header p { font: var(--type-label); color: var(--text-2); margin: 0; max-width: 80ch; }
+  .theme { position: absolute; right: 0; top: 0; }
+  .row4 { display: grid; grid-template-columns: repeat(4, 300px); gap: 24px 20px; justify-content: center; align-items: start; }
+  .opt { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .opt h2 { font: var(--type-heading); margin: 0; display: flex; gap: 8px; align-items: baseline; }
+  .opt h2 b { font: var(--type-title); color: var(--accent); }
+  .opt p { font: var(--type-label); color: var(--text-2); margin: 0; }
+
+  .frame.pm { width: 300px; height: 820px; border-radius: 32px;
+    --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+    --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
+    --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+    --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+    --type-caption: 500 9px/12px var(--font-sans);
+    --top-inset: var(--s-3); }
+  .frame.pm .row { padding-inline: 10px; gap: 6px; }
+  .frame.pm .top-bar { --top-title-w: 46cqw; }
+  .frame.pm .tab-all { flex: .75; }
+  .frame.pm .tab { letter-spacing: -.02em; }
+  .frame.pm .tab-div { margin-inline: 0; }
+  .frame.pm .tab-n { min-width: 13px; height: 13px; font-size: 8px; line-height: 13px; top: 0; inset-inline-start: 0; }
+  .frame.pm .top-dock { top: 30px; }
+  .frame.pm .tl { --tl-t: 34px; }
+  .sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
+  .pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+  .pb.tabs { padding-bottom: var(--tab-bar-space); }
+  .pb > * { min-width: 0; max-width: 100%; flex: none; }
+  .pb .list.float { display: flex; flex-direction: column; gap: var(--s-2); }
+  .pb .label { padding-top: var(--s-2); }
+
+  .row .row-sub { white-space: normal; overflow: visible; }
+  .row .row-title { white-space: normal; }
+  /* A: the New button floats above the tab bar. */
+  .fab-dock { position: absolute; right: var(--s-3); bottom: calc(var(--tab-bar-space) + var(--s-2)); z-index: 4; }
+  .fab-dock .btn { border-radius: 999px; box-shadow: var(--shadow-2); padding-inline: var(--s-4); }
+  /* B: the large card's line under the head. */
+  .card-big .card-sub { font: var(--type-label); color: var(--text-2); margin-top: calc(var(--s-2) * -1); }
+  .card-big .actions { flex-wrap: wrap; }
+  .card-big .actions .btn { padding-inline: var(--s-3); }
+  /* D: quick-start chips and the compact rows. */
+  .quick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .quick .chip.pick { flex: 1 1 auto; justify-content: center; }
+  .frame.pm.dense { --row-h: 32px; }
+  .frame.pm.dense .pb { gap: var(--s-1); }
+  .frame.pm.dense .pb .list.float { gap: var(--s-1); }
+  .frame.pm.dense .pb .label { padding-top: var(--s-1); }
+</style>
+</head>
+<body class="va light">
+<div class="board">
+<header>
+  <h1>Timers area: four designs</h1>
+  <p>One screen of the phone app: a household's timers, alarms and reminders, and where one is made by hand. Same content in all four, drawn from the real components.</p>
+  <span class="segmented theme"><span class="is-on" data-t="light"><span>Light</span></span><span data-t="dark"><span>Dark</span></span></span>
+</header>
+
+<div class="row4" id="row4">
+
+<!-- A -->
+<div class="opt">
+  <h2><b>A</b> Sections</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="label">Timers</div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40 · Kitchen tablet</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea</span><span class="row-sub">Paused at 02:10 · Alex's phone</span></span><span class="row-end"><span class="btn btn-sm">Resume</span></span></div>
+      </div>
+      <div class="label">Alarms</div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Wake up</span><span class="row-sub">07:00 · Every weekday</span></span><span class="row-end"><span class="toggle is-on"></span></span></div>
+        <div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Market</span><span class="row-sub">09:00 · Saturday</span></span><span class="row-end"><span class="toggle"></span></span></div>
+      </div>
+      <div class="label">Reminders</div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out</span><span class="row-sub">Today</span></span><span class="row-end"><span class="row-time">20:00</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call the dentist</span><span class="row-sub">Tomorrow</span></span><span class="row-end"><span class="row-time">9:00</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Water the plants</span><span class="row-sub">Every Sunday</span></span><span class="row-end"><span class="row-time">10:00</span></span></div>
+      </div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title" style="text-align:center">Timers</span><span class="top-end"></span></div></div>
+    <div class="fab-dock"><span class="btn btn-primary btn-lg"><i data-i="plus"></i>New</span></div>
+    <!--TABS-->
+  </div>
+  <p>One stream with three section labels. Every item is a card row. One accent New button offers the three kinds.</p>
+</div>
+
+<!-- B -->
+<div class="opt">
+  <h2><b>B</b> One kind at a time</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <span class="segmented segmented-block"><span class="is-on">Timers</span><span>Alarms</span><span>Reminders</span></span>
+      <div class="glass card card-big">
+        <div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">ends 18:40</span></div>
+        <div class="card-sub">Kitchen tablet</div>
+        <div class="card-num">04:32</div>
+        <div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div>
+      </div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea</span><span class="row-sub">Paused at 02:10 · Alex's phone</span></span><span class="row-end"><span class="btn btn-sm">Resume</span></span></div>
+      </div>
+      <span class="btn btn-quiet btn-block"><i data-i="plus"></i>New timer</span>
+    </div>
+    <div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title" style="text-align:center">Timers</span><span class="top-end"></span></div></div>
+    <!--TABS-->
+  </div>
+  <p>A segmented control picks the kind. Timers: the running one large, the paused one as a row, a quiet New timer under them.</p>
+</div>
+
+<!-- C -->
+<div class="opt">
+  <h2><b>C</b> Now, then what is coming</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="label">Now</div>
+      <div class="glass card card-big">
+        <div class="card-head"><i data-i="timer"></i><span class="t-strong grow">Pasta</span><span class="row-time">ends 18:40</span></div>
+        <div class="card-sub">Kitchen tablet</div>
+        <div class="card-num">04:32</div>
+        <div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div>
+      </div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea</span><span class="row-sub">Paused at 02:10 · Alex's phone</span></span><span class="row-end"><span class="btn btn-sm">Resume</span></span></div>
+      </div>
+      <div class="label">Coming up</div>
+      <div class="tl">
+        <div class="tl-day is-first"><span></span><span class="tl-rail"></span><div class="label day">Today</div></div>
+        <div class="tl-item is-soon"><span class="tl-t">20:00</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out</span><span class="row-sub">Reminder</span></span></div></div>
+        <div class="tl-day"><span></span><span class="tl-rail"></span><div class="label day">Tomorrow</div></div>
+        <div class="tl-item is-soon"><span class="tl-t">07:00</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Wake up</span><span class="row-sub">Alarm · Every weekday</span></span></div></div>
+        <div class="tl-item is-soon"><span class="tl-t">9:00</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call the dentist</span><span class="row-sub">Reminder</span></span></div></div>
+        <div class="tl-item is-soon"><span class="tl-t">09:00</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Market</span><span class="row-sub">Saturday · Alarm, off</span></span></div></div>
+        <div class="tl-item is-soon is-last"><span class="tl-t">10:00</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Water the plants</span><span class="row-sub">Every Sunday · Reminder</span></span></div></div>
+      </div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title" style="text-align:center">Timers</span><span class="top-end"></span></div></div>
+    <!--TABS-->
+  </div>
+  <p>What runs now on top, large. Below it, alarms and reminders in time order on the rail. An alarm that is off is dimmed.</p>
+</div>
+
+<!-- D -->
+<div class="opt">
+  <h2><b>D</b> Start quickly</h2>
+  <div class="frame pm dense backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="quick"><span class="chip pick">1 min</span><span class="chip pick">5 min</span><span class="chip pick">10 min</span><span class="chip pick">15 min</span><span class="chip pick"><i data-i="plus"></i>Custom</span></div>
+      <div class="label">Running</div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta · 04:32</span><span class="row-sub">Ends at 18:40 · Kitchen tablet</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea · 02:10</span><span class="row-sub">Paused · Alex's phone</span></span><span class="row-end"><span class="btn btn-sm">Resume</span></span></div>
+      </div>
+      <div class="label">Alarms and reminders</div>
+      <div class="list float">
+        <div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Wake up</span><span class="row-sub">07:00 · Every weekday</span></span><span class="row-end"><span class="toggle is-on"></span></span></div>
+        <div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Market</span><span class="row-sub">09:00 · Saturday</span></span><span class="row-end"><span class="toggle"></span></span></div>
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out</span><span class="row-sub">Today</span></span><span class="row-end"><span class="row-time">20:00</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call the dentist</span><span class="row-sub">Tomorrow</span></span><span class="row-end"><span class="row-time">9:00</span></span></div>
+        <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Water the plants</span><span class="row-sub">Every Sunday</span></span><span class="row-end"><span class="row-time">10:00</span></span></div>
+      </div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>All</span></span></span><span class="top-title" style="text-align:center">Timers</span><span class="top-end"></span></div></div>
+    <!--TABS-->
+  </div>
+  <p>Quick-start chips on top start a timer in one touch. Running timers, then alarms and reminders in one compact section.</p>
+</div>
+
+</div>
+</div>
+<script src="../components/lib/icons.js"></script>
+<script>
+  var TABS = '<div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>';
+  document.getElementById('row4').innerHTML = document.getElementById('row4').innerHTML.split('<!--TABS-->').join(TABS);
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    var n = e.getAttribute('data-i');
+    e.outerHTML = '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[n] || '') + '</svg>';
+  });
+  function setTheme(t) {
+    document.body.classList.remove('light', 'dark'); document.body.classList.add(t);
+    document.querySelectorAll('.frame').forEach(function (f) { f.classList.remove('light', 'dark'); f.classList.add(t); });
+    document.querySelectorAll('.theme > span').forEach(function (s) { s.classList.toggle('is-on', s.dataset.t === t); });
+  }
+  document.querySelectorAll('.theme > span').forEach(function (s) { s.addEventListener('click', function () { setTheme(s.dataset.t); }); });
+  var q = /theme=(dark|light)/.exec(location.search); if (q) setTheme(q[1]);
+  document.querySelectorAll('.tab-bar').forEach(function (b) {
+    var on = b.querySelector('.tab.is-on'); if (!on) return;
+  });
+</script>
+</body>
+</html>

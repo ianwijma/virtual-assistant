@@ -11,11 +11,15 @@ Status: draft. Only the outline is decided.
   the server.
 - **An entry is like a note in Google Keep.** It is either a list of
   items that can be ticked off, or plain text.
-- **A note can be turned into a checklist and back.** Each line of the
-  note becomes one item. Turning a checklist back into a note keeps which
-  items were ticked, so turning it into a checklist again shows the same
-  ticks. The server stores that memory of the ticks with the entry. The
-  switch is the "Kind" of the note card's edit view, see
+- **A checklist and a note are one kind of entry.** In a checklist every
+  line is an item that can be ticked. An entry can be switched between
+  the two at any time. Each line of a note becomes one item. The ticks
+  are kept when it is switched to a note and back, so a switch by
+  mistake loses nothing: turning it into a checklist again shows the
+  same ticks. The server stores that memory of the ticks with the entry.
+  Where the switch is: for a checklist, in the menu of the open entry,
+  see [lists and timers screens](../../visual/lists-and-timers.md); for
+  a note, also the "Kind" of the note card's edit view, see
   [components](../../visual/components.md#note-card).
 - Lists are shown and edited in every client, as a screen described with
   [A2UI](../a2ui.md).
@@ -41,9 +45,3 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
-
-## Open questions
-
-- Where does a checklist get the switch that turns it into a note? The
-  note has "Kind" in its edit view, but the checklist's sheet has no edit
-  view. This is for the lists and timers screens thread.

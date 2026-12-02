@@ -9,7 +9,7 @@ all 37 composed components (the folded call counts as its own, drawn on
 the Call controls page) and the four cards of the A2UI catalog that had no
 design (email, note, feedback preview and media player), which the owner
 chose from previews. The five mockups are drawn from both levels, and
-the owner has agreed to the redraw. Level 3, the screens, is next. The
+the owner has agreed to the redraw. Level 3, the screens, has begun with the lists and timers areas. The
 base components inside a card are designed in a thread of their own. The
 films of the composed components beyond the two made are still to come.
 
@@ -109,6 +109,16 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Note card](composed/note-card.html) | A2UI cards | A note as a row and as a sheet: the title, the lines on one plain block, who changed it and when, with Edit and Send to a device. Edit turns the sheet into fields, with Note and Checklist as its kind. | Approved |
 | [Feedback preview](composed/feedback-preview.html) | A2UI cards | A bug report or a suggestion as the issue will be, for the admin who reviews it: the person's words, what is attached automatically, the recent logs, and Create issue. Attached facts and logs can be removed first. | Approved |
 | [Media player](composed/media-player.html) | A2UI cards | Audio and video as a row and as a sheet: the picture, a time slider, Previous, play or pause and Next, and a volume slider. A touch on the left or right half of the picture skips 10 seconds. | Approved |
+
+## The screens
+
+Level 3. A page holds the screens of one area, each in a frame, with a
+note for whoever builds it.
+
+| Page | What it holds | State |
+|---|---|---|
+| [Lists](screens/lists.html) | The lists area: fourteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+| [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
 
 ## How the core components move
 
