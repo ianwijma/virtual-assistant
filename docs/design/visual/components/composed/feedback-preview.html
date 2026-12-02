@@ -6,12 +6,10 @@
 <title>Feedback preview</title>
 <link rel="stylesheet" href="composed.css">
 <link rel="stylesheet" href="../lib/page.css">
-<link rel="stylesheet" href="card.css">
-<link rel="stylesheet" href="feedback-preview.css">
 <style>
   /* This page only. */
   .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
-  .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+  .page-in { position: absolute; inset: var(--s-3) var(--s-3) auto var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .vp-row { width: 440px; height: 76px; }
   .vp-sheet { width: 440px; height: 590px; }
@@ -101,12 +99,12 @@
   <p>Removing asks no question: the line goes at once and one quiet line under the facts, in secondary text, says what went and offers <b>Undo</b>, a core link. Nothing else on the sheet moves. Only attachments and logs can be removed: the title and the words of the person are shown as they were written and cannot be edited here.</p>
   <div class="demo" data-ground="bare" data-density="compact">
     <div class="opts">
-      <div class="stack"><span class="cap-under">A fact removed: the Device line is gone</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+      <div class="stack"><span class="cap-under">A fact removed: the Device line is gone, and the Tablet chip with it (Undo brings both back)</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
         <div class="sheet glass-thick">
           <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
           <div class="sheet-head"><i data-i="bug"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
           <div class="doc">
-            <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+            <div class="meta"><span class="chip accent">Bug</span><span class="chip">From Sam</span></div>
             <span class="t-heading">Timer keeps ringing after I say stop</span>
             <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
             <hr class="divider">
@@ -130,7 +128,7 @@
 <section class="spec">
   <h2>Removing from the logs</h2>
   <p><b>Open</b> shows the logs in full <b>in place of the report</b>, in the same sheet: a core <b>back link</b> "Report" above the title "Recent logs", and the X. The lines scroll inside the sheet, which grows to at most 85% of the screen, with the usual fade at the cut-off. At the foot sits one quiet, danger-coloured, words-only button, <b>Remove all logs</b>. Removing a line, or all of them, asks no question either: back on the report a quiet line says how many lines went and offers Undo. The excerpt under the head line is cut from what is left.</p>
-  <p><b>Drawn: with a pointer.</b> Pointing at a line, or giving it focus, shows a small quiet X at its end (one line is drawn pointed at). <b>On touch</b> a line is held or swiped to remove it; this is only named here, not drawn. Lines are one line each and cut with an ellipsis; the full text is in the issue.</p>
+  <p><b>Drawn: with a pointer.</b> Every line has a small quiet X button at its end, visible at rest, so it works by touch and by keyboard; pointing at a line, or giving it focus, highlights it (one line is drawn pointed at). Long lines wrap in full, so nothing sensitive is hidden by a cut.</p>
   <div class="demo" data-ground="bare" data-density="compact">
     <div class="opts">
       <div class="stack"><span class="cap-under">The logs opened: one line pointed at</span><div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
@@ -139,21 +137,21 @@
           <div class="logs-top"><span class="back"><i data-i="caret-left"></i>Report</span></div>
           <span class="t-heading">Recent logs</span>
           <div class="sheet-scroll"><div class="logfull">
-            <div class="logline"><span class="t">14:19:41 audio device opened</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:44 wake word heard</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:46 voice: set a pasta timer</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:46 timer 1 created, 9 min</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:47 card shown: timer 1</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:52 clipboard changed (text)</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:55 mail: new message, “Your parcel”</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:19:58 timer 1 ringing</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline is-hover"><span class="t">14:20:01 stop requested (voice)</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:01 card dismissed</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:03 audio still playing …</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:06 timer 1 ringing</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:09 audio still playing …</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:11 timer 1 stopped</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
-            <div class="logline"><span class="t">14:20:11 audio closed</span><span class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></span></div>
+            <div class="logline"><span class="t">14:19:41 audio device opened</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:44 wake word heard</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:46 voice: set a pasta timer</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:46 timer 1 created, 9 min</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:47 card shown: timer 1</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:52 clipboard changed (text)</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:55 mail: new message from Northwind Bank, subject “Your sign-in code”, 2 attachments</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:19:58 timer 1 ringing</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline is-hover"><span class="t">14:20:01 stop requested (voice)</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:01 card dismissed</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:03 audio still playing …</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:06 timer 1 ringing</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:09 audio still playing …</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:11 timer 1 stopped</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
+            <div class="logline"><span class="t">14:20:11 audio closed</span><button type="button" class="btn btn-quiet btn-icon btn-sm" aria-label="Remove line"><i data-i="x"></i></button></div>
           </div></div>
           <span class="btn btn-quiet btn-danger logs-all">Remove all logs</span>
         </div>
@@ -255,7 +253,7 @@
 
 <section class="spec">
   <h2>Large in place</h2>
-  <p>A feedback preview that was asked for, for example when an admin opens the report from its notification, grows <b>in its place in the list</b> for <b>ten seconds</b> and shows the content of its sheet, with the same remove buttons. Nothing is dimmed, nothing is modal, there is no X, and then it folds back into a row.</p>
+  <p>A feedback preview that was asked for, for example "show me the new bug report", grows <b>in its place in the list</b> for <b>ten seconds</b> and shows the content of its sheet, with the same remove buttons. Nothing is dimmed, nothing is modal, there is no X, and then it folds back into a row.</p>
   <div class="demo" data-ground="bare" data-density="roomy">
     <div class="stack" style="width:380px"><span class="cap-under">A bug report, in a list</span><div class="list float">
       <div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bin day is tomorrow</span><span class="row-sub">Reminder, 08:00</span></span><span class="row-end"><span class="row-time">now</span></span></div>
@@ -295,7 +293,7 @@
     <tr><td>Logs head line</td><td><code>type-label</code>, <code>text-2</code>; <code>btn-quiet btn-sm</code> Open at its end</td><td>min height <code>control-h-sm</code></td></tr>
     <tr><td>Removed line</td><td><code>type-label</code>, <code>text-2</code>; the core <code>link</code> Undo</td><td>gap <code>s-2</code></td></tr>
     <tr><td>Logs opened: sheet height</td><td>the sheet, scrolling inside</td><td>at most 85% of the screen</td></tr>
-    <tr><td>Log line</td><td><code>type-mono</code>, <code>text-2</code>; <code>r-sm</code>; X <code>btn-quiet btn-icon btn-sm</code> on pointing or focus</td><td>min height <code>control-h-sm</code></td></tr>
+    <tr><td>Log line</td><td><code>type-mono</code>, <code>text-2</code>; <code>r-sm</code>; text wraps; X <code>btn-quiet btn-icon btn-sm</code>, a real button "Remove line", visible at rest</td><td>min height <code>control-h-sm</code></td></tr>
     <tr><td>Back link</td><td>the core <code>back</code>, "Report"</td><td></td></tr>
     <tr><td>Remove all logs</td><td><code>btn-quiet btn-danger</code>, words only</td><td>centred at the foot</td></tr>
     <tr><td>Where it goes</td><td><code>type-label</code>, <code>text-2</code>; the repository in <code>text</code></td><td></td></tr>
@@ -306,7 +304,7 @@
 <section class="spec">
   <h2>Where it is used</h2>
   <ul class="rules">
-    <li><b>The admin panel:</b> a report that has arrived is a compact row in the list of notifications; Review opens the sheet. There the admin can remove attached facts and logs before sending.</li>
+    <li><b>The admin panel:</b> a report that has arrived is a compact row in the list of notifications; Review opens the sheet; the large form shows only when a person asks for the report ("show me the new bug report"). There the admin can remove attached facts and logs before sending.</li>
     <li><b>Described screens:</b> the preview of the GitHub issue exactly as it will be created, before an admin sends it, with what the admin removed already left out.</li>
   </ul>
 </section>

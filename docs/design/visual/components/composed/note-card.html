@@ -5,15 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Note card</title>
 <link rel="stylesheet" href="composed.css">
-<link rel="stylesheet" href="note-card.css">
 <link rel="stylesheet" href="../lib/page.css">
 <style>
   /* This page only. */
   .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
-  .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+  .page-in { position: absolute; inset: var(--s-3) var(--s-3) auto var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
   .vp-s { width: 100%; max-width: 380px; height: 560px; }
   .vp-t { width: 100%; max-width: 380px; height: 780px; }
-  .vp-l { width: 100%; max-width: 380px; height: 480px; }
   .opts { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
   .col-w { max-width: 520px; }
 </style>
@@ -24,19 +22,19 @@
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
   <h1>Note card <span class="state">Approved</span></h1>
-  <p>The card of one note, the plain-text entry of Lists. The closed row has a pen, the title, who wrote it and when, and two small buttons: edit, and send to a device. A touch lifts it into a sheet that shows the note on one plain block, with the same two actions in words. It is the checklist card's sibling, and in the edit sheet a note can be turned into a checklist and back.</p>
+  <p>The card of one note, the plain-text entry of Lists. The closed row has a pen, the title, who last changed it and when, and two small buttons: edit, and send to a device. A touch lifts it into a sheet that shows the note on one plain block, with the same two actions in words. It is the checklist card's sibling, and in the edit sheet a note can be turned into a checklist and back.</p>
   <div class="page-tools"></div>
 </header>
 
 <section class="spec">
   <h2>Compact row</h2>
-  <p>The core card row. The second line says who wrote the note and when. Beside the checklist's row the two are siblings: same icon place, same two lines, same height.</p>
+  <p>The core card row. The second line says who last changed the note and when. Beside the checklist's row the two are siblings: same icon place, same two lines, same height.</p>
   <div class="demo" data-ground="bare" data-k="row"></div>
 </section>
 
 <section class="spec">
   <h2>Opened sheet</h2>
-  <p>The card sheet. The title is in the header with the X, the note is one plain block with a rule between its lines, and the author line closes the block. <b>Edit</b> is the one primary button; <b>Send to a device</b> is quiet. Both have an icon before the words.</p>
+  <p>The card sheet. The title is in the header with the X, the note is one plain block with a rule between its lines, and one last line closes the block: who last changed the note and when, as in the row ("Sam, 2 h ago"). <b>Edit</b> is the one primary button; <b>Send to a device</b> is quiet. Both have an icon before the words.</p>
   <div class="demo" data-ground="bare" data-k="sheet"></div>
 </section>
 
@@ -90,7 +88,7 @@
     <tr><td>Sheet</td><td colspan="3">The card sheet, see <a href="sheet.html">Sheet</a>; at most 85% of the screen high, then the block scrolls</td></tr>
     <tr><td>Block: padding; space between parts; corner</td><td><code>s-4</code>; <code>s-3</code>; <code>r-md</code></td><td>16 / 12 / 12</td><td>16 / 12 / 12</td></tr>
     <tr><td>A line of the note: padding above and below</td><td><code>s-2</code>, a hairline <code>line</code> between lines</td><td>8</td><td>8</td></tr>
-    <tr><td>Author line</td><td><code>avatar sm</code>, <code>type-label</code>, <code>text-2</code>, gap <code>s-2</code></td><td>24</td><td>24</td></tr>
+    <tr><td>Last-changed line (who changed it, when)</td><td><code>avatar sm</code>, <code>type-label</code>, <code>text-2</code>, gap <code>s-2</code></td><td>24</td><td>24</td></tr>
     <tr><td>Text field: padding</td><td><code>s-3</code></td><td>12</td><td>12</td></tr>
     <tr><td>Kind: control</td><td colspan="3">Core <a href="../core/segmented.html">segmented</a>, <code>segmented-block</code>, in a <code>field-wrap</code> labelled Kind, <code>s-3</code> from the next field</td></tr>
     <tr><td>Checklist items in the field: padding; line</td><td><code>s-3</code>; core <a href="../core/checkbox.html">round tick</a>, <code>control-h-sm</code> high</td><td>12 / 32</td><td>12 / 32</td></tr>

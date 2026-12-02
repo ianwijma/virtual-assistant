@@ -5,17 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Email card</title>
 <link rel="stylesheet" href="composed.css">
-<link rel="stylesheet" href="email-card.css">
 <link rel="stylesheet" href="../lib/page.css">
 <style>
   /* This page only. */
   .vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
-  .page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+  .page-in { position: absolute; inset: var(--s-3) var(--s-3) auto var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
   .col-g { padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
   .opts { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  .opts-col { flex-direction: column; flex-wrap: nowrap; gap: var(--s-4); }
   .vp-r { width: 380px; height: 112px; }
+  .vp-r1 { width: 380px; height: 76px; }
   .vp-s { width: 380px; }
   .vp-s3 { height: 590px; }
+  .vp-s3b { height: 645px; }
   .vp-s4 { height: 700px; }
   .vp-s5 { height: 485px; }
   .cap-r { max-width: 380px; }
@@ -38,8 +40,14 @@
 </section>
 
 <section class="spec">
+  <h2>What the row shows at each level</h2>
+  <p>The person chooses, per account, how much a new email says (see <a href="../../../technical/server/email.md">email</a>). The row follows the level. The buttons are the same wherever the row shows them.</p>
+  <div class="demo" data-ground="bare" id="d-levels"></div>
+</section>
+
+<section class="spec">
   <h2>Opened sheet</h2>
-  <p>The sender leads, the subject is the title and the text is cut after four lines, with <b>Show more</b>. Under it the attachments chip, one large primary <b>Copy code</b>, and Summarise, Ask a question and Reply as rows. Show more opens the whole text, and the row then says <b>Show less</b>. The sheet has the close button of every sheet.</p>
+  <p>The sender leads, the subject is the title and the text is cut after four lines, with <b>Show more</b>. Under it the attachments chip, one large primary <b>Copy code</b>, and Summarise, Ask a question and Reply as rows. Show more opens the whole text, and the row then says <b>Show less</b>. The sheet has the close button of every sheet. Sheet 3b is a proposal, to confirm: a fourth row, <b>Open in mail</b>.</p>
   <div class="demo" data-ground="bare" id="d-sheets"></div>
 </section>
 
@@ -96,46 +104,53 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
     from: 'Northwind Bank', subj: 'Your sign-in code', time: '9 m',
     body: 'Hello Ian,\n\nYour sign-in code is 482 913. It expires in 10 minutes. If you did not ask for it, you can ignore this email.\n\nYour March statement is attached.\n\nNorthwind Bank'
   };
-  var B = { from: 'Sam Visser', subj: 'Dinner on Friday?', time: '2 h', body: 'Hi Ian,\n\nFriday at seven, new place on Hart Street?\n\nSam' };
-  var CHIP = '<span class="chip"><i data-i="paperclip"></i>This email has 2 attachments</span>';
+  var B = { from: 'Sam Visser', subj: 'Dinner on Friday?', time: '2 h', body: 'Hi Ian,\nFriday at seven on Hart Street?\nSam' };
+  /* The sender, the subject and the body are put in as text (textContent), never as markup: see fillText(). */
+  var MSG = {};
+  function chip(n) { return '<span class="chip"><i data-i="paperclip"></i>This email has ' + n + (n === 1 ? ' attachment' : ' attachments') + '</span>'; }
   var X = '<span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>';
   function btn(t, k, sm) { return '<span class="btn' + (sm ? ' btn-sm' : '') + (k ? ' btn-' + k : '') + '">' + t + '</span>'; }
   function two(t, s) { return '<span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + s + '</span></span>'; }
   function cls(c) { return c ? ' ' + c : ''; }
 
+  /* A span that is filled with text of a message afterwards. */
+  function tx(m, f, c) { return '<span' + (c ? ' class="' + c + '"' : '') + ' data-tx="' + f + '" data-m="' + m.id + '"></span>'; }
+  function twoM(m, sub) { return '<span class="row-main">' + tx(m, 'from', 'row-title') + (sub ? '<span class="row-sub">' + sub + '</span>' : tx(m, 'subj', 'row-sub')) + '</span>'; }
+
   function ends(m) { return (m.code ? btn('Copy code', 'primary', 1) : '') + btn('Reply', '', 1); }
   function row(m, o) {
     o = o || {};
+    var main = o.least ? two('New email', o.least) : twoM(m, o.sub);
+    var end = o.least ? '<span class="row-time">' + m.time + '</span>' : ends(m);
     return '<div class="row row-float card tap is-new' + cls(o.form || 'glass') + (o.lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' +
-      two(m.from, m.subj) + '<span class="row-end">' + ends(m) + '</span></div>';
+      main + '<span class="row-end">' + end + '</span></div>';
   }
   var other = '<div class="row row-float glass card tap"><i data-i="bell"></i>' + two('Bin day is tomorrow', 'Reminder, 08:00') + '<span class="row-end"><span class="row-time">now</span></span></div>';
   var other2 = '<div class="row row-float glass card tap"><i data-i="timer"></i>' + two('Pasta', 'Ends at 18:40') + '<span class="row-end"><span class="btn btn-sm">Pause</span></span></div>';
   function rw(icon, t) { return '<div class="row tap"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + t + '</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>'; }
 
   /* The content of the sheet: the same for the sheet and the large form. */
+  /* The cut after four lines depends on the text: fillText() takes the cut off a text that fits, and with it Show more. */
   function content(m, o) {
-    var meta = '';
-    if (m.code) {
-      var more = o.open
-        ? '<span class="btn btn-quiet btn-sm"><i data-i="caret-down" style="transform:rotate(180deg)"></i>Show less</span>'
-        : '<span class="btn btn-quiet btn-sm"><i data-i="caret-down"></i>Show more</span>';
-      meta = '<div class="mail-meta">' + more + (m.att ? CHIP : '') + '</div>';
-    }
-    var rows = (m.code ? '' : '') + '<div class="list inset">' + rw('sparkle', 'Summarise') + rw('chat', 'Ask a question') + (m.code ? rw('reply', 'Reply') : '') + '</div>';
-    return '<span class="t-heading">' + m.subj + '</span>' +
-      '<div class="mail-body">' + (m.code && !o.open ? '<div class="cut">' + m.body + '</div>' : m.body) + '</div>' + meta +
+    var more = o.open
+      ? '<span class="btn btn-quiet btn-sm is-less" data-more><i data-i="caret-down"></i>Show less</span>'
+      : '<span class="btn btn-quiet btn-sm" data-more><i data-i="caret-down"></i>Show more</span>';
+    var meta = '<div class="mail-meta">' + more + (m.att ? chip(m.att) : '') + '</div>';
+    var rows = '<div class="list inset">' + rw('sparkle', 'Summarise') + rw('chat', 'Ask a question') + (m.code ? rw('reply', 'Reply') : '') + (o.openMail ? rw('open', 'Open in mail') : '') + '</div>';
+    return tx(m, 'subj', 't-heading') +
+      '<div class="mail-body">' + (o.open ? tx(m, 'body') : tx(m, 'body', 'cut')) + '</div>' + meta +
       '<span class="btn btn-primary btn-lg btn-block">' + (m.code ? 'Copy code' : 'Reply') + '</span>' + rows;
   }
-  function head(m, x) { return (x || '') + '<div class="sheet-head"><i data-i="mail"></i><span class="t-strong grow">' + m.from + '</span><span class="row-time">' + m.time + '</span></div>'; }
+  function head(m, x) { return (x || '') + '<div class="sheet-head"><i data-i="mail"></i>' + tx(m, 'from', 't-strong grow') + '<span class="row-time">' + m.time + '</span></div>'; }
 
   function stack(cap, inner, w) { return '<div class="stack"' + (w ? ' style="width:' + w + 'px"' : '') + '><span class="cap-under cap-r">' + cap + '</span>' + inner + '</div>'; }
   function vp(mode, size, list, sheet) {
     return '<div class="vp backdrop ' + mode + ' ' + size + '"><div class="page-in"><div class="list float">' + list + '</div></div>' +
       (sheet ? '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick">' + sheet + '</div></div>' : '') + '</div>';
   }
-  var mA = { from: A.from, subj: A.subj, time: A.time, body: A.body, code: true, att: true };
-  var mB = { from: B.from, subj: B.subj, time: B.time, body: B.body, code: false, att: false };
+  var mA = { id: 'A', from: A.from, subj: A.subj, time: A.time, body: A.body, code: true, att: 2 };
+  var mB = { id: 'B', from: B.from, subj: B.subj, time: B.time, body: B.body, code: false, att: 0 };
+  MSG.A = mA; MSG.B = mB;
 
   function fill(id, fn) { var d = document.getElementById(id); d.dataset.m = ''; d.innerHTML = fn; }
   var modeOf = function () { return 'light'; };
@@ -148,8 +163,14 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
     stack('1. With a code: Copy code and Reply', vpi('vp-r vp-s', row(mA) + other)) +
     stack('2. Without a code: Reply, the same button', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
 
+  fill('d-levels', '<div class="opts opts-col">' +
+    stack('The least: a household device keeps to this unless the person allows more.', vpi('vp-r1', row(mA, { least: 'Ian’s mail' }))) +
+    stack('With the title: the sender, the subject and the buttons.', vpi('vp-r1', row(mA))) +
+    stack('With a summary: the sender, then a summary made by AI, with the same buttons. A long summary is cut with dots.', vpi('vp-r1', row(mA, { sub: 'Code 482 913, valid 10 minutes' }))) + '</div>');
+
   fill('d-sheets', '<div class="opts">' +
     stack('3. With a code, text cut, Show more', vpi('vp-s vp-s3', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, {}))) +
+    stack('3b. To confirm: the sheet has a row Open in mail', vpi('vp-s vp-s3b', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { openMail: 1 }))) +
     stack('4. After Show more: whole text, Show less', vpi('vp-s vp-s4', row(mA, { lifted: 1 }) + other + other2, head(mA, X) + content(mA, { open: 1 }))) + '</div>');
 
   fill('d-nocode', '<div class="opts">' +
@@ -164,8 +185,19 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
     stack('7. Plain, inside a glass column', '<div class="glass col-g">' + row(mA, { form: 'card-plain' }) + row(mB, { form: 'card-plain' }) + '</div>', 380) +
     '<div class="stack grow" style="min-width:300px;max-width:600px"><span class="cap-under">8. Inline in a chat</span><div class="surface" style="padding:var(--s-3)"><div class="chat">' +
       '<div class="bubble me">Read my new email</div><div class="bubble">One new email, from Northwind Bank.</div>' +
-      '<div class="row row-float surface card card-inline tap"><i data-i="mail"></i>' + two(mA.from, mA.subj) + '<span class="row-end">' + ends(mA) + '</span></div>' +
+      '<div class="row row-float surface card card-inline tap"><i data-i="mail"></i>' + twoM(mA) + '<span class="row-end">' + ends(mA) + '</span></div>' +
     '</div></div></div></div>');
+
+  /* The email's own text goes in as text, never as markup. A text that fits in four lines is shown whole, without Show more. */
+  [].forEach.call(document.querySelectorAll('[data-tx]'), function (e) { e.textContent = MSG[e.dataset.m][e.dataset.tx]; });
+  [].forEach.call(document.querySelectorAll('.mail-body .cut'), function (c) {
+    if (c.scrollHeight > c.clientHeight + 1) return;
+    c.classList.remove('cut');
+    var meta = c.closest('.sheet, .card-big').querySelector('.mail-meta');
+    var more = meta.querySelector('[data-more]');
+    if (more) more.remove();
+    if (!meta.children.length) meta.remove();
+  });
 })();
 </script>
 <script src="../lib/page.js"></script>

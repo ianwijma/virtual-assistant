@@ -1,11 +1,11 @@
 /*
   Note card: the card of one note, the plain-text entry of Lists. See note-card.html.
-  The closed row is the core card row (.row.row-float.glass.card) with a pen icon, the title, the line "Sam, 2 h ago"
+  The closed row is the core card row (.row.row-float.glass.card) with a pen icon, the title, the line "Sam, 2 h ago" (who last changed it, when)
   and two small icon buttons (edit, send to a device). It is the checklist card's sibling.
   The opened sheet is the card sheet (sheet.css): the title in .sheet-head, the note on one paper block, the buttons under it.
   Parts:  .note-sheet (put it on the .sheet: grows to at most 85% of the screen, then its block scrolls inside)
           .note-paper (the plain block: .note-lines, then .note-foot)  .note-lines (the lines, a rule between them)
-          .note-foot (the author line: .avatar.sm and the words)  .note-empty (the one sentence of an empty note, secondary text)
+          .note-foot (the last-changed line: .avatar.sm and "who, when")  .note-empty (the one sentence of an empty note, secondary text)
           .note-ta (the text field: lines in a field when the note is edited)
           .note-ta .check-list (the items of a note turned into a checklist: .check lines and a .check.add row)
   Large in place: .card-big (card.css) with .note-paper inside it.

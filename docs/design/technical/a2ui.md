@@ -213,9 +213,9 @@ first release. Each has a spoken form.
 - **A column of cards shows as many as fit and then scrolls.**
 - **The email card, the note card, the feedback preview and the media
   player are designed:** a row and an opened sheet each, drawn and approved
-  in [components](../visual/components.md#email-card). The media player has
-  Previous and Next, so it can hold several items in a row, such as the
-  tracks of an album.
+  in [components](../visual/components.md#email-card). The media player can
+  hold several items in a row, such as the tracks of an album. Previous and
+  Next move between them.
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -262,9 +262,8 @@ first release. Each has a spoken form.
   when the server is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
-- Reading: the media player can hold several items in a row, such as the
-  tracks of an album, since it has Previous and Next. Who gives it the
-  items, and whether a video ever has a next one, is not recorded.
+- Who gives the media player its items, and does a video ever have a next
+  one?
 - Which base components does the catalog hold at the first release, and
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to

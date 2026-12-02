@@ -84,4 +84,13 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-None at the moment.
+- What does a touch on a new email do? This file says a notification opens
+  the person's own mail application, and also that the text can be shown as
+  plain text from the notification; the card rule says a touch on a card
+  lifts it into its sheet. See
+  [components](../../visual/components.md#email-card).
+  Suggested answer: on the person's own devices a touch opens the email
+  card's sheet, and the sheet has a last row "Open in mail" that opens the
+  person's mail application at the message. On a device that keeps to the
+  least level, the row says only "New email", has no buttons and opens no
+  sheet.

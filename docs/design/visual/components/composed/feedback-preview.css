@@ -3,7 +3,7 @@
   The closed row is the core card row (.row.row-float.glass.card) with a small primary button. The opened form is a
   card sheet. Its content is one document: .doc.
   Parts:  .doc (the report as one box of text on a control ground, like a group inside a sheet)
-          .doc .meta (the row of chips)  .kv (the facts the app attached by itself, name and value)
+          .doc .meta (the row of chips)
           .facts (the same facts as lines, each with a small quiet remove button at its end: .fact > .k .v .btn)
           .logs-head (the head line of the logs: the count and a small quiet Open)
           .logs (a piece of the logs, mono, cut after a few lines)
@@ -11,7 +11,7 @@
           .goes (where the report goes: an icon and one or two lines; put .b on the repository name)
           .notice (a line under the sheet's content that explains why the button is off)
   Logs opened: .sheet.is-logs holds .logs-top (the back link), the title, a .sheet-scroll with .logfull and its .logline
-          lines (a remove X shows on pointing or focus; .is-hover draws one pointed at) and .logs-all at the foot.
+          lines (each has a real remove button, visible at rest; the line wraps; .is-hover draws one pointed at) and .logs-all at the foot.
   Large in place: put .glass.card.card-big.card-feedback on a card; it holds the same content as the sheet.
   Local custom properties: none.
 */
@@ -19,9 +19,6 @@
   background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
 .doc .meta { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .doc .t-body { color: var(--text); }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); font: var(--type-mono); margin: 0; }
-.kv dt { color: var(--text-2); }
-.kv dd { margin: 0; color: var(--text); }
 
 /* Facts that can be removed: the same mono lines, a small quiet X at the end of each. */
 .facts { display: grid; grid-template-columns: auto 1fr auto; column-gap: var(--s-3); margin: 0; font: var(--type-mono); }
@@ -39,10 +36,9 @@
 .logfull { display: flex; flex-direction: column; }
 .logline { display: flex; align-items: center; gap: var(--s-2); min-height: var(--control-h-sm); padding-inline: var(--s-2);
   border-radius: var(--r-sm); font: var(--type-mono); color: var(--text-2); }
-.logline .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logline .btn { flex: none; opacity: 0; }
+.logline .t { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding-block: var(--s-1); }
+.logline .btn { flex: none; }
 .logline:hover, .logline.is-hover, .logline:focus-within { background: var(--control); color: var(--text); }
-.logline:hover .btn, .logline.is-hover .btn, .logline:focus-within .btn { opacity: 1; }
 .logs-all { align-self: center; }
 
 .goes, .notice { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }

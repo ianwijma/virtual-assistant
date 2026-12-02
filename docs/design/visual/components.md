@@ -12,6 +12,10 @@ drawn in
 ## Design
 
 - **Every component is built from the [tokens](tokens.md) only.**
+- **The eight icons the four card pages draw themselves are added to the
+  icon library** ([icons.js](components/lib/icons.js)) when the icon set is
+  built: paperclip, bug, lightbulb, play, pause, skip-back, skip-forward
+  and video.
 - **A component looks and behaves the same in every client.** One shared
   component library builds it for every client. The
   [A2UI catalog](../technical/a2ui.md) components are built from the same
@@ -799,8 +803,13 @@ Drawn on [the email card page](components/composed/email-card.html).
 - **The compact row leads with the sender,** with the subject as its
   second line. This is "A" on
   [the email board](examples/four-cards-email-board.html).
-- **Its Reply button is the same on every email.** An email in which a
-  sign-in code was found also shows a primary button Copy code before it.
+- **Reply is the same button on every email,** the last button of the row.
+  An email in which a sign-in code was found also shows a primary button
+  Copy code before it.
+- **The row shows what the person's chosen level allows.** At the least it
+  says "New email" with the account's name and has no buttons; with the
+  title it shows the sender and the subject; with a summary the summary is
+  its second line. See [email](../technical/server/email.md).
 - **The opened sheet leads with the sender,** with the subject as its
   title. This is "C" on
   [the email board](examples/four-cards-email-board.html).
@@ -823,8 +832,8 @@ Drawn on [the note card page](components/composed/note-card.html).
   send to a device. This is "C" on
   [the note board](examples/four-cards-note-board.html).
 - **The opened sheet has the title in its head.** The lines of the note
-  sit on one plain block with a rule between the lines, and the author with
-  their avatar and the time at its foot. This is "A" on
+  sit on one plain block with a rule between the lines, and at its foot
+  who last changed the note, with their avatar, and when ("Sam, 2 h ago"). This is "A" on
   [the note board](examples/four-cards-note-board.html), holding the paper
   of "C".
 - **A long note scrolls inside the block and the buttons stay in view.**
@@ -869,6 +878,9 @@ document, on [the feedback board](examples/four-cards-feedback-board.html).
 - **A removal asks no question.** A line says what was removed and offers
   Undo.
 - **The person's own words cannot be changed in the preview.**
+- **Only the admin who reviews a report sees the preview** and removes
+  attachments and logs from it. The person who files a report sees no
+  preview.
 
 ### Media player
 
@@ -888,6 +900,8 @@ This is "A", the picture on top, on
   quiet and a loud speaker.
 - **Audio and video look and behave the same.** Previous and Next go to the
   previous and next track or video. With one item only they are off.
+- **The player can hold several items in a row,** such as the tracks of an
+  album. Previous and Next move between them.
 - **A touch or click on the left half of the picture goes back 10
   seconds, and on the right half forward 10 seconds.** A soft round mark
   with an arrow and "10 s" shows for a moment.
@@ -995,20 +1009,20 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
-- Reading: the media player can hold several items in a row, such as the
-  tracks of an album, since it has Previous and Next. Who gives it the
-  items, and whether a video ever has a next one, is not recorded.
-- Reading: the person who removes attachments and logs from a report is
-  the admin who reviews it before the issue is created; the person who
-  files a report sees no preview.
+- Who gives the media player its items, and does a video ever have a next
+  one?
+- What does a touch on a new email do? [email](../technical/server/email.md)
+  says a notification opens the person's own mail application, and also
+  that the text can be shown as plain text from the notification; the card
+  rule says a touch on a card lifts it into its sheet.
+  Suggested answer: on the person's own devices a touch opens the email
+  card's sheet, and the sheet has a last row "Open in mail" that opens the
+  person's mail application at the message. On a device that keeps to the
+  least level, the row says only "New email", has no buttons and opens no
+  sheet.
 - Where does a checklist get the switch that turns it into a note? The
   note has "Kind" in its edit view, but the checklist's sheet has no edit
   view. This is for the lists and timers screens thread.
-- The four card pages draw eight icons the icon library
-  ([icons.js](components/lib/icons.js)) does not hold: paperclip, bug,
-  lightbulb, play, pause, skip-back, skip-forward and video. Should they be
-  added to the library? Suggested answer: yes, when C3 or S5 builds the
-  icon set.
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
