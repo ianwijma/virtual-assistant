@@ -148,8 +148,10 @@ Members missed in noise:
 
 - Hearing more speech helps most, up to about three seconds.
 - Enrolling with more speech helps next, most of all in noise. Past
-  about 20 seconds it brings nothing more.
-- Differences under about 2 points are noise. The speech is read from
+  about 20 seconds it showed no clear gain in this test: 40 seconds did
+  no better than 20.
+- Small differences between cells are within the noise of the test,
+  since few trials decide the strict setting. The speech is read from
   audiobooks, with one microphone for each person.
 - A voiceprint made from wake words and sentences together was not
   measured; the sets used have no person who recorded both.

@@ -125,7 +125,8 @@ Running beside them:
   - which model matches a speaker, with its licence. The wake word is
     found in a transcript in the first release; which small model finds
     it later is a question for after the release;
-  - whether `a2ui-express` covers what we need;
+  - whether `a2ui-express` covers what we need. Done: the crate is used
+    as it is, pinned (decision 903);
   - lining a tag up with the speech. The owner wants this one early.
     Building it can be postponed if the research finds it too hard.
 - **Design threads,** in four small groups, so that each screen thread

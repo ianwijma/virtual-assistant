@@ -62,8 +62,10 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 Verified from documentation on 29 and 30 November 2026: the best open
 detector that takes any typed word, sherpa-onnx keyword spotting, has an
 English model trained on GigaSpeech, whose terms are for non-commercial
-research. The ready-made models of openWakeWord are non-commercial too.
-So neither can ship in hardware that is sold.
+research. The ready-made models of openWakeWord are under a
+non-commercial licence themselves, so they cannot ship in hardware that
+is sold. For the sherpa-onnx model the plan is to train our own; the
+licence of the published weights is checked in the later research.
 
 Verified from documentation and source code on 30 November 2026:
 
