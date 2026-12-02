@@ -5,16 +5,16 @@ longer. Part of [the harness design](README.md). How long a
 conversation is remembered, and that the text of every conversation is
 kept, is decided in [assistants](../voice/assistants.md).
 
-Status: proposal. Long-term memory is after the first release.
+Status: draft. Long-term memory is after the first release.
 
 Decided in [assistants](../voice/assistants.md) (decision 761): an
 assistant keeps a fact when a person asks it to, or when it proposes one
 and the person agrees. A person sees, changes and removes their memories
 in the app. Nothing is forgotten by itself. A long conversation is
-summarised for the model when it no longer fits, and the full text stays
-in the history. The proposal below fits inside these rules.
+summarised for the model when it no longer fits, after the first release
+(decision 978), and the full text stays in the history. The design below fits inside these rules.
 
-## Proposal
+## Design
 
 ### The rule under every layer
 
@@ -49,6 +49,10 @@ proposals is one call in the background.
 - **Something said about another person stays with the speaker.** "My
   wife's birthday is in May" is the speaker's memory, not the wife's.
 - **Nothing is kept for guests** beyond the conversation.
+- **Memory is one for a person,** shared by all their assistants.
+- **An admin can read memories,** as all data, and that is logged. Only
+  the person changes or removes their own memories. Memory for a child
+  waits for the children's role.
 - **Text is stored, never sound.**
 - **Every remembered thing can be traced to its conversation,** so
   "forget that conversation" removes all that came from it.
@@ -81,7 +85,10 @@ proposals is one call in the background.
 An assistant remembers a conversation for two minutes by default, at
 most an hour, and a person can continue an old conversation from its
 kept text, see [assistants](../voice/assistants.md). Summarising a long
-conversation comes after the first release (decision 761). With it:
+conversation comes after the first release (decision 761). In the first
+release, when the kept text of a conversation no longer fits the model's
+window, the newest turns that fit are sent word for word and the oldest
+are left out; nothing is summarised. With summarising:
 
 1. Old results of tools are shortened first, without the model.
 2. The last six to ten exchanges stay word for word.
@@ -129,12 +136,6 @@ words alone works in Dutch.
 
 ## Open questions
 
-- Agree to the proposal above.
-- A person can continue an old conversation from its kept text, and
-  summarising comes after the first release. When that text no longer
-  fits the model's window, what is sent?
-  Suggested answer: the newest turns that fit, word for word; the
-  oldest are left out, and nothing is summarised in the first release.
 - After the first release: may an assistant search a person's past
   conversations, and is a short summary of each kept for that? The
   text itself is kept already.
@@ -143,15 +144,6 @@ words alone works in Dutch.
   kept that way before then moved into memory?
 - Is there a memory of the household, who may add to it, and may guests
   hear it?
-- May an admin remove what is remembered for another person? And for a
-  child, once that role exists: is memory on, and may a parent see it?
-  Suggested answer: an admin can read memories, as all data, and that
-  is logged; only the person changes or removes them. Memory for a
-  child waits for the children's role.
-- Is memory one for a person across all assistants, or one for each
-  assistant?
-  Suggested answer: one for a person, shared by all their assistants,
-  since a person manages their memories in one place in the app.
 - Does an assistant say when it uses something it remembered, such as
   "you told me last week"? Is there a switch to turn memory off for a
   person?

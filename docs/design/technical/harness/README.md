@@ -5,13 +5,12 @@ runs the tools the model calls, gives the results back and asks again,
 until there is an answer. Part of
 [the technical design](../README.md).
 
-Status: proposal. The server has its own harness, with outside tool
-servers (MCP) and long-term memory supported by design; that is decided
-(decision 966 in [decisions](../../../decisions.md)). What it consists
-of is proposed in the files below, from research done on
-1 December 2026 into the code of Codex, Goose, Pi, OpenCode, Hermes
-Agent, T3 Code, Vibe Kanban, Zed, Home Assistant, LiveKit Agents,
-Pipecat and OpenClaw.
+Status: draft. The server has its own harness, with outside tool
+servers (MCP) and long-term memory supported by design (decision 966 in
+[decisions](../../../decisions.md)). What it consists of is in the
+files below, from research done on 1 December 2026 into the code of
+Codex, Goose, Pi, OpenCode, Hermes Agent, T3 Code, Vibe Kanban, Zed,
+Home Assistant, LiveKit Agents, Pipecat and OpenClaw.
 
 ## Design
 
@@ -25,7 +24,7 @@ Pipecat and OpenClaw.
   designed in from the start, and neither has to be in the first
   release.
 
-## Proposal: what the harness consists of
+## What the harness consists of
 
 ```text
    speech, typing, background work
@@ -54,9 +53,12 @@ Pipecat and OpenClaw.
 
 ### Two kinds of backend
 
-A subscription to Claude or ChatGPT can be used only through the
-vendor's own tool, and that tool runs its own loop. So the harness has
-one interface with two kinds of backend behind it:
+A subscription to Claude or ChatGPT is used through the vendor's own
+tool (decisions 717 and 969), and that tool runs its own loop.
+OpenAI's "Sign in with ChatGPT" is not used for now. So "our own harness"
+means our own loop, tools, gateway and memory for every provider, with
+Claude Code and Codex kept as backends that run their own loop. The
+harness has one interface with two kinds of backend behind it:
 
 - **Our loop.** For OpenRouter and Ollama the harness runs the loop
   itself and has full control: the prompt, the memory, stopping and
@@ -71,11 +73,15 @@ the tools, the gateway, the memory and the events a device receives.
 
 In the code that exists, the model interface is the `AiProvider` port in
 `crates/core/src/ports/ai.rs`, and a tool is the `Tool` port in
-`crates/core/src/ports/tool.rs`. Until the agent runtime is decided, the
-first working path uses one provider through `genai` behind
-`AiProvider` (decision 847, see
+`crates/core/src/ports/tool.rs`. The first working path uses one
+provider through `genai` behind `AiProvider` (decisions 847 and 972, see
 [AI providers](../server/ai-providers.md#the-first-working-path)). How
-the proposal fits these ports is in [backends](backends.md).
+the backends fit these ports is in [backends](backends.md).
+
+The harness is the code the packages build, grown in place: the
+conversation in the server, the gateway in the modules crate, and the
+vendor tools in the AI crate. It has no crate and no package of its own
+before the first working product.
 
 ### How big it is
 
@@ -123,14 +129,4 @@ These recur across the code that was read, and the design follows them.
 
 ## Open questions
 
-- Agree to the proposal above and in the files it lists.
-- Reading: "our own harness" is read as: our own loop, tools, gateway
-  and memory for every provider, with Claude Code and Codex kept as
-  backends that run their own loop, since a subscription cannot be used
-  any other way.
-- Where does the harness live in the code: is it the code the packages
-  already build (the conversation in the server, the gateway in the
-  modules crate, the vendor tools in the AI crate), grown in place, or
-  a crate of its own?
-  Suggested answer: grown in place; no crate and no package of its own
-  before the first working product.
+None at the moment.

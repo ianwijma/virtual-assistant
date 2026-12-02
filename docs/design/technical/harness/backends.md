@@ -5,9 +5,9 @@ how the vendors' tools are kept running. Part of
 [the harness design](README.md). Which providers exist is in
 [AI providers](../server/ai-providers.md).
 
-Status: proposal.
+Status: draft.
 
-## Proposal
+## Design
 
 ### One interface at the level of a conversation
 
@@ -57,9 +57,10 @@ cancels it. It keeps no conversation and does not run tools.
   itself. Open, start a turn, add to a turn, throw away, copy, answer
   and check have no place in `AiProvider`, and the stop reason "tool
   calls" never comes back to us.
-- So the conversation-level interface above would be a new port, or a
-  change to `AiProvider`. Decision 886 lets the thread that needs a
-  different shape change the ports in a small pull request.
+- So the conversation-level interface above is a new interface beside
+  `AiProvider`, and `AiProvider` stays as it is. It is added by the
+  package "Claude Code and Codex" in a small pull request of its own
+  (decision 973).
 
 ### What cannot be made the same
 
@@ -74,8 +75,15 @@ cancels it. It keeps no conversation and does not run tools.
 - **Throwing away a turn.** In our loop the turn is simply not added.
   Codex can go back in place. Claude Code needs a new process, which
   costs 4 to 7 seconds; a spare process, already started at the last
-  confirmed turn, would hide that. No project that was read does this,
-  so it must be tried first.
+  confirmed turn, would hide that. No project that was read does this.
+  Whether a prepared turn can be thrown away in a running Claude Code is
+  tried inside the package "Claude Code and Codex"; until then a Claude
+  Code backend starts at the real end of the turn.
+- **A screen** is always written as the input of one of our tools, for
+  every provider, so a wrong screen comes back as that tool's error and
+  the words for speech stay apart from it. With a vendor's loop this is
+  the only way to send it back in the same turn. See
+  [voice](voice.md) and [A2UI](../a2ui.md).
 - **The vendor's own features.** They are switched off, not mapped:
   the vendor's tools, its settings and instruction files, its own
   memory, its skills, and its search for tools.
@@ -87,11 +95,13 @@ to a model: send a prompt, receive words and tool calls as they come.
 Two forms cover the providers: the form OpenAI made common, which
 OpenRouter and Ollama speak, and Anthropic's.
 
-A library saves writing these. The first working path uses `genai`
-behind `AiProvider` (decision 847, and the
+A library saves writing these. `genai` is used behind `AiProvider`
+(decision 847, and the
 [starting list of crates](../repository.md#the-starting-list-of-crates)).
-It is kept or replaced when the agent runtime is decided. rig was the
-other candidate; it changed its main interface in a recent version.
+It is kept for OpenRouter and Ollama. It is replaced only if the Ollama
+provider package shows that it cannot set the window size, keep the
+model loaded, or handle tool calls without an id. rig was the other
+candidate; it changed its main interface in a recent version.
 
 What each provider needs, as found in the code of others:
 
@@ -159,27 +169,6 @@ stable enough to follow.
 
 ## Open questions
 
-- Agree to the proposal above.
-- To research, with a small prototype: whether a prepared turn can be
-  thrown away in a running Claude Code, and whether a spare process
-  hides the restart when it cannot.
-  Suggested answer: tried inside the package "Claude Code and Codex";
-  until then a Claude Code backend starts at the real end of the turn.
-- Is `genai` kept for OpenRouter and Ollama, now that the harness keeps
-  its own loop (decision 847)?
-  Suggested answer: kept, behind `AiProvider`. It is replaced only if
-  the Ollama provider package shows that it cannot set the window size,
-  keep the model loaded, or handle tool calls without an id.
 - To research: how a local model on a small box fares with our own
   loop, and whether Ollama keeps the start of a prompt ready between
   requests. Measured in the package "Ollama provider".
-- Claude Code and Codex run their own loop, which does not fit
-  `AiProvider`, an interface for one request. Is their backend a new
-  interface beside `AiProvider`, or is `AiProvider` changed?
-  Suggested answer: a new interface beside it, added by the package
-  "Claude Code and Codex" in a small pull request of its own.
-- Is a screen always written as the input of one of our tools, so that
-  a wrong screen comes back as that tool's error and the words for
-  speech stay apart from it? With a vendor's loop this is the only way
-  to send it back in the same turn.
-  Suggested answer: yes, for every provider.

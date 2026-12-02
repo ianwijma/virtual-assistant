@@ -5,17 +5,18 @@ runs without a conversation, and tracing. Part of
 [the harness design](README.md). When an assistant listens and answers
 is in [summoning](../voice/summoning.md).
 
-Status: proposal.
+Status: draft.
 
-## Proposal
+## Design
 
 ### How fast it can be
 
 Measured, see [research](research.md): with a subscription the first
 word comes after 0.67 to 1.2 seconds, and a turn that calls a tool
-takes 2 to 5 seconds. No way of driving a model brings "set a timer for
-five minutes" under one second. The measures below are in the order of
-what they save.
+takes 2 to 5 seconds. Neither subscription tool brought a command such
+as "set a timer for five minutes" under one second; a local model was
+not measured. The measures below are in the order of what they save.
+Measures 1, 6 and 7 are not in the first release.
 
 | Measure | What it saves | Who does it |
 |---|---|---|
@@ -28,6 +29,13 @@ what they save.
 | 7. A sound or a short word while thinking | Nothing; the wait feels shorter | LiveKit, Pipecat |
 
 ### The fast path
+
+There is no fast path in the first release: every command is answered
+with the AI model. Once the voice loop runs, commands are measured
+against the [speed targets](../voice/README.md#speed-targets), and the
+fast path comes after the first release if they miss them. Its price is
+that commands are understood by fixed patterns, in each language. It
+works as follows.
 
 - **Simple commands are matched without the model,** before the model
   is asked, such as a timer or a list. There is no smart-home control
@@ -49,7 +57,10 @@ what they save.
   [character control](../voice/character-control.md). The first set of
   sounds has no thinking sound, see
   [design tokens](../design-tokens.md).
-- **A thinking sound** when nothing was said after about a second.
+- **Nothing else covers the wait in the first release.** Beside the
+  character showing that it is thinking, there is no sound and no
+  spoken word. A thinking sound, when nothing was said after about a
+  second, is added if use shows that the wait is felt.
 - **A tool that takes long runs on** while the assistant says that it is
   working on it, and tells the result when it comes. The model is told
   not to repeat what was already said.
@@ -61,6 +72,10 @@ what they save.
 For later. A small, fast model holds the conversation and has one tool:
 hand this to the strong model. The strong model, such as Claude Code,
 answers in the background, and the fast one tells the person.
+
+This would give one assistant two providers, which changes decision 80
+("each assistant uses exactly one"). It is not built until that is
+decided.
 
 - Pipecat tested this and found no wrong choice in 375 turns, with the
   fast model answering in 12 to 15 words while the strong one worked.
@@ -77,9 +92,11 @@ answers in the background, and the fast one tells the person.
   interruption the history keeps only the clauses the person heard, see
   [text to speech](../voice/text-to-speech.md). A tag that arrives in
   two pieces is held back until it is complete.
-- **A screen is sent as a tool call,** not inside the words. No
-  framework that was read makes speech and a screen from one answer in
-  another way. The model writes the screen in A2UI's "Express", which
+- **A screen is sent as a tool call,** not inside the words. It is
+  always written as the input of one of our tools, for every provider,
+  so a wrong screen comes back as that tool's error and the words for
+  speech stay apart from it. No framework that was read makes speech
+  and a screen from one answer in another way. The model writes the screen in A2UI's "Express", which
   the server compiles and checks, see [A2UI](../a2ui.md).
 
 ### Several people, devices and assistants
@@ -122,7 +139,7 @@ as a conversation of their own.
 
 ### Small local models
 
-- **The fast path first,** so a small model is asked less.
+- **The fast path, once it exists,** so a small model is asked less.
 - **Few tools, and a short prompt.**
 - **A list of things that stays the same, and a tool to ask their
   state,** as Home Assistant does. The list can then be kept ready.
@@ -134,30 +151,12 @@ as a conversation of their own.
 
 ## Open questions
 
-- Agree to the proposal above.
-- Is there a fast path that answers simple commands without the AI
-  model? It is the only measure that brings "set a timer for five
-  minutes" under one second with any provider. Its price: those
-  commands are understood by fixed patterns, in each language.
-  Suggested answer: not in the first release. Once the voice loop runs,
-  commands are measured against the
-  [speed targets](../voice/README.md#speed-targets), and the fast path
-  comes after the first release if they miss them.
-- On a screen the character shows that it is thinking. What else covers
-  the wait in the first release, also where no figure is shown: a
-  thinking sound, a short spoken word, or nothing? With a subscription
-  the first word comes after 0.67 to 1.2 seconds, and a turn with a
-  tool takes 2 to 5 seconds.
-  Suggested answer: nothing more in the first release; a thinking sound
-  is added if use shows that the wait is felt.
-- Is a screen always written as the input of one of our tools, so that
-  a wrong screen comes back as that tool's error and the words for
-  speech stay apart from it? With a vendor's loop this is the only way
-  to send it back in the same turn.
-  Suggested answer: yes, for every provider.
 - After the first release: is a fast model put in front of a slow one,
   so that a subscription can be used for speech without waiting for it?
+  This would change decision 80, since an assistant would use two
+  providers.
 - Is there a limit to what one person, or one piece of background work,
   may use of the AI in a day, and who sets it?
 - To research: which share of what a household says the fast path can
-  handle. Home Assistant publishes no number.
+  handle. Home Assistant publishes no number. Only needed if the fast
+  path is wanted.

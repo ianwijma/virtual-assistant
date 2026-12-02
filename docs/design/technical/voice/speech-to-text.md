@@ -57,7 +57,8 @@ and returns a stream of events:
 the assistant starts preparing an answer. Only tools that read, and change
 nothing, may run at that point. At the real end of turn (about 600 ms) the
 prepared answer is used if the words are unchanged, and thrown away if the
-person kept talking. In the earlier project's offline benchmark this cut
+person kept talking, or if the person recognised at the end of the turn
+is not the person assumed at the early end. In the earlier project's offline benchmark this cut
 the time from end of turn to first sound from about 510 ms to about
 310 ms.
 

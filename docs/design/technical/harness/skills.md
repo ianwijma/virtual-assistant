@@ -4,14 +4,14 @@ Instructions an assistant can load when it needs them, and the few
 places where the harness can be extended. Part of
 [the harness design](README.md).
 
-Status: proposal. None of this is in the first release.
+Status: draft. None of this is in the first release.
 
 A **skill** is a folder with a `SKILL.md` file: a name, a description
 and instructions for the model, sometimes with scripts and other files.
 It is an open format that Claude Code, Codex, Goose, OpenCode, Pi and
 Hermes Agent all read.
 
-## Proposal
+## Design
 
 ### Skills that are instructions
 
@@ -69,7 +69,6 @@ it too.
 
 ## Open questions
 
-- Agree to the proposal above.
 - After the first release: may a household add skills, and who may: an
   admin only, or a person for their own assistant?
 - Skills with scripts: are they wanted at all, given that they need a

@@ -4,9 +4,9 @@ The loop, the events it sends, the history of a conversation, and how a
 turn is stopped or thrown away. Part of
 [the harness design](README.md).
 
-Status: proposal.
+Status: draft.
 
-## Proposal
+## Design
 
 ### The words
 
@@ -22,7 +22,7 @@ Status: proposal.
 waiting ──► preparing ──► asking the model ──words──► speech
                               │
                               ├─ tool calls ──► running tools ──► asking the model
-                              │                    └─ needs approval ──► waiting for approval
+                              │                    └─ needs approval ──► says it has asked, turn ends
                               ├─ step limit reached ──► one last answer without tools
                               └─ no tool calls ──► done
 
@@ -39,6 +39,12 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   without tools.
 - **A tool call from an answer that was cut off is not run.**
 - **A failed request is tried again only before the first word.**
+- **A tool that waits for an approval ends the turn.** The assistant
+  says that it has asked, and the turn ends. The answer starts a new
+  turn. A turn does not stay open for an approval, since a model
+  provider keeps a prompt ready for about five minutes. This fits
+  [approvals](../server/approvals.md), where the assistant reminds the
+  person while they keep talking.
 
 ### The events
 
@@ -95,13 +101,16 @@ this is a prepared turn:
   not spoken.
 - It is confirmed if the final words, the history and the tools are the
   same as when it started; then its items join the conversation.
-- It is thrown away otherwise.
+- It is thrown away otherwise, also when the person recognised at the
+  end of the turn is not the person assumed at the early end.
+- A Claude Code backend does not prepare a turn until throwing one away
+  is shown to work there, see [backends](backends.md) (decision 982).
 
 LiveKit Agents and Pipecat both prepare an answer early. Neither runs
 any tool before the turn is confirmed: LiveKit lets the model write the
 call and runs it after, Pipecat drops the prepared answer as soon as it
-wants a tool. Our decided rule, that tools that only read may run early,
-goes further than both. In the code a tool states this as its risk,
+wants a tool. Our rule, that tools that only read may run early, goes
+further than both. In the code a tool states this as its risk,
 `Read`, in `crates/core/src/ports/tool.rs`.
 
 ### Interrupting
@@ -115,7 +124,8 @@ goes further than both. In the code a tool states this as its risk,
 A home has a television. A short sound such as "mm-hm" does not
 interrupt, an interruption needs about half a second of speech, and if
 silence follows a false interruption the answer goes on. The numbers are
-settled while building.
+settled while building, in the package "Voice loop", starting from
+about half a second of speech.
 
 ### Saving
 
@@ -134,23 +144,9 @@ settled while building.
 
 ## Open questions
 
-- Agree to the proposal above.
-- A tool that waits minutes for an approval: does the turn stay open
-  until the answer, or does the assistant say that it has asked, end
-  the turn, and take the answer up as a new turn when it comes? A model
-  provider keeps a prompt ready for about five minutes, so a turn that
-  stays open longer answers slowly. The second fits
-  [approvals](../server/approvals.md), where the assistant reminds the
-  person while they keep talking.
-  Suggested answer: the assistant says that it has asked and ends the
-  turn; the answer starts a new turn.
-- Answering early: neither LiveKit nor Pipecat runs a tool before the
-  turn is confirmed. Does our rule stay, that tools that only read may
-  run early? And is the result still used when the person recognised at
-  the end of the turn is not the person assumed at the early end?
-  Suggested answer: the rule stays; a prepared turn is thrown away when
-  the person differs.
-- The numbers for interrupting: how much speech interrupts, and how
-  long a silence lets the answer go on.
-  Suggested answer: settled while building, in the package "Voice
-  loop", starting from about half a second of speech.
+- A tool starts as soon as its call is complete, while the model is
+  still writing. But a call from an answer that is cut off is never run,
+  and a second try must not repeat an action. Which tools may start that
+  early? Suggested answer: only tools that only read. A tool that
+  changes something starts when the model's answer is complete, and a
+  turn in which such a tool has run is not tried again.

@@ -86,9 +86,8 @@ This shapes which providers can be offered, and to whom.
   has an official programme, "Sign in with ChatGPT", which lets an
   application use a person's plan directly, without the Codex tool. It
   needs a registration. Decision 717 uses every vendor's own
-  command-line tool, Codex included; whether this programme is used
-  instead is an open question in
-  [AI providers](../server/ai-providers.md).
+  command-line tool, Codex included, and the programme is not used for
+  now. See [AI providers](../server/ai-providers.md).
 - **An API key is always allowed,** for both harnesses. Decision 717
   keeps API keys as the other way.
 

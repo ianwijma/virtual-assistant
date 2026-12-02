@@ -5,12 +5,12 @@ servers, and safety in a home. Part of
 [the harness design](README.md). What a module is, is in
 [modules](../modules/README.md).
 
-Status: proposal.
+Status: draft.
 
 **MCP**, the Model Context Protocol, is the common way to offer tools to
 an AI model. A program that offers tools this way is a tool server.
 
-## Proposal
+## Design
 
 ### How a tool is defined
 
@@ -48,9 +48,9 @@ built. Our own tools are named `module.tool`, such as `lists.add_item`.
 
 ### The gateway's checks, in order
 
-The gateway is built in `crates/modules/src/gateway` by the package "S3
-AI and tools", which checks the person, the module and the risk. It
-asks the permission check in `crates/core/src/ports/permission.rs`,
+The gateway is built by the package "S3 AI and tools", in
+`crates/modules/src/gateway`; it does not exist yet. It checks the
+person, the module and the risk. It asks the permission check in `crates/core/src/ports/permission.rs`,
 which answers allow or refuse.
 
 Every tool call passes these, whichever backend asks.
@@ -59,7 +59,11 @@ Every tool call passes these, whichever backend asks.
    server, or a skill. For a tool from outside, the fingerprint must
    still match.
 2. **Who is speaking.** A voice that is not recognised with certainty,
-   or a turn that mixes two speakers, has the rights of a guest. A
+   or a turn that mixes two speakers, has the rights of a guest, but
+   only where guests are allowed: with a guest assistant, on a device
+   and in a household that allow guests. Otherwise the call is refused,
+   see [summoning](../voice/summoning.md) and
+   [identity and sharing](../server/identity-and-sharing.md). A
    follow-up after a "keep listening" tag is decided otherwise: anyone
    may give it, with the rights of the person who started the
    conversation, see [reply tags](../voice/reply-tags.md).
@@ -88,7 +92,7 @@ costs words in the prompt.
 | Way | Cost in time | For us |
 |---|---|---|
 | A set of tools chosen before the model is asked, by assistant and module | None | First |
-| Sorting what was said to one module's tools, without the model | None | First, see the fast path in [voice](voice.md) |
+| Sorting what was said to one module's tools, without the model | None | After the first release, with the fast path in [voice](voice.md) |
 | Tools that are hidden until the model searches for them | One more round with the model | Later, for tools from outside |
 | The model writes a small program that calls the tools | Two or three rounds | Not on a spoken turn |
 
@@ -132,12 +136,18 @@ Ranked from the most serious.
 
 | Risk | What guards against it |
 |---|---|
-| A voice taken for someone else, a television, or a guest acts with a person's rights, or answers an approval that was not theirs | Strict recognition, guest rights when in doubt, and who may answer an approval |
+| A voice taken for someone else, a television, or a guest acts with a person's rights, or answers an approval that was not theirs | Strict recognition, guest rights when in doubt where guests are allowed and a refusal where not, and who may answer an approval |
 | Text from outside, such as an email or a web page, tells the model to act | A turn that has read something from outside the house is marked, and from then on needs an approval for a tool that sends a message, spends money or touches security |
 | Data of the household leaves through an outside tool server | No identity and no data without an admin's permission |
 | A tool server changes a tool after it was approved, or lies that a tool only reads | The fingerprint, and never running a tool from outside early |
 | A person approves without reading, or answers minutes later for something else | Approvals show what will be done, and can expire |
 | A harmful tool server or skill is installed | Only an admin installs |
+
+The marking of a turn that has read from outside the house asks for an
+approval more often than decision 78 and its two exceptions allow, and
+adds to it. It is added with the email feature in milestone 3, see
+[email](../server/email.md) and
+[AI providers](../server/ai-providers.md#confirmation).
 
 No harness that was read publishes how well its defences work. The ones
 that let a second model judge a call are best effort, and are not
@@ -145,12 +155,6 @@ relied on here.
 
 ## Open questions
 
-- Agree to the proposal above.
-- A turn that has read something from outside the house, such as an
-  email, is marked, and from then on a tool that sends a message,
-  spends money or touches security needs an approval. This asks more
-  often than decision 78 and its two exceptions allow for now. Is it
-  added with the email feature in milestone 3?
 - May a person have an answer remembered ("always allow this"), and for
   which risks?
 - After the first release: may a household install outside tool

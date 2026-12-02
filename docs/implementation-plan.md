@@ -58,11 +58,11 @@ The owner made these decisions before code starts, on 1 December 2026:
 - that code may start;
 - the plan itself.
 
-One decision sits in another thread and holds part of stage 3:
-[pull request 9](https://github.com/ianwijma/virtual-assistant/pull/9),
-the agent runtime. Until it is decided, the first working path uses
-OpenRouter behind the `AiProvider` interface, and stage 4 adds Ollama
-behind the same interface.
+The agent runtime is decided (decisions 966 to 974, see
+[the harness](design/technical/harness/README.md)). `genai` stays behind
+the `AiProvider` interface for OpenRouter and Ollama (decision 972): the
+first working path uses OpenRouter, and stage 4 adds Ollama. Claude Code
+and Codex get an interface of their own (decision 973).
 
 ## Stage 1: the set-up
 
