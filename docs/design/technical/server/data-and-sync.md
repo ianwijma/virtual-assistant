@@ -73,6 +73,10 @@ home cannot be reached.
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).
+- **A change that makes a thing says so.** It is refused, with the
+  value that stands, when the thing is already there. A change that
+  only adds to a thing, such as an item to a list, carries no version
+  and is always applied.
 - **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data
@@ -118,6 +122,10 @@ assistant.
 - **A share does not copy anything.** When a person shares an item with
   someone, the events stay in the owner's log, and a share record says
   who else may read them.
+- **A share that starts later brings the history.** When a share
+  starts, the server sends the whole history of the shared thing once,
+  in a `sync.events` message for the owner's log. A device stores
+  events by their position, so one that comes twice does no harm.
 - **A device follows several logs,** each with its own position:
 
   | Device | Follows |
@@ -126,7 +134,9 @@ assistant.
   | A household device | The household log only |
 
 - **Ending a share** tells the other person's devices to drop what they
-  held of it.
+  held of it. The server adds an event `share.ended` to the log of the
+  person the share was with, naming the owner and the thing. A device
+  that reads it drops its copy of that thing's events.
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 
@@ -174,26 +184,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- When something is shared after its events were written, the other
-  person's device may already have read past them in the owner's log.
-  How does that device get the earlier events of the shared thing?
-  Suggested answer: when a share starts, the server sends the whole
-  history of the shared thing once, in a `sync.events` message for the
-  owner's log, and the device stores events by their position, so one
-  that comes twice does no harm. (from 2. Next)
-- Ending a share tells the other person's devices to drop what they
-  held of it. Which message tells them? The sync messages have none.
-  Suggested answer: the server adds an event `share.ended` to the log
-  of the person the share was with, naming the owner and the thing,
-  and a device that reads it drops its copy of that thing's events.
-  (from 2. Next)
-- A change that names a thing but no version it was based on is
-  applied as it comes, also when the thing already exists. Two devices
-  that were both out of reach can so make the same thing, and the
-  second one replaces the first without a refusal. Should a change
-  without a version be refused when the thing already exists?
-  Suggested answer: yes, for a change that makes a thing. A change
-  that makes a thing says so, and it is refused with the value that
-  stands when the thing is already there. A change that only adds to a
-  thing, such as an item to a list, carries no version and is always
-  applied. (from 3. Later)
+None at the moment.

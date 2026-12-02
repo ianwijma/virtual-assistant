@@ -50,8 +50,10 @@ fn parse_number(bytes: &[u8]) -> Result<u64, PortError> {
 /// survives a restart.
 pub struct SyncClient {
     storage: Arc<dyn Storage>,
-    /// Held while a change gets its outbox key and is written.
-    lock: futures::lock::Mutex<()>,
+    /// Held while the outbox is read, written or emptied. Holds the last outbox
+    /// counter handed out; it only grows, and starts from the highest key in
+    /// storage on first use.
+    outbox_lock: futures::lock::Mutex<Option<u64>>,
 }
 
 impl SyncClient {
@@ -59,27 +61,32 @@ impl SyncClient {
     pub fn new(storage: Arc<dyn Storage>) -> Self {
         Self {
             storage,
-            lock: futures::lock::Mutex::new(()),
+            outbox_lock: futures::lock::Mutex::new(None),
         }
     }
 
     /// Put a change in the outbox. It waits there until the server answers.
     pub async fn change(&self, change: Change) -> Result<(), PortError> {
-        // One at a time, so two changes never get the same key.
-        let _guard = self.lock.lock().await;
-        let last = self.storage.scan(OUTBOX).await?.pop();
-        let counter = match last {
-            Some((key, _)) => parse_number(&key.as_bytes()[OUTBOX.len()..])? + 1,
-            None => 1,
+        let mut last = self.outbox_lock.lock().await;
+        let current = match *last {
+            Some(counter) => counter,
+            None => match self.storage.scan(OUTBOX).await?.pop() {
+                Some((key, _)) => parse_number(&key.as_bytes()[OUTBOX.len()..])?,
+                None => 0,
+            },
         };
+        let counter = current + 1;
         let value = serde_json::to_vec(&change).map_err(other)?;
         self.storage
             .put(vec![(format!("{OUTBOX}{}", pad(counter)), Some(value))])
-            .await
+            .await?;
+        *last = Some(counter);
+        Ok(())
     }
 
     /// The changes that wait to be sent or answered, oldest first.
     pub async fn waiting(&self) -> Result<Vec<Change>, PortError> {
+        let _guard = self.outbox_lock.lock().await;
         Ok(self
             .outbox()
             .await?
@@ -102,6 +109,7 @@ impl SyncClient {
             }
         }
         let changes = self.waiting().await?;
+        // (`waiting` takes the outbox lock itself.)
         let push = (!changes.is_empty()).then_some(Push { changes });
         Ok((Follow { from }, push))
     }
@@ -140,6 +148,7 @@ impl SyncClient {
         &self,
         result: PushResult,
     ) -> Result<Vec<(Change, RefusedChange)>, PortError> {
+        let _guard = self.outbox_lock.lock().await;
         let mut writes = Vec::new();
         let mut refused = Vec::new();
         for (key, change) in self.outbox().await? {

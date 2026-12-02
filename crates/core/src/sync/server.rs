@@ -16,6 +16,9 @@ pub const PAGE: u32 = 200;
 ///
 /// It decides which logs the device follows, stores what the device pushes,
 /// and says which events the device has not been sent yet.
+///
+/// The session keeps the person it was made with, so the connection must end
+/// it when the device's access changes (revoked, or moved to another person).
 pub struct SyncSession {
     log: Arc<dyn EventLog>,
     positions: Arc<dyn Positions>,
