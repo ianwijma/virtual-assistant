@@ -134,7 +134,8 @@ the owner.
     means that the owner chose the canvas for the glass on Linux. "If the
     operating system supports blurring behind the window, we should be
     see-through; where it does not, we show our own background" is what
-    the design already says, so nothing changed there. [glass], [desktop]
+    the design already says, so nothing changed there. [glass], [desktop],
+    [clients]
 
 ## 1. Now
 

@@ -175,10 +175,11 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
 Verified on 2 December 2026, on the same machine, with release candidate
 v0.0.1-rc.3:
 
-- Nothing inside the window can blur what is behind the window on GNOME
-  42 on X11: the desktop shows through the glass sharp, and only what the
-  window itself draws is blurred.
-- The canvas glass looks better than the CSS glass on our own elements.
+- With the see-through background on, the applications behind the trial
+  stayed sharp in both ways of drawing. Only what the window itself
+  draws was blurred.
+- The owner found that the canvas glass looks better than the CSS glass
+  on our own elements.
 
 Assumed:
 

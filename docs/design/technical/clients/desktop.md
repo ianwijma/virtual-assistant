@@ -304,9 +304,8 @@ releases page with every release candidate. The owner downloads it from
 there and runs it.
 
 The trial draws the glass in two ways on the same scene, also over the
-figure: CSS `backdrop-filter`, and one canvas. The owner ran it on his
-own machine (v0.0.1-rc.3) and chose the canvas, as written under
-[Glass over the desktop](#glass-over-the-desktop).
+figure: CSS `backdrop-filter`, and one canvas. The canvas is the one
+used; see [Glass over the desktop](#glass-over-the-desktop).
 
 The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
 client. See [the figure framework](../figure/README.md).
@@ -346,10 +345,11 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
 Verified on 2 December 2026, on the same machine, with release candidate
 v0.0.1-rc.3:
 
-- Nothing inside the window can blur what is behind the window on GNOME
-  42 on X11: the desktop shows through the glass sharp, and only what the
-  window itself draws is blurred.
-- The canvas glass looks better than the CSS glass on our own elements.
+- With the see-through background on, the applications behind the trial
+  stayed sharp in both ways of drawing. Only what the window itself
+  draws was blurred.
+- The owner found that the canvas glass looks better than the CSS glass
+  on our own elements.
 
 Assumed, needing a build to confirm:
 
