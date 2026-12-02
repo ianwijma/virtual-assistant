@@ -150,7 +150,7 @@ Mute, Chat, End and the field to type. See
   [the visual design](../../visual/tablet.md).
 - **Of the approvals, the Overview shows only those that anyone in the
   household may answer.** An approval that waits for one person does not
-  appear on a household tablet, not even by name. See
+  appear in the tablet's Overview, not even by name. See
   [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
