@@ -7,7 +7,7 @@
               .call-state (a dot from badge.css, then the words, label type; .num for the time)
             .call-who-wrap (the chip and, when open, its menu)
               .chip.person.call-who (core chip: the person's own ring, their name, a small caret; put their accent class on it)
-              .menu.glass-thick.call-menu (core menu, headed "Not Alex?"; avatar.sm for each person)
+              .menu.glass-thick.call-menu (core menu, one item, "This is not Alex")
   Forms:  .call-head (narrow: centred, the chip under the state line, over the figure)
           .call-head.is-wide (wide: at the top left of the stage, the chip beside the name)
           .call-head.is-far (read from across a room: the name in title type, the state in body type)

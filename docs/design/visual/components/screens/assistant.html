@@ -38,7 +38,7 @@
   /* The menu of assistants: thick glass, a tick on the one shown. */
   function menu(cls) {
     return '<div class="menu glass-thick name-menu ' + (cls || '') + '"><div class="menu-head">Talk to</div>' +
-      '<span class="menu-item"><span class="avatar sm">J</span><span class="grow">Juno</span><span class="menu-tick">' + ic('check') + '</span></span>' +
+      '<span class="menu-item is-chosen"><span class="avatar sm">J</span><span class="grow">Juno</span><span class="menu-tick">' + ic('check') + '</span></span>' +
       '<span class="menu-item"><span class="avatar sm">M</span><span class="grow">Milo</span></span></div>';
   }
   function status(t) { return '<div class="sb"><span>' + t + '</span><span></span></div>'; }
@@ -58,7 +58,7 @@
     var out = !!o.out;
     var mid = out
       ? figure(280, 'puzzled') + '<div style="margin-top:var(--s-5)">' + head('') + '</div>' + bubble('I cannot reach home right now.').replace('class="bubble"', 'class="bubble" style="margin-top:var(--s-2)"')
-      : figure(300, 'listening') + '<div style="margin-top:var(--s-5)">' + head('Ready') + '</div><div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey Juno”</div>';
+      : figure(300, 'idle') + '<div style="margin-top:var(--s-5)">' + head('Ready') + '</div><div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey Juno”</div>';
     return status(out ? '14:09' : '9:41') +
       '<div class="pb top-room tabs"' + (out ? ' style="--top-extra:72px"' : '') + '><div class="center-col stage-fill">' + mid + '</div></div>' +
       '<div class="top-dock">' + topbar(true, out) + (out ? BANNER : '') + '</div>' + tabbar() + (o.menu ? menu() : '');
@@ -94,7 +94,7 @@
     var h = Math.round(Math.min(halfW * .85 / 1.17, mh * .56));
     return '<div class="main stage-room"><div class="half" style="right:' + (o.col ? colW : 0) + 'px">' +
       '<div class="half-head"><div class="call-head is-wide"><div class="call-id"><span class="call-name has-caret">Juno' + ic('caretdown') + '</span></div></div>' + (o.menu ? menu() : '') + '</div>' +
-      '<div class="ccol">' + figure(h, 'listening') + head('Ready') +
+      '<div class="ccol">' + figure(h, 'idle') + head('Ready') +
       '<div class="start-line">Tap or say “Hey Juno”</div>' +
       '<span class="rb-item chat-btn"><span class="rb' + (o.col ? ' is-on' : '') + '">' + ic('chat') + '</span><span class="rb-cap">Chat</span></span></div></div>' +
       (o.col ? stageCol() : '') + '</div>';
