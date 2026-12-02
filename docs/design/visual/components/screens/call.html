@@ -91,7 +91,6 @@
   }
   var P = function (cls, inner, name, notes, k) { return frame(390, 844, k || .6, cls, inner, name, notes); };
   var L = 'light accent-tide has-tab-bar', D = 'dark accent-tide has-tab-bar';
-  var LN = 'light accent-tide no-tabs', DN = 'dark accent-tide no-tabs';
   var groups = [];
 
   groups.push(['The call', [
@@ -120,16 +119,11 @@
   ]]);
 
   groups.push(['The folded call', [
-    P(LN, fold({}), 'Speaking, folded',
+    P(L, fold({ tabs: 1 }), 'Speaking, folded',
       ['A glass header in the place of the top bar, 62 high, 12 in from the edges: the face portrait (44), name, state, a 5-bar sound level, small Mute and End.',
-       'The thread is below, the chat bar at the foot. A touch on the header unfolds the call. A card asked for sits in line as a row.']),
-    P(DN, fold({}), 'Speaking, folded, dark', ['The same screen in the dark theme.'])
+       'The thread is below. The tab bar stays at the foot, with Chat selected, and the field to type sits above it, as in the unfolded call and the chat. Decided. A touch on the header unfolds the call. A card asked for sits in line as a row.']),
+    P(D, fold({ tabs: 1 }), 'Speaking, folded, dark', ['The same screen in the dark theme.'])
   ]]);
-
-  groups.push(['To choose: the tab bar under the folded call', [
-    P(LN, fold({}), 'A. No tab bar', ['As in the group above, and as the agreed mockup has it. The thread has the whole height.']),
-    P(L, fold({ tabs: 1 }), 'B. The tab bar stays', ['The tab bar at the foot, the chat bar above it. This matches the unfolded call, which keeps the bar.'])
-  ], 'Not decided. This is an open question; both forms are drawn so the owner can choose.']);
 
   document.getElementById('page').innerHTML = groups.map(function (g) {
     return '<section class="screen-group"><h2>' + g[0] + '</h2>' + (g[2] ? '<p class="group-note">' + g[2] + '</p>' : '') + '<div class="frames">' + g[1].join('') + '</div></section>';

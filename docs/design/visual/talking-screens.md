@@ -52,7 +52,13 @@ the widths are answered; the screens pages are being drawn.
   [the call header page](components/composed/call-header.html).
 - **On a narrow screen the tab bar stays during a call.** The round
   buttons Mute, Chat and End sit above it. The agreed phone mockup, which
-  draws the call without the bar, is redrawn on the screens pages.
+  draws the call without the bar, is redrawn on the screens pages. The
+  tab bar also stays under the folded call: it is at the foot with Chat
+  selected, and the field to type sits above it, as in the unfolded call
+  and the chat.
+- **On a narrow screen the chat opens on the latest conversation.** A
+  back link in the top bar leads to the list of conversations, as the
+  levels do at one column.
 - **On a very wide screen the stage fills the window.** The column stays
   400 wide against the far edge. The figure grows with the height of the
   window and stands in the middle of the room beside the column.
@@ -63,9 +69,3 @@ the widths are answered; the screens pages are being drawn.
   for that list and for how long, and what starts a new one? The design
   says a conversation is remembered for a short time only: 2 minutes, and
   at most one hour.
-- On a narrow screen, how is the list of conversations reached from the
-  chat?
-  Suggested answer: the chat opens on the latest conversation, and a back
-  link in the top bar leads to the list, as the levels do at one column.
-- Does the tab bar also stay under the folded call on a narrow screen,
-  with the field to type above it?

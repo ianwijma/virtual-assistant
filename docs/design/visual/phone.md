@@ -61,6 +61,9 @@ Status: agreed.
   [the talking screens](talking-screens.md).
 - **With several assistants, the name in the top bar opens a menu of the
   assistants,** on the assistant screen and on the chat.
+- **The chat opens on the latest conversation.** A back link in the top
+  bar leads to the list of conversations, as the levels do at one
+  column. See [the talking screens](talking-screens.md).
 - **What is said can also be shown as text.** A person can switch on a
   line of text under the figure, with the words of the moment in full
   strength. It shows what the assistant says, not what the person says. It is off unless switched on. This is the line of "Three
@@ -69,7 +72,8 @@ Status: agreed.
   the call. The figure shrinks into a glass header at the top, with its
   name, a sign of the sound level, and small buttons to mute and to end.
   The rest of the screen is the conversation as text, live, with a field
-  to type in. A touch on the header returns to the full figure. This is
+  to type in. The tab bar stays under it, with the field to type above
+  it. A touch on the header returns to the full figure. This is
   "The call folds into the chat" on
   [the third phone conversation board](examples/phone-talk-board-3.html).
 - The designs these came from are on
