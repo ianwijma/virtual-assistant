@@ -76,16 +76,20 @@ Status: draft.
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
 - **A tool that needs an approval ends the turn.** The assistant says
-  that it has asked, and the turn ends. The answer starts a new turn, in
-  which the assistant runs the tool. A turn does not stay open for an
-  approval. See
+  that it has asked, and the turn ends. The answer starts a new turn.
+  When the approval is given, the assistant runs the tool in that turn.
+  When it is refused or expires, the tool is not run. A turn does not
+  stay open for an approval. See
   [the harness core](../harness/core.md).
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
 
-Today an assistant asks before it acts in two cases only, see
-[AI providers](ai-providers.md). This file covers how such a question is
+Today an assistant asks before it acts in two cases, see
+[AI providers](ai-providers.md). A third is added with the email feature
+in milestone 3 (decision 983): a turn that has read something from
+outside the house, such as an email, needs an approval before a tool
+that sends a message, spends money or touches security. This file covers how such a question is
 kept and answered, whatever asks it.
 
 ## Open questions

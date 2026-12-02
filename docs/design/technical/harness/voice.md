@@ -123,8 +123,9 @@ as a conversation of their own.
 - **A run asks through an approval or a question,** and waits, as
   [approvals](../server/approvals.md) decides.
 - **A run has limits:** steps, time, and the same call repeated. No
-  project that was read limits what one person may spend; we add a
-  limit for each person and each run.
+  project that was read limits what one person may spend. Open: whether
+  there is a limit for each person and each run, and who sets it. See
+  the open questions.
 
 ### Tracing and testing
 

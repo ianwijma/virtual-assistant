@@ -72,7 +72,8 @@ Every tool call passes these, whichever backend asks.
 5. **The risk,** together with what the turn has already read, decides:
    allow, ask, or refuse. See "Safety in a home" below.
 6. **An earlier answer** by this person for this kind of call settles
-   "ask", if remembering is allowed for that risk.
+   "ask", if remembering is allowed for that risk (open, see "Remembering
+   an answer").
 7. **Asking:** an approval is saved, with who may answer it.
 8. **The tool runs,** as the person, with a time limit.
 9. **The result is cut and cleaned,** and the turn is marked if the
@@ -105,6 +106,8 @@ Not in the first release, but the harness is built for them.
 - **Over the network first.** A tool server that is a program on the
   server itself comes later, since it must run in a safe place.
 - **An admin installs a tool server,** and sets the risk of its tools.
+  Open: whether a household may install outside tool servers at all,
+  and whether only an admin may. See the open questions.
 - **A sign-in to a tool server is kept in the [vault](../server/vault.md).**
 - **The list of tools is fixed by its fingerprint.** When a tool server
   changes a tool, an admin approves it again before it is used.
@@ -119,7 +122,10 @@ Not in the first release, but the harness is built for them.
 
 ### Remembering an answer
 
-Other harnesses let a person answer "always allow". For a household:
+Other harnesses let a person answer "always allow". Open: whether a
+person may have an answer remembered, and for which risks. See the open
+questions. The rules below are what is proposed, not decided. For a
+household:
 
 - An answer is remembered for one person and one kind of call, never
   for the household.
@@ -141,7 +147,7 @@ Ranked from the most serious.
 | Data of the household leaves through an outside tool server | No identity and no data without an admin's permission |
 | A tool server changes a tool after it was approved, or lies that a tool only reads | The fingerprint, and never running a tool from outside early |
 | A person approves without reading, or answers minutes later for something else | Approvals show what will be done, and can expire |
-| A harmful tool server or skill is installed | Only an admin installs |
+| A harmful tool server or skill is installed | Only an admin installs (open, see the open questions) |
 
 The marking of a turn that has read from outside the house asks for an
 approval more often than decision 78 and its two exceptions allow, and

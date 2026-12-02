@@ -162,8 +162,8 @@ OpenCode and Goose do, with a copy shipped in the server.
 - **The driver is native only.** It starts processes, so it cannot run
   in the browser, while `crates/ai` is listed among the crates that
   also build for the browser (see [repository](../repository.md)).
-- **A tool that waits long** for an approval needs the vendor's time
-  limit for tools raised.
+- **No call is held open for an approval.** The turn ends when an
+  approval is asked, and the answer starts a new one (decision 970).
 
 ## Verified and assumed
 

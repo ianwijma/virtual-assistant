@@ -35,9 +35,9 @@ a person the model names.
 | Layer | Who writes it, and when | How it is recalled | Cost before the first word | Who may read it |
 |---|---|---|---|---|
 | The conversation, decided today | Every turn | Always in the prompt | None | The person; guests share one |
-| Past conversations | The text is kept already, as decided in [assistants](../voice/assistants.md). One call to the model after a conversation adds a short summary | A tool the model calls, which searches the text | None, unless the tool is used | The person only |
-| A profile of the person | A fact is kept when the person asks, or when the model proposes it and the person agrees (decision 761). The model may look for facts to propose after a conversation, in a fixed form; code removes doubles and keeps it small | Always in the prompt, about 300 to 400 tokens, the same for a whole conversation | None for fetching; the model reads it once | The person only |
-| Facts of the household | Only when a person says it is for everyone, or by an admin | In the prompt or through a tool | Small | To be decided |
+| Past conversations | The text is kept already, as decided in [assistants](../voice/assistants.md). Open: whether a short summary is added by one call to the model after a conversation. See the open questions | Open: whether a tool the model calls may search the text. See the open questions | None, unless the tool is used | The person; an admin, logged (decision 980) |
+| A profile of the person | A fact is kept when the person asks, or when the model proposes it and the person agrees (decision 761). The model may look for facts to propose after a conversation, in a fixed form; code removes doubles and keeps it small | Always in the prompt, about 300 to 400 tokens, the same for a whole conversation | None for fetching; the model reads it once | The person; an admin, logged (decision 980) |
+| Facts of the household | Open: who may add them. See the open questions | In the prompt or through a tool | Small | Open: see the open questions |
 | Ways of doing things | Approved by an admin only | A tool | None | By scope |
 
 Past conversations are built first, then the profile. Both work with a
@@ -97,9 +97,10 @@ are left out; nothing is summarised. With summarising:
    answer was spoken. Never before the first word.
 4. If the window is full in the middle of a turn, the oldest turns are
    dropped; nothing is summarised while the person waits.
-5. When the assistant no longer remembers the conversation, that
-   summary becomes the summary kept with past conversations. One call
-   serves both. The full text stays in the history.
+5. Open: whether, when the assistant no longer remembers the
+   conversation, that summary becomes the summary kept with past
+   conversations. See the open questions. The full text stays in the
+   history.
 6. The order of the prompt stays the same, so the model keeps its start
    ready: instructions, profile, summary, recent turns.
 

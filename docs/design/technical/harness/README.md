@@ -106,8 +106,12 @@ in the quirks of each model provider, and in what speech needs.
 | | Parts |
 |---|---|
 | **First** | The loop with our own tools behind the gateway. The events. Stopping a turn and keeping only what was spoken. The two kinds of backend. A step limit. Time marks on every turn |
-| **Later** | Outside tool servers. Skills that are instructions. Long-term memory. Keeping a long conversation short. A fast model in front of a slow one |
+| **Later** | Outside tool servers. Skills that are instructions. Long-term memory. Keeping a long conversation short |
 | **Not built** | Assistants that start other assistants. Everything made for writing code: plans, file changes, a shell. Skills that run scripts, until there is a safe place to run them. A plugin format |
+
+A fast model in front of a slow one is an open question, since it would
+change decision 80 (one provider for an assistant). See
+[voice](voice.md).
 
 ### Lessons the other harnesses learned
 

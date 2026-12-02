@@ -34,10 +34,12 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   loop runs tools only after the model's answer, brings a model client
   beside `genai`, and keeps its own history. Its code is read for ideas
   only. See [research](research.md#what-is-reused-and-what-is-written).
-- **A tool starts as soon as its call is complete,** while the model is
-  still writing. This holds for every tool, also one that changes
-  something. Before the person's turn is confirmed, only tools that only
-  read run, as set out under answering early.
+- **A tool starts as soon as its call is complete and the gateway lets
+  it through,** while the model is still writing. This holds for every
+  tool, also one that changes something. A tool that needs an approval
+  is not run until the approval is given (decision 985). Before the
+  person's turn is confirmed, only tools that only read run, as set out
+  under answering early.
 - **Tools that only read run side by side.** Tools that change something
   run one after another.
 - **Every tool call passes the gateway.** See [tools](tools.md).
@@ -45,8 +47,8 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   made again and again. At the limit the model must give its answer
   without tools.
 - **A tool call from an answer that was cut off is not run** when the
-  call was not complete. A complete call has already run, and its result
-  is kept.
+  call was not complete. A complete call that the gateway let through
+  has already run, and its result is kept.
 - **A failed request is tried again only before the first word,** and
   not once a tool has run in the turn. The turn then goes on from the
   tool's result, so that no action happens twice.
@@ -157,7 +159,8 @@ about half a second of speech.
 
 - Reading: "a tool starts as soon as the model knows a tool has to be
   called, no reason to wait" means that every tool starts as soon as its
-  call is complete, also one that changes something. So a call from an
+  call is complete and the gateway lets it through, also one that
+  changes something. So a call from an
   answer that is cut off is left out only when the call was not
   complete, and a turn in which a tool has run is not tried again from
   the start: it goes on from the tool's result.

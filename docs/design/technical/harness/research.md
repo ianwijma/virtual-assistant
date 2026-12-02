@@ -87,7 +87,8 @@ This shapes which providers can be offered, and to whom.
   application use a person's plan directly, without the Codex tool. It
   needs a registration. Decision 717 uses every vendor's own
   command-line tool, Codex included, and the programme is not used for
-  now. See [AI providers](../server/ai-providers.md).
+  now. The admin panel states Codex's warning where the sign-in is made
+  (decision 969). See [AI providers](../server/ai-providers.md).
 - **An API key is always allowed,** for both harnesses. Decision 717
   keeps API keys as the other way.
 
@@ -115,20 +116,21 @@ What is worth taking is in [memory](memory.md).
 Looked at on 3 December 2026, from crates.io, docs.rs and the source
 repositories, with no prototype. It asks, part by part, whether a Rust
 crate could supply a part of the first release, not whether a whole
-harness fits. It records findings and decides nothing.
+harness fits. It records findings and decides nothing; the choices that
+followed are decisions 986 to 988.
 
 | Part of the harness | Reuse or write | Why |
 |---|---|---|
 | Talking to OpenRouter and Ollama | Reuse `genai` | Already chosen (decision 972). It sends requests and streams; it has no loop and no tool runner |
-| The loop with tool calls and streaming | Write; a question in [the core](core.md) | rig's loop (`rig-agent`) is the only close fit, but it runs tools after the model's answer, not while it writes, and brings a second model client beside `genai`. Goose's loop (`oi-kit-agent`) is an alpha, renamed in November 2026. The loop is about 700 lines |
-| Running a tool while the model writes | Write | No crate that was read does this |
+| The loop with tool calls and streaming | Write, about 700 lines (decision 986) | rig's loop (`rig-agent`) is the only close fit, but it runs tools after the model's answer, not while it writes, and brings a second model client beside `genai`. Goose's loop (`oi-kit-agent`) is an alpha, renamed in November 2026. See [the core](core.md) |
+| Running a tool while the model writes | Write | None of the crates looked at does this |
 | Stopping a turn, keeping what was spoken | Write | Dropping a stream stops it in `genai` and rig alike. Cutting the history to the words played is ours alone |
 | Step limit, guard against repeated calls | Write | A few dozen lines. rig and Goose have a turn budget, but it is tied to their loop |
 | The history of a conversation | Write | It needs the speech operations of [the core](core.md) and SQLite (decision 715). rig's memory saves nothing for a stopped run |
-| The gateway in front of tools | Write | It knows who speaks and the risk of a tool. No crate has this. rig's hooks could deny a call, but only inside rig's loop |
+| The gateway in front of tools | Write | It knows who speaks and the risk of a tool. None of the crates looked at has this. rig's hooks could deny a call, but only inside rig's loop |
 | The MCP client | Reuse `rmcp` | Already on the starting list. Official, Apache-2.0, released 26 November 2026 |
-| Driving Claude Code | Write the types, about 450 lines as in Vibe Kanban; a question in [backends](backends.md) | No official Rust crate. The community crates are MIT, but each has one maintainer, and none had a release after April 2026, while Claude Code changes often |
-| Driving Codex | Reuse Codex's own `codex-app-server-protocol`, at a fixed version from its repository; a question in [backends](backends.md) | Not on crates.io from OpenAI; it pulls in about a dozen other Codex crates. Codex can also write the protocol out as JSON Schema |
+| Driving Claude Code | Write the types, about 450 lines as in Vibe Kanban (decision 987) | No official Rust crate. The community crates are MIT, but each has one maintainer, and none had a release after April 2026, while Claude Code changes often |
+| Driving Codex | Reuse Codex's own `codex-app-server-protocol`, at a fixed version from its repository (decision 988) | Not on crates.io from OpenAI; it pulls in about a dozen other Codex crates. Codex can also write the protocol out as JSON Schema |
 | A common way to drive both (ACP) | Not used now | `agent-client-protocol` is alive and Apache-2.0, but ACP stays out of the first release (see [backends](backends.md)). Its types are worth using when ACP is added as a third kind of backend |
 
 - **rig** (`rig`, `rig-core`, `rig-agent`): MIT, 0.47.1 of 25 November
