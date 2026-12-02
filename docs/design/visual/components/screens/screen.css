@@ -1,0 +1,33 @@
+/*
+  The frame and page layout shared by every page of screens/.
+  A page: <body class="va screens-page">, an h1, a p.lede, then
+  section.screen-group blocks (h2 + div.frames of figure.sf).
+  A frame: <figure class="sf" style="--w:390; --h:844; --k:.6"> with a
+  div.sf-screen (true pixel size, scaled by --k), a figcaption and notes.
+  Layout only. The look of every part comes from the components.
+*/
+.screens-page { margin: 0; padding: var(--s-6) var(--s-5); background: var(--bg); color: var(--text); width: max-content; max-width: none; }
+.screens-page > h1 { font: var(--type-title); margin: 0 0 var(--s-1); }
+.screens-page > .lede { font: var(--type-label); color: var(--text-2); margin: 0 0 var(--s-6); max-width: 80ch; }
+.screen-group { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 0 var(--s-8); width: max-content; max-width: 1680px; padding: var(--s-3); }
+.screen-group > h2 { font: var(--type-heading); margin: 0; }
+.screen-group > .group-note { font: var(--type-label); color: var(--text-2); margin: 0; max-width: 80ch; }
+.frames { display: flex; flex-wrap: wrap; gap: var(--s-6) var(--s-5); align-items: flex-start; }
+
+.sf { margin: 0; flex: none; display: flex; flex-direction: column; gap: var(--s-2);
+  width: calc(var(--w) * var(--k) * 1px); }
+/* The scaled screen reserves only its scaled size: the extra true size is pulled back with a negative margin. */
+.sf-screen { position: relative; flex: none; margin-bottom: calc(var(--h) * (var(--k) - 1) * 1px); overflow: hidden; width: calc(var(--w) * 1px); height: calc(var(--h) * 1px);
+  border-radius: var(--r-xl); border: 1px solid var(--line); box-shadow: var(--shadow-3); color: var(--text);
+  transform: scale(var(--k)); transform-origin: top left; display: block; }
+.sf figcaption { font: var(--type-label); font-weight: 700; }
+.sf figcaption .size { font-weight: 400; color: var(--text-2); }
+.sf .note { font: var(--type-caption); color: var(--text-2); border-left: 2px solid var(--accent); padding-left: var(--s-2); margin: 0; }
+
+/* The character: a positioned box for the picture, with a soft floor shadow. */
+.fig { position: absolute; display: flex; justify-content: center; height: calc(var(--fh) * 1px); }
+.fig > img { position: relative; z-index: 1; display: block; height: 100%; width: auto; }
+.fig::after { content: ""; position: absolute; left: 50%; bottom: calc(var(--fh) * -.02px); width: calc(var(--fh) * .9px); height: calc(var(--fh) * .08px);
+  transform: translateX(-50%); border-radius: 50%; z-index: 0;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 38%, transparent), transparent); }
+.fig.is-dark > img { filter: brightness(.45) saturate(.6); }

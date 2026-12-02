@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The chat</title>
+<!--
+  Level 3 of the component library: the chat at every width, at true size.
+  The frames are built by the script at the foot from the approved components
+  (../composed/composed.css); the markup it writes is the markup of those pages.
+  Layout only is local (chat.css); the frame is screen.css.
+  Juno is the assistant, Alex the person. There is no figure in the chat.
+-->
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="screen.css">
+<link rel="stylesheet" href="chat.css">
+</head>
+<body class="va screens-page">
+<h1>The chat</h1>
+<p class="lede">The conversation with Juno as text. On a phone the chat opens on the latest conversation and a back link leads to the list. From 600 wide the list of earlier conversations stands beside the thread. Drawn at true size, then scaled to fit.</p>
+<div id="groups" style="display:contents"></div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  /* ---------- small helpers ---------- */
+  function ic(n, c) { return '<i data-i="' + n + '"' + (c ? ' class="' + c + '"' : '') + '></i>'; }
+  function bubble(t, me) { return '<div class="bubble' + (me ? ' me' : '') + '">' + t + '</div>'; }
+  function day(t) { return '<div class="divider word">' + t + '</div>'; }
+  var LISTEN = '<div class="conv-line">' + ic('ear') + 'Listening…</div>';
+  var CARD = '<div class="row row-float surface card card-inline tap">' + ic('lists') + '<span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">Bread, milk and eggs</span></span><span class="row-end"><span class="row-val">3 items</span></span></div>';
+  var OUT_LINE = '<div class="conv-line is-danger">' + ic('cloudoff') + 'Juno cannot reach home right now.</div>';
+
+  /* The conversations of the list, the same on every frame. */
+  var DAYS = [
+    ['Today', [['What is on the shopping list?', '12:31', 1], ['How long is left on the pasta timer?', '11:48']]],
+    ['Yesterday', [['Put milk and eggs on the shopping list', '18:20'], ['Remind me to call Sam', '09:05']]],
+    ['Earlier this week', [['Turn off the hall light', 'Monday'], ['What is the weather tomorrow?', 'Monday'], ['Add bread to Shopping', 'Sunday']]]
+  ];
+  function convRow(r) {
+    return '<a class="row tap lc-item' + (r[2] ? ' is-selected' : '') + '"><span class="row-main"><span class="row-title">' + r[0] + '</span><span class="row-sub">' + r[1] + '</span></span></a>';
+  }
+  function convGroups() {
+    return DAYS.map(function (d) {
+      return '<div class="lcol-group"><div class="label">' + d[0] + '</div><div class="list inset">' + d[1].map(convRow).join('') + '</div></div>';
+    }).join('');
+  }
+  var ADD = '<div class="lcol-foot"><span class="btn btn-block">' + ic('plus') + 'New conversation</span></div>';
+
+  /* The menu of assistants: thick glass, a tick on the one shown. */
+  function menu() {
+    return '<div class="menu glass-thick name-menu"><div class="menu-head">Talk to</div>' +
+      '<span class="menu-item"><span class="avatar sm">J</span><span class="grow">Juno</span><span class="menu-tick">' + ic('check') + '</span></span>' +
+      '<span class="menu-item"><span class="avatar sm">M</span><span class="grow">Milo</span></span></div>';
+  }
+
+  /* ---------- phone ---------- */
+  function status(t) { return '<div class="sb"><span>' + t + '</span><span></span></div>'; }
+  var AVATAR = '<span class="top-avatar"><span class="avatar photo"></span></span>';
+  function topbarThread(count) {
+    return '<div class="glass top-bar is-drilled"><span class="top-start"><span class="back">' + ic('back') + '<span>Conversations</span></span></span>' +
+      '<span class="top-title has-caret">Juno' + ic('caretdown') + '</span><span class="top-end">' + (count ? '<span class="chip accent top-count">' + ic('cloudoff', 'sm') + '1</span>' : '') + '</span></div>';
+  }
+  function topbarList() { return '<div class="glass top-bar"><span class="top-title">Conversations</span>' + AVATAR + '</div>'; }
+  function tabbar() {
+    function t(i, n, on) { return '<span class="tab' + (on ? ' is-on' : '') + '"><span class="tab-ic">' + ic(i) + '</span><span>' + n + '</span></span>'; }
+    return '<div class="tab-dock"><div class="glass-thick tab-bar">' + t('home', 'Overview') + t('assistant', 'Juno') + t('timeline', 'Timeline') + t('chat', 'Chat', 1) +
+      '<span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  }
+  function chatBar(cls, off) {
+    return '<div class="chat-dock ' + cls + '"><div class="glass field-bar chat-bar"><span class="rb rb-sm" title="Start a call">' + ic('mic') + '</span>' +
+      '<div class="field field-round' + (off ? ' is-disabled' : '') + '"><span class="field-text"><span class="ph">' + (off ? 'Cannot reach home right now' : 'Message Juno') + '</span></span>' +
+      '<span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+  }
+  var BANNER = '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div>';
+
+  /* The thread of the latest conversation, short enough for a phone. */
+  var THREAD_PHONE = day('Today') + bubble('What is on the shopping list?', 1) + bubble('Here it is.') + CARD + bubble('Add butter', 1) +
+    bubble('Done. I added butter to Shopping.') + bubble('How long is left on the pasta timer?', 1) + LISTEN;
+
+  function phoneThread(o) {
+    return status('9:41') +
+      '<div class="pb top-room chat-room" style="--chat-tabs:var(--tab-bar-space);justify-content:flex-end"><div class="chat conv">' + THREAD_PHONE + '</div></div>' +
+      '<div class="top-dock">' + topbarThread() + '</div>' + tabbar() + chatBar('above-tabs') + (o && o.menu ? menu() : '');
+  }
+  function phoneList() {
+    return status('9:41') +
+      '<div class="pb top-room tabs"><div class="lcol-body">' + convGroups() + '</div>' + ADD + '</div>' +
+      '<div class="top-dock">' + topbarList() + '</div>' + tabbar();
+  }
+  function phoneEmpty() {
+    return status('9:41') +
+      '<div class="pb top-room chat-room" style="--chat-tabs:var(--tab-bar-space)"><div class="chat conv grow"><div class="conv-empty">Say something, or type below.</div></div></div>' +
+      '<div class="top-dock">' + topbarThread() + '</div>' + tabbar() + chatBar('above-tabs');
+  }
+  function phoneOut() {
+    return status('14:09') +
+      '<div class="pb top-room chat-room" style="--chat-tabs:var(--tab-bar-space);--top-extra:72px;justify-content:flex-end"><div class="chat conv">' +
+      bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.') +
+      '<div class="bubble me is-error">Remind me to call Sam at 5</div><span class="bubble-time is-error">Not sent. Try again</span><div style="align-self:flex-end"><span class="btn btn-sm">Try again</span></div>' +
+      OUT_LINE + '</div></div>' +
+      '<div class="top-dock">' + topbarThread(1) + BANNER + '</div>' + tabbar() + chatBar('above-tabs', 1);
+  }
+
+  /* ---------- side bar, from the approved component ---------- */
+  function sidebar(rail, sel) {
+    var four = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+    var all = [['lists', 'Lists'], ['clip', 'Clipboard'], ['timer', 'Timers'], ['bell', 'Alerts'], ['gear', 'Settings']];
+    function it(a) {
+      return '<a class="row tap sb-item' + (a[1] === sel ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(a[0]) + '</span><span class="row-main"><span class="row-title">' + a[1] + '</span></span></a>';
+    }
+    var search = rail ? '<span class="btn btn-quiet btn-icon rail-search" title="Search">' + ic('magnifying-glass') + '</span>'
+      : '<div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search areas</span></span></div>';
+    return '<aside class="sidebar glass' + (rail ? ' is-rail' : '') + '"><div class="sidebar-search">' + search + '</div><div class="sidebar-body">' +
+      '<div class="sidebar-group">' + (rail ? '' : '<div class="label">Your four</div>') + '<div class="list inset">' + four.map(it).join('') + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group">' + (rail ? '' : '<div class="label">All areas</div>') + '<div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span>' + (rail ? '' : '<div><span class="t-label">Alex</span></div>') + '</span></span></div></aside>';
+  }
+  function listColumn() {
+    return '<div class="surface lcol"><div class="lcol-head"><span class="t-heading">Conversations</span></div><div class="lcol-body">' + convGroups() + '</div>' + ADD + '</div>';
+  }
+  /* The thread in a centred column, the name of the assistant at its top left, the chat bar at its foot. */
+  function thread(o) {
+    return '<div class="main"><div class="thread"><div class="chat conv">' +
+      day('Yesterday') + bubble('Put milk and eggs on the shopping list', 1) + bubble('Done. I added milk and eggs to Shopping.') +
+      day('Today') + bubble('What is on the shopping list?', 1) + bubble('Here it is.') + CARD + bubble('Add butter', 1) +
+      bubble('Done. I added butter to Shopping.') + bubble('How long is left on the pasta timer?', 1) + LISTEN +
+      '</div></div>' +
+      '<div class="thread-head"><span class="btn btn-quiet has-caret" role="button">Juno' + ic('caretdown') + '</span>' + (o.menu ? menu() : '') + '</div>' +
+      chatBar('c680') + '</div>';
+  }
+  function wide(o) {
+    return sidebar(o.rail, 'Chat') + listColumn() + thread(o);
+  }
+
+  /* ---------- frames ---------- */
+  function frame(w, h, k, cls, inner, cap, notes) {
+    return '<figure class="sf" style="--w:' + w + '; --h:' + h + '; --k:' + k + '"><div class="sf-screen backdrop ' + cls + '">' + inner + '</div>' +
+      '<figcaption>' + cap + ' <span class="size">· ' + w + ' × ' + h + '</span></figcaption>' +
+      notes.map(function (n) { return '<p class="note">' + n + '</p>'; }).join('') + '</figure>';
+  }
+  function group(title, note, frames) {
+    return '<section class="screen-group"><h2>' + title + '</h2>' + (note ? '<p class="group-note">' + note + '</p>' : '') + '<div class="frames">' + frames.join('') + '</div></section>';
+  }
+  var P = 'is-phone light accent-tide has-tab-bar', W = 'is-wide light accent-tide';
+  var groups = [];
+
+  groups.push(group('Phone', 'One column at a time. The chat opens on the latest conversation; the back link leads to the list. Suggested, not yet approved.', [
+    frame(390, 844, .6, P, phoneThread(), 'The latest conversation', [
+      'The top bar has a back link to the list; the name of the assistant is centred, with a caret that opens the menu of assistants.',
+      'A card sits in line with the bubbles, and “Listening…” follows the last bubble. The chat bar has the microphone at its start.']),
+    frame(390, 844, .6, P, phoneList(), 'The list of conversations', [
+      'A full screen of its own, by day. The open conversation is marked on the wide screens; here a touch opens one. The add button is at the foot of the list.']),
+    frame(390, 844, .6, P, phoneEmpty(), 'Empty', [
+      'One short sentence in the middle of the room. Typing or the microphone starts the conversation.']),
+    frame(390, 844, .6, P, phoneOut(), 'Home out of reach', [
+      'The banner, one line in the danger colour after the last bubble, and the chat bar off. A bubble that was not sent keeps its note and a small Try again button.'])
+  ]));
+
+  groups.push(group('Medium 820 × 1100', 'Going into the third level turns the side bar into a rail of icons.', [
+    frame(820, 1100, .55, W, wide({ rail: 1 }), 'Rail, list and thread', [
+      'The rail, the list of earlier conversations by day with the open one selected, then the thread with the chat bar at its foot. The name of the assistant stands at the top of the thread column.'])
+  ]));
+
+  groups.push(group('Laptop 1440 × 900, compact', 'Compact density. Side bar 216, list column 248, then the thread in a column of at most 680.', [
+    frame(1440, 900, .5, W + ' compact', wide({}), 'Side bar, list and thread', [
+      'With room for three columns the side bar keeps its words.']),
+    frame(1440, 900, .5, W + ' compact', wide({ menu: 1 }), 'The menu of assistants', [
+      'With no top bar, the name sits at the top left of the thread column. A touch opens the same menu under it.'])
+  ]));
+
+  groups.push(group('Monitor 2560 × 1440', 'The thread keeps its readable width; the room around it stays quiet.', [
+    frame(2560, 1440, .32, W + ' compact', wide({}), 'Side bar, list and thread', [
+      'Nothing grows but the empty room: the thread column stops at 680.']),
+    frame(390, 844, .6, 'is-phone dark accent-tide has-tab-bar', phoneThread(), 'The latest conversation, dark', [
+      'The dark theme on the phone conversation.'])
+  ]));
+
+  document.getElementById('groups').innerHTML = groups.join('');
+
+  /* ---------- icons, the line of the tab bar, ready flag ---------- */
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    var c = e.className;
+    e.outerHTML = '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[e.getAttribute('data-i')] || '') + '</svg>';
+  });
+  function lines() {
+    document.querySelectorAll('.tab-bar').forEach(function (b) {
+      var on = b.querySelector('.tab.is-on'); if (!on) return;
+      var l = document.createElement('i'); l.className = 'tab-line'; b.appendChild(l);
+      var k = b.getBoundingClientRect().width / b.offsetWidth;
+      var br = b.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+      b.style.setProperty('--tab-line-x', ((r.left - br.left) / k - 1 + (r.width / k - w) / 2) + 'px');
+    });
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    return Promise.all([].slice.call(document.images).map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; }));
+  }).then(function () { lines(); document.body.setAttribute('data-ready', '1'); });
+</script>
+</body>
+</html>

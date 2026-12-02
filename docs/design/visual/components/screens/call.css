@@ -1,0 +1,40 @@
+/*
+  The call and the folded call (narrow screens, below 600). Layout only: where the parts of the approved
+  components sit in a 390 by 844 phone. Every part inside a frame is its composed component.
+*/
+.screens-page.call-page .sf-screen { display: flex; flex-direction: column; }
+
+/* The status bar of the phone, and the room of the screen under it (as the phone mockup lays them out). */
+.sb { display: flex; justify-content: space-between; padding: 14px 28px 2px; font: var(--type-label); font-weight: 600; flex: none; }
+.pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+.pb > * { min-width: 0; max-width: 100%; flex: none; }
+.sf-screen .call-fold-dock { top: 34px; }
+.sf-screen .call-cc-dock { top: 40px; }
+.sf-screen .top-dock { top: 34px; }
+
+/* The call: the header, then the figure in the room that is left, then the buttons above the tab bar. */
+.pb.call { padding-top: var(--s-2); padding-bottom: calc(var(--tab-bar-space) + 150px); }
+.pb.call.has-line { padding-bottom: calc(var(--tab-bar-space) + 210px); }
+.pb.call > .call-head { margin-top: var(--s-4); }
+.call-room { flex: 1 !important; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.call-room > .fig { position: relative; }
+.sf-screen .call-foot-dock { --call-foot-bottom: calc(var(--tab-bar-space) + var(--s-3)); }
+.sf-screen.no-tabs .pb.call { padding-bottom: 150px; }
+.sf-screen.no-tabs .pb.call.has-line { padding-bottom: 210px; }
+.sf-screen.no-tabs .call-foot-dock { --call-foot-bottom: var(--s-5); }
+.call-say { margin-top: var(--s-2); }
+
+/* A sheet low on the screen, above the three buttons and the tab bar. */
+.sf-screen .sheet-layer.is-call { --sheet-bottom: calc(var(--tab-bar-space) + var(--s-3) + 52px + var(--s-6) + var(--s-3)); }
+
+/* Home out of reach: the banner across the top, the screen below it. */
+.out-top { position: relative; z-index: 3; flex: none; }
+.pb.call.is-out { padding-top: 0; }
+
+/* The folded call: the thread under the glass header, the chat bar at the foot. */
+.pb.fold { justify-content: flex-end; padding-top: calc(34px + var(--s-3) + var(--s-12) + var(--s-3)); padding-bottom: calc(var(--control-h) + var(--s-2) + var(--s-1) * 2 + 2px + var(--s-3) * 2); }
+.pb.fold.has-tabs { padding-bottom: calc(var(--control-h) + var(--s-2) + var(--s-1) * 2 + 2px + var(--tab-bar-space) + var(--s-3)); }
+.fold-face { flex: none; width: var(--control-h); height: var(--control-h); border-radius: var(--r-full); overflow: hidden; background: var(--accent-soft); display: block; }
+.fold-face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.call-fold { padding-block: calc(var(--s-2) - 1px); }
+.pb.fold .row-float.card-inline { margin-block: var(--s-1); }

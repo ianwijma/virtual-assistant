@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The assistant screen</title>
+<!--
+  Level 3 of the component library: the assistant screen at every width, at true size.
+  The frames are built by the script at the foot from the approved components
+  (../composed/composed.css); the markup it writes is the markup of those pages.
+  Layout only is local (assistant.css); the frame is screen.css.
+  The figure is the still of the built butterfly, Juno. Milo appears in the menu only.
+-->
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="screen.css">
+<link rel="stylesheet" href="assistant.css">
+</head>
+<body class="va screens-page">
+<h1>The assistant screen</h1>
+<p class="lede">Juno, ready to be talked to. On a phone the whole figure has the screen and the tab bar stays. On a medium or wide screen the figure stands alone beside the side bar, and the Chat button shows the glass column. Drawn at true size, then scaled to fit.</p>
+<div id="groups" style="display:contents"></div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  /* ---------- small helpers ---------- */
+  var FIG = 'figure/butterfly-';
+  function ic(n, c) { return '<i data-i="' + n + '"' + (c ? ' class="' + c + '"' : '') + '></i>'; }
+  function bubble(t, me) { return '<div class="bubble' + (me ? ' me' : '') + '">' + t + '</div>'; }
+
+  /* The figure in its slot: h is the picture's height. */
+  function figure(h, state) {
+    return '<div class="fig-slot" style="--fh:' + h + '"><div class="fig" style="--fh:' + h + '"><img src="' + FIG + state + '.webp" alt="Juno, the butterfly"></div></div>';
+  }
+  function head(state, name) {
+    return '<div class="call-head"><div class="call-id"><span class="call-name">' + (name || 'Juno') + '</span>' +
+      (state ? '<span class="call-state"><span class="dot accent"></span><span>' + state + '</span></span>' : '') + '</div></div>';
+  }
+  /* The menu of assistants: thick glass, a tick on the one shown. */
+  function menu(cls) {
+    return '<div class="menu glass-thick name-menu ' + (cls || '') + '"><div class="menu-head">Talk to</div>' +
+      '<span class="menu-item"><span class="avatar sm">J</span><span class="grow">Juno</span><span class="menu-tick">' + ic('check') + '</span></span>' +
+      '<span class="menu-item"><span class="avatar sm">M</span><span class="grow">Milo</span></span></div>';
+  }
+  function status(t) { return '<div class="sb"><span>' + t + '</span><span></span></div>'; }
+  function topbar(caret, count) {
+    return '<div class="glass top-bar"><span class="top-title' + (caret ? ' has-caret' : '') + '">Juno' + (caret ? ic('caretdown') : '') + '</span>' +
+      (count ? '<span class="chip accent top-count">' + ic('cloudoff', 'sm') + '2</span>' : '') + '<span class="top-avatar"><span class="avatar photo"></span></span></div>';
+  }
+  function tabbar() {
+    function t(i, n, on) { return '<span class="tab' + (on ? ' is-on' : '') + '"><span class="tab-ic">' + ic(i) + '</span><span>' + n + '</span></span>'; }
+    return '<div class="tab-dock"><div class="glass-thick tab-bar">' + t('home', 'Overview') + t('assistant', 'Juno', 1) + t('timeline', 'Timeline') + t('chat', 'Chat') +
+      '<span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  }
+  var BANNER = '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div>';
+
+  /* ---------- phone ---------- */
+  function phone(o) {
+    var out = !!o.out;
+    var mid = out
+      ? figure(280, 'puzzled') + '<div style="margin-top:var(--s-5)">' + head('') + '</div>' + bubble('I cannot reach home right now.').replace('class="bubble"', 'class="bubble" style="margin-top:var(--s-2)"')
+      : figure(300, 'listening') + '<div style="margin-top:var(--s-5)">' + head('Listening') + '</div><div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey Juno”</div>';
+    return status(out ? '14:09' : '9:41') +
+      '<div class="pb top-room tabs"' + (out ? ' style="--top-extra:72px"' : '') + '><div class="center-col stage-fill">' + mid + '</div></div>' +
+      '<div class="top-dock">' + topbar(true, out) + (out ? BANNER : '') + '</div>' + tabbar() + (o.menu ? menu() : '');
+  }
+
+  /* ---------- side bar, from the approved component ---------- */
+  function sidebar(rail, sel) {
+    var four = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+    var all = [['lists', 'Lists'], ['clip', 'Clipboard'], ['timer', 'Timers'], ['bell', 'Alerts'], ['gear', 'Settings']];
+    function it(a) {
+      return '<a class="row tap sb-item' + (a[1] === sel ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(a[0]) + '</span><span class="row-main"><span class="row-title">' + a[1] + '</span></span></a>';
+    }
+    var search = rail ? '<span class="btn btn-quiet btn-icon rail-search" title="Search">' + ic('magnifying-glass') + '</span>'
+      : '<div class="field field-search">' + ic('magnifying-glass', 'sm') + '<span class="field-text"><span class="ph">Search areas</span></span></div>';
+    return '<aside class="sidebar glass' + (rail ? ' is-rail' : '') + '"><div class="sidebar-search">' + search + '</div><div class="sidebar-body">' +
+      '<div class="sidebar-group">' + (rail ? '' : '<div class="label">Your four</div>') + '<div class="list inset">' + four.map(it).join('') + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group">' + (rail ? '' : '<div class="label">All areas</div>') + '<div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span>' + (rail ? '' : '<div><span class="t-label">Alex</span></div>') + '</span></span></div></aside>';
+  }
+
+  /* The glass column: what was said, and the field to type. */
+  function stageCol() {
+    return '<div class="glass-thick stage-col is-docked"><div class="conv-scroll is-fade"><div class="chat conv is-small">' +
+      bubble('What is on the shopping list?', 1) + bubble('Bread, milk and eggs.') + bubble('Add butter', 1) + bubble('Done. I added butter to Shopping.') +
+      bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.') +
+      '</div></div><div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+  }
+
+  /* The room beside the side bar. mw, mh: its size. o.col: the column is shown. o.menu: the menu of assistants is open. */
+  function room(mw, mh, o) {
+    var colW = Math.max(320, Math.min(400, mw * .3));
+    var halfW = o.col ? mw - colW : mw;
+    var h = Math.round(Math.min(halfW * .85 / 1.17, mh * .56));
+    return '<div class="main stage-room"><div class="half" style="right:' + (o.col ? colW : 0) + 'px">' +
+      '<div class="half-head"><div class="call-head is-wide"><div class="call-id"><span class="call-name has-caret">Juno' + ic('caretdown') + '</span></div></div>' + (o.menu ? menu() : '') + '</div>' +
+      '<div class="ccol">' + figure(h, 'listening') + head('Listening') +
+      '<div class="start-line">Tap or say “Hey Juno”</div>' +
+      '<span class="rb-item chat-btn"><span class="rb' + (o.col ? ' is-on' : '') + '">' + ic('chat') + '</span><span class="rb-cap">Chat</span></span></div></div>' +
+      (o.col ? stageCol() : '') + '</div>';
+  }
+  /* A medium or wide screen: side bar (full, or the rail), then the room. */
+  function wide(W, H, o) {
+    var sbw = o.rail ? (o.compact ? 56 : 64) : (o.compact ? 216 : 240);
+    return sidebar(o.rail, 'Juno') + room(W - 24 - sbw - 8, H - 24, o);
+  }
+
+  /* ---------- frames ---------- */
+  function frame(w, h, k, cls, inner, cap, notes) {
+    return '<figure class="sf" style="--w:' + w + '; --h:' + h + '; --k:' + k + '"><div class="sf-screen backdrop ' + cls + '">' + inner + '</div>' +
+      '<figcaption>' + cap + ' <span class="size">· ' + w + ' × ' + h + '</span></figcaption>' +
+      notes.map(function (n) { return '<p class="note">' + n + '</p>'; }).join('') + '</figure>';
+  }
+  function group(title, note, frames) {
+    return '<section class="screen-group"><h2>' + title + '</h2>' + (note ? '<p class="group-note">' + note + '</p>' : '') + '<div class="frames">' + frames.join('') + '</div></section>';
+  }
+  var P = 'is-phone light accent-tide has-tab-bar', W = 'is-wide light accent-tide';
+  var groups = [];
+
+  groups.push(group('Phone', 'One column. The figure has the screen, with room around it; the tab bar stays.', [
+    frame(390, 844, .6, P, phone({}), 'Ready', [
+      'The whole figure, its name and state (the call header) and one line on how to start. A touch on the figure starts a call.',
+      'The figure and everything round it use the person’s accent only.']),
+    frame(390, 844, .6, P, phone({ menu: 1 }), 'The menu of assistants', [
+      'With several assistants, the name in the top bar carries a small caret and opens a menu of them: core menu on thick glass, a tick on the one shown. Milo is an initial here, never a second figure.']),
+    frame(390, 844, .6, P, phone({ out: 1 }), 'Home out of reach', [
+      'The banner under the top bar, the figure with its puzzled tilt, and one line: “I cannot reach home right now.” The state line goes.'])
+  ]));
+
+  groups.push(group('Medium 820 × 1100', 'The figure alone beside the side bar. Chat shows the glass column; the side bar then folds to the rail, as the three-level rule says.', [
+    frame(820, 1100, .5, W, wide(820, 1100, {}), 'The figure alone', [
+      'The figure large in the room, its name and state, the one line on how to start, and the round Chat button under them.']),
+    frame(820, 1100, .5, W, wide(820, 1100, { col: 1, rail: 1 }), 'With the column shown', [
+      'The column is the stage column: 30% of the room, at least 320, at most 400. It is hidden at first. The Chat button turns to its on state while the column shows.'])
+  ]));
+
+  groups.push(group('Laptop 1440 × 900, compact', 'Compact density. The name has no top bar here: it stands at the top left of the room, where the stage has its call header.', [
+    frame(1440, 900, .5, W + ' compact', wide(1440, 900, { compact: 1 }), 'The figure alone', [
+      'Same as the phone: the figure alone, name and state, and the line on how to start.']),
+    frame(1440, 900, .5, W + ' compact', wide(1440, 900, { compact: 1, col: 1 }), 'With the column shown', [
+      'The figure keeps the middle of what the column leaves.']),
+    frame(1440, 900, .5, W + ' compact', wide(1440, 900, { compact: 1, menu: 1 }), 'The menu of assistants', [
+      'The name with its caret opens the same menu, under the name at the top left.'])
+  ]));
+
+  groups.push(group('Monitor 2560 × 1440', 'The figure grows with the height of the room, and stays in the middle.', [
+    frame(2560, 1440, .32, W + ' compact', wide(2560, 1440, { compact: 1 }), 'The figure alone', [
+      'The figure alone fills the room. The Chat button and the line stay their size.']),
+    frame(1440, 900, .5, 'is-wide dark accent-tide compact', wide(1440, 900, { compact: 1 }), 'Laptop, dark', [
+      'The dark theme at laptop size: the same layout and the same figure.'])
+  ]));
+
+  document.getElementById('groups').innerHTML = groups.join('');
+
+  /* ---------- icons, the line of the tab bar, ready flag ---------- */
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    var c = e.className;
+    e.outerHTML = '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[e.getAttribute('data-i')] || '') + '</svg>';
+  });
+  function lines() {
+    document.querySelectorAll('.tab-bar').forEach(function (b) {
+      var on = b.querySelector('.tab.is-on'); if (!on) return;
+      var l = document.createElement('i'); l.className = 'tab-line'; b.appendChild(l);
+      var k = b.getBoundingClientRect().width / b.offsetWidth;
+      var br = b.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+      b.style.setProperty('--tab-line-x', ((r.left - br.left) / k - 1 + (r.width / k - w) / 2) + 'px');
+    });
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    return Promise.all([].slice.call(document.images).map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; }));
+  }).then(function () { lines(); document.body.setAttribute('data-ready', '1'); });
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screens: the call</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="screen.css">
+<link rel="stylesheet" href="call.css">
+</head>
+<body class="va screens-page call-page">
+<h1>The call and the folded call</h1>
+<p class="lede">Narrow screens, below 600 wide. Every frame is a real 390 × 844 phone shown at 60%. Juno is the assistant, Alex is the person. Every part is an approved component; the page only places them. The tab bar stays during a call, with the three round buttons above it.</p>
+<div id="page" style="display:contents"></div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  var FIG = 'figure/butterfly-';
+  function ic(n) { return '<i data-i="' + n + '"></i>'; }
+  function sb() { return '<div class="sb"><span>9:41</span><span></span></div>'; }
+
+  /* ---------- parts ---------- */
+  function fig(still, h, dark) {
+    return '<div class="fig' + (dark ? ' is-dark' : '') + '" style="--fh:' + h + '"><img src="' + FIG + still + '.webp" alt="Juno, the butterfly"></div>';
+  }
+  function head(state, dot) {
+    return '<div class="call-head"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot ' + (dot || 'accent') + '"></span><span>' + state + '</span></span></div></div>';
+  }
+  function rb(k, cap, cls) {
+    return '<span class="rb-item"><span class="rb' + (k === 'end' ? ' rb-end' : '') + (cls ? ' ' + cls : '') + '">' + ic(k) + '</span><span class="rb-cap">' + cap + '</span></span>';
+  }
+  function foot(o) {
+    o = o || {};
+    var line = o.line ? '<div class="call-line">' + o.line + '</div>' : '';
+    var mic = o.muted ? rb('micoff', 'Muted', 'is-muted') : rb('mic', 'Mute', o.off ? 'is-disabled' : '');
+    return '<div class="call-foot-dock"><div class="call-foot">' + line + '<div class="rb-row">' + mic + rb('chat', 'Chat') + rb('end', 'End', o.off ? 'is-disabled' : '') + '</div></div></div>';
+  }
+  function cc(on) { return '<div class="call-cc-dock"><span class="rb-item"><span class="rb rb-sm' + (on ? ' is-on' : '') + '">' + ic('cc') + '</span></span></div>'; }
+  var TABS = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+  function tabbar(on) {
+    return '<div class="tab-dock"><div class="glass-thick tab-bar">' + TABS.map(function (t) {
+      return '<span class="tab' + (t[1] === on ? ' is-on' : '') + '"><span class="tab-ic">' + ic(t[0]) + '</span><span>' + t[1] + '</span></span>'; }).join('') +
+      '<span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic">' + ic('all') + '</span><span>All</span></span></div></div>';
+  }
+  function bubble(t, me) { return '<div class="bubble' + (me ? ' me' : '') + '">' + t + '</div>'; }
+
+  /* A call. o: still, fh, state, dot, line, cc, muted, dark */
+  function call(o) {
+    return sb() + '<div class="pb call' + (o.line ? ' has-line' : '') + '">' + head(o.state, o.dot) +
+      '<div class="call-room">' + fig(o.still, o.fh || 300, o.muted) + '</div></div>' +
+      cc(o.cc) + foot(o) + tabbar('Juno');
+  }
+
+  var CARD_LIST = '<div class="check is-on"><span class="tick">' + ic('check') + '</span><span class="check-t">Bread</span></div>' +
+    '<div class="check"><span class="tick"></span><span class="check-t">Milk</span></div>' +
+    '<div class="check"><span class="tick"></span><span class="check-t">Eggs</span></div>';
+  function sheetCall() {
+    return '<div class="sheet-layer is-call"><div class="sheet-dim no-blur"></div><div class="sheet glass-thick"><span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close">' + ic('x') + '</span>' +
+      '<div class="sheet-head">' + ic('lists') + '<span class="t-strong">Shopping</span><span class="row-time">2 left of 3</span></div>' + CARD_LIST +
+      '<span class="check add">' + ic('plus') + '<span class="check-t" style="color:var(--text-2)">Add an item</span></span></div></div>';
+  }
+  function cardSheetScreen() {
+    return call({ still: 'speaking', state: 'Speaking', fh: 300, cc: 0 }) + sheetCall();
+  }
+  function outScreen() {
+    return sb() + '<div class="top-dock" style="position:static;padding-inline:0"><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div>' +
+      '<div class="pb call is-out">' + head('Listening') +
+      '<div class="call-room">' + fig('puzzled', 280) + '<div class="bubble call-say">I cannot reach home right now.</div></div></div>' +
+      cc(0).replace('class="call-cc-dock"', 'class="call-cc-dock" style="top:98px"') + foot({ off: 1 }) + tabbar('Juno');
+  }
+
+  /* The folded call. o.tabs: the tab bar stays under it. */
+  function fold(o) {
+    var level = '<span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>';
+    var f = '<div class="call-fold-dock"><div class="glass call-fold is-speaking" tabindex="0"><span class="fold-face"><img src="' + FIG + 'face.webp" alt=""></span>' +
+      '<div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>' + level +
+      '<span class="rb rb-sm" title="Mute">' + ic('mic') + '</span><span class="rb rb-sm rb-end" title="End">' + ic('end') + '</span></div></div>';
+    var thread = '<div class="chat conv">' + bubble('Hi Alex. What can I do?') + bubble('Put milk and eggs on the shopping list', 1) +
+      bubble('Done. I added milk and eggs to Shopping.') +
+      '<div class="row row-float surface card card-inline tap">' + ic('lists') + '<span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">2 left of 3</span></span></div>' +
+      bubble('How long is left on the pasta timer?', 1) + bubble('The pasta timer has 7 minutes left.') + '</div>';
+    var bar = '<div class="chat-dock' + (o.tabs ? ' above-tabs' : '') + '"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+    return sb() + '<div class="pb fold' + (o.tabs ? ' has-tabs' : '') + '">' + thread + '</div>' + f + bar + (o.tabs ? tabbar('Chat') : '');
+  }
+
+  /* ---------- frames ---------- */
+  function frame(w, h, k, cls, inner, name, notes) {
+    return '<figure class="sf" style="--w:' + w + '; --h:' + h + '; --k:' + k + '"><div class="sf-screen backdrop ' + cls + '">' + inner + '</div>' +
+      '<figcaption>' + name + ' <span class="size">· ' + w + ' × ' + h + '</span></figcaption>' +
+      (notes || []).map(function (n) { return '<p class="note">' + n + '</p>'; }).join('') + '</figure>';
+  }
+  var P = function (cls, inner, name, notes, k) { return frame(390, 844, k || .6, cls, inner, name, notes); };
+  var L = 'light accent-tide has-tab-bar', D = 'dark accent-tide has-tab-bar';
+  var LN = 'light accent-tide no-tabs', DN = 'dark accent-tide no-tabs';
+  var groups = [];
+
+  groups.push(['The call', [
+    P(L, call({ still: 'listening', state: 'Listening · <span class="num">02:14</span>' }), 'Listening',
+      ['Header centred under the status bar: name, then the state line with its dot and the time. The whole figure in the room between header and buttons.',
+       'Mute, Chat and End (52) sit above the tab bar. The captions button (small) is at the top right.']),
+    P(L, sb() + '<div class="pb call has-line">' + head('Speaking') + '<div class="call-room">' + fig('speaking', 270) + '</div></div>' + cc(1) +
+      foot({ line: '<span class="old">The pasta timer has seven</span> minutes left.' }) + tabbar('Juno'), 'Speaking, captions on',
+      ['The captions button is on. One line on a small glass ground sits above the buttons; the words of the moment are in full strength.',
+       'The figure is a little smaller to make room for the line.']),
+    P(L, call({ still: 'thinking', state: 'Thinking' }), 'Thinking', ['Same layout. Only the still and the state line change.']),
+    P(L, call({ still: 'idle', state: 'Muted', dot: 'danger', muted: 1 }), 'Muted',
+      ['Mute shows a slashed microphone in the danger colour on a solid ground, with the word Muted under it. The state line says Muted with a danger dot.',
+       'The figure is darker and still.'])
+  ]]);
+
+  groups.push(['Cards and trouble', [
+    P(L, cardSheetScreen(), 'A card as a sheet',
+      ['A card the assistant shows opens as a sheet low on the screen, above the buttons. Everything behind it is dimmed: figure, buttons and tab bar.',
+       'The sheet is the card live; ticking acts at once. It has an X.']),
+    P(L, outScreen(), 'Home out of reach',
+      ['The banner runs across the top and the call sits below it. One line says it cannot reach home. The figure has the puzzled tilt.',
+       'Only Chat works: Mute and End are off.']),
+    P(L, call({ still: 'winding-down', state: 'Closing', dot: 'neutral' }), 'Closing',
+      ['The state line says Closing with a grey dot, and the winding-down figure. No countdown is shown.'])
+  ]]);
+
+  groups.push(['The folded call', [
+    P(LN, fold({}), 'Speaking, folded',
+      ['A glass header in the place of the top bar, 62 high, 12 in from the edges: the face portrait (44), name, state, a 5-bar sound level, small Mute and End.',
+       'The thread is below, the chat bar at the foot. A touch on the header unfolds the call. A card asked for sits in line as a row.']),
+    P(DN, fold({}), 'Speaking, folded, dark', ['The same screen in the dark theme.'])
+  ]]);
+
+  groups.push(['To choose: the tab bar under the folded call', [
+    P(LN, fold({}), 'A. No tab bar', ['As in the group above, and as the agreed mockup has it. The thread has the whole height.']),
+    P(L, fold({ tabs: 1 }), 'B. The tab bar stays', ['The tab bar at the foot, the chat bar above it. This matches the unfolded call, which keeps the bar.'])
+  ], 'Not decided. This is an open question; both forms are drawn so the owner can choose.']);
+
+  document.getElementById('page').innerHTML = groups.map(function (g) {
+    return '<section class="screen-group"><h2>' + g[0] + '</h2>' + (g[2] ? '<p class="group-note">' + g[2] + '</p>' : '') + '<div class="frames">' + g[1].join('') + '</div></section>';
+  }).join('');
+
+  /* ---------- icons, the tab line, ready flag ---------- */
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    e.outerHTML = '<svg class="ic" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + ((window.ICONS || {})[e.getAttribute('data-i')] || '') + '</svg>';
+  });
+  function lines() {
+    document.querySelectorAll('.tab-bar').forEach(function (b) {
+      var on = b.querySelector('.tab.is-on'); if (!on) return;
+      var l = document.createElement('i'); l.className = 'tab-line'; b.appendChild(l);
+      var k = b.getBoundingClientRect().width / b.offsetWidth;
+      var br = b.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+      b.style.setProperty('--tab-line-x', ((r.left - br.left) / k - 1 + (r.width / k - w) / 2) + 'px');
+    });
+  }
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+    return Promise.all([].slice.call(document.images).map(function (i) { return i.decode ? i.decode().catch(function () {}) : 0; }));
+  }).then(function () { lines(); document.body.setAttribute('data-ready', '1'); });
+</script>
+</body>
+</html>
