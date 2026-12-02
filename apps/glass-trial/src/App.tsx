@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { figureSpeak, loadFigure, setFigureState } from "./figure/figure";
 import { setHudView } from "./trial/hud";
-import { TrialBar, type TrialState } from "./trial/TrialBar";
+import { TrialBar, type TrialState, toggleMove } from "./trial/TrialBar";
 import { runTypeTest } from "./trial/typeTest";
 import { FigureGlassView } from "./views/FigureGlassView";
 import { LauncherView } from "./views/LauncherView";
@@ -98,7 +98,7 @@ export function App() {
           Digit3: () => setFigureState("thinking"),
           KeyS: figureSpeak,
           KeyL: () => set({ look: s.look === "thin" ? "launcher" : "thin" }),
-          KeyM: () => set({ move: !s.move }),
+          KeyM: () => set(toggleMove(s)),
           KeyT: () => set({ typing: !s.typing, scene: "launcher" }),
         };
         const act = fig[e.code];

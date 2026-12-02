@@ -1,8 +1,10 @@
 import {
   Camera,
+  CustomBlending,
   FramebufferTexture,
   LinearFilter,
   Mesh,
+  OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RGBAFormat,
   Scene,
@@ -14,6 +16,7 @@ import {
   Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
+  ZeroFactor,
 } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import type { FigureStage } from "../figure/stage";
@@ -23,6 +26,7 @@ import {
   BLIT_FRAG,
   BLUR_FRAG,
   DOWN_FRAG,
+  ERASE_FRAG,
   FULL_VERT,
   GLASS_FRAG,
   RECT_VERT,
@@ -107,6 +111,7 @@ export class GlassRenderer {
   private readonly camera = new Camera();
   private readonly blit: Mesh;
   private readonly quads: Mesh[] = [];
+  private readonly erasers: Mesh[] = [];
   private readonly geometry = new PlaneGeometry(2, 2);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -145,7 +150,11 @@ export class GlassRenderer {
     this.blit = this.makeQuad(BLIT_FRAG, { tScene: { value: null } });
   }
 
-  private makeQuad(frag: string, extra: ShaderMaterial["uniforms"]) {
+  private makeQuad(
+    frag: string,
+    extra: ShaderMaterial["uniforms"],
+    erase = false,
+  ) {
     const m = mat(RECT_VERT, frag, {
       uRect: { value: new Vector4() },
       uRadius: { value: 0 },
@@ -154,6 +163,14 @@ export class GlassRenderer {
     });
     m.transparent = true;
     m.premultipliedAlpha = true;
+    if (erase) {
+      // dst * (1 - coverage): clears what the glass replaces.
+      m.blending = CustomBlending;
+      m.blendSrc = ZeroFactor;
+      m.blendDst = OneMinusSrcAlphaFactor;
+      m.blendSrcAlpha = ZeroFactor;
+      m.blendDstAlpha = OneMinusSrcAlphaFactor;
+    }
     const q = new Mesh(this.geometry, m);
     q.frustumCulled = false;
     this.composite.add(q);
@@ -280,7 +297,7 @@ export class GlassRenderer {
     }
     const above = (k: GlassRect["kind"]) =>
       k === "menu" || k === "bar" || (hasStage && k === "panel");
-    const glassQuads: { q: Mesh; above: boolean }[] = [];
+    const glassQuads: { q: Mesh; e: Mesh; above: boolean }[] = [];
     // The second blur is only worth its cost where glass covers the figure.
     // A menu over the list gets the thicker tint alone. On the test page all
     // glass is on the backdrop or the figure, so all of it blurs.
@@ -298,6 +315,7 @@ export class GlassRenderer {
       )
         aboveFigure = true;
       let q = this.quads[used];
+      let e = this.erasers[used];
       if (!q) {
         q = this.makeQuad(GLASS_FRAG, {
           tBlur: { value: null },
@@ -305,8 +323,11 @@ export class GlassRenderer {
           uSat: { value: 1 },
           uBlur: { value: 0 },
         });
-        q.renderOrder = this.quads.length + 1;
+        e = this.makeQuad(ERASE_FRAG, {}, true);
+        q.renderOrder = 2 * this.quads.length + 2;
+        e.renderOrder = q.renderOrder - 1;
         this.quads.push(q);
+        this.erasers.push(e);
       }
       used++;
       const u = (q.material as ShaderMaterial).uniforms;
@@ -321,12 +342,22 @@ export class GlassRenderer {
       // the test page nothing is under it but the canvas, so it draws its own.
       else if (rect.kind === "menu" && hasStage) tint = tk.glassThick;
       (u.uTint.value as Vector4).set(tint[0], tint[1], tint[2], tint[3]);
-      place(q, this.px(rect.x, rect.y, rect.width, rect.height), rect.radius);
-      glassQuads.push({ q, above: above(rect.kind) });
+      const box = this.px(rect.x, rect.y, rect.width, rect.height);
+      place(q, box, rect.radius);
+      place(e, box, rect.radius);
+      glassQuads.push({ q, e, above: above(rect.kind) });
       q.visible = false; // drawn in its own pass below
+      e.visible = false;
     }
     const pass = (which: boolean) => {
-      for (const g of glassQuads) g.q.visible = g.above === which;
+      for (const g of glassQuads) {
+        g.q.visible = g.above === which;
+        // Glass that blurs REPLACES the pixels under it (premultiplied, the
+        // blur's own alpha lets the desktop through); a tint alone lies over.
+        g.e.visible =
+          g.q.visible &&
+          (g.q.material as ShaderMaterial).uniforms.uBlur.value > 0;
+      }
       this.blit.visible = which ? false : this.blit.visible;
       r.render(this.composite, this.camera);
     };

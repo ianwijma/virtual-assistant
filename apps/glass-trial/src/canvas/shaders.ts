@@ -94,6 +94,15 @@ void main() {
 }`;
 
 /**
+ * Clears what is under a glass rectangle, by its edge coverage, before the
+ * glass is drawn: blend (0, 1 - src alpha). The glass then REPLACES the
+ * pixels (as CSS backdrop-filter does) instead of lying over them.
+ */
+export const ERASE_FRAG = /* glsl */ `
+${SDF}
+void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, coverage()); }`;
+
+/**
  * One glass surface: the blurred backdrop under it (saturated), the neutral
  * tint over it, cut to the rounded rectangle. uBlur 0 draws the tint alone
  * (see-through, solid); a tint of alpha 0 draws only the blurred backdrop

@@ -169,7 +169,8 @@ GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
   around the launcher.
 - CSS `backdrop-filter` blurs the figure's WebGL canvas there.
 - That page ran at 60 frames per second (95th percentile frame time
-  17 ms), and the first frame came 624 ms after the program started.
+  17 ms), and the trial read 624 ms from the start of the program to just
+  after its first frame.
 
 Assumed:
 

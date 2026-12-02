@@ -77,15 +77,23 @@ function Hud() {
   );
 }
 
+/** Move on the launcher needs the F9 menu over the figure (talk layout). */
+export function toggleMove(s: TrialState): Partial<TrialState> {
+  return !s.move && s.scene === "launcher"
+    ? { move: true, overFigure: true, talk: true }
+    : { move: !s.move };
+}
+
 /** The numbers of the type tests, until the next run. */
 function TypeNumbers(props: { s: TrialState }) {
   const { typing, typeResult } = props.s;
   const f = (n: number) => n.toFixed(1);
   const parts = WAYS.map(([w, , label]) => {
     const r = typeResult[w];
-    return r
+    if (!r) return null;
+    return r.complete
       ? `${label}: median ${f(r.median)} ms, p95 ${f(r.p95)} ms (${r.n} keys)`
-      : null;
+      : `${label}: incomplete (${r.n}/${r.total})`;
   }).filter(Boolean);
   return (
     <span className="hud">
@@ -197,7 +205,7 @@ export function TrialBar(props: {
         {toggle(
           s.move,
           "Alt M Move",
-          () => set({ move: !s.move }),
+          () => set(toggleMove(s)),
           "The panel (test page) or the F9 menu moves by itself",
         )}
         {toggle(
