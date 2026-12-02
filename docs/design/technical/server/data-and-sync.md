@@ -52,18 +52,18 @@ home cannot be reached.
 - Settings, names and anything else that can be changed in place follow
   the rule below.
 
-## Two changes to the same thing
+## Two changes to the same record
 
-- **The first change stands.** When two people change the same thing,
+- **The first change stands.** When two people change the same record,
   the second person gets an error that says someone else changed it, and
   what the value is now.
 - **The first change is the first to reach the server.** It is not the
   first one made, since a device's clock cannot be trusted and a device
   can be out of reach while a change is made.
 - **A change says what it was based on.** It carries the version of the
-  thing as the device last saw it. If the server holds a newer version
+  record as the device last saw it. If the server holds a newer version
   when the change arrives, the change is refused. Otherwise it is
-  applied and the thing gets a new version.
+  applied and the record gets a new version.
 - **A refused change is not applied and is not merged.** The device drops
   its "Waiting to send" mark and shows the error. When the change had
   waited and the device reconnects, the refusal is also an item in
@@ -73,9 +73,9 @@ home cannot be reached.
 - **One refused change does not stop the others of a batch.** The rest
   are applied and the refused one is reported. See
   [settings](settings.md).
-- **A change that makes a thing says so.** It is refused, with the
-  value that stands, when the thing is already there. A change that
-  only adds to a thing, such as an item to a list, carries no version
+- **A change that makes a record says so.** It is refused, with the
+  value that stands, when the record is already there. A change that
+  only adds to a record, such as an item to a list, carries no version
   and is always applied.
 - **Data that is only added** has no conflicts. See the sync model.
 
@@ -123,7 +123,7 @@ assistant.
   someone, the events stay in the owner's log, and a share record says
   who else may read them.
 - **A share that starts later brings the history.** When a share
-  starts, the server sends the whole history of the shared thing once,
+  starts, the server sends the whole history of the shared record once,
   in a `sync.events` message for the owner's log. A device stores
   events by their position, so one that comes twice does no harm.
 - **A device follows several logs,** each with its own position:
@@ -135,8 +135,8 @@ assistant.
 
 - **Ending a share** tells the other person's devices to drop what they
   held of it. The server adds an event `share.ended` to the log of the
-  person the share was with, naming the owner and the thing. A device
-  that reads it drops its copy of that thing's events.
+  person the share was with, naming the owner and the record. A device
+  that reads it drops its copy of that record's events.
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 

@@ -37,7 +37,7 @@ Status: draft. Only the outline is decided.
   can be pinned as one of a person's four areas, which are kept per
   device, see [settings](settings.md).
 - **Two changes to the same entry or item** follow the rule in
-  [data and sync](data-and-sync.md#two-changes-to-the-same-thing): the
+  [data and sync](data-and-sync.md#two-changes-to-the-same-record): the
   first change stands. Adding an item is only added data and has no
   conflict.
 - **A list can be sent to another of the person's devices,** as an
