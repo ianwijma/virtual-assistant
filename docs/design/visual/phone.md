@@ -117,9 +117,6 @@ Status: agreed.
   it sits on top of the list, above the three sections, at the list's
   width (at most 640), as a plain card. This is "B" of question 1 on
   [the overview and timeline width board](examples/overview-timeline-width-board.html).
-
-## Open questions
-
-- Reading: "Notifications" stays the name of the hub in the desktop
-  launcher, and of what the Overview holds; only the area in the phone
-  and tablet app is called Overview.
+- **"Notifications" stays the name of the hub** in the desktop launcher,
+  and of what the Overview holds. Only the area in the phone and tablet
+  app is called Overview.

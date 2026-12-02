@@ -881,8 +881,9 @@ example: each kind of button, field, toggle, chip, row, card, sheet,
 menu, bar and so on, in each of its states. They are in
 [the component library](components/README.md), which is built up in
 three levels: the core components, the components composed from them,
-and the screens. The core and composed components are approved. The
-screens are next.
+and the screens. The core and composed components are approved. Of the
+screens, the Overview and the Timeline are approved; the other screens
+are still to come.
 
 ## The examples
 
@@ -922,9 +923,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Reading: "Notifications" stays the name of the hub in the desktop
-  launcher, and of what the Overview holds; only the area in the phone
-  and tablet app is called Overview.
 
 ### Work for the components thread
 

@@ -80,14 +80,13 @@ TypeScript. See [clients](../technical/clients/README.md).
   closing are animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
-  assistant. It is called "Notifications" on every device. It has three
+  assistant. The hub is called "Notifications", and in the phone and
+  tablet app its area is called Overview. It has three
   sections: what needs attention, what is being worked on, and what is
   settled. In the phone and tablet app the area is the Overview, at every
   width. It holds Notifications: the same three sections, with the card
   of the assistant on top. A household tablet's Overview has no Settled
-  section; see [the tablet](tablet.md). That card
-  will probably go later, since the bar has a button for the assistant.
-  See [desktop](desktop.md).
+  section; see [the tablet](tablet.md). See [desktop](desktop.md).
 - **A thing moves between the sections by itself and by hand.** What is
   answered, acknowledged or finished goes to settled. What an assistant
   or a person has started goes to being worked on. A snoozed thing

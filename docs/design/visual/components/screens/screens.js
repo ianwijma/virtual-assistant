@@ -70,8 +70,8 @@
     var newRow = '';
     if (st === 'new') {
       newRow = o.newMark === 'plain'
-        ? row('timer', 'Pasta timer done', 'Kitchen · now')
-        : row('timer', 'Pasta timer done', 'Kitchen · now', '<span class="chip accent">New</span>', 'is-new');
+        ? row('timer', 'Egg timer done', 'Kitchen · now')
+        : row('timer', 'Egg timer done', 'Kitchen · now', '<span class="chip accent">New</span>', 'is-new');
     }
     var pasta = row('timer', 'Pasta timer', '07:42 left', '<span class="btn btn-sm">Pause</span>');
     var shopping = unreach ? waitRow('lists', 'Shopping') : row('lists', 'Shopping', '2 left of 3');
@@ -130,7 +130,7 @@
     return '';
   }
 
-  var notif = '<div class="wf-notif"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Pasta timer</span><span class="row-time">now</span></div><span class="ncard-text">Eight minutes are up.</span></div></div>';
+  var notif = '<div class="wf-notif"><div class="glass ncard"><div class="ncard-hd"><i data-i="timer"></i><span class="t-strong grow ell">Egg timer</span><span class="row-time">now</span></div><span class="ncard-text">Six minutes are up.</span></div></div>';
 
   // o: w, h, mode, page, state, side, notif, newMark, tablet, four, selected
   S.frame = function (o) {
@@ -167,14 +167,13 @@
   };
   S.mount();
 
-  // A Timeline opens at Now: where the Now mark is not in view, scroll to it.
+  // A Timeline opens at Now: where the stream overflows, the Now mark sits near the top third.
   S.scrollToNow = function () {
     [].slice.call(document.querySelectorAll('.sp-body, .wf .nl-body')).forEach(function (c) {
       var now = c.querySelector('.tl-now');
       if (!now) return;
       var cr = c.getBoundingClientRect(), nr = now.getBoundingClientRect();
-      var foot = cr.bottom - parseFloat(getComputedStyle(c).paddingBottom || 0);
-      if (nr.top >= cr.top && nr.bottom <= foot) return;
+      if (c.scrollHeight <= c.clientHeight) return;
       c.scrollTop += nr.top - cr.top - c.clientHeight / 3;
     });
   };
