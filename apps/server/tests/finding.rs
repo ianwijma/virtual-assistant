@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 use common::client::{TestClient, public_key_fingerprint};
@@ -63,8 +64,15 @@ async fn a_device_finds_the_server_and_checks_its_key() {
     assert_eq!(fingerprint, server.server_key_fingerprint);
 
     // The server at that port presents a certificate with that key.
+    // It listens on IPv4 only, so an IPv4 address of the answer is used. Only when
+    // the answer has none does the test fall back to loopback.
+    let address = found
+        .get_addresses_v4()
+        .into_iter()
+        .min()
+        .map_or(IpAddr::from([127, 0, 0, 1]), IpAddr::V4);
     let mut device =
-        TestClient::connect_to_port(found.get_port(), &server.ca_certificate_pem).await;
+        TestClient::connect_to(address, found.get_port(), &server.ca_certificate_pem).await;
     assert_eq!(
         public_key_fingerprint(&device.server_certificate),
         fingerprint

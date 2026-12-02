@@ -8,13 +8,14 @@ use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{ChangeId, LogId};
+use heem_protocol::ids::{ChangeId, LogId, Seq};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Register, SignInEmail, WaitingForApproval,
+    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInEmail,
+    WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
 use heem_server::RunningServer;
@@ -161,6 +162,87 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     let (denied, envelope) = device.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    server.shutdown().await;
+}
+
+fn push_of(kinds: &[(&str, &str)]) -> Push {
+    Push {
+        changes: kinds
+            .iter()
+            .map(|(change, kind)| Change {
+                change: ChangeId(change.to_string()),
+                log: LogId::Household,
+                record_key: None,
+                based_on: None,
+                kind: kind.to_string(),
+                data: json!({}),
+            })
+            .collect(),
+    }
+}
+
+#[tokio::test]
+async fn a_member_may_not_push_admin_areas_or_list_waiting_devices() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut member = TestClient::connect(&server).await;
+    member.hello(None).await;
+    member.sign_in_personal(&sink, "member@example.org").await;
+
+    // One denied change denies the whole push, and nothing of it is stored.
+    let id = member
+        .send(&push_of(&[
+            ("c1", "lists.item_added"),
+            ("c2", "settings.changed"),
+        ]))
+        .await;
+    let (denied, envelope) = member.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
+    assert!(!denied.reason.is_empty());
+    let result: PushResult = member.ask(&push_of(&[("c1", "lists.item_added")])).await;
+    assert_eq!(result.accepted.len(), 1);
+    assert_eq!(result.accepted[0].seq, Seq(1));
+
+    let id = member.send(&ListWaitingDevices {}).await;
+    let (_, envelope) = member.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let register = Register {
+        kind: DeviceKind::Household,
+        name: "Tablet".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+    };
+    let register_id = tablet.send(&register).await;
+    let (_, _) = tablet.expect::<WaitingForApproval>().await;
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: waiting.devices[0].device.clone(),
+        })
+        .await;
+    let (refused, envelope) = tablet.expect::<Refused>().await;
+    assert_eq!(refused.reason, RefusedReason::NotApproved);
+    assert_eq!(envelope.re, Some(register_id));
+    tablet.expect_closed().await;
 
     server.shutdown().await;
 }

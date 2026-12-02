@@ -11,8 +11,8 @@ use heem_protocol::devices::{
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{DeviceId, PersonId};
-use heem_protocol::people::{InvitePerson, PersonInvited};
+use heem_protocol::ids::{DeviceId, LogId, PersonId};
+use heem_protocol::people::{InvitePerson, PersonInvited, Role as WireRole};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
@@ -142,12 +142,33 @@ impl Session {
     pub async fn command(&mut self, command: Command) {
         let result = match command {
             Command::Granted { message, re } => {
+                // Only the connection that waits as this device may become it.
+                if self.waiting_device.as_ref() != Some(&message.device) {
+                    self.state
+                        .identity
+                        .revoke_device(&message.device)
+                        .map(|_| ())
+                } else {
+                    self.waiting_device = None;
+                    self.become_device(message.device.clone(), message.person.clone());
+                    self.still_active().map(|active| {
+                        if active {
+                            self.reply(re, &message);
+                        }
+                    })
+                }
+            }
+            Command::Refuse { reason, re } => {
                 self.waiting_device = None;
-                self.become_device(message.device.clone(), message.person.clone());
-                self.reply(re, &message);
+                self.reply(re, &Refused { reason });
+                self.closing = true;
                 Ok(())
             }
-            Command::Wake => self.send_new_events().await,
+            Command::Wake => match self.still_active() {
+                Ok(true) => self.send_new_events().await,
+                Ok(false) => Ok(()),
+                Err(error) => Err(error),
+            },
             Command::Close => {
                 self.closing = true;
                 Ok(())
@@ -169,6 +190,11 @@ impl Session {
                     return Ok(());
                 }
             }
+        }
+        // A device that was revoked since the last message can do nothing, even
+        // if its socket is still open.
+        if !self.still_active()? {
+            return Ok(());
         }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
@@ -199,7 +225,7 @@ impl Session {
             }
             SignInCode::TYPE => {
                 if let Some(Ok(code)) = envelope.decode::<SignInCode>() {
-                    self.on_sign_in_code(re, code);
+                    self.on_sign_in_code(re, code).await?;
                 }
             }
             SignInInvite::TYPE => {
@@ -285,14 +311,23 @@ impl Session {
             self.state
                 .identity
                 .set_capabilities(&device.id, &self.capabilities)?;
+            // Registered in the registry first, then checked again: a revoke in
+            // between is caught here or closes the connection.
             self.become_device(device.id.clone(), device.person.clone());
+            self.still_active()?;
         }
         let welcome = Welcome {
             version: PROTOCOL_VERSION,
             server_version: env!("CARGO_PKG_VERSION").to_string(),
             household_name: self.state.identity.household_name()?,
-            device: device.as_ref().map(|device| device.id.clone()),
-            person: device.and_then(|device| device.person),
+            device: self
+                .principal
+                .as_ref()
+                .map(|principal| principal.device.clone()),
+            person: self
+                .principal
+                .as_ref()
+                .and_then(|principal| principal.person.clone()),
         };
         self.reply(re, &welcome);
         if self.principal.is_none() && !self.state.identity.has_admin()? {
@@ -317,6 +352,27 @@ impl Session {
             .connections
             .set_device(self.connection, device.clone());
         self.principal = Some(Principal { device, person });
+    }
+
+    /// Whether this connection's device is still active. When it was revoked (or
+    /// its person removed) the connection forgets it and is closed. A connection
+    /// that is not a registered device has nothing to lose: `true`.
+    fn still_active(&mut self) -> Result<bool, PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(true);
+        };
+        if self
+            .state
+            .identity
+            .device_by_id(&principal.device)?
+            .is_some()
+        {
+            return Ok(true);
+        }
+        self.principal = None;
+        self.sync = None;
+        self.closing = true;
+        Ok(false)
     }
 
     fn mail_account(&self) -> Option<MailAccount> {
@@ -364,15 +420,28 @@ impl Session {
 
     // Set-up
 
-    /// Set-up is open while the household has no admin, and after that only for an admin.
+    /// Set-up is open while the household has no admin. After that it is only for
+    /// an admin: a registered device of an admin, or the connection on which an
+    /// admin's address was just confirmed and which has not registered yet.
+    /// Call it with the set-up lock held.
     async fn setup_open(&self) -> Result<bool, PortError> {
         if !self.state.identity.has_admin()? {
             return Ok(true);
         }
-        let decision = self
-            .decide("settings", Risk::Change, Owner::Household)
-            .await?;
-        Ok(decision == Decision::Allow)
+        if self.principal.is_some() {
+            let decision = self
+                .decide("settings", Risk::Change, Owner::Household)
+                .await?;
+            return Ok(decision == Decision::Allow);
+        }
+        let Some(email) = &self.confirmed_email else {
+            return Ok(false);
+        };
+        Ok(self
+            .state
+            .identity
+            .person_by_email(email)?
+            .is_some_and(|person| !person.removed && person.role == WireRole::Admin))
     }
 
     fn refuse_setup(&mut self, re: MessageId) {
@@ -390,6 +459,8 @@ impl Session {
         re: MessageId,
         account: SetupMailAccount,
     ) -> Result<(), PortError> {
+        let lock = self.state.setup_lock.clone();
+        let _held = lock.lock().await;
         if !self.setup_open().await? {
             self.refuse_setup(re);
             return Ok(());
@@ -418,6 +489,8 @@ impl Session {
         re: MessageId,
         household: SetupHousehold,
     ) -> Result<(), PortError> {
+        let lock = self.state.setup_lock.clone();
+        let _held = lock.lock().await;
         if !self.setup_open().await? {
             self.refuse_setup(re);
             return Ok(());
@@ -438,6 +511,9 @@ impl Session {
         re: MessageId,
         email: SignInEmail,
     ) -> Result<(), PortError> {
+        // A new attempt starts again.
+        self.confirmed_email = None;
+        self.invite = None;
         let email = normalize_email(&email.email);
         if !self.state.identity.has_admin()? {
             // Set-up: a code goes to any address, and a failing mail is told.
@@ -464,7 +540,8 @@ impl Session {
             }
             return Ok(());
         }
-        // Whether the address is known is not told.
+        // Whether the address is known is not told: the answer comes at once and
+        // the mail goes in the background.
         let known = self
             .state
             .identity
@@ -474,9 +551,11 @@ impl Session {
             match self.mail_account() {
                 Some(account) => {
                     let code = self.state.sign_in_codes.issue(&email);
-                    if let Err(error) = send_sign_in_code(&account, &email, &code).await {
-                        tracing::warn!("a sign-in code could not be mailed: {error}");
-                    }
+                    tokio::spawn(async move {
+                        if let Err(error) = send_sign_in_code(&account, &email, &code).await {
+                            tracing::warn!("a sign-in code could not be mailed: {error}");
+                        }
+                    });
                 }
                 None => tracing::warn!("a sign-in code could not be mailed: no mail account"),
             }
@@ -485,15 +564,40 @@ impl Session {
         Ok(())
     }
 
-    fn on_sign_in_code(&mut self, re: MessageId, code: SignInCode) {
+    /// Check a code. Without an admin, the address that confirms a code becomes the
+    /// first admin, at once, so that only one address can win.
+    async fn on_sign_in_code(&mut self, re: MessageId, code: SignInCode) -> Result<(), PortError> {
+        self.confirmed_email = None;
+        self.invite = None;
         let email = normalize_email(&code.email);
-        match self.state.sign_in_codes.check(&email, &code.code) {
-            Ok(()) => self.confirmed_email = Some(email),
-            Err(reason) => self.reply(re, &Refused { reason }),
+        let lock = self.state.setup_lock.clone();
+        let _held = lock.lock().await;
+        if let Err(reason) = self.state.sign_in_codes.check(&email, &code.code) {
+            self.reply(re, &Refused { reason });
+            return Ok(());
         }
+        let known = self
+            .state
+            .identity
+            .person_by_email(&email)?
+            .is_some_and(|person| !person.removed);
+        if !known && self.state.identity.create_first_admin(&email)?.is_none() {
+            // Not a person of the household, and the admin is there already.
+            self.reply(
+                re,
+                &Refused {
+                    reason: RefusedReason::Wrong,
+                },
+            );
+            return Ok(());
+        }
+        self.confirmed_email = Some(email);
+        Ok(())
     }
 
     fn on_sign_in_invite(&mut self, re: MessageId, invite: SignInInvite) -> Result<(), PortError> {
+        self.confirmed_email = None;
+        self.invite = None;
         if self.wrong_invites >= MAX_INVITE_TRIES {
             self.reply(
                 re,
@@ -527,6 +631,7 @@ impl Session {
         match register.kind {
             DeviceKind::Personal => self.register_personal(re, register),
             DeviceKind::Household => {
+                self.confirmed_email = None;
                 // A new announcement replaces an earlier one of this connection.
                 if let Some(old) = self.waiting_device.take() {
                     self.state.waiting_devices.remove(&old);
@@ -556,11 +661,12 @@ impl Session {
             self.reply(re, &refused);
             return Ok(());
         };
-        let person = match self.state.identity.person_by_email(&email)? {
-            Some(person) => Some(person).filter(|person| !person.removed),
-            // Without an admin the first person to confirm an address becomes the admin.
-            None => self.state.identity.create_first_admin(&email)?,
-        };
+        // The person was made (the first admin) or found when the code was confirmed.
+        let person = self
+            .state
+            .identity
+            .person_by_email(&email)?
+            .filter(|person| !person.removed);
         let Some(person) = person else {
             self.reply(re, &refused);
             return Ok(());
@@ -609,7 +715,7 @@ impl Session {
 
     async fn on_list_waiting(&mut self, re: MessageId) -> Result<(), PortError> {
         if !self
-            .allowed(re, "devices", Risk::Read, Owner::Household)
+            .allowed(re, "devices", Risk::Change, Owner::Household)
             .await?
         {
             return Ok(());
@@ -630,17 +736,26 @@ impl Session {
             self.deny(re, "that device is not waiting for approval");
             return Ok(());
         };
-        let credential = self.state.identity.register_device(NewDevice {
-            id: request.device.clone(),
-            kind: DeviceKind::Household,
-            person: None,
-            name: request.name,
-            room: request.room,
-            capabilities: request.capabilities,
-        })?;
-        if let Some(code) = &request.invite {
-            self.state.device_invites.count_use(code)?;
-        }
+        // The invite is checked again, counted and the device stored in one transaction.
+        let Some(credential) = self.state.identity.register_device_with_invite(
+            NewDevice {
+                id: request.device.clone(),
+                kind: DeviceKind::Household,
+                person: None,
+                name: request.name,
+                room: request.room,
+                capabilities: request.capabilities,
+            },
+            request.invite.as_deref(),
+        )?
+        else {
+            let _ = request.connection.send(Command::Refuse {
+                reason: RefusedReason::Expired,
+                re: request.register_message,
+            });
+            self.deny(re, "the invite of this device no longer works");
+            return Ok(());
+        };
         let _ = request.connection.send(Command::Granted {
             message: Granted {
                 credential,
@@ -668,7 +783,10 @@ impl Session {
             self.state.identity.revoke_device(&revoke.device)?;
             self.state.connections.close_device(&revoke.device);
         } else if let Some(request) = self.state.waiting_devices.remove(&revoke.device) {
-            let _ = request.connection.send(Command::Close);
+            let _ = request.connection.send(Command::Refuse {
+                reason: RefusedReason::NotApproved,
+                re: request.register_message,
+            });
         } else {
             self.deny(re, "there is no such device");
             return Ok(());
@@ -740,6 +858,34 @@ impl Session {
     }
 
     async fn on_push(&mut self, re: MessageId, push: Push) -> Result<(), PortError> {
+        // Every change must be allowed, or nothing of the push is stored.
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        let actor = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())?;
+        for change in &push.changes {
+            let action = Action {
+                area: change
+                    .kind
+                    .split('.')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string(),
+                verb: Risk::Change,
+                owner: match &change.log {
+                    LogId::Household => Owner::Household,
+                    LogId::Person(person) => Owner::Person(person.clone()),
+                },
+            };
+            if let Decision::Deny { reason } = self.state.permissions.check(&actor, &action).await {
+                self.deny(re, &reason);
+                return Ok(());
+            }
+        }
         let Some(sync) = self.sync.as_mut() else {
             self.deny(re, NOT_SIGNED_IN);
             return Ok(());

@@ -58,6 +58,30 @@ const ACTIVE_DEVICES: &str =
      FROM devices d LEFT JOIN people p ON p.person_id = d.person_id
      WHERE d.revoked_at IS NULL AND (d.person_id IS NULL OR p.removed_at IS NULL)";
 
+fn insert_device(
+    c: &rusqlite::Connection,
+    device: NewDevice,
+    credential: &Credential,
+    capabilities_json: &str,
+    now: i64,
+) -> rusqlite::Result<usize> {
+    c.execute(
+        "INSERT INTO devices (device_id, device_kind, person_id, device_name, room,
+             capabilities_json, credential_hash, registered_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            device.id.0,
+            kind_text(device.kind),
+            device.person.map(|person| person.0),
+            device.name,
+            device.room,
+            capabilities_json,
+            hash_credential(credential),
+            now
+        ],
+    )
+}
+
 fn device_from_row(row: &Row<'_>) -> rusqlite::Result<Device> {
     let kind: String = row.get(1)?;
     let capabilities_json: String = row.get(5)?;
@@ -82,24 +106,42 @@ impl Identity {
         let capabilities_json = serde_json::to_string(&device.capabilities)
             .map_err(|e| PortError::other(e.to_string()))?;
         let now = self.clock.now().0;
-        self.db.with(|c| {
-            c.execute(
-                "INSERT INTO devices (device_id, device_kind, person_id, device_name, room,
-                     capabilities_json, credential_hash, registered_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    device.id.0,
-                    kind_text(device.kind),
-                    device.person.map(|person| person.0),
-                    device.name,
-                    device.room,
-                    capabilities_json,
-                    hash_credential(&credential),
-                    now
-                ],
-            )
-        })?;
+        self.db
+            .with(|c| insert_device(c, device, &credential, &capabilities_json, now))?;
         Ok(credential)
+    }
+
+    /// Register a household device that was approved with an invite, if it has
+    /// one. In one transaction the invite is checked again (not withdrawn, not
+    /// expired, uses left), its use is counted, and the device is stored.
+    /// Gives `None` when the invite no longer works; nothing is stored then.
+    pub fn register_device_with_invite(
+        &self,
+        device: NewDevice,
+        invite: Option<&str>,
+    ) -> Result<Option<Credential>, PortError> {
+        let credential = new_credential();
+        let capabilities_json = serde_json::to_string(&device.capabilities)
+            .map_err(|e| PortError::other(e.to_string()))?;
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            if let Some(code) = invite {
+                let counted = tx.execute(
+                    "UPDATE device_invites SET devices_added = devices_added + 1
+                     WHERE invite_code = ?1 AND withdrawn_at IS NULL
+                       AND (valid_until IS NULL OR valid_until >= ?2)
+                       AND (max_devices IS NULL OR devices_added < max_devices)",
+                    params![code, now],
+                )?;
+                if counted == 0 {
+                    return Ok(None);
+                }
+            }
+            insert_device(&tx, device, &credential, &capabilities_json, now)?;
+            tx.commit()?;
+            Ok(Some(credential))
+        })
     }
 
     /// The device that holds this credential. `None` when it is unknown, revoked,

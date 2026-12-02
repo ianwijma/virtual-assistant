@@ -114,16 +114,4 @@ impl DeviceInvites {
             })
             .map(|changed| changed > 0)
     }
-
-    /// Count a device that was approved with this invite.
-    pub fn count_use(&self, code: &str) -> Result<(), PortError> {
-        self.db
-            .with(|c| {
-                c.execute(
-                    "UPDATE device_invites SET devices_added = devices_added + 1 WHERE invite_code = ?1",
-                    [code],
-                )
-            })
-            .map(|_| ())
-    }
 }

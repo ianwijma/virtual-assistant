@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use heem_protocol::MessageId;
 use heem_protocol::ids::DeviceId;
-use heem_protocol::signin::Granted;
+use heem_protocol::signin::{Granted, RefusedReason};
 use tokio::sync::mpsc::UnboundedSender;
 
 /// What the rest of the server asks a connection to do.
@@ -18,6 +18,14 @@ pub enum Command {
         /// The credential, device and person.
         message: Granted,
         /// The id of the message the grant answers.
+        re: MessageId,
+    },
+    /// The waiting device was not approved (or its invite ran out): tell it, as the
+    /// answer to its `signin.register`, and end the connection.
+    Refuse {
+        /// Why.
+        reason: RefusedReason,
+        /// The id of the message the refusal answers.
         re: MessageId,
     },
     /// New events were stored: send the ones this device has not got.

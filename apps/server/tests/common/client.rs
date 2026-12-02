@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // each test file uses only some of these
 
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,6 +43,11 @@ impl TestClient {
 
     /// Connect to a port on this machine, trusting only the given authority.
     pub async fn connect_to_port(port: u16, ca_pem: &str) -> Self {
+        Self::connect_to(IpAddr::from([127, 0, 0, 1]), port, ca_pem).await
+    }
+
+    /// Connect to an address and port, trusting only the given authority.
+    pub async fn connect_to(address: IpAddr, port: u16, ca_pem: &str) -> Self {
         let mut roots = rustls::RootCertStore::empty();
         roots
             .add(CertificateDer::from_pem_slice(ca_pem.as_bytes()).expect("a certificate"))
@@ -53,9 +59,7 @@ impl TestClient {
         .expect("protocol versions")
         .with_root_certificates(roots)
         .with_no_client_auth();
-        let tcp = TcpStream::connect(("127.0.0.1", port))
-            .await
-            .expect("connect");
+        let tcp = TcpStream::connect((address, port)).await.expect("connect");
         let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
             .connect(ServerName::try_from("localhost").unwrap(), tcp)
             .await
@@ -177,6 +181,13 @@ impl TestClient {
                 email: email.to_string(),
             })
             .await;
+        // Once there is an admin the mail is sent after the answer.
+        for _ in 0..100 {
+            if mail_count_to(sink, email) > 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         let code = code_sent_to(sink, email);
         // A right code is not answered.
         self.send(&SignInCode {
@@ -203,6 +214,14 @@ impl TestClient {
             .await;
         invited.person
     }
+}
+
+fn mail_count_to(sink: &SmtpSink, email: &str) -> usize {
+    let to = format!("To: <{}>", email.to_lowercase());
+    sink.messages()
+        .iter()
+        .filter(|mail| mail.contains(&to))
+        .count()
 }
 
 /// The six digit code in the last mail sent to an address.

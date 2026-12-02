@@ -50,6 +50,9 @@ pub struct AppState {
     pub event_log: Arc<SqliteEventLog>,
     /// The announcement on the home network.
     pub announcer: Announcer,
+    /// Held while the first admin is made and while set-up is written, so that
+    /// the two do not interleave.
+    pub setup_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
@@ -87,6 +90,7 @@ impl AppState {
             connections: Arc::new(Registry::new()),
             event_log,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
+            setup_lock: Arc::new(tokio::sync::Mutex::new(())),
         }
     }
 
