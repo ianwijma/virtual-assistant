@@ -137,6 +137,11 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
+14. Reading: "ignore three" means that "Everywhere" is not added as a
+    choice of its own. A person chooses where a timer or an alarm rings,
+    on this device or on another, as the design already said. [timers],
+    [visual lists and timers]
+
 ## 1. Now
 
 None at the moment.
@@ -257,14 +262,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-27. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
-    published 26 November 2026) cover all we need: our own catalogue, the
-    checking, and compiling while the model still writes? This is tried
-    when the server is built. [a2ui]
-28. Do passkeys work with the server's own certificate? They need a secure
+27. Can a model repair a screen well enough from one mistake per round,
+    with no line number on a checking mistake? This is tried with a real
+    model when the cards are built. [a2ui]
+28. Does `@a2ui/react` draw a surface whose components come from two
+    catalogues, the basic one and ours? The crate marks each component
+    with its catalogue. This is tried when the renderer is built. [a2ui]
+29. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-29. What does the renderer cost in time against plain React? This is
+30. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -280,7 +287,7 @@ detail.
 
 ### The glass
 
-30. Can the launcher find out how bright the windows behind it are? This
+31. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -291,7 +298,7 @@ detail.
 
 ### Shape, spacing and icons
 
-31. Which icons are added to the set? Builders missed: a phone (a call),
+32. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -301,18 +308,18 @@ detail.
 
 ### Tokens and components
 
-32. Email, note, feedback preview and media player cards
+33. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-33. Should the tablet's welcome step have the languages and the language
+34. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-34. Should a bar over text be more solid where glass cannot be blurred?
+35. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-35. What does a touch on the person's chip during a call offer? The tablet
+36. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -322,13 +329,13 @@ detail.
 
 ### The clients
 
-36. How does a person reach the settings of the voice page, which has no
+37. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-37. What fills the last place of the idle tablet's shelf? The glance bar
+38. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-38. What does the All chip open in the launcher? The launcher head page
+39. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -399,5 +406,6 @@ detail.
 [visual desktop]: design/visual/desktop.md
 [visual phone]: design/visual/phone.md
 [visual tablet]: design/visual/tablet.md
+[visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md

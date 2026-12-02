@@ -241,7 +241,7 @@ Runs beside the building threads.
 
 Needs: Nothing.
 
-Done when: Use it, fork it or write our own is decided.
+Done when: Use it, fork it or write our own is decided. Decided on 2 December 2026: the crate is used as it is, pinned (decision 903).
 
 Design: [a2ui](design/technical/a2ui.md).
 
