@@ -240,6 +240,150 @@ export type Refused = {
  */
 reason: RefusedReason, };
 
+export type MailSecurity = "tls" | "start_tls" | "none";
+
+export type SetupNeeded = { 
+/**
+ * Whether the mail account is already saved.
+ */
+mail_account_set: boolean, };
+
+export type SetupMailAccount = { 
+/**
+ * The host name of the mail server.
+ */
+host: string, 
+/**
+ * The port of the mail server.
+ */
+port: number, 
+/**
+ * How the connection is encrypted.
+ */
+security: MailSecurity, 
+/**
+ * The user name for the mail server.
+ */
+username: string, 
+/**
+ * The password for the mail server.
+ */
+password: string, 
+/**
+ * The address the mails are sent from.
+ */
+from_address: string, };
+
+export type SetupHousehold = { 
+/**
+ * The name of the household.
+ */
+household_name: string, };
+
+export type SetupSaved = Record<string, never>;
+
+export type SetupRefusedReason = "already_set_up" | "mail_failed";
+
+export type SetupRefused = { 
+/**
+ * Why it was refused.
+ */
+reason: SetupRefusedReason, 
+/**
+ * The mail server's answer, when the mail account failed.
+ */
+detail?: string, };
+
+export type Role = "admin" | "member";
+
+export type InvitePerson = { 
+/**
+ * The email address of the person.
+ */
+email: string, 
+/**
+ * The role the person gets.
+ */
+role: Role, };
+
+export type PersonInvited = { 
+/**
+ * The id of the invited person.
+ */
+person: PersonId, };
+
+export type ListWaitingDevices = Record<string, never>;
+
+export type WaitingDevice = { 
+/**
+ * The id of the device.
+ */
+device: DeviceId, 
+/**
+ * The name of the device.
+ */
+name: string, 
+/**
+ * The room the device is in.
+ */
+room?: string, 
+/**
+ * What the device can do.
+ */
+capabilities: Capabilities, };
+
+export type WaitingDevices = { 
+/**
+ * The waiting devices.
+ */
+devices: Array<WaitingDevice>, };
+
+export type ApproveDevice = { 
+/**
+ * The device to approve.
+ */
+device: DeviceId, };
+
+export type RevokeDevice = { 
+/**
+ * The device to remove.
+ */
+device: DeviceId, };
+
+export type DeviceDone = Record<string, never>;
+
+export type CreateDeviceInvite = { 
+/**
+ * How many devices may use the invite. Unlimited when absent.
+ */
+max_devices?: number, 
+/**
+ * Until when the invite works. Unlimited when absent.
+ */
+valid_until?: Timestamp, };
+
+export type DeviceInviteCreated = { 
+/**
+ * The invite code.
+ */
+code: string, 
+/**
+ * The fingerprint of the server's key, for the device to check.
+ */
+server_key_fingerprint: string, };
+
+export type WithdrawDeviceInvite = { 
+/**
+ * The invite code to withdraw.
+ */
+code: string, };
+
+export type PermissionDenied = { 
+/**
+ * One line that says why.
+ */
+reason: string, };
+
 export type Change = { 
 /**
  * The id the device gave this change.
@@ -492,6 +636,22 @@ export type Messages = {
   "signin.waiting": WaitingForApproval,
   "signin.granted": Granted,
   "signin.refused": Refused,
+  "setup.needed": SetupNeeded,
+  "setup.mail_account": SetupMailAccount,
+  "setup.household": SetupHousehold,
+  "setup.saved": SetupSaved,
+  "setup.refused": SetupRefused,
+  "people.invite": InvitePerson,
+  "people.invited": PersonInvited,
+  "devices.list_waiting": ListWaitingDevices,
+  "devices.waiting_list": WaitingDevices,
+  "devices.approve": ApproveDevice,
+  "devices.revoke": RevokeDevice,
+  "devices.done": DeviceDone,
+  "devices.invite_create": CreateDeviceInvite,
+  "devices.invite_created": DeviceInviteCreated,
+  "devices.invite_withdraw": WithdrawDeviceInvite,
+  "permission.denied": PermissionDenied,
   "sync.push": Push,
   "sync.push_result": PushResult,
   "sync.follow": Follow,
