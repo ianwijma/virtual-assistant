@@ -164,6 +164,12 @@ device gives that person the content when they ask for it with the wake
 word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
 
+A personal approval is the exception on a household tablet: the tablet's
+Overview does not show it at all, not even by name. It shows only the
+approvals that anyone in the household may answer. See
+[approvals](approvals.md) and [the household
+tablet](../clients/household-tablet.md).
+
 After it speaks a notification, the device listens for a moment for a
 follow-up. See [reply tags](../voice/reply-tags.md).
 

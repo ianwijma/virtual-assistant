@@ -143,6 +143,15 @@ Mute, Chat, End and the field to type. See
 - **Four pinned areas** are set by an admin, for this device. Nothing on
   the tablet marks them as set by an admin, and there is no pencil to
   change them.
+- **The Overview shows household items only.** An item may carry a
+  person's name but no personal content, as for every household device.
+  See [notifications and
+  routing](../server/notifications-and-routing.md#household-devices) and
+  [the visual design](../../visual/tablet.md).
+- **Of the approvals, the Overview shows only those that anyone in the
+  household may answer.** An approval that waits for one person does not
+  appear in the tablet's Overview, not even by name. See
+  [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
   dark it gets. They are saved for the device.

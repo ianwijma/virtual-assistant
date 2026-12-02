@@ -6,7 +6,7 @@ How the system looks and feels. The vision and principles are in
 Status: agreed for the first release, apart from the character, which
 has a thread of its own. The core components, the 37 composed
 components and the four cards of the A2UI catalog are approved. The mockups of each client are drawn from them
-and agreed. The screens (level 3 of the component library) have begun with the lists and timers areas.
+and agreed. The screens (level 3 of the component library) have begun with the lists and timers areas. The Overview and the Timeline are approved; the other screens are still to come.
 
 ## What is being designed
 
@@ -80,12 +80,13 @@ TypeScript. See [clients](../technical/clients/README.md).
   closing are animated. On a narrow screen it enters the top of the Overview's list.
 - **The notification centre is the hub for everything that needs a
   person:** notifications, reminders, approvals and questions from an
-  assistant. It is called "Notifications" on every device. It has three
+  assistant. The hub is called "Notifications", and in the phone and
+  tablet app its area is called Overview. It has three
   sections: what needs attention, what is being worked on, and what is
-  settled. On a narrow screen the Overview is Notifications: the
-  same three sections, with the card of the assistant on top. That card
-  will probably go later, since the bar has a button for the assistant.
-  See [desktop](desktop.md).
+  settled. In the phone and tablet app the area is the Overview, at every
+  width. It holds Notifications: the same three sections, with the card
+  of the assistant on top. A household tablet's Overview has no Settled
+  section; see [the tablet](tablet.md). See [desktop](desktop.md).
 - **A thing moves between the sections by itself and by hand.** What is
   answered, acknowledged or finished goes to settled. What an assistant
   or a person has started goes to being worked on. A snoozed thing
@@ -118,7 +119,12 @@ TypeScript. See [clients](../technical/clients/README.md).
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
   from 600 to 1000 and three above. A notification becomes a card at the
-  top right from 600.
+  top right from 600, always, also while the Overview is the open page.
+  In the app the side bar is a rail of icons from 600
+  to 900 and the full side bar from 900. The columns are levels, and a
+  screen shows as many levels as fit. The Overview and the Timeline have
+  one level, so from 600 they are the side bar (or its rail) and one page,
+  at every width up to 2560.
 - **The desktop launcher is the one window that does not fold.** It has
   its own sizes.
 - **A household tablet has four pinned areas, set by an admin.**
@@ -265,6 +271,7 @@ The boards in `examples/`:
 | [setup-board.html](examples/setup-board.html) | Four designs of the first-run setup | Chosen from; a second round follows |
 | [setup-board-2.html](examples/setup-board-2.html) | The first-run setup after Apple's, with the steps on top | Chosen from |
 | [readability-board.html](examples/readability-board.html) | The measured contrast of text on glass, and four ways to mend it | Chosen from |
+| [overview-timeline-width-board.html](examples/overview-timeline-width-board.html) | The Overview and the Timeline at medium and wide width: the assistant's card, the name of the area and the medium layout | Chosen from |
 | [desktop-settings-board.html](examples/desktop-settings-board.html) | Four places for the settings of a device on the desktop | Chosen from; a second round follows |
 | [desktop-settings-board-2.html](examples/desktop-settings-board-2.html) | Four ways the launcher becomes the settings view | Chosen from |
 | [phone-areas-board.html](examples/phone-areas-board.html) | Four ways to reach the lists, the clipboard and the settings on the phone | Chosen from; a second round follows |

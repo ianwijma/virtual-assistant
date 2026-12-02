@@ -347,6 +347,11 @@ detail.
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
+42. How does a person get from the idle screen of a household tablet to
+   its areas, such as the Overview? [visual tablet]
+43. Which four areas does a household tablet have at first? The tablet
+   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
+   another four: Overview, Timers, Lists and Assistant. [visual tablet]
 
 ### The mockups
 

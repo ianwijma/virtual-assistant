@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timeline screen</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<link rel="stylesheet" href="screens.css">
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
+  <h1>Timeline <span class="state">Approved</span></h1>
+  <p>The third area of the phone: the day's stream of what is coming and what happened, on a rail with the times at its left and a Now mark between the two. Drawn here on the phone, 390 wide, then at medium and wide width at true size, from the composed components only: top bar, side bar, page head, timeline, card, tab bar and the quiet states.</p>
+  <div class="page-tools"></div>
+</header>
+
+<!-- ===== PHONE, 390 ===== -->
+<h2 class="width-head">Phone, 390 wide</h2>
+<p class="width-sub">Under 600 wide. A floating top bar titled Timeline, glass cards over the backdrop, a floating tab bar with Timeline open. The stream scrolls under both bars.</p>
+
+<section class="spec" id="usual">
+  <h2>The usual day</h2>
+  <p>What is coming is above the <b>Now</b> mark at full strength, what happened is below it, dimmed. A label names the day.</p>
+  <div class="demo screen-demo" data-ground="bare"><div class="sp has-tab-bar"><div class="sp-body top-room"><div class="tl"><div class="tl-day is-first"><span></span><span class="tl-rail"></span><div class="label day">Today</div></div><div class="tl-item is-soon is-first"><span class="tl-t">20:15</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call Mia back</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-item is-soon"><span class="tl-t">19:30</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-now has-card"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div></div><div class="tl-item is-past"><span class="tl-t">18:12</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="assistant"></i><span class="row-main"><span class="row-title">Call with Juno</span><span class="row-sub">4 minutes</span></span></div></div><div class="tl-item is-past"><span class="tl-t">17:40</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea timer</span><span class="row-sub">Ran for 5 minutes</span></span></div></div><div class="tl-item is-past"><span class="tl-t">8:10</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="mail"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email from Jo</span></span></div></div><div class="tl-item is-past"><span class="tl-t">7:54</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="lists"></i><span class="row-main"><span class="row-title">Sam added milk</span><span class="row-sub">Shopping list</span></span></div></div><div class="tl-day"><span></span><span class="tl-rail"></span><div class="label day">Yesterday</div></div><div class="tl-item is-past is-last"><span class="tl-t">18:52</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ran for 8 minutes</span></span></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="notes">
+    <div class="note">A stream on a rail, newest first on each side: the furthest thing to come is at the top, the oldest of the day at the bottom. The times are at the left, a dot on the rail for every item, a card at the right. Coming items have a ring in the accent and a dashed line; what happened has a solid grey dot and line.</div>
+    <div class="note">The Now mark is a bigger dot with a halo, the word Now and a thin line. What is running at this moment takes the place of the thin line as a full card, here the pasta timer with Pause. A touch on any item lifts it into its sheet.</div>
+    <div class="note">The top bar says <b>Timeline</b>. The tab bar has Timeline open. The stream opens at Now, so what is coming is above (scroll up) and the older days run below today, behind the tab bar.</div>
+    <div class="note">A day label “Today” is drawn at the top, so that “Yesterday” below it reads as a day.</div>
+  </div>
+</section>
+
+<section class="spec" id="empty">
+  <h2>An empty day</h2>
+  <p>The Now mark stays, with one sentence under it: <b>“Nothing has happened today, and nothing is coming.”</b></p>
+  <div class="demo screen-demo" data-ground="bare"><div class="sp has-tab-bar"><div class="sp-body top-room"><div class="tl"><div class="tl-now"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><span class="tl-now-line"></span></div><div class="tl-empty-row"><span></span><span class="tl-rail"></span><p class="empty-line">Nothing has happened today, and nothing is coming.</p></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="notes">
+    <div class="note">The rail runs on under the sentence. No picture, no button. The sentence is in secondary text in the card column.</div>
+    <div class="note">The Now mark stands at the top of the stream, under the top bar.</div>
+    <div class="note">No day label is drawn on an empty day.</div>
+  </div>
+</section>
+
+<section class="spec" id="past-empty">
+  <h2>Only the past is empty</h2>
+  <p>With something to come and nothing yet happened, the sentence stands under Now: <b>“Nothing has happened yet today.”</b> With only what is coming empty, nothing is said, since the stream simply starts at Now.</p>
+  <div class="demo screen-demo" data-ground="bare"><div class="sp has-tab-bar"><div class="sp-body top-room"><div class="tl"><div class="tl-item is-soon is-first"><span class="tl-t">20:15</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call Mia back</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-item is-soon"><span class="tl-t">19:30</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-now"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><span class="tl-now-line"></span></div><div class="tl-empty-row"><span></span><span class="tl-rail"></span><p class="empty-line">Nothing has happened yet today.</p></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="notes">
+    <div class="note">Coming items are at full strength above Now. The dashed line of what is coming ends at the Now mark.</div>
+  </div>
+</section>
+
+<section class="spec" id="waiting">
+  <h2>Waiting</h2>
+  <p>The thin accent line under the top bar, shown only once the wait has lasted about half a second. What was last known stays on screen.</p>
+  <div class="demo screen-demo" data-ground="bare"><div class="sp has-tab-bar"><div class="sp-body top-room" style="--top-extra:calc(var(--s-2) + var(--s-1) - 1px)"><div class="tl"><div class="tl-item is-soon is-first"><span class="tl-t">20:15</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Call Mia back</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-item is-soon"><span class="tl-t">19:30</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-now has-card"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Ends at 18:40</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div></div><div class="tl-item is-past"><span class="tl-t">18:12</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="assistant"></i><span class="row-main"><span class="row-title">Call with Juno</span><span class="row-sub">4 minutes</span></span></div></div><div class="tl-item is-past"><span class="tl-t">17:40</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea timer</span><span class="row-sub">Ran for 5 minutes</span></span></div></div><div class="tl-item is-past"><span class="tl-t">8:10</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="mail"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email from Jo</span></span></div></div><div class="tl-item is-past is-last"><span class="tl-t">7:54</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="lists"></i><span class="row-main"><span class="row-title">Sam added milk</span><span class="row-sub">Shopping list</span></span></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div><div class="wait-line is-still"></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="notes">
+    <div class="note">The line sits under the top bar. Nothing else changes: the stream is as last known and can be used. The line goes when the answer arrives; a quick answer never shows it.</div>
+  </div>
+</section>
+
+<section class="spec" id="unreachable">
+  <h2>Home cannot be reached</h2>
+  <p>Everything looks as usual; changes wait. A banner under the top bar, a count chip in the bar, and a mark on each change kept on the device.</p>
+  <div class="demo screen-demo" data-ground="bare"><div class="sp has-tab-bar"><div class="sp-body top-room" style="--top-extra:54px"><div class="tl"><div class="tl-item is-soon is-first"><span class="tl-t">19:30</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub">Reminder</span></span></div></div><div class="tl-now has-card"><span class="tl-t">Now</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap"><i data-i="timer"></i><span class="row-main"><span class="row-title">Pasta</span><span class="row-sub">Runs on this phone</span></span><span class="row-end"><span class="btn btn-sm">Pause</span></span></div></div><div class="tl-item is-past"><span class="tl-t">18:12</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-waiting is-dimmed"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping list</span><span class="row-sub"><span class="card-wait" style="display:flex;align-items:center;gap:var(--s-1)"><i data-i="cloudoff"></i>Waiting to send</span></span></span></div></div><div class="tl-item is-past"><span class="tl-t">17:40</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="timer"></i><span class="row-main"><span class="row-title">Tea timer</span><span class="row-sub">Ran for 5 minutes</span></span></div></div><div class="tl-item is-past is-last"><span class="tl-t">8:10</span><span class="tl-rail"><span class="tl-dot"></span></span><div class="row row-float glass card tap is-dimmed"><i data-i="mail"></i><span class="row-main"><span class="row-title">Parcel arrives tomorrow</span><span class="row-sub">Email from Jo</span></span></div></div></div></div><div class="top-dock"><div class="glass top-bar"><span class="top-title">Timeline</span><span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>1 waiting</span><span class="top-avatar"><span class="avatar photo accent-tide"></span></span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div><div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab is-on"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div></div></div>
+  <div class="notes">
+    <div class="note">The banner says “Home cannot be reached. Showing the copy from 14:02.” with Try again at its end, and pushes the stream down. A change kept on the device is marked “Waiting to send” in its second line, with the crossed cloud, and the top bar counts it. A timer runs on the phone.</div>
+    <div class="note">The copy from 14:02 is what is shown: the stream as last known. When home answers the banner goes, the line shows while the change is sent, then the mark and the count go.</div>
+    <div class="note">A change that waits to be sent sits on the rail among what happened, at the time it was made (18:12), with the mark in its second line.</div>
+    <div class="note">The wording of the count chip at the root of an area: drawn “1 waiting”, as the Top bar and Quiet states pages have it.</div>
+  </div>
+</section>
+
+<!-- ===== MEDIUM, 600 to 1000 ===== -->
+<h2 class="width-head">Medium, 600 to 1000 wide</h2>
+<p class="width-sub">From 600 there is no top bar and no tab bar. The areas are in the side bar at the left: a rail of icons below 900, the full side bar from 900. Beside it a plain page: the page head, then the stream in one column of at most 640 at the left. Every item is a plain card. Drawn at true size, 800 high; the stream scrolls inside the page.</p>
+
+<section class="spec" id="medium">
+  <h2>600 and 900 wide</h2>
+  <p>The Timeline is open in the side bar. The page head says <b>Timeline</b> with its icon and the sentence “What happened today, and what is coming.” The stream is the same as on the phone, with the times at its left.</p>
+  <div class="wd-row" id="medium-row"><div class="wd" data-w="600" data-page="tl" data-side="rail" data-cap="rail"></div><div class="wd" data-w="900" data-page="tl" data-side="full" data-cap="full side bar"></div></div>
+  <div class="notes">
+    <div class="note">The page is the same at both widths; only the side bar changes. The rail keeps only the icons, with the Timeline's marked.</div>
+    <div class="note">The stream is on its rail with the times at the left, what is coming above <b>Now</b> and what happened below it, dimmed. The Now mark holds the card of what is running. The page opens at Now, and a label names each day.</div>
+  </div>
+</section>
+
+<!-- ===== WIDE, ABOVE 1000 ===== -->
+<h2 class="width-head">Wide, above 1000 wide</h2>
+<p class="width-sub">The full side bar, then the plain page with the stream in a column of at most 640 at its left. A wider window gives more plain page, not a wider stream. Drawn at 1280, 1440 and 2560, light and dark at 1280.</p>
+
+<section class="spec" id="wide">
+  <h2>1280 by 800, light and dark</h2>
+  <div class="wd" data-w="1280" data-page="tl" data-modes="light dark"></div>
+  <div class="notes">
+    <div class="note">The full side bar is 240 wide with Timeline chosen. The page head is at the top of the plain page and the stream starts under it, at the left. The day labels stay in the card column, with the rail running on beside them.</div>
+    <div class="note">The stream opens at Now: what is coming is above (scroll up) and the older days run below today.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-1440">
+  <h2>1440 by 900</h2>
+  <div class="wd" data-w="1440" data-h="900" data-page="tl"></div>
+  <div class="notes">
+    <div class="note">Nothing moves but the page: the stream keeps its 640 and its place at the left.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-2560">
+  <h2>2560 by 1440</h2>
+  <div class="wd" data-w="2560" data-h="1440" data-page="tl"></div>
+  <div class="notes">
+    <div class="note">On a very wide window the stream is still 640 and at the left, and the plain page is empty at its right.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-empty">
+  <h2>An empty day, 1280</h2>
+  <p>The Now mark stays, with one sentence under it: <b>“Nothing has happened today, and nothing is coming.”</b></p>
+  <div class="wd" data-w="1280" data-page="tl" data-state="empty"></div>
+  <div class="notes">
+    <div class="note">The rail runs on under the sentence, which is in secondary text in the card column. No picture, no button, no day label. The Now mark is at the top of the stream, under the page head.</div>
+  </div>
+</section>
+
+<section class="spec" id="wide-unreachable">
+  <h2>Home cannot be reached, 1280</h2>
+  <p>Everything looks as usual; changes wait. The banner is at the very top of the page column, the count beside the title, and a mark on the change kept on the device.</p>
+  <div class="wd" data-w="1280" data-page="tl" data-state="unreachable"></div>
+  <div class="notes">
+    <div class="note">The banner says “Home cannot be reached. Showing the copy from 14:02.” with Try again at its end, edge to edge, and pushes the page head down. A change kept on the device sits among what happened, at the time it was made (18:12), marked “Waiting to send” with the crossed cloud.</div>
+    <div class="note">The wording and place of the count chip at wide width: drawn “1 change waiting” beside the title, as the Quiet states page has it for a wide page column; the phone draws “1 waiting” in the top bar.</div>
+  </div>
+</section>
+
+<!-- ===== HOUSEHOLD TABLET ===== -->
+<h2 class="width-head">Household tablet, 1280 by 800</h2>
+<p class="width-sub">A kiosk in a room. Its side bar has no pencil and no person at the foot.</p>
+
+<section class="spec" id="tablet">
+  <h2>Light and dark</h2>
+  <div class="wd" data-w="1280" data-page="tl" data-tablet="household" data-four="home:Overview,assistant:Juno,timeline:Timeline,chat:Chat" data-rest="lists:Lists,timer:Timers" data-modes="light dark"></div>
+  <div class="notes">
+    <div class="note">The Timeline on a household tablet follows the same rule as the Overview: household items only, which may carry a person's name but no personal content. The emails and the calls of a person are not drawn.</div>
+  </div>
+</section>
+
+<section class="spec" id="notes-wide">
+  <h2>For the builder</h2>
+  <div class="notes">
+    <div class="note"><b>Breakpoints.</b> Under 600 the phone layout (top bar, tab bar). From 600 the side bar and the plain page. The side bar is a rail below 900 and the full column from 900. The stream is at most 640 at every width and always at the left of the page.</div>
+    <div class="note"><b>The person's four.</b> Overview, Juno, Timeline and Chat, in the side bar's first group with the pencil; the rest is under All areas. The Timeline is chosen with the accent word and ground; the rail keeps only the icon marked.</div>
+    <div class="note"><b>Items.</b> Plain cards on a plain page, not glass. The times, the rail, the dots and the Now mark are the Timeline component, unchanged.</div>
+    <div class="note"><b>Quiet states.</b> The wait line and the banner sit at the top of the page column, not over the side bar. The count of waiting changes is beside the title. A change that waits sits among what happened, at the time it was made.</div>
+  </div>
+</section>
+
+</div>
+<script src="screens.js"></script>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>
