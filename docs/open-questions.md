@@ -137,6 +137,11 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
+14. Reading: "ignore three" means that "Everywhere" is not added as a
+    choice of its own. A person chooses where a timer or an alarm rings,
+    on this device or on another, as the design already said. [timers],
+    [visual lists and timers]
+
 ## 1. Now
 
 None at the moment.
@@ -411,5 +416,6 @@ detail.
 [visual desktop]: design/visual/desktop.md
 [visual phone]: design/visual/phone.md
 [visual tablet]: design/visual/tablet.md
+[visual lists and timers]: design/visual/lists-and-timers.md
 [visual admin panel]: design/visual/admin-panel.md
 [visual voice page]: design/visual/voice-page.md

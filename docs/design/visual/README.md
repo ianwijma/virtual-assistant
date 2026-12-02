@@ -216,6 +216,7 @@ everywhere is written in the file of its subject, such as
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |
+| [lists-and-timers.md](lists-and-timers.md) | The lists area and the timers area | Started |
 | [admin-panel.md](admin-panel.md) | The admin panel | Started |
 | [voice-page.md](voice-page.md) | The voice page | Started |
 | [mockups/](mockups/README.md) | The low-fidelity mockups of each client | Agreed |
@@ -293,6 +294,8 @@ The boards in `examples/`:
 | [composed-1-board.html](examples/composed-1-board.html) | Ten questions on the first composed components, each with its options drawn | Chosen from |
 | [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | Chosen from |
 | [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | Chosen from |
+| [lists-area-board.html](examples/lists-area-board.html) | Four designs of the lists area on the phone | Chosen from |
+| [timers-area-board.html](examples/timers-area-board.html) | Four designs of the timers area on the phone | Chosen from |
 
 No board is waiting to be made. New ones are added here as subjects come
 up.
