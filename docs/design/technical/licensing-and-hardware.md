@@ -80,7 +80,7 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | Kyutai Pocket TTS | CC-BY-4.0; each voice has its own licence | Suggested voice |
 | Piper voice "lessac" | Trained on restricted data | Not used |
 | 3D-Speaker CAM++, Chinese and English | Apache-2.0; its training data is not named | The speaker model |
-| WeSpeaker speaker models | Follow the licence of their data, VoxCeleb, which is for research | Not used |
+| WeSpeaker ResNet34 and CAM++, trained on VoxCeleb | [Follow the licence of their data](https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md): VoxCeleb, CC BY 4.0 and offered for research purposes | Not used, by the rule below |
 | sherpa-onnx | Apache-2.0 | The library that runs the models |
 
 - **The default model and voice are downloaded, not bundled.** The

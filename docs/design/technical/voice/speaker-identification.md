@@ -45,11 +45,14 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   numbers that describes the voice, not the words. Two clips of one
   person give lists that lie close together; clips of two people give
   lists that lie far apart.
-  - Enrolling: the lists of a person's wake-word recordings are averaged
-    into their voiceprint.
-  - Matching: the list of the new wake word is compared with every
+  - Enrolling: a person's voiceprint is made from the lists of their
+    wake-word recordings. The measurement averaged them.
+  - Matching: the list of the new utterance is compared with every
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
+  - What is compared is set in [summoning](summoning.md): the wake word
+    and the request together, and the wake word only on a desktop that
+    always listens.
 - **Licence.** The code and the weights are under Apache-2.0, see
   [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
   The publisher does not name the data it was trained on. This is
@@ -74,6 +77,11 @@ word. There were 880 trials with the person's own voice and 43,120 with
 another voice. The strict setting lets 1 other voice in 1,000 through.
 The noisy clips have household noise mixed in at 10 dB.
 
+This is the hardest case, a wake word alone. A household device compares
+the wake word and the request together, which is longer. On two-second
+pieces of read English the chosen model missed 1.9% at the same setting,
+against 11% on one-second pieces.
+
 | Model | Size | Time for 1 s | Members missed, quiet | Members missed, noisy | Trained on |
 |---|---|---|---|---|---|
 | **3D-Speaker CAM++, Chinese and English** | 28 MB | 15 ms | 3.8% | 20% | Not named |
@@ -95,11 +103,12 @@ The noisy clips have household noise mixed in at 10 dB.
   these were 99%, 90% and 3.8%.
 - More guests get through as a household grows: about the number of
   members times the share the setting lets through.
-- The WeSpeaker models give wrong results in sherpa-onnx as they are
-  published: 17.6% error where 2.5% is right. sherpa-onnx leaves out a
-  step these models need. The numbers above are with that step added.
-  Their licence also follows the licence of their data, so they are not
-  used.
+- The two WeSpeaker models gave wrong results in sherpa-onnx 2.0.3 as
+  they are published. On this test WeSpeaker ResNet34 had an equal error
+  rate of 17.6%, and 2.5% once the mean of each recording was taken off
+  its features, as WeSpeaker's own code does. The numbers above are with
+  that step added. WeSpeaker also says a model follows the licence of
+  its data, so the project does not use them.
 - Not measured, for their licence or for having no file for sherpa-onnx:
   WeSpeaker's VoxBlink2 models (non-commercial), SpeechBrain ECAPA,
   pyannote and Resemblyzer.
@@ -150,8 +159,13 @@ Verified by measurement on 2 December 2026:
 
 Verified from the publishers' pages on 2 December 2026:
 
-- The licences of the models in the table. VoxCeleb is offered "for
-  research purposes", see <https://mm.kaist.ac.kr/datasets/voxceleb/>.
+- The licences of the models in the table. VoxCeleb is "available to
+  download for research purposes under a Creative Commons Attribution
+  4.0 International License", and the copyright of its videos stays with
+  their owners, see <https://mm.kaist.ac.kr/datasets/voxceleb/>.
+- WeSpeaker says a pretrained model "follows the license of its
+  corresponding dataset", see
+  <https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md>.
 - The Rust crate of sherpa-onnx has the speaker embedding and an example
   of matching against enrolled voices.
 
@@ -160,7 +174,7 @@ Assumed, needing a build to confirm:
 - Accuracy in a real home. The measured clips of a person were mostly
   recorded in one sitting on one microphone. In a home a person enrols
   on a phone and is heard by a device across the room, so the real
-  numbers will be worse.
+  numbers may be worse.
 - Children's voices. Models trained on adults do clearly worse on
   children, see <https://arxiv.org/abs/2402.15214>.
 - Dutch. The model was best on English, which it was trained on, and a
