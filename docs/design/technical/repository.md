@@ -293,7 +293,7 @@ PostgreSQL clients are not needed.
 Our own code, where no crate fits:
 
 - the event log and sync;
-- checking A2UI: the `a2ui-express` crate compiles, pinned to an exact
+- checking and compiling A2UI: the `a2ui-express` crate compiles, pinned to an exact
   version, and our own code adds the type check and holds a screen back
   until it checks out (see
   [how screens are produced](a2ui.md#how-screens-are-produced));

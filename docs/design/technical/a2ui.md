@@ -82,23 +82,16 @@ own components through a catalog. We build against A2UI version 1.0. See
   - A type check. The crate does not check the type of a value, so
     text where a number belongs passes. The server checks every
     compiled component against its schema in the catalogue.
-  - The server always compiles through the crate's streaming path. Only
-    that path finds a child that does not exist and a component that
-    nothing refers to.
   - A screen is held back until it checks out. The crate hands out
     messages before it meets a mistake, so the server sends a device
     nothing of a screen that is later rejected.
-  - After a mistake on the streaming path, the server compiles the whole
-    text once more to get the fuller error with its help text. The model
-    gets the fuller error when the second compile reports the same
-    mistake, and the error of the streaming path when it does not.
 - **The crate reports one mistake at a time,** and a checking mistake
   comes with the type of the component and no line number. The model
   fixes a screen one mistake per round.
-- **The licence Zlib is allowed.** The crate brings in `foldhash`, which
-  is under Zlib. Zlib is permissive, goes with GPLv3 and allows hardware
-  that is sold. The thread that adds the crate adds Zlib to `deny.toml`
-  and `scripts/check-licences.ts`.
+- **The licence Zlib is allowed for `foldhash` only.** The crate brings
+  in `foldhash`, which is under Zlib. Zlib is permissive, goes with
+  GPLv3 and allows hardware that is sold. The thread that adds the crate
+  adds an exception for `foldhash` to `deny.toml`.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the
@@ -174,6 +167,9 @@ Measured on 2 December 2026, by building and running `a2ui-express`
   allowed, and a syntax error with its line and column.
 - It does not catch a wrong type: six of six tries passed.
 - It stops at the first mistake.
+- Compiling a whole text in one call does not find a child that does not
+  exist or a component that nothing refers to. The streaming path finds
+  both.
 - On the streaming path an error loses its kind and help text, and its
   line number counts from the text not yet compiled.
 - A screen of 20 KB that arrives in 1,021 pieces is compiled in 64 ms in
