@@ -1,7 +1,71 @@
-//! The Heem server.
+//! The Heem server program: reads its options, starts the server and runs until Ctrl-C.
 
-// The connection does not use the database yet.
-#[allow(dead_code)]
-mod db;
+use std::path::PathBuf;
 
-fn main() {}
+use heem_server::{ServerConfig, start};
+
+/// The data folder when none is given.
+const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
+
+/// Read the options: `--data-dir`, `--https-port` and `--http-port`. The data
+/// folder can also come from the `HEEM_DATA_DIR` environment variable.
+fn read_config(
+    mut arguments: impl Iterator<Item = String>,
+    data_dir_from_environment: Option<String>,
+) -> Result<ServerConfig, String> {
+    let mut data_dir = data_dir_from_environment.map(PathBuf::from);
+    let mut https_port = 443;
+    let mut http_port = 80;
+    while let Some(argument) = arguments.next() {
+        let mut value = |name: &str| {
+            arguments
+                .next()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
+        match argument.as_str() {
+            "--data-dir" => data_dir = Some(PathBuf::from(value("--data-dir")?)),
+            "--https-port" => {
+                https_port = value("--https-port")?
+                    .parse()
+                    .map_err(|_| "--https-port must be a port number".to_string())?;
+            }
+            "--http-port" => {
+                http_port = value("--http-port")?
+                    .parse()
+                    .map_err(|_| "--http-port must be a port number".to_string())?;
+            }
+            other => return Err(format!("unknown option {other}")),
+        }
+    }
+    let mut config = ServerConfig::new(data_dir.unwrap_or_else(|| PathBuf::from(DEFAULT_DATA_DIR)));
+    config.https_port = https_port;
+    config.http_port = http_port;
+    Ok(config)
+}
+
+#[tokio::main]
+async fn main() {
+    tracing_subscriber::fmt().init();
+    let config = match read_config(
+        std::env::args().skip(1),
+        std::env::var("HEEM_DATA_DIR").ok(),
+    ) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("heem-server: {error}");
+            std::process::exit(2);
+        }
+    };
+    let server = match start(config).await {
+        Ok(server) => server,
+        Err(error) => {
+            tracing::error!("the server could not start: {error}");
+            std::process::exit(1);
+        }
+    };
+    if let Err(error) = tokio::signal::ctrl_c().await {
+        tracing::error!("cannot wait for Ctrl-C: {error}");
+    }
+    tracing::info!("stopping");
+    server.shutdown().await;
+}

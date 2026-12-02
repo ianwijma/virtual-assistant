@@ -8,15 +8,30 @@ license.workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
+axum = { workspace = true }
+axum-server = { workspace = true }
 heem-core = { workspace = true }
 heem-protocol = { workspace = true }
+hostname = { workspace = true }
+if-addrs = { workspace = true }
 include_dir = { workspace = true }
+lettre = { workspace = true }
+mdns-sd = { workspace = true }
+rcgen = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
 futures = { workspace = true }
+tempfile = { workspace = true }
+tokio-rustls = { workspace = true }
 
 [lints]
 workspace = true
