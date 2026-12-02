@@ -175,26 +175,23 @@
 
   // Question 7: the tablet's Needs attention. A is the screen page as drawn; B swaps the personal approval for a household one.
   var TABLET = { page: 'ov', tablet: true, h: 480, four: [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']], rest: [['lists', 'Lists'], ['timer', 'Timers']] };
-  function householdApproval() {
+  // The shared frame draws B. A is the same frame with the approval by name, without buttons, after the timer.
+  function personalApproval() {
     var t = document.createElement('template');
     t.innerHTML = sf(TABLET);
     var rows = t.content.querySelectorAll('.nl-sec')[0].querySelectorAll('.row');
-    var timer = rows[0], approval = rows[1];
-    approval.querySelector('.row-title').textContent = 'Add oat milk to Shopping?';
-    approval.querySelector('.row-main').insertAdjacentElement('afterend', (function () {
-      var e = document.createElement('span');
-      e.className = 'row-end';
-      e.innerHTML = '<span class="btn btn-sm btn-primary">Add</span><span class="btn btn-sm">No</span>';
-      return e;
-    })());
-    timer.parentNode.insertBefore(approval, timer);
+    var approval = rows[0], timer = rows[1];
+    approval.querySelector('.row-title').textContent = 'Approval waiting for Alex';
+    var end = approval.querySelector('.row-end');
+    if (end) end.remove();
+    timer.insertAdjacentElement('afterend', approval);
     return t.innerHTML;
   }
   html += q('q7', '7. A personal approval on the household tablet',
     'The Overview of a household tablet at 1280. An approval waits for one person. Does the tablet show it by name, or only approvals anyone in the household may answer? The top of each frame is shown.',
     '<div class="opts col">' +
-      opt('A', 'As drawn now: by name, no content, no buttons', '“Approval waiting for Alex”', sf(TABLET)) +
-      opt('B', 'Only household approvals', 'The one that needs an answer comes first; the ringing timer after it', householdApproval()) +
+      opt('A', 'By name, no content, no buttons', '“Approval waiting for Alex”', personalApproval()) +
+      opt('B', 'Only household approvals', 'The one that needs an answer comes first; the ringing timer after it', sf(TABLET), true) +
     '</div>');
 
   // Question 8: the new-notification state of the phone Overview, top of the list.
@@ -214,7 +211,7 @@
   html += q('q8', '8. One primary action: per card or per screen',
     'The Overview at phone width 390, with a new notification. A question (Yes) and a ringing timer (Stop) are both waiting. Is a card’s own main button primary, or only one button on the whole screen? The top of the list is shown.',
     '<div class="opts">' +
-      opt('A', 'Per card', 'Both Stop and Yes are primary', phone('card', '<span class="btn btn-sm btn-primary">Stop</span>')) +
+      opt('A', 'Per card', 'Both Stop and Yes are primary', phone('card', '<span class="btn btn-sm btn-primary">Stop</span>'), true) +
       opt('B', 'Per screen', 'Yes stays primary; Stop is the default button', phone('screen', '<span class="btn btn-sm">Stop</span>')) +
     '</div>');
 

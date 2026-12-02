@@ -61,8 +61,10 @@ small points, are approved by the owner. They are drawn in
   no mark. That a screen was composed is shown in the chat's history
   and in the request timeline of the admin panel. See
   [described screens](../technical/a2ui.md).
-- **A screen has one primary action,** in the accent. Other actions are
-  quiet.
+- **A card has one primary action and at most one other,** in the
+  accent for the primary. A screen may show several cards, each with its
+  own primary button, as the Overview does. Outside its cards, a page or
+  a sheet has one primary action, in the accent. Other actions are quiet.
 - **Focus is always visible,** as a ring in the accent, since the desktop
   is used with the keyboard.
 - **Waiting, empty and out of reach are shown as quietly as possible,**
@@ -923,13 +925,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- Is "one primary action" a rule for each card or for the whole screen?
-  This design says a screen has one primary action. The tablet design says
-  a card has one primary action and at most one other. On the Overview a
-  question ("Yes") and a ringing timer ("Stop") can both be primary at
-  once. Two ways: one primary per card, so both stay primary; or one per
-  screen, so only the first item that needs an answer is primary and the
-  others take the default button.
 
 ### Work for the components thread
 

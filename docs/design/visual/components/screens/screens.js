@@ -63,8 +63,8 @@
     if (o.tablet) {
       return '<div class="nl">' + talk +
         '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' +
-          row('timer', 'Kitchen timer done', 'Kitchen · now', stop) +
-          row('sparkle', 'Approval waiting for Alex', 'Juno asks') + '</div></div>' +
+          row('sparkle', 'Add oat milk to Shopping?', 'Juno asks', '<span class="btn btn-sm btn-primary">Add</span><span class="btn btn-sm">No</span>') +
+          row('timer', 'Kitchen timer done', 'Kitchen · now', stop) + '</div></div>' +
         '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' +
           row('lists', 'Shopping', '2 left of 3') + row('timer', 'Oven timer', '12:30 left', '<span class="btn btn-sm">Pause</span>') + '</div></div></div>';
     }

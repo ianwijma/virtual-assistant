@@ -65,6 +65,10 @@ Status: agreed.
   The side bar has no pencil and no person at its foot. This is "A" of
   question 6 on [the overview and timeline width
   board](examples/overview-timeline-width-board.html).
+- **The Overview of a household tablet shows only approvals that anyone in
+  the household may answer.** An approval that waits for one person does
+  not appear there, not even by name. This is "B" of question 7 on the
+  same board.
 - **The Timeline of a household tablet follows the same rule as its
   Overview:** it shows household items only, which may carry a person's
   name but no personal content.
@@ -146,12 +150,3 @@ Status: agreed.
 - Which four areas does a household tablet have at first? The tablet
   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
   another four: Overview, Timers, Lists and Assistant.
-- May a household tablet's Overview show a personal approval that waits
-  for one person, by name and without its content, such as "Approval
-  waiting for Alex"? The routing design lets a household device say who a
-  personal notification is for. This design says a personal approval that
-  is not answered counts as No, and that the tablet shows household items
-  only. Two ways: show it by name, without content and without buttons; or
-  show only approvals that anyone in the household may answer. Also in the
-  [household tablet](../technical/clients/household-tablet.md#open-questions)
-  design.

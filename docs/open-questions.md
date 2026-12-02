@@ -327,43 +327,27 @@ detail.
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
 
-36. Is "one primary action" a rule for each card or for the whole screen?
-   The components design says a screen has one primary action. The tablet
-   design says a card has one primary action and at most one other. On the
-   Overview a question ("Yes") and a ringing timer ("Stop") can both be
-   primary at once. Two ways: one primary per card, so both stay primary;
-   or one per screen, so only the first item that needs an answer is
-   primary and the others take the default button. [components]
-
 ### Assistant visuals
 
 
 ### The clients
 
-37. How does a person reach the settings of the voice page, which has no
+36. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-38. What fills the last place of the idle tablet's shelf? The glance bar
+37. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-39. What does the All chip open in the launcher? The launcher head page
+38. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-40. How does a person get from the idle screen of a household tablet to
+39. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-41. Which four areas does a household tablet have at first? The tablet
+40. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-42. May a household tablet's Overview show a personal approval that waits
-   for one person, by name and without its content, such as "Approval
-   waiting for Alex"? The routing design lets a household device say who a
-   personal notification is for. The tablet design says a personal
-   approval that is not answered counts as No, and that the tablet shows
-   household items only. Two ways: show it by name, without content and
-   without buttons; or show only approvals that anyone in the household
-   may answer. [visual tablet], [household tablet]
 
 ### The mockups
 

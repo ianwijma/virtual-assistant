@@ -148,6 +148,10 @@ Mute, Chat, End and the field to type. See
   See [notifications and
   routing](../server/notifications-and-routing.md#household-devices) and
   [the visual design](../../visual/tablet.md).
+- **Of the approvals, the Overview shows only those that anyone in the
+  household may answer.** An approval that waits for one person does not
+  appear on a household tablet, not even by name. See
+  [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
   dark it gets. They are saved for the device.
@@ -169,12 +173,4 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-- May a household tablet's Overview show a personal approval that waits
-  for one person, by name and without its content, such as "Approval
-  waiting for Alex"? The routing design lets a household device say who a
-  personal notification is for, but this design says a personal approval
-  that is not answered counts as No, and that the tablet shows household
-  items only. Two ways: show it by name, without content and without
-  buttons; or show only approvals that anyone in the household may answer.
-  Also in the [visual tablet](../../visual/tablet.md#open-questions)
-  design.
+None at the moment.
