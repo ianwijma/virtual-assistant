@@ -50,7 +50,7 @@
   var stop = '<span class="btn btn-sm btn-primary">Stop</span>';
   var time = function (t) { return '<span class="row-time">' + t + '</span>'; };
   var snoozed = '<div class="row row-float card card-plain tap is-dimmed"><i data-i="alarm"></i><span class="row-main"><span class="row-title">Bins go out tonight</span><span class="row-sub nl-snz"><i data-i="alarm"></i><span>Reminder snoozed until 8:00</span></span></span></div>';
-  var sam = '<div class="row row-float card card-plain tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div>';
+  var sam = '<div class="row row-float card card-plain tap"><i data-i="sparkle"></i><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span><span class="btn btn-sm">No</span></span></div>';
 
   // The Overview list: the Talk card, then the three sections.
   function overview(o) {
@@ -92,7 +92,7 @@
     };
     var waitItem = function (t, cls, icon, title) {
       return '<div class="tl-item ' + cls + '"><span class="tl-t">' + t + '</span><span class="tl-rail"><span class="tl-dot"></span></span>' +
-        '<div class="row row-float card-plain card tap is-waiting"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div></div>';
+        '<div class="row row-float card-plain card tap is-waiting is-dimmed"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub card-wait"><i data-i="cloudoff"></i>Waiting to send</span></span></div></div>';
     };
     var day = function (name, first) { return '<div class="tl-day' + (first ? ' is-first' : '') + '"><span></span><span class="tl-rail"></span><div class="label day">' + name + '</div></div>'; };
     var now = function (card) {

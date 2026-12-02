@@ -67,7 +67,7 @@
     var time = function (t) { return '<span class="row-time">' + t + '</span>'; };
     return '<div class="nl">' + (withCard ? '<div class="list float">' + talk + '</div>' : '') +
       '<div class="nl-sec"><div class="label"><span class="dot warning"></span>Needs attention</div><div class="list float">' +
-        '<div class="row row-float card card-plain tap"><span class="figure card-fig accent-aurora"><span class="character"></span></span><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span></span></div>' +
+        '<div class="row row-float card card-plain tap"><i data-i="sparkle"></i><span class="row-main"><span class="row-title">Send this to Sam?</span><span class="row-sub">Juno asks</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Yes</span><span class="btn btn-sm">No</span></span></div>' +
         row('bell', 'Parcel arrives tomorrow', 'Email · 2 min ago') + '</div></div>' +
       '<div class="nl-sec"><div class="label">Being worked on</div><div class="list float">' +
         row('timer', 'Pasta timer', '07:42 left', '<span class="btn btn-sm">Pause</span>') +
@@ -91,7 +91,7 @@
       day('Friday 27 November') + item('17:01', 'is-past is-last', 'bell', 'Water the plants', 'Reminder', '', true) + '</div>';
   }
   function head(icon, title, chip, sentence) {
-    return '<div class="pghead"><span class="icon-box l"><i data-i="' + icon + '"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">' + title + '</h2>' + (chip ? '<span class="chip accent">3 need you</span>' : '') + '</div><p class="pghead-s">' + sentence + '</p></div></div>';
+    return '<div class="pghead"><span class="icon-box l"><i data-i="' + icon + '"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">' + title + '</h2>' + (chip ? '<span class="chip accent">2 need you</span>' : '') + '</div><p class="pghead-s">' + sentence + '</p></div></div>';
   }
   // o: w, mode (light|dark), side (full|rail), sideName, page (ov|tl), headName, card, crop
   function frame(o) {
