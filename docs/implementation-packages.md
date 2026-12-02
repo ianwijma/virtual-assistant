@@ -443,8 +443,9 @@ A building thread.
 - Sound in and out on a device, with the playback position.
 - Finding speech.
 - Local speech to text.
-- Local text to speech.
-- The voice's timings returned with the audio, for the local voices (Piper, Kokoro) and for ElevenLabs and Cartesia, with the estimate as the fallback.
+- Local text to speech: the Piper and Kokoro voice files run directly with `ort`, linked to the ONNX Runtime that sherpa-onnx 2 brings, with espeak-ng built from source making the phonemes.
+- The server changing a downloaded or added voice file so that it gives its durations.
+- The voice's timings returned with the audio, for the local voices (Piper, Kokoro) and for ElevenLabs and Cartesia, with the estimate as the fallback. A local voice's word times come from lining up each word's phonemes with the sentence's phonemes.
 
 Owns: `crates/voice` (its root and `src/audio`, `src/vad`, `src/stt`, `src/tts`).
 

@@ -45,7 +45,7 @@ characters, taken over the clause's audio length.
 | Way | Lines up | Sound | Delay | Work |
 |---|---|---|---|---|
 | Estimate from the text | Misses of 0.1 to 0.5 s | Untouched | None | Least |
-| The voice's own timings | Within about 0.05 to 0.13 s for the cloud voices; exact to one frame (11.6 ms) for Piper | Untouched | None | Cloud: reading a field. Local: a changed voice file and a changed engine |
+| The voice's own timings | Within about 0.05 to 0.13 s for the cloud voices; exact to one frame (11.6 ms) for Piper | Untouched | None | Cloud: reading a field. Local: a changed voice file, run directly |
 | Split the text at the tags | Right by construction | Changes, see below | One call to the voice for each part | Medium |
 | Line the text up with the audio afterwards | wav2vec2 worst 107 ms, median 24 ms on Piper; Whisper tiny.en and base.en worst 325 ms | Untouched | 0.20 s a clause on 4 threads, 0.53 s on 1 thread (x86, about 3.9 s of audio) | A 360 MB model and PyTorch or an ONNX export |
 
@@ -70,14 +70,55 @@ characters, taken over the clause's audio length.
   audio, but its interface returns only samples. It asks for every model
   output and keeps the first. This was read from
   `offline-tts-vits-model.cc`, not built.
-- Two ways to get a local voice's timings: a small change to sherpa-onnx
-  (a fork or upstream, Apache-2.0) with its C interface and Rust binding,
-  or running the voice file directly with the Rust `ort` crate and
-  espeak-ng (GPLv3), as piper1-gpl does. Neither is built.
 - sherpa-onnx 2.0 removed espeak-ng and piper-phonemize (release notes,
   #4055). The 2.0.3 wheel fails on Piper voices with "phoneme_codepoints
   is empty ... no frontend". On version 2 our own code must make the
-  phonemes.
+  phonemes. How the local voices give their timings is in the next
+  section.
+
+## How the local voices give their timings
+
+Tested on 2 December 2026 on the x86 development machine. Nothing was run
+on ARM64.
+
+| Route | Result |
+|---|---|
+| Fork of sherpa-onnx 1.13.8 or 2.x that returns durations | A C++ fork carried for good. Its default `silence_scale` of 0.2 cuts pauses out of the audio afterwards, so durations no longer match. Not taken |
+| piper1-gpl's `libpiper` through FFI | Piper only, and a second ONNX Runtime. Not taken |
+| `piper-rs` | Gives no durations. Not taken |
+| espeak-ng phonemes, then the voice file run with `ort`, linked to sherpa-onnx's ONNX Runtime | Works. Taken |
+
+- sherpa-onnx 2 has no maintained 1.x line: the last 1.x release is
+  v1.13.8 (10 September 2026), then 2.0.0 to 2.0.3. Upstream has no plans
+  to return timings from text to speech (issues #3727, #3705). Speech to
+  text, Silero VAD, speaker embeddings and keyword spotting exist in 2.x.
+  The official Rust crate `sherpa-onnx` 2.0.3 (Apache-2.0) brings static
+  libraries, ARM64 included, with ONNX Runtime 1.28.2.
+- The route was tested end to end with Python standing in for Rust:
+  espeak-ng phonemes, ONNX Runtime on the changed ljspeech voice, then
+  audio, a duration for each phoneme, a start time for each word and tag
+  times, for all 6 clauses. With the voice's random noise off, the audio
+  equals sherpa-onnx 1.13.8's sample for sample (largest difference
+  2e-5).
+- In Rust, `ort` 2.0.0-rc.15 (MIT or Apache-2.0) loads the changed voice
+  and returns audio and durations. The durations add up to exactly the
+  audio's length. 236 ms for 3.4 s of audio on one thread.
+- There must be one copy of ONNX Runtime. sherpa-onnx 2.0.3 together with
+  `ort` on its defaults links but fails at run time ("requested API
+  version [31] is not available ... 1.28.2"). The fix that worked: `ort`
+  without default features, with its `api-28` feature, and `ORT_LIB_PATH`
+  pointing at sherpa-onnx's `libonnxruntime.a`. `ort`'s API feature
+  follows the ONNX Runtime version sherpa-onnx brings; they change
+  together.
+- Word times: espeak-ng joins some short words ("was the" became one
+  phoneme group). Counting words put that tag 116 ms late. Lining up each
+  word's phonemes against the sentence's phonemes fixed it.
+- Kokoro gives one duration for each token, 600 samples (25 ms at
+  24 kHz) a frame, at the node `/encoder/Clip_output_0`. Piper's node is
+  `/Ceil_output_0`, 256 samples a frame.
+- Licences: `ort` MIT or Apache-2.0, ONNX Runtime MIT, espeak-ng and its
+  data GPL-3.0-or-later (fits; the sources must ship), sherpa-onnx
+  Apache-2.0.
 
 ## What splitting does to the sound
 
@@ -93,7 +134,10 @@ characters, taken over the clause's audio length.
 - Languages other than English.
 - Timings on ARM.
 - The cloud providers' terms on a paid plan for hardware that is sold.
-- Neither way of getting a local voice's timings was built.
+- Anything on ARM64: the build of espeak-ng, the linking of `ort`, speed.
+- Kokoro's limit of 510 tokens, and how long texts are cut.
+- Whether Kokoro sounds different with espeak-ng's phonemes than with
+  misaki. It was not compared by ear.
 
 ## The choice
 
@@ -107,7 +151,10 @@ Decided by the owner on 2 December 2026.
   the tag's time is estimated from its place in the text as a share of
   the clause's audio, with the silence at the start and end left out
   first.
-- **One question remains:** which sherpa-onnx version, what makes the
-  phonemes, and how a local voice's timings are taken. It is
-  in [the open questions](../open-questions.md) under Speech, for the
-  Speech parts thread.
+- **The local voices:** also decided on 2 December 2026. sherpa-onnx 2 is
+  used unchanged for speech to text, finding speech, the speaker match and
+  the wake word. Piper and Kokoro voice files are run directly with `ort`,
+  linked to the ONNX Runtime sherpa-onnx brings. espeak-ng, built from
+  source, makes the phonemes. The server changes a voice file itself to
+  give its durations. See
+  [text to speech](../design/technical/voice/text-to-speech.md#local-voices).

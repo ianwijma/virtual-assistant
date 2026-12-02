@@ -161,32 +161,15 @@ None at the moment.
 17. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
-18. sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
-   version is used, and what makes the phonemes? And is a local voice's
-   timing taken from a changed sherpa-onnx, or by running the voice file
-   directly with `ort` and espeak-ng? The Speech parts thread needs
-   this. [text to speech]
-   Suggested answer: sherpa-onnx 2, unchanged, for speech to text,
-   finding speech, the speaker match and the wake word. The Piper and
-   Kokoro voice files are run directly with `ort`, linked to the ONNX
-   Runtime that sherpa-onnx brings, so there is one copy. espeak-ng
-   makes the phonemes. Tested on 2 December 2026. It raised these parts:
-   - Does espeak-ng make Kokoro's phonemes too, or misaki?
-   - Is espeak-ng built from source in our own build, or taken prebuilt
-     through the `piper-phonemize` crate?
-   - Where is a voice file changed so that it gives its durations: by
-     the server when it downloads a voice, or do we publish changed
-     copies?
-
 ## 3. Later
 
 ### Data and settings
 
-19. Sealed data and a password manager, after the first release: data
+18. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-20. How often is a ping sent, and after how long without an answer does a
+19. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -200,16 +183,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-21. Where the translations live, when a second language is added. English
+20. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-22. Which web address does the project use? heem.com, heem.app, heem.nl
+21. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-23. How does the core wait, for a time-out or the next ping, without a
+22. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -244,7 +227,7 @@ product, not a complete study.
 
 ### Data and settings
 
-24. Whether audio on the same connection is fast enough, or needs a
+23. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -257,11 +240,11 @@ product, not a complete study.
 
 ### Voice and the character
 
-25. Which model matches a speaker, and is its licence fit for hardware
+24. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-26. Which small model finds the wake word in a stream, after the first
+25. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -270,14 +253,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-27. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+26. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-28. Do passkeys work with the server's own certificate? They need a secure
+27. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-29. What does the renderer cost in time against plain React? This is
+28. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -293,7 +276,7 @@ detail.
 
 ### The glass
 
-30. Can the launcher find out how bright the windows behind it are? This
+29. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -304,7 +287,7 @@ detail.
 
 ### Shape, spacing and icons
 
-31. Which icons are added to the set? Builders missed: a phone (a call),
+30. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -314,18 +297,18 @@ detail.
 
 ### Tokens and components
 
-32. Email, note, feedback preview and media player cards
+31. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-33. Should the tablet's welcome step have the languages and the language
+32. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-34. Should a bar over text be more solid where glass cannot be blurred?
+33. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-35. What does a touch on the person's chip during a call offer? The tablet
+34. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -335,13 +318,13 @@ detail.
 
 ### The clients
 
-36. How does a person reach the settings of the voice page, which has no
+35. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-37. What fills the last place of the idle tablet's shelf? The glance bar
+36. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-38. What does the All chip open in the launcher? The launcher head page
+37. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
@@ -381,7 +364,6 @@ detail.
 [voice]: design/technical/voice/README.md
 [reply tags]: design/technical/voice/reply-tags.md
 [speech to text]: design/technical/voice/speech-to-text.md
-[text to speech]: design/technical/voice/text-to-speech.md
 [repository]: design/technical/repository.md
 [technical]: design/technical/README.md
 [settings]: design/technical/server/settings.md

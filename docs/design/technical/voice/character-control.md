@@ -59,10 +59,11 @@ change while it is built.
 - **In the first release a tag's time comes from the voice's own
   timings,** for every voice, as in the section on timing below. The
   estimate from the text is the fallback.
-- **sherpa-onnx returns only the samples and the sample rate today.** A
-  local voice's timings need a patched voice file and either a changed
-  sherpa-onnx or the voice file run directly. The mouth follows
-  loudness. See [text to speech](text-to-speech.md) and
+- **A local voice's timings come from running its voice file directly.**
+  sherpa-onnx returns only the samples and the sample rate, so Piper and
+  Kokoro are run with the `ort` crate, on a voice file the server has
+  changed to give its durations. The mouth follows loudness. See
+  [text to speech](text-to-speech.md) and
   [the research](../../../reference/tag-timing.md).
 - **The figure is drawn with three.js and `@pixiv/three-vrm`** on a
   canvas in the shared web UI, on every client: the desktop, the phone
@@ -575,7 +576,10 @@ Verified on 29 November 2026, from each project's own pages and source:
   sherpa-onnx 1.13.8 loads a patched Piper voice and gives the same
   audio, but its interface still keeps only the first model output, read
   from its source and not built. Version 2.0 removed espeak-ng and
-  piper-phonemize. See [the research](../../../reference/tag-timing.md).
+  piper-phonemize. Run directly with `ort` on the development machine, a
+  changed Piper voice gives audio and a duration for each phoneme, and
+  the durations add up to the audio's length. Nothing was run on ARM64.
+  See [the research](../../../reference/tag-timing.md).
 - Creative Commons lists CC BY-SA 4.0 as compatible with GPLv3, one way
   only: from CC BY-SA 4.0 into GPLv3. From its wiki page on the matter,
   29 November 2026.
