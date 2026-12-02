@@ -50,7 +50,9 @@ Status: agreed.
   the app on that device.
 - **Talking to an assistant shows the whole figure by default.** The
   character stands on the screen, as on the tablet. See
-  [assistant visuals](assistant-visuals.md).
+  [assistant visuals](assistant-visuals.md). Before a call its state
+  line says "Ready"; "Listening" is shown only once the assistant hears a
+  request.
 - **What the assistant shows pops up as a sheet** low on the screen,
   such as a list, and everything behind it is dimmed, the figure
   included.

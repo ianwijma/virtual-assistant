@@ -69,6 +69,7 @@ stored, at which scope and what it starts as.
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
 | How long a conversation is remembered | Household, person, device | 2 minutes | Up to one hour for now. A person can set it for themselves and for one device. The most specific wins: the person's value for the device, then the person's, then the household's. Guests follow the household's, or the device's. See [assistants](../voice/assistants.md) |
+| Archive old conversations | Household | Off | A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
 | A reminder that an approval is waiting, at the end of an answer | Person | | An option that can be switched off. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
 | A reminder that an approval is waiting, after silence | Person | | An option that can be switched off. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |

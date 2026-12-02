@@ -756,6 +756,10 @@ rules above hold for all of them. Each is drawn on its page in
   bar and the person and device pickers of A2UI are one component, the
   person picker,** in two forms: a
   row of photos, and a menu. The device boxes are a variant of the same row.
+- **The menu at the foot of the side bar is headed "Switch person".** It
+  changes which person's profile the device shows. It never changes who
+  the assistant takes the speaker to be: a wrong match of a voice can
+  only be reported, as the chip's one item does.
 - **The row wraps, three to a line,** in the window and in the card. After
   three lines it stops growing and scrolls inside, with a fade at the cut. A
   name that is too long is cut with dots on one line. A search field for a

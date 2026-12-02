@@ -86,13 +86,22 @@ drawn on their pages (2 December 2026).
   400 wide against the far edge. The figure grows with the height of the
   window and stands in the middle of the room beside the column.
 
+- **Before a call the state line of the assistant screen says "Ready",**
+  at every width. "Listening" is shown only once the assistant hears a
+  request.
+- **A conversation is not deleted by default.** The chat keeps its text
+  and a person can always continue an old conversation.
+- **An option, off by default, archives old conversations.** A
+  conversation that has not been touched for a month, or for a time that
+  can be set, is archived first and deleted later.
+- **Continuing an old conversation starts again from its kept text.** How
+  the assistant's short memory of a conversation works does not change:
+  2 minutes at first, at most an hour.
+- **A new conversation starts with the "New conversation" button,** or by
+  itself when the person speaks or types after the earlier one is no
+  longer remembered.
+
 ## Open questions
 
-- The chat lists earlier conversations. What is kept of a conversation
-  for that list and for how long, and what starts a new one? The design
-  says a conversation is remembered for a short time only: 2 minutes, and
-  at most one hour.
-- What does the state line of the assistant screen say before a call?
-  The approved page says "Listening", as the agreed mockup did. The
-  voice design tells waiting for the wake word apart from listening to a
-  request.
+- Where does an archived conversation show, and how long after it is
+  archived is it deleted?
