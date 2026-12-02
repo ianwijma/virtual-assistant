@@ -25,7 +25,9 @@ the key and its fingerprint are is in
 [networking](networking.md#certificates).
 
 The mDNS service is `_heem._tcp`. Its record holds the household's name,
-the fingerprint of the server's key and the protocol version.
+the fingerprint of the server's key and the protocol version. Until the
+household is named in the set-up, the server calls it "Heem"; that name
+shows in the welcome and in the list of servers an app finds.
 
 ## The five steps of setting up a device
 
@@ -159,6 +161,10 @@ and to make an invite:
   each answered by `devices.done`.
 - `devices.invite_create`, answered by `devices.invite_created`, with
   the code and the fingerprint of the server's key.
+- `devices.invite_list`, answered by `devices.invites`: every invite that
+  still works, with its code, how many devices it may add, how many it
+  has added, until when it is valid and who made it. Only an admin may
+  ask. An admin withdraws an invite from this list.
 - A message that the sender may not send is answered by
   `permission.denied` with the reason. A message that names a device or
   a person that does not exist is answered the same way.
@@ -174,6 +180,3 @@ real homes.
   server keeps only as a hash, as the pairing design says. Where the work
   package of the server says a device "reconnects with its key", this
   credential is meant.
-- How does the admin panel get the list of invites that are in use, so
-  that an admin can withdraw one? `devices.invite_withdraw` needs the
-  code.

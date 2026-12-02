@@ -29,6 +29,10 @@ these per child.
 An admin invites a person with an email address and a role. The person
 signs in with a one-time code like anyone else.
 
+Inviting an email address that already belongs to a person changes
+nothing: the server answers with that person, and their role stays. A
+removed person is not brought back by an invite; an admin restores them.
+
 ## A person's profile
 
 A person's page holds their name, photo, email address, role, accent,
@@ -59,6 +63,9 @@ local thing.
 - **The server sends the codes through a mail account the admin enters**
   during first-run setup. A relay hosted by the project may come later; it
   is not built first, because abuse could get it blocked for everyone.
+- **The mail account uses encryption by default.** Its settings have a
+  switch with which an admin turns encryption off, for any mail server,
+  not only one on the same machine.
 - **Without internet no email arrives.** A person can then sign in a new
   device with a code from a device where they are already signed in, or
   with a code an admin issues for them. If neither is available, they
@@ -247,6 +254,11 @@ The first rules of the permission check:
   people, roles, devices and galleries, which only an admin changes.
 - **A guest,** who is no known person, may read and change the
   household's things that a member may, and nothing of a person's.
+- **The area of a change comes from its kind.** The key of a record
+  starts with the same word as the kind of its events, such as
+  `list:…` with `list.item_added`, and that word is the permission area.
+  The server refuses a change whose key and kind name different
+  subjects.
 
 Who may approve what an assistant asks is in
 [approvals](approvals.md).
@@ -259,12 +271,7 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Which work package builds the two offline ways to sign in: a code from
-  a device that is already signed in, and a code an admin issues
-  (decision 167)? S2 builds the emailed code only.
-- [data], [identity] How is a change that a device pushes through sync
-  tied to the area the permission check protects? Today the server takes
-  the area from the first part of the event's kind, such as `setting` in
-  `setting.changed`. The key of the record that the change is about is
-  not tied to an area, so a change of an allowed kind could name the
-  record of a protected one.
+- Reading: the mail account for sign-in codes uses encryption by
+  default. The mail account's settings have a switch with which an admin
+  turns encryption off, for any mail server, not only one on the same
+  machine.

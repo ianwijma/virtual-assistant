@@ -162,7 +162,13 @@ messages. They are listed in
 - While the server has no admin, it sends `setup.needed` after the
   welcome, and the page shows the set-up.
 - The set-up sends `setup.mail_account` and `setup.household`. The server
-  answers each with `setup.saved` or `setup.refused`.
+  answers each with `setup.saved` or `setup.refused`. `setup.household`
+  carries the household's name and the language chosen on the welcome;
+  the server keeps the language as the household's interface language.
+  Until the household is named, the server calls it "Heem".
+- The mail account uses encryption by default. Its settings have a
+  switch with which an admin turns encryption off, for any mail server,
+  not only one on the same machine.
 - The first admin is the first person who confirms an emailed code with
   the ordinary sign-in messages while the server has no admin. After
   that only an admin may send the `setup.*` messages.
@@ -195,5 +201,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
-- Which message saves the language that is chosen on the welcome of the
-  first-run set-up? `setup.household` carries the household's name only.
+- Reading: the mail account for sign-in codes uses encryption by
+  default. The mail account's settings have a switch with which an admin
+  turns encryption off, for any mail server, not only one on the same
+  machine.

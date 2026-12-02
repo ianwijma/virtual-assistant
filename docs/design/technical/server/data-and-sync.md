@@ -170,9 +170,18 @@ Sync uses these messages, in the envelope of
   - its data as free JSON;
   - when it changes something that exists, a record key that names the
     record and the version it was based on.
+- A record's key starts with the same word as the kind of its events, as
+  lists do: `list:…` with `list.item_added`. The server refuses a change
+  whose key and kind name different subjects. The permission area comes
+  from that word, so a change cannot name the record of a protected
+  area under the kind of an allowed one. See
+  [identity and sharing](identity-and-sharing.md#who-may-change-what).
 - The server answers each push with one `sync.push_result`: the accepted
   changes with their sequence numbers, and the refused ones with the
-  value and version as they are now.
+  reason and, for a conflict, the value and version as they are now.
+- When a push holds several changes and some are not allowed, the
+  allowed ones are stored and only the others are refused, each with its
+  reason.
 - The version of a record is the sequence number of the event that last
   changed it.
 
@@ -184,9 +193,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- [data], [identity] How is a change that a device pushes through sync
-  tied to the area the permission check protects? Today the server takes
-  the area from the first part of the event's kind, such as `setting` in
-  `setting.changed`. The key of the record that the change is about is
-  not tied to an area, so a change of an allowed kind could name the
-  record of a protected one.
+None at the moment.

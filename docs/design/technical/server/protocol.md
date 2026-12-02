@@ -151,8 +151,10 @@ messages:
 - `setup.needed`: while the server has no admin, the server sends it
   after the welcome.
 - `setup.mail_account`: the set-up sends the mail account the server
-  sends its codes from.
-- `setup.household`: the set-up sends the household's name.
+  sends its codes from. Encryption is on unless the message turns it off.
+- `setup.household`: the set-up sends the household's name and the
+  language chosen on the welcome. The server keeps the language as the
+  household's interface language.
 - `setup.saved`: the server's answer when it kept what was sent.
 - `setup.refused`: the server's answer when it did not. The reasons are
   `already_set_up` (the server has an admin already, and the sender is
@@ -276,6 +278,3 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- How does the admin panel get the list of invites that are in use, so
-  that an admin can withdraw one? `devices.invite_withdraw` needs the
-  code.
