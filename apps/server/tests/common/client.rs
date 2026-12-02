@@ -1,0 +1,261 @@
+//! A small test client for the `/connection` WebSocket.
+
+#![allow(dead_code)] // each test file uses only some of these
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures::{SinkExt, StreamExt};
+use heem_protocol::ids::{Credential, PersonId};
+use heem_protocol::people::{InvitePerson, PersonInvited, Role};
+use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
+use heem_protocol::setup::{MailSecurity, SetupMailAccount, SetupSaved};
+use heem_protocol::signin::{CodeSent, DeviceKind, Granted, Register, SignInCode, SignInEmail};
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use heem_server::RunningServer;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, ServerName};
+use tokio::net::TcpStream;
+use tokio_rustls::client::TlsStream;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::Message as Frame;
+
+use super::SmtpSink;
+
+/// How long the client waits for a message before it gives up.
+const WAIT: Duration = Duration::from_secs(10);
+
+/// One device's connection to the server.
+pub struct TestClient {
+    socket: WebSocketStream<TlsStream<TcpStream>>,
+    ids: MessageIds,
+    seen: Vec<String>,
+    /// The certificate the server presented, in DER.
+    pub server_certificate: Vec<u8>,
+}
+
+impl TestClient {
+    /// Connect to the server on its HTTPS port, trusting only the given authority.
+    pub async fn connect(server: &RunningServer) -> Self {
+        Self::connect_to_port(server.https_addr.port(), &server.ca_certificate_pem).await
+    }
+
+    /// Connect to a port on this machine, trusting only the given authority.
+    pub async fn connect_to_port(port: u16, ca_pem: &str) -> Self {
+        let mut roots = rustls::RootCertStore::empty();
+        roots
+            .add(CertificateDer::from_pem_slice(ca_pem.as_bytes()).expect("a certificate"))
+            .expect("the authority is accepted");
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let tcp = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .expect("connect");
+        let tls = tokio_rustls::TlsConnector::from(Arc::new(config))
+            .connect(ServerName::try_from("localhost").unwrap(), tcp)
+            .await
+            .expect("the server's certificate is trusted");
+        let server_certificate = tls
+            .get_ref()
+            .1
+            .peer_certificates()
+            .and_then(|certificates| certificates.first())
+            .map(|certificate| certificate.as_ref().to_vec())
+            .unwrap_or_default();
+        let (socket, _) =
+            tokio_tungstenite::client_async(format!("wss://localhost:{port}/connection"), tls)
+                .await
+                .expect("the WebSocket opens");
+        Self {
+            socket,
+            ids: MessageIds::new(),
+            seen: Vec::new(),
+            server_certificate,
+        }
+    }
+
+    /// Send a message. Gives its id.
+    pub async fn send<M: Message>(&mut self, message: &M) -> MessageId {
+        let id = self.ids.next();
+        let text = Envelope::new(id, message).unwrap().to_json().unwrap();
+        self.socket
+            .send(Frame::text(text))
+            .await
+            .expect("the message is sent");
+        id
+    }
+
+    /// The next envelope, or `None` when the connection is closed.
+    async fn next_envelope(&mut self) -> Option<Envelope> {
+        loop {
+            let frame = tokio::time::timeout(WAIT, self.socket.next())
+                .await
+                .expect("the server answers in time")?;
+            match frame {
+                Ok(Frame::Text(text)) => {
+                    let envelope = Envelope::from_json(text.as_str()).unwrap();
+                    self.seen.push(envelope.kind.clone());
+                    return Some(envelope);
+                }
+                Ok(Frame::Close(_)) | Err(_) => return None,
+                Ok(_) => {}
+            }
+        }
+    }
+
+    /// Wait for the next message of a type. Other messages on the way are skipped
+    /// (but remembered in [`TestClient::seen`]).
+    pub async fn expect<M: Message>(&mut self) -> (M, Envelope) {
+        loop {
+            let envelope = self
+                .next_envelope()
+                .await
+                .unwrap_or_else(|| panic!("the connection closed before {}", M::TYPE));
+            if let Some(decoded) = envelope.decode::<M>() {
+                return (decoded.expect("the body fits"), envelope);
+            }
+        }
+    }
+
+    /// Wait until the server closes the connection.
+    pub async fn expect_closed(&mut self) {
+        while self.next_envelope().await.is_some() {}
+    }
+
+    /// The types of every message received so far, in order.
+    pub fn seen(&self) -> &[String] {
+        &self.seen
+    }
+
+    /// Whether a message of this type was received.
+    pub fn has_seen<M: Message>(&self) -> bool {
+        self.seen.iter().any(|kind| kind == M::TYPE)
+    }
+
+    /// Send a message and wait for the answer of a type.
+    pub async fn ask<Q: Message, A: Message>(&mut self, message: &Q) -> A {
+        let id = self.send(message).await;
+        let (answer, envelope) = self.expect::<A>().await;
+        assert_eq!(envelope.re, Some(id), "{} answers the request", A::TYPE);
+        answer
+    }
+
+    /// Say hello, with a credential or without, and wait for the welcome.
+    pub async fn hello(&mut self, credential: Option<&Credential>) -> Welcome {
+        self.ask(&Hello {
+            version: PROTOCOL_VERSION,
+            app_version: "test".to_string(),
+            credential: credential.cloned(),
+            capabilities: Capabilities::default(),
+        })
+        .await
+    }
+
+    /// Point the server's mail account at the test mail server.
+    pub async fn set_mail_account(&mut self, sink: &SmtpSink) {
+        let _: SetupSaved = self
+            .ask(&SetupMailAccount {
+                host: "127.0.0.1".to_string(),
+                port: sink.port,
+                security: MailSecurity::None,
+                username: String::new(),
+                password: String::new(),
+                from_address: "heem@example.org".to_string(),
+            })
+            .await;
+    }
+
+    /// Sign this connection in as a personal device with an emailed code.
+    pub async fn sign_in_personal(&mut self, sink: &SmtpSink, email: &str) -> Granted {
+        let _: CodeSent = self
+            .ask(&SignInEmail {
+                email: email.to_string(),
+            })
+            .await;
+        let code = code_sent_to(sink, email);
+        // A right code is not answered.
+        self.send(&SignInCode {
+            email: email.to_string(),
+            code,
+        })
+        .await;
+        self.ask(&Register {
+            kind: DeviceKind::Personal,
+            name: format!("{email} laptop"),
+            room: None,
+            capabilities: Capabilities::default(),
+        })
+        .await
+    }
+
+    /// Invite a person, as an admin.
+    pub async fn invite_person(&mut self, email: &str, role: Role) -> PersonId {
+        let invited: PersonInvited = self
+            .ask(&InvitePerson {
+                email: email.to_string(),
+                role,
+            })
+            .await;
+        invited.person
+    }
+}
+
+/// The six digit code in the last mail sent to an address.
+pub fn code_sent_to(sink: &SmtpSink, email: &str) -> String {
+    let mail = sink
+        .messages()
+        .into_iter()
+        .rev()
+        .find(|mail| mail.contains(&format!("To: <{}>", email.to_lowercase())))
+        .unwrap_or_else(|| panic!("a mail was sent to {email}"));
+    let (_, after) = mail
+        .split_once("sign-in code: ")
+        .expect("the subject has the code");
+    let code: String = after.chars().take(6).collect();
+    assert!(code.chars().all(|c| c.is_ascii_digit()), "{code}");
+    code
+}
+
+/// The SHA-256 of the public key of a DER certificate, as lowercase hex.
+pub fn public_key_fingerprint(certificate: &[u8]) -> String {
+    /// The content of the first element in the bytes, and the bytes after it, with
+    /// the whole element too.
+    fn element(bytes: &[u8]) -> (&[u8], &[u8], &[u8]) {
+        let length_byte = bytes[1] as usize;
+        let (header, length) = if length_byte < 0x80 {
+            (2, length_byte)
+        } else {
+            let count = length_byte & 0x7f;
+            let length = bytes[2..2 + count]
+                .iter()
+                .fold(0usize, |total, byte| (total << 8) | *byte as usize);
+            (2 + count, length)
+        };
+        (
+            &bytes[header..header + length],
+            &bytes[header + length..],
+            &bytes[..header + length],
+        )
+    }
+    let (certificate_content, _, _) = element(certificate);
+    let (tbs, _, _) = element(certificate_content);
+    let mut rest = tbs;
+    // Version (when present), serial, signature, issuer, validity, subject, then the key.
+    let mut skipped = 0;
+    let wanted = if rest[0] == 0xa0 { 6 } else { 5 };
+    while skipped < wanted {
+        rest = element(rest).1;
+        skipped += 1;
+    }
+    let (_, _, public_key) = element(rest);
+    use sha2::{Digest, Sha256};
+    Sha256::digest(public_key)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}

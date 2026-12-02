@@ -3,6 +3,8 @@
 
 #![allow(dead_code)] // each test file uses only some of these
 
+pub mod client;
+
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};

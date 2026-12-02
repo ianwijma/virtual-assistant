@@ -1,0 +1,244 @@
+//! First-run set-up, signing in, and pairing, over the `/connection` WebSocket.
+
+mod common;
+
+use common::client::{TestClient, code_sent_to};
+use common::{SmtpSink, start_server};
+use heem_protocol::devices::{
+    ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
+};
+use heem_protocol::health::{Ping, Pong};
+use heem_protocol::ids::{ChangeId, LogId};
+use heem_protocol::people::Role;
+use heem_protocol::permission::PermissionDenied;
+use heem_protocol::session::{Capabilities, Welcome};
+use heem_protocol::setup::{SetupHousehold, SetupNeeded, SetupSaved};
+use heem_protocol::signin::{
+    CodeSent, DeviceKind, Granted, Register, SignInEmail, WaitingForApproval,
+};
+use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
+use heem_server::RunningServer;
+use serde_json::json;
+
+/// Answer a ping, so that everything the server sent before has been received.
+async fn settle(client: &mut TestClient) {
+    let _: Pong = client.ask(&Ping {}).await;
+}
+
+/// Set up a new server and sign in its first admin. Gives the admin's connection.
+async fn first_admin(server: &RunningServer, sink: &SmtpSink) -> (TestClient, Granted) {
+    let mut admin = TestClient::connect(server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(sink).await;
+    let granted = admin.sign_in_personal(sink, "admin@example.org").await;
+    (admin, granted)
+}
+
+fn household_change(change: &str) -> Push {
+    Push {
+        changes: vec![Change {
+            change: ChangeId(change.to_string()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: "note.added".to_string(),
+            data: json!({ "text": change }),
+        }],
+    }
+}
+
+#[tokio::test]
+async fn the_first_admin_sets_up_the_server() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+
+    let mut client = TestClient::connect(&server).await;
+    let welcome = client.hello(None).await;
+    assert_eq!(welcome.household_name, "Heem");
+    assert_eq!(welcome.device, None);
+    let (needed, _) = client.expect::<SetupNeeded>().await;
+    assert!(!needed.mail_account_set);
+
+    // Without a mail account no code can be sent.
+    let refused = client
+        .ask::<_, heem_protocol::setup::SetupRefused>(&SignInEmail {
+            email: "admin@example.org".to_string(),
+        })
+        .await;
+    assert_eq!(
+        refused.reason,
+        heem_protocol::setup::SetupRefusedReason::MailFailed
+    );
+
+    client.set_mail_account(&sink).await;
+    let _: SetupSaved = client
+        .ask(&SetupHousehold {
+            household_name: "Casa Test".to_string(),
+        })
+        .await;
+    let _: CodeSent = client
+        .ask(&SignInEmail {
+            email: "Admin@Example.org".to_string(),
+        })
+        .await;
+    assert_eq!(sink.messages().len(), 1);
+    assert_eq!(code_sent_to(&sink, "admin@example.org").len(), 6);
+
+    let granted = client.sign_in_personal(&sink, "admin@example.org").await;
+    let person = granted
+        .person
+        .clone()
+        .expect("a personal device has a person");
+    let admin = server
+        .state
+        .identity
+        .person_by_email("admin@example.org")
+        .unwrap()
+        .expect("the person exists");
+    assert_eq!(admin.id, person);
+    assert_eq!(admin.role, Role::Admin);
+
+    // The device comes back with its credential.
+    let mut again = TestClient::connect(&server).await;
+    let welcome: Welcome = again.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, Some(granted.device.clone()));
+    assert_eq!(welcome.person, Some(person));
+    assert_eq!(welcome.household_name, "Casa Test");
+    settle(&mut again).await;
+    assert!(!again.has_seen::<SetupNeeded>());
+
+    // Once there is an admin, set-up is for admins only.
+    let mut stranger = TestClient::connect(&server).await;
+    stranger.hello(None).await;
+    settle(&mut stranger).await;
+    assert!(!stranger.has_seen::<SetupNeeded>());
+    let refused: heem_protocol::setup::SetupRefused = stranger
+        .ask(&SetupHousehold {
+            household_name: "Mine".to_string(),
+        })
+        .await;
+    assert_eq!(
+        refused.reason,
+        heem_protocol::setup::SetupRefusedReason::AlreadySetUp
+    );
+    assert_eq!(server.state.identity.household_name().unwrap(), "Casa Test");
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_member_signs_in_and_may_not_approve_devices() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+
+    let member = admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+
+    // A code is sent to a known address only, and the answer is the same for both.
+    let mut device = TestClient::connect(&server).await;
+    device.hello(None).await;
+    let before = sink.messages().len();
+    let _: CodeSent = device
+        .ask(&SignInEmail {
+            email: "stranger@example.org".to_string(),
+        })
+        .await;
+    assert_eq!(sink.messages().len(), before);
+
+    let granted = device.sign_in_personal(&sink, "member@example.org").await;
+    assert_eq!(granted.person, Some(member));
+    assert!(!device.has_seen::<SetupNeeded>());
+
+    let id = device
+        .send(&ApproveDevice {
+            device: heem_protocol::ids::DeviceId("anything".to_string()),
+        })
+        .await;
+    let (denied, envelope) = device.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
+    assert!(!denied.reason.is_empty());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_household_device_waits_for_approval_and_can_be_revoked() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+
+    // The household log holds an event.
+    let result: PushResult = admin.ask(&household_change("first")).await;
+    assert_eq!(result.accepted.len(), 1);
+
+    let mut kitchen = TestClient::connect(&server).await;
+    kitchen.hello(None).await;
+    let _: WaitingForApproval = kitchen
+        .ask(&Register {
+            kind: DeviceKind::Household,
+            name: "Kitchen tablet".to_string(),
+            room: Some("Kitchen".to_string()),
+            capabilities: Capabilities::default(),
+        })
+        .await;
+    // While it waits it gets no household data.
+    kitchen.send(&Follow { from: vec![] }).await;
+    settle(&mut kitchen).await;
+    assert!(!kitchen.has_seen::<Events>());
+
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert_eq!(waiting.devices.len(), 1);
+    assert_eq!(waiting.devices[0].name, "Kitchen tablet");
+    assert_eq!(waiting.devices[0].room.as_deref(), Some("Kitchen"));
+    let device = waiting.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: device.clone(),
+        })
+        .await;
+
+    let (granted, _) = kitchen.expect::<Granted>().await;
+    assert_eq!(granted.device, device);
+    assert_eq!(granted.person, None);
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert!(waiting.devices.is_empty());
+    drop(kitchen);
+
+    // It comes back with its credential and now gets the household event.
+    let mut kitchen = TestClient::connect(&server).await;
+    let welcome = kitchen.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, Some(device.clone()));
+    assert_eq!(welcome.person, None);
+    kitchen.send(&Follow { from: vec![] }).await;
+    let (events, _) = kitchen.expect::<Events>().await;
+    assert_eq!(events.log, LogId::Household);
+    assert_eq!(events.events.len(), 1);
+    assert_eq!(events.events[0].kind, "note.added");
+
+    // A later change reaches it at once.
+    let _: PushResult = admin.ask(&household_change("second")).await;
+    let (events, _) = kitchen.expect::<Events>().await;
+    assert_eq!(events.events.len(), 1);
+    assert_eq!(events.events[0].data, json!({ "text": "second" }));
+
+    // Revoking closes its connection and cancels its credential.
+    let _: DeviceDone = admin
+        .ask(&RevokeDevice {
+            device: device.clone(),
+        })
+        .await;
+    kitchen.expect_closed().await;
+    let mut back = TestClient::connect(&server).await;
+    let welcome = back.hello(Some(&granted.credential)).await;
+    assert_eq!(welcome.device, None);
+    back.send(&Follow { from: vec![] }).await;
+    settle(&mut back).await;
+    assert!(!back.has_seen::<Events>());
+
+    server.shutdown().await;
+}

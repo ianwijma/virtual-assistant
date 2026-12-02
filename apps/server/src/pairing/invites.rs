@@ -90,7 +90,11 @@ impl DeviceInvites {
             Some(invite) if invite.valid_until.is_some_and(|end| end < now) => {
                 Err(RefusedReason::Expired)
             }
-            Some(invite) if invite.max_devices.is_some_and(|max| invite.devices_added >= max) => {
+            Some(invite)
+                if invite
+                    .max_devices
+                    .is_some_and(|max| invite.devices_added >= max) =>
+            {
                 Err(RefusedReason::Wrong)
             }
             Some(_) => Ok(()),
