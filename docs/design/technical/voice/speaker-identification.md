@@ -91,3 +91,14 @@ with defaults. See [assistants](assistants.md).
 - Which model matches a speaker, and is its licence fit for hardware
   that is sold? The design expects voice embeddings with sherpa-onnx.
   This is research, and the speaker match is built once it is answered.
+- May a model be used when its publisher licenses the weights for
+  commercial use, but the data it was trained on is for research only,
+  or is not named? The research found this for every candidate.
+  Suggested answer: yes, when the publisher licenses the weights for
+  commercial use and attaches no non-commercial term to them. The data
+  is noted in the licence table. A model whose publisher ties the
+  weights to the licence of the data is not used.
+- How strict is the speaker match by default? A stricter match lets
+  fewer guests through as a member and leaves more members unrecognised,
+  most of all in noise. A number is set after a test in a real room,
+  during the build.

@@ -127,4 +127,11 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- May a model be used when its publisher licenses the weights for
+  commercial use, but the data it was trained on is for research only,
+  or is not named? The speaker research found this for every candidate.
+  Suggested answer: yes, when the publisher licenses the weights for
+  commercial use and attaches no non-commercial term to them. The data
+  is noted in the licence table. A model whose publisher ties the
+  weights to the licence of the data is not used. See
+  [speaker identification](voice/speaker-identification.md).
