@@ -22,6 +22,8 @@ reader, and it does not mirror a mailbox.
   plainly and so that information can be taken from it.
 - **The text can be shown as plain text** on the person's own devices,
   from the notification.
+- **The card that shows a new email is drawn** in
+  [components](../../visual/components.md#email-card).
 - **The email is never shown with its formatting.** To see the real
   thing, the person is pointed to their own email application.
 - **What can be done with a new email:**
@@ -34,11 +36,14 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
-- **A notification opens the person's own mail application.** In
-  Thunderbird on Linux it opens the exact message, through a `mid:` link;
-  for Gmail on the web it opens the exact message through a search link;
-  elsewhere it opens the application's inbox. This is assumed until
-  tested on devices.
+- **A touch on the notification opens the email card's sheet** on the
+  person's own devices. The sheet's last row, "Open in mail", opens the
+  person's own mail application. In Thunderbird on Linux it opens the
+  exact message, through a `mid:` link; for Gmail on the web it opens the
+  exact message through a search link; elsewhere it opens the
+  application's inbox. This is assumed until tested on devices.
+- **A device that keeps to the least level** shows only "New email". The
+  row has no buttons and opens no sheet.
 - **An account is connected through IMAP in the first release.** The
   first release supports Gmail and other IMAP providers that accept an
   app password. Outlook.com is not one of them: Microsoft requires its

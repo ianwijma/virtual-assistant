@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email card: three designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<style>
+/* Only what an option changes is written here; everything else is the real component. */
+.page { max-width: 1500px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); align-items: start; }
+.opt { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.opt-h { display: flex; gap: var(--s-3); align-items: baseline; }
+.opt-l { font: var(--type-display); letter-spacing: -.02em; color: var(--accent); }
+.opt-c { font: var(--type-label); color: var(--text); }
+.opt-c b { font-weight: 700; }
+.vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+.page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+.vp-row { height: 128px; }
+.vp-sheet { height: 600px; }
+
+/* Plain text of the email: never its formatting. */
+.mail-body { background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3);
+  font: var(--type-body); color: var(--text); white-space: pre-line; }
+.mail-body .cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.mail-sum { background: var(--accent-soft); border-radius: var(--r-md); padding: var(--s-3); display: flex; flex-direction: column; gap: var(--s-1);
+  font: var(--type-body); color: var(--text); }
+.mail-sum .t-label { display: flex; align-items: center; gap: var(--s-1); color: var(--accent); font-weight: 600; }
+.mail-meta { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.sheet .list.inset { margin: 0; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+<header class="page-head">
+  <span class="crumb"><a href="../components/index.html">Components</a> / Cards / Email</span>
+  <h1>Email card: three designs <span class="state">To decide</span></h1>
+  <p>The plain text of a new email, with its actions. Each design shows the compact row and the opened sheet, built from the real components, with the same sample email. The text is plain, nothing in it acts, and attachments are only mentioned.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec" id="email">
+  <h2>Which design for the email card?</h2>
+  <p>Sample: a sign-in code with a statement attached. <b>Copy code</b> is shown here because a code was found in the text; without one that button is not there.</p>
+  <div class="demo" data-ground="bare" data-modes="light" data-fill="light"></div>
+  <div class="demo" data-ground="bare" data-modes="dark" data-fill="dark" data-cap="the same three"></div>
+</section>
+</div>
+
+<script>
+(function () {
+  var BODY = 'Hello Ian,\n\nYour sign-in code is 482 913. It expires in 10 minutes.\n\nIf you did not ask for it, you can ignore this email. Your March statement is attached.\n\nNorthwind Bank';
+  var SUBJ = 'Your sign-in code and statement';
+  var FROM = 'Northwind Bank';
+  var ATT = '<span class="chip"><i data-i="info"></i>This email has 2 attachments</span>';
+  var X = '<span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>';
+  function btn(t, k, sm) { return '<span class="btn' + (sm ? ' btn-sm' : '') + (k ? ' btn-' + k : '') + '">' + t + '</span>'; }
+
+  function row(main, lifted, end) {
+    return '<div class="row row-float glass card tap is-new' + (lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' + main + '<span class="row-end">' + end + '</span></div>';
+  }
+  function two(t, s) { return '<span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + s + '</span></span>'; }
+  var other = '<div class="row row-float glass card tap"><i data-i="bell"></i>' + two('Bin day is tomorrow', 'Reminder, 08:00') + '<span class="row-end"><span class="row-time">now</span></span></div>';
+  var other2 = '<div class="row row-float glass card tap"><i data-i="timer"></i>' + two('Pasta', 'Ends at 18:40') + '<span class="row-end"><span class="btn btn-sm">Pause</span></span></div>';
+
+  var O = {
+    A: {
+      cap: '<b>Sender leads, the whole text, four actions at once.</b> Copy code is the one primary; Summarise, Ask and Reply sit quiet beside it.',
+      compact: two(FROM, SUBJ), cend: btn('Copy code', 'primary', 1) + btn('Reply', '', 1),
+      sheet: '<div class="sheet-head"><i data-i="mail"></i><span class="t-strong grow">' + FROM + '</span><span class="row-time">9 m</span></div>' +
+        '<span class="t-heading">' + SUBJ + '</span>' +
+        '<div class="mail-body">' + BODY + '</div>' +
+        '<div class="mail-meta">' + ATT + '</div>' +
+        '<div class="actions">' + btn('Copy code', 'primary') + btn('Summarise') + '</div>' +
+        '<div class="actions">' + btn('Ask') + btn('Reply') + '</div>'
+    },
+    B: {
+      cap: '<b>Subject leads, a summary first, text on request.</b> The text is folded behind a row. Reply is the primary; Copy code and Ask are quiet.',
+      compact: two(SUBJ, 'Code 482 913, valid 10 minutes'), cend: btn('Reply', 'primary', 1),
+      sheet: '<div class="sheet-head"><i data-i="mail"></i><span class="t-strong grow">' + SUBJ + '</span></div>' +
+        '<div class="mail-meta t-label t-2">' + FROM + ' · 9 m</div>' +
+        '<div class="mail-sum"><span class="t-label"><i data-i="sparkle"></i>Summary</span>Your sign-in code is 482 913 and works for 10 minutes. Your March statement is attached.</div>' +
+        '<div class="list inset"><div class="row tap"><span class="row-main"><span class="row-title">Show the text</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-down"></i></span></span></div></div>' +
+        '<div class="mail-meta">' + ATT + '</div>' +
+        '<span class="btn btn-primary btn-lg btn-block">Reply</span>' +
+        '<div class="actions">' + btn('Copy code') + btn('Ask') + '</div>'
+    },
+    C: {
+      cap: '<b>Text cut with Show more, actions as a list.</b> One large primary, Copy code; the other actions are rows below it. The row has no buttons.',
+      compact: two(FROM, SUBJ), cend: '<span class="row-time">9 m</span>',
+      sheet: '<div class="sheet-head"><i data-i="mail"></i><span class="t-strong grow">' + FROM + '</span><span class="row-time">9 m</span></div>' +
+        '<span class="t-heading">' + SUBJ + '</span>' +
+        '<div class="mail-body"><div class="cut">' + BODY + '</div></div>' +
+        '<div class="mail-meta"><span class="btn btn-quiet btn-sm"><i data-i="caret-down"></i>Show more</span>' + ATT + '</div>' +
+        '<span class="btn btn-primary btn-lg btn-block">Copy code</span>' +
+        '<div class="list inset">' +
+          '<div class="row tap"><i data-i="sparkle"></i><span class="row-main"><span class="row-title">Summarise</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>' +
+          '<div class="row tap"><i data-i="chat"></i><span class="row-main"><span class="row-title">Ask a question</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>' +
+          '<div class="row tap"><i data-i="reply"></i><span class="row-main"><span class="row-title">Reply</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-right"></i></span></span></div>' +
+        '</div>'
+    }
+  };
+
+  function opt(k, mode) {
+    var o = O[k];
+    var vpc = 'vp backdrop ' + mode;
+    return '<div class="opt"><div class="opt-h"><span class="opt-l">' + k + '</span><span class="opt-c">' + o.cap + '</span></div>' +
+      '<span class="cap-under">Compact row</span>' +
+      '<div class="' + vpc + ' vp-row"><div class="page-in"><div class="list float">' + row(o.compact, false, o.cend) + other + '</div></div></div>' +
+      '<span class="cap-under">Opened sheet</span>' +
+      '<div class="' + vpc + ' vp-sheet"><div class="page-in"><div class="list float">' + row(o.compact, true, o.cend) + other + other2 + '</div></div>' +
+      '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick">' + X + o.sheet + '</div></div></div></div>';
+  }
+  [].slice.call(document.querySelectorAll('.demo[data-fill]')).forEach(function (d) {
+    var m = d.dataset.fill;
+    d.innerHTML = '<div class="opts">' + ['A', 'B', 'C'].map(function (k) { return opt(k, m); }).join('') + '</div>';
+  });
+})();
+</script>
+<script src="../components/lib/icons.js"></script>
+<script src="../components/lib/page.js"></script>
+</body>
+</html>

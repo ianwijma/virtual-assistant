@@ -1,0 +1,37 @@
+/*
+  Note card: the card of one note, the plain-text entry of Lists. See note-card.html.
+  The closed row is the core card row (.row.row-float.glass.card) with a pen icon, the title, the line "Sam, 2 h ago" (who last changed it, when)
+  and two small icon buttons (edit, send to a device). It is the checklist card's sibling.
+  The opened sheet is the card sheet (sheet.css): the title in .sheet-head, the note on one paper block, the buttons under it.
+  Parts:  .note-sheet (put it on the .sheet: grows to at most 85% of the screen, then its block scrolls inside)
+          .note-paper (the plain block: .note-lines, then .note-foot)  .note-lines (the lines, a rule between them)
+          .note-foot (the last-changed line: .avatar.sm and "who, when")  .note-empty (the one sentence of an empty note, secondary text)
+          .note-ta (the text field: lines in a field when the note is edited)
+          .note-ta .check-list (the items of a note turned into a checklist: .check lines and a .check.add row)
+  Large in place: .card-big (card.css) with .note-paper inside it.
+  States: the row's own (see card.css), .is-waiting on the row (the crossed cloud and "Waiting to send" in the second line)
+  Local custom properties: none.
+*/
+.note-sheet { max-height: 85%; }
+.note-sheet > .sheet-scroll { flex: 1 1 auto; }
+
+.note-paper { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-4); background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--r-md); }
+.note-lines { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; font: var(--type-body); }
+.note-lines > li { padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.note-lines > li:last-child { border-bottom: 0; }
+.note-foot { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); min-width: 0; }
+.note-empty { margin: 0; font: var(--type-body); color: var(--text-2); }
+
+/* The text field of an edited note: the same lines, in a field, with the caret at the end. */
+.note-ta { align-items: flex-start; height: auto; padding: var(--s-3); }
+.note-ta .note-lines { flex: 1; min-width: 0; }
+.note-ta .note-lines > li { padding: var(--s-1) 0; border-bottom: 0; }
+
+/* A note turned into a checklist: the items, with the core round tick, in the same field. */
+.note-ta .check-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.note-ta .check { min-height: var(--control-h-sm); }
+.note-ta .check.add { color: var(--text-2); }
+
+/* Large in place: the paper block sits in the card, between the head and the buttons. */
+.card-big .note-paper { padding: var(--s-3) var(--s-4); }

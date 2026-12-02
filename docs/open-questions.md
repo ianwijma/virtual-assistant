@@ -316,21 +316,20 @@ detail.
 
 ### Tokens and components
 
-35. Email, note, feedback preview and media player cards
-   of A2UI have no design. They need previews approved before anyone
-   builds them. What do they look like? [components], [a2ui]
-36. Should the tablet's welcome step have the languages and the language
+35. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-37. Should a bar over text be more solid where glass cannot be blurred?
+36. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-38. What does a touch on the person's chip during a call offer? The tablet
+37. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
+38. Who gives the media player its items, and does a video ever have a
+   next one? [components], [a2ui]
 
 ### Assistant visuals
 
