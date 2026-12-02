@@ -1,0 +1,42 @@
+/*
+  The chat: layout only. Every part inside a frame is an approved component
+  (../composed/composed.css); the frame comes from screen.css. Colours, radii, spacing and
+  type come from the tokens.
+  Places this file sets:
+    .is-phone       a 390 wide screen: status bar, then the room, with the bars floating over it
+    .is-wide        a medium or wide screen: side bar, list column, then the thread
+    .thread         the conversation, in a centred column of readable width, newest at the foot
+    .thread-head    the name of the assistant, with its caret, at the top left of the thread column
+    .name-menu      the menu of assistants, under the name
+*/
+.frames { max-width: 1640px; }
+
+/* A phone: the status bar of the device, then the room under the floating bars. */
+.sf-screen.is-phone { display: flex; flex-direction: column; --top-inset: var(--s-3); }
+.sb { display: flex; justify-content: space-between; padding: 14px 28px 2px; font: var(--type-label); font-weight: 600; flex: none; }
+.pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+.pb.tabs { padding-bottom: var(--tab-bar-space); }
+.pb > * { min-width: 0; max-width: 100%; flex: none; }
+.pb > .chat.grow { flex: 1; }
+.pb > .lcol-body { flex: none; overflow: visible; }
+.pb .lcol-group { flex: none; }
+.is-phone .top-dock { top: 34px; }
+
+/* The name in a bar, with its small caret, and the menu of assistants under it. */
+.has-caret { display: inline-flex; align-items: center; gap: var(--s-1); }
+.top-title.has-caret { display: flex; justify-content: center; }
+.name-menu { position: absolute; z-index: 8; min-width: 240px; }
+.is-phone > .name-menu { left: 50%; transform: translateX(-50%); top: 100px; }
+
+/* A medium or wide screen: side bar, list column, thread. */
+.sf-screen.is-wide { display: flex; padding: var(--s-3); gap: var(--s-2); }
+.is-wide > .sidebar, .is-wide > .lcol { height: auto; align-self: stretch; }
+.is-wide .main { position: relative; flex: 1; min-width: 0; }
+
+/* The thread fills the room, bubbles at the foot, with room under them for the chat bar. */
+.thread { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  padding: calc(var(--s-3) + var(--s-12)) var(--s-3) calc(var(--s-3) + 72px); overflow: hidden; }
+.thread > .chat { width: 100%; max-width: 680px; }
+.is-wide .chat-dock.c680 { left: 50%; right: auto; width: min(680px, calc(100% - 24px)); transform: translateX(-50%); bottom: var(--s-3); }
+.thread-head { position: absolute; left: max(var(--s-3), calc((100% - 680px) / 2)); top: var(--s-3); z-index: 3; }
+.thread-head > .name-menu { left: 0; top: calc(100% + var(--s-1)); }

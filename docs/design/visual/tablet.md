@@ -2,12 +2,17 @@
 
 How the look applies to a tablet in a room, in kiosk mode. Part of
 [the visual design](README.md). What it does is in
-[the technical design](../technical/clients/mobile.md).
+[the technical design](../technical/clients/household-tablet.md).
 
 Status: agreed.
 
 ## Design
 
+- **A household tablet is at most about four years old:** an iPad, or an
+  Android tablet on Android 13 or later. Amazon Fire tablets are not
+  supported. See
+  [household tablet](../technical/clients/household-tablet.md) and
+  [phone and tablet app](../technical/clients/mobile.md).
 - **While nobody uses it, the tablet shows the wallpaper,** such as a
   family photo, with three things on it: a large clock, a few small
   glance bars, and the assistant's figure.
@@ -37,6 +42,10 @@ Status: agreed.
   is fully dark everything is black except the clock. The clock is
   always shown. It is one screen whose parts change, so the change is
   smooth.
+- **An iPad may use its camera as a light meter.** This needs the camera
+  permission, and the system's camera indicator shows while a photo is
+  taken. See
+  [household tablet](../technical/clients/household-tablet.md#dark).
 - **How dark it gets can be set.** A tablet can be set to stop with the
   figure asleep and never go fully black, such as in a living room. What
   drives the darkening can be set too: the light in the room, or hours.
@@ -48,6 +57,23 @@ Status: agreed.
   change them is left out.
 - **When home cannot be reached, a bar across the top of the screen says
   so.** The rest of the screen becomes a little smaller to make room.
+- **A household tablet has the Overview, with the "Talk to Juno" card on
+  top.** It shows household items only. An item may carry a person's name
+  but no personal content. What a shared device may show is in
+  [notifications and
+  routing](../technical/server/notifications-and-routing.md#household-devices).
+  The side bar has no pencil and no person at its foot. This is "A" of
+  question 6 on [the overview and timeline width
+  board](examples/overview-timeline-width-board.html).
+- **The Overview of a household tablet shows only approvals that anyone in
+  the household may answer.** An approval that waits for one person does
+  not appear there, not even by name. This is "B" of question 7 on the
+  same board.
+- **The Timeline of a household tablet follows the same rule as its
+  Overview:** it shows household items only, which may carry a person's
+  name but no personal content.
+- **The Overview of a household tablet has no Settled section.** It shows
+  what needs attention and what is running.
 - **Text is sized to be read from across a room.**
 - The designs these came from are on
   [the tablet idle board](examples/tablet-idle-board.html) and
@@ -73,8 +99,8 @@ Status: agreed.
   for it.
 - **The conversation column is empty until something is said,** with one
   quiet line. A muted microphone is slashed, in the danger colour on a solid
-  ground, with the word Muted under it. How the character shows it is
-  for the thread on the character.
+  ground, with the word Muted under it. The character goes darker, as if the
+  lights went off, and stands still.
 - **The column shows as many rows as fit and then scrolls.** A card has
   one primary action and at most one other; the rest is in its sheet.
 - **A wrong match of a voice is reported by touch or by voice.** A touch
@@ -96,6 +122,31 @@ Status: agreed.
   recognised household member, not a guest, can also choose which
   household lists the glance bars show, by voice or in settings.
   Everything else is for an admin.
+- **The shelf has the dots that switch between the figures at its left and
+  up to three glance bars at its right.** A glance bar is a small flat
+  card with an icon and two lines. What fills the last place stays open.
+- **The stage has the captions button,** at the top right of the figure's
+  side. The household tablet shows no count of waiting changes, only the
+  banner.
+- **The title of a glance bar is 17 and its second line 13.** The bar of a
+  ringing timer carries a small Stop button. An urgent glance bar takes the
+  accent, not the danger colour.
+- **A tablet with one assistant shows no dots under the figure.** At night
+  the shelf fades in steps as the room darkens and is gone at the darkest.
+  These and the other details are in
+  [components](components.md#the-composed-components).
 
 ## Open questions
 
+- Should the tablet's welcome step have the languages and the language
+  chip? The admin panel design says the language is chosen on the welcome
+  step, but the tablet mockup has none. Drawn on [the set-up pane
+  page](components/composed/setup-pane.html).
+- What fills the last place of the idle tablet's shelf? The glance bar
+  board shows three ways. Drawn on [the idle shelf
+  page](components/composed/idle-shelf.html).
+- How does a person get from the idle screen of a household tablet to its
+  areas, such as the Overview?
+- Which four areas does a household tablet have at first? The tablet
+  mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
+  another four: Overview, Timers, Lists and Assistant.

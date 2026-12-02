@@ -10,6 +10,10 @@ Status: agreed.
 
 - **The launcher is clear glass,** about half see-through, over whatever
   is on the desktop. See [glass](glass.md).
+- **The launcher is built first,** with the glass and the figure, and a
+  long list beside it. A list of 100,000 items is an example, not a
+  target. See
+  [the first build task](../technical/clients/desktop.md#the-first-build-task).
 - **The launcher has more than one layout, and the content decides.**
   Where a preview helps, as in the clipboard, the window is wide with the
   list on the left and a preview of the selected row on the right. Where
@@ -28,10 +32,19 @@ Status: agreed.
   there are, ordered by how often they are used. Suggestions that follow
   what the person is doing may come later.
 - **Talking to the assistant is an action like any other.** It is chosen
-  from the list, and a person can give it a shortcut, as for any action. It has none at
-  first.
-  Tab is not its key, since Tab moves between the chips.
-- **The launcher opens on the screen that holds the pointer.**
+  from the list, and a person can give it a shortcut, as for any action.
+  The "Talk" row has no key of its own at first. Tab is not its key, since
+  Tab moves between the chips.
+- **Push-to-talk with a global shortcut is the default way to start
+  talking.** No keys are set for it at first; a person chooses them in
+  the settings of the desktop client. Always listening, which starts only
+  for its owner's voice, runs only while the computer is unlocked and
+  pauses while another application records, is in
+  [summoning](../technical/voice/summoning.md#ways-to-start-talking-on-a-desktop).
+- **The launcher opens on the screen that holds the pointer.** On Wayland
+  it opens on the screen that has focus; on GNOME that needs the
+  project's GNOME extension. See
+  [the desktop client](../technical/clients/desktop.md#linux-desktops).
 - **The launcher closes on a click elsewhere, in every view,** the
   settings included. With unsaved changes in the settings it asks first:
   Save, Discard or Stay.
@@ -45,9 +58,15 @@ Status: agreed.
   several kinds of view, so that a later feature can use the one that
   fits it.
 - **A notification appears at the top right of the desktop,** outside
-  the launcher, as a clear glass card. Several stack downward with the
-  newest on top. This is "Top-right stack" on
+  the launcher, as a clear glass card. Three show, newest on top; further
+  ones lie behind the third as a deck, shown by their edges alone, with no
+  count. A touch on the third opens them all as one long list anchored at
+  the top that scrolls off the foot of the screen; it closes with a touch
+  outside, Esc, or a "Show less" pill. This is "Top-right stack" on
   [the desktop notification board](examples/desktop-notification-board.html).
+  On GNOME with Wayland the system's own notifications are shown until
+  the project's GNOME extension is there. The full list of fallbacks is
+  in [Linux desktops](../technical/clients/desktop.md#linux-desktops).
 - **The settings of the device are a view of the launcher.** They are
   opened from the launcher, as in Raycast, and the launcher shows them in
   place of its list. They can also be opened from an icon in the system
@@ -75,6 +94,12 @@ Status: agreed.
 - **A highlighted row has one main action, on Enter.** For a clipboard
   item that is copying it. For a notification it is opening it to read,
   and a person can set it to acknowledge the notification instead.
+- **A mail notification opens its sheet, whose last row "Open in mail"
+  opens the person's own mail application.** See
+  [email](../technical/server/email.md).
+- **Copied HTML is previewed in a sandbox,** with images from the
+  internet shown as placeholders. See
+  [clipboard](../technical/server/clipboard.md#copied-html).
 - **More actions open in a panel, with Ctrl and K,** as in Raycast. The
   arrow keys move through it, and Esc returns to the search field. For a
   notification the actions are such as reply, acknowledge, delete and
@@ -90,6 +115,13 @@ Status: agreed.
 - **While a person talks to the assistant the launcher widens:** the
   character stands on the left at about a third of the width, and the
   conversation and the field to type are on the right.
+- **The search line has a row of chips under it,** the person's four areas
+  and All. The list shows "Running now" first, then every action with its
+  keys at the end, and the highlighted row shows Enter. The foot has the
+  person at its left and the keys of the view at its right.
+- **The panel of more actions is a menu in groups:** what every item can
+  do, what this kind can do, and Delete last, in the danger colour. Each
+  action shows its Ctrl key.
 - **The tray icon is the solid small form of the logo,** in one colour
   that follows the system tray.
 - **The account switch shows the people as photos in their rings, and then
@@ -131,5 +163,38 @@ Status: agreed.
 These defaults were chosen by the agent at the owner's request and are
 tried out in use.
 
+## The details of the launcher parts
+
+The details of the launcher head, results, foot, action panel and
+clipboard item are decided as drawn. They are written out in
+[components](components.md#the-composed-components).
+
+- **The compact chat bar takes the search line's place when talking to the
+  assistant is chosen,** and the chips go. The wide talking layout, with
+  the field under the conversation, is a screen of its own.
+- **The keyboard stays in the search line** while Up and Down move the
+  highlight. Tab goes through the chips and back to the line, Left and Right
+  move between chips, and Esc steps back one level at a time: it clears the
+  words, leaves the area, then closes the launcher.
+- **A word that matches nothing leaves one row, Ask Juno, with Enter on
+  it.** A search inside an area, such as the clipboard, does not fall back
+  to the assistant.
+- **The foot's hints:** in the settings Enter Open and Esc Back, and Esc
+  Clear while a search is typed; in talking Enter Send and Esc Back, to the
+  search. While home cannot be reached a warning chip after the person's
+  name counts the changes that wait. When the window is narrow the hints drop
+  from the end: Esc, then Ctrl K, and Enter stays last.
+- **The banner in the launcher says "Home cannot be reached. Copy from
+  14:02." with Try again.**
+- **The action panel has a search line only where it holds more than eight
+  actions,** and no line by touch. An action that cannot work now is dimmed
+  with its reason under its name. The timer's keys are Ctrl and Space for
+  Pause, Ctrl and the plus sign for Add 1 minute, and Ctrl and Backspace for
+  Cancel. The panel is 320 wide and the tray icon's menu 256. A long name
+  wraps by touch and is cut with dots with a keyboard.
+
 ## Open questions
 
+- What does the All chip open in the launcher? The launcher head page
+  asks whether it is every area, as in the all-areas sheet. Drawn on
+  [the launcher head page](components/composed/launcher-head.html).

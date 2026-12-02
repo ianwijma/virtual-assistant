@@ -1,0 +1,62 @@
+/*
+  Call header: the assistant's name, a state line and the chip of the person it talks to, at the top of a call or the stage.
+  See call-header.html. One design for the phone, the tablet and the voice page; only the place and the size differ.
+  Parts:  .call-head (the whole header)
+            .call-id (the name and the state line, one block; takes the small glass ground on a photo)
+              .call-name (the assistant's name, heading type)
+              .call-state (a dot from badge.css, then the words, label type; .num for the time)
+            .call-who-wrap (the chip and, when open, its menu)
+              .chip.person.call-who (core chip: the person's own ring, their name, a small caret; put their accent class on it)
+              .menu.glass-thick.call-menu (core menu, one item, "This is not Alex")
+  Forms:  .call-head (narrow: centred, the chip under the state line, over the figure)
+          .call-head.is-wide (wide: at the top left of the stage, the chip beside the name)
+          .call-head.is-far (read from across a room: the name in title type, the state in body type)
+          .call-head.is-on-photo (the name and state sit on a small glass ground, since a photo has no calm colour)
+  States: the state line is one of Listening (with the time), Speaking, Thinking, Asking, Closing..., Muted. The dot is
+          .dot.accent for all but two: .dot.neutral for Closing and .dot.danger for Muted.
+          .call-who takes .is-hover  .is-pressed  .is-focus  .is-touched (beside the real pseudo-classes);
+          .call-who.is-guest and .avatar.is-guest (a Guest: a neutral ring and the user icon, no accent of their own)
+  Fallback: .no-blur on a stage takes the blur off the ground of .is-on-photo, which turns flat glass.
+  Local custom properties: none. (.is-guest sets the existing --accent and --accent-soft again on its own part only.)
+*/
+.call-head { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); text-align: center; min-width: 0; }
+.call-id { display: flex; flex-direction: column; align-items: center; gap: calc(var(--s-1) / 2); min-width: 0; }
+.call-name { font: var(--type-heading); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.call-state { display: inline-flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); white-space: nowrap; }
+.call-state .num { font-variant-numeric: tabular-nums; }
+
+/* Wide: at the top left of the stage, the chip beside the name. */
+.call-head.is-wide { flex-direction: row; align-items: center; gap: var(--s-4); text-align: left; }
+.call-head.is-wide .call-id { align-items: flex-start; }
+
+/* Read across a room (the tablet): the same parts, one step larger. */
+.call-head.is-far .call-name { font: var(--type-title); }
+.call-head.is-far .call-state { font: var(--type-body); gap: var(--s-2); }
+
+/* On a photo: the words sit on a small glass ground, the one the word under a round button has. */
+.call-head.is-on-photo .call-id {
+  padding: var(--s-1) var(--s-4); border-radius: var(--r-lg);
+  background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-edge);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); }
+.no-blur .call-head.is-on-photo .call-id { background: var(--glass-flat); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.call-head.is-on-photo .call-state { color: var(--text); }
+
+/* The person's chip: a pressable core chip, with a caret that says it opens something. */
+.call-who-wrap { position: relative; display: inline-flex; }
+.chip.person.call-who { cursor: pointer; user-select: none; gap: var(--s-2);
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+.chip.person.call-who > svg.ic { color: var(--text-2); }
+.chip.person.call-who:hover, .chip.person.call-who.is-hover { background: color-mix(in srgb, var(--glass-solid) 92%, var(--text)); }
+.chip.person.call-who:active, .chip.person.call-who.is-pressed { background: color-mix(in srgb, var(--glass-solid) 85%, var(--text)); transform: scale(.96); }
+.chip.person.call-who.is-open { background: color-mix(in srgb, var(--glass-solid) 85%, var(--text)); }
+.chip-ring > svg.ic { width: var(--icon-sm); height: var(--icon-sm); }
+
+/* A guest has no accent of their own: a neutral ring with the user icon. */
+.chip.person.call-who.is-guest, .avatar.is-guest { --accent: var(--text-2); --accent-soft: var(--control); }
+.avatar.is-guest > svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+
+/* The menu: under the chip, centred on it; at the left edge in the wide form. */
+.call-menu { position: absolute; top: calc(100% + var(--s-1)); left: 50%; transform: translateX(-50%); z-index: 3; min-width: 220px; text-align: left; }
+.call-head.is-wide .call-menu { left: 0; transform: none; }
+.call-menu .menu-item { gap: var(--s-3); }

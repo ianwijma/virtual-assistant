@@ -13,8 +13,18 @@ assistant, where this part works. It is to be confirmed in Rust.
   The page sets the household's default voice. An assistant's own voice
   wins. See [speech to text](speech-to-text.md).
 - A local voice must be enough for the system to work.
-- **The default is a small local voice,** even if it does not sound
-  great. Set-up then suggests a better local voice or a cloud provider.
+- **The default voice is downloaded when the server is first set up,**
+  not bundled in the package.
+- **The default is the Piper voice "ljspeech",** released as
+  public domain by its publisher, run directly with the `ort` crate. See
+  [Local voices](#local-voices).
+- **Set-up suggests better ones:** the voices Kokoro-82M (Apache-2.0) and
+  Kyutai Pocket TTS (CC-BY-4.0; each voice has its own licence), then the
+  cloud options. Of the Pocket TTS voices, only those whose own licence
+  allows commercial use are offered. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **The Piper voice "lessac" is not used.** It is trained on restricted
+  data.
 - The first cloud providers are ElevenLabs and Cartesia.
 - Each [assistant](assistants.md) has its own voice.
 - English first, built so that other languages can be added.
@@ -25,6 +35,49 @@ assistant, where this part works. It is to be confirmed in Rust.
   whose text does not change, the audio can be made once and reused.
 - An answer is always speakable. A device without a screen gets the answer
   by voice. See [A2UI](../a2ui.md).
+- **A reply tag never cuts the speech.** Clauses are cut where the
+  speech would be cut anyway, never at a tag, so a tag cannot make the
+  voice sound broken. A tag's moment within its clause is placed by the
+  voice's own timings. See [reply tags](reply-tags.md).
+- **Timings are required of every voice in the first release,** and the
+  provider interface returns them with the audio:
+  - ElevenLabs gives the time of each character, and Cartesia the time
+    of each word.
+  - Piper and Kokoro already work out a duration for each phoneme. The
+    server changes the voice file so that it gives them, with no
+    retraining, and the program runs it directly. See
+    [Local voices](#local-voices).
+  - For a voice that gives no timings, or when timings fail, a tag's time
+    is estimated from its place in the text, as a share of the clause's
+    audio, with the silence at the start and end of the clause's audio
+    left out first.
+  - The character's mouth follows loudness. See
+    [character control](character-control.md) and
+    [the research](../../../reference/tag-timing.md).
+
+## Local voices
+
+How Piper and Kokoro are run.
+
+- **sherpa-onnx 2 is used unchanged,** through its official Rust crate
+  (Apache-2.0), for speech to text, finding speech, the speaker match and
+  the wake word. It does not run the local voices: version 2 no longer
+  makes phonemes for Piper, and it returns no timings.
+- **The Piper and Kokoro voice files are run directly** with the Rust
+  `ort` crate, linked to the ONNX Runtime that sherpa-onnx brings, so
+  that the program holds one copy of it. `ort`'s API feature follows the
+  ONNX Runtime version sherpa-onnx brings, and the two change together.
+- **espeak-ng (GPLv3) makes the phonemes** for both Piper and Kokoro.
+  misaki is not used.
+- **espeak-ng is built from source in our own build,** for x86-64 and
+  ARM64. The prebuilt `piper-phonemize` crate is not used.
+- **The server changes a voice file itself** so that it gives its
+  durations, when it downloads or loads the voice. We publish no changed
+  copies, so a voice a person adds works too.
+- **A tag's time comes from the durations.** Each word's own phonemes are
+  lined up with the sentence's phonemes, which gives the word a start
+  time, and so a tag's place in the text becomes a time. Counting words
+  is not enough: espeak-ng joins some short words into one phoneme group.
 
 ## Starting point from the earlier voice assistant
 
@@ -48,6 +101,9 @@ The conversation history keeps only the clauses the person actually heard.
 | Cartesia | Cloud | Optional |
 | ElevenLabs | Cloud | Optional |
 
+In this project Piper and Kokoro run with `ort`, not through
+sherpa-onnx. See [Local voices](#local-voices).
+
 **Sharing.** Assistants with the same voice share one voice engine.
 
 ## Verified and assumed
@@ -65,10 +121,59 @@ have had no legal review:
 - The pronunciation data used by local voices is GPLv3, which fits this
   project but must ship with its sources.
 
+Verified on 29 November 2026, from sherpa-onnx's c-api.h and piper1-gpl's
+ALIGNMENTS.md: sherpa-onnx returns only samples and a sample rate; Piper
+returns phoneme alignments in Python and C++ after a voice is patched.
+The sources are listed in [character control](character-control.md).
+
+Measured on 2 December 2026, on the development machine, in English; the
+numbers are in [the research](../../../reference/tag-timing.md):
+
+- ElevenLabs gives the time of each character, within -57 to +32 ms of
+  the audio (flash) and -20 to +130 ms (v4 turbo). Its websocket times
+  count from the start of the whole clause.
+- Cartesia sonic-3 gives each word's time with `add_timestamps` on the
+  websocket, within about 47 to 74 ms.
+- A patched Piper voice gives the duration of each phoneme, exact to one
+  11.6 ms frame. sherpa-onnx 1.13.8 loads it and gives the same audio but
+  keeps only the samples; this was read from its source, not built.
+- sherpa-onnx 2.0 removed espeak-ng and piper-phonemize, and its 2.0.3
+  wheel fails on Piper voices. Upstream has no plans to return timings
+  from text to speech.
+- Measured on 2 December 2026 on the x86 development machine: the route
+  of espeak-ng phonemes, then ONNX Runtime on the changed ljspeech voice,
+  gives audio, a duration for each phoneme, a start time for each word and
+  tag times, for all 6 test clauses. With the voice's random noise off,
+  the audio matches sherpa-onnx 1.13.8's (largest sample
+  difference 2e-5).
+- A separate, small check in Rust, not the whole path: `ort` 2.0.0-rc.15 (MIT or Apache-2.0) loads the
+  changed voice and returns audio and durations that add up to exactly
+  the audio's length, in 236 ms for 3.4 s of audio on one thread.
+- sherpa-onnx 2.0.3 together with `ort` on its defaults links but fails at
+  run time ("requested API version [31] is not available"). `ort` without
+  default features, with its `api-28` feature and `ORT_LIB_PATH` pointing
+  at sherpa-onnx's static `libonnxruntime.a`, works.
+- Kokoro gives one duration for each token, 600 samples (25 ms at 24 kHz)
+  a frame, at the node `/encoder/Clip_output_0`. Piper's node is
+  `/Ceil_output_0`, 256 samples a frame.
+- Licences: `ort` MIT or Apache-2.0, ONNX Runtime MIT, espeak-ng and its
+  data GPL-3.0-or-later (fits; the sources must ship), sherpa-onnx
+  Apache-2.0.
+
 Assumed, needing a build to confirm:
 
+- The default voice is fast enough on a small ARM box. It can change when
+  measured.
 - Local voices are fast enough on a low-power ARM box.
+- espeak-ng builds, and `ort` links to sherpa-onnx's ONNX Runtime, on
+  ARM64. Nothing was run on ARM64.
+- Kokoro takes at most 510 tokens at a time. This is reported, not
+  checked. See the open question.
+- Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
+  not compared by ear.
 
 ## Open questions
 
-- Which local voices are offered, given quality and licence.
+- How is a clause cut when it is longer than a local voice takes at a
+  time? Kokoro is reported to take at most 510 tokens. The Speech parts
+  thread needs this.

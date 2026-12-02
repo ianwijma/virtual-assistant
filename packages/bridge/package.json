@@ -1,0 +1,35 @@
+{
+  "name": "@heem/bridge",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./tauri": "./src/tauri.ts",
+    "./worker": "./src/worker.ts",
+    "./worker-entry": "./src/worker-entry.ts",
+    "./mock": "./src/mock.ts"
+  },
+  "imports": {
+    "#heem-bridge-wasm": "./wasm/heem_bridge_wasm.js"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "demo:dev": "vite --config demo/vite.config.ts demo",
+    "demo:build": "vite build --config demo/vite.config.ts demo",
+    "demo:check-browser": "bun demo/check-browser.ts",
+    "demo:check-tauri": "bun demo/check-tauri.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "vite": "catalog:"
+  }
+}

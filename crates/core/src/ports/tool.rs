@@ -1,0 +1,47 @@
+//! A tool an assistant can call. Each module of the server (S3 and later) fills in its own.
+
+use heem_protocol::ids::AssistantId;
+use heem_protocol::session::Capabilities;
+
+use super::permission::{Actor, Risk};
+use super::{PortError, SendOutsideWasm, SyncOutsideWasm};
+
+/// What the model is told about a tool.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolSpec {
+    /// The tool's name, for example `lists.add_item`.
+    pub name: String,
+    /// The module the tool belongs to, for example `lists`.
+    pub module: String,
+    /// What the tool does, for the model.
+    pub description: String,
+    /// The arguments, as a JSON Schema.
+    pub parameters: serde_json::Value,
+    /// How risky the tool is. `Read` tools may run early.
+    pub risk: Risk,
+}
+
+/// Who calls a tool and from where.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolContext {
+    /// Who is acting.
+    pub actor: Actor,
+    /// The assistant that calls the tool.
+    pub assistant: AssistantId,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+/// A tool that does one thing.
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+pub trait Tool: SendOutsideWasm + SyncOutsideWasm {
+    /// What the model is told about the tool.
+    fn spec(&self) -> ToolSpec;
+    /// Run with the model's arguments. The result goes back to the model as JSON.
+    async fn call(
+        &self,
+        ctx: &ToolContext,
+        args: serde_json::Value,
+    ) -> Result<serde_json::Value, PortError>;
+}

@@ -17,7 +17,7 @@ device. A household can have several, each a distinct character.
 | Scope | The whole household, or one person |
 
 - **There is a default household assistant.** First-run setup creates
-  it. It is used by everyone and on every device, personal devices
+  it, with the butterfly as its figure. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering
@@ -43,6 +43,17 @@ device. A household can have several, each a distinct character.
   recognised. A household device closes the conversation sooner, as set
   out in [summoning](summoning.md), and the next wake word still carries
   on from the memory.
+- **The text of a conversation is kept and listed in the chat,** apart
+  from what the assistant remembers. A conversation is not deleted by
+  default, and a person can always continue an old one: it starts again
+  from its kept text, and the short memory above works as before (two
+  minutes at first, at most an hour). An option, off by default, archives
+  a conversation that has not been touched for a month, or for a time
+  that can be set, and deletes it later. Only an admin switches it on,
+  and it holds for the whole household. A new conversation starts with
+  the "New conversation" button, or by itself when the person speaks or
+  types after the earlier one is no longer remembered. See
+  [the talking screens](../../visual/talking-screens.md).
 - **The memory belongs to a person.** Another person who speaks next does
   not get it: the assistant does not know what they mean. For example,
   one person adds something to a secret Christmas shopping list. Another
@@ -59,10 +70,15 @@ device. A household can have several, each a distinct character.
   the whole server, for each person, and by a person for each device.
   The most specific wins: the person's setting for a device, then the
   person's setting, then the server's. See
-  [settings](../server/settings.md). A longer
-  memory, where things are forgotten after about a week, is for later.
-  It needs a design for compacting conversations. With a few minutes no
-  compacting is needed.
+  [settings](../server/settings.md).
+  With a few minutes no compacting is needed.
+- **Long-term memory comes after the first release.** An assistant keeps
+  a fact when a person asks it to remember, or when it proposes one and
+  the person agrees. A person sees, changes and removes their memories
+  in the app. Nothing is forgotten by itself.
+- **A long conversation is summarised for the model** when it no longer
+  fits, and the full text stays in the history. This also comes after
+  the first release.
 - **A person can ask for the same data in two forms:** said out loud, or
   shown on the display.
 - **A household display shows a person's own data when that person
@@ -92,7 +108,8 @@ device. A household can have several, each a distinct character.
 - On a device with a screen, an assistant can answer with a screen. On a
   device without one, it answers by voice. See [A2UI](../a2ui.md).
 - **Every assistant has a character,** with a configuration of its own:
-  a figure, or a sound wave where it has none, and two colours. See
+  a figure, or a sound wave where it has none, and the figure's kind,
+  colour or pattern. A character has no colours to set. See
   [character](character.md). How it looks is in
   [the visual design](../../visual/assistant-visuals.md).
 - **A tablet with several assistants shows one figure at a time** on its
@@ -146,9 +163,10 @@ is used.
 | The silence that ends the person's turn | 600 ms |
 | How strict voice recognition is | Strict: when in doubt, the voice is unrecognised |
 | Recordings of each wake word when a person enrols | 5; a new wake word asks for new recordings |
+| Sentences a person reads when they enrol | About 5, some 20 seconds in all |
 
 ## Open questions
 
-- Long-term memory after the first release: what is kept, when it is
-  forgotten, and who may see it. The proposal and its questions are in
-  [memory](../harness/memory.md) of the harness.
+- Where does an archived conversation show, and how long after it is
+  archived is it deleted? See [the talking
+  screens](../../visual/talking-screens.md).

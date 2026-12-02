@@ -8,6 +8,10 @@ Status: agreed.
 
 ## Design
 
+- **It is drawn from the same component library as every client,** written
+  in React and TypeScript. See [clients](../technical/clients/README.md).
+- **The settings shown follow the permissions of the person and of the
+  device,** which the server checks. See [protocol](../technical/server/protocol.md).
 - **The layout follows Apple's Settings, in three columns.** The first is
   a narrow glass side bar with the search field and the destinations,
   each with an icon. The second is a plain list of what the chosen
@@ -81,6 +85,22 @@ Status: agreed.
   renamed thing.** It is not offered for removing a person or a device,
   for an approval, for anything that was sent, or for deleted data. The
   log is filtered by person, by kind of change and by date.
+- **A request in the log is an item of the list with a small strip of its
+  steps under it, the slowest step in the accent.** The page of one
+  request shows every step as a bar on a line of time, with its name and
+  how long it took.
+- **The audit log has one entry per change:** the person's avatar, what
+  changed in plain words, the old value struck through and the new one,
+  who and when, and Undo at its end or the reason where it cannot be
+  undone. Filter chips above are for the person, the kind of thing and
+  the time, and a label marks each day.
+- **The gallery of pictures is a grid with an add tile at its end;** the
+  devices that use it show as chips, and removing a gallery is among the
+  dangerous actions at the end of its page.
+- **The page of an assistant has the character card beside its
+  settings,** which stays in view while they scroll.
+- **The list of assistants may show a still picture of each figure.**
+  The rule of one character on a screen is about live characters.
 - **At the width of a phone the destinations are a plain list under the
   search field.**
 - **A new device is set up in five short steps:** a welcome; finding the
@@ -88,6 +108,43 @@ Status: agreed.
   a code in six boxes, or an invite code; and a last pane for its name,
   its room and the microphone. A code that is refused or has run out
   shakes, says why in one line, and offers to ask an admin for a new one.
+- **A device finds the home server on the network,** with a typed address
+  or a QR code as the fallback. See
+  [pairing](../technical/server/pairing.md#finding-the-server).
+- **Set-up starts with the default speech to text and voice and
+  recommends others.** See
+  [speech to text](../technical/voice/speech-to-text.md) and
+  [text to speech](../technical/voice/text-to-speech.md).
+- **A referral link is marked as one, next to the link.** See
+  [licensing](../technical/licensing-and-hardware.md#referral-links).
+- **An admin is told that an update is ready,** and can accept it or skip
+  this version. See
+  [the server](../technical/server/README.md#installing-and-updating).
+- **A backup overview lists the database copies made before updates:**
+  when each was made, for which version, and its size. An admin removes
+  a copy there. A copy is removed by itself after 90 days; an admin can
+  set another period, or switch the removal off. See
+  [the server](../technical/server/README.md#installing-and-updating).
+- **Signing in to a vendor's subscription, Claude or Codex, warns** that
+  shared household use can lead to the vendor closing the account.
+- **The Claude sign-in also states Anthropic's own rule:** its terms do
+  not allow another application to offer the sign-in of a Claude plan or
+  to send requests through it. See
+  [AI providers](../technical/server/ai-providers.md#where-a-subscription-runs).
+- **A table for logs is not needed for now.** Requests and the audit log
+  are rows.
+- **A request that composed a screen carries a small sparkle in the accent
+  after its name,** and a line with a link on its page. A failed request
+  shows the word Failed in the danger colour.
+- **A change that was undone stays in the audit log,** dimmed, with the
+  word Undone, and a new entry says "Alex undid: ...". An undo cannot itself
+  be undone: to go back, the person makes the change again, as a new change
+  with its own Undo.
+- **The sizes and small behaviours of the gallery, the character card, the
+  set-up pane and the accent picker** are in
+  [components](components.md#the-composed-components).
 
 ## Open questions
 
+- Reading: an admin can set after how long the database copies made
+  before updates are removed, and can switch that removal off.

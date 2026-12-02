@@ -12,8 +12,9 @@ only if it is tied to that machine or must respond within a frame.
 
 | Data | Lives | Notes |
 |---|---|---|
-| People, roles, shares, routing, credentials, settings | Server | Devices keep a saved, read-only copy |
-| A person's photo and the pictures of wallpaper galleries | Server | A device keeps the pictures it shows. See [wallpapers](wallpapers.md) |
+| People, roles, shares, routing, settings | Server | The desktop client and the phone and tablet app keep a saved, read-only copy; a setting changed offline waits in the outbox. The admin panel loads system settings from the server each time |
+| Credentials held by the server | Server | Not copied to any device |
+| A person's photo and the pictures of wallpaper galleries | Server | The desktop client and the phone and tablet app keep the pictures they show; the admin panel may keep only the signed-in person's own photo. See [wallpapers](wallpapers.md) |
 | Notifications | Server | A desktop is a source and a display |
 | Clipboard | Captured on the device, stored on the server | The device keeps a local index |
 | New email | Server | Kept for a week by default |
@@ -21,8 +22,10 @@ only if it is tied to that machine or must respond within a frame.
 
 ## Local first, then sync
 
-Every action on a device follows the same path, so the server is never on
-the fast path:
+Every action on the desktop client and the phone and tablet app, the
+clients that store data, follows the same path, so the server is never on
+the fast path. The admin panel stores nothing in the browser: a save there
+waits for the server's acknowledgement.
 
 1. Write to the local store and update the screen at once.
 2. Put the change in a local outbox.
@@ -36,7 +39,7 @@ A change that waits is marked on the device, and the top bar counts the
 changes that wait. A page of settings is saved as one batch from a Save
 bar. See [settings](settings.md).
 
-**Each client keeps a saved copy** of what it follows, and it knows when
+**The desktop client and the phone and tablet app keep a saved copy** of what they follow, and it knows when
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
@@ -79,7 +82,7 @@ is never erased. See [identity and sharing](identity-and-sharing.md).
 
 ## When home cannot be reached
 
-- A device keeps working from its saved copy, and says how old the copy
+- A device with local storage keeps working from its saved copy, and says how old the copy
   is, with a button to try again.
 - **What can wait is kept and sent later.** A change to a setting, and a
   timer, which runs on the device. Both look as usual, marked "Waiting
@@ -127,9 +130,48 @@ assistant.
 - A household device gets a person's own data only for the length of a
   request that person made with a recognised voice. It does not keep it.
 
+## The database
+
+- **The server uses SQLite,** built into the server program (the
+  `rusqlite` crate, bundled), as one database file in write-ahead mode.
+  Nothing extra is installed, updating stays "replace one program", it is
+  light on a small box, and the core in the apps already uses SQLite.
+- **Search uses SQLite's full-text index (FTS5),** with a trigram index
+  for clipboard text. Semantic search is left until after the first
+  release.
+- **Following several logs is one events table,** keyed by log and
+  sequence, and one position per device per log.
+
+## The messages
+
+Sync uses these messages, in the envelope of
+[the protocol](protocol.md#the-envelope).
+
+- After the welcome the device sends `sync.follow` with its position in
+  each log it holds.
+- The server decides which logs a device may follow, and sends
+  `sync.events`, the new events of one log in order.
+- The device answers `sync.read_to` when it has stored them.
+- A change from the outbox travels in `sync.push`. Each change carries:
+  - a random id the device made (a UUID), so that a change sent twice is
+    applied once;
+  - the log it belongs to;
+  - the kind of event as a name, such as `list.item_added`;
+  - its data as free JSON;
+  - when it changes something that exists, a key that names the thing
+    and the version it was based on.
+- The server answers each push with one `sync.push_result`: the accepted
+  changes with their sequence numbers, and the refused ones with the
+  value and version as they are now.
+- The version of a thing is the sequence number of the event that last
+  changed it.
+
+## Verified and assumed
+
+Assumed, needing a build to confirm:
+
+- Full-text search stays fast over years of history on a small box.
+
 ## Open questions
 
-- Whether following several logs is simple enough. This is checked
-  together with the choice of database.
-- How search stays fast over years of history. This is research still to
-  do.
+None at the moment.

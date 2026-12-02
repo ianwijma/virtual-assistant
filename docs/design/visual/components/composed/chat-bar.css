@@ -1,0 +1,46 @@
+/*
+  Chat bar: the message field with its send button in a floating glass pill at the foot of a chat. See chat-bar.html.
+  It is the core message field (core/field.css: .field-bar around .field.field-round with .field-send), placed and grown here.
+  Parts:  .chat-dock (the client sets its place: floating over the foot of the chat column, inset from the edges)
+          .chat-dock.above-tabs (a narrow screen where the tab bar shows: above the tab bar)
+          .chat-bar (the pill; put .glass and .field-bar on it too) holding
+            .rb.rb-sm (optional: the microphone at the start, which starts a call)
+            .field.field-round with .field-text (the typed words, or .ph) and .field-send (the one primary button of the screen)
+          .chat-room on the scrolling conversation: room for one line of the bar, so the last bubble can scroll clear
+  Forms:  .chat-bar.is-grown (and .field.is-grown inside it: more than one line; the corners are no longer a full round)
+          .chat-bar.is-in-column (inside a glass column: no glass of its own; the control ground and a solid field)
+  States: empty: .field-send.is-disabled   typing: .field-send   focus: .field.is-focus
+          home cannot be reached: .field.is-disabled, a placeholder that says so, and .field-send.is-disabled
+  Growth: the field grows with the typed words up to eight lines, then scrolls inside. The pill grows upward; the dock keeps its
+          foot, so nothing else moves.
+  Local custom properties:
+          --chat-inset  the space between the bar and the edges of the column (s-3)
+          --chat-tabs   the room the tab bar and its inset take, from --tab-bar-space; 0 where there is none
+          --chat-below  the space under the bar: --chat-inset, or --chat-tabs + s-2 above the tab bar
+*/
+.chat-dock {
+  --chat-inset: var(--s-3);
+  --chat-tabs: var(--tab-bar-space, 0px);
+  --chat-below: var(--chat-inset);
+  position: absolute; left: var(--chat-inset); right: var(--chat-inset); bottom: var(--chat-below); z-index: 4;
+}
+.chat-dock.above-tabs { --chat-below: calc(var(--chat-tabs) + var(--s-2)); }
+
+.chat-bar { align-items: flex-end; gap: var(--s-1); }
+.chat-bar .field-round { align-items: flex-end; height: auto; min-height: var(--control-h); }
+.chat-bar .field-round .field-text { align-self: center; }
+.chat-bar .field-send { margin-bottom: calc((var(--control-h) - 2px - var(--field-send)) / 2); }
+
+/* Grown: more than one line. The first line stays level with the send button's neighbour, the button sits at the foot. */
+.chat-bar.is-grown { border-radius: var(--r-xl); }
+.chat-bar .field.is-grown { border-radius: calc(var(--r-xl) - var(--s-1)); padding-block: calc((var(--control-h) - 1lh - 2px) / 2); }
+.chat-bar .field.is-grown .field-text {
+  align-self: stretch; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; overflow-y: auto; text-overflow: clip;
+  max-height: 8lh; scrollbar-width: thin; }
+
+/* Inside a glass column: control ground, hairline, a solid field. Never glass on glass. */
+.chat-bar.is-in-column { background: var(--control); border: 1px solid var(--line); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.chat-bar.is-in-column .field { background: var(--glass-solid); }
+
+.chat-room { padding-bottom: calc(var(--control-h) + var(--s-2) + var(--s-1) * 2 + 2px + var(--s-3) + var(--chat-tabs, 0px)); }

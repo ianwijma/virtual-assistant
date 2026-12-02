@@ -33,6 +33,12 @@ Status: draft.
   Nobody else approves, and not someone else at a household device for a
   personal matter. A household or admin approval stays until it is
   answered.
+
+  A household tablet's Overview shows only the household approvals, which
+  anyone in the household may answer. A personal approval is not shown
+  there, not even by name, although a household device may say who other
+  personal notifications are for. See
+  [notifications and routing](notifications-and-routing.md#household-devices).
 - **The tool that asks states the kind,** and the server may only make
   it stricter. The server always makes an approval an admin matter when
   it touches devices, people, roles or server settings, whatever the

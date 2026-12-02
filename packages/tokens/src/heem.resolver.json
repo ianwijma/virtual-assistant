@@ -1,0 +1,54 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/resolver.json",
+  "version": "2025.10",
+  "name": "Heem design tokens",
+  "description": "The theme (light, dark), the accent, the density and the motion mode each change some tokens. The order below is the order of the sections in the generated CSS.",
+  "sets": {
+    "base": { "sources": [{ "$ref": "base.tokens.json" }] }
+  },
+  "modifiers": {
+    "theme": {
+      "description": "Light or dark. The generated CSS carries both.",
+      "contexts": {
+        "light": [{ "$ref": "theme/light.tokens.json" }],
+        "dark": [{ "$ref": "theme/dark.tokens.json" }]
+      }
+    },
+    "accent": {
+      "description": "The seven built-in accents. A new household starts with Tide.",
+      "contexts": {
+        "tide": [{ "$ref": "accent/tide.tokens.json" }],
+        "ember": [{ "$ref": "accent/ember.tokens.json" }],
+        "aurora": [{ "$ref": "accent/aurora.tokens.json" }],
+        "moss": [{ "$ref": "accent/moss.tokens.json" }],
+        "blossom": [{ "$ref": "accent/blossom.tokens.json" }],
+        "cherry": [{ "$ref": "accent/cherry.tokens.json" }],
+        "graphite": [{ "$ref": "accent/graphite.tokens.json" }]
+      },
+      "default": "tide"
+    },
+    "density": {
+      "description": "Roomy for touch and the tablet, compact for the desktop and the admin panel.",
+      "contexts": {
+        "roomy": [{ "$ref": "density/roomy.tokens.json" }],
+        "compact": [{ "$ref": "density/compact.tokens.json" }]
+      },
+      "default": "roomy"
+    },
+    "motion": {
+      "description": "Full or reduced motion.",
+      "contexts": {
+        "full": [{ "$ref": "motion/full.tokens.json" }],
+        "reduced": [{ "$ref": "motion/reduced.tokens.json" }]
+      },
+      "default": "full"
+    }
+  },
+  "resolutionOrder": [
+    { "$ref": "#/modifiers/theme" },
+    { "$ref": "#/modifiers/accent" },
+    { "$ref": "#/sets/base" },
+    { "$ref": "#/modifiers/density" },
+    { "$ref": "#/modifiers/motion" }
+  ]
+}

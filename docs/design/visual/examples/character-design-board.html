@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character design board</title>
+<!--
+  The chibi designs, each a real three-dimensional model built by
+  chibi-kit.js (more designs in chibi-designs-*.js), with arms, legs and a face. The buttons redraw all of them in
+  another style. Nothing here is decided. See ../assistant-visuals.md.
+-->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="character-board.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="chibi-kit.js"></script>
+<script src="chibi-designs-2.js"></script>
+<script src="chibi-designs-3.js"></script>
+<script src="chibi-designs-4.js"></script>
+</head>
+<body class="va">
+<div class="page">
+  <h1>Character designs</h1>
+  <p class="lead">The designs: which creature or character it is. Each has two colours of its own, which a person can change. The buttons show all of them in another style.</p>
+  <div class="pick" id="pick"><i>Style</i></div>
+  <div class="grid g4" id="grid"></div>
+</div>
+<script>
+  var grid = document.getElementById('grid'), pick = document.getElementById('pick');
+  var start = (location.hash || '#soft').slice(1);
+  Chibi.styles.forEach(function (s) {
+    var b = document.createElement('button');
+    b.textContent = s.name;
+    b.className = s.id == start ? 'on' : '';
+    b.onclick = function () { [].forEach.call(pick.querySelectorAll('button'), function (c) { c.className = ''; }); b.className = 'on'; Chibi.setAll('style', s.id); };
+    pick.appendChild(b);
+  });
+  Chibi.designs.forEach(function (d, i) {
+    var el = document.createElement('div');
+    el.className = 'tile';
+    el.innerHTML = '<canvas class="one"></canvas><div class="cap"><b>D' + (i + 1) + ' · ' + d.name + '</b><span>' + d.note + '</span></div>';
+    grid.appendChild(el);
+    Chibi.mount(el.querySelector('canvas'), { design: d.id, style: start, frame: 4.5 });
+  });
+</script>
+</body>
+</html>

@@ -8,10 +8,14 @@ Status: draft. The rules it builds on are in
 
 ## Finding the server
 
-1. The server announces itself on the home network (mDNS). An app lists
-   the servers it finds, by household name.
+1. The server announces itself on the home network (mDNS, with the
+   `mdns-sd` crate; the desktop uses the same crate, and Android and iOS
+   use the system's own API). An app lists the servers it finds, by
+   household name. On Android 17 the app asks once for access to the
+   local network.
 2. If none is found, the person types the server's address, or scans a QR
    code that holds it.
+   On a guest network the app says that the Wi-Fi keeps devices apart.
 3. A browser cannot search the network. The voice page and the admin panel
    are opened by their address.
 
@@ -95,9 +99,13 @@ screen in a browser, and it is set up like any other device.
 4. **A household can allow any browser to reach its guest assistant.**
    This is a household setting, off at first: a voice page is set up
    before use, until an admin allows any browser. Where it is on, a
-   browser that is not set up can talk to the guest assistant at once, and a
+   browser that is not set up can reach the guest assistant, and a
    quiet link on the page leads to the set-up. Where it is off, the page
    must be set up first. See [settings](settings.md).
+   With the server's own certificate authority, a guest on a browser that
+   has not installed the certificate gets no microphone. A public name
+   per household would lift that, see
+   [certificates](networking.md#certificates).
 
 ## Removing a device
 
@@ -105,8 +113,31 @@ screen in a browser, and it is set up like any other device.
 - Removing a device cancels its credential at once. The device returns to
   its first-run screen the next time it connects.
 
+## The messages
+
+Signing in a device uses these messages, in the envelope of
+[the protocol](protocol.md#the-envelope).
+
+- The device sends `signin.email`, and the server answers
+  `signin.code_sent`, whether the address is known or not.
+- The device sends `signin.code` with the address and the six digits, or
+  `signin.invite` with an invite code.
+- It then sends `signin.register` with the kind of device, its name, its
+  room and its capabilities. For a household device this is its
+  announcement.
+- The server answers with one of:
+  - `signin.granted`, with the credential, the device and the person;
+  - `signin.waiting`, while an admin has not approved the device;
+  - `signin.refused`, with the reason: wrong, expired or too many tries.
+
+## Verified and assumed
+
+Assumed, needing a build to confirm: how often finding the server fails in
+real homes.
+
 ## Open questions
 
-- Whether finding the server by mDNS works reliably from an Android app
-  and an iOS app, and on home networks that separate Wi-Fi clients. This
-  is research still to do.
+- Reading: the credential a device gets at pairing is a secret that the
+  server keeps only as a hash, as the pairing design says. Where the work
+  package of the server says a device "reconnects with its key", this
+  credential is meant.

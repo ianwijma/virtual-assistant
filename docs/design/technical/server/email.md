@@ -22,6 +22,8 @@ reader, and it does not mirror a mailbox.
   plainly and so that information can be taken from it.
 - **The text can be shown as plain text** on the person's own devices,
   from the notification.
+- **The card that shows a new email is drawn** in
+  [components](../../visual/components.md#email-card).
 - **The email is never shown with its formatting.** To see the real
   thing, the person is pointed to their own email application.
 - **What can be done with a new email:**
@@ -34,9 +36,27 @@ reader, and it does not mirror a mailbox.
     and it is sent only after they say so, because an email leaves the
     house under their name and cannot be recalled.
 - For anything else, a person opens their own email application.
-- **An account is connected through IMAP in the first release.** Gmail
-  and Outlook work that way with an app password. "Sign in with Google"
-  and "Sign in with Microsoft" are added later.
+- **A touch on the notification opens the email card's sheet** on the
+  person's own devices. The sheet's last row, "Open in mail", opens the
+  person's own mail application. In Thunderbird on Linux it opens the
+  exact message, through a `mid:` link; for Gmail on the web it opens the
+  exact message through a search link; elsewhere it opens the
+  application's inbox. This is assumed until tested on devices.
+- **A device that keeps to the least level** shows only "New email". The
+  row has no buttons and opens no sheet.
+- **An account is connected through IMAP in the first release.** The
+  first release supports Gmail and other IMAP providers that accept an
+  app password. Outlook.com is not one of them: Microsoft requires its
+  own sign-in there, so Outlook.com is not supported in the first
+  release. "Sign in with Google" is added after the first release. "Sign in
+  with Microsoft" is an idea for later, tracked in
+  [issue 12](https://github.com/ianwijma/virtual-assistant/issues/12).
+- **For signing in with Google, each household registers its own app**
+  with Google, with guided steps, as Home Assistant and Paperless-ngx
+  do. The same holds for Microsoft if that idea is taken up.
+  A project-wide app is not planned for now: for Gmail
+  it needs Google's verification and a yearly security assessment
+  (verified from documentation).
 - **The credential is kept on the server, in the
   [vault](vault.md).** Devices never hold it.
 - The server watches the account. It is always on, so an arriving email
@@ -60,10 +80,11 @@ reader, and it does not mirror a mailbox.
   any other. See
   [notifications and routing](notifications-and-routing.md).
 
+## Verified and assumed
+
+Verified on 30 November 2026, from Microsoft's support page: Outlook.com
+requires Modern Authentication (OAuth2) for IMAP.
+
 ## Open questions
 
-- Whether a notification can open the email in the person's own email
-  application, on a phone and on a desktop. This is research still to do.
-- Signing in with Google or Microsoft, after the first release: who
-  registers the application with each company, and what Google's review
-  of applications that read mail involves. This is research still to do.
+None at the moment.

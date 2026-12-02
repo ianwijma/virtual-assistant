@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image gallery</title>
+<link rel="stylesheet" href="composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only. */
+  .cell > .sgroup, .cell > .gal-box, .cell > .pic, .cell > div[style*="container-type"] { width: 100%; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Composed</span>
+  <h1>Image gallery <span class="state">Approved</span></h1>
+  <p>The pictures of a wallpaper gallery: a grid of 4:3 pictures with an add tile, the small strip of them on a device's page, and a gallery as an item of a list. Pictures here are soft gradients from the colours of the design, because no photo is kept in the library.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec">
+  <h2>Grid of pictures</h2>
+  <p>The pictures of a gallery in a grid of 4:3 tiles, as many columns as fit. The <b>add tile</b> is always the last one. With many pictures the grid has a fixed height and scrolls inside, so the page does not grow without end. Here the pictures are soft gradients from the colours of the design; a real picture fills the same box, scaled down and cropped to fill it with its centre kept.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full" style="gap:var(--s-5)">
+ <figure class="cell" style="width:100%;max-width:560px"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div><figcaption>Three pictures</figcaption></figure>
+ <figure class="cell" style="width:100%;max-width:560px"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div><figcaption>Eight pictures</figcaption></figure>
+ <figure class="cell" style="width:100%;max-width:560px"><div class="gal-box "><div class="gal-scroll"><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div></div><figcaption>Many pictures: the grid scrolls inside</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>The add tile</h2>
+  <p>A tile the size of a picture, on the control ground with a dashed edge, the plus and the word Add. A press opens the file picker. Files dragged over it turn it to the accent, with a cloud and the words "Drop to add"; the whole grid takes the drop, but only this tile changes.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:168px"><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div><figcaption>Rest</figcaption></figure><figure class="cell" style="width:168px"><div class="pic add is-hover" tabindex="0"><i data-i="plus"></i><span>Add</span></div><figcaption>Pointed at</figcaption></figure><figure class="cell" style="width:168px"><div class="pic add is-focus" tabindex="0"><i data-i="plus"></i><span>Add</span></div><figcaption>Focus</figcaption></figure><figure class="cell" style="width:168px"><div class="pic add is-drop" tabindex="0"><i data-i="cloud-arrow-up"></i><span>Drop to add</span></div><figcaption>Drop target: files dragged over it</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>A picture</h2>
+  <p>A picture is a plain tile. Pointed at, it lifts a little with the soft shadow. With focus it has the accent ring like every focusable part. A chosen picture has an accent edge and a small mark at its corner.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:168px"><div class="pic pic-1 tap"></div><figcaption>Rest</figcaption></figure><figure class="cell" style="width:168px"><div class="pic pic-2 tap is-hover"></div><figcaption>Pointed at</figcaption></figure><figure class="cell" style="width:168px"><div class="pic pic-3 tap is-pressed"></div><figcaption>Pressed</figcaption></figure><figure class="cell" style="width:168px"><div class="pic pic-4 tap is-focus"></div><figcaption>Focus</figcaption></figure><figure class="cell" style="width:168px"><div class="pic pic-5 tap is-selected"><span class="pic-tick"><i data-i="check"></i></span></div><figcaption>Chosen</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>The strip on a device page</h2>
+  <p>On a device's page a small strip shows what the chosen gallery holds: up to five pictures, and when there are more, a last tile that says how many are left. It is only a look at the gallery; the gallery is changed on its own page. A gallery with five or fewer shows them all.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:440px"><section class="sgroup"><div class="sgroup-head"><div class="label">Wallpaper gallery</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="field-wrap"><span class="field-label">Gallery</span><div class="field field-select"><span class="field-pick">Seasons</span><i data-i="caret-down"></i></div><span class="field-hint">A gallery is made on the Wallpapers page. Its pictures change by themselves.</span></div></div><div class="sgroup-line"><div class="gal-strip"><div class="pic pic-1"></div><div class="pic pic-2"></div><div class="pic pic-3"></div><div class="pic pic-4"></div><div class="pic pic-5"></div><div class="pic more">+12</div></div></div></div></section><figcaption>Five pictures and twelve more</figcaption></figure>
+ <figure class="cell" style="width:440px"><section class="sgroup"><div class="sgroup-head"><div class="label">Wallpaper gallery</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="field-wrap"><span class="field-label">Gallery</span><div class="field field-select"><span class="field-pick">Seasons</span><i data-i="caret-down"></i></div><span class="field-hint">A gallery is made on the Wallpapers page. Its pictures change by themselves.</span></div></div><div class="sgroup-line"><div class="gal-strip"><div class="pic pic-1"></div><div class="pic pic-2"></div><div class="pic pic-3"></div></div></div></div></section><figcaption>Three pictures</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>A gallery in the list</h2>
+  <p>In the list column a gallery is a row: a small cover (its first picture), its name, how many pictures it holds, and under them the devices that use it, as chips. A gallery used by all devices says so in one chip. A gallery nobody uses says "Not used yet" in the second line.</p>
+  <div class="demo" data-ground="bare"><div class="opts" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+ <figure class="cell" style=""><div style="display:flex"><div class="surface lcol"><div class="lcol-head"><span class="t-heading">Wallpapers</span></div><div class="lcol-body"><div class="lcol-group"><div class="list inset"><a class="row tap lc-item gal-item is-selected"><span class="pic gal-cover pic-0"></span><span class="row-main"><span class="row-title">Seasons</span><span class="row-sub">24 pictures</span><span class="gal-used"><span class="chip">Kitchen tablet</span><span class="chip">Hall tablet</span></span></span></a><a class="row tap lc-item gal-item "><span class="pic gal-cover pic-3"></span><span class="row-main"><span class="row-title">Family</span><span class="row-sub">8 pictures</span><span class="gal-used"><span class="chip">All devices</span></span></span></a><a class="row tap lc-item gal-item "><span class="pic gal-cover pic-1"></span><span class="row-main"><span class="row-title">Holidays</span><span class="row-sub">Not used yet</span></span></a><a class="row tap lc-item gal-item "><span class="pic gal-cover pic-5"></span><span class="row-main"><span class="row-title">Photos from the long summer trip to the coast</span><span class="row-sub">112 pictures</span><span class="gal-used"><span class="chip">Kitchen tablet</span><span class="chip">Living room display</span><span class="chip">+2</span></span></span></a></div></div></div><div class="lcol-foot"><span class="btn btn-block"><i data-i="plus"></i>Add a gallery</span></div></div></div><figcaption>Used by devices, one chosen</figcaption></figure>
+ <figure class="cell" style=""><div style="display:flex"><div class="surface lcol"><div class="lcol-head"><span class="t-heading">Wallpapers</span></div><div class="lcol-body"><div class="lcol-group"><div class="list inset"><a class="row tap lc-item gal-item is-hover"><span class="pic gal-cover pic-2"></span><span class="row-main"><span class="row-title">Seasons</span><span class="row-sub">24 pictures</span><span class="gal-used"><span class="chip">Kitchen tablet</span></span></span></a><a class="row tap lc-item gal-item is-focus"><span class="pic gal-cover pic-4"></span><span class="row-main"><span class="row-title">Family</span><span class="row-sub">8 pictures</span><span class="gal-used"><span class="chip">All devices</span></span></span></a><a class="row tap lc-item gal-item "><span class="pic gal-cover pic-6"></span><span class="row-main"><span class="row-title">Holidays</span><span class="row-sub">3 pictures</span></span></a></div></div></div><div class="lcol-foot"><span class="btn btn-block"><i data-i="plus"></i>Add a gallery</span></div></div></div><figcaption>Pointed at, focus</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>Members may add pictures</h2>
+  <p>Glass says members of the household will be able to add pictures when the admin allows it, and guests cannot. It comes close to the first release, so the switch is drawn now: dimmed, with "Later" after its name, as a setting that is not available yet.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full" style="max-width:440px"><figure class="cell w-full"><section class="sgroup"><div class="sgroup-head"><div class="label">Who can add</div><p class="sgroup-note">The admin always can.</p></div><div class="surface sgroup-box"><div class="setting is-disabled"><div class="grow"><span class="setting-t">Members can add pictures<span class="chip">Later</span></span><span class="setting-s">Guests cannot.</span></div><span class="toggle is-disabled"></span></div></div></section><figcaption>Not available yet</figcaption></figure></div></div>
+</section>
+<section class="spec">
+  <h2>On the admin page</h2>
+  <p>A gallery has a page of its own in the admin panel: the page head, the pictures, how often they change, who may add, and which devices use it. The danger section is at the end, with "Remove this gallery"; removing it needs the name typed, as for every dangerous action.</p>
+  <div class="demo" data-ground="plain"><div class="stack w-full" style="max-width:720px"><div class="pghead"><span class="icon-box l"><i data-i="images"></i></span><div class="pghead-main"><span class="path">Wallpapers<span class="sep"><i data-i="caret-right"></i></span><b>Seasons</b></span><div class="pghead-row"><h2 class="pghead-t">Seasons</h2></div><p class="pghead-s">The pictures shown behind the glass on the household devices that use it.</p></div></div><div class="stack" style="gap:var(--s-5)"><section class="sgroup"><div class="sgroup-head"><div class="label">Pictures</div><p class="sgroup-note">Photos in the common formats can be added. They are scaled down and cropped to fill the screen, with the centre kept.</p></div><div class="surface sgroup-box"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div></div></section><section class="sgroup"><div class="sgroup-head"><div class="label">Changing</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="field-wrap"><span class="field-label">Change the picture every</span><div class="field field-select"><span class="field-pick">5 minutes</span><i data-i="caret-down"></i></div><span class="field-hint">From one minute to a day.</span></div></div><div class="setting is-disabled"><div class="grow"><span class="setting-t">Members can add pictures<span class="chip">Later</span></span><span class="setting-s">Guests cannot.</span></div><span class="toggle is-disabled"></span></div></div></section><section class="sgroup"><div class="sgroup-head"><div class="label">Used on</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="gal-used" style="padding:0"><span class="chip">Kitchen tablet</span><span class="chip">Hall tablet</span></div><span class="field-hint">A gallery is assigned on a device's page.</span></div></div></section><section class="sgroup danger-section"><div class="sgroup-head"><div class="label">Dangerous actions</div><p class="sgroup-note">These cannot be undone.</p></div><div class="danger-stack"><div class="surface sgroup-box"><a class="row tap is-danger"><i data-i="trash"></i><span class="row-main"><span class="row-title">Remove this gallery</span><span class="row-sub">Deletes the gallery. The photos stay where they are.</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-down"></i></span></span></a></div></div></section></div></div></div>
+</section>
+<section class="spec">
+  <h2>Narrow width</h2>
+  <p>On a narrow screen the grid keeps its smallest picture and so has two columns; the strip wraps if it must. The add tile is still the last tile.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:320px"><section class="sgroup"><div class="sgroup-head"><div class="label">Pictures</div></div><div class="surface sgroup-box"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div></div></section><figcaption>Two columns, 320 wide</figcaption></figure>
+ <figure class="cell" style="width:320px"><section class="sgroup"><div class="sgroup-head"><div class="label">Pictures</div></div><div class="surface sgroup-box"><div class="gal-box "><div class="gal-scroll"><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic pic-7 tap"></div><div class="pic pic-8 tap"></div><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div></div></div></section><figcaption>Two columns, many pictures</figcaption></figure>
+ <figure class="cell" style="width:240px"><section class="sgroup"><div class="sgroup-head"><div class="label">Wallpaper gallery</div></div><div class="surface sgroup-box"><div class="sgroup-line"><div class="gal-strip"><div class="pic pic-1"></div><div class="pic pic-2"></div><div class="pic pic-3"></div><div class="pic pic-4"></div><div class="pic pic-5"></div><div class="pic more">+12</div></div></div></div></section><figcaption>The strip, wrapped</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>Removing and moving a picture</h2>
+  <p>Decided: <b>with a pointer</b>, pointing at a picture or giving it focus shows a small round remove button on its corner. <b>On touch</b>, holding a picture chooses it and opens a small menu: Move first, Remove. Removing needs no question; it takes the picture out at once and a line under the grid offers Undo. There is no drag to reorder: the pictures change by themselves, so the order is not shown anywhere, and “Move first” only says which one shows next.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:300px"><div class="gal-box "><div class="gal" style="grid-template-columns:repeat(2,1fr)"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap is-hover"><span class="pic-x" aria-label="Remove"><i data-i="x"></i></span></div><div class="pic pic-3 tap is-focus"><span class="pic-x" aria-label="Remove"><i data-i="x"></i></span></div><div class="pic pic-4 tap"></div></div></div><figcaption>Pointer: pointed at and focus</figcaption></figure>
+ <figure class="cell" style="width:340px"><div class="gal-box "><div class="gal-anchor"><div class="gal" style="grid-template-columns:repeat(3,1fr)"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap is-selected"><span class="pic-tick"><i data-i="check"></i></span></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div><div class="menu glass-thick gal-menu" style="top:38%;left:26%"><div class="menu-item"><i data-i="up"></i>Move first</div><div class="menu-item menu-danger"><i data-i="trash"></i>Remove</div></div></div></div><figcaption>Touch: held, then the menu</figcaption></figure>
+ <figure class="cell" style="width:340px"><div class="gal-box "><div class="gal" style="grid-template-columns:repeat(3,1fr)"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div><div class="gal-note"><span>Picture removed.</span><span class="btn btn-quiet btn-sm">Undo</span></div></div><figcaption>After a removal</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>A picture being added</h2>
+  <p>Decided: an upload in progress is <b>a tile of its own</b> in the grid, after the pictures and before the add tile, with the picture dimmed, the word “Adding” and the core thin line filling as it goes. Several at once each have their tile. A picture that fails stays as a tile that says so, with “Try again”; it leaves when it is tried again or the page is left.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:460px"><div class="gal-box "><div class="gal" style="grid-template-columns:repeat(3,1fr)"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 is-uploading"><div class="pic-up"><span>Adding</span><div class="bar-track thin"><div class="bar-fill" style="--v:30%"></div></div></div></div><div class="pic pic-3 is-uploading"><div class="pic-up"><span>Adding</span><div class="bar-track thin"><div class="bar-fill" style="--v:80%"></div></div></div></div><div class="pic is-failed"><div class="pic-fail"><i data-i="warning"></i><span>Could not add it</span><span class="link">Try again</span></div></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div><figcaption>Two being added, one failed</figcaption></figure>
+ <figure class="cell" style=""><div style="width:168px"><div class="pic pic-3 is-uploading"><div class="pic-up"><span>Adding</span><div class="bar-track thin"><div class="bar-fill" style="--v:60%"></div></div></div></div></div><figcaption>One tile, close up</figcaption></figure>
+ <figure class="cell" style=""><div style="width:168px"><div class="pic is-failed"><div class="pic-fail"><i data-i="warning"></i><span>Could not add it</span><span class="link">Try again</span></div></div></div><figcaption>Failed, close up</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>A gallery with no pictures</h2>
+  <p>Decided: an empty gallery shows <b>the add tile alone</b>, with one sentence beside it (under it on a narrow page). No picture, no drawing. A device that uses an empty gallery shows our own backdrop until a picture is added; the sentence says so.</p>
+  <div class="demo" data-ground="plain"><div class="cells top">
+ <figure class="cell" style="width:520px"><div style="container-type:inline-size"><div class="gal-box is-empty"><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div><div class="empty-line">No pictures yet. Add some, and the devices that use this gallery will show them. Until then they show the plain backdrop.</div></div></div><figcaption>Wide</figcaption></figure>
+ <figure class="cell" style="width:300px"><div style="container-type:inline-size"><div class="gal-box is-empty"><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div><div class="empty-line">No pictures yet. Add some, and the devices that use this gallery will show them.</div></div></div><figcaption>Narrow</figcaption></figure>
+ </div></div>
+</section>
+<section class="spec">
+  <h2>Roomy and compact</h2>
+  <p>Compact is for the desktop and the admin panel: the smallest picture is 112 wide instead of 128, the strip pictures are 48 instead of 56 and the scrolling grid is lower.</p>
+  <div class="demo" data-ground="plain" data-density="roomy"><div class="cells top"><figure class="cell" style="width:480px"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div><figcaption>Roomy</figcaption></figure><figure class="cell" style="width:440px"><div class="gal-strip" style="padding:var(--s-3)"><div class="pic pic-1"></div><div class="pic pic-2"></div><div class="pic pic-3"></div><div class="pic pic-4"></div><div class="pic pic-5"></div><div class="pic more">+12</div></div><figcaption>Roomy strip</figcaption></figure></div></div><div class="demo" data-ground="plain" data-density="compact"><div class="cells top"><figure class="cell" style="width:480px"><div class="gal-box "><div class="gal"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap"></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic pic-6 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div></div><figcaption>Compact</figcaption></figure><figure class="cell" style="width:440px"><div class="gal-strip" style="padding:var(--s-3)"><div class="pic pic-1"></div><div class="pic pic-2"></div><div class="pic pic-3"></div><div class="pic pic-4"></div><div class="pic pic-5"></div><div class="pic more">+12</div></div><figcaption>Compact strip</figcaption></figure></div></div>
+</section>
+<section class="spec">
+  <h2>Where glass cannot blur</h2>
+  <p>Only the menu of a held picture is glass. Without blur it takes the flat glass ground like every glass part; the pictures, the add tile and the strip are plain and do not change.</p>
+  <div class="demo" data-ground="plain" data-fallback="no-blur"><div class="cells top"><figure class="cell" style="width:340px"><div class="gal-box "><div class="gal-anchor"><div class="gal" style="grid-template-columns:repeat(3,1fr)"><div class="pic pic-1 tap"></div><div class="pic pic-2 tap is-selected"><span class="pic-tick"><i data-i="check"></i></span></div><div class="pic pic-3 tap"></div><div class="pic pic-4 tap"></div><div class="pic pic-5 tap"></div><div class="pic add " tabindex="0"><i data-i="plus"></i><span>Add</span></div></div><div class="menu glass-thick gal-menu" style="top:38%;left:26%"><div class="menu-item"><i data-i="up"></i>Move first</div><div class="menu-item menu-danger"><i data-i="trash"></i>Remove</div></div></div></div><figcaption>Menu, no blur</figcaption></figure><figure class="cell" style="width:168px"><div class="pic add is-drop" tabindex="0"><i data-i="cloud-arrow-up"></i><span>Drop to add</span></div><figcaption>Drop target</figcaption></figure></div></div>
+</section>
+<section class="spec">
+  <h2>Measures</h2>
+  <table class="measures">
+    <tr><th>Part</th><th>Token</th><th>Roomy</th><th>Compact</th></tr>
+    <tr><td>Picture</td><td>4:3, <code>r-sm</code>, hairline inside</td><td>128 wide least</td><td>112 wide least</td></tr>
+    <tr><td>Gap between pictures</td><td><code>s-2</code></td><td>8</td><td>8</td></tr>
+    <tr><td>Grid padding</td><td><code>s-3</code> above and below, <code>pad</code> at the sides</td><td>12 / 16</td><td>12 / 12</td></tr>
+    <tr><td>Scrolling grid</td><td>fixed height, thin scrollbar</td><td>320</td><td>256</td></tr>
+    <tr><td>Add tile</td><td>a picture; control ground, 1 dashed edge (2 in the accent when dropping)</td><td>as a picture</td><td>as a picture</td></tr>
+    <tr><td>Chosen picture</td><td>accent outline <code>s-1</code>, mark <code>s-5</code> round</td><td>4 / 20</td><td>4 / 20</td></tr>
+    <tr><td>Remove button (proposal)</td><td><code>s-6</code> round, <code>glass-solid</code>, <code>s-1</code> from the corner</td><td>24</td><td>24</td></tr>
+    <tr><td>Strip picture</td><td>4:3, <code>r-xs</code>, <code>s-1</code> between</td><td>56 wide</td><td>48 wide</td></tr>
+    <tr><td>Cover in the list</td><td>4:3, <code>r-xs</code>, <code>s-12</code></td><td>48 wide</td><td>48 wide</td></tr>
+    <tr><td>Menu of a held picture</td><td>core menu, <code>s-16</code> three times</td><td>192</td><td>192</td></tr>
+    <tr><td>Empty gallery's add tile</td><td><code>s-16</code> twice</td><td>128</td><td>128</td></tr>
+  </table>
+</section>
+
+<section class="spec">
+  <h2>Where it is used</h2>
+  <ul class="rules">
+    <li><b>The page of a gallery in the admin panel:</b> the grid, the add tile, how often the pictures change and who may add.</li>
+    <li><b>The list of galleries:</b> a gallery as a row, with the devices that use it as chips.</li>
+    <li><b>The page of a device:</b> the small strip, under the choice of gallery.</li>
+    <li><b>Wherever a gallery is shown:</b> the same pictures, the same 4:3 tiles.</li>
+    <li><b>Members adding pictures:</b> the switch is drawn now and says Later.</li>
+  </ul>
+</section>
+
+</div>
+<script src="../lib/icons.js"></script>
+<script src="../lib/page.js"></script>
+</body>
+</html>

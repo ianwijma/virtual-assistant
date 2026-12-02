@@ -51,8 +51,10 @@ together is not needed for now.
 
 - **It is the default home for data.** See
   [data-and-sync.md](data-and-sync.md).
-- **Devices never wait for it.** A device works from its local copy and
-  syncs in the background.
+- **Devices never wait for it.** A device with local storage works from
+  its local copy and syncs in the background. The
+  [admin panel](../clients/web-admin.md) keeps no data and needs the
+  server.
 - **Features live here, not in modules.** Storage, settings, sync and
   sign-ins to outside services are part of the system. A module only adds
   tools an AI agent can call.
@@ -78,17 +80,44 @@ as a service, and the same thing as a container image.
 
 - **The server finds new versions** on the project's GitHub releases
   page, and tells the admins.
-- **The admin decides.** They choose when to update and to which version;
-  the newest is suggested. Nothing is installed unasked. This leaves room
-  to make a backup first.
-- **An admin can silence the notice for one release.** The next release
-  is announced again.
+- **The server never updates itself unasked.** An admin gets a
+  notification that an update exists and accepts it. This leaves room to
+  make a backup first.
+- **The admin may choose which version to move to.** The newest is
+  suggested.
+- **An admin can ignore one version.** The next release is announced
+  again.
 - **How the update is carried out depends on how the server runs:**
 
   | Form | How it updates |
   |---|---|
-  | The program | It can replace itself with the chosen version and restart |
+  | The program | It replaces itself with the accepted version and restarts, as below |
   | A container | It does not update itself. The container is updated with the admin's own container tools |
+
+- **Versions sit side by side,** with a "current" and a "previous" link.
+- **On an accepted update the server** checks the signature of the
+  download, stops accepting writes, makes a copy of the database, switches
+  the link and restarts (through systemd).
+- **Writes are accepted again** once the new version is ready, or once the
+  old version and its database are restored. So no acknowledged write is
+  lost on a rollback.
+- **The copy is a consistent snapshot,** made with SQLite's backup API or
+  `VACUUM INTO`, and not a file copy. In write-ahead mode a plain copy of
+  a running database can be incomplete.
+- **The new version reports ready only after its migrations have run.**
+  If it fails to start three times, the previous version and the database
+  snapshot are put back, and the admins are told.
+- **A small supervising step puts them back,** since the new server cannot
+  be relied on to do it. The old version stays side by side, and the step
+  switches back to it and restores the snapshot.
+- **The database copies made before updates are kept,** so that a fault
+  found days later can still be rolled back to a known working state. A
+  broken database with no way back must never happen.
+- **The admin panel has a backup overview of these copies.** It shows
+  when each copy was made, for which version, and its size. An admin
+  removes a copy there. A copy is removed by itself after 90 days; an
+  admin can set another period, or switch the removal off. The admin's
+  own backups are apart from these, and the server never removes them.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back
@@ -102,8 +131,10 @@ as a service, and the same thing as a container image.
 - **A full backup of the system is made outside it,** with whatever the
   admin already uses to back up a machine. The server does not make one
   itself.
-- **There are no snapshots. Every change to a setting is in an audit
-  log:** who changed what, when, and from what to what. When someone
+- **Settings are put back from an audit log, not from snapshots.** The
+  database snapshot made before an update is a separate thing, for
+  [updates](#installing-and-updating) only. Every change to a setting is
+  in the log: who changed what, when, and from what to what. When someone
   breaks their settings or an assistant, an admin uses the log to put
   things back, for that one person. The log covers changes made from any
   client and by anyone. A single change can be undone from it, by an
@@ -122,11 +153,13 @@ as a service, and the same thing as a container image.
   step by step, with the first words a person said. It also records a
   screen that an assistant composed.
 
+## Verified and assumed
+
+Verified from documentation, not built: the `self_update` and
+`self-replace` crates replace a running program, and systemd can be told
+when a service is ready (`sd_notify`).
+
 ## Open questions
 
-- How the program replaces itself and restarts safely, and how it is
-  rolled back when a new version fails to start. This is research still
-  to do.
-- Which database the server uses. The owner leans towards PostgreSQL,
-  for being open source and for its extensions, unless there is a strong
-  case for SQLite. This is research still to do.
+- Reading: an admin can set after how long the database copies made
+  before updates are removed, and can switch that removal off.

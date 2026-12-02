@@ -8,15 +8,19 @@ Status: draft. Android is in the first release. iOS follows after it.
 
 ## What it is
 
-A second-hand tablet, an iPad or an Android tablet, set up once and left
-running. It is a voice device for everyone in the household, with a
-screen. It is the same app as the [phone app](mobile.md), chosen as a
-household device at set-up. It announces itself to the server or uses an
-admin's invite, and waits for an admin's approval. See
+A reasonably modern tablet, at most about four years old, an iPad or an
+Android tablet on Android 13 or later, set up once and left running. An
+older tablet is not a device the app is built for. Amazon Fire tablets
+are not supported. It is a voice device for everyone in the household,
+with a screen. It is the same app as the [phone app](mobile.md), chosen
+as a household device at set-up. It announces itself to the server or
+uses an admin's invite, and waits for an admin's approval. See
 [pairing](../server/pairing.md).
 
 - **Android:** the app can keep listening for the wake word with the
-  screen off.
+  screen off. The voice service is its own piece in Kotlin over the Rust
+  core, apart from the screens, and so is kiosk mode. See
+  [phone and tablet app](mobile.md).
 - **iPad:** the app listens while it is open in the foreground, so it runs
   as a kiosk.
 - **A browser** is not a fallback in the first release. See
@@ -77,7 +81,16 @@ A device's settings hold:
 
 - **What drives the darkening:** the light in the room, or hours. A new
   tablet follows the light in the room. A tablet that cannot measure the
-  light uses the time of day, with hours that can be set.
+  light uses the time of day, with hours that can be set. By the hours
+  stays a setting.
+- **An Android tablet reads its light sensor** without a permission
+  (verified from documentation).
+- **An iPad cannot read its light sensor** (verified from Apple's
+  documentation). It may use the camera as a light meter: it takes a
+  photo now and then, and is calibrated by photos through the day so it
+  knows what bright and dark look like there. It also looks at the time.
+  This needs the camera permission and shows the camera indicator while a
+  photo is taken.
 - **Which of two night screens it uses:** one that goes black except for
   the clock, or one that stops with the figure asleep and never goes fully
   black, such as in a living room.
@@ -130,6 +143,15 @@ Mute, Chat, End and the field to type. See
 - **Four pinned areas** are set by an admin, for this device. Nothing on
   the tablet marks them as set by an admin, and there is no pencil to
   change them.
+- **The Overview shows household items only.** An item may carry a
+  person's name but no personal content, as for every household device.
+  See [notifications and
+  routing](../server/notifications-and-routing.md#household-devices) and
+  [the visual design](../../visual/tablet.md).
+- **Of the approvals, the Overview shows only those that anyone in the
+  household may answer.** An approval that waits for one person does not
+  appear in the tablet's Overview, not even by name. See
+  [approvals](../server/approvals.md).
 - **Comfort settings can be changed by anyone at the tablet,** without
   signing in: volume, brightness, the size of the chat's text, and how
   dark it gets. They are saved for the device.
@@ -151,5 +173,4 @@ timer set on the tablet runs on it and is sent when home is back.
 
 ## Open questions
 
-- Can an iPad read the light in the room, as the dark setting needs? This
-  is for research. Without it, an iPad uses the hours.
+None at the moment.

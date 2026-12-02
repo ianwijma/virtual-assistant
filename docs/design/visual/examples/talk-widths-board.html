@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How talking to an assistant looks at medium and wide widths</title>
+<!--
+  Options for the open questions in ../talking-screens.md. Five questions, each
+  with its options drawn in a frame of true size and shrunk with zoom. Light,
+  accent Tide for the person (Alex), the assistant is Juno, the figure is the
+  butterfly. Nothing here is decided. Layout only is local; every part inside a
+  frame is its composed component.
+-->
+<link rel="stylesheet" href="../components/composed/composed.css">
+<style>
+  body { margin: 0; background: var(--bg); }
+  .page { display: flex; flex-direction: column; align-items: flex-start; gap: 56px; width: max-content; padding: 20px; }
+  h1 { font: var(--type-title); margin: 0; }
+  section { display: flex; flex-direction: column; gap: var(--s-3); width: max-content; }
+  section > h2 { font: 700 26px/32px var(--font-sans); letter-spacing: -.01em; margin: 0; }
+  .opts { display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start; }
+  .choice { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: var(--s-2); }
+  #s2 .opts { display: grid; grid-template-columns: repeat(2, max-content); }
+  .choice > h3 { display: flex; align-items: center; gap: var(--s-3); font: var(--type-heading); margin: 0; }
+  .choice .letter { font: 700 32px/1 var(--font-sans); letter-spacing: -.02em; }
+  .choice > p { font: var(--type-label); color: var(--text-2); margin: 0; max-width: 70ch; }
+  .frames { display: flex; gap: 24px; align-items: flex-start; }
+  .cell { display: flex; flex-direction: column; gap: var(--s-1); }
+  .cell > .cp { font: var(--type-caption); color: var(--text-2); }
+
+  /* A device: a frame of true size, scaled with zoom. */
+  .dev { position: relative; overflow: hidden; flex: none; display: flex; border: 1px solid var(--line); box-shadow: var(--shadow-3);
+    color: var(--text); border-radius: var(--r-xl); }
+  .dev.pad { padding: var(--s-3); gap: var(--s-2); }
+  .dev.pad > .sidebar, .dev.pad > .lcol { height: auto; align-self: stretch; }
+  .main { position: relative; flex: 1; min-width: 0; }
+  .fill { position: absolute; inset: 0; }
+  .dev.pad .main.stage-room { --stage-col-inset: 0px; }
+  .cap-fit { display: none; }
+
+  /* The figure: the picture stands in its place, a glow behind it and a soft shadow on the floor. */
+  .fcol { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+  .fcol > img { position: relative; display: block; width: auto; z-index: 1; }
+  .fglow { position: absolute; left: 50%; top: 50%; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 38%, transparent), transparent); }
+  .ffloor { position: absolute; left: 50%; border-radius: 50%; transform: translateX(-50%);
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--text) 38%, transparent), transparent); }
+
+  /* The stage, as the tablet mockup places it: the figure's half, then the docked column. */
+  .half { position: absolute; left: 0; top: 0; bottom: 0; right: calc(var(--stage-col-w) + var(--stage-col-inset) * 2); }
+  .half-head { position: absolute; left: var(--s-5); top: var(--s-5); z-index: 3; }
+  .start-line { position: absolute; left: 0; right: 0; text-align: center; color: var(--text-2); font: var(--type-label); }
+
+  /* The call at a medium width, and the thread that fills a centred column. */
+  .ccol { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .thread { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+    padding: var(--s-4) var(--s-3) calc(var(--s-3) + 72px); overflow: hidden; }
+  .thread.under-fold { padding-top: calc(var(--s-3) + var(--s-12) + var(--s-6)); }
+  .thread > .chat { width: 100%; max-width: 680px; }
+  .c680 { left: 50% !important; right: auto !important; width: min(680px, calc(100% - 24px)); transform: translateX(-50%); }
+  .fold-face { flex: none; width: var(--s-10); height: var(--s-10); border-radius: var(--r-full); overflow: hidden;
+    background: var(--accent-soft); display: block; }
+  .fold-face > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .opt-chip { margin-left: var(--s-2); }
+  .lcol { padding-top: var(--s-3); }
+</style>
+</head>
+<body class="va light">
+<div class="page">
+<h1>How talking to an assistant looks at medium and wide widths</h1>
+<div id="page" style="display:contents"></div>
+</div>
+<script src="../components/lib/icons.js"></script>
+<script>
+  /* ---------- small helpers ---------- */
+  var FIG = '../components/screens/figure/butterfly-';
+  function ic(n, s) {
+    var st = typeof s === 'number' ? ' style="width:' + s + 'px;height:' + s + 'px"' : '';
+    return '<svg class="ic"' + st + ' viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[n] || '') + '</svg>';
+  }
+  var ASK = 'How long is left on the pasta timer?';
+  var SAY = 'The pasta timer has 7 minutes left';
+  function bubble(t, me) { return '<div class="bubble' + (me ? ' me' : '') + '">' + t + '</div>'; }
+
+  /* The figure with its glow and floor shadow, in a column that spans its place. h: picture height, top: from the top. */
+  function figure(h, top, state) {
+    var w = Math.round(h * 1.17);
+    return '<div class="fcol" style="top:' + top + 'px;height:' + h + 'px">' +
+      '<div class="fglow" style="width:' + Math.round(w * 1.5) + 'px;height:' + Math.round(h * 1.4) + 'px"></div>' +
+      '<div class="ffloor" style="width:' + Math.round(w * .78) + 'px;height:' + Math.max(10, Math.round(h * .08)) + 'px;bottom:-' + Math.round(h * .02) + 'px"></div>' +
+      '<img src="' + FIG + (state || 'listening') + '.webp" alt="Juno, the butterfly" style="height:' + h + 'px"></div>';
+  }
+  function head(state, chip, wide) {
+    var who = chip ? '<span class="call-who-wrap"><span class="chip person call-who" tabindex="0"><span class="chip-ring">A</span>Alex' + ic('caretdown') + '</span></span>' : '';
+    return '<div class="call-head' + (wide ? ' is-wide' : '') + '"><div class="call-id"><span class="call-name">Juno</span>' +
+      '<span class="call-state"><span class="dot accent"></span><span>' + state + '</span></span></div>' + who + '</div>';
+  }
+  function rbItem(k, cap, cls) {
+    return '<span class="rb-item"><span class="rb' + (k === 'end' ? ' rb-end' : '') + (cls ? ' ' + cls : '') + '">' + ic(k) + '</span><span class="rb-cap">' + cap + '</span></span>';
+  }
+  function buttons() { return '<div class="rb-row">' + rbItem('mic', 'Mute') + rbItem('chat', 'Chat') + rbItem('end', 'End') + '</div>'; }
+  function foot(inner) { return '<div class="call-foot-dock"><div class="call-foot">' + inner + '</div></div>'; }
+  function cc() { return '<div class="call-cc-dock"><span class="rb-item"><span class="rb rb-sm">' + ic('cc') + '</span></span></div>'; }
+  function chatBar(ph, extra) {
+    return '<div class="chat-dock ' + (extra || '') + '"><div class="glass field-bar chat-bar"><div class="field field-round"><span class="field-text"><span class="ph">' + ph +
+      '</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div></div>';
+  }
+  function colBar() {
+    return '<div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
+  }
+  function stageCol() {
+    return '<div class="glass-thick stage-col is-docked"><div class="conv-scroll is-fade"><div class="chat conv is-small">' +
+      bubble('Put milk and eggs on the shopping list', 1) + bubble('Done. I added milk and eggs to Shopping.') + bubble(ASK, 1) + bubble(SAY) +
+      '</div></div>' + colBar() + '</div>';
+  }
+
+  /* The stage: the figure's half and the column. mw, mh: the room of the stage. o.buttons / o.rest / o.cc / o.chip / o.compact */
+  function stage(mw, mh, o) {
+    var colW = Math.max(320, Math.min(400, mw * .3)), halfW = mw - colW - 24;
+    var h = Math.round(Math.min(halfW * .86 / 1.17, mh * (o.fh || .56)));
+    var footH = o.buttons ? (o.compact ? 118 : 146) : 64;
+    var top = Math.max(84, Math.round((mh - footH - h) / 2 + 24));
+    var half = '<div class="half"><div class="half-head">' + head(o.state || 'Listening', halfW > 330, true) + '</div>' +
+      figure(h, top, o.fig || 'listening') + (o.cc ? cc() : '') +
+      (o.buttons ? foot(buttons()) : '<div class="start-line" style="top:' + (top + h + 28) + 'px">Tap or say “Hey Juno”</div>') + '</div>';
+    return half + stageCol();
+  }
+
+  /* Side bar and list column, from the approved components. */
+  function sidebar(rail, sel) {
+    var four = [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']];
+    var all = [['lists', 'Lists'], ['clip', 'Clipboard'], ['timer', 'Timers'], ['bell', 'Alerts'], ['gear', 'Settings']];
+    function it(a) {
+      return '<a class="row tap sb-item' + (a[1] === sel ? ' is-selected' : '') + '"><span class="sb-ic">' + ic(a[0]) + '</span><span class="row-main"><span class="row-title">' + a[1] + '</span></span></a>';
+    }
+    var search = rail ? '<span class="btn btn-quiet btn-icon rail-search" title="Search">' + ic('magnifying-glass') + '</span>'
+      : '<div class="field field-search">' + ic('magnifying-glass', 14) + '<span class="field-text"><span class="ph">Search areas</span></span></div>';
+    return '<aside class="sidebar glass' + (rail ? ' is-rail' : '') + '"><div class="sidebar-search">' + search + '</div><div class="sidebar-body">' +
+      '<div class="sidebar-group">' + (rail ? '' : '<div class="label">Your four</div>') + '<div class="list inset">' + four.map(it).join('') + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group">' + (rail ? '' : '<div class="label">All areas</div>') + '<div class="list inset">' + all.map(it).join('') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person" role="button" tabindex="0"><span class="who"><span class="avatar">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>';
+  }
+  function listColumn() {
+    function it(t, sub, sel) {
+      return '<a class="row tap lc-item' + (sel ? ' is-selected' : '') + '"><span class="row-main"><span class="row-title">' + t + '</span><span class="row-sub">' + sub + '</span></span></a>';
+    }
+    function grp(l, items) { return '<div class="lcol-group"><div class="label">' + l + '</div><div class="list inset">' + items.join('') + '</div></div>'; }
+    return '<div class="surface lcol"><div class="lcol-head"><span class="t-heading">Conversations</span><span class="btn btn-quiet btn-icon btn-sm" title="New conversation">' + ic('plus') + '</span></div>' +
+      '<div class="lcol-body">' +
+      grp('Today', [it('What is on the shopping list?', '12:31', 1), it('How long is left on the pasta timer?', '11:48')]) +
+      grp('Yesterday', [it('Put milk and eggs on the shopping list', '18:20'), it('Remind me to call Sam', '09:05')]) +
+      grp('Earlier this week', [it('Turn off the hall light', 'Monday'), it('What is the weather tomorrow?', 'Monday'), it('Add bread to Shopping', 'Sunday')]) +
+      '</div></div>';
+  }
+  /* The conversation in a readable column, with the chat bar at its foot. */
+  function threadView() {
+    return '<div class="thread"><div class="chat conv"><div class="divider word">Today</div>' +
+      bubble('What is on the shopping list?', 1) + bubble('Bread, milk and eggs.') + bubble('Add butter', 1) + bubble('Done. I added butter to Shopping.') +
+      bubble(ASK, 1) + bubble(SAY) + '</div></div>' + chatBar('Message Juno', 'c680');
+  }
+
+  /* ---------- frames ---------- */
+  function dev(W, H, z, cls, inner) {
+    return '<div class="dev backdrop light accent-tide ' + cls + '" style="width:' + W + 'px;height:' + H + 'px;zoom:' + z + '">' + inner + '</div>';
+  }
+  function cell(cp, html) { return '<div class="cell">' + html + '<div class="cp">' + cp + '</div></div>'; }
+  function size(W, H, what) { return W + ' × ' + H + (what ? ' · ' + what : ''); }
+
+  /* The call at 820 (the phone's call, wider) and its folded form. */
+  function callMedium() {
+    var h = 600;
+    return '<div class="fill">' + '<div style="position:absolute;left:0;right:0;top:44px;display:flex;justify-content:center">' + head('Listening · <span class="num">02:14</span>') + '</div>' +
+      figure(h, 190, 'listening') + cc() + foot(buttons()) + '</div>';
+  }
+  function foldMedium() {
+    var fold = '<div class="call-fold-dock c680" style="left:50%;right:auto"><div class="glass call-fold is-speaking"><span class="fold-face"><img src="' + FIG + 'face.webp" alt=""></span>' +
+      '<div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Speaking</span></span></div>' +
+      '<span class="level is-speaking"><i style="--h:40%"></i><i style="--h:90%"></i><i style="--h:60%"></i><i style="--h:100%"></i><i style="--h:50%"></i></span>' +
+      '<span class="rb rb-sm" title="Mute">' + ic('mic') + '</span><span class="rb rb-sm rb-end" title="End">' + ic('end') + '</span></div></div>';
+    return '<div class="fill">' + threadView().replace('class="thread"', 'class="thread under-fold"') + fold + '</div>';
+  }
+
+  /* The assistant screen: the figure alone, in the room beside the side bar. */
+  function assistantAlone(mw, mh, big) {
+    var h = Math.round(Math.min(mw * .85 / 1.17, mh * .56));
+    return '<div class="main"><div class="ccol">' + '<div style="position:relative;height:' + h + 'px;width:100%;flex:none">' + figure(h, 0, 'listening') + '</div>' +
+      '<div class="call-head" style="margin-top:var(--s-6);position:relative;z-index:2"><div class="call-id"><span class="call-name">Juno</span><span class="call-state"><span class="dot accent"></span><span>Listening</span></span></div></div>' +
+      '<div class="t-label t-2" style="margin-top:var(--s-2)">Tap or say “Hey Juno”</div></div></div>';
+  }
+
+  /* ---------- sections ---------- */
+  var sections = [];
+
+  /* 1 */
+  (function () {
+    var A = '<div class="frames">' +
+      cell(size(820, 1100, 'the call'), dev(820, 1100, .8, '', callMedium())) +
+      cell(size(820, 1100, 'the folded call'), dev(820, 1100, .8, '', foldMedium())) + '</div>';
+    var B = '<div class="frames">' +
+      cell(size(820, 1100), dev(820, 1100, .8, 'stage-room', stage(820, 1100, { buttons: 1, cc: 1 }))) +
+      cell(size(600, 900, 'the squeeze'), dev(600, 900, .8, 'stage-room', stage(600, 900, { buttons: 1, cc: 1 }))) + '</div>';
+    sections.push({ id: 's1', split: 1, q: 'At a medium width, is talking the call or the stage?', opts: [
+      ['A', 'The call until 1000', 'At 820 the call is the phone’s call, wider; Chat folds it into the thread, kept in a readable column.', A],
+      ['B', 'The stage from 600', 'The figure and the glass column from 600 up; at 600 the figure has 256 wide beside a column of 320.', B]] });
+  })();
+
+  /* 2 */
+  (function () {
+    var z = .54, o = { buttons: 1, cc: 1, compact: 1 };
+    var A = dev(1440, 900, z, 'compact', '<div class="main stage-room fill">' + stage(1440, 900, o) + '</div>');
+    var B = dev(1440, 900, z, 'compact pad', sidebar(1, 'Juno') + '<div class="main stage-room">' + stage(1440 - 24 - 56 - 8, 876, o) + '</div>');
+    var C = dev(1440, 900, z, 'compact pad', sidebar(0, 'Juno') + '<div class="main stage-room">' + stage(1440 - 24 - 216 - 8, 876, o) + '</div>');
+    sections.push({ id: 's2', q: 'On a personal screen, does the side bar stay during a call?', opts: [
+      ['A', 'No side bar', 'The stage has the whole window, as on the household tablet.', cell(size(1440, 900), A)],
+      ['B', 'A rail of icons', 'The side bar folds to a narrow rail; the stage sits beside it.', cell(size(1440, 900), B)],
+      ['C', 'The whole side bar', 'The full side bar stays at the left; the stage sits beside it.', cell(size(1440, 900), C)]] });
+  })();
+
+  /* 3 */
+  (function () {
+    var z = .7, rest = { rest: 1 };
+    var A = '<div class="frames">' +
+      cell(size(820, 1100), dev(820, 1100, z, 'pad', sidebar(0, 'Juno') + assistantAlone(820 - 24 - 240 - 8, 1076))) +
+      cell(size(1440, 900), dev(1440, 900, z, 'compact pad', sidebar(0, 'Juno') + assistantAlone(1440 - 24 - 216 - 8, 876))) + '</div>';
+    var B = '<div class="frames">' +
+      cell(size(820, 1100, 'the side bar is a rail'), dev(820, 1100, z, 'pad', sidebar(1, 'Juno') + '<div class="main stage-room">' + stage(820 - 24 - 64 - 8, 1076, rest) + '</div>')) +
+      cell(size(1440, 900), dev(1440, 900, z, 'compact pad', sidebar(0, 'Juno') + '<div class="main stage-room">' + stage(1440 - 24 - 216 - 8, 876, rest) + '</div>')) + '</div>';
+    sections.push({ id: 's3', split: 1, q: 'What is the assistant screen at a medium and a wide width?', opts: [
+      ['A', 'The figure alone', 'The figure large in the room, its name and state, and the one line on how to start. Nothing else.', A],
+      ['B', 'The stage at rest', 'The figure and the glass column are already there, so typing or speaking starts at once. No call buttons until a call runs.', B]] });
+  })();
+
+  /* 4 */
+  (function () {
+    var z = .7;
+    function chatA(W, H, cls, rail) {
+      var bar = sidebar(rail, 'Chat');
+      return dev(W, H, z, cls + ' pad', bar + '<div class="main">' + threadView() + '</div>');
+    }
+    function chatB(W, H, cls, rail) {
+      return dev(W, H, z, cls + ' pad', sidebar(rail, 'Chat') + listColumn() + '<div class="main">' + threadView() + '</div>');
+    }
+    var A = '<div class="frames">' + cell(size(820, 1100), chatA(820, 1100, '', 0)) + cell(size(1440, 900), chatA(1440, 900, 'compact', 0)) + '</div>';
+    var B = '<div class="frames">' + cell(size(820, 1100, 'the side bar is a rail'), chatB(820, 1100, '', 1)) + cell(size(1440, 900), chatB(1440, 900, 'compact', 0)) + '</div>';
+    sections.push({ id: 's4', split: 1, q: 'What is the chat at a medium and a wide width?', opts: [
+      ['A', 'One conversation', 'The side bar, then the one conversation with Juno in a column of readable width.', A],
+      ['B', 'A list of conversations', 'The side bar, a list of earlier conversations by day, then the thread. At 820 the side bar is the rail.', B]] });
+  })();
+
+  /* 5 */
+  (function () {
+    var z = .65, o = { buttons: 1, cc: 1, compact: 1, fh: .56 };
+    var A = dev(2560, 1440, z, 'compact stage-room', stage(2560, 1440, o));
+    var inner = '<div class="main stage-room" style="position:absolute;left:480px;top:270px;width:1600px;height:900px;overflow:hidden;border-radius:var(--r-xl);border:1px solid var(--line)">' +
+      '<div class="fill backdrop" style="z-index:0"></div><div class="fill" style="z-index:1">' + stage(1600, 900, o) + '</div></div>';
+    var B = '<div class="dev light accent-tide compact" style="width:2560px;height:1440px;zoom:' + z + ';background:var(--bg)">' + inner + '</div>';
+    sections.push({ id: 's5', split: 1, q: 'How does the stage fill a very wide screen?', opts: [
+      ['A', 'The stage fills the window', 'The column stays 400 wide against the right edge. The figure grows with the height of the window and stands in the middle of the room.', cell(size(2560, 1440), A), 'Suggested'],
+      ['B', 'The stage keeps a largest size', 'The stage stops at about 1600 wide and is centred, with the plain backdrop around it.', cell(size(2560, 1440, 'stage 1600 × 900'), B)]] });
+  })();
+
+  document.getElementById('page').innerHTML = sections.map(function (s) {
+    return '<section id="' + s.id + '"' + (s.split ? ' data-split="1"' : '') + '><h2>' + s.q + '</h2><div class="opts">' + s.opts.map(function (o, i) {
+      return '<div class="choice" id="' + s.id + o[0].toLowerCase() + '"><h3><span class="letter">' + o[0] + '</span>' + o[1] +
+        (o[4] ? '<span class="chip accent opt-chip">' + o[4] + '</span>' : '') + '</h3><p>' + o[2] + '</p>' + o[3] + '</div>';
+    }).join('') + '</div></section>';
+  }).join('');
+</script>
+</body>
+</html>

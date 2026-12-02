@@ -1,0 +1,315 @@
+# Standards and portability
+
+Which published standards a figure's files follow, what lives only in our
+own files, and how poses and clips are stored so that any engine can play
+them. Part of
+[the figure framework](README.md).
+
+Status: agreed by the owner. Nothing here is built yet. Details can still
+change while it is built. The checks below were run on 29 November
+2026, on the bee, the axolotl and the butterfly as exported that day, and
+run again the same day after the export was fixed (the axolotl from a
+scratch export of its model as it then stood).
+
+## Design
+
+- **The scripts in `figures/` only make the models.** Python and Blender
+  run on the build machine. Nothing in Python runs on a device. A device
+  reads only the exported files and the manifest. See
+  [the figures folder](../../../../figures/README.md).
+- **Posing is done in Rust, and three.js with three-vrm draws.** The
+  models and their poses follow published standards that any
+  implementation can read, and three-vrm reads them as they are.
+- **The posing comes from the Rust core.** The `figure` crate works out
+  the bones and the face's weights each frame and hands them to the
+  figure view in the web UI, which draws them. The crate runs in the page
+  as WebAssembly. See [the figure framework](README.md).
+- **Springs own the feelers, gills and tails.** Clips and drivers move
+  only the first bone of each such chain, as built, and the spring swings
+  the rest. three-vrm runs the springs.
+
+## What a figure is, in standard terms
+
+| File | Standard | What it holds |
+|---|---|---|
+| `<id>.vrm` | glTF 2.0 binary (GLB) with `VRMC_vrm` 1.0 and `VRMC_springBone` 1.0 | Bones, skin, meshes, morph targets, materials, the default texture; the humanoid bone map, expressions, look-at, the licence in VRM's meta; the springs |
+| `clips/<name>.vrma` | GLB with `VRMC_vrm_animation` 1.0 | One clip: rotations of the humanoid bones and the movement of the hips |
+| `<id>.glb` | Plain glTF 2.0 | The model again, with every clip on every bone, the extra bones too. A build output |
+| `figure.toml` | Ours | Tags, states, options, drivers, limits and facts about the clips |
+| `textures/*.png` | PNG | The butterfly's wing patterns that are not the default |
+
+**Conventions, in the standards' terms.** Metres. +Y up. The figure faces
++Z and its left hand is on +X, as VRM 1.0 asks. It stands on y = 0. The
+rest pose is VRM's T-pose. Nodes carry their bone's name, such as `hips`
+or `wing-fore.L.1`. Morph targets are named in `mesh.extras.targetNames`:
+a convention of Blender and three.js, not part of glTF itself.
+
+## The checks, 29 November 2026
+
+**Tools,** all run in a scratch directory, none from our own scripts:
+
+| Tool | Version | What it checks |
+|---|---|---|
+| Khronos glTF Validator | 2.0.0-dev.3.10 (npm `gltf-validator`, the latest tag) | Core glTF 2.0. It does not check VRM's extensions |
+| A Python reader using only the standard library | | Parses each GLB's JSON and binary chunks: nodes, rest transforms, skins, morph targets, animations, extensions |
+| Rust, the `gltf` crate | 1.4.1, rustc 1.100.1 | Opens every file; reads VRM's extensions as raw JSON through its `extensions` feature |
+| three.js with three-vrm and three-vrm-animation | three r187, three-vrm 3.6.0 | Reads the VRM and VRMA files under Node, without WebGL; plays the clips; sets expressions and gaze |
+| gltf-transform | 4.5.1 | `inspect` on every file |
+
+**The validator, per file, after the fixes:**
+
+| Files | Errors | Warnings | Infos |
+|---|---|---|---|
+| `bee.vrm`, `axolotl.vrm`, `butterfly.vrm` | 0 | 0 | 2: `VRMC_vrm` and `VRMC_springBone` cannot be validated |
+| `butterfly.glb`, written with `--debug-glb` | 0 | 0 | 2: the two end nodes are empty |
+| 38 `.vrma` files (12 bee, 12 axolotl, 14 butterfly) | 0 | 0 | 6 to 9: `VRMC_vrm_animation` cannot be validated, and the empty end and expression nodes |
+
+Before the fixes the `.glb` files warned that a skinned mesh was not at
+the root, and the butterfly's files had 9 primitives with UVs no texture
+used. No Khronos tool checks VRM's extensions; three-vrm and the VRM
+Add-on's own check (no errors, no warnings) did that.
+
+**The readers:**
+
+- **Rust, `gltf` 1.4.1: all 41 files open** (3 models, 38 clips). It reads
+  the VRM data as raw JSON: 19 humanoid bones, 18 preset expressions,
+  look-at by expression, 2, 7 and 2 spring chains, each with the hips as
+  centre and both collider groups, and the two colliders, a sphere and a
+  capsule; in the clips, the lookAt node.
+- **three-vrm under Node: every file loads and plays.** Each figure has
+  19 humanoid bones, 18 preset expressions (the bee also `bodySlim` and
+  `bodyRound`) and look-at by expression. The look-at origin lies between
+  the painted eyes' centres, to the millimetre: 0.575, 0.570 and 0.603 m
+  up. Setting `happy` and `aa` moves the morph weights. A target to the
+  left gives `lookLeft` 1. Every `.vrma` becomes a clip on its own figure,
+  and also on the other two: the bee's wave plays on the axolotl. Each
+  clip's part animation from the `.vrm` plays with it on the same mixer,
+  has the same length, and has no track on a humanoid bone. The faces
+  play from the clips: `think` gives `lookUp` 0.6 or 0.7, `asleep`
+  `blink` 1, `wind-down` `aa` 1 and `blink` 0.85 at its middle. The
+  springs turn 6, 15 and 6 joints; shaking the head for two seconds, no
+  swinging joint came nearer than 68 mm to the head's collider. It needed
+  one line of shim for the browser's `self`, and textures do not decode
+  without a browser.
+- **gltf-transform reads every file** and reports VRM's extensions as
+  unknown and optional.
+- **The same clip played two ways,** before the fixes: the `.glb`
+  animation on its own nodes and the `.vrma` through three-vrm gave the
+  same bones at the first frame, then drifted by up to 30 mm in a fast
+  wave, as the `.glb` clips started at 1/30 s. All clips now start at 0.
+- **Not tried:** other engines, such as Godot, Bevy with bevy_vrm1 and
+  UniVRM.
+
+**What the files hold:**
+
+| | Bee | Axolotl | Butterfly |
+|---|---|---|---|
+| Humanoid bones | 19: VRM's 15 required, chest, neck and both shoulders | 19 | 19 |
+| Extra bones | 11: four wings of one bone, two feelers of three, a stinger of one | 16: six gills of two, a tail of four | 14: four wings of two, two feelers of three |
+| End nodes of spring chains | 2 | 7 | 2 |
+| Joints in the skin | 32: the bones and the end nodes | 42 | 35 |
+| Meshes, primitives | 16 meshes (the figure and one per option group), 26 primitives | 1, 11 | 1, 10 |
+| Triangles in the file | 22,344, of which about 10,200 are drawn for one kind | 9,948 | 9,476 |
+| Materials, textures | 13, none | 11, none | 10, one (the default pattern) |
+| Expressions | 18 presets on 16 face shapes; `neutral` binds none; custom `bodySlim` and `bodyRound`, each on the 8 meshes it moves | 18 presets | 18 presets |
+| Springs | 2 chains (feelers), 6 joints turn | 7 chains (gills, tail), 15 joints turn | 2 chains (feelers), 6 joints turn |
+| Colliders | A sphere in the head, a capsule along the body | The same | The same |
+| Constraints, spring limits | None | None | None |
+| Material type | Plain glTF PBR; no MToon yet | The same | The same, the wings cut out (`MASK`) |
+| Size of the `.vrm` | 1.4 MB, was 2.8 MB, with sparse morph targets and the part tracks | 0.9 MB, was 2.4 MB | 1.5 MB, was 3.0 MB |
+| Clips | 12 `.vrma`, 12 part animations in the `.vrm` | 12, 12 | 14, 14 |
+
+- **Coordinates and rest pose are right.** The eyes lie at +Z, about 0.25
+  m in front of the head bone. The hands lie on ±X at shoulder height and
+  the legs hang straight. The meshes touch y = 0. All scales are 1.
+- **The meta is complete:** name, authors, the VRM licence URL,
+  commercial use by companies, changes and passing on allowed, credit
+  required, and CC BY-SA 4.0 as the other licence.
+- **The `.vrma` files** hold the 19 humanoid bones, rotations, and the
+  hips' movement, at 30 frames a second, and the clip's face: expression
+  tracks, and the gaze as the lookAt node's rotation. A pose, such as
+  `listen` or `stand`, is a clip of one frame.
+- **The part animations in the `.vrm`** hold the extra bones only, a
+  rotation track each, from 0 and as long as the `.vrma`. The `.glb` is
+  no longer written unless asked for.
+
+**Problems found,** and what became of them:
+
+1. **The look-at origin was at the feet:** `offsetFromHeadBone` had its
+   height negative. Fixed: it is now worked out from the eyes.
+2. **The `.glb` clips were one frame late** against the `.vrma` clips.
+   Fixed: every clip starts at 0.
+3. **A chain's last bone never swung.** Fixed: each chain ends in an end
+   node.
+4. **No colliders.** Fixed: a sphere in the head and a capsule along the
+   body, in every spring's collider groups.
+5. **The `.vrm` stored morph targets in full.** Fixed: sparse.
+6. **The butterfly's wing material carried the build machine's path.**
+   Fixed; no file holds `/home/` now.
+7. **The VRM Add-on 4.10.5 writes a VRMA's gaze as a moving target's
+   translation,** where VRM Animation 1.0 defines the lookAt node's
+   rotation; three-vrm rejects the file. Worked round: the export writes
+   the rotation itself. Its option to write glTF animations into the
+   `.vrm` writes every bone, humanoid ones too, from 1/30 s; the export
+   copies in the extra bones' tracks instead.
+8. **The `.vrma` bones have other local axes than the `.vrm` bones.** In
+   the clip files the hips are turned 90 degrees about x and the spine
+   runs along -z. VRM allows this. A reader must carry a clip over
+   through the rest poses in world space, as three-vrm does; copying
+   local rotations by bone name gives a wrong pose.
+
+## What is standard and what is ours
+
+| What | Where it is now | A standard that could carry it | Who supports that standard | Recommendation |
+|---|---|---|---|---|
+| Bones, skin, meshes, morph targets, materials | `.vrm` | glTF 2.0 | Every reader | Standard already |
+| Bone map, expressions, look-at, licence | `.vrm` | `VRMC_vrm` 1.0 | three-vrm, UniVRM, bevy_vrm1, the VRM Add-on | Standard already. Fix the look-at origin |
+| Springs | `.vrm`; the axolotl's manifest repeats them | `VRMC_springBone` 1.0 | The same | Keep them in the `.vrm` only. Drop the copy in the manifest |
+| Limits on swinging parts | Not built | `VRMC_springBone_limit` 1.0, marked complete | The VRM Add-on 4.10.5 writes it; three-vrm 3.6.0 reads it | Use it when the butterfly's wing tips swing |
+| The toon material | Not built; plain PBR now | `VRMC_materials_mtoon` 1.0 | The VRM Add-on writes it; three-vrm reads and draws it | Use it if a style that needs it is added later |
+| Humanoid clips | `.vrma` | `VRMC_vrm_animation` 1.0, marked complete | three-vrm-animation (checked); UniVRM, bevy_vrm1 | Standard already |
+| Part motion of a clip | `.glb` | glTF animations | Every reader | Move it into the `.vrm`. See the pose section below |
+| The face of each state | Manifest, `[state-faces]` | Expression tracks in the state's `.vrma` | The VRM Add-on writes them; three-vrm plays them | Move it into the clip |
+| The bee kinds' body shapes | Morph targets on 9 meshes; the manifest's `shapes` | VRM custom expressions, such as `bodySlim` and `bodyRound`, each binding all 9 meshes | Every VRM 1.0 reader | Move: a choice then sets an expression by name |
+| Which parts a choice shows | Manifest `show` and `optional`, by node name | `KHR_node_visibility`, ratified | Blender 5.3's exporter does not write it; three.js and the `gltf` crate do not read it; gltf-transform does | Keep ours. Node names are standard; revisit when readers catch up |
+| Colours of a choice | Manifest `textures` of each choice, by material name | `KHR_materials_variants`, ratified | Blender's exporter writes it; the VRM Add-on does not; the `gltf` crate and gltf-transform read it; three.js only through a plugin | Keep ours. Each colour, kind or pattern is one painted texture, and the add-on cannot write variants |
+| Wing patterns | `textures/`, named by the manifest; the default inside the `.vrm` | `KHR_materials_variants`, a material per pattern | As above | Keep ours. Only the chosen texture is loaded; ten in one file would add about 5 MB |
+| Opacity of a choice | Manifest `alpha` | `KHR_materials_variants` | As above | Keep ours, with the colours |
+| Drivers | Manifest | None fits. `KHR_animation_pointer` animates stored values, not computed motion; `KHR_interactivity` could, but nothing we use reads it | | Keep ours. State the axes in the file's terms, below |
+| Joint limits | Manifest `[limits]`, in Blender's axes | None for ordinary bones in glTF or VRM. Spring limits cover springs only; node constraints make a bone follow another | | Keep ours. State the axes in the file's terms, below |
+| Stress poses, allowed contacts, the clipping check | Python only | None needed | | Keep them in Python. They test the build and never ship |
+| Facts about a clip: loops, channels, drivers it sets | Manifest `[clips]` | None. glTF has no loop flag; `extras` would carry one but means nothing to other readers | | Keep them in the manifest. Drop `frames`, which the file already gives |
+| Gaze range, mouth shapes | Manifest `[look]`, `[mouth]` | VRM's look-at range maps and vowel presets | Every VRM reader | Drop the copies; read them from the `.vrm` |
+| Tags, states, options, depth, how it moves | Manifest | None. These are ours by nature | | Keep |
+| Material roles | Material names, and `extras` with a role, a colour and a path | Names are glTF; `extras` mean nothing to others | | Keep the names. Drop the path |
+| Licence | VRM meta and the manifest | VRM meta; `KHR_xmp_json_ld` for plain glTF readers, which Blender does not write | | Keep both, and keep them in step |
+
+**Axes in the file's terms.** The two figures' manifests use different
+axes: the bee's drivers name the bone's own axes, the axolotl's the
+figure's rest space in Blender. A reader should not need to know
+Blender. The design is:
+
+- **Extra bones** use the node's own local axes as stored in the `.vrm`.
+  Any glTF reader has them.
+- **Humanoid bones** use VRM's normalised frame: each bone at rest has no
+  rotation, +Y up, +Z forward, +X to the figure's left. That is the
+  space VRM Animation's clips are carried over in.
+- **Degrees from the rest pose,** the right side mirrored, as now.
+
+## How poses and clips are stored
+
+| Way | Files a figure | Who can play it | On our other figures | Parts | Face |
+|---|---|---|---|---|---|
+| 1. Plain glTF animations in the model file | 1 | Every glTF reader: three.js, Bevy, Godot, the `gltf` crate | Only while the bones' rest rotations match; never on an imported figure | Yes | Morph weights only, not VRM's expressions. three-vrm overwrites tracks on humanoid bones with its own pose |
+| 2. Animation-only GLBs, matched by node name | 1 and one a clip | Readers that bind tracks by name | As 1 | Yes | As 1 |
+| 3. VRM Animation for the humanoid and the face, glTF animations in the model file for the parts | 1 and one a clip | VRM readers carry the humanoid over; any glTF reader plays the parts | Humanoid: yes, checked. Parts belong to one figure anyway | Yes | VRM's expressions |
+| 4. VRM Animation only, the parts by drivers | 1 and one a clip | VRM readers, and our drivers | Yes | Only what a driver can describe | VRM's expressions |
+
+Today's files are way 3, with the parts in a separate `.glb`.
+
+**Recommended: way 3, tidied.**
+
+- **A clip has one name.** Its humanoid bones and its face are in
+  `clips/<name>.vrma`. Its parts are a glTF animation of the same name
+  inside `<id>.vrm`, holding only the extra bones. The VRM Add-on writes
+  glTF animations into the `.vrm` with an advanced option. Both start at
+  0 and have the same length.
+- **A pose is a clip of one frame.** `stand` and `listen` already are.
+- **The face of a state is in its clip,** as expression tracks: the eyes
+  up while thinking, closed while asleep.
+- **Drivers stay as set out in [figure data](figure-data.md):** motion
+  computed at run time, on the parts layer of [animation](animation.md).
+  They are not a way to store a pose.
+- **The separate `.glb` is not shipped.** It can stay as a build output
+  for review.
+
+**Why:**
+
+- **Each standard carries what it defines.** Nothing is invented, and
+  nothing is stored twice.
+- **Humanoid clips play on any VRM figure,** including imported ones, as
+  [character control](../voice/character-control.md) wants for its
+  library of shared clips. A wing track never fits another figure, so
+  storing it with the figure costs nothing.
+- **Any glTF reader plays the part tracks,** and any VRM reader the
+  humanoid and the face.
+- **Few files:** the model, and one small file a clip (9 to 46 KB).
+
+**Carrying a clip over.** A reader turns each rotation into the
+normalised frame through the rest poses in world space: the parent's
+rest rotation, times the key, times the inverse of the bone's own rest
+rotation. The hips' movement is scaled by the ratio of the two hips'
+heights. This is what three-vrm does, and what the `figure` crate must
+do. All three figures have their hips at 0.12 m.
+
+**Between our three figures,** a clip plays, but their reach differs:
+the bee's arm rises 50 degrees above level, the axolotl's 34. A
+clip made for one may pass through another's head. Each figure keeps
+its own clips first, and the check tool's movement test runs on any
+shared clip.
+
+## Drawing
+
+The figure is drawn with three.js and three-vrm in the web view of each
+client, as set out in [rendering](rendering.md). The files above already
+load and play in three-vrm. The first build task tries the figure in
+the web view, in Tauri 2 on the owner's Linux machine, before more is
+built on it. See
+[the desktop client](../clients/desktop.md#the-first-build-task).
+
+## Verified and assumed
+
+Verified on 29 November 2026, by running the tools above on the
+exported files:
+
+- Every `.vrm`, `.glb` and `.vrma` passes the Khronos glTF Validator
+  without errors. No Khronos tool checks VRM's extensions.
+- The `gltf` crate opens every file and reads VRM's extensions through
+  its `extensions` feature. three-vrm loads every model and plays every
+  clip without WebGL, also on the other figures. gltf-transform reads
+  every file.
+- The problems listed above, and that the fixes hold: the look-at origin
+  between the eyes, clips from 0 of one length, swinging chain tips,
+  colliders, sparse morph targets, no machine path, the gaze and faces in
+  the clips, the part tracks in the `.vrm` on extra bones only. Not fixed,
+  as VRM allows it: the other axes of the clip files.
+
+Verified on 29 November 2026, from specifications and source:
+
+- VRM 1.0: the model faces +Z, stands on y = 0, arms along X, uniform
+  positive scale; `offsetFromHeadBone` is in the head's space; the meta
+  requires a name, authors and the VRM licence URL. VRM Animation:
+  humanoid bones, expressions in a node's x translation, a look-at node;
+  the hips alone may move; no scale; nothing defined for other nodes;
+  three-vrm-animation reads only the humanoid, expression and look-at
+  tracks. From vrm-c/vrm-specification and three-vrm's source.
+- `VRMC_springBone_limit` and `VRMC_springBone_extended_collider` are
+  marked complete; three-vrm 3.6.0 reads both; the VRM Add-on 4.10.5
+  writes both, and MToon and node constraints. The add-on has no code
+  for `KHR_materials_variants`. It can write glTF animations and sparse
+  morph targets into a `.vrm` as advanced options; its own note says
+  sparse morph targets cannot be read by UniVRM 0.115 or older. From the
+  add-on's source.
+- `KHR_node_visibility`, `KHR_materials_variants`,
+  `KHR_animation_pointer`, `KHR_interactivity` and `KHR_xmp_json_ld` are
+  ratified. From Khronos's list of extensions.
+- Blender 5.3's glTF exporter writes `KHR_materials_variants` and
+  `KHR_animation_pointer`, and has an option to start every clip at 0;
+  it does not write `KHR_node_visibility`. From its source.
+- three.js reads `KHR_materials_variants` and `KHR_animation_pointer`
+  only through plugins named in its loader. The `gltf` crate 1.4.1 has
+  `KHR_materials_variants`, and neither of the other two.
+- Khronos's own extensions for characters, `KHR_character` and its
+  expressions, are still being written with the VRM Consortium; none is
+  ratified. From the Metaverse Standards Forum's slides of July 2026.
+
+Assumed:
+
+- That UniVRM reads our files. It was not run.
+- That three.js draws the figure fast enough in the web view of a tablet
+  of about five years old. Nothing was measured; the first build task
+  tries the figure in the web view first.
+
+## Open questions
+
+None at the moment.

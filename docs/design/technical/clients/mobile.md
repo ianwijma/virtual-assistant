@@ -42,18 +42,20 @@ which screen it opens on, in the settings of the app on that device.
   area, a single list such as Shopping, and later a screen of a module.
   The four are set per device, on that device. See
   [settings](../server/settings.md).
-- **The Overview is Notifications.** It has the same three sections as on
-  every device, with the assistant's card on top and no greeting. The
-  settled section is folded to one line with a count. A new notification
+- **The Overview is Notifications, at every width.** It has the same
+  three sections as on every device, with the assistant's card on top and
+  no greeting. On a household tablet it has no Settled section; see
+  [household tablet](household-tablet.md). The
+  settled section is open at every width, with a label for each day. A new notification
   enters the top of the list and stays there until it has been seen, also
   one that needs no answer. While another area is open, a dot on the
   Overview button shows that something new arrived. The model is in
   [notifications and routing](../server/notifications-and-routing.md).
-- **Talking is a call.** The figure has the whole screen, with Mute, Chat
-  and End. A line of text under the figure can be switched on with a
+- **Talking is a call.** The figure has the screen above the tab bar,
+  which stays, with Mute, Chat and End. A line of text under the figure can be switched on with a
   button, and the app remembers it. Chat folds the call into the
   conversation without leaving it. What an assistant shows pops up as a
-  sheet over the lower part of the screen. See
+  sheet low on the screen, with everything behind it dimmed. See
   [the clients](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it
   opens the item, with its whole content and where and when it was
@@ -76,11 +78,43 @@ which screen it opens on, in the settings of the app on that device.
 
 ## How it is built
 
-Native shells (Jetpack Compose on Android, SwiftUI on iOS) over the shared
-Rust core, joined by generated bindings (UniFFI). Official A2UI renderers
-exist for both. The blur on Android is drawn with the Haze library on
-Android 12 and later, with a flat tint on Android 11 and earlier. See
-[the clients](README.md).
+The UI is TypeScript, drawn with the shared component library, written
+in React, in the system web view of Android. The lowest version of
+Android the app supports is 13. Mainstream tablets sold since late 2022
+reached Android 13 or later (verified for Samsung and Xiaomi; assumed
+for Lenovo's promised updates). Amazon Fire tablets are not supported.
+What a screen shows is kept in the Rust core, and the UI only presents
+it, except short-lived state of a control, which lives in TypeScript. It
+is the Tauri 2 project that also builds the desktop client: one project
+for Linux and Android, and for iOS later. The Rust core runs natively
+inside it. See [the clients](README.md).
+
+Some parts stay native Kotlin on Android, whatever draws the screens.
+The voice service is its own piece in Kotlin over the Rust core, apart
+from the screens that Tauri draws. It covers:
+
+- listening with the screen off. The microphone foreground service must
+  already be running for this, since Android does not let an app start one
+  from the background;
+- kiosk mode;
+- notifications without Google's push: the app's own foreground service
+  holds one connection to the server. Android's Doze can pause it, so a
+  notification can arrive late while the phone is idle, and the server
+  sends what was missed on reconnect. UnifiedPush can come later. See
+  [notifications and routing](../server/notifications-and-routing.md#a-phone-with-the-app-closed);
+- sound routing, and the light sensor.
+
+The core has an entry point that works without the screens. Sound focus
+and sync in the background are Kotlin of our own too. The link between
+TypeScript and the Rust core is built and tested once and used in every
+client.
+
+Tauri offers none of these, and its team does not plan kiosk mode
+(Tauri issue 12634). See
+[Tauri 2 as the shell](../../../reference/tauri.md).
+
+The blur is CSS `backdrop-filter` in the system web view. How iOS is
+drawn is not yet looked into.
 
 ## Settings
 
@@ -98,11 +132,18 @@ available by then; until then a macOS build can be made in GitHub's CI.
 The project publishes its own builds for each platform. Someone who
 builds their own version publishes it themselves.
 
+**Notifications reach an iPhone through a small relay run by the
+project,** once iOS is built, after the first release. The relay sends a
+wake-up without content through Apple's push. The iPhone then fetches
+the notification from the home server itself, so the relay never sees
+what it says.
+
+**The project's own iOS build is published through the App Store under an
+additional permission** of the licence, under section 7 of the GPLv3,
+that allows distribution through app stores. The iOS build uses no
+dependency under the GPL that lacks such a permission. See
+[licensing](../licensing-and-hardware.md#licence).
+
 ## Open questions
 
-- The App Store's terms conflict with the GPL. How the project's own iOS
-  build is published is still to be worked out, before iOS is built.
-- How notifications reach a phone when the app is closed. To compare:
-  what works on Android without Google's push service, what iOS allows,
-  and accepting Google's and Apple's push services with a small relay if
-  one is needed. This is research still to do.
+None at the moment.

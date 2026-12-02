@@ -1,0 +1,66 @@
+/*
+  Every composed component, in one file to link. It brings the core
+  components with it. Each composed component has a file of its own
+  beside this one, with the same name as its example page.
+*/
+@import url("../core/core.css");
+
+/* Containers */
+@import url("card.css");
+@import url("sheet.css");
+@import url("leave-sheet.css");
+@import url("save-bar.css");
+
+/* Navigation */
+@import url("top-bar.css");
+@import url("tab-bar.css");
+
+/* Settings */
+@import url("page-head.css");
+@import url("settings-group.css");
+@import url("all-areas-sheet.css");
+@import url("side-bar.css");
+@import url("list-column.css");
+
+/* States */
+@import url("quiet-states.css");
+@import url("danger-section.css");
+
+/* Notifications */
+@import url("notification-card.css");
+@import url("notification-list.css");
+
+/* Talking */
+@import url("chat-bar.css");
+@import url("conversation.css");
+@import url("stage-column.css");
+@import url("call-header.css");
+@import url("call-controls.css");
+
+/* Tablet idle, set-up, accent */
+@import url("idle-shelf.css");
+@import url("setup-pane.css");
+@import url("accent-picker.css");
+@import url("colour-wheel.css");
+@import url("device-preview.css");
+
+/* Cards: email, note, feedback, media */
+@import url("email-card.css");
+@import url("note-card.css");
+@import url("feedback-preview.css");
+@import url("media-player.css");
+
+/* Admin */
+@import url("request-timeline.css");
+@import url("audit-log.css");
+@import url("image-gallery.css");
+@import url("character-card.css");
+
+/* Desktop launcher, people, timeline */
+@import url("launcher-head.css");
+@import url("launcher-results.css");
+@import url("launcher-foot.css");
+@import url("action-panel.css");
+@import url("clipboard-item.css");
+@import url("person-picker.css");
+@import url("timeline.css");

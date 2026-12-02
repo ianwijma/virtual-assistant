@@ -1,0 +1,52 @@
+/*
+  Notification list: the hub "Notifications", with three sections. See notification-list.html. On a narrow screen it is the Overview.
+  Needs attention, Being worked on, Settled. Within a section what needs an answer is first, then the newest. Settled is open at every
+  width, with a label for each day, and is kept for a month. Every item is a card (card.css): a touch lifts it into its sheet.
+  Parts:  .nl (the three sections, one under another)
+          .nl-sec (a section) with a .label (the core label; in Needs attention put a .dot.warning before the words, as the list column's
+             waiting group does) and a .list.float of rows, or a .nl-empty
+          .nl-day (a .label.day inside Settled: "Today", "Yesterday", a date)
+          .nl-empty (one sentence, the core .empty-line)  .nl-quiet (the sentence when all three sections are empty, centred in the list)
+          Items: the core card row, .row.row-float.card.tap. On a wide screen it sits in a plain page: add .card-plain. On a narrow screen
+          it floats as glass: add .glass. An item has one of these ends: .btn.btn-sm answer buttons (the first .btn-primary), a
+          running timer's .btn.btn-sm "Stop", or .row-time.
+          .nl-snz (the second line of a snoozed item: the small alarm icon, then "Reminder snoozed until 8:00"; the row is .is-dimmed)
+          the second line "Waiting to send" is the card's own, .card-wait with .is-waiting on the row
+          Settled rows are .is-dimmed (55%).
+  Wide:   .nl-page (the plain page that holds the list, beside the side bar; scrolls)  with a .pghead above the list
+          .nl-body (the list's width, at most --nl-w)
+  Refused change: .card.card-big in Needs attention with .nl-vs, two boxes (.nl-box: .nl-box-k the small word
+          "Yours" or "Stands", then the value) and an .actions row under them
+  Menu: the core .menu.glass-thick under the held or right-clicked row, and its "Move to" menu beside it
+  States: the row's own: .is-hover  .is-pressed  .is-focus (the focus ring inside the row; its keys are Enter, Ctrl D, Ctrl L)
+          .is-new  .is-dimmed  .is-waiting  .is-selected (the row a menu belongs to)
+  Local custom properties: --nl-w  the widest the list is on a wide page: s-16 ten times = 640
+*/
+.nl { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.nl-sec { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.nl-sec > .label { padding-left: var(--s-1); padding-right: var(--s-1); }
+.nl-sec > .label .dot { color: var(--warning); }
+.nl-sec > .list.float { gap: var(--s-2); }
+.nl-sec > .label.day { padding-top: var(--s-3); }
+.nl-sec > .label:not(.day) + .label.day { padding-top: var(--s-1); }
+.nl-empty { padding: var(--s-2) var(--s-1); }
+.nl-quiet { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; padding: var(--s-6); }
+
+/* A snoozed item's second line: the small alarm, then the words. */
+.nl-snz { display: flex; align-items: center; gap: var(--s-1); }
+.nl-snz svg.ic { width: var(--s-3); height: var(--s-3); flex: none; }
+.nl-snz > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* The wide page. */
+.nl-page { --nl-w: calc(var(--s-16) * 10); flex: 1; min-width: 0; padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2);
+  overflow: hidden; border-radius: var(--r-lg); }
+.nl-body { width: 100%; max-width: var(--nl-w); display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+.nl-page .pghead { padding-bottom: 0; }
+
+/* A refused change: the person's own value against the value that stands. */
+.nl-vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.nl-box { display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--control); min-width: 0; }
+.nl-box-k { font: var(--type-caption); letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.nl-box > :last-child { font: var(--type-body-strong); color: var(--text); }
+.card-plain.card-big { background: var(--control); }
+.card-big .nl-note { font: var(--type-label); color: var(--text-2); }

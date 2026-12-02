@@ -1,0 +1,67 @@
+/*
+  Set-up pane: one step of the first-run set-up. See setup-pane.html.
+  The same design for the admin panel's first run, a new device, the phone app and the voice page.
+  Parts:  .setup (the screen: the dots at the top, the pane centred under them; a container for the narrow form)
+          .setup-top (one row: .back at the start, .steps in the middle, an empty end of the same width; the back link is
+            left out on the first step and its room is kept, so the dots never move)
+          .setup-main (centres the pane in the room that is left)
+          .setup-pane (put .glass-thick on it) holding, from the top:
+            .icon-sym (the round symbol; the welcome has the whole figure instead)
+            .setup-title  .setup-lead (one sentence)
+            .setup-body (width of the pane; ONE of: fields in .field-wrap, a .choices group, or the .code boxes with .code-under)
+            .setup-alt (a quiet .link: "Why is this needed?", "I have no code")
+            .btn.btn-primary.btn-lg.btn-block (Continue: the one primary button of the step)
+          The welcome: .setup-pane.is-welcome with the whole figure, .setup-hello, the sentence and a .chip.pick for the language
+          .setup-words (the greeting in a few languages, faint, around the pane; for show; not on a narrow screen)
+  Forms:  .setup-pane.is-plain (put .surface on it, not glass) with Continue under it in .setup-go (the other choice; the approved pane keeps Continue inside it)
+  States: Continue off: .btn.is-disabled (until the step can go on)   Continue waiting: .btn.is-waiting
+          wrong or expired code: .code.is-error with .field-msg in .code-under (no motion on the page; the shake is in the films)
+          a chosen answer: .choice.is-selected
+  Narrow: under 380 wide the pane's padding takes s-4 instead of s-6 (a container query on .setup)
+  Local custom properties:
+          --pane-w    the widest the pane gets: 6 steps of s-16 roomy, 5 steps compact
+          --pane-pad  the space inside the pane (s-6, s-4 narrow)
+*/
+.setup { --pane-w: calc(var(--s-16) * 6); --pane-pad: var(--s-6);
+  container-type: inline-size; position: relative; display: flex; flex-direction: column; padding: var(--s-4) var(--s-3); min-height: 100%; }
+.compact .setup { --pane-w: calc(var(--s-16) * 5); --pane-pad: var(--s-5); }
+@container (max-width: 380px) { .setup-pane { --pane-pad: var(--s-4); } }
+
+.setup-top { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: var(--control-h-sm); padding: 0 var(--s-2); }
+.setup-top > .back { justify-self: start; }
+.setup-top .steps { grid-column: 2; }
+
+.setup-main { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-3); padding-top: var(--s-4); }
+
+.setup-pane { width: min(100%, var(--pane-w)); box-sizing: border-box; padding: var(--pane-pad); border-radius: var(--r-xl);
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-3); }
+.setup-title { font: var(--type-display); letter-spacing: -.02em; }
+.compact .setup-title { font: var(--type-title); }
+.setup-lead { font: var(--type-body); color: var(--text-2); margin-top: calc(var(--s-1) * -1); }
+.setup-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: left; margin-top: var(--s-1); }
+.setup-body .field-wrap { width: 100%; }
+.setup-body .code { justify-content: center; }
+.setup-body .code-under { justify-content: center; text-align: center; width: 100%; }
+.setup-grid { width: 100%; display: grid; grid-template-columns: 1fr calc(var(--s-16) + var(--s-6)); gap: var(--s-3); }
+.setup-grid .full { grid-column: 1 / -1; }
+.setup-pane .btn-block { margin-top: var(--s-1); }
+
+/* The choices as cards with a radio: a control ground and a hairline each, the chosen one in the accent. */
+.setup-pane .choices { gap: var(--s-2); }
+.setup-pane .choice { background: var(--control); border: 1px solid var(--line); }
+.setup-pane .choice:hover, .setup-pane .choice.is-hover { background: var(--control-hover); }
+.setup-pane .choice.is-selected { border-color: var(--accent); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control); }
+
+/* The welcome. */
+.setup-pane.is-welcome .figure { margin-bottom: var(--s-1); }
+.setup-hello { font: var(--type-display-xl); letter-spacing: -.04em; line-height: 1; }
+.compact .setup-pane.is-welcome .setup-hello { font-size: var(--s-16); }
+.setup-words { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.setup-words span { position: absolute; font-weight: 600; letter-spacing: -.02em; color: var(--text-3); white-space: nowrap; }
+.setup-pane { position: relative; z-index: 1; }
+@container (max-width: 560px) { .setup-words { display: none; } }
+
+/* The other choice: a plain pane, Continue under it on the backdrop. */
+.setup-pane.is-plain { background: var(--surface-tint), var(--surface); border: 1px solid var(--line); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; }
+.setup-go { width: min(100%, var(--pane-w)); }

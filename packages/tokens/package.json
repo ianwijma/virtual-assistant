@@ -1,0 +1,16 @@
+{
+  "name": "@heem/tokens",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./tokens.css": "./generated/tokens.css",
+    "./tailwind.css": "./generated/tailwind.css",
+    "./motion": "./generated/motion.ts"
+  },
+  "scripts": {
+    "generate": "cargo run -p heem-xtask -- tokens",
+    "typecheck": "tsc -p ."
+  }
+}

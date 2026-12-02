@@ -1,0 +1,21 @@
+[package]
+name = "heem-glass-trial"
+version = "0.0.0"
+description = "Temporary trial app: two ways of drawing frosted glass"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Deliberately standalone: not a member of the root workspace.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+tauri = { version = "2.13.0", features = [] }
+
+[lints.clippy]
+all = "warn"

@@ -2,13 +2,22 @@
 
 How devices and the server talk. Part of [the server design](README.md).
 
-Status: draft. The message set is not designed yet.
+Status: draft. The first messages are designed; the set grows while we build.
 
 ## Design
 
 - Every device holds one WebSocket connection to the server.
 - Message types live in the `protocol` crate, which every Rust binary
-  imports. Swift and Kotlin shells get them through generated bindings.
+  imports. The TypeScript UI gets them generated from Rust.
+- **There is one message interface to the server,** used by every client
+  and by the admin panel. There is no separate interface for admins.
+  Being an admin is a permission of the signed-in person, not another way
+  in.
+- **The server checks every message against what the sender may do,** the
+  person and the device together. A client cannot reach what its person is
+  not allowed, whatever the client shows. A client hides or greys out what
+  is not allowed as a courtesy only; the check is the server's. See
+  [identity and sharing](identity-and-sharing.md).
 - A device acts as a node of the server:
   - it **sends events up**, such as a copied item or a desktop
     notification;
@@ -61,9 +70,77 @@ Audio travels on the same connection as binary frames.
 
 Every command carries a number, and its result carries the same number.
 
+### The envelope
+
+Every control message travels in the same envelope, one JSON object
+with four fields:
+
+```json
+{"type":"session.hello","id":7,"re":3,"body":{}}
+```
+
+| Field | Holds |
+|---|---|
+| `type` | The message's name: the group and the message, with a dot between, such as `session.hello` |
+| `id` | A number the sender counts up on its connection |
+| `re` | The `id` of the message this one answers. Left out when it answers none. A command's result carries the command's number here |
+| `body` | The message's own fields |
+
+- A message of an unknown `type` is ignored, and so is an unknown field.
+- Each message is a Rust type that names its own `type`. There is no
+  central list, so every area adds its messages in its own file.
+- The message interface between a UI and the core uses the same
+  envelope.
+
+### The session messages
+
+- `session.hello` carries the protocol version as a major and a minor
+  number, the app's own version, the device's credential and its
+  capabilities.
+- The credential travels inside the hello, since a browser cannot add a
+  header to a WebSocket. A device that is not paired sends no credential.
+- `session.welcome` carries the server's protocol version and own
+  version, the household's name, and the device and the person the
+  connection belongs to.
+- "Update needed" is `session.update_needed` and says which side is
+  behind, the app or the server.
+- A change of capabilities during a connection is a message of its own,
+  `session.capabilities`. The record is described under
+  [the list of capabilities](#the-capability-record-on-the-wire).
+
+### Typed text and the reply
+
+- `voice.typed` carries the text and names the assistant.
+- The server sends the text of the conversation as `voice.text`: a
+  numbered line, who it is from (heard, typed or the assistant), the next
+  piece of text to add, and a mark when the line is complete.
+- A streamed reply is one line that grows piece by piece. The typed line
+  comes back the same way, so that every device shows it.
+- `voice.state` carries the state of the device with the flags muted,
+  winding down and a notification arrived.
+- `voice.closed` says the conversation has closed.
+- A conversation has no id of its own: a device is in one conversation at
+  a time.
+- A device is not told that a tool is called: it sees the reply, and the
+  tool's effect through sync.
+
+### Ids, positions and times
+
+- The id of a person, a device, an assistant or a list is a string the
+  server makes, with no meaning to the client.
+- A position in a log and a version are whole numbers.
+- A time is the number of milliseconds since 1 January 1970, UTC.
+
+### Sign-in and sync
+
+- The sign-in messages are in [pairing](pairing.md#the-messages).
+- The sync messages are in
+  [data and sync](data-and-sync.md#the-messages).
+
 ## What the messages must carry
 
-The shapes are not designed. What must be carried follows from the
+Only the first shapes are designed, see [the messages](#the-messages).
+What must be carried follows from the
 design. Approvals travel with Notifications and settings through Sync,
 since they are kept in the logs. Glance bars are a small group of their
 own.
@@ -147,9 +224,27 @@ own.
 The catalog version is one number. The server sends a device only
 components that its version knows.
 
+### The capability record on the wire
+
+- The record has one named yes-or-no field for each capability of the
+  list.
+- A field that is left out means no, so a new capability never breaks an
+  older side.
+- A2UI holds the catalog version in place of yes. Character holds how the
+  figure is shown, live or still.
+- Whether a device is personal or a household device is not a
+  capability: it is set at pairing.
+
 ## Open questions
 
-- Whether audio on the same connection is fast enough, or needs its own.
-  To be measured when the first voice device exists.
-- Whether JSON is fast enough for sync of large histories, or a compact
-  format is needed.
+- Whether audio on the same connection is fast enough, or needs a
+  separate audio connection, and whether JSON is fast enough for sync of
+  large histories, or a compact sync format is needed. To be measured
+  when the first devices exist.
+- Where does the admin panel keep its credential? It is a device of the
+  server, but it stores nothing in the browser.
+- What does a binary audio message carry beside the samples: which
+  stream it is, and for speech the clause it belongs to? The Voice loop
+  thread needs this.
+- How often is a ping sent, and after how long without an answer does a
+  connection count as lost?

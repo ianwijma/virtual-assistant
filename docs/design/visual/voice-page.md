@@ -10,10 +10,12 @@ folded into that of the app.
 ## Design
 
 - **The voice page comes after the first release.** The app for phones
-  and tablets is the first way to talk to an assistant, since a native
-  app can listen for the wake word, work in the background and draw the
-  character with the device's full power. The voice page is a quick way
-  to reach an assistant from a browser, and is added later.
+  and tablets is the first way to talk to an assistant, since a page
+  cannot listen in the background. The voice page is a quick way to reach
+  an assistant from a browser, and is added later.
+- **It is built from the same component library and core as the other
+  clients.** See [voice page](../technical/clients/web-voice.md) and
+  [clients](../technical/clients/README.md).
 - **It is not a design of its own.** It is the app's talking screen in a
   browser: the same call and stage, the same controls, the same set-up
   screen and the same reset in the settings.
@@ -29,12 +31,12 @@ folded into that of the app.
   reset from the page.
 - **The page is set up before it is used.** A browser that is not set up
   shows the choice screen first. The exception is a household that
-  allows any browser to reach its guest assistant: there a guest can
-  talk at once.
-- **An old tablet's browser gets the simpler glass and reduced motion.**
-  See [glass](glass.md) and [motion](motion.md).
-- **Where a guest can talk at once, a quiet link on the page leads to the
-  set-up.**
+  allows any browser to reach its guest assistant: there a guest gets in
+  without pairing. The microphone also needs HTTPS that the browser
+  trusts; without it the guest can type. See
+  [networking](../technical/server/networking.md).
+- **Where a guest gets in without pairing, a quiet link on the page leads
+  to the set-up.**
 - **On a wide screen the page is the stage,** as the one folding design
   gives.
 - **The set-up pane is the same third step as on any device.**

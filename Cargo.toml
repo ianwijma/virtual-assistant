@@ -1,0 +1,27 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/server", "xtask"]
+
+[workspace.package]
+version = "0.0.1-rc.3"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+async-trait = "0.1.92"
+futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
+heem-bridge = { path = "crates/bridge" }
+heem-core = { path = "crates/core" }
+heem-protocol = { path = "crates/protocol" }
+js-sys = "0.3.107"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tauri = { version = "2.13.0", default-features = false }
+ts-rs = "12.0.1"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
+
+[workspace.lints.clippy]
+all = "warn"

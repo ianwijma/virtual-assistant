@@ -1,0 +1,31 @@
+/*
+  All-areas sheet: the sheet the All button of the tab bar opens on a narrow screen. See all-areas-sheet.html.
+  It is the core sheet (.sheet-layer.is-call, .sheet-dim, .sheet.glass-thick, .sheet-head, .sheet-x, .sheet-scroll) with a grid of tiles.
+  Put .areas-sheet on the .sheet; the layer sits above the tab bar: --sheet-bottom: calc(var(--tab-bar-space) + var(--s-2)).
+  Parts:  .areas (the grid of tiles; three columns)
+          .area (a tile: a core .icon-box.l over the word)  the four on the bar: .icon-box.accent
+          a count: .icon-box.has-badge with a .count inside (core badge)  the area in the chosen slot (edit): .icon-box.is-selected
+          the header: .sheet-head with .t-heading.grow and one .btn.btn-quiet.btn-sm (Edit, or Done in edit mode)
+          browse mode: the X (.sheet-x) in the corner and room for it in the header; edit mode: .sheet-head.is-edit, no X, so no room is kept
+          scrolling: put the grid in .sheet-scroll; add .is-end where everything fits or the end is reached (core sheet)
+  Edit:   the tab bar is .tab-bar.is-edit with numbered slots and its dock .is-above-dim (tab-bar.css); the title says "Slot N"
+  States: .area takes .is-hover  .is-pressed  .is-focus beside the real pseudo-classes
+  Local custom properties:
+          --areas-cols  the number of columns (3; set on .areas)
+*/
+.areas-sheet { gap: var(--s-2); padding: var(--s-3); }
+.sheet-head.is-edit { padding-right: 0; }
+
+.areas { --areas-cols: 3; display: grid; grid-template-columns: repeat(var(--areas-cols), minmax(0, 1fr)); gap: var(--s-3) var(--s-2);
+  padding: var(--s-2) 0 0; /* room for a count that sits above its box, so the scroll area does not cut it */ }
+.area {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s-1); min-width: 0;
+  font: var(--type-label); color: var(--text); text-align: center; cursor: pointer; user-select: none;
+  transition: opacity var(--t-fast) var(--ease);
+}
+.area > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.area:hover .icon-box:not(.accent), .area.is-hover .icon-box:not(.accent) { background: var(--control-hover); }
+.area:hover .icon-box.accent, .area.is-hover .icon-box.accent { background: linear-gradient(color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent) 22%, transparent)), var(--glass-solid); }
+.area:active, .area.is-pressed { opacity: .7; }
+.area:focus-visible, .area.is-focus { outline: none; }
+.area:focus-visible .icon-box, .area.is-focus .icon-box { outline: var(--focus-ring) solid var(--accent); outline-offset: var(--focus-gap); }

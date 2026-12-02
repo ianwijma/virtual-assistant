@@ -1,0 +1,252 @@
+<!--
+  Board: the Lists area of the phone app, four designs of one screen (A rows, B tiles, C open cards, D chips on top).
+  Same sample content in all four. Built from the real components.
+  Nothing here is decided. See ../phone.md.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lists area: four designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<link rel="stylesheet" href="../mockups/mockup.css">
+<style>
+/* Layout only. Every part inside a frame is its real component. */
+.board { background: var(--bg); color: var(--text); padding: 20px; width: 1120px; box-sizing: border-box; }
+.board h1 { font: var(--type-display); letter-spacing: -.02em; margin: 0 0 4px; }
+.board > p { font: var(--type-body); color: var(--text-2); margin: 0 0 20px; max-width: 76ch; }
+.four { background: var(--bg); padding: 12px; display: grid; grid-template-columns: repeat(4, 236px); column-gap: 24px; width: fit-content; align-items: start; }
+.variant { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.variant h2 { font: var(--type-heading); margin: 0; }
+.variant h2 b { color: var(--accent); }
+.variant .cap { font: var(--type-label); color: var(--text-2); margin: 0; }
+.page-tools { margin-bottom: 12px; }
+
+.frame.pm { width: 236px; height: 640px; border-radius: 32px;
+  --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+  --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
+  --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+  --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+  --type-caption: 500 9px/12px var(--font-sans);
+  --top-inset: var(--s-3); }
+.frame.pm .row { padding-inline: 10px; gap: 6px; }
+.frame.pm .top-bar { --top-title-w: 46cqw; }
+.frame.pm .tab-all { flex: .75; }
+.frame.pm .tab { letter-spacing: -.02em; }
+.frame.pm .tab-div { margin-inline: 0; }
+.frame.pm .top-dock { top: 30px; }
+.sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
+.pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+.pb.tabs { padding-bottom: var(--tab-bar-space); }
+.pb > * { min-width: 0; max-width: 100%; flex: none; }
+
+/* shared bits */
+.frame.pm .row { --control-h: 32px; }
+.tile, .big { --control-h: 24px; --icon: 16px; }
+.lk { display: inline-flex; color: var(--text-2); }
+.kind { color: var(--text-2); }
+.lbl { margin-top: var(--s-1); }
+
+/* A */
+.a-new { color: var(--text-2); justify-content: center; }
+.a-new .row-main { flex: none; }
+
+/* B tiles */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); align-items: start; }
+.cols > div { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.tile { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; border-radius: var(--r-md); min-width: 0; }
+.tile-h { display: flex; align-items: center; gap: 4px; }
+.tile-h .t { font: var(--type-body-strong); flex: 1; min-width: 0; }
+.tile .check { padding: 0; gap: 6px; }
+.tile .check-t, .tile .txt { font-size: 11px; line-height: 14px; }
+.tile .txt { color: var(--text-2); }
+.tile .more { font-size: 10px; line-height: 14px; color: var(--text-2); }
+.fabwrap { position: absolute; right: 16px; bottom: calc(var(--tab-bar-space) - 2px); z-index: 4; }
+.fab { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; box-shadow: var(--shadow-2); }
+
+/* C open cards */
+.big { padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; border-radius: var(--r-md); }
+.big-h { display: flex; align-items: center; gap: 6px; }
+.big-h .t { font: var(--type-body-strong); flex: 1; min-width: 0; }
+.big .check { padding-inline: 0; }
+.big .quiet { font: var(--type-label); color: var(--text-2); padding: 2px 0 0 0; }
+.big .txt { font: var(--type-body); color: var(--text-2); }
+
+/* D chips */
+.chips { display: flex; gap: var(--s-2); overflow: hidden; flex: none; padding-top: 2px; white-space: nowrap; }
+.chips .chip { flex: none; }
+.chips .chip.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.d-head { display: flex; align-items: center; gap: 6px; }
+.d-head .lk { margin-inline-start: auto; }
+</style>
+</head>
+<body class="va">
+<div class="board light" id="board">
+<h1>Lists area: four designs</h1>
+<p>The screen that shows all of a person's lists and notes, drawn four ways with the same content. Nothing here is decided.</p>
+<div class="page-tools"><span class="set">Theme <button data-m="light" class="on">Light</button><button data-m="dark">Dark</button></span></div>
+
+<div class="four" id="four">
+
+<!-- A -->
+<div class="variant">
+  <h2><b>A.</b> Rows</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="label lbl">Household</div>
+      <div class="surface"><div class="list">
+        <div class="row tap"><i data-i="list-checks" class="kind"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">3 left of 8</span></span><span class="row-end"><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-moss">J</span></span></span></div>
+        <div class="row tap"><i data-i="list-checks" class="kind"></i><span class="row-main"><span class="row-title">Pantry</span><span class="row-sub">12 items</span></span><span class="row-end"><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-moss">J</span></span></span></div>
+        <div class="row tap"><i data-i="list-checks" class="kind"></i><span class="row-main"><span class="row-title">Packing for the trip</span><span class="row-sub">2 left of 9</span></span><span class="row-end"><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-moss">J</span></span></span></div>
+        <div class="row tap"><i data-i="pencil-simple" class="kind"></i><span class="row-main"><span class="row-title">Wifi code for guests</span><span class="row-sub">heem-guest · 4482-…</span></span><span class="row-end"><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-moss">J</span></span></span></div>
+        <div class="row tap"><i data-i="pencil-simple" class="kind"></i><span class="row-main"><span class="row-title">Remember: Sam's shoe size is 43</span><span class="row-sub">Saved by Juno</span></span><span class="row-end"><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span><span class="avatar sm accent-moss">J</span></span></span></div>
+      </div></div>
+      <div class="label lbl">Private</div>
+      <div class="surface"><div class="list">
+        <div class="row tap"><i data-i="list-checks" class="kind"></i><span class="row-main"><span class="row-title">Gift ideas</span><span class="row-sub">4 items</span></span><span class="row-end"><span class="lk"><i data-i="lock"></i></span></span></div>
+      </div></div>
+      <div class="surface"><div class="row tap a-new"><i data-i="plus"></i><span class="row-main"><span class="row-title t-2">New list</span></span></div></div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar"><span class="top-start"></span><span class="top-title">Lists</span><span class="top-end"></span></div></div>
+    <div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
+  </div>
+  <p class="cap">One quiet row per entry: kind icon, title, summary, and who shares it or a lock. A plain New list row at the foot.</p>
+</div>
+
+<!-- B -->
+<div class="variant">
+  <h2><b>B.</b> Tiles</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="cols">
+        <div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Shopping</span></div>
+            <span class="check"><span class="tick"></span><span class="check-t">Milk</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Eggs</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Olive oil</span></span>
+            <span class="check is-on"><span class="tick"><i data-i="check"></i></span><span class="check-t">Bread</span></span>
+            <span class="more">and 4 more</span></div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Wifi code for guests</span></div>
+            <span class="txt">heem-guest · 4482-…</span></div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Gift ideas</span><span class="lk"><i data-i="lock" data-s="14"></i></span></div>
+            <span class="check"><span class="tick"></span><span class="check-t">Scarf for Jo</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Board game</span></span>
+            <span class="more">and 2 more</span></div>
+        </div>
+        <div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Pantry</span></div>
+            <span class="check"><span class="tick"></span><span class="check-t">Rice</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Lentils</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Flour</span></span>
+            <span class="check is-on"><span class="tick"><i data-i="check"></i></span><span class="check-t">Pasta</span></span>
+            <span class="more">and 8 more</span></div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Remember: Sam's shoe size is 43</span></div>
+            <span class="txt">Saved by Juno</span></div>
+          <div class="surface tile"><div class="tile-h"><span class="t">Packing for the trip</span></div>
+            <span class="check"><span class="tick"></span><span class="check-t">Charger</span></span>
+            <span class="check"><span class="tick"></span><span class="check-t">Passports</span></span>
+            <span class="more">and 7 ticked</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="fabwrap"><span class="fab btn-primary"><i data-i="plus"></i></span></div>
+    <div class="top-dock"><div class="glass top-bar"><span class="top-start"></span><span class="top-title">Lists</span><span class="top-end"></span></div></div>
+    <div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
+  </div>
+  <p class="cap">Two columns of tiles of uneven height, as in Keep: the first items with their ticks, or the first lines of a note. A round add button floats over the tab bar.</p>
+</div>
+
+<!-- C -->
+<div class="variant">
+  <h2><b>C.</b> Open cards</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="surface big">
+        <div class="big-h"><i data-i="list-checks" class="kind"></i><span class="t">Shopping</span><span class="avatars"><span class="avatar sm photo"></span><span class="avatar sm accent-ember">S</span></span></div>
+        <span class="check"><span class="tick"></span><span class="check-t">Milk</span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></span>
+        <span class="check"><span class="tick"></span><span class="check-t">Eggs</span><span class="row-end"><span class="avatar sm accent-moss">J</span></span></span>
+        <span class="check"><span class="tick"></span><span class="check-t">Olive oil</span><span class="row-end"><span class="avatar sm photo"></span></span></span>
+        <span class="quiet">and 5 ticked</span>
+      </div>
+      <div class="surface big">
+        <div class="big-h"><i data-i="pencil-simple" class="kind"></i><span class="t">Wifi code for guests</span></div>
+        <span class="txt">heem-guest · 4482-9031-77. Scan the card on the router.</span>
+      </div>
+      <div class="surface big">
+        <div class="big-h"><i data-i="list-checks" class="kind"></i><span class="t">Packing for the trip</span></div>
+        <span class="check"><span class="tick"></span><span class="check-t">Charger</span></span>
+        <span class="check"><span class="tick"></span><span class="check-t">Passports</span></span>
+        <span class="quiet">and 7 ticked</span>
+      </div>
+      <div class="surface big">
+        <div class="big-h"><i data-i="list-checks" class="kind"></i><span class="t">Pantry</span></div>
+        <span class="check"><span class="tick"></span><span class="check-t">Rice</span></span>
+        <span class="check"><span class="tick"></span><span class="check-t">Lentils</span></span>
+        <span class="check"><span class="tick"></span><span class="check-t">Flour</span></span>
+        <span class="quiet">and 9 ticked</span>
+      </div>
+      <div class="surface big">
+        <div class="big-h"><i data-i="list-checks" class="kind"></i><span class="t">Gift ideas</span><span class="lk"><i data-i="lock" data-s="14"></i></span></div>
+        <span class="check"><span class="tick"></span><span class="check-t">Scarf for Jo</span></span>
+      </div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar"><span class="top-start"></span><span class="top-title">Lists</span><span class="top-end"></span></div></div>
+    <div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
+  </div>
+  <p class="cap">One column of large cards. A checklist shows what is left and can be ticked in place. Fewer entries fit; the rest scrolls.</p>
+</div>
+
+<!-- D -->
+<div class="variant">
+  <h2><b>D.</b> Chips on top</h2>
+  <div class="frame pm backdrop light accent-tide has-tab-bar">
+    <div class="sb"><span>9:41</span><span>●●●</span></div>
+    <div class="pb top-room tabs">
+      <div class="chips"><span class="chip on">Shopping</span><span class="chip">Pantry</span><span class="chip">Packing</span><span class="chip">Notes</span><span class="chip"><i data-i="lock" class="sm"></i>Gift ideas</span></div>
+      <div class="surface"><div class="list">
+        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Milk</span></span></span><span class="row-end"><span class="avatar sm photo"></span></span></div>
+        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Eggs</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div>
+        <div class="row check"><span class="tick"></span><span class="row-main"><span class="row-title"><span class="check-t">Olive oil</span></span></span><span class="row-end"><span class="avatar sm accent-moss">J</span></span></div>
+        <div class="row check is-on"><span class="tick"><i data-i="check"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Bread</span></span></span><span class="row-end"><span class="avatar sm accent-ember">S</span></span></div>
+        <div class="row check is-on"><span class="tick"><i data-i="check"></i></span><span class="row-main"><span class="row-title"><span class="check-t">Washing-up liquid</span></span></span><span class="row-end"><span class="avatar sm photo"></span></span></div>
+        <div class="row check"><i data-i="plus"></i><span class="row-main"><span class="row-title"><span class="check-t" style="color:var(--text-2)">Add an item</span></span></span></div>
+      </div></div>
+    </div>
+    <div class="top-dock"><div class="glass top-bar"><span class="top-start"></span><span class="top-title">Lists</span><span class="top-end"></span></div></div>
+    <div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>
+  </div>
+  <p class="cap">A row of chips, one per list, scrolling sideways. The chosen list's items sit right under it. The usual list is one touch closer.</p>
+</div>
+
+</div>
+</div>
+<script src="../components/lib/icons.js"></script>
+<script>
+  [].forEach.call(document.querySelectorAll('i[data-i]'), function (e) {
+    var s = e.getAttribute('data-s');
+    e.outerHTML = '<svg class="ic' + (e.className ? ' ' + e.className : '') + '"' + (s ? ' style="width:' + s + 'px;height:' + s + 'px"' : '') +
+      ' viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + ((window.ICONS || {})[e.getAttribute('data-i')] || '') + '</svg>';
+  });
+  function setMode(m) {
+    var b = document.getElementById('board');
+    b.classList.remove('light', 'dark'); b.classList.add(m);
+    [].forEach.call(document.querySelectorAll('.frame'), function (f) { f.classList.remove('light', 'dark'); f.classList.add(m); });
+    [].forEach.call(document.querySelectorAll('.page-tools button'), function (x) { x.classList.toggle('on', x.dataset.m === m); });
+    [].forEach.call(document.querySelectorAll('.tab-bar'), function (bar) {
+      var on = bar.querySelector('.tab.is-on'); if (!on) return;
+      var l = bar.querySelector('.tab-line') || bar.appendChild(Object.assign(document.createElement('i'), { className: 'tab-line' }));
+      var br = bar.getBoundingClientRect(), r = on.getBoundingClientRect(), w = l.offsetWidth;
+      bar.style.setProperty('--tab-line-x', (r.left - br.left - 1 + (r.width - w) / 2) + 'px');
+    });
+  }
+  [].forEach.call(document.querySelectorAll('.page-tools button'), function (x) { x.onclick = function () { setMode(x.dataset.m); }; });
+  var q = (location.search.match(/mode=(light|dark)/) || [])[1];
+  setMode(q || 'light');
+</script>
+</body>
+</html>

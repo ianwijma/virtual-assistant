@@ -27,18 +27,19 @@ Status: draft. Nothing here is built yet.
   runs the tools it calls and keeps what is remembered.
 - A **module** is a set of tools an AI agent can call. The features
   behind the tools are part of the system. Assistants are given modules.
-- Everything is written in Rust in one repository, with native shells only
-  where a platform needs them.
+- The core, the server and all logic are written in Rust. The UI is
+  TypeScript. It is one repository.
 
 ## Map of the documents
 
 | Area | Start here | Documents |
 |---|---|---|
 | Server | [server/README.md](server/README.md) | [protocol](server/protocol.md), [pairing](server/pairing.md), [data and sync](server/data-and-sync.md), [identity and sharing](server/identity-and-sharing.md), [notifications and routing](server/notifications-and-routing.md), [AI providers](server/ai-providers.md), [networking](server/networking.md), [feedback](server/feedback.md), [email](server/email.md), [clipboard](server/clipboard.md), [lists](server/lists.md), [timers](server/timers.md), [vault](server/vault.md), [settings](server/settings.md), [wallpapers](server/wallpapers.md), [approvals](server/approvals.md), [glance bars](server/glance-bars.md) |
-| Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md) |
+| Voice | [voice/README.md](voice/README.md) | [assistants](voice/assistants.md), [summoning](voice/summoning.md), [wake word](voice/wake-word.md), [speaker identification](voice/speaker-identification.md), [speech to text](voice/speech-to-text.md), [text to speech](voice/text-to-speech.md), [reply tags](voice/reply-tags.md), [character](voice/character.md), [character control](voice/character-control.md) |
 | Harness | [harness/README.md](harness/README.md) | [core](harness/core.md), [backends](harness/backends.md), [tools](harness/tools.md), [skills](harness/skills.md), [memory](harness/memory.md), [voice and background work](harness/voice.md), [research](harness/research.md) |
+| Figure | [figure/README.md](figure/README.md) | [figure data](figure/figure-data.md), [animation](figure/animation.md), [rendering](figure/rendering.md), [standards](figure/standards.md) |
 | Modules | [modules/README.md](modules/README.md) | None yet; the first five are named there |
-| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md) |
+| Clients | [clients/README.md](clients/README.md) | [desktop](clients/desktop.md), [mobile](clients/mobile.md), [admin panel](clients/web-admin.md), [voice page](clients/web-voice.md), [household tablet](clients/household-tablet.md), [the bridge](clients/bridge.md) |
 | Screens sent to devices | [a2ui.md](a2ui.md) | |
 | Project | | [repository layout](repository.md), [licensing and hardware](licensing-and-hardware.md), [design tokens and bundled assets](design-tokens.md) |
 
@@ -54,11 +55,14 @@ What some of these documents hold:
   household tablet.
 - [character](voice/character.md): the character as a system, the states
   and events that drive it, and what its configuration holds.
+- [figure framework](figure/README.md): how a figure is loaded, posed
+  and moved in the Rust core, and drawn with three.js and three-vrm in
+  the web UI.
 - [household tablet](clients/household-tablet.md): what is particular to
   a household tablet, such as the idle screen, glance bars, dark by light
   or by hours, and comfort settings.
 - [design tokens](design-tokens.md): the tokens source format, the
-  generator, the outputs per toolkit, and the bundled fonts, icons and
+  generator, the CSS output, and the bundled fonts, icons and
   sounds.
 
 How the system looks is in [the visual design](../visual/README.md).
@@ -68,15 +72,16 @@ How the system looks is in [the visual design](../visual/README.md).
 | Piece | First release | After it |
 |---|---|---|
 | Server | Linux, on ARM and x86 | macOS, to run it on a work computer |
-| Admin panel | Yes | |
+| Admin panel | Yes, with the core built for the browser, which proves that it builds and runs there | |
 | Voice page | | Comes after the first release, as the app's talking screen in a browser |
 | Desktop client | Linux, on X11 and Wayland | macOS, then Windows |
 | Phone and tablet app | Android | iOS, planned for from the start |
 | System features | Notifications, feedback, lists, timers and reminders, clipboard, new-email notifications, device control | Smart-home control, sealed data and a password manager, a children's role |
 | Speech | Local by default; Deepgram, ElevenLabs and Cartesia as cloud options; English | Other languages, speech on devices |
 
-There is no roadmap yet. The technical details are made clear first, and
-the build order is decided after that.
+There is no dated roadmap. The build order is in
+[the repository layout](repository.md#build-order), and it can change as
+we learn.
 
 ## Open questions
 

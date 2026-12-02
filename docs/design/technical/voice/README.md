@@ -30,6 +30,7 @@ Steps 1 to 3 are [summoning](summoning.md).
 | [speech-to-text.md](speech-to-text.md) | Turning speech into words |
 | [text-to-speech.md](text-to-speech.md) | Speaking an answer |
 | [reply-tags.md](reply-tags.md) | Metadata in a reply: character expressions, and staying awake for an answer |
+| [character-control.md](character-control.md) | How the character is controlled: by the AI model, the voice and the system |
 
 ## Rules for voice
 
@@ -44,10 +45,10 @@ Steps 1 to 3 are [summoning](summoning.md).
 - **Licences matter.** Every model and voice must allow use in hardware
   that is sold. See
   [licensing and hardware](../licensing-and-hardware.md).
-- **The first release has a gap.** Without the voice page, a tablet too
-  old for the app, and a guest who has only a browser, cannot talk to an
-  assistant by voice. The first release accepts this gap and says so,
-  since the voice page comes after it.
+- **The first release has a gap.** Without the voice page, a guest who
+  has only a browser cannot talk to an assistant by voice. The first
+  release accepts this gap and says so, since the voice page comes after
+  it.
 - **A screen is optional.** A device with a screen can also show the
   answer. A device without one gets it by voice. See [A2UI](../a2ui.md).
 
@@ -58,8 +59,11 @@ project works and is the starting point here. The detail is in
 [speech-to-text.md](speech-to-text.md) and
 [text-to-speech.md](text-to-speech.md).
 
-- **Local speech stack:** sherpa-onnx, for speech to text and for local
-  voices. It has a Rust interface and runs on Android and iOS.
+- **Local speech stack:** sherpa-onnx 2, for speech to text, finding
+  speech, the speaker match and the wake word. It has a Rust interface and
+  runs on Android and iOS. The local voices (Piper, Kokoro) are run
+  directly with `ort`, with espeak-ng making the phonemes, so that their
+  timings can be read. See [text to speech](text-to-speech.md#local-voices).
 - **Audio format:** 16 kHz, one channel, 16-bit, in 20 ms frames, sent as
   binary messages on the device's connection.
 - **Narrow, streaming interfaces:** each provider takes a stream and
@@ -77,13 +81,29 @@ Not taken over:
 
 - **Echo handling.** The earlier project compares the words it hears with
   the words it just spoke, and a reply that contains the wake word can
-  stop itself. Its voice boxes have no echo cancellation.
-- **Wake by transcription.** See [wake-word.md](wake-word.md).
+  stop itself. Its voice boxes have no echo cancellation. See
+  [echo](#echo).
+- **Wake by transcription as it was there.** Here the wake word part is
+  modular. See [wake-word.md](wake-word.md).
 
 ## Verified and assumed
 
 - The earlier project's pipeline was never run with a real microphone,
   speaker or small computer. Its numbers come from recorded audio.
+
+## Echo
+
+- **The shared Rust core cancels the device's own voice** with `sonora`
+  (BSD-3-Clause, a Rust port of WebRTC's echo cancellation). It is fed the
+  exact audio the device plays, so the same code runs on the desktop, the
+  phone and the tablet.
+- **Android's own echo cancellation is an option per device,** since its
+  quality depends on the maker.
+- **While the device speaks, "stop" needs a stricter match,** and text
+  that matches the reply being spoken is ignored.
+
+Assumed, needing a measurement on a tablet: that this hears "stop" while
+the device speaks.
 
 ## A timeline of every request
 
@@ -106,6 +126,6 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-- Echo: how a device ignores its own voice while it speaks and still
-  hears another voice, so that "stop" works. This is research still to
-  do.
+- What does a binary audio message carry beside the samples: which
+  stream it is, and for speech the clause it belongs to? The Voice loop
+  thread needs this.

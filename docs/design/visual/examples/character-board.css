@@ -1,0 +1,38 @@
+/* Shared layout of the character boards. */
+body { margin: 0; }
+.page { max-width: 1240px; margin: 0 auto; padding: 4px; }
+.page h1 { font: var(--type-heading); margin: 0 0 2px; }
+.page h2 { font: var(--type-heading); margin: var(--s-4) 0 2px; }
+.page .lead { font: var(--type-label); color: var(--text-2); margin: 0 0 var(--s-3); max-width: 80ch; }
+.grid { display: grid; gap: 12px; }
+.g3 { grid-template-columns: repeat(3, 1fr); }
+.g4 { grid-template-columns: repeat(4, 1fr); }
+.g6 { grid-template-columns: repeat(6, 1fr); }
+.tile {
+  border-radius: 20px; overflow: hidden; outline: 1px solid var(--line); outline-offset: -1px;
+  background:
+    radial-gradient(120% 80% at 50% 0%, light-dark(#EDF1F7, #2A2F3B) 0%, transparent 70%),
+    light-dark(#C9D2E0, #171A21);
+}
+.tile.on-dark { color-scheme: dark; color: var(--text); background: radial-gradient(120% 80% at 50% 0%, #2A2F3B 0%, transparent 70%), #171A21; }
+.tile.on-light { color-scheme: light; color: var(--text); background: radial-gradient(120% 80% at 50% 0%, #FFFFFF 0%, transparent 70%), #E6EAF1; }
+.tile canvas { display: block; width: 100%; }
+.tile .views { display: grid; grid-template-columns: 3fr 2fr; align-items: end; }
+.tile canvas.full { aspect-ratio: 3 / 4; }
+.tile canvas.close { aspect-ratio: 1 / 1; margin-bottom: 18%; }
+.tile canvas.one { aspect-ratio: 4 / 5; }
+.tile canvas.head { aspect-ratio: 1 / 1; }
+.cap { padding: 0 var(--s-3) var(--s-3); display: flex; flex-direction: column; gap: 2px; }
+.cap b { font: var(--type-label); font-weight: 600; }
+.cap span { font: var(--type-caption); color: var(--text-2); }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--s-3); align-items: center; }
+.pick i { font: var(--type-caption); font-style: normal; color: var(--text-2); margin-right: 4px; }
+.pick button {
+  font: var(--type-label); color: var(--text); background: var(--control); border: 0; border-radius: 999px;
+  padding: 6px 12px; cursor: pointer;
+}
+.pick button.on { background: var(--accent); color: var(--on-accent); }
+@media (max-width: 760px) {
+  .g3 { grid-template-columns: 1fr; }
+  .g4, .g6 { grid-template-columns: repeat(2, 1fr); }
+}

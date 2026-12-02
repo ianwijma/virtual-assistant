@@ -17,7 +17,9 @@ our own look, not that of the desktop it runs on. See
 
 A computer can hold more than one account. A person switches between them
 with a passcode, which is also asked for when the client starts and when
-the computer is unlocked. The accounts can belong to different people in the
+the computer is unlocked. A person may choose to keep their account
+unlocked, so that the passcode is not asked at each unlock; this is off
+by default. The accounts can belong to different people in the
 household, or to one person on different servers, such as a home server
 and a work server. See
 [identity and sharing](../server/identity-and-sharing.md).
@@ -74,8 +76,15 @@ recent use weighs is settled while building. Suggestions that follow
 what the person is doing may come later.
 
 Talking to an assistant is an action like any other, chosen from the
-list. It has no shortcut at first. Tab is not its key, since Tab moves
-between the chips.
+list. Its "Talk" row has no key of its own at first. Tab is not its key,
+since Tab moves between the chips. Apart from that row, push-to-talk with
+a global shortcut is the default way to start talking. No keys are set
+for it at first. Where the desktop lets an application register a
+global shortcut, a person chooses them in the settings of the client. On
+desktops that do not, the settings show the command to bind in the
+desktop's own keyboard settings. See [Linux desktops](#linux-desktops)
+and
+[summoning](../voice/summoning.md#ways-to-start-talking-on-a-desktop).
 
 ### Keys
 
@@ -175,33 +184,78 @@ open the launcher, the settings, the state of the connection, and quit.
 ## Glass over the desktop
 
 The launcher is clear glass over whatever is behind it. How it blurs the
-real desktop depends on the toolkit and the desktop. See
-[glass](../../visual/glass.md).
+real desktop depends on the desktop. See [glass](../../visual/glass.md).
 
-- **Blur behind a surface** is drawn by Slint from version 1.19, in two of
-  its renderers only. Which two is to be confirmed in the build.
-- **On Linux the real desktop behind the window** is blurred where the
-  desktop supports the Wayland protocol `ext-background-effect-v1`. KDE,
-  GNOME, Hyprland, COSMIC and niri support it, and Sway does not. Slint's
-  window library does not use the protocol yet, so the client needs a
-  small piece of Wayland code of its own.
-- **Where the desktop cannot blur,** such as under Sway and on most of X11,
-  the launcher shows our own backdrop at first. A person can switch on
-  see-through without blur.
-- **On macOS and Windows 11** the `window-vibrancy` library asks the
-  system for the effect. These come after the first release.
+- **Blur inside the window is drawn by one canvas** that draws our
+  backdrop, the figure and the blurred area under each glass panel, on
+  the graphics card. CSS `backdrop-filter` is not used for the glass in
+  the Linux desktop client: WebKitGTK draws it on the processor, and on a
+  transparent window with an NVIDIA card it is unreliable. Glass over page
+  content, such as a menu over a list, gets a thicker tint and no blur,
+  because a canvas cannot read the page's other content in WebKitGTK. The
+  weaker form of the glass is accepted for now: the flat tint where the
+  blur fails. It is looked at again after the first builds. The figure
+  has no simpler form; the same figure is drawn everywhere. See
+  [the first build task](#the-first-build-task).
+- **On Linux the real desktop behind the window** is blurred by a small
+  crate of our own that asks the desktop for it, following the Tauri app
+  Waypoint (Apache-2.0). It takes GTK's own Wayland surface and asks
+  through `ext-background-effect-v1`, then through KDE's blur protocol,
+  and on X11 under KDE through the KDE window property. Tauri does not
+  offer it. The protocol is offered by GNOME 51, KWin 6.7, COSMIC 1.11,
+  Hyprland 0.57 and niri 26.04, and not by Sway (verified from
+  documentation). Nobody has confirmed a working blur this way, so the
+  first build shows it (assumed). Where it works, the launcher is
+  see-through and does not show our own backdrop.
+- **Where the desktop cannot blur,** such as under Sway and on most of
+  X11, the launcher shows our own backdrop. On Pop!_OS 22.04, the owner's
+  machine (GNOME 42 on X11), no blur exists, so the launcher shows our own
+  backdrop there. A person can switch on see-through without blur.
+- **On macOS and Windows 11,** which come after the first release, the
+  blur is Tauri's built-in window effects: macOS's standard blurred
+  window material, and Acrylic on Windows 11. Acrylic redraws badly while
+  a window changes size.
 - **The glass stays as designed over any desktop.** Text can be hard to
   read over some windows, and that is accepted for now. Thickening the
   glass by what is behind it comes after the first release, if the client
   can find out how bright the windows are. That is a question in
   [glass](../../visual/glass.md#open-questions).
 
+## Linux desktops
+
+The desktop client does these things itself on X11, which the owner's
+Pop!_OS 22.04 uses: the global shortcut, watching the clipboard, its own
+notification windows at the top right, window control, and finding the
+screen that holds the pointer. On Wayland each is different:
+
+| Thing | On Wayland |
+|---|---|
+| Global shortcut | The GlobalShortcuts portal, on KDE, GNOME 48 and later, and Hyprland. Elsewhere (COSMIC, Sway, older GNOME) a command that the person binds in the desktop's own settings |
+| Watching the clipboard | The data-control protocol, on KDE, Hyprland, Sway and niri; on COSMIC only when switched on |
+| The stack of notification cards | Layer-shell, on KDE, Hyprland, Sway, niri and COSMIC |
+| Window control | Each desktop's own protocol or scripts |
+| The screen that holds the pointer | Asking the desktop which screen has focus |
+
+- **On GNOME with Wayland,** none of clipboard watching, window control or
+  placement is open to an app. So we ship our own GNOME Shell extension
+  for them, with a good way to install it from the app. A desktop client
+  without clipboard history is broken.
+- **The extension supports every GNOME version the client runs on,**
+  those before GNOME 45 as well as 45 and later. The two need separate
+  builds of the extension, since the format changed in GNOME 45. The
+  app unpacks the fitting build into the person's extensions folder,
+  enables it, and asks the person to log out once, which Wayland needs.
+  The extension and the app talk over D-Bus.
+- **Until the extension is there,** GNOME shows the system's own
+  notifications.
+
 ## Requirements
 
 - **Speed is the key property.** It starts fast, and everything we control
   feels instant. Only AI, background work and outside services may take
   longer. See the speed targets below.
-- **Scale.** Lists of hundreds of thousands of items, with fast search.
+- **Scale.** Long lists, such as hundreds of thousands of items, with
+  fast search. The numbers are examples.
 - **Setup.** A light first-run setup that infers as much as possible from
   the machine. It uses the same panes as every new device. See
   [pairing](../server/pairing.md).
@@ -227,30 +281,97 @@ waiting.
 With the server down, it keeps working from its cache, read-only for
 server data.
 
-## Toolkit
+## The UI
 
-Slint, under GPLv3. The first build task is a list of 100,000 items,
-limited to two days, with a written pass or fail threshold. If it fails,
-the fallback is iced, which lacks accessibility for now.
+The UI is TypeScript, drawn with the shared component library, in a
+Tauri 2 window. The Rust core runs natively inside the Tauri project,
+which is also the phone and tablet app. See [the clients](README.md).
+On Linux Tauri draws with the system's web engine, WebKitGTK. Electron
+is a possible fallback on the Linux desktop; it can still run the Rust
+core.
+
+## The first build task
+
+The first build task is a trial app, `apps/glass-trial`: the launcher
+with the glass and the figure, in Tauri 2 on the owner's own Linux
+machine. Its aim is to see the weaker form of the glass and the figure
+before more is built on it. A long list is part of the task too. The
+owner's machine has the oldest WebKitGTK of the distributions checked,
+2.50.4, which looks frozen.
+
+CI builds the trial and publishes it as a release candidate on GitHub's
+releases page with every release candidate. The owner downloads it from
+there and runs it.
+
+The trial draws the glass in two ways on the same scene, also over the
+figure: CSS `backdrop-filter`, and one canvas. The canvas is the one
+used; see [Glass over the desktop](#glass-over-the-desktop).
+
+The figure is drawn with three.js and `@pixiv/three-vrm`, as in every
+client. See [the figure framework](../figure/README.md).
+
+The list's size, 100,000 items, is an example and not a requirement. It
+may be lowered now that the UI is a web UI.
 
 ## Verified and assumed
 
-Verified on 28 November 2026, from the toolkits' own documentation and
-the protocol's:
+Verified on 28 and 29 November 2026, from documentation, source code and
+issue trackers:
 
-- Slint draws a blur behind a rectangle from version 1.19, in two of its
-  renderers.
 - The Wayland protocol `ext-background-effect-v1` is supported by KDE,
-  GNOME, Hyprland, COSMIC and niri, and not by Sway. Slint's window
-  library does not use it yet.
-- `window-vibrancy` serves Windows 11 and macOS, under the MIT and
-  Apache 2.0 licences.
+  GNOME, Hyprland, COSMIC and niri, and not by Sway.
+- WebKitGTK blurs on the processor (WebKit bug 240865). On a transparent
+  window with an NVIDIA card it is unreliable, and the workaround for the
+  blank window switches the blur off (WebKit bug 303811).
+- Tauri's own global-shortcut plugin is X11 only. The portal works on
+  GNOME 48, KDE and Hyprland.
+- WebGL 2 can fall back to software drawing with no error, and the page
+  cannot read which card it has.
+- One Tauri app, Waypoint, blurs the desktop behind its window from Rust
+  (pull request 181, October 2026). It is not confirmed as tested on KDE.
+- An empty Tauri app on Linux starts in 0.7 s and uses about 250 MB at its
+  peak, by Tauri's own benchmark.
+
+Verified on 2 December 2026, on the owner's machine (Pop!_OS 22.04,
+GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
+
+- A see-through (transparent) Tauri window works there: the desktop shows
+  around the launcher.
+- CSS `backdrop-filter` blurs the figure's WebGL canvas there.
+- That page ran at 60 frames per second (95th percentile frame time
+  17 ms), and the trial read 624 ms from the start of the program to just
+  after its first frame.
+
+Verified on 2 December 2026, on the same machine, with release candidate
+v0.0.1-rc.3:
+
+- With the see-through background on, the applications behind the trial
+  stayed sharp in both ways of drawing. Only what the window itself
+  draws was blurred.
+- The owner found that the canvas glass looks better than the CSS glass
+  on our own elements.
 
 Assumed, needing a build to confirm:
 
-- Slint meets the speed target with 100,000 items.
+- The speed of the canvas glass on a real graphics card is not measured.
+  Which graphics card the owner's machine has is not known; WebKit hides
+  its name.
+- The launcher appears within 100 ms and its results update within 50 ms
+  over a long list, such as 100,000 items.
 - The blur is fast enough within the 100 ms of the launcher.
 - X11 can blur behind a window only under KDE.
+- The crate that asks the desktop for the blur works. Nobody has confirmed
+  it.
+
+Verified from documentation on 30 November 2026:
+
+- GNOME 45 moved extensions to ES modules, and one extension cannot
+  serve both sides of that change. An extension loads in the next
+  session. See
+  <https://gjs.guide/extensions/upgrading/gnome-shell-45.html>,
+  <https://blogs.gnome.org/shell-dev/2023/09/02/extensions-in-gnome-45/>.
+- The Kando project ships an extension with its app this way. See
+  <https://github.com/kando-menu/gnome-shell-integration>.
 
 ## Speed targets
 
@@ -260,19 +381,17 @@ are not gates.
 | Moment | Target |
 |---|---|
 | The launcher appears after its shortcut | 100 ms |
-| Results update after a key press, over 100,000 items | 50 ms |
+| Results update after a key press, over a long list, such as 100,000 items | 50 ms |
 | Cold start of the client | 1 second |
 
 ## Open questions
 
-- How do notifications, clipboard access, global hotkeys and window
-  control work across Linux desktops on X11 and Wayland? This is research
-  still to do, and the limits on Wayland are a known risk. It includes
-  two things that Wayland keeps from an ordinary window: placing the
-  stack of notification cards at the top right, and knowing which screen
-  holds the pointer.
-- How does our own Wayland code reach the window that Slint makes, to ask
-  for the blur behind it, and can it be made to work in the renderers that
-  have the blur? This is for research.
-- Does the desktop of the owner's machine, from before COSMIC, support
-  the protocol at all? This is for research.
+- Reading: a desktop that always listens does so only while the computer
+  is unlocked. Where a computer holds several accounts, the passcode is
+  asked at each unlock, unless a person chooses to keep their account
+  unlocked, which is off by default.
+- Reading: "the canvas effect looks way better on our own elements"
+  means that the owner chose the canvas for the glass on Linux. "If the
+  operating system supports blurring behind the window, we should be
+  see-through; where it does not, we show our own background" is what
+  the design already says, so nothing changed there.

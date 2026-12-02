@@ -1,0 +1,360 @@
+# DRAFT. The manifest of the bee, written while the figure framework is
+# a proposal (docs/design/technical/voice/character-control.md and
+# docs/design/technical/figure/). Fields marked "addition" are not in those
+# documents yet; they are what this figure needed. Numbers come from
+# figures/bee/build.py; keep the two in step. The [limits] section is
+# written by the export (common/manifest.py) between its two marker lines.
+
+format = 1
+id = "bee"
+name = "Bee"
+version = "0.2.0"
+licence = "CC-BY-SA-4.0"
+model = "bee.vrm"
+parts = ["arms", "legs", "wings", "feelers"]
+moves = "walk"                 # it walks, and can also hover as a tag of its own
+depth = [0.6, 1.0]
+
+# addition: meshes in bee.vrm besides the figure itself ("bee"). Each is
+# hidden unless the chosen option's choice shows it. The ruff and the
+# stinger are in "bee" itself, shown or tucked into the body by the custom
+# expressions bodyRuff and bodyNoStinger (R2-06), so a kind draws the bee
+# and one wing mesh.
+optional = ["wings-clear", "wings-long", "wings-short",
+            "acc-flower", "acc-crown", "acc-scarf", "acc-pollen"]
+
+# Three materials (rendering.md's budget): "body" (one painted texture per
+# kind: head, body with its stripes, arms, legs, feelers, face patch, blush,
+# ruff, stinger and the accessories' colours), "face" (a 64 px atlas of the
+# face's flat colours, the same for every kind) and "wing" (a texture with
+# alpha per kind: pane, rim and veins). The textures are painted by
+# figures/bee/build.py into out/bee/textures/; the default kind's are in
+# bee.vrm.
+
+# The mouth shapes are the VRM vowel presets in bee.vrm; loudness drives "aa".
+# They add onto every mood's mouth: no expression mutes the mouth, and only
+# the closed-eye ones (happy and the custom yawn) stop blinking.
+# Moods crossfade directly: every mix of two is a drawn in-between (the
+# highlights stay until the lid covers them, an open mouth keeps its tongue
+# until it is nearly closed), so the runtime needs no sequencing rule.
+# A blink closes the eye whatever else is on (moods, looks): the blinks
+# blend look-at out (overrideLookAt "blend": the player scales the look-at
+# expressions by 1 - blink), and the face closes cleanly over every mood.
+# Gaze is VRM look-at by expression; its range and origin are in bee.vrm.
+#
+# addition: the pointing mitten. Custom expressions handPointLeft and
+# handPointRight in bee.vrm close that hand's mitten into a soft fist with
+# one round pointing lobe. A pointing gesture sets the one for the pointing
+# hand to 1.0 while it points (like any expression, eased in and out).
+
+[look]
+by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
+
+# ---------------------------------------------------------------- tags
+
+[[tag]]
+name = "smile"
+does = "Smiles warmly, eyes open"
+when = "Something is pleasant, or you are thanked"
+kind = "expression"
+expression = "smile"           # a custom expression in bee.vrm: open eyes pushed up by the cheeks, mouth corners up
+weight = 1.0
+
+[[tag]]
+name = "laugh"
+does = "Laughs with its eyes shut tight"
+when = "Something is funny"
+kind = "reaction"
+expression = "happy"           # the closed-eye laugh, at full weight only
+weight = 1.0
+computed = "laugh-shake"       # the chest's quick shake, from animation.md
+fallback = "smile"
+
+[[tag]]
+name = "surprised"
+does = "Looks surprised, eyes wide and mouth round"
+when = "Something unexpected happens"
+kind = "expression"
+expression = "surprised"
+set = { feeler-twitch = 1.0 }  # addition: an expression may also set a driver
+hold = 1.5
+
+[[tag]]
+name = "sad"
+does = "Looks sad"
+when = "Sharing bad news, or something went wrong"
+kind = "expression"
+expression = "sad"
+
+[[tag]]
+name = "wink"
+does = "Winks"
+when = "A small joke or a secret"
+kind = "expression"
+expression = "blinkLeft"
+hold = 0.5
+fallback = "smile"
+
+[[tag]]
+name = "think"
+does = "Puts a hand under its chin and looks up, thinking"
+when = "Working something out before answering"
+kind = "reaction"
+clip = "clips/think.vrma"      # the clip's face looks up (its gaze track)
+needs = ["arms"]
+fallback = "eye-roll"
+
+[[tag]]
+name = "eye-roll"
+does = "Rolls its eyes"
+when = "Teasing about something obvious"
+kind = "gesture"
+computed = "eye-roll"          # a gaze path through VRM look-at, from animation.md
+
+[[tag]]
+name = "nod"
+does = "Nods"
+when = "Agreeing, or saying yes"
+kind = "gesture"
+clip = "clips/nod.vrma"        # animation.md computes nods; this clip is a reference and a fallback
+
+[[tag]]
+name = "shake"
+does = "Shakes its head"
+when = "Disagreeing, or saying no"
+kind = "gesture"
+clip = "clips/shake.vrma"
+
+[[tag]]
+name = "wave"
+does = "Waves one hand"
+when = "Greeting someone or saying goodbye"
+kind = "gesture"
+clip = "clips/wave.vrma"       # the clip's face smiles
+needs = ["arms"]
+fallback = "smile"
+
+[[tag]]
+name = "buzz"
+does = "Buzzes its wings"
+when = "Excited, or eager to help"
+kind = "part"                  # from figure-data.md
+set = { wing-beat = 1.0 }
+hold = 1.0
+needs = ["wings"]
+fallback = "smile"
+
+[[tag]]
+name = "hover"
+does = "Lifts off and hovers for a moment"
+when = "Something is exciting or wonderful"
+kind = "gesture"
+clip = "clips/hover.vrma"      # humanoid part: lift and legs; the wings beat by the driver below
+set = { wing-beat = 1.0 }
+needs = ["wings"]
+fallback = "buzz"
+
+[[tag]]
+name = "spread-wings"
+does = "Spreads its wings wide"
+when = "Showing off, or proud of something"
+kind = "part"
+set = { wings-open = 1.0 }
+hold = 2.0
+needs = ["wings"]
+fallback = "smile"
+
+# ---------------------------------------------------------------- states and clips
+
+[states]
+idle = "clips/idle.vrma"
+listening = "clips/listen.vrma"
+thinking = "clips/think.vrma"  # the clip looks up (its gaze track)
+winding-down = "clips/wind-down.vrma"   # the clip yawns (the custom expression yawn), blinks slowly, then grows sleepy (relaxed)
+speaking = "clips/idle.vrma"
+muted = "clips/stand.vrma"
+asleep = "clips/asleep.vrma"
+walking = "clips/walk.vrma"
+flying = "clips/hover.vrma"
+
+# addition: what each clip is, so the framework knows which loop. A clip's
+# humanoid bones and face are in clips/<name>.vrma; its part tracks (wings,
+# the feelers' first bones, stinger) are the glTF animation of the same
+# name in bee.vrm. Both start at 0 and have the same length, which the
+# files give. The feelers' other bones belong to the springs: no clip keys
+# them. walk: the figure moves `stride` metres in each `cycle` seconds; the
+# framework plays the cycle at the path's speed (stride / cycle) so the
+# planted foot does not slide.
+[clips]
+stand = { loops = false }
+idle = { loops = true, parts = { wings-open = 0.5, wing-flutter = 0.15 } }
+think = { loops = true, channels = ["right-arm", "head"] }
+wind-down = { loops = false, parts = { wings-open = 0.8 } }
+wave = { loops = false, channels = ["right-arm", "head"] }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+walk = { loops = true, stride = 0.186, cycle = 0.6 }
+buzz = { loops = true, parts = { wing-beat = 1.0 } }   # parts only: the .vrma holds the standing pose
+hover = { loops = true, parts = { wing-beat = 1.0 } }
+listen = { loops = false }
+asleep = { loops = true, parts = { wings-open = 0.1 } }
+
+# ---------------------------------------------------------------- drivers
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in bee.vrm (the .L bone; the
+# .R twin uses the same axis with y and z negated). All four wing bones
+# have the same local axes, so one axis serves them: + sweeps a wing back,
+# - forward. Degrees from the rest pose.
+
+[[driver]]
+name = "wings-open"
+kind = "between"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+from = 22                      # folded back over the body (the joint limit)
+to = -30                       # spread wide (the joint limit)
+rest = 0.5                     # the modelled rest pose
+
+[[driver]]
+name = "wing-beat"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 22                 # each way: as far back as the wings fold without meeting
+rate = 5.0                     # beats a second: 6 frames a beat at 30 fps, a third of 15 fps; no strobing
+
+[[driver]]
+name = "wing-flutter"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 4
+rate = 0.7
+
+[[driver]]
+name = "feeler-twitch"
+kind = "beat"
+bones = ["feeler.L.1", "feeler.R.1"]   # the chains' roots; the springs carry the rest
+axis = [-0.06, 0.306, -0.95]   # the figure's x (a nod) in the node's axes, export.json manifest_axes
+amplitude = 8
+rate = 3.0
+
+# ---------------------------------------------------------------- limits
+# Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
+# format is described in common/manifest.py and figures/README.md.
+
+# limits: begin
+[limits]                      # joint limits: one axis at a time, every other joint at rest
+spine = [{ axis = "x", range = [-6, 8] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-8, 8] }]
+chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-8, 8] }, { axis = "y", range = [-12, 12] }]
+neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+head = [{ axis = "x", range = [-18, 14] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+shoulder = [{ axis = "z", range = [-22, 20] }, { axis = "y", range = [-25, 15] }]
+upperArm = [{ axis = "z", range = [-52, 72] }, { axis = "y", range = [-82, 35] }]
+lowerArm = [{ axis = "y", range = [-95, 0] }, { axis = "z", range = [0, 40] }]
+upperLeg = [{ axis = "x", range = [-42, 35] }]
+lowerLeg = [{ axis = "x", range = [0, 85] }]
+"wing-fore.1" = [{ axis = "z", range = [-28, 22] }]
+"wing-hind.1" = [{ axis = "z", range = [-25, 22] }]
+
+[limits.combined]             # safe together: any mix of these on all joints at once is clear
+spine = [{ axis = "x", range = [-6, 8] }, { axis = "z", range = [-6, 6] }, { axis = "y", range = [-8, 8] }]
+chest = [{ axis = "x", range = [-8, 10] }, { axis = "z", range = [-8, 8] }, { axis = "y", range = [-10, 10] }]
+neck = [{ axis = "x", range = [-8, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+head = [{ axis = "x", range = [-18, 8] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-8, 8] }]
+shoulder = [{ axis = "z", range = [0, 15] }, { axis = "y", range = [-15, 10] }]
+upperArm = [{ axis = "z", range = [-42, 32] }, { axis = "y", range = [-46, 35] }]
+lowerArm = [{ axis = "y", range = [-68, 0] }, { axis = "z", range = [0, 30] }]
+upperLeg = [{ axis = "x", range = [-40, 12] }]
+lowerLeg = [{ axis = "x", range = [0, 70] }]
+# limits: end
+
+# ---------------------------------------------------------------- options
+
+[[option]]
+name = "kind"
+label = "Kind of bee"
+# Each kind is one body texture and one wing texture (painted by build.py
+# from the kind's colours); "show" lists optional meshes, "expressions"
+# sets the custom VRM expressions bodySlim, bodyRound, bodyRuff (the ruff
+# out of the body) and bodyNoStinger (the stinger tucked in) in bee.vrm,
+# held at load (each binds every mesh the body shape moves). Body shapes are an addition:
+# character-control.md allows only colours, textures and shown parts.
+
+[[option.choice]]
+name = "own"
+label = "Own colours"
+show = ["wings-clear"]
+textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
+preview = "previews/kind-own.png"
+
+[[option.choice]]
+name = "honey"
+label = "Honey bee"
+show = ["wings-long"]
+textures = { body = "textures/body-honey.png", wing = "textures/wing-honey.png" }
+expressions = { bodySlim = 1.0 }
+
+[[option.choice]]
+name = "bumble"
+label = "Bumblebee"
+show = ["wings-short"]
+textures = { body = "textures/body-bumble.png", wing = "textures/wing-bumble.png" }
+expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
+
+[[option.choice]]
+name = "redtail"
+label = "Red-tailed bumblebee"
+show = ["wings-short"]
+textures = { body = "textures/body-redtail.png", wing = "textures/wing-redtail.png" }
+expressions = { bodyRound = 1.0, bodyRuff = 1.0, bodyNoStinger = 1.0 }
+
+[[option.choice]]
+name = "carpenter"
+label = "Carpenter bee"
+show = ["wings-clear"]
+textures = { body = "textures/body-carpenter.png", wing = "textures/wing-carpenter.png" }
+expressions = { bodySlim = 0.43 }
+
+[[option.choice]]
+name = "orchid"
+label = "Orchid bee"
+show = ["wings-clear"]
+textures = { body = "textures/body-orchid.png", wing = "textures/wing-orchid.png" }
+expressions = { bodySlim = 0.71 }
+
+[[option.choice]]
+name = "blueband"
+label = "Blue-banded bee"
+show = ["wings-clear"]
+textures = { body = "textures/body-blueband.png", wing = "textures/wing-blueband.png" }
+expressions = { bodySlim = 0.57 }
+
+[[option]]
+name = "accessory"
+label = "Accessory"
+# The accessories' colours are in every kind's body texture.
+
+[[option.choice]]
+name = "none"
+label = "None"
+
+[[option.choice]]
+name = "flower"
+label = "Flower on the head"
+show = ["acc-flower"]
+
+[[option.choice]]
+name = "crown"
+label = "Tiny crown"
+show = ["acc-crown"]
+
+[[option.choice]]
+name = "scarf"
+label = "Scarf"
+show = ["acc-scarf"]
+
+[[option.choice]]
+name = "pollen"
+label = "Pollen baskets"
+show = ["acc-pollen"]

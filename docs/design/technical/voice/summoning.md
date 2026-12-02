@@ -50,8 +50,11 @@ notification. See [reply tags](reply-tags.md).
 Every decision to wake or to ignore is logged with its reason and shown in
 the [admin panel](../clients/web-admin.md).
 
-Any client can be typed to. Typing skips steps 1 and 2, because the
-device's owner is known.
+Any client can be typed to. In a signed-in personal session, typing
+skips steps 1 and 2, because the owner is known. A guest who types on a
+voice page that is not set up stays a guest, and the server's permission
+check applies guest permissions. See [the voice
+page](../clients/web-voice.md).
 
 ## Why it is designed this way
 
@@ -88,10 +91,10 @@ the state and is the only thing that changes it.
 | Idle | The device listens only for wake words | A wake word is heard |
 | Choosing a device | The server waits a short moment, about 200 ms, for other devices that heard the same wake word, and picks the one that heard it best | A device is picked; the others go back to idle |
 | Refusing | After listening, a non-guest assistant tells an unrecognised voice it cannot help | The refusal has been spoken |
-| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer | The person stops talking, or says nothing for a few seconds |
+| Listening | The request is turned into text. At the same time the voice is compared with enrolled voices, using the wake word and the request together, so that identifying does not delay the answer. On a desktop that always listens, the owner's voice is checked on the wake word only | The person stops talking, or says nothing for a few seconds |
 | Thinking | The AI provider works and may call tools | An answer is ready, or it fails |
 | Speaking | The answer is spoken and any screen is shown | It finishes, or the person says "stop" or talks over it |
-| Follow-up | The device listens without the wake word for a short time | Someone speaks, or the time runs out |
+| Follow-up | The device listens without the wake word for a short time. After "keep listening" anyone may answer, with the permissions of the person who started | Someone speaks, or the time runs out |
 | Ringing | A timer or an alarm rings; only "stop" and "snooze" are heard | It is stopped or snoozed |
 
 ```text
@@ -106,7 +109,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 - **Follow-up** is entered after a reply with the "keep listening" tag,
   and after a household device has spoken a notification.
-- **Typing** enters at Thinking. The device's owner is known.
+- **Typing** enters at Thinking. In a signed-in personal session the
+  owner is known; a guest who types stays a guest.
 - **The steps are separate parts.** Each can be changed, replaced or
   reordered without rewriting the others, so the pipeline can be tuned.
 - **A conversation** is the chain of turns that follow each other. Its
@@ -154,12 +158,32 @@ A desktop offers several ways, and a person uses whichever suits:
 |---|---|
 | Wake word | As on any device |
 | A shortcut or a launcher action | Wakes the assistant and makes it listen, with no wake word |
-| Listening always | The desktop listens while the person works, and the assistant answers when it is spoken to |
+| Listening always | The desktop listens while the person works, and the assistant answers when it is spoken to. A person switches it on |
 | Typing | In the launcher |
 
 A shortcut also mutes the microphone for the assistant.
 
+- **Push-to-talk with the global shortcut is the default way to start on
+  a desktop.** No keys are set for it at first; a person chooses them in
+  the settings of the desktop client. Always listening is switched on by the person.
+- **A desktop that listens always still needs the wake word,** and
+  accepts only its owner's voice, by
+  [speaker identification](speaker-identification.md).
+- **The owner's voice is checked on the wake word only.** A follow-up
+  after a "keep listening" tag may come from anyone, as on any device.
+  Once the conversation ends, the wake word is needed again, and the
+  owner's voice with it.
+- **It listens only while the computer is unlocked.** Keeping an account
+  unlocked only skips the passcode at unlock. It does not make the
+  desktop listen while the computer is locked.
+- **It pauses while another application records from the microphone,**
+  such as a call. On Linux the client watches PipeWire for capture
+  streams. It is assumed that call applications mark themselves as
+  recording.
+
 ## Open questions
 
-- How a desktop that listens always knows that it is being spoken to,
-  and not a colleague or a call. This is research still to do.
+- Reading: a desktop that always listens does so only while the computer
+  is unlocked. Where a computer holds several accounts, the passcode is
+  asked at each unlock, unless a person chooses to keep their account
+  unlocked, which is off by default.

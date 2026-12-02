@@ -90,8 +90,10 @@ approvals and questions from an assistant. How it looks is in
 - **A narrow screen shows a dot on the Overview button** while there is
   an unseen item and another area is open.
 - **A card at the top right of a wide screen leaves by itself after about
-  8 seconds,** unless the item needs an answer; then it stays until the
-  item is answered. The item is in Notifications either way. Showing and
+  8 seconds,** unless the item needs an answer; then it stays until
+  someone answers or its deadline passes. On expiry the card goes, and
+  the item is kept as settled. See [approvals](approvals.md).
+  The item is in Notifications either way. Showing and
   removing the card is the client's work. The item carries whether it
   needs an answer.
 
@@ -162,11 +164,32 @@ device gives that person the content when they ask for it with the wake
 word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
 
+A personal approval is the exception on a household tablet: the tablet's
+Overview does not show it at all, not even by name. It shows only the
+approvals that anyone in the household may answer. See
+[approvals](approvals.md) and [the household
+tablet](../clients/household-tablet.md).
+
 After it speaks a notification, the device listens for a moment for a
 follow-up. See [reply tags](../voice/reply-tags.md).
 
 Household notifications, such as a broadcast, go to household devices and
 to personal devices.
+
+## A phone with the app closed
+
+- **On Android the app's own background service holds one connection to
+  the server,** at home or over Tailscale, and the server queues what the
+  phone missed.
+- **A notification can arrive late while the phone is idle,** because
+  Android's Doze can pause the app's own connection. The server keeps the
+  queue and sends what was missed on reconnect.
+- **There is no Google push and no relay in the first release.** Away from
+  home without Tailscale a phone gets nothing until it reconnects, and the
+  app says so. UnifiedPush can come later.
+- **On an iPhone, after the first release,** a small relay run by the
+  project wakes the phone. See
+  [the phone and tablet app](../clients/mobile.md#ios-and-macos).
 
 ## When the server is down
 

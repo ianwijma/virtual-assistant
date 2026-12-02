@@ -1,0 +1,60 @@
+/*
+  Idle shelf: the slim glass shelf along the foot of the household tablet's idle screen. See idle-shelf.html.
+  It holds the dots that switch between assistants' figures (left end) and up to three glance bars (right end).
+  A glance bar is a card in its closed form: the core row with .card and .card-plain, made compact and flat on the shelf's glass.
+  Parts:  .idle-dock (the client sets its place: floating over the foot of the screen, inset from the edges)
+          .idle-shelf (the glass shelf; put .glass on it too) holding
+            .shelf-stand (the left end: the figure stands above it; it holds the dots)
+              .shelf-dots with one .shelf-dot per assistant (none where there is only one assistant)
+            .shelf-bars (the right end: the bars, the most pressing at the left of the group)
+              .glance (one bar: put .row .card .card-plain .tap on it too) with an icon, .row-main (.row-title, .row-sub)
+              and optionally .row-end (.row-num for a running time, or a small button while it rings)
+  Forms:  .glance.is-urgent (an item that needs attention: the accent ground and icon)
+          .glance.is-ringing (an alarm or timer that rings: as urgent, with its Stop button)
+  States: .shelf-dot.is-on (the figure shown)  .shelf-dot:active/.is-pressed
+          .glance: the card's own :hover/.is-hover  :active/.is-pressed  :focus-visible/.is-focus  .is-lifted (its sheet is open)
+          .card.is-waiting with .card-wait in the second line (the change is kept on the device)
+  Night:  .idle-dock.is-dusk  .is-night  .is-black (the shelf follows the light of the room, on the same screen: it fades with it)
+  Local custom properties (on .idle-dock and .idle-shelf):
+          --shelf-inset   the space between the shelf and the edges of the screen (s-3)
+          --shelf-pad     the space inside the shelf (s-3)
+          --glance-w      the widest a bar gets (4 steps of s-16)
+          --shelf-stand-w the width of the left end, the same as the figure on the idle screen (3 steps of s-16)
+*/
+.idle-dock, .idle-shelf {
+  --shelf-inset: var(--s-3); --shelf-pad: var(--s-3);
+  --glance-w: calc(var(--s-16) * 4); --shelf-stand-w: calc(var(--s-16) * 3);
+}
+.idle-dock { position: absolute; left: var(--shelf-inset); right: var(--shelf-inset); bottom: var(--shelf-inset); z-index: 2;
+  transition: opacity var(--t-slow) var(--ease); }
+.idle-shelf { display: flex; align-items: center; gap: var(--s-3); padding: var(--shelf-pad);
+  min-height: calc(var(--row-h) + var(--shelf-pad) * 2); border-radius: var(--r-xl); }
+
+/* Left end: the figure stands above it, the dots sit under the figure. */
+.shelf-stand { flex: none; width: var(--shelf-stand-w); align-self: stretch; display: flex; align-items: center; justify-content: center; }
+.shelf-dots { display: flex; align-items: center; }
+.shelf-dot { width: var(--control-h-sm); height: var(--control-h); display: grid; place-items: center; cursor: pointer; }
+.shelf-dot::before { content: ""; width: var(--s-2); height: var(--s-2); border-radius: var(--r-full); background: var(--text-3);
+  transition: background var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+.shelf-dot.is-on::before { background: var(--accent); }
+.shelf-dot:hover::before { background: var(--text-2); }
+.shelf-dot.is-on:hover::before { background: var(--accent); }
+.shelf-dot:active::before, .shelf-dot.is-pressed::before { transform: scale(1.5); }
+
+/* Right end: the bars, as many as there are, the most pressing first. */
+.shelf-bars { flex: 1; min-width: 0; display: flex; justify-content: flex-end; gap: var(--s-2); }
+
+/* A glance bar: the closed card, compact and flat. The title takes the heading size, since it is read from across a room. */
+.glance { flex: 0 1 var(--glance-w); min-width: 0; padding: var(--s-2) var(--s-3); gap: var(--s-2); border-radius: var(--r-md); }
+.glance .row-main .row-title { font: var(--type-heading); }
+.glance .row-num { font: var(--type-heading); }
+.glance.tap:active, .glance.is-pressed { transform: scale(.98); }
+.glance.is-urgent, .glance.is-ringing { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.glance.is-urgent > svg.ic, .glance.is-ringing > svg.ic { color: var(--accent); }
+.glance.is-urgent:hover, .glance.is-urgent.is-hover { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--control-hover); }
+
+/* Night: the same shelf, fading with the room. At the darkest step it is gone and only the clock is left. */
+.idle-dock.is-dusk { opacity: .75; }
+.idle-dock.is-night { opacity: .35; }
+.idle-dock.is-black { opacity: 0; visibility: hidden; }

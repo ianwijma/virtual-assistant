@@ -1,0 +1,9 @@
+/*
+  Quiet states: waiting, nothing in it, and home cannot be reached, as one pattern in every client. See quiet-states.html.
+  This file adds NOTHING to the approved components, on purpose: every part already exists.
+    waiting for the server   .wait-line (core progress), in .top-dock under the top bar or at the top of .top-wide
+    nothing in it            .empty-line (core label)
+    home cannot be reached   .banner.banner-warn (core banner) in the same places; .chip.accent.top-count (top bar)
+    waiting to send          .card-wait (card) and .sgroup-wait (settings group)
+  Local custom properties: none.
+*/

@@ -37,8 +37,7 @@ Status: agreed.
   [the second phone bar board](examples/phone-bar-board-2.html).
 - **The Overview has no greeting.** Under the top bar is the card of the
   assistant and then the list, which scrolls.
-- **"Settled" is folded.** It is one line with a count, such as "Settled
-  today, 4", and opens on a touch.
+- **"Settled" is open,** as at every width, with a label for each day.
 - **A notification enters the top of the Overview's list.** See
   [the visual design](README.md).
 - **A touch on a clipboard item copies it to the phone.** Holding it
@@ -51,13 +50,22 @@ Status: agreed.
   the app on that device.
 - **Talking to an assistant shows the whole figure by default.** The
   character stands on the screen, as on the tablet. See
-  [assistant visuals](assistant-visuals.md).
-- **What the assistant shows pops up as a sheet** over the lower part of
-  the screen, such as a list, and the figure stays visible above it.
+  [assistant visuals](assistant-visuals.md). Before a call its state
+  line says "Ready"; "Listening" is shown only once the assistant hears a
+  request.
+- **What the assistant shows pops up as a sheet** low on the screen,
+  such as a list, and everything behind it is dimmed, the figure
+  included.
 - **Talking is like a call,** as in the ChatGPT app. The figure has the
-  whole screen, and there are three round buttons at the bottom: Mute,
-  Chat and End. This is "Three buttons" on
-  [the call controls board](examples/call-controls-board.html).
+  whole screen above the tab bar, which stays, and there are three round
+  buttons just above the bar: Mute, Chat and End. This is "Three buttons"
+  on [the call controls board](examples/call-controls-board.html). See
+  [the talking screens](talking-screens.md).
+- **With several assistants, the name in the top bar opens a menu of the
+  assistants,** on the assistant screen and on the chat.
+- **The chat opens on the latest conversation.** A back link in the top
+  bar leads to the list of conversations, as the levels do at one
+  column. See [the talking screens](talking-screens.md).
 - **What is said can also be shown as text.** A person can switch on a
   line of text under the figure, with the words of the moment in full
   strength. It shows what the assistant says, not what the person says. It is off unless switched on. This is the line of "Three
@@ -66,7 +74,8 @@ Status: agreed.
   the call. The figure shrinks into a glass header at the top, with its
   name, a sign of the sound level, and small buttons to mute and to end.
   The rest of the screen is the conversation as text, live, with a field
-  to type in. A touch on the header returns to the full figure. This is
+  to type in. The tab bar stays under it, with the field to type above
+  it. A touch on the header returns to the full figure. This is
   "The call folds into the chat" on
   [the third phone conversation board](examples/phone-talk-board-3.html).
 - The designs these came from are on
@@ -80,11 +89,43 @@ Status: agreed.
   and the app remembers it.
 - **A new notification stays at the top until it has been seen,** also one
   that needs no answer.
+- **The app says that notifications can be late while the phone is not
+  connected.** See
+  [notifications and routing](../technical/server/notifications-and-routing.md#a-phone-with-the-app-closed).
 - **The sheet of a clipboard item shows its whole content, and where and
   when it was copied.** Its buttons are the actions of the desktop: Copy,
   Open, Save to a file, Pin, Send to a device and Delete.
+- **The Timeline is a rail with the times at its left.** What is coming is
+  above a "Now" mark and what happened is below it, dimmed.
+- **The phone's menu of a held row is the panel of more actions, without
+  keys.** A clipboard item is a row with the icon of its kind, its first
+  words and when it was copied, and a pin on a pinned one.
 
-## Open questions
+- **The row of a clipboard item has two lines on a phone:** the text, and
+  under it where and when it came from. While home cannot be reached Send
+  to a device in its sheet is dimmed. An item copied from a password
+  manager is hidden, and pinned items stay in time order with the pin mark.
+- **On an empty day the Timeline keeps the Now mark** with one sentence under
+  it, opens at Now, and runs newest first on each side.
 
-- How does the character look while home cannot be reached? This is for
-  the thread on the character.
+- **While home cannot be reached the character looks as usual.** It is
+  drawn from the figure kept on the phone, in its chosen look, and is not
+  greyed out. It does not listen, since speech needs home. When the
+  person opens the assistant, the character shows its reaction to the
+  event "home not reachable", such as a puzzled tilt of the head, beside
+  the one line that says it cannot reach home. This follows "As quiet as
+  possible" in [components](components.md).
+- **On the Overview the assistant's card stays while home cannot be
+  reached.** Its second line says that home cannot be reached, in place of
+  the hint to tap or speak.
+- **A change that waits to be sent sits on the Timeline among what
+  happened, at the time it was made,** while home cannot be reached.
+- **The area is called Overview at every width.** The side bar says
+  Overview and the page head says Overview, with the house icon.
+- **The Overview keeps the "Talk to Juno" card at every width.** From 600
+  it sits on top of the list, above the three sections, at the list's
+  width (at most 640), as a plain card. This is "B" of question 1 on
+  [the overview and timeline width board](examples/overview-timeline-width-board.html).
+- **"Notifications" stays the name of the hub** in the desktop launcher,
+  and of what the Overview holds. Only the area in the phone and tablet
+  app is called Overview.

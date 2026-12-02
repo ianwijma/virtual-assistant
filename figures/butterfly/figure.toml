@@ -1,0 +1,379 @@
+# DRAFT. The manifest of the butterfly, written while the figure framework
+# is a proposal (docs/design/technical/voice/character-control.md and
+# docs/design/technical/figure/). Fields marked "addition" are not in those
+# documents yet; they are what this figure needed. Numbers come from
+# figures/butterfly/build.py; keep the two in step. The [limits] section is
+# written by the export (common/manifest.py) between its two marker lines.
+
+format = 1
+id = "butterfly"
+name = "Butterfly"
+version = "0.2.0"
+licence = "CC-BY-SA-4.0"
+model = "butterfly.vrm"
+parts = ["arms", "legs", "wings", "feelers"]
+moves = "walk"                 # it walks, and can also fly as a tag of its own
+depth = [0.6, 1.0]
+
+# addition: two sets of wing meshes on the same four wing bones, one trimmed
+# to the round outlines and one to the long-tailed; each pattern shows one.
+# A pattern's own outline (a swallowtail's tails, a morpho's round wings) is
+# cut out of its texture's alpha (figure-data.md, options).
+optional = ["wings-round", "wings-tailed"]
+
+# Three materials (rendering.md's budget): "body" (one painted texture per
+# pattern: head, body with a darker underside, collar, arms, hands, legs,
+# feet, feelers, the blush), "face" (a 64 px atlas of the face's flat
+# colours, the same for every pattern) and "wing" (the pattern's texture
+# with alpha). The textures are painted by figures/butterfly/build.py and
+# wings.py into out/butterfly/textures/; the default pattern's are in
+# butterfly.vrm.
+
+# The mouth shapes are the VRM vowel presets in butterfly.vrm; loudness drives "aa".
+# They add onto every mood's mouth: no expression mutes the mouth, and only
+# the closed-eye ones (happy, relaxed) stop blinking.
+# Gaze is VRM look-at by expression; its range and origin are in butterfly.vrm.
+# addition: "handPointLeft" and "handPointRight" are custom expressions in
+# butterfly.vrm that close each mitten into a soft fist with one pointing
+# lobe (common/family.py, the family's pointing hand). A pointing gesture
+# sets the one on the pointing side at 1.0 while it holds (R3-05, R4-04).
+
+[look]
+by = "expression"              # lookUp/Down/Left/Right shapes; the eyes are painted on, see figures/README.md
+
+# ---------------------------------------------------------------- tags
+# The nine common tags, then the butterfly's own.
+
+[[tag]]
+name = "smile"
+does = "Smiles warmly, eyes open"
+when = "Something is pleasant, or you are thanked"
+kind = "expression"
+expression = "smile"           # a custom expression in butterfly.vrm: open eyes pushed up by the cheeks, mouth corners up
+weight = 1.0
+
+[[tag]]
+name = "laugh"
+does = "Laughs with its eyes shut tight"
+when = "Something is funny"
+kind = "reaction"
+expression = "happy"           # the closed-eye laugh, at full weight only
+weight = 1.0
+computed = "laugh-shake"       # the chest's quick shake, from animation.md
+set = { wing-flutter = 1.0 }   # addition: an expression may also set a driver
+fallback = "smile"
+
+[[tag]]
+name = "think"
+does = "Rests its cheek on its hand and looks up, thinking"
+when = "Working something out before answering"
+kind = "reaction"
+clip = "clips/think.vrma"      # the clip's face looks up and aside (its gaze track); the hand pats the cheek
+needs = ["arms"]
+fallback = "eye-roll"
+
+[[tag]]
+name = "surprised"
+does = "Looks surprised, eyes wide and mouth round"
+when = "Something unexpected happens"
+kind = "expression"
+expression = "surprised"
+set = { wings-open = 1.0, feeler-twitch = 1.0 }
+hold = 1.5
+
+[[tag]]
+name = "sad"
+does = "Looks sad, its wings drooping closed"
+when = "Sharing bad news, or something went wrong"
+kind = "expression"
+expression = "sad"
+set = { wings-open = 0.35 }
+
+[[tag]]
+name = "wink"
+does = "Winks"
+when = "A small joke or a secret"
+kind = "expression"
+expression = "blinkLeft"
+hold = 0.5
+fallback = "smile"
+
+[[tag]]
+name = "eye-roll"
+does = "Rolls its eyes"
+when = "Teasing about something obvious"
+kind = "gesture"
+computed = "eye-roll"          # a gaze path through VRM look-at, from animation.md
+
+[[tag]]
+name = "nod"
+does = "Nods"
+when = "Agreeing, or saying yes"
+kind = "gesture"
+clip = "clips/nod.vrma"        # animation.md computes nods; this clip is a reference and a fallback
+
+[[tag]]
+name = "shake"
+does = "Shakes its head"
+when = "Disagreeing, or saying no"
+kind = "gesture"
+clip = "clips/shake.vrma"
+
+[[tag]]
+name = "wave"
+does = "Waves one hand"
+when = "Greeting someone or saying goodbye"
+kind = "gesture"
+clip = "clips/wave.vrma"
+needs = ["arms"]
+fallback = "smile"
+
+[[tag]]
+name = "spread-wings"
+does = "Spreads its wings wide"
+when = "Showing off, proud of something, or something is wonderful"
+kind = "part"                  # from figure-data.md
+set = { wings-open = 1.0 }
+hold = 2.0
+needs = ["wings"]
+fallback = "smile"
+
+[[tag]]
+name = "fold-wings"
+does = "Folds its wings together over its back"
+when = "Being shy, calm or quiet"
+kind = "part"
+set = { wings-open = 0.0 }
+hold = 3.0
+needs = ["wings"]
+
+[[tag]]
+name = "flutter"
+does = "Flutters its wings quickly"
+when = "Excited, delighted, or eager to help"
+kind = "part"
+set = { wing-flutter = 1.0 }
+hold = 1.0
+needs = ["wings"]
+fallback = "smile"
+
+[[tag]]
+name = "fly"
+does = "Lifts off and hovers for a moment, beating its wings"
+when = "Something is exciting or wonderful"
+kind = "gesture"
+clip = "clips/fly.vrma"        # humanoid part: lift, bob and legs; the wings beat by the driver below
+set = { wing-beat = 1.0 }
+needs = ["wings"]
+fallback = "flutter"
+
+# ---------------------------------------------------------------- states and clips
+
+[states]
+idle = "clips/idle.vrma"
+listening = "clips/listen.vrma"
+thinking = "clips/think.vrma"
+speaking = "clips/idle.vrma"
+muted = "clips/stand.vrma"
+asleep = "clips/asleep.vrma"   # the clip closes the eyes (blink)
+walking = "clips/walk.vrma"
+flying = "clips/fly.vrma"
+winding-down = "clips/wind-down.vrma"   # the clip yawns: "aa", the eyes half closed
+
+# addition: what each clip is, so the framework knows which loop. "parts" are
+# the driver values the clip's part tracks amount to. A clip's humanoid bones
+# and face are in clips/<name>.vrma; its part tracks (all four wing bones of
+# a side, the feelers' first bones) are the glTF animation of the same name
+# in butterfly.vrm. Both start at 0 and have the same length, which the
+# files give. The feelers' other bones belong to the springs: no clip keys
+# them. The wings' outer bones are not springs: the clips and the drivers'
+# `follow` turn them. walk: the figure moves `stride` metres in each `cycle`
+# seconds; the framework plays the cycle at the path's speed (stride /
+# cycle) so the planted foot does not slide.
+[clips]
+stand = { loops = false }
+idle = { loops = true, parts = { wings-open = 0.72, wing-flutter = 0.1 } }
+listen = { loops = false, parts = { wings-open = 0.8 } }
+think = { loops = true, channels = ["right-arm", "head", "body"], parts = { wings-open = 0.67 } }
+asleep = { loops = true, parts = { wings-open = 0.02 } }
+fly = { loops = true, parts = { wing-beat = 1.0 } }
+walk = { loops = true, stride = 0.15, cycle = 0.533 }
+wave = { loops = false, channels = ["right-arm", "head", "body"] }   # the body leans away from the raised hand
+wind-down = { loops = false, parts = { wings-open = 0.85 } }
+nod = { loops = false, channels = ["head"] }
+shake = { loops = false, channels = ["head"] }
+spread-wings = { loops = false, parts = { wings-open = 1.0 } }   # parts only: the .vrma holds the standing pose
+fold-wings = { loops = false, parts = { wings-open = 0.0 } }
+flutter = { loops = true, parts = { wing-flutter = 1.0 } }
+
+# ---------------------------------------------------------------- drivers
+# Axes as in figures/README.md, "Axes in the manifest": an extra bone turns
+# about an axis in its node's own local axes in butterfly.vrm, a letter or a
+# vector per bone (the .L bone; the .R twin uses the same vector with y and z
+# negated). Each wing bone's own z is the wing's fold hinge, which lies in the
+# wing's plane and leans back with it: turning about z folds the wing back (+)
+# or spreads it (-), and both sides fold flat and parallel at the "from" end.
+# Degrees from the rest pose (wings swept 22 degrees back). The feeler
+# vector is export.json's manifest_axes; regenerate it if bones move.
+
+[[driver]]
+name = "wings-open"
+kind = "between"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+from = 66                      # folded upright over the back, together (the joint limit)
+to = -27                       # spread wide, 5 degrees in front of flat (the joint limit is flat, -22)
+rest = 0.71                    # the modelled rest pose
+
+[[driver]]
+name = "wing-beat"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 42.5               # full, slow beats: from spread (-27) to nearly folded (58)
+centre = 15.5                  # addition: the beat swings about this angle, not the pose
+rate = 1.0                     # beats a second; a butterfly beats slowly
+# addition: the outer bones trail the beat, so the wing tips bend softly
+follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hind.R.2"], axis = "z", amplitude = 12, lag = 0.25 }
+
+[[driver]]
+name = "wing-flutter"
+kind = "beat"
+bones = ["wing-fore.L.1", "wing-fore.R.1", "wing-hind.L.1", "wing-hind.R.1"]
+axis = "z"
+amplitude = 14
+rate = 5.0
+follow = { bones = ["wing-fore.L.2", "wing-fore.R.2", "wing-hind.L.2", "wing-hind.R.2"], axis = "z", amplitude = 6, lag = 0.15 }
+
+[[driver]]
+name = "feeler-twitch"
+kind = "beat"
+bones = ["feeler.L.1", "feeler.R.1"]   # the chains' roots; the springs carry the rest
+axis = [0.112, 0.304, -0.946]    # the figure's x (a nod) in the node's axes, export.json manifest_axes
+amplitude = 8
+rate = 3.0
+
+# ---------------------------------------------------------------- limits
+# Written by the export from build.py's LIMITS and LIMITS_COMBINED; the
+# format is described in common/manifest.py and figures/README.md. Wing
+# bones use their own axes: z is the fold hinge (+ folds, - spreads). Each
+# end of each axis is clear on its own; [limits.combined] are clear in any
+# mix. The head is big and the arms short, so a raised arm passes under the
+# head's side and stays below its middle; pointing high leans the chest and
+# the head away.
+
+# limits: begin
+[limits]                      # joint limits: one axis at a time, every other joint at rest
+head = [{ axis = "x", range = [-20, 20] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-15, 15] }]
+neck = [{ axis = "x", range = [-4, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+chest = [{ axis = "x", range = [-10, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-10, 10] }]
+spine = [{ axis = "x", range = [-8, 6] }, { axis = "y", range = [-8, 8] }, { axis = "z", range = [-10, 10] }]
+shoulder = [{ axis = "z", range = [-14, 20] }, { axis = "y", range = [-25, 12] }]
+upperArm = [{ axis = "z", range = [-50, 60] }, { axis = "y", range = [-76, 35] }]
+lowerArm = [{ axis = "y", range = [-100, 0] }, { axis = "z", range = [-4, 25] }]
+upperLeg = [{ axis = "x", range = [-40, 30] }]
+lowerLeg = [{ axis = "x", range = [0, 70] }]
+"wing-fore.1" = [{ axis = "z", range = [-22, 66] }]
+"wing-hind.1" = [{ axis = "z", range = [-22, 66] }]
+"wing-fore.2" = [{ axis = "z", range = [-15, 15] }]
+"wing-hind.2" = [{ axis = "z", range = [-15, 5] }]
+
+[limits.combined]             # safe together: any mix of these on all joints at once is clear
+head = [{ axis = "x", range = [-20, 14] }, { axis = "y", range = [-40, 40] }, { axis = "z", range = [-8, 8] }]
+neck = [{ axis = "x", range = [-2, 10] }, { axis = "y", range = [-15, 15] }, { axis = "z", range = [-5, 5] }]
+chest = [{ axis = "x", range = [-10, 10] }, { axis = "y", range = [-12, 12] }, { axis = "z", range = [-10, 10] }]
+spine = [{ axis = "x", range = [-8, 6] }, { axis = "y", range = [-8, 8] }, { axis = "z", range = [-10, 10] }]
+shoulder = [{ axis = "z", range = [-10, 6] }, { axis = "y", range = [-10, 8] }]
+upperArm = [{ axis = "z", range = [-36, 20] }, { axis = "y", range = [-40, 25] }]
+lowerArm = [{ axis = "y", range = [-45, 0] }, { axis = "z", range = [0, 20] }]
+upperLeg = [{ axis = "x", range = [-40, 6] }]
+lowerLeg = [{ axis = "x", range = [0, 64] }]
+"wing-fore.1" = [{ axis = "z", range = [-22, 66] }]
+"wing-hind.1" = [{ axis = "z", range = [-22, 66] }]
+# limits: end
+
+# ---------------------------------------------------------------- options
+
+[[option]]
+name = "pattern"
+label = "Wing pattern"
+# Each choice is one body texture (512 by 512: the body's colour with a
+# darker underside, the collar, feet, feelers and blush), one wing texture
+# (1024 by 512, PNG with alpha; the outline is cut out of the alpha) and
+# the wing set it shows. The textures are painted by
+# figures/butterfly/build.py and wings.py.
+# addition: "cutout" makes a material's alpha a hard cut-out at that
+# threshold (glTF alphaMode MASK); without it the alpha would blend (BLEND,
+# sorted). Every pattern is a cut-out, the glasswing too: its panes are cut
+# clear, its frame, veins and glints opaque (rendering.md).
+
+[[option.choice]]
+name = "own"
+label = "Own colours"
+textures = { body = "textures/body-own.png", wing = "textures/wing-own.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+preview = "previews/pattern-own.png"
+
+[[option.choice]]
+name = "monarch"
+label = "Monarch"
+textures = { body = "textures/body-monarch.png", wing = "textures/wing-monarch.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+
+[[option.choice]]
+name = "morpho"
+label = "Blue Morpho"
+textures = { body = "textures/body-morpho.png", wing = "textures/wing-morpho.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+
+[[option.choice]]
+name = "swallowtail"
+label = "Swallowtail"
+textures = { body = "textures/body-swallowtail.png", wing = "textures/wing-swallowtail.png" }
+cutout = { wing = 0.5 }
+show = ["wings-tailed"]
+
+[[option.choice]]
+name = "peacock"
+label = "Peacock"
+textures = { body = "textures/body-peacock.png", wing = "textures/wing-peacock.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+
+[[option.choice]]
+name = "glasswing"
+label = "Glasswing"
+textures = { body = "textures/body-glasswing.png", wing = "textures/wing-glasswing.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+
+[[option.choice]]
+name = "emerald"
+label = "Emerald swallowtail"
+textures = { body = "textures/body-emerald.png", wing = "textures/wing-emerald.png" }
+cutout = { wing = 0.5 }
+show = ["wings-tailed"]
+
+[[option.choice]]
+name = "emperor"
+label = "Purple Emperor"
+textures = { body = "textures/body-emperor.png", wing = "textures/wing-emperor.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
+
+[[option.choice]]
+name = "sunset"
+label = "Sunset"
+textures = { body = "textures/body-sunset.png", wing = "textures/wing-sunset.png" }
+cutout = { wing = 0.5 }
+show = ["wings-tailed"]
+
+[[option.choice]]
+name = "orangetip"
+label = "Orange-tip"
+textures = { body = "textures/body-orangetip.png", wing = "textures/wing-orangetip.png" }
+cutout = { wing = 0.5 }
+show = ["wings-round"]
