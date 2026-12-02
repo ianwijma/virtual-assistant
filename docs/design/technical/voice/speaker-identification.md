@@ -11,7 +11,11 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   the utterance is compared with enrolled voices.
 - The result decides whose permissions the assistant uses.
 - **A person enrols by recording the wake words** of the assistants they
-  use. See [wake word](wake-word.md). They can do it on any of their
+  use, **and by reading about five short sentences,** some 20 seconds in
+  all. The voiceprint is made from both. A household device compares the
+  wake word and the request together, and a voiceprint made from more
+  speech matches that better. See [wake word](wake-word.md) and
+  [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
 - **Voice data stays on the server.** The recordings and the voiceprint
@@ -46,7 +50,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   person give lists that lie close together; clips of two people give
   lists that lie far apart.
   - Enrolling: a person's voiceprint is made from the lists of their
-    wake-word recordings. The measurement averaged them.
+    recordings, the wake words and the sentences. The measurement
+    averaged them.
   - Matching: the list of the new utterance is compared with every
     voiceprint. The closest one wins, but only when it is closer than
     the strictness allows. Otherwise the voice is unrecognised.
@@ -78,9 +83,8 @@ another voice. The strict setting lets 1 other voice in 1,000 through.
 The noisy clips have household noise mixed in at 10 dB.
 
 A wake word alone gives the model less speech to compare. A household
-device compares the wake word and the request together, which is longer. On two-second
-pieces of read English the chosen model missed 1.9% at the same setting,
-against 11% on one-second pieces.
+device compares the wake word and the request together, which is longer.
+See [what more speech does](#what-more-speech-does).
 
 | Model | Size | Time for 1 s | Members missed, quiet | Members missed, noisy | Trained on |
 |---|---|---|---|---|---|
@@ -113,6 +117,42 @@ against 11% on one-second pieces.
 - Not measured, for their licence or for having no file for sherpa-onnx:
   WeSpeaker's VoxBlink2 models (non-commercial), SpeechBrain ECAPA,
   pyannote and Resemblyzer.
+
+### What more speech does
+
+A second measurement, of the chosen model alone, on 2 December 2026. It
+used read English from LibriSpeech, 40 people, at the strict setting,
+with 800 trials of a person's own voice and 31,200 of another voice in
+each cell. The enrolment clips and the tested clips come from different
+recordings.
+
+Members missed in quiet:
+
+| Enrolled with | Hears 1 s | 2 s | 3 s | 4 s |
+|---|---|---|---|---|
+| 3 clips of 1 s | 12.6% | 5.0% | 2.8% | 2.8% |
+| 5 clips of 1 s | 8.6% | 2.6% | 1.6% | 1.5% |
+| 3 clips of 3 s | 7.4% | 2.6% | 1.3% | 1.1% |
+| 5 clips of 4 s, 20 s in all | 4.4% | 1.6% | 1.0% | 0.8% |
+| 10 clips of 4 s, 40 s in all | 4.1% | 1.4% | 0.9% | 0.9% |
+
+Members missed in noise:
+
+| Enrolled with | Hears 1 s | 2 s | 3 s | 4 s |
+|---|---|---|---|---|
+| 3 clips of 1 s | 38% | 23% | 14% | 10% |
+| 5 clips of 1 s | 29% | 10% | 6.6% | 5.4% |
+| 3 clips of 3 s | 29% | 10% | 5.0% | 3.3% |
+| 5 clips of 4 s, 20 s in all | 22% | 6.1% | 2.6% | 1.9% |
+| 10 clips of 4 s, 40 s in all | 22% | 7.0% | 2.4% | 2.0% |
+
+- Hearing more speech helps most, up to about three seconds.
+- Enrolling with more speech helps next, most of all in noise. Past
+  about 20 seconds it brings nothing more.
+- Differences under about 2 points are noise. The speech is read from
+  audiobooks, with one microphone for each person.
+- A voiceprint made from wake words and sentences together was not
+  measured; the sets used have no person who recorded both.
 
 ## What a household device shows
 
@@ -189,16 +229,8 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Does a person also read a few sentences when enrolling, besides
-  recording the wake words? A household device compares the wake word
-  and the request together, and a voiceprint made from more speech
-  matches that better. Measured on read English, on three seconds of
-  speech at the strict setting: enrolled from three one-second clips,
-  2.8% of members were missed in quiet and 14% in noise; enrolled from
-  five four-second clips, 1.0% and 2.6%. More than about 20 seconds
-  brought nothing more.
-  Suggested answer: yes, the wake words and about five short sentences,
-  some 20 seconds in all.
+- Which sentences does a person read when enrolling, and in which
+  language? The measurement used read English. Settled during the build.
 - How strict is the speaker match by default? A stricter match lets
   fewer guests through as a member and leaves more members unrecognised,
   most of all in noise. A number is set after a test in a real room,

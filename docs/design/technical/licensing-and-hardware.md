@@ -101,7 +101,9 @@ sold. See [speech to text](voice/speech-to-text.md) and
   [speaker identification](voice/speaker-identification.md#the-model).
   Two earlier choices stand as they are: the Piper voice "lessac" is not
   used, and the project trains its own model for the later
-  [wake word](voice/wake-word.md) detector.
+  [wake word](voice/wake-word.md) detector. The wake word research,
+  after the first release, checks the published model's weights against
+  this rule.
 
 ## Referral links
 

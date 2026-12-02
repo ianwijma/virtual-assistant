@@ -137,29 +137,6 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-14. Reading: the speaker model is downloaded when the server is first
-    set up, as the default speech model and voice are (decision 863),
-    and is not bundled. And because the recordings are kept on the
-    server, a change of speaker model makes the voiceprints again from
-    them; nobody has to enrol again. A second reading, of the approved
-    rule that the licence of the weights decides (decision 904): it does
-    not reopen two earlier choices that named the training data as their
-    reason. The Piper voice "lessac" stays unused (decision 722), and
-    the project still trains its own model for the later wake word
-    detector (decision 768). [speaker identification], [licensing]
-
-15. Does a person also read a few sentences when enrolling, besides
-    recording the wake words? A household device compares the wake word
-    and the request together, and a voiceprint made from more speech
-    matches that better. Measured on read English, on three seconds of
-    speech at the strict setting: enrolled from three one-second clips,
-    2.8% of members were missed in quiet and 14% in noise; enrolled from
-    five four-second clips, 1.0% and 2.6%. More than about 20 seconds
-    brought nothing more.
-    Suggested answer: yes, the wake words and about five short
-    sentences, some 20 seconds in all. (from the speaker research)
-    [speaker identification], [wake word]
-
 ## 1. Now
 
 None at the moment.
@@ -168,20 +145,20 @@ None at the moment.
 
 ### Described screens
 
-16. Which base components does the catalog hold at the first release, and
+14. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-17. How is what a person enters in a composed card checked and sent back to
+15. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-18. Where does the admin panel keep its credential? It is a device of the
+16. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
 
 ### Speech
 
-19. What does a binary audio message carry beside the samples: which
+17. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
 
@@ -189,11 +166,11 @@ None at the moment.
 
 ### Data and settings
 
-20. Sealed data and a password manager, after the first release: data
+18. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-21. How often is a ping sent, and after how long without an answer does a
+19. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -201,27 +178,30 @@ None at the moment.
 
 ### Voice and the character
 
-22. How strict is the speaker match by default? A stricter match lets
+20. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
+21. Which sentences does a person read when enrolling, and in which
+   language? The measurement used read English. Settled during the
+   build of "Speaker match". [speaker identification]
 
 ### Clients
 
 
 ### Described screens, tokens and the repository
 
-23. Where the translations live, when a second language is added. English
+22. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-24. Which web address does the project use? heem.com, heem.app, heem.nl
+23. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-25. How does the core wait, for a time-out or the next ping, without a
+24. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -256,7 +236,7 @@ product, not a complete study.
 
 ### Data and settings
 
-26. Whether audio on the same connection is fast enough, or needs a
+25. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -269,12 +249,15 @@ product, not a complete study.
 
 ### Voice and the character
 
-27. Which small model finds the wake word in a stream, after the first
+26. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
-    a model the project trains itself. [wake word]
-28. How is a tag lined up with the moment in the speech where it stands,
+    a model the project trains itself. The research also checks the
+    licence of the published model's weights against the rule that the
+    weights decide (decision 904): if it is fit, the project may not
+    need to train its own. [wake word]
+27. How is a tag lined up with the moment in the speech where it stands,
     so that it is reliable and the voice does not sound cut? The owner
     wants the two to line up for certain. One way he proposes: split the
     spoken text at the tags, so that the text of each part is known, and
@@ -291,14 +274,14 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-29. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
+28. Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
     published 26 November 2026) cover all we need: our own catalogue, the
     checking, and compiling while the model still writes? This is tried
     when the server is built. [a2ui]
-30. Do passkeys work with the server's own certificate? They need a secure
+29. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-31. What does the renderer cost in time against plain React? This is
+30. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -314,7 +297,7 @@ detail.
 
 ### The glass
 
-32. Can the launcher find out how bright the windows behind it are? This
+31. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -325,7 +308,7 @@ detail.
 
 ### Shape, spacing and icons
 
-33. Which icons are added to the set? Builders missed: a phone (a call),
+32. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), and
    an arrow pointing left (back). [shape]
 
@@ -335,18 +318,18 @@ detail.
 
 ### Tokens and components
 
-34. Email, note, feedback preview and media player cards
+33. Email, note, feedback preview and media player cards
    of A2UI have no design. They need previews approved before anyone
    builds them. What do they look like? [components], [a2ui]
-35. Should the tablet's welcome step have the languages and the language
+34. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-36. Should a bar over text be more solid where glass cannot be blurred?
+35. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-37. What does a touch on the person's chip during a call offer? The tablet
+36. What does a touch on the person's chip during a call offer? The tablet
    design says a wrong match is only reported. Two ways are drawn: a
    list of the other people and Guest to choose from, or one item “Carry
    on as a guest”. [components]
@@ -356,13 +339,13 @@ detail.
 
 ### The clients
 
-38. How does a person reach the settings of the voice page, which has no
+37. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-39. What fills the last place of the idle tablet's shelf? The glance bar
+38. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-40. What does the All chip open in the launcher? The launcher head page
+39. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual

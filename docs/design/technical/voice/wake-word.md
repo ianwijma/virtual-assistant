@@ -13,8 +13,9 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   any word can be used.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
-- **People can record themselves saying the wake words.** The recordings
-  are used to recognise who is speaking. They are not needed to make a
+- **People can record themselves saying the wake words.** The
+  recordings, with a few sentences the person reads, are used to
+  recognise who is speaking. They are not needed to make a
   wake word work. See
   [speaker identification](speaker-identification.md).
 - **For now there is no wake word model.** A small, fast speech-to-text
@@ -113,4 +114,8 @@ The keyword detector planned for later does not use this training.
   release, and is its licence fit for hardware that is sold? The first
   release finds the wake word in a transcript, so this is not needed
   before it. The keyword spotting of sherpa-onnx, with a model the
-  project trains itself, is the plan. This is research.
+  project trains itself, is the plan. This is research. The research
+  also checks the licence of the published model's weights against the
+  rule that the weights decide, in
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices):
+  if it is fit, the project may not need to train its own.

@@ -525,7 +525,7 @@ Design: [wake-word](design/technical/voice/wake-word.md).
 
 A building thread.
 
-- Enrolling a voice from five recordings.
+- Enrolling a voice from five recordings of each wake word and about five read sentences.
 - A strict match, or carrying on as a guest.
 - Reporting a wrong match.
 
