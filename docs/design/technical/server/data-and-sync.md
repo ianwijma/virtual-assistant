@@ -174,4 +174,16 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- When something is shared after its events were written, the other
+  person's device may already have read past them in the owner's log.
+  How does that device get the earlier events of the shared thing?
+  Suggested answer: when a share starts, the server sends the whole
+  history of the shared thing once, in a `sync.events` message for the
+  owner's log, and the device stores events by their position, so one
+  that comes twice does no harm. (from 2. Next)
+- Ending a share tells the other person's devices to drop what they
+  held of it. Which message tells them? The sync messages have none.
+  Suggested answer: the server adds an event `share.ended` to the log
+  of the person the share was with, naming the owner and the thing,
+  and a device that reads it drops its copy of that thing's events.
+  (from 2. Next)

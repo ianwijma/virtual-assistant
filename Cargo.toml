@@ -15,7 +15,10 @@ futures = { version = "0.3.34", default-features = false, features = ["alloc", "
 heem-bridge = { path = "crates/bridge" }
 heem-core = { path = "crates/core" }
 heem-protocol = { path = "crates/protocol" }
+include_dir = "0.7.4"
 js-sys = "0.3.107"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite_migration = { version = "2.9.0", features = ["from-directory"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.13.0", default-features = false }
