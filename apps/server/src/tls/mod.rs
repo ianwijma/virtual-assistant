@@ -76,7 +76,18 @@ pub struct TlsIdentity {
 /// Load the certificate authority and the server's key from the data folder,
 /// making them on first start, and sign a fresh certificate for the server.
 pub fn load_or_create(data_dir: &Path) -> Result<TlsIdentity, TlsError> {
-    let server_key = load_or_create_key(&data_dir.join("server.key"))?;
+    let server_key_path = data_dir.join("server.key");
+    if !server_key_path.exists()
+        && (data_dir.join("ca.key").exists() || data_dir.join("ca.crt").exists())
+    {
+        return Err(TlsError::Certificate(format!(
+            "{} is missing, but the certificate authority exists. Restore it from a backup. \
+             To start over knowingly, remove ca.key and ca.crt too (every device must then \
+             pair again and every browser trust the new certificate)",
+            server_key_path.display()
+        )));
+    }
+    let server_key = load_or_create_key(&server_key_path)?;
     let (ca_key, ca_certificate_pem) = load_or_create_authority(data_dir)?;
     let ca_certificate_fingerprint = certificate_fingerprint(&ca_certificate_pem)?;
     tracing::info!("certificate authority fingerprint (SHA-256): {ca_certificate_fingerprint}");

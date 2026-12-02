@@ -3,6 +3,38 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+/// Make the data folder (and its parents) when missing, private to the server's
+/// user (mode 0700). A folder that exists and is open to group or others is
+/// tightened; when that fails, this fails.
+pub fn create_private_dir(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)?;
+        let permissions = std::fs::metadata(path)?.permissions();
+        if permissions.mode() & 0o077 != 0 {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
+                |error| {
+                    io::Error::new(
+                        error.kind(),
+                        format!(
+                            "the folder must be private to the server's user, and could not be made so ({error})"
+                        ),
+                    )
+                },
+            )?;
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::create_dir_all(path)
+    }
+}
+
 /// Write a file atomically: the bytes go to a new, exclusively created temporary
 /// file in the same folder (readable by its owner only), which is then renamed
 /// over the target. An existing file or symlink at a guessable name is never used.

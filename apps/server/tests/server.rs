@@ -96,3 +96,30 @@ async fn missing_authority_key_stops_the_start() {
     let error = heem_server::bootstrap::start(config).await.err().unwrap();
     assert!(error.to_string().contains("ca.key is missing"));
 }
+
+#[tokio::test]
+async fn missing_server_key_stops_the_start() {
+    let folder = tempfile::tempdir().unwrap();
+    start_server(folder.path()).await.shutdown().await;
+    std::fs::remove_file(folder.path().join("server.key")).unwrap();
+
+    let config = heem_server::bootstrap::ServerConfig {
+        https_port: 0,
+        http_port: 0,
+        announce_on_mdns: false,
+        ..heem_server::bootstrap::ServerConfig::new(folder.path())
+    };
+    let error = heem_server::bootstrap::start(config).await.err().unwrap();
+    assert!(error.to_string().contains("server.key is missing"));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn new_data_folder_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let parent = tempfile::tempdir().unwrap();
+    let data = parent.path().join("data");
+    start_server(&data).await.shutdown().await;
+    let mode = std::fs::metadata(&data).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
+}

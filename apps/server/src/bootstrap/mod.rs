@@ -114,7 +114,7 @@ impl RunningServer {
 /// Start the server. From an empty data folder it sets itself up: the folder,
 /// the database, the certificate authority and the vault are made when missing.
 pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
-    std::fs::create_dir_all(&config.data_dir)
+    crate::files::create_private_dir(&config.data_dir)
         .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
 
     let database = Database::open(config.data_dir.join("heem.db"))
