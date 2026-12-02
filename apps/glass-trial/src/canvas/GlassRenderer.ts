@@ -1,8 +1,10 @@
 import {
   Camera,
+  CustomBlending,
   FramebufferTexture,
   LinearFilter,
   Mesh,
+  OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RGBAFormat,
   Scene,
@@ -14,6 +16,7 @@ import {
   Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
+  ZeroFactor,
 } from "three";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import type { FigureStage } from "../figure/stage";
@@ -23,6 +26,7 @@ import {
   BLIT_FRAG,
   BLUR_FRAG,
   DOWN_FRAG,
+  ERASE_FRAG,
   FULL_VERT,
   GLASS_FRAG,
   RECT_VERT,
@@ -48,6 +52,10 @@ const BLOBS = [
   { c: [0.845, 0.25], r: [0.375, 0.5], to: [-0.45, 0.4], s: 0.9, dur: 46 },
   { c: [0.525, 1.1], r: [0.475, 0.45], to: [-0.3, -0.25], s: 1.2, dur: 52 },
 ] as const;
+
+// WebKit's backdrop-filter: blur(16px) looks like a Gaussian of about 10 px
+// on the owner's machine (his screenshot), so the canvas uses 0.6 of the token.
+const BLUR_MATCH = 0.6;
 
 /** ease-in-out, alternate: 0 -> 1 -> 0 over twice `dur`. */
 function drift(t: number, dur: number): number {
@@ -103,6 +111,7 @@ export class GlassRenderer {
   private readonly camera = new Camera();
   private readonly blit: Mesh;
   private readonly quads: Mesh[] = [];
+  private readonly erasers: Mesh[] = [];
   private readonly geometry = new PlaneGeometry(2, 2);
 
   constructor(canvas: HTMLCanvasElement) {
@@ -141,7 +150,11 @@ export class GlassRenderer {
     this.blit = this.makeQuad(BLIT_FRAG, { tScene: { value: null } });
   }
 
-  private makeQuad(frag: string, extra: ShaderMaterial["uniforms"]) {
+  private makeQuad(
+    frag: string,
+    extra: ShaderMaterial["uniforms"],
+    erase = false,
+  ) {
     const m = mat(RECT_VERT, frag, {
       uRect: { value: new Vector4() },
       uRadius: { value: 0 },
@@ -150,6 +163,14 @@ export class GlassRenderer {
     });
     m.transparent = true;
     m.premultipliedAlpha = true;
+    if (erase) {
+      // dst * (1 - coverage): clears what the glass replaces.
+      m.blending = CustomBlending;
+      m.blendSrc = ZeroFactor;
+      m.blendDst = OneMinusSrcAlphaFactor;
+      m.blendSrcAlpha = ZeroFactor;
+      m.blendDstAlpha = OneMinusSrcAlphaFactor;
+    }
     const q = new Mesh(this.geometry, m);
     q.frustumCulled = false;
     this.composite.add(q);
@@ -199,10 +220,17 @@ export class GlassRenderer {
   render(inp: FrameInput) {
     const { tokens: tk, rects } = inp;
     const r = this.renderer;
-    const panel = rects.find((x) => x.kind === "panel");
+    // The field of the backdrop: the test page's stage, else the launcher's
+    // panel. With a stage, every glass is drawn after the figure.
+    const hasStage = rects.some((x) => x.kind === "stage");
+    const panel = hasStage
+      ? rects.find((x) => x.kind === "stage")
+      : rects.find((x) => x.kind === "panel");
     const solid = tk.level === "solid";
     const showBackdrop = !tk.seeThrough && !!panel;
-    const needBlur = showBackdrop && !solid;
+    // The panel blurs our backdrop; with none (see-through) it draws its
+    // tint alone. Glass over the figure blurs the screen copy, backdrop or not.
+    const panelBlur = showBackdrop && !solid;
 
     // 1. Our backdrop, over the whole window (the blur reads past the
     // panel's edge), into the scene target. Nothing in see-through.
@@ -235,8 +263,9 @@ export class GlassRenderer {
       this.run(this.backdrop, this.rtScene);
     }
 
-    // 2. The blur of the backdrop, for the glass of the panel.
-    if (needBlur) this.blurInto(this.rtScene.texture, tk);
+    // 2. The blur of the backdrop, for the glass of the panel (not on the
+    // test page: all its glass blurs the screen copy below).
+    if (panelBlur && !hasStage) this.blurInto(this.rtScene.texture, tk);
 
     // 3. To the screen: clear, the backdrop, the panel's glass, the figure.
     // Then the glass that floats above them (menu, bar), over a second
@@ -266,13 +295,16 @@ export class GlassRenderer {
         panel.radius,
       );
     }
-    const above = (k: GlassRect["kind"]) => k === "menu" || k === "bar";
-    const glassQuads: { q: Mesh; above: boolean }[] = [];
+    const above = (k: GlassRect["kind"]) =>
+      k === "menu" || k === "bar" || (hasStage && k === "panel");
+    const glassQuads: { q: Mesh; e: Mesh; above: boolean }[] = [];
     // The second blur is only worth its cost where glass covers the figure.
-    // A menu over the list gets the thicker tint alone.
+    // A menu over the list gets the thicker tint alone. On the test page all
+    // glass is on the backdrop or the figure, so all of it blurs.
     const slot = inp.figure?.slot;
-    let aboveFigure = false;
+    let aboveFigure = hasStage;
     for (const rect of rects) {
+      if (rect.kind === "stage") continue;
       if (
         slot &&
         above(rect.kind) &&
@@ -283,6 +315,7 @@ export class GlassRenderer {
       )
         aboveFigure = true;
       let q = this.quads[used];
+      let e = this.erasers[used];
       if (!q) {
         q = this.makeQuad(GLASS_FRAG, {
           tBlur: { value: null },
@@ -290,26 +323,41 @@ export class GlassRenderer {
           uSat: { value: 1 },
           uBlur: { value: 0 },
         });
-        q.renderOrder = this.quads.length + 1;
+        e = this.makeQuad(ERASE_FRAG, {}, true);
+        q.renderOrder = 2 * this.quads.length + 2;
+        e.renderOrder = q.renderOrder - 1;
         this.quads.push(q);
+        this.erasers.push(e);
       }
       used++;
       const u = (q.material as ShaderMaterial).uniforms;
       u.tBlur.value = this.rtBlur.texture;
       u.uSat.value = tk.saturate;
-      u.uBlur.value = needBlur ? 1 : 0;
+      u.uBlur.value = panelBlur ? 1 : 0;
       let tint: Rgba = [0, 0, 0, 0];
-      if (rect.kind === "panel") tint = tk.glassThick;
-      else if (rect.kind === "bar")
-        tint = tk.seeThrough && tk.level === "clear" ? tk.glassThick : tk.glass;
-      // A menu: the DOM paints its (thicker) tint; no blur of the list.
+      if (rect.kind === "panel")
+        tint = tk.thin && !hasStage ? tk.glass : tk.glassThick;
+      else if (rect.kind === "bar") tint = tk.glass;
+      // A menu: the DOM paints its (thicker) tint; no blur of the list. On
+      // the test page nothing is under it but the canvas, so it draws its own.
+      else if (rect.kind === "menu" && hasStage) tint = tk.glassThick;
       (u.uTint.value as Vector4).set(tint[0], tint[1], tint[2], tint[3]);
-      place(q, this.px(rect.x, rect.y, rect.width, rect.height), rect.radius);
-      glassQuads.push({ q, above: above(rect.kind) });
+      const box = this.px(rect.x, rect.y, rect.width, rect.height);
+      place(q, box, rect.radius);
+      place(e, box, rect.radius);
+      glassQuads.push({ q, e, above: above(rect.kind) });
       q.visible = false; // drawn in its own pass below
+      e.visible = false;
     }
     const pass = (which: boolean) => {
-      for (const g of glassQuads) g.q.visible = g.above === which;
+      for (const g of glassQuads) {
+        g.q.visible = g.above === which;
+        // Glass that blurs REPLACES the pixels under it (premultiplied, the
+        // blur's own alpha lets the desktop through); a tint alone lies over.
+        g.e.visible =
+          g.q.visible &&
+          (g.q.material as ShaderMaterial).uniforms.uBlur.value > 0;
+      }
       this.blit.visible = which ? false : this.blit.visible;
       r.render(this.composite, this.camera);
     };
@@ -339,9 +387,9 @@ export class GlassRenderer {
       for (const g of glassQuads) {
         if (g.above)
           (g.q.material as ShaderMaterial).uniforms.uBlur.value =
-            needBlur && aboveFigure ? 1 : 0;
+            !solid && aboveFigure ? 1 : 0;
       }
-      if (needBlur && aboveFigure) {
+      if (!solid && aboveFigure) {
         if (
           !this.shot ||
           this.shot.image.width !== this.w ||
@@ -373,7 +421,7 @@ export class GlassRenderer {
     this.run(this.down, this.rtQuarter);
     const bu = (this.blur.material as ShaderMaterial).uniforms;
     bu.uDst.value = dst(this.rtBlur);
-    bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr) / 4);
+    bu.uSigma.value = Math.max(0.01, (tk.blur * this.dpr * BLUR_MATCH) / 4);
     bu.tSrc.value = this.rtQuarter.texture;
     bu.uDir.value = new Vector2(1, 0);
     this.run(this.blur, this.rtTmp);

@@ -44,9 +44,9 @@ Status: agreed.
   window:** the macOS material and Windows Acrylic.
 - **How the glass is drawn on Linux is not chosen yet.** The candidates
   are CSS `backdrop-filter` and one canvas that draws the blur on the
-  graphics card. The first build task compares them on the owner's Linux
-  machine, with a test page for CSS glass over the figure's canvas, and
-  the owner chooses. In the canvas way, glass over page
+  graphics card. The trial (`apps/glass-trial`) draws both, also over the
+  figure, and CI publishes it with every release candidate. The owner
+  chooses. In the canvas way, glass over page
   content, such as a menu over a list, gets a thicker tint and no blur,
   because a canvas cannot read the page's other content in WebKitGTK.
   See [desktop](../technical/clients/desktop.md).
@@ -162,11 +162,23 @@ issue trackers:
 - On Android the screens are drawn by the system web view, which blurs
   with `backdrop-filter`.
 
+Verified on 2 December 2026, on the owner's machine (Pop!_OS 22.04,
+GNOME 42 on X11), from his screenshot of release candidate v0.0.1-rc.2:
+
+- A see-through (transparent) Tauri window works there: the desktop shows
+  around the launcher.
+- CSS `backdrop-filter` blurs the figure's WebGL canvas there.
+- That page ran at 60 frames per second (95th percentile frame time
+  17 ms), and the trial read 624 ms from the start of the program to just
+  after its first frame.
+
 Assumed:
 
-- Glass over the figure, drawn in a canvas, looks right in Chromium and
-  Safari. No source was found. The first build task holds a test page for
-  it.
+- The speed of the canvas glass on a real graphics card is not measured.
+  Which graphics card the owner's machine has is not known; WebKit hides
+  its name.
+- Glass over the figure looks right in Chromium and Safari. No source was
+  found.
 - The blur is fast enough on a tablet and within the 100 ms of the
   launcher. Nobody has measured this.
 - X11 can blur behind a window only under KDE.
@@ -183,5 +195,8 @@ changes size. iOS was not looked into.
   is to be looked into for after the first release.
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
   or one canvas that draws the blur on the graphics card? The owner
-  chooses after the first build task. See
-  [desktop](../technical/clients/desktop.md).
+  chooses. See [desktop](../technical/clients/desktop.md).
+  Feedback of 2 December 2026: on the owner's machine the CSS glass over
+  the figure looks the nicest and the canvas glass a bit less nice. The
+  owner wants to see the CSS glass for the whole application, with the
+  desktop shining through, in a third release candidate before choosing.

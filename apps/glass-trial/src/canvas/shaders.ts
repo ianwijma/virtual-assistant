@@ -94,6 +94,15 @@ void main() {
 }`;
 
 /**
+ * Clears what is under a glass rectangle, by its edge coverage, before the
+ * glass is drawn: blend (0, 1 - src alpha). The glass then REPLACES the
+ * pixels (as CSS backdrop-filter does) instead of lying over them.
+ */
+export const ERASE_FRAG = /* glsl */ `
+${SDF}
+void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, coverage()); }`;
+
+/**
  * One glass surface: the blurred backdrop under it (saturated), the neutral
  * tint over it, cut to the rounded rectangle. uBlur 0 draws the tint alone
  * (see-through, solid); a tint of alpha 0 draws only the blurred backdrop
@@ -108,12 +117,15 @@ uniform float uBlur;
 ${SDF}
 void main() {
   float cov = coverage();
-  vec3 b = texture2D(tBlur, gl_FragCoord.xy / uRes).rgb;
+  // The blurred picture is premultiplied: where nothing is drawn (the
+  // desktop shows through) its alpha is below 1.
+  vec4 bp = texture2D(tBlur, gl_FragCoord.xy / uRes);
+  vec3 b = bp.rgb;
   float l = dot(b, vec3(0.2126, 0.7152, 0.0722));
-  b = clamp(mix(vec3(l), b, uSat), 0.0, 1.0);
+  b = clamp(mix(vec3(l), b, uSat), 0.0, bp.a);
   float under = uBlur;
   vec3 rgb = uTint.rgb * uTint.a + b * under * (1.0 - uTint.a);
-  float a = uTint.a + under * (1.0 - uTint.a);
+  float a = uTint.a + under * bp.a * (1.0 - uTint.a);
   rgb += dither() * a;
   gl_FragColor = vec4(rgb, a) * cov;
 }`;

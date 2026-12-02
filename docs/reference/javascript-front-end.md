@@ -159,6 +159,9 @@ row in a chat; no moving backdrop under a scrolling list on a tablet.
   on Wayland.
 - **Glass over the figure** is CSS `backdrop-filter` over the canvas. It
   is assumed to look right in Chromium and Safari; no source was found.
+  On the owner's Linux machine (WebKitGTK) it blurs the figure's canvas.
+  How the glass is drawn on the Linux desktop is not chosen yet. See
+  [desktop](../design/technical/clients/desktop.md#glass-over-the-desktop).
 - **Rive:** the runtimes are MIT, the editor is closed, and the free plan
   now adds a splash screen to what it exports.
 - **Not found:** the frame rate or the power use of one figure on an old

@@ -15,14 +15,14 @@ const reducedMotion = () =>
  * every registered rect over it, and the figure on top. It exists, and draws,
  * only while this view is mounted.
  */
-export function CanvasLayer({ talk }: { talk: boolean }) {
+export function CanvasLayer({ figure }: { figure: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const dirty = useRef(true);
-  const talkRef = useRef(talk);
-  talkRef.current = talk;
+  const talkRef = useRef(figure);
+  talkRef.current = figure;
   useEffect(() => {
     dirty.current = true;
-  }, [talk]);
+  }, [figure]);
 
   useEffect(() => {
     const canvas = ref.current;

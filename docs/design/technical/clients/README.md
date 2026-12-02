@@ -117,13 +117,13 @@ colour and shape, which is the same look with less effect. See
 
 The blur is CSS `backdrop-filter`, except that Linux has two candidates
 and neither is chosen: CSS `backdrop-filter`, and one canvas that draws
-the blur on the graphics card. The first build task draws both, with a
-test page for CSS glass over the figure's canvas, and the owner chooses.
-See [desktop](desktop.md#the-first-build-task).
+the blur on the graphics card. The trial (`apps/glass-trial`) draws both,
+also over the figure, and CI publishes it with every release candidate.
+The owner chooses. See [desktop](desktop.md#the-first-build-task).
 
 | Client | Blur | State |
 |---|---|---|
-| Desktop launcher on Linux | Inside the window, two candidates, neither chosen. CSS `backdrop-filter`, drawn by the system's web engine (WebKitGTK) on the processor, which on a transparent window with an NVIDIA card is unreliable, so the flat tint shows; or one canvas that blurs on the graphics card. The desktop behind the launcher is blurred by a crate of our own that asks the desktop for it; one Tauri app does this, and we have not built it | Verified from documentation; not built. See [desktop](desktop.md) |
+| Desktop launcher on Linux | Inside the window, two candidates, neither chosen. CSS `backdrop-filter`, drawn by the system's web engine (WebKitGTK) on the processor, which on a transparent window with an NVIDIA card is unreliable, so the flat tint shows; or one canvas that blurs on the graphics card. The desktop behind the launcher is blurred by a crate of our own that asks the desktop for it; one Tauri app does this, and we have not built it | Verified from documentation, and on the owner's machine for the trial; the launcher is not built. See [desktop](desktop.md) |
 | Desktop on macOS and Windows | Tauri's built-in window effects: a blurred material on macOS, Acrylic on Windows 11 | After the first release |
 | Android | The system web view | Verified from documentation; not built |
 | iOS | Not yet looked into | After the first release |
@@ -240,3 +240,7 @@ component library are untouched.
 - Which of the two ways the glass uses on Linux: CSS `backdrop-filter`,
   or one canvas that draws the blur on the graphics card? The owner
   chooses after the first build task. See [desktop](desktop.md).
+  Feedback of 2 December 2026: on the owner's machine the CSS glass over
+  the figure looks the nicest and the canvas glass a bit less nice. The
+  owner wants to see the CSS glass for the whole application, with the
+  desktop shining through, in a third release candidate before choosing.
