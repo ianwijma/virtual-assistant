@@ -5,6 +5,27 @@ mod common;
 use common::{http_get, https_get, start_server};
 
 #[tokio::test]
+async fn test_page_is_served_over_ipv6_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let port = server.http_addr.port();
+    // A machine without an IPv6 loopback (or with IPv6 off) cannot run this check.
+    let Ok(mut stream) = tokio::net::TcpStream::connect(("::1", port)).await else {
+        eprintln!("no IPv6 loopback here, skipping");
+        return;
+    };
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    stream
+        .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut raw = Vec::new();
+    let _ = stream.read_to_end(&mut raw).await;
+    assert!(String::from_utf8_lossy(&raw).starts_with("HTTP/1.1 200"));
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn empty_folder_serves_certificate_and_test_page() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;

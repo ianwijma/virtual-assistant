@@ -5,7 +5,7 @@ mod state;
 
 use std::fmt;
 use std::io;
-use std::net::{SocketAddr, TcpListener};
+use std::net::{Ipv6Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,6 +13,7 @@ use std::time::Duration;
 use axum::Router;
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
+use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
 pub use routes::{http_router, https_router};
@@ -202,10 +203,28 @@ where
     })
 }
 
-/// Bind a listener on every address of the machine.
+/// Bind a listener on every address of the machine, IPv4 and IPv6: one
+/// IPv6 wildcard socket that also takes IPv4. Where IPv6 cannot be bound (for
+/// example switched off), fall back to IPv4 only, with a warning.
 fn bind(port: u16) -> Result<TcpListener, StartError> {
-    TcpListener::bind(("0.0.0.0", port))
-        .map_err(|e| StartError::Io(format!("cannot listen on port {port}"), e))
+    match bind_dual_stack(port) {
+        Ok(listener) => Ok(listener),
+        Err(error) => {
+            tracing::warn!("cannot listen on IPv6 port {port} ({error}); using IPv4 only");
+            TcpListener::bind(("0.0.0.0", port))
+                .map_err(|e| StartError::Io(format!("cannot listen on port {port}"), e))
+        }
+    }
+}
+
+fn bind_dual_stack(port: u16) -> io::Result<TcpListener> {
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    // Like std's TcpListener::bind, so a restart does not wait for old connections.
+    socket.set_reuse_address(true)?;
+    socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
+    socket.listen(128)?;
+    Ok(socket.into())
 }
 
 fn local_addr(listener: &TcpListener) -> Result<SocketAddr, StartError> {
