@@ -51,6 +51,7 @@
     var top = topZone + (avail - h) / 2;
     var dot = o.dot || (o.state === 'Muted' ? 'danger' : o.state === 'Closing' ? 'neutral' : 'accent');
     var state = o.state || 'Listening';
+    if (state === 'Listening') state += ' · <span class="num">02:14</span>';
     var stateLine = o.out ? '' : '<span class="call-state"><span class="dot ' + dot + '"></span><span>' + state + '</span></span>';
     var headIn = '<div class="call-head is-wide' + (lg ? ' is-far' : '') + '"><div class="call-id"><span class="call-name">Juno</span>' + stateLine + '</div>' + who(o.person, o.menu) + '</div>';
     var head = o.personal
