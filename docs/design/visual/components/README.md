@@ -7,7 +7,9 @@ follow are in [components.md](../components.md).
 Status: the owner has approved the 25 core components and the films, and
 all 37 composed components (the folded call counts as its own, drawn on
 the Call controls page). The five mockups are drawn from both levels, and
-the owner has agreed to the redraw. Level 3, the screens, is next. The
+the owner has agreed to the redraw. Level 3, the screens, is started: the
+Overview and the Timeline are drawn, at phone, medium and wide width and
+on the household tablet. The
 cards of the A2UI catalog that have no page yet (note, email, feedback
 preview and media player) and the base components inside a card are
 designed next, in a thread of their own after this pull request, starting
@@ -20,7 +22,7 @@ the two made are still to come.
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
 | 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed | Next |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The Overview and the Timeline are drawn, see [the screens](#the-screens) | Drawn |
 
 A level is started when the owner has approved the level under it.
 The five mockups were drawn again from the approved core components and
@@ -107,6 +109,13 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
 
+## The screens
+
+| Screen | What it is | State |
+|---|---|---|
+| [Overview](screens/overview.html) | The area of what needs the person, what is running and what is settled, with the "Talk to Juno" card on top, at phone, medium and wide width and on the household tablet. | Drawn |
+| [Timeline](screens/timeline.html) | The day's stream of what happened and what is coming, at phone, medium and wide width and on the household tablet. | Drawn |
+
 ## How the core components move
 
 Six films show the components being used: what a press, a choice, a
@@ -139,6 +148,9 @@ composed component of its own. [lib/film.js](lib/film.js) and
 - **Composed components** live in `composed/<name>.css` and
   `composed/<name>.html`, built from the core components.
   `composed/composed.css` links them all and brings the core with it.
+- **Screens** live in `screens/<name>.html`, drawn from the two levels
+  above. `screens/screens.css` and `screens/screens.js` hold what the
+  screen pages share: the device frames and the example content.
 - **A state has a class** as well as its real form, so that a page can
   show it as a still: `is-hover`, `is-pressed`, `is-focus`,
   `is-disabled`, `is-on`, `is-selected`, `is-changed`, `is-error` and

@@ -118,7 +118,8 @@ TypeScript. See [clients](../technical/clients/README.md).
   button** while another area is open.
 - **The layout changes at 600 and at 1000:** one column below 600, two
   from 600 to 1000 and three above. A notification becomes a card at the
-  top right from 600. In the app the side bar is a rail of icons from 600
+  top right from 600, always, also while the Overview is the open page.
+  In the app the side bar is a rail of icons from 600
   to 900 and the full side bar from 900.
 - **The desktop launcher is the one window that does not fold.** It has
   its own sizes.

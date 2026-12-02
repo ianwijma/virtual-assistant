@@ -57,6 +57,17 @@ Status: agreed.
   change them is left out.
 - **When home cannot be reached, a bar across the top of the screen says
   so.** The rest of the screen becomes a little smaller to make room.
+- **A household tablet has the Overview, with the "Talk to Juno" card on
+  top.** It shows household items only. An item may carry a person's name
+  but no personal content. What a shared device may show is in
+  [notifications and
+  routing](../technical/server/notifications-and-routing.md#household-devices).
+  The side bar has no pencil and no person at its foot. This is "A" of
+  question 6 on [the overview and timeline width
+  board](examples/overview-timeline-width-board.html).
+- Reading: the Timeline on a household tablet follows the same rule as the
+  Overview: it shows household items only, which may carry a person's name
+  but no personal content.
 - **Text is sized to be read from across a room.**
 - The designs these came from are on
   [the tablet idle board](examples/tablet-idle-board.html) and
@@ -128,11 +139,11 @@ Status: agreed.
 - What fills the last place of the idle tablet's shelf? The glance bar
   board shows three ways. Drawn on [the idle shelf
   page](components/composed/idle-shelf.html).
-- Does a household tablet have the Overview and the Timeline, and what do
-  they show? This page describes the idle screen and the stage only. Two
-  ways: household items only, with names but no personal content; or no
-  Notifications area at all. How a person gets from the idle screen to the
-  areas is not described either.
+- How does a person get from the idle screen of a household tablet to its
+  areas, such as the Overview?
+- Reading: the Timeline on a household tablet follows the same rule as the
+  Overview: it shows household items only, which may carry a person's name
+  but no personal content.
 - Which four areas does a household tablet have at first? The tablet
   mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
   another four: Overview, Timers, Lists and Assistant.

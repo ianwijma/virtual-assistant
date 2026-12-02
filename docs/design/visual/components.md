@@ -391,6 +391,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Notification card
 
+- **A new notification always shows as a card at the top right on a
+  screen of 600 and up,** also while the Overview is open. See
+  [Notification list](#notification-list).
 - **A notification card at the top right has a header line with an icon,
   its title and the time, then one line of text.** It has no buttons: it
   is answered in Notifications. This is "A" of question 8 on [the first composed board](examples/composed-1-board.html).
@@ -422,14 +425,19 @@ rules above hold for all of them. Each is drawn on its page in
 ### Notification list
 
 - **From 600 up the list has a head "Overview"
-  with a chip that counts what needs the person,** such as "3 need you".
-  A snoozed item and a change that waits to be sent sit in Being worked
+  with a chip that counts what needs the person,** such as "2 need you".
+  When nothing needs the person the head shows no chip. A snoozed item and a change that waits to be sent sit in Being worked
   on, the snoozed one dimmed. Settled items are dimmed.
 - **The Settled section of Notifications is open at every width,** with a
   label for each day. This is "C" of question 3 on
   [the second composed board](examples/composed-2-board.html).
-- **In the Overview on a narrow screen a new notification carries a chip
-  "New"** at the end of its row, on a soft accent ground.
+- **In the Overview a new notification carries a chip "New"** at the end
+  of its row, on a soft accent ground, on a narrow screen and from 600 up.
+- **On a screen of 600 and up a new notification always shows as its card
+  at the top right, wherever the person is,** also while the Overview is
+  the open page. Its row in the Overview carries the "New" chip. This is
+  "B" of question 5 on [the overview and timeline width
+  board](examples/overview-timeline-width-board.html).
 - **The items of Notifications are plain cards on a plain page from 600
   up,** and glass cards over the backdrop on a narrow screen.
 - **The list of Notifications is at most 640 wide from 600 up,** at the
@@ -911,11 +919,6 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
-- On a screen of 600 and up, how is a new item marked in the list of
-  Notifications, and does its card still show at the top right while
-  Notifications is open?
-  Suggested answer: the row carries the "New" chip as on a narrow screen,
-  and no card shows at the top right while Notifications is the open page.
 - Reading: in the phone and tablet app the area is called Overview at
   every width, and its page head says Overview. "Notifications" stays the
   name of the hub in the desktop launcher and as the name of what the

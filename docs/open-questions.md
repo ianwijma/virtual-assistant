@@ -141,11 +141,9 @@ the owner.
     every width, and its page head says Overview. "Notifications" stays the
     name of the hub in the desktop launcher and as the name of what the
     Overview holds. [components], [visual phone]
-15. On a screen of 600 and up, how is a new item marked in the list of
-    Notifications, and does its card still show at the top right while
-    Notifications is open? Suggested answer: the row carries the "New"
-    chip as on a narrow screen, and no card shows at the top right while
-    Notifications is the open page. (from 6. Visual design) [components]
+15. Reading: the Timeline on a household tablet follows the same rule as
+    the Overview: it shows household items only, which may carry a
+    person's name but no personal content. [visual tablet]
 
 ## 1. Now
 
@@ -353,11 +351,8 @@ detail.
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-41. Does a household tablet have the Overview and the Timeline, and what
-   do they show? Its design describes the idle screen and the stage only.
-   Two ways: household items only, with names but no personal content; or
-   no Notifications area at all. How a person gets from the idle screen to
-   the areas is not described either. [visual tablet]
+41. How does a person get from the idle screen of a household tablet to
+   its areas, such as the Overview? [visual tablet]
 42. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
