@@ -44,6 +44,12 @@
 @import url("colour-wheel.css");
 @import url("device-preview.css");
 
+/* Cards: email, note, feedback, media */
+@import url("email-card.css");
+@import url("note-card.css");
+@import url("feedback-preview.css");
+@import url("media-player.css");
+
 /* Admin */
 @import url("request-timeline.css");
 @import url("audit-log.css");

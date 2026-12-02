@@ -339,17 +339,16 @@ detail.
 
 ### Tokens and components
 
-38. Email, note, feedback preview and media player cards
-   of A2UI have no design. They need previews approved before anyone
-   builds them. What do they look like? [components], [a2ui]
-39. Should the tablet's welcome step have the languages and the language
+38. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-40. Should a bar over text be more solid where glass cannot be blurred?
+39. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
+40. Who gives the media player its items, and does a video ever have a
+   next one? [components], [a2ui]
 
 ### Assistant visuals
 

@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Media player: three designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<style>
+/* Only what an option changes is written here; everything else is the real component. */
+.page { max-width: 1560px; }
+.pair { grid-template-columns: 1fr; }
+.cap-under b { color: var(--text); font-weight: 700; }
+.cap-under { font-size: 12px; line-height: 16px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: stretch; }
+.opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.opt-h { display: flex; align-items: center; gap: var(--s-2); font: var(--type-heading); }
+.opt-h .letter { display: grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm);
+  border-radius: var(--r-full); background: var(--accent); color: var(--on-accent); font: var(--type-body-strong); }
+.opt-h span.what { font: var(--type-label); color: var(--text-2); }
+.vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+.vp-c { padding: var(--s-3); }
+.vp-s { flex: 1; min-height: 520px; }
+.vp-s .page-in { position: absolute; inset: var(--s-3) var(--s-3) auto var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+.tt { display: flex; flex-direction: column; min-width: 0; }
+.tt .t-strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The picture: a soft gradient from the accent tokens, standing in for artwork or a video frame. */
+.art { position: relative; overflow: hidden; display: grid; place-items: center; border-radius: var(--r-lg);
+  color: color-mix(in srgb, var(--on-accent) 80%, transparent);
+  background:
+    radial-gradient(70% 60% at 25% 20%, color-mix(in srgb, var(--on-accent) 28%, transparent), transparent 70%),
+    linear-gradient(145deg, color-mix(in srgb, var(--accent) 75%, var(--bg)), color-mix(in srgb, var(--accent-2) 75%, var(--bg))); }
+.art svg.ic { width: var(--s-12); height: var(--s-12); }
+.art-video { aspect-ratio: 16 / 9; }
+.art-video::after { content: ""; position: absolute; inset: auto 0 0 0; height: 38%;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 40%, transparent)); }
+.art-audio { aspect-ratio: 1 / 1; }
+.art-audio.small { width: calc(var(--s-16) * 2.5); align-self: center; }
+
+/* Time under a slider. */
+.times { display: flex; justify-content: space-between; font: var(--type-caption); color: var(--text-2);
+  font-variant-numeric: tabular-nums; padding-top: var(--s-1); }
+.tline .slider-bar { width: 100%; }
+
+/* A: stacked column. */
+.sheet.pad-a { gap: var(--s-3); }
+
+/* B: slim, controls over the picture. */
+.sheet.slim { gap: var(--s-3); }
+.sheet.slim.on-pic { padding: var(--s-2); }
+.sheet.slim.on-pic .sheet-head { padding: 0 var(--s-2); }
+.sheet.slim.on-pic .slider { padding: 0 var(--s-2); }
+.ov-play { position: absolute; inset: 0; margin: auto; }
+.ov-bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: var(--s-2); z-index: 1;
+  display: flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--r-md); }
+.ov-bar .slider { flex: 1; min-width: 0; color: var(--text); }
+.ov-bar .slider-val { color: var(--text); }
+.art .sheet-x { z-index: 2; }
+.arow { display: flex; align-items: center; gap: var(--s-3); }
+.arow .slider { flex: 1; min-width: 0; }
+
+/* C: the picture is the sheet; controls in a glass bar at its foot. */
+.sheet.fill { padding: 0; gap: 0; overflow: hidden; }
+.art.fill { border-radius: 0; width: 100%; place-items: start center; padding-top: var(--s-12); }
+.art.fill.art-video { aspect-ratio: 4 / 3; }
+.fbar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: var(--s-2); z-index: 1;
+  display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) var(--s-3); border-radius: var(--r-lg); }
+.fbar-t { display: flex; align-items: center; gap: var(--s-2); min-width: 0; padding-top: var(--s-1); }
+.fbar-t > svg.ic { color: var(--text-2); }
+.fbar-c { display: flex; align-items: center; gap: var(--s-2); }
+.fbar-c .slider { flex: 1; min-width: 0; }
+
+/* The row card's thin progress line sits under its two text lines. */
+.row-main .bar-track { margin-top: var(--s-1); }
+</style>
+<script src="../components/lib/icons.js"></script>
+<script>
+/* Icons the media player needs that icons.js does not hold yet: drawn here in the same line style (regular weight). */
+Object.assign(window.ICONS, {
+  "play": "<path d=\"M232.4,114.49,88.32,26.35a16,16,0,0,0-16.2-.3A15.86,15.86,0,0,0,64,39.87V216.13A15.94,15.94,0,0,0,80,232a16.07,16.07,0,0,0,8.36-2.35L232.4,141.51a15.81,15.81,0,0,0,0-27ZM80,215.94V40l143.83,88Z\"/>",
+  "pause": "<path d=\"M200,32H160a16,16,0,0,0-16,16V208a16,16,0,0,0,16,16h40a16,16,0,0,0,16-16V48A16,16,0,0,0,200,32Zm0,176H160V48h40ZM96,32H56A16,16,0,0,0,40,48V208a16,16,0,0,0,16,16H96a16,16,0,0,0,16-16V48A16,16,0,0,0,96,32Zm0,176H56V48H96Z\"/>",
+  "back-10": "<path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/><text x=\"128\" y=\"152\" font-size=\"70\" font-weight=\"700\" text-anchor=\"middle\" font-family=\"inherit\">10</text>",
+  "forward-10": "<g transform=\"translate(256,0) scale(-1,1)\"><path d=\"M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L44.59,96H72a8,8,0,0,1,0,16H24a8,8,0,0,1-8-8V56a8,8,0,0,1,16,0V85.8L60.25,60A96,96,0,0,1,224,128Z\"/></g><text x=\"128\" y=\"152\" font-size=\"70\" font-weight=\"700\" text-anchor=\"middle\" font-family=\"inherit\">10</text>",
+  "video": "<path d=\"M251.77,73a8,8,0,0,0-8.21.39L208,97.63V72a16,16,0,0,0-16-16H32A16,16,0,0,0,16,72V184a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V158.37l35.56,24.25A8,8,0,0,0,256,176V80A8,8,0,0,0,251.77,73ZM192,184H32V72H192Zm48-22.63-32-21.82V116.45l32-21.82Z\"/>"
+});
+</script>
+</head>
+<body class="va">
+<div class="page">
+<header class="page-head">
+  <span class="crumb"><a href="../components/index.html">Components</a> / Composed / Cards / Open questions</span>
+  <h1>Media player: three designs <span class="state">To decide</span></h1>
+  <p>One card of the catalogue, “audio and video”, in three designs. Each shows the compact row and the opened card sheet, for an audio example and a video example, built from the real components. The picture is a gradient stand-in. Audio is drawn playing, video paused.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec" id="audio"><h2>Audio: Rain on the roof</h2>
+<div class="demo" data-ground="bare" data-modes="light dark"><div class="opts">
+
+<!-- A -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">A</span>Picture on top <span class="what">Compact: play only</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Audio, 4:30</span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Audio, 4:30</span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick pad-a">
+    <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+    <div class="sheet-head"><i data-i="speaker-high"></i><span class="tt"><span class="t-strong">Rain on the roof</span><span class="t-label t-2">Field recordings</span></span></div>
+    <div class="art art-audio small"><i data-i="speaker-high"></i></div>
+    <div class="tline"><div class="slider-bar" style="--v:42"><div class="slider-track"><div class="slider-fill"></div></div></div><div class="times"><span>1:52</span><span>-2:38</span></div></div>
+    <div class="rb-row"><span class="rb rb-sm" aria-label="Back 10 seconds"><i data-i="back-10"></i></span><span class="rb rb-primary rb-lg" aria-label="Pause"><i data-i="pause"></i></span><span class="rb rb-sm" aria-label="Forward 10 seconds"><i data-i="forward-10"></i></span></div>
+    <div class="slider"><i data-i="speaker-slash"></i><div class="slider-bar" style="--v:60"><div class="slider-track"><div class="slider-fill"></div></div></div><i data-i="speaker-high"></i></div>
+  </div></div></div>
+  <span class="cap-under"><b>A.</b> Picture on top, a thick time slider, three round buttons under it (back 10 s, the big one, forward 10 s) and the volume slider.</span>
+</div>
+
+<!-- B -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">B</span>Slim, a row with a slider <span class="what">Compact: with a thin line</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Audio, 4:30</span><span class="bar-track thin"><span class="bar-fill" style="--v:42%"></span></span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Audio, 4:30</span><span class="bar-track thin"><span class="bar-fill" style="--v:42%"></span></span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick slim">
+    <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+    <div class="sheet-head"><i data-i="speaker-high"></i><span class="tt"><span class="t-strong">Rain on the roof</span><span class="t-label t-2">Field recordings</span></span></div>
+    <div class="arow"><span class="rb rb-primary" aria-label="Pause"><i data-i="pause"></i></span><div class="slider"><div class="slider-bar" style="--v:42"><div class="slider-track"><div class="slider-fill"></div></div></div><span class="slider-val">-2:38</span></div></div>
+    <div class="slider"><i data-i="speaker-slash"></i><div class="slider-bar" style="--v:60"><div class="slider-track"><div class="slider-fill"></div></div></div><i data-i="speaker-high"></i></div>
+  </div></div></div>
+  <span class="cap-under"><b>B.</b> No picture for audio: one row with the round play button and the time slider, the volume under it. The compact row gets a thin progress line.</span>
+</div>
+
+<!-- C -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">C</span>Picture fills, glass bar <span class="what">Compact: back 10 s and play</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Playing, 2:38 left</span></span><span class="row-end"><span class="btn btn-sm btn-quiet btn-icon"><i data-i="back-10"></i></span><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="speaker-high"></i><span class="row-main"><span class="row-title">Rain on the roof</span><span class="row-sub">Playing, 2:38 left</span></span><span class="row-end"><span class="btn btn-sm btn-quiet btn-icon"><i data-i="back-10"></i></span><span class="btn btn-sm btn-primary btn-icon"><i data-i="pause"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick fill">
+    <div class="art art-audio fill"><i data-i="speaker-high"></i></div>
+    <span class="btn btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+    <div class="glass fbar">
+      <div class="fbar-t"><i data-i="speaker-high"></i><span class="tt"><span class="t-strong">Rain on the roof</span><span class="t-label t-2">Field recordings</span></span></div>
+      <div class="fbar-c"><span class="rb rb-sm rb-primary" aria-label="Pause"><i data-i="pause"></i></span><div class="slider"><div class="slider-bar" style="--v:42"><div class="slider-track"><div class="slider-fill"></div></div></div><span class="slider-val">-2:38</span></div><span class="btn btn-quiet btn-icon btn-sm" aria-label="Volume"><i data-i="speaker-high"></i></span></div>
+    </div>
+  </div></div></div>
+  <span class="cap-under"><b>C.</b> The picture fills the sheet. Title, play, time slider and volume sit in one glass bar at the foot.</span>
+</div>
+
+</div></div>
+</section>
+
+<section class="spec" id="video"><h2>Video: How to fold a paper crane</h2>
+<div class="demo" data-ground="bare" data-modes="light dark"><div class="opts">
+
+<!-- A -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">A</span>Picture on top <span class="what">Compact: play only</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Video, 6:12</span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Video, 6:12</span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick pad-a">
+    <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+    <div class="sheet-head"><i data-i="video"></i><span class="tt"><span class="t-strong">How to fold a paper crane</span><span class="t-label t-2">Origami basics</span></span></div>
+    <div class="art art-video"></div>
+    <div class="tline"><div class="slider-bar" style="--v:18"><div class="slider-track"><div class="slider-fill"></div></div></div><div class="times"><span>1:07</span><span>-5:05</span></div></div>
+    <div class="rb-row"><span class="rb rb-sm" aria-label="Back 10 seconds"><i data-i="back-10"></i></span><span class="rb rb-primary rb-lg" aria-label="Play"><i data-i="play"></i></span><span class="rb rb-sm" aria-label="Forward 10 seconds"><i data-i="forward-10"></i></span></div>
+    <div class="slider"><i data-i="speaker-slash"></i><div class="slider-bar" style="--v:60"><div class="slider-track"><div class="slider-fill"></div></div></div><i data-i="speaker-high"></i></div>
+  </div></div></div>
+  <span class="cap-under"><b>A.</b> The video on top at 16:9, then the same time slider, round buttons and volume as the audio sheet.</span>
+</div>
+
+<!-- B -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">B</span>Controls over the picture <span class="what">Compact: with a thin line</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Video, 6:12</span><span class="bar-track thin"><span class="bar-fill" style="--v:18%"></span></span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Video, 6:12</span><span class="bar-track thin"><span class="bar-fill" style="--v:18%"></span></span></span><span class="row-end"><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick slim on-pic">
+    <div class="art art-video">
+      <span class="btn btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+      <span class="rb rb-primary rb-lg ov-play" aria-label="Play"><i data-i="play"></i></span>
+      <div class="glass ov-bar"><div class="slider"><div class="slider-bar" style="--v:18"><div class="slider-track"><div class="slider-fill"></div></div></div><span class="slider-val">-5:05</span></div><span class="btn btn-quiet btn-icon btn-sm" aria-label="Volume"><i data-i="speaker-high"></i></span></div>
+    </div>
+    <div class="sheet-head"><i data-i="video"></i><span class="tt"><span class="t-strong">How to fold a paper crane</span><span class="t-label t-2">Origami basics</span></span></div>
+    <div class="slider"><i data-i="speaker-slash"></i><div class="slider-bar" style="--v:60"><div class="slider-track"><div class="slider-fill"></div></div></div><i data-i="speaker-high"></i></div>
+  </div></div></div>
+  <span class="cap-under"><b>B.</b> The play button, the time slider and a volume button lie over the picture. Title and a volume slider sit under it.</span>
+</div>
+
+<!-- C -->
+<div class="opt">
+  <div class="opt-h"><span class="letter">C</span>Picture fills, glass bar <span class="what">Compact: back 10 s and play</span></div>
+  <div class="vp backdrop vp-c"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Paused, 5:05 left</span></span><span class="row-end"><span class="btn btn-sm btn-quiet btn-icon"><i data-i="back-10"></i></span><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div>
+  </div></div>
+  <div class="vp backdrop vp-s"><div class="page-in"><div class="list float"><div class="row row-float glass card tap is-lifted"><i data-i="video"></i><span class="row-main"><span class="row-title">How to fold a paper crane</span><span class="row-sub">Paused, 5:05 left</span></span><span class="row-end"><span class="btn btn-sm btn-quiet btn-icon"><i data-i="back-10"></i></span><span class="btn btn-sm btn-primary btn-icon"><i data-i="play"></i></span></span></div></div></div>
+  <div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick fill">
+    <div class="art art-video fill"></div>
+    <span class="btn btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+    <div class="glass fbar">
+      <div class="fbar-t"><i data-i="video"></i><span class="tt"><span class="t-strong">How to fold a paper crane</span><span class="t-label t-2">Origami basics</span></span></div>
+      <div class="fbar-c"><span class="rb rb-sm rb-primary" aria-label="Play"><i data-i="play"></i></span><div class="slider"><div class="slider-bar" style="--v:18"><div class="slider-track"><div class="slider-fill"></div></div></div><span class="slider-val">-5:05</span></div><span class="btn btn-quiet btn-icon btn-sm" aria-label="Volume"><i data-i="speaker-high"></i></span></div>
+    </div>
+  </div></div></div>
+  <span class="cap-under"><b>C.</b> The video fills the sheet (4:3 here). The same glass bar at its foot as for audio.</span>
+</div>
+
+</div></div>
+</section>
+</div>
+<script src="../components/lib/page.js"></script>
+</body>
+</html>

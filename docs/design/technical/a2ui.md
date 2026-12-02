@@ -254,6 +254,11 @@ first release. Each has a spoken form.
   household, and a device can differ. The client tells the character that
   a card is on screen.
 - **A column of cards shows as many as fit and then scrolls.**
+- **The email card, the note card, the feedback preview and the media
+  player are designed:** a row and an opened sheet each, drawn and approved
+  in [components](../visual/components.md#email-card). The media player can
+  hold several items in a row, such as the tracks of an album. Previous and
+  Next move between them.
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -302,9 +307,8 @@ first release. Each has a spoken form.
   with its catalogue. This is tried when the renderer is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
-- Email, note, feedback preview and media player cards of
-  A2UI have no design. They need previews approved before anyone builds
-  them. What do they look like?
+- Who gives the media player its items, and does a video ever have a next
+  one?
 - Which base components does the catalog hold at the first release, and
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to

@@ -6,23 +6,23 @@ follow are in [components.md](../components.md).
 
 Status: the owner has approved the 25 core components and the films, and
 all 37 composed components (the folded call counts as its own, drawn on
-the Call controls page). The five mockups are drawn from both levels, and
+the Call controls page) and the four cards of the A2UI catalog that had no
+design (email, note, feedback preview and media player), which the owner
+chose from previews. The five mockups are drawn from both levels, and
 the owner has agreed to the redraw. Level 3, the screens, is started:
-the assistant, call, stage and chat screens are approved, and the others
-are designed in their own threads. The
-cards of the A2UI catalog that have no page yet (note, email, feedback
-preview and media player) and the base components inside a card are
-designed next, in a thread of their own after this pull request, starting
-with several designs of each. The films of the composed components beyond
-the two made are still to come.
+the lists and timers areas, and the assistant, call, stage and chat
+screens are approved, and the others are designed in their own threads.
+The base components inside a card are designed in a thread of their own.
+The films of the composed components beyond the two made are still to
+come.
 
 ## How it is built up
 
 | Level | What it holds | State |
 |---|---|---|
 | 1. Core | The smallest parts: a button, a field, a toggle, a chip, a row | Approved |
-| 2. Composed | Parts made from core components. The 37 are listed in [components.md](../components.md). The cards of the A2UI catalog that have no page yet, and the films of the composed components beyond the two made, are still to come | Approved |
-| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The assistant, call, stage and chat screens are approved; the others are designed in their own threads | Started |
+| 2. Composed | Parts made from core components. The 37 and the four cards of the A2UI catalog are listed in [components.md](../components.md). The base components inside a card, and the films of the composed components beyond the two made, are still to come | Approved |
+| 3. Screens | The screens of each client, made from the two levels above. The [mockups](../mockups/README.md) are their layouts, drawn from the two levels above and agreed. The lists, timers, assistant, call, stage and chat screens are approved; the others are designed in their own threads | Started |
 
 A level is started when the owner has approved the level under it.
 The five mockups were drawn again from the approved core components and
@@ -68,7 +68,7 @@ into [components.md](../components.md). What is still open is in
 
 ## The composed components
 
-All 37 are drawn (the folded call counts as its own component, drawn on the Call controls page) and approved.
+All 37 are drawn (the folded call counts as its own component, drawn on the Call controls page) and approved. The four cards of the A2UI catalog follow them at the end of the table.
 
 | Component | Group | What it is | State |
 |---|---|---|---|
@@ -108,6 +108,10 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Clipboard item](composed/clipboard-item.html) | Desktop launcher | One thing that was copied, in three places: a row in the list, a preview beside the list in the desktop launcher, and a sheet on touch devices. The row shows what it is and where and when it came from. A touch or Enter copies it and the row says Copied for a moment. The preview and the sheet show the whole content. It also serves the phone, as the row and the sheet. | Approved |
 | [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
+| [Email card](composed/email-card.html) | A2UI cards | A new email as a row and as a sheet: the sender, the subject, the plain text cut after four lines, a chip for attachments, and the actions. Copy code comes first where a sign-in code was found. | Approved |
+| [Note card](composed/note-card.html) | A2UI cards | A note as a row and as a sheet: the title, the lines on one plain block, who changed it and when, with Edit and Send to a device. Edit turns the sheet into fields, with Note and Checklist as its kind. | Approved |
+| [Feedback preview](composed/feedback-preview.html) | A2UI cards | A bug report or a suggestion as the issue will be, for the admin who reviews it: the person's words, what is attached automatically, the recent logs, and Create issue. Attached facts and logs can be removed first. | Approved |
+| [Media player](composed/media-player.html) | A2UI cards | Audio and video as a row and as a sheet: the picture, a time slider, Previous, play or pause and Next, and a volume slider. A touch on the left or right half of the picture skips 10 seconds. | Approved |
 
 ## The screens
 
