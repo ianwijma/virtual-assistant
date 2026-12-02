@@ -94,10 +94,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Reading: "the agent first asks for approval before it can call the
-  tool; this could be instantly or a little bit later; the agent gets
-  the approval and calls the tool" means that a tool that needs an
-  approval is not run until the approval is given, at once or later.
-  When it is given, the assistant runs the tool, in the new turn that
-  the answer starts (decision 970). "A tool that needs approval waits",
-  in the "Done when" of the package Approvals, means this.
+None at the moment.

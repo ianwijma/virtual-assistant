@@ -157,10 +157,4 @@ about half a second of speech.
 
 ## Open questions
 
-- Reading: "a tool starts as soon as the model knows a tool has to be
-  called, no reason to wait" means that every tool starts as soon as its
-  call is complete and the gateway lets it through, also one that
-  changes something. So a call from an
-  answer that is cut off is left out only when the call was not
-  complete, and a turn in which a tool has run is not tried again from
-  the start: it goes on from the tool's result.
+None at the moment.
