@@ -13,7 +13,7 @@
 
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
-  <h1>Overview <span class="state">Draft</span></h1>
+  <h1>Overview <span class="state">Drawn</span></h1>
   <p>The first screen of the phone: the card of the assistant, then the notification list under it. It is the notification list with the Talk card on top; there is no greeting. Drawn here on the phone, 390 wide, then at medium and wide width at true size, from the composed components only: top bar, side bar, page head, card, notification list, tab bar and the quiet states.</p>
   <div class="page-tools"></div>
 </header>
@@ -82,7 +82,7 @@
 
 <section class="spec" id="medium">
   <h2>600 and 900 wide</h2>
-  <p>Below 900 the side bar is a <b>rail</b> of icons, with Overview marked; from 900 it is the <b>full side bar</b>. The page head says <b>Overview</b> with the house icon, the chip <b>3 need you</b> and the sentence.</p>
+  <p>Below 900 the side bar is a <b>rail</b> of icons, with Overview marked; from 900 it is the <b>full side bar</b>. The page head says <b>Overview</b> with the house icon, the chip <b>2 need you</b> and the sentence.</p>
   <div class="wd-row" id="medium-row"><div class="wd" data-w="600" data-page="ov" data-side="rail" data-cap="rail"></div><div class="wd" data-w="900" data-page="ov" data-side="full" data-cap="full side bar"></div></div>
   <div class="notes">
     <div class="note">The page is the same at both widths; only the side bar changes. In the rail the words and the person's name go, the pencil goes with the label “Your four”, and the chosen icon stays marked. A touch on the search icon turns the rail back into the full side bar with the field in focus.</div>
@@ -123,11 +123,11 @@
 
 <section class="spec" id="wide-new">
   <h2>A new notification, 1280</h2>
-  <p>It enters the top of Needs attention, marked <b>New</b>, as on the phone.</p>
-  <div class="wd" data-w="1280" data-page="ov" data-state="new"></div>
+  <p>It enters the top of Needs attention, marked <b>New</b>, and its card shows at the top right.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-state="new" data-notif="card"></div>
   <div class="notes">
     <div class="note">The row has a soft accent fill and the New chip at its end, and it stays at the top until it has been seen. The count in the head follows what is in Needs attention.</div>
-    <div class="note is-open">Whether the row carries the New chip from 600 up, and whether the notification card at the top right also shows while the Overview is the open page: drawn with the chip and without the card here. The design says only that from 600 the card is at the top right. The options are on the <a href="../../examples/overview-timeline-width-board.html#q5">width board</a>.</div>
+    <div class="note">Decided: from 600 up a new notification always shows as its card at the top right, wherever the person is, also while the Overview is the open page. The row carries the New chip as well. This is “B” of question 5 on the <a href="../../examples/overview-timeline-width-board.html#q5">width board</a>.</div>
   </div>
 </section>
 
@@ -137,7 +137,7 @@
   <div class="wd" data-w="1280" data-page="ov" data-state="empty"></div>
   <div class="notes">
     <div class="note">The card stays; the three section labels are not drawn. The sentence is in secondary text, centred in the room of the column under the card, with no picture and no button.</div>
-    <div class="note is-open">The chip in the page head when nothing needs the person: drawn without. The design says the chip counts what needs the person and gives no empty form (“0 need you” would be the other reading).</div>
+    <div class="note">Decided: when nothing needs the person the head of the Overview shows no chip.</div>
   </div>
 </section>
 
@@ -157,7 +157,7 @@
   <div class="notes">
     <div class="note">The banner says “Home cannot be reached. Showing the copy from 14:02.” with Try again at its end, edge to edge, and pushes the page head down. The side bar is not covered. The Talk to Juno card stays, and its second line says “Cannot reach home right now”.</div>
     <div class="note">The count is the chip with the crossed cloud at the far end of the title's line, “1 change waiting”, as in the wide page column of the Quiet states page. A change is marked “Waiting to send” in its second line. When the changes have been sent the marks, the count and the banner go and nothing else is said.</div>
-    <div class="note is-open">The wording of the count chip at wide width: drawn “1 change waiting”, as the Quiet states page has it for a wide page column; the phone draws “1 waiting”. Where the head already has the chip “3 need you”, the count sits at the far end of the line.</div>
+    <div class="note is-open">The wording of the count chip at wide width: drawn “1 change waiting”, as the Quiet states page has it for a wide page column; the phone draws “1 waiting”. Where the head already has the chip “2 need you”, the count sits at the far end of the line.</div>
   </div>
 </section>
 
@@ -165,11 +165,25 @@
   <h2>For the builder</h2>
   <div class="notes">
     <div class="note"><b>Breakpoints.</b> Under 600 the phone layout (top bar, tab bar). From 600 the side bar and the plain page. The side bar is a rail below 900 and the full column from 900. The column of the list is at most 640 at every width and always at the left of the page.</div>
-    <div class="note"><b>The area.</b> It is called <b>Overview</b> in the side bar and in the page head, with the house icon, at every width. The sentence “Questions, reminders and what is running.” and the chip “3 need you” are in the head from 600.</div>
+    <div class="note"><b>The area.</b> It is called <b>Overview</b> in the side bar and in the page head, with the house icon, at every width. The sentence “Questions, reminders and what is running.” and the chip “2 need you” are in the head from 600. The chip is not drawn when nothing needs the person.</div>
     <div class="note"><b>The person's four.</b> Overview, Juno, Timeline and Chat, in the side bar's first group with the pencil. The rest is under All areas. Each is chosen with the accent word and ground; the rail keeps only the icon marked.</div>
     <div class="note"><b>Items.</b> Plain cards on a plain page, not glass. The Talk to Juno card is the first card of the column, above the labels.</div>
     <div class="note"><b>Quiet states.</b> The wait line and the banner sit at the top of the page column, not over the side bar. The count of waiting changes is beside the title. Nothing else is added.</div>
-    <div class="note"><b>The notification card.</b> From 600 it is the glass card at the top right of the page, over the plain page. Whether the row also shows New is not decided (see above).</div>
+    <div class="note"><b>The notification card.</b> From 600 it is the glass card at the top right of the page, over the plain page, always, also while the Overview is open. The row also shows New (see above).</div>
+  </div>
+</section>
+
+<!-- ===== HOUSEHOLD TABLET ===== -->
+<h2 class="width-head">Household tablet, 1280 by 800</h2>
+<p class="width-sub">A kiosk in a room. Its side bar has no pencil and no person at the foot. The Overview shows household items only: an item may carry a person's name but no personal content.</p>
+
+<section class="spec" id="tablet">
+  <h2>Light and dark</h2>
+  <p>The Talk to Juno card on top, then Needs attention and Being worked on with household items only.</p>
+  <div class="wd" data-w="1280" data-page="ov" data-tablet="household" data-four="home:Overview,assistant:Juno,timeline:Timeline,chat:Chat" data-rest="lists:Lists,timer:Timers" data-modes="light dark"></div>
+  <div class="notes">
+    <div class="note">Decided: a household tablet has the Overview, with the Talk to Juno card on top, and it shows household items only. This is “A” of question 6 on the <a href="../../examples/overview-timeline-width-board.html#q6">width board</a>. What a shared device may show is in <a href="../../../technical/server/notifications-and-routing.md#household-devices">notifications and routing</a>.</div>
+    <div class="note">The side bar has no pencil and no person at its foot: nothing on the tablet is set by the person. The rows say who an item is for, such as “Approval waiting for Alex”, and carry no content. Settled is not drawn here; the page shows what needs attention and what is running.</div>
   </div>
 </section>
 

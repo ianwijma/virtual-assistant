@@ -123,7 +123,7 @@
     var icon = ov ? 'home' : 'timeline', title = ov ? 'Overview' : 'Timeline';
     var sentence = ov ? 'Questions, reminders and what is running.' : 'What happened today, and what is coming.';
     var chips = '';
-    if (ov && o.state !== 'empty') chips += '<span class="chip accent">' + (o.tablet ? '2' : '3') + ' need you</span>';
+    if (ov && o.state !== 'empty') chips += '<span class="chip accent">' + (o.state === 'new' ? '3' : '2') + ' need you</span>';
     if (o.state === 'unreachable' && !o.tablet) chips += '<span class="chip accent top-count pghead-wait"><i data-i="cloudoff" class="sm"></i>1 change waiting</span>';
     return '<div class="pghead"><span class="icon-box l"><i data-i="' + icon + '"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">' + title + '</h2>' + chips + '</div><p class="pghead-s">' + sentence + '</p></div></div>';
   }

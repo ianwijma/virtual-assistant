@@ -156,7 +156,7 @@
     'The Overview at 1280. A new notification arrives while the Overview is the open page. Which marks does it get? The top of each frame is shown; the rest of the page is as usual.',
     '<div class="opts col">' +
       opt('A', 'The row carries the New chip, no card', 'The card is not shown while the Overview is the open page', sf({ page: 'ov', state: 'new', h: 480 })) +
-      opt('B', 'The row carries the New chip, and the card shows too', 'The glass card at the top right, over the page', sf({ page: 'ov', state: 'new', h: 480, notif: 'card' })) +
+      opt('B', 'The row carries the New chip, and the card shows too', 'The glass card at the top right, over the page', sf({ page: 'ov', state: 'new', h: 480, notif: 'card' }), true) +
       opt('C', 'No chip; only the card', 'The row simply appears at the top; the card is at the top right', sf({ page: 'ov', state: 'new', h: 480, notif: 'card', newMark: 'plain' })) +
     '</div>');
 
@@ -165,7 +165,7 @@
     'A household tablet is a kiosk: its side bar has no pencil and no person. Does it have the Overview, and what does it show? Items carry a person’s name but no personal content. 1280 by 800.',
     '<div class="opts col">' +
       opt('A', 'Household items only', 'Overview with names but no personal content, the Talk to Juno card on top',
-        sf({ page: 'ov', tablet: true, four: [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']], rest: [['lists', 'Lists'], ['timer', 'Timers']] })) +
+        sf({ page: 'ov', tablet: true, four: [['home', 'Overview'], ['assistant', 'Juno'], ['timeline', 'Timeline'], ['chat', 'Chat']], rest: [['lists', 'Lists'], ['timer', 'Timers']] }), true) +
       opt('B', 'No Overview on a household tablet', 'The four are Juno, Lists, Timeline and Chat; the Timeline is open',
         sf({ page: 'tl', tablet: true, four: TAB4, rest: [['timer', 'Timers']], selected: 'Timeline' })) +
     '</div>');
