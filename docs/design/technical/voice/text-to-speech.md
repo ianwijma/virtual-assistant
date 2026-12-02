@@ -37,22 +37,29 @@ assistant, where this part works. It is to be confirmed in Rust.
   by voice. See [A2UI](../a2ui.md).
 - **A reply tag never cuts the speech.** Clauses are cut where the
   speech would be cut anyway, never at a tag, so a tag cannot make the
-  voice sound broken. A tag's moment is estimated within its clause. See
-  [reply tags](reply-tags.md).
-- **Local voices give no timings in the first release.** Through
-  sherpa-onnx no voice gives them today. Piper's own engine gives the
-  samples of each phoneme, as an experiment, once a voice is patched,
-  and Kokoro's own Python pipeline gives word times. The first release
-  does not need them: tags are placed by estimate and the character's
-  mouth follows loudness. When timings are wanted, Piper's alignments
-  through its own library are the first to try. See
-  [character control](character-control.md).
+  voice sound broken. A tag's moment within its clause is placed by the
+  voice's own timings. See [reply tags](reply-tags.md).
+- **Every voice gives timings in the first release,** and the provider
+  interface returns them with the audio, where the voice gives them:
+  - ElevenLabs gives the time of each character, and Cartesia the time
+    of each word.
+  - Piper and Kokoro already work out a duration for each phoneme. A
+    one-off edit of the voice file makes it an output, with no
+    retraining.
+  - For a voice that gives no timings, or when timings fail, a tag's time
+    is estimated from its place in the text, as a share of the clause's
+    audio, with the silence at the start and end of the clause's audio
+    left out first.
+  - The character's mouth follows loudness. See
+    [character control](character-control.md) and
+    [the research](../../../reference/tag-timing.md).
 
 ## Starting point from the earlier voice assistant
 
 **One interface for every provider.** A provider takes a stream of
 clauses and returns a stream of audio, each piece marked with the clause
-it belongs to.
+it belongs to, and with the voice's timings of that piece where the voice
+gives them.
 
 **Speaking early.** The answer is cut into clauses while the AI model is
 still writing, and each clause is sent to the voice at once. Speech starts
@@ -92,6 +99,21 @@ ALIGNMENTS.md: sherpa-onnx returns only samples and a sample rate; Piper
 returns phoneme alignments in Python and C++ after a voice is patched.
 The sources are listed in [character control](character-control.md).
 
+Measured on 2 December 2026, on the development machine, in English; the
+numbers are in [the research](../../../reference/tag-timing.md):
+
+- ElevenLabs gives the time of each character, within -57 to +32 ms of
+  the audio (flash) and -20 to +130 ms (v4 turbo). Its websocket times
+  count from the start of the whole clause.
+- Cartesia sonic-3 gives each word's time with `add_timestamps` on the
+  websocket, within about 47 to 74 ms.
+- A patched Piper voice gives the duration of each phoneme, exact to one
+  11.6 ms frame. sherpa-onnx 1.13.8 loads it and gives the same audio but
+  keeps only the samples; this was read from its source, not built.
+- sherpa-onnx 2.0 removed espeak-ng and piper-phonemize, and its 2.0.3
+  wheel fails on Piper voices. On version 2 our own code must make the
+  phonemes.
+
 Assumed, needing a build to confirm:
 
 - The default voice is fast enough on a small ARM box. It can change when
@@ -100,23 +122,7 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- How is a tag lined up with the moment in the speech where it stands,
-  so that it is reliable and the voice does not sound cut? The owner
-  wants the two to line up for certain. One way he proposes: split the
-  spoken text at the tags, so that the text of each part is known, and
-  use the length of each part's audio to know when a tag fires. This is
-  research, to be compared with other ways, such as timings from the
-  voice engine and lining the text up with the audio afterwards. Until
-  then the moment is estimated from the tag's place in the text. The
-  owner finds this important and wants it researched early, beside the
-  set-up and the contracts. If the research finds it too hard, building
-  it is postponed. The research of 2 December 2026 raised these parts:
-  - Are the voice's own timings used in the first release: for the
-    cloud voices, for the local voices, or both?
-  - What places a tag for a voice that gives no timings?
-  - sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
-    version is used, and what makes the phonemes? And is a local voice's
-    timing taken from a changed sherpa-onnx, or by running the voice
-    file directly? This part is for the Speech parts thread.
-
-  See [reply tags](reply-tags.md).
+- sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
+  version is used, and what makes the phonemes? And is a local voice's
+  timing taken from a changed sherpa-onnx, or by running the voice file
+  directly with `ort` and espeak-ng? The Speech parts thread needs this.

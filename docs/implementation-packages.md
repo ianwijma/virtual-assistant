@@ -249,6 +249,7 @@ Design: [a2ui](design/technical/a2ui.md).
 
 Runs beside the building threads.
 
+- Done on 2 December 2026: the owner chose the voice's own timings for every voice, with the estimate as the fallback.
 - How a reply tag is lined up with its moment in the speech.
 - Measured on the local voice and on ElevenLabs and Cartesia, with the keys on the development machine.
 - You want this early; building it may be postponed if it proves too hard.
@@ -257,7 +258,7 @@ Needs: Nothing.
 
 Done when: A way is chosen; until then the estimate stands.
 
-Design: [reply-tags](design/technical/voice/reply-tags.md), [development-machine](development-machine.md).
+Design: [reply-tags](design/technical/voice/reply-tags.md), [development-machine](development-machine.md), [tag-timing](reference/tag-timing.md).
 
 ### Design: overview and timeline screens
 
@@ -443,6 +444,7 @@ A building thread.
 - Finding speech.
 - Local speech to text.
 - Local text to speech.
+- The voice's timings returned with the audio, for the local voices (Piper, Kokoro) and for ElevenLabs and Cartesia, with the estimate as the fallback.
 
 Owns: `crates/voice` (its root and `src/audio`, `src/vad`, `src/stt`, `src/tts`).
 
@@ -558,6 +560,7 @@ A building thread.
 - Reading tags out of the reply and stripping them before speech.
 - The character's state and tag events sent to the device.
 - The tag section of the prompt, built from the manifest.
+- A tag's time within its clause from the voice's timings, or the estimate when the voice gives none.
 
 Owns: `apps/server/src/tags`, `crates/core/src/character`.
 
@@ -1114,6 +1117,7 @@ A building thread.
 - Deepgram for speech to text.
 - ElevenLabs and Cartesia for the voice.
 - Cartesia has retired `sonic-2`; use `sonic-3` or `sonic-latest`.
+- The timings of both voices returned with the audio: the time of each character from ElevenLabs, the time of each word from Cartesia.
 
 Owns: `crates/voice/src/cloud`.
 

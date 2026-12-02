@@ -161,16 +161,21 @@ None at the moment.
 17. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
+18. sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
+   version is used, and what makes the phonemes? And is a local voice's
+   timing taken from a changed sherpa-onnx, or by running the voice file
+   directly with `ort` and espeak-ng? The Speech parts thread needs
+   this. [text to speech]
 
 ## 3. Later
 
 ### Data and settings
 
-18. Sealed data and a password manager, after the first release: data
+19. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-19. How often is a ping sent, and after how long without an answer does a
+20. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
 
 ### Identity and guests
@@ -184,16 +189,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-20. Where the translations live, when a second language is added. English
+21. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-21. Which web address does the project use? heem.com, heem.app, heem.nl
+22. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-22. How does the core wait, for a time-out or the next ping, without a
+23. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -228,7 +233,7 @@ product, not a complete study.
 
 ### Data and settings
 
-23. Whether audio on the same connection is fast enough, or needs a
+24. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -241,37 +246,15 @@ product, not a complete study.
 
 ### Voice and the character
 
-24. Which model matches a speaker, and is its licence fit for hardware
+25. Which model matches a speaker, and is its licence fit for hardware
     that is sold? The design expects voice embeddings with sherpa-onnx.
     The work package "Speaker match" waits for this.
     [speaker identification]
-25. Which small model finds the wake word in a stream, after the first
+26. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
     a model the project trains itself. [wake word]
-26. How is a tag lined up with the moment in the speech where it stands,
-    so that it is reliable and the voice does not sound cut? The owner
-    wants the two to line up for certain. One way he proposes: split the
-    spoken text at the tags, so that the text of each part is known, and
-    use the length of each part's audio to know when a tag fires. The
-    research compares this with other ways, such as timings from the
-    voice engine and lining the text up with the audio afterwards. Until
-    then decisions 839 and 840 stand: the moment is estimated from the
-    tag's place in the text. The owner finds this important and wants
-    it researched early, beside the set-up and the contracts. If the
-    research finds it too hard, building it is postponed. The research
-    of 2 December 2026 raised these parts:
-    - Are the voice's own timings used in the first release: for the
-      cloud voices, for the local voices, or both?
-    - What places a tag for a voice that gives no timings?
-    - sherpa-onnx 2 no longer turns text into phonemes for Piper. Which
-      version is used, and what makes the phonemes? And is a local
-      voice's timing taken from a changed sherpa-onnx, or by running the
-      voice file directly? This part is for the Speech parts thread.
-
-    [reply tags], [text to speech]
-
 ### Clients
 
 ### Described screens, tokens and the repository

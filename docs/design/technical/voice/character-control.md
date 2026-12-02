@@ -56,17 +56,14 @@ change while it is built.
   Cartesia's streaming connection takes a laughter tag. Later a figure's
   tag may name a voice tag that is sent along where the assistant's
   voice supports it.
-- **In the first release a tag's time is estimated from the text,** for
-  every voice, as in the section on timing below. Timings from the voice
-  are used later.
-- **No local voice gives timings through sherpa-onnx today.** Its
-  interface returns only the samples and the sample rate. Piper's own
-  engine gives the samples of each phoneme, as an experiment, once a
-  voice is patched; Kokoro's own Python pipeline gives each word a start
-  and an end. Neither is needed in the first release: tags are placed by
-  estimate and the mouth follows loudness. When timings are wanted,
-  Piper's alignments through its own library are the first to try. See
-  [text to speech](text-to-speech.md).
+- **In the first release a tag's time comes from the voice's own
+  timings,** for every voice, as in the section on timing below. The
+  estimate from the text is the fallback.
+- **sherpa-onnx returns only the samples and the sample rate today.** A
+  local voice's timings need a patched voice file and either a changed
+  sherpa-onnx or the voice file run directly. The mouth follows
+  loudness. See [text to speech](text-to-speech.md) and
+  [the research](../../../reference/tag-timing.md).
 - **The figure is drawn with three.js and `@pixiv/three-vrm`** on a
   canvas in the shared web UI, on every client: the desktop, the phone
   and tablet app, and later the voice page. The Rust core decides the
@@ -329,17 +326,19 @@ cuts out each tag, as now, and then:
 ## Timing tags against the spoken words
 
 This is how a tag is lined up with the speech, from
-[reply tags](reply-tags.md). The first release uses the estimate from the
-text for every voice; timings from the voice come later.
+[reply tags](reply-tags.md). The first release uses the voice's own
+timings for every voice.
 
-- **When the voice gives timings,** the server turns the tag's place in
-  the clause into a time from the clause's start. Cartesia gives the
-  time of each word and of each phoneme. ElevenLabs gives the time of
-  each character. Piper and Kokoro can give the duration of each sound,
-  but not through sherpa-onnx today; see "Verified and assumed".
-- **When it does not,** the time is estimated from the tag's place in the
-  text, as a share of the clause's length in audio. This is better than
-  the clause's start for a tag in the middle of a long clause.
+- **The server turns the tag's place in the clause into a time from the
+  clause's start,** using the voice's timings. Cartesia gives the time of
+  each word, and of each phoneme if asked. ElevenLabs gives the time of
+  each character. Piper and Kokoro give the duration of each sound, from
+  a patched voice file. The timings come with the audio they cover.
+- **When the voice gives none, or the timings fail,** the time is
+  estimated from the tag's place in the text, as a share of the clause's
+  length in audio, with the silence at the start and end of the clause's
+  audio left out first. This is better than the clause's start for a tag
+  in the middle of a long clause.
 - **A tag event** goes to the device with the clause and the time within
   it. The device knows when each clause starts to play, and fires the
   tag at that moment by its own clock.
@@ -353,7 +352,8 @@ text for every voice; timings from the voice come later.
   dropped, as the clauses themselves are.
 - **A tag never cuts the clause.** Cutting at every tag would line the
   tag up exactly, but makes shorter clauses, more calls to the voice, and
-  speech that sounds broken. Tags and speech are timed without
+  speech that sounds broken: longer pauses at the joins, and a last word
+  before the cut that is stretched. Tags and speech are timed without
   compromising the voice.
 
 ## The mouth
@@ -571,7 +571,11 @@ Verified on 29 November 2026, from each project's own pages and source:
 - sherpa-onnx's C interface returns only the samples and the sample rate
   of generated speech. Checked again on 29 November 2026 in its c-api.h:
   no text-to-speech call returns timings. Its forced aligner times words
-  in existing audio, which is a separate tool.
+  in existing audio, which is a separate tool. On 2 December 2026:
+  sherpa-onnx 1.13.8 loads a patched Piper voice and gives the same
+  audio, but its interface still keeps only the first model output, read
+  from its source and not built. Version 2.0 removed espeak-ng and
+  piper-phonemize. See [the research](../../../reference/tag-timing.md).
 - Creative Commons lists CC BY-SA 4.0 as compatible with GPLv3, one way
   only: from CC BY-SA 4.0 into GPLv3. From its wiki page on the matter,
   29 November 2026.
@@ -583,7 +587,8 @@ Assumed:
 - About four characters a token for English, so a tag's line costs 15 to
   20 tokens.
 - Cartesia's and ElevenLabs' timings arrive with the audio of the same
-  part, not after it.
+  part, not after it. Measured on 2 December 2026: ElevenLabs within -57
+  to +130 ms of the audio and Cartesia within about 47 to 74 ms.
 - Shared clips play acceptably on imported figures with other
   proportions.
 - VRM 0.x files can be converted to 1.0 on import. That the VRM Add-on
