@@ -109,4 +109,18 @@ Status: agreed.
 
 ## Open questions
 
-None at the moment.
+- While home cannot be reached, what does the assistant's card on the
+  Overview say? This page says the assistant does not listen without
+  home, but the card still says "Tap or say “Hey Juno”". Drawn on [the
+  Overview screen page](components/screens/overview.html).
+  Suggested answer: the card stays, and its second line says that home
+  cannot be reached, in place of the hint to tap or speak.
+- Where on the Timeline does a change that waits to be sent sit while
+  home cannot be reached? Drawn on [the Timeline screen
+  page](components/screens/timeline.html).
+  Suggested answer: among what happened, at the time it was made.
+- What is the area called on a screen of 600 and up, "Overview" or
+  "Notifications"? The side bar page lists "Overview" and the notification
+  list page heads it "Notifications". Three ways: the side bar says
+  Overview and the page head says Notifications; Notifications in both;
+  Overview in both.

@@ -44,7 +44,7 @@ which screen it opens on, in the settings of the app on that device.
   [settings](../server/settings.md).
 - **The Overview is Notifications.** It has the same three sections as on
   every device, with the assistant's card on top and no greeting. The
-  settled section is folded to one line with a count. A new notification
+  settled section is open at every width, with a label for each day. A new notification
   enters the top of the list and stays there until it has been seen, also
   one that needs no answer. While another area is open, a dot on the
   Overview button shows that something new arrived. The model is in

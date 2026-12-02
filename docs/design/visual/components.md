@@ -898,6 +898,33 @@ dark, built from [components.css](examples/components.css).
   design says a wrong match is only reported. Two ways are drawn: a list
   of the other people and Guest to choose from, or one item “Carry on as
   a guest”.
+- Where on the Timeline does a change that waits to be sent sit while
+  home cannot be reached? Drawn on [the Timeline screen
+  page](components/screens/timeline.html).
+  Suggested answer: among what happened, at the time it was made.
+- Does the Overview keep the assistant's card on a screen of 600 wide and
+  up?
+  Suggested answer: no. The side bar already lists the assistant, and the
+  visual design says the card will probably go later.
+- Are the items of Notifications and of the Timeline plain cards on a
+  medium screen (600 to 1000) too? The design says so only for a wide
+  screen.
+  Suggested answer: yes, plain cards on a plain page from 600, as on a
+  wide screen.
+- On a screen of 600 and up, how is a new item marked in the list of
+  Notifications, and does its card still show at the top right while
+  Notifications is open?
+  Suggested answer: the row carries the "New" chip as on a narrow screen,
+  and no card shows at the top right while Notifications is the open page.
+- What is the area called on a screen of 600 and up, "Overview" or
+  "Notifications"? The side bar page lists "Overview" and the notification
+  list page heads it "Notifications". Three ways: the side bar says
+  Overview and the page head says Notifications; Notifications in both;
+  Overview in both.
+- How is the medium width (600 to 1000) laid out for Notifications and the
+  Timeline? At 600 a full side bar of 240 leaves about 330 for the list.
+  Three ways: the full side bar at every medium width; the side bar as a
+  rail of icons below about 900; the rail at every medium width.
 
 ### Work for the components thread
 

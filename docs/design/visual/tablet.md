@@ -128,3 +128,11 @@ Status: agreed.
 - What fills the last place of the idle tablet's shelf? The glance bar
   board shows three ways. Drawn on [the idle shelf
   page](components/composed/idle-shelf.html).
+- Does a household tablet have the Overview and the Timeline, and what do
+  they show? This page describes the idle screen and the stage only. Two
+  ways: household items only, with names but no personal content; or no
+  Notifications area at all. How a person gets from the idle screen to the
+  areas is not described either.
+- Which four areas does a household tablet have at first? The tablet
+  mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
+  another four: Overview, Timers, Lists and Assistant.
