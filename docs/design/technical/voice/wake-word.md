@@ -13,8 +13,9 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   any word can be used.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
-- **People can record themselves saying the wake words.** The recordings
-  are used to recognise who is speaking. They are not needed to make a
+- **People can record themselves saying the wake words.** The
+  recordings, with a few sentences the person reads, are used to
+  recognise who is speaking. They are not needed to make a
   wake word work. See
   [speaker identification](speaker-identification.md).
 - **For now there is no wake word model.** A small, fast speech-to-text
@@ -24,9 +25,11 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **The wake word part is modular,** so that a detector can replace the
   transcript route later. **The detector planned for later is the keyword
   spotting of sherpa-onnx, with a model the project trains itself.** A
-  wake word is given to it as text and needs no training. Its published English model was trained on data that is for
-  non-commercial use, so the project trains that small model itself, on
-  data that allows commercial use, before it is shipped. The detector
+  wake word is given to it as text and needs no training. Its published
+  English model was trained on data that is for non-commercial use. The
+  project trains that small model itself, on data that allows commercial
+  use, before it is shipped. The research after the first release checks
+  the licence of the published weights against the rule. The detector
   itself needs no training per person or per room.
 - **A device can override it.** A device can use a different wake word for
   an assistant. This is expected to be rare, so the setting sits in an
@@ -61,8 +64,10 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 Verified from documentation on 29 and 30 November 2026: the best open
 detector that takes any typed word, sherpa-onnx keyword spotting, has an
 English model trained on GigaSpeech, whose terms are for non-commercial
-research. The ready-made models of openWakeWord are non-commercial too.
-So neither can ship in hardware that is sold.
+research. The ready-made models of openWakeWord are under a
+non-commercial licence themselves, so they cannot ship in hardware that
+is sold. For the sherpa-onnx model the plan is to train our own; the
+licence of the published weights is checked in the later research.
 
 Verified from documentation and source code on 30 November 2026:
 
@@ -113,4 +118,8 @@ The keyword detector planned for later does not use this training.
   release, and is its licence fit for hardware that is sold? The first
   release finds the wake word in a transcript, so this is not needed
   before it. The keyword spotting of sherpa-onnx, with a model the
-  project trains itself, is the plan. This is research.
+  project trains itself, is the plan. This is research. The research
+  also checks the licence of the published model's weights against the
+  rule that the weights decide, in
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices):
+  if it is fit, the project may not need to train its own.
