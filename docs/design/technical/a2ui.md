@@ -73,9 +73,25 @@ own components through a catalog. We build against A2UI version 1.0. See
   and sends it back to the model to fix when it is wrong. This is one path
   for every provider, command-line tools included. See
   [AI providers](server/ai-providers.md).
-- **The Express compiler is built on the community `a2ui-express` crate
-  if it covers all we need.** That is tried first. If it falls short, we
-  fork it or write our own compiler and checking.
+- **The Express compiler is the community `a2ui-express` crate, used as
+  it is and pinned to the exact version 0.3.0.** It takes our catalogue
+  at run time, on top of the basic one, and compiles each statement as
+  soon as the model has written it. We do not fork it and do not write
+  our own compiler. A fork stays possible later.
+- **We add what the crate lacks around it, in our own code:**
+  - A type check. The crate does not check the type of a value, so
+    text where a number belongs passes. The server checks every
+    compiled component against its schema in the catalogue.
+  - A screen is held back until it checks out. The crate hands out
+    messages before it meets a mistake, so the server sends a device
+    nothing of a screen that is later rejected.
+- **The crate reports one mistake at a time,** and a checking mistake
+  comes with the type of the component and no line number. The model
+  gets only the first mistake each round.
+- **The licence Zlib is allowed for `foldhash` only.** The crate brings
+  in `foldhash` through `serde_json`, and it is under Zlib. Zlib is permissive, goes with
+  GPLv3 and allows hardware that is sold. The thread that adds the crate
+  adds an exception for `foldhash` to `deny.toml`.
 - **Our own feature screens, such as lists and timers, are A2UI screens**
   sent by the server and built from our catalog components. The app's
   frame, navigation, shortcuts and core screens (the launcher, the
@@ -130,13 +146,40 @@ Verified from documentation and source code on 30 November 2026:
 - The `a2ui-express` crate is a Rust port of the A2UI project's own
   Express compiler, under the Apache-2.0 licence. It passes the upstream
   conformance suite for A2UI 1.0, checks against a catalogue given at
-  run time, depends only on `serde_json` and `thiserror`, and builds for
+  run time, depends directly only on `serde_json` and `thiserror`, and builds for
   WebAssembly. It has one maintainer and was first published on 22
   November 2026. See
   <https://github.com/Niach/a2ui-express-compiler-rust>.
 - The official grammar of Express is `Express.g4` in the A2UI
   repository. See
   <https://github.com/a2ui-project/a2ui>.
+
+Measured on 2 December 2026, by building and running `a2ui-express`
+0.3.0 with a trial catalogue of seven of our components:
+
+- It builds on our pinned Rust version and for WebAssembly, and passes
+  all 282 cases of the upstream conformance suite for A2UI 1.0.
+- It compiles a card with a compact and an opened form, a data binding,
+  a list from a template, actions and a choice value against our own
+  catalogue.
+- It catches an unknown component, an unknown property, a missing
+  required property, a wrong choice value, a binding where none is
+  allowed, and a syntax error with its line and column.
+- It does not catch a wrong type: six of six tries passed.
+- It stops at the first mistake.
+- Compiling a whole text in one call does not find a child that does not
+  exist or a component that nothing refers to. The streaming path finds
+  both.
+- On the streaming path an error loses its kind and help text, and its
+  line number counts from the text not yet compiled.
+- A screen of 20 KB that arrives in 1,021 pieces is compiled in 64 ms in
+  total, and the slowest piece takes 0.77 ms. Compiling the whole text
+  again at each piece takes 852 ms.
+- The surface is created when the `root` line is complete.
+- The repository has one maintainer, was made on 22 November 2026, and
+  its code is mostly written by a bot. Between versions 0.2 and 0.3, two
+  days apart, the interface changed incompatibly. The crate is 16,900
+  lines.
 
 Assumed, needing a build to confirm:
 
@@ -211,6 +254,11 @@ first release. Each has a spoken form.
   household, and a device can differ. The client tells the character that
   a card is on screen.
 - **A column of cards shows as many as fit and then scrolls.**
+- **The email card, the note card, the feedback preview and the media
+  player are designed:** a row and an opened sheet each, drawn and approved
+  in [components](../visual/components.md#email-card). The media player can
+  hold several items in a row, such as the tracks of an album. Previous and
+  Next move between them.
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -251,15 +299,16 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
-- Does the community `a2ui-express` crate (version 0.3.0, Apache-2.0,
-  published 26 November 2026) cover all we need: our own catalogue, the
-  checking, and compiling while the model still writes? This is tried
-  when the server is built.
+- Can a model repair a screen well enough from one mistake per round,
+  with no line number on a checking mistake? This is tried with a real
+  model when the cards are built.
+- Does `@a2ui/react` draw a surface whose components come from two
+  catalogues, the basic one and ours? The crate marks each component
+  with its catalogue. This is tried when the renderer is built.
 - What does the renderer cost in time against plain React? This is
   measured when it is built.
-- Email, note, feedback preview and media player cards of
-  A2UI have no design. They need previews approved before anyone builds
-  them. What do they look like?
+- Who gives the media player its items, and does a video ever have a next
+  one?
 - Which base components does the catalog hold at the first release, and
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to

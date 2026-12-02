@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback preview: three designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<style>
+/* Only what an option changes is written here; everything else is the real component. */
+.page { max-width: 1560px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+.opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cap-under { font-size: 12px; line-height: 16px; }
+.cap-under b { color: var(--text); font-weight: 700; }
+.vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); width: 100%; max-width: 100%; }
+.vp-row { height: 76px; }
+.vp-sheet { height: 720px; }
+.page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+.sheet-layer { align-items: center; }
+
+/* The report, as one box of text on the glass: a control ground, like a group inside a sheet. */
+.doc { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); min-width: 0;
+  background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
+.doc .meta { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.doc .t-body { color: var(--text); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: var(--s-1) var(--s-3); font: var(--type-mono); }
+.kv dt { color: var(--text-2); } .kv dd { margin: 0; color: var(--text); }
+.logs { font: var(--type-mono); color: var(--text-2); margin: 0; white-space: pre-wrap; overflow: hidden; }
+.goes { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
+.goes svg.ic { flex: none; margin-top: 1px; }
+.goes b { color: var(--text); font-weight: 600; }
+
+/* B: sections that fold. */
+.fold { display: flex; flex-direction: column; overflow: hidden; background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
+.fold > * + * { border-top: 1px solid var(--line); }
+.fold .row { min-height: var(--control-h); }
+.fold .row .row-title { font: var(--type-body-strong); }
+.fold-body { padding: var(--s-1) var(--pad) var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); }
+.sub { font: var(--type-label); color: var(--text-2); }
+
+/* C: facts as lines, the words as a tab. */
+.facts { display: flex; flex-direction: column; overflow: hidden; background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); }
+.facts > * + * { border-top: 1px solid var(--line); }
+.facts .row { min-height: var(--control-h-sm); padding-top: var(--s-1); padding-bottom: var(--s-1); }
+.facts .row-title { font: var(--type-label); color: var(--text-2); }
+.facts .row-main { flex: none; }
+.facts .row-end { flex: 1; justify-content: flex-end; min-width: 0; }
+.facts .row-val { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.warnline { display: flex; align-items: flex-start; gap: var(--s-2); font: var(--type-label); color: var(--text-2); }
+.warnline .chip { flex: none; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+<header class="page-head">
+  <span class="crumb"><a href="../components/index.html">Components</a> / A2UI catalogue / Cards</span>
+  <h1>Feedback preview: three designs <span class="state">To decide</span></h1>
+  <p>The card for "a report as it will be sent". Each option shows the compact row and the opened sheet, with the same sample report (a bug, filed from a tablet). The admin sees this before creating the issue on GitHub.</p>
+  <div class="page-tools"></div>
+</header>
+
+<section class="spec" id="q1">
+<h2>Which design does the feedback preview take?</h2>
+<p>All three hold what the design says a report holds: the words of the person, what is attached by itself (app version, platform, device type, recent logs), and where it goes (the public feedback repository, under the admin's own GitHub account). One primary action: create the issue.</p>
+<div class="demo" data-ground="bare" data-modes="light" data-twin>
+<div class="opts">
+
+<!-- A: one document -->
+<div class="opt">
+  <div class="vp backdrop vp-row compact"><div class="page-in"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="clipboard-text"></i><span class="row-main"><span class="row-title">Bug report from Sam</span><span class="row-sub">Timer keeps ringing after stop</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+  </div></div></div>
+  <div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+    <div class="sheet glass-thick">
+      <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+      <div class="sheet-head"><i data-i="clipboard-text"></i><span class="t-strong">Bug report</span><span class="row-time">Tue 14:20</span></div>
+      <div class="doc">
+        <div class="meta"><span class="chip accent">Bug</span><span class="chip">Tablet</span><span class="chip">From Sam</span></div>
+        <span class="t-heading">Timer keeps ringing after I say stop</span>
+        <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+        <hr class="divider">
+        <span class="label form">Attached automatically</span>
+        <dl class="kv"><dt>App</dt><dd>0.0.1-rc.3</dd><dt>Platform</dt><dd>Linux</dd><dt>Device</dt><dd>Tablet</dd></dl>
+        <pre class="logs">14:19:58 timer 1 ringing
+14:20:01 stop requested (voice)
+14:20:01 card dismissed
+14:20:03 audio still playing …
+… 200 lines in all</pre>
+      </div>
+      <div class="goes"><i data-i="globe"></i><span><b>ianwijma/virtual-assistant-feedback</b>, public. Filed under your GitHub account.</span></div>
+      <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+    </div>
+  </div></div>
+  <span class="cap-under"><b>A. One document.</b> The report reads top to bottom as the issue will, with the logs at the end. Create issue sits under it.</span>
+</div>
+
+<!-- B: sections that fold -->
+<div class="opt">
+  <div class="vp backdrop vp-row compact"><div class="page-in"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="clipboard-text"></i><span class="row-main"><span class="row-title">Bug report from Sam</span><span class="row-sub">3 parts, goes to a public repo</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+  </div></div></div>
+  <div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+    <div class="sheet glass-thick">
+      <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+      <div class="sheet-head"><i data-i="clipboard-text"></i><span class="t-strong">Bug report from Sam</span></div>
+      <div class="goes"><i data-i="globe"></i><span>To <b>ianwijma/virtual-assistant-feedback</b>, public, under your GitHub account.</span></div>
+      <div class="fold">
+        <div>
+          <div class="row tap"><span class="row-main"><span class="row-title">Their words</span></span><span class="row-end"><span class="row-chev"><i data-i="caret-down"></i></span></span></div>
+          <div class="fold-body">
+            <span class="t-strong">Timer keeps ringing after I say stop</span>
+            <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+          </div>
+        </div>
+        <div class="row tap"><span class="row-main"><span class="row-title">Attached</span><span class="sub">App, platform, device</span></span><span class="row-end"><span class="row-val">3 items</span><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+        <div class="row tap"><span class="row-main"><span class="row-title">Recent logs</span><span class="sub">Check these, the repo is public</span></span><span class="row-end"><span class="row-val">200 lines</span><span class="row-chev"><i data-i="caret-right"></i></span></span></div>
+      </div>
+      <div class="actions end"><span class="btn btn-primary btn-lg">Create issue</span></div>
+    </div>
+  </div></div>
+  <span class="cap-under"><b>B. Sections that fold.</b> Their words open first. Attached and logs are rows that open on a touch. Where it goes sits under the title.</span>
+</div>
+
+<!-- C: a form sheet with tabs and facts -->
+<div class="opt">
+  <div class="vp backdrop vp-row compact"><div class="page-in"><div class="list float">
+    <div class="row row-float glass card tap"><i data-i="clipboard-text"></i><span class="row-main"><span class="row-title">Bug report from Sam</span><span class="row-sub">Public once sent</span></span><span class="row-end"><span class="btn btn-sm btn-primary">Review</span></span></div>
+  </div></div></div>
+  <div class="vp backdrop vp-sheet"><div class="sheet-layer"><div class="sheet-dim"></div>
+    <div class="sheet is-form glass-thick">
+      <span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>
+      <div class="sheet-head"><span class="t-heading">Review before sending</span></div>
+      <div class="warnline"><span class="chip warning"><i data-i="warning"></i>Public</span><span>Anyone can read this on GitHub. Logs can hold email subjects or clipboard text.</span></div>
+      <span class="segmented segmented-block"><span class="is-on"><span>Report</span></span><span><span>Attached</span></span><span><span>Logs</span></span></span>
+      <div class="doc">
+        <span class="t-heading">Timer keeps ringing after I say stop</span>
+        <span class="t-body">I asked to stop the pasta timer. The card went away, but the alarm kept sounding for about ten seconds. It happened twice on the kitchen tablet.</span>
+      </div>
+      <div class="facts">
+        <div class="row"><span class="row-main"><span class="row-title">Type</span></span><span class="row-end"><span class="row-val">Bug</span></span></div>
+        <div class="row"><span class="row-main"><span class="row-title">From</span></span><span class="row-end"><span class="row-val">Sam, Tue 14:20</span></span></div>
+        <div class="row"><span class="row-main"><span class="row-title">Goes to</span></span><span class="row-end"><span class="row-val">ianwijma/virtual-assistant-feedback</span></span></div>
+        <div class="row"><span class="row-main"><span class="row-title">Filed as</span></span><span class="row-end"><span class="row-val">your GitHub account</span></span></div>
+      </div>
+      <span class="btn btn-primary btn-lg btn-block">Create issue</span>
+    </div>
+  </div></div>
+  <span class="cap-under"><b>C. Tabs and facts.</b> A wider form sheet. Report, Attached and Logs are tabs (Report shown). The facts are lines, and a Public warning leads.</span>
+</div>
+
+</div>
+</div>
+</section>
+</div>
+<script>
+/* Draw the light demo again in dark, before the page library builds the stages. */
+(function () {
+  var d = document.querySelector('.demo[data-twin]');
+  var c = d.cloneNode(true);
+  c.removeAttribute('data-twin'); c.dataset.modes = 'dark'; c.dataset.cap = 'same three options';
+  d.removeAttribute('data-twin'); d.after(c);
+})();
+</script>
+<script src="../components/lib/icons.js"></script>
+<script src="../components/lib/page.js"></script>
+</body>
+</html>

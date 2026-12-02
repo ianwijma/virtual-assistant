@@ -4,9 +4,9 @@ How the system looks and feels. The vision and principles are in
 [the overarching design](../README.md).
 
 Status: agreed for the first release, apart from the character, which
-has a thread of its own. The core components and the 37 composed
-components are approved. The mockups of each client are drawn from them
-and agreed. Of the screens (level 3 of the component library) the Overview and the Timeline are approved; the others are still to come.
+has a thread of its own. The core components, the 37 composed
+components and the four cards of the A2UI catalog are approved. The mockups of each client are drawn from them
+and agreed. The screens (level 3 of the component library) have begun with the lists and timers areas. The Overview and the Timeline are approved; the other screens are still to come.
 
 ## What is being designed
 
@@ -185,9 +185,10 @@ everywhere is written in the file of its subject, such as
 2. **The design language:** colour, type, shape, spacing and motion,
    written as [tokens](tokens.md). The first values are agreed.
 3. **Components:** every shared element drawn on a page of its own, in
-   [the component library](components/README.md). The core components
-   and the 37 composed components are approved. See
-   [components](components.md). The third level, the screens, is next.
+   [the component library](components/README.md). The core components,
+   the 37 composed components and the four cards of the A2UI catalog are
+   approved. See
+   [components](components.md). The third level, the screens, has begun with the lists and timers areas.
 4. **Low-fidelity mockups** of each client. They show layout and content,
    not polish, so that an agent can combine them with the design language.
    The five are agreed, and are drawn from the core and the composed
@@ -222,6 +223,7 @@ everywhere is written in the file of its subject, such as
 | [desktop.md](desktop.md) | The desktop client | Started |
 | [phone.md](phone.md) | The phone app | Started |
 | [tablet.md](tablet.md) | The household tablet | Started |
+| [lists-and-timers.md](lists-and-timers.md) | The lists area and the timers area | Started |
 | [admin-panel.md](admin-panel.md) | The admin panel | Started |
 | [voice-page.md](voice-page.md) | The voice page | Started |
 | [mockups/](mockups/README.md) | The low-fidelity mockups of each client | Agreed |
@@ -300,6 +302,8 @@ The boards in `examples/`:
 | [composed-1-board.html](examples/composed-1-board.html) | Ten questions on the first composed components, each with its options drawn | Chosen from |
 | [tab-bar-on-board.html](examples/tab-bar-on-board.html) | Five ways the tab bar shows which area is open | Chosen from |
 | [composed-2-board.html](examples/composed-2-board.html) | Eight questions on notifications, timers and marks, each with its options drawn | Chosen from |
+| [lists-area-board.html](examples/lists-area-board.html) | Four designs of the lists area on the phone | Chosen from |
+| [timers-area-board.html](examples/timers-area-board.html) | Four designs of the timers area on the phone | Chosen from |
 
 No board is waiting to be made. New ones are added here as subjects come
 up.

@@ -59,8 +59,11 @@ project works and is the starting point here. The detail is in
 [speech-to-text.md](speech-to-text.md) and
 [text-to-speech.md](text-to-speech.md).
 
-- **Local speech stack:** sherpa-onnx, for speech to text and for local
-  voices. It has a Rust interface and runs on Android and iOS.
+- **Local speech stack:** sherpa-onnx 2, for speech to text, finding
+  speech, the speaker match and the wake word. It has a Rust interface and
+  runs on Android and iOS. The local voices (Piper, Kokoro) are run
+  directly with `ort`, with espeak-ng making the phonemes, so that their
+  timings can be read. See [text to speech](text-to-speech.md#local-voices).
 - **Audio format:** 16 kHz, one channel, 16-bit, in 20 ms frames, sent as
   binary messages on the device's connection.
 - **Narrow, streaming interfaces:** each provider takes a stream and

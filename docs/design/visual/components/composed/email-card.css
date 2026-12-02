@@ -1,0 +1,17 @@
+/*
+  Email card: the card for one new email, with its actions. See email-card.html.
+  The row is the core card row (.card on .row.row-float); the opened form is a .sheet, and the large form is a .card-big
+  that shows the content of the sheet. This file adds only the text of the email and the line under it.
+  Parts:  .mail-body (the plain text of the email, on a control ground; never its formatting)
+          .mail-body .cut (the text cut after four lines; leave the class off to show the whole text)
+          .mail-meta (the line under the text: Show more or Show less, and the attachments chip; put .is-less on Show less to turn its caret up)
+          .mail-meta .chip svg.ic (the paperclip in the chip)
+  Local custom properties: none.
+*/
+.mail-body { background: var(--control); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3);
+  font: var(--type-body); color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.mail-body .cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.mail-meta { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
+.mail-meta .is-less svg.ic { transform: rotate(180deg); }
+.mail-meta .chip svg.ic { width: var(--icon-sm); height: var(--icon-sm); color: var(--text-2); }
+.sheet .list.inset, .card-big .list.inset { margin: 0; }

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timers screens</title>
+<link rel="stylesheet" href="../composed/composed.css">
+<link rel="stylesheet" href="../lib/page.css">
+<style>
+  /* This page only: layout of the frames and of the screens. Every part inside a frame is its real component.
+     Tokens for the narrow phone as in mockups/phone.html; the frame is 300 by 650. */
+  .page { max-width: 1680px; }
+  .rows { display: flex; flex-direction: column; gap: var(--s-8, 32px); }
+  .row-s { display: flex; flex-wrap: wrap; gap: 28px 20px; align-items: flex-start; }
+  .scr { margin: 0; width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .scr h2 { font: var(--type-heading); margin: 0; display: flex; gap: 8px; align-items: baseline; color: var(--text); }
+  .scr h2 b { font: var(--type-title); color: var(--accent); }
+  .scr.wide { width: auto; }
+  .scr.wide .pair-f { display: flex; gap: 20px; align-items: flex-start; }
+  .scr .sub { display: flex; flex-direction: column; gap: 10px; width: 300px; }
+  .scr .sub > span.t { font: var(--type-label); color: var(--text-2); }
+  .notes { display: flex; flex-direction: column; gap: 6px; }
+  .note { font: var(--type-label); color: var(--text-2); border-left: 2px solid var(--accent); padding-left: var(--s-2); }
+  .note b { color: var(--text); font-weight: 600; }
+  body.shot .notes, body.shot .page-head, body.shot .page-tools, body.shot .sub > span.t { display: none; }
+  body.shot .page { padding: 12px 20px; }
+  body.shot .page > .rows > .row-wrap { display: none; }
+  body.shot.r14 #w14, body.shot.r58 #w58, body.shot.r9 #w9, body.shot.r1011 #w1011 { display: block; }
+  body.shot .scr.wide h2 { font: var(--type-heading); }
+
+  /* Wide screens: the tablet frame (1280 by 800, shown at 75 percent) and the desktop frame with the launcher window. */
+  .frame.kiosk { width: 1280px; height: 800px; border-radius: 28px; zoom: .75; position: relative; overflow: hidden; flex: none; border: 1px solid var(--line); display: flex; }
+  .set { position: absolute; inset: 0; padding: var(--s-3); display: flex; gap: var(--s-2); }
+  .set .nl-page { overflow: hidden; }
+  .set .pghead-row .btn { margin-left: auto; }
+  .set .nl-body .label { padding-top: var(--s-2); }
+  .frame.dk { width: 600px; height: 590px; border-radius: 12px; position: relative; overflow: hidden; flex: none; border: 1px solid var(--line); }
+  .frame.dk .window { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-height: 94%; display: flex; flex-direction: column; overflow: hidden; }
+  .frame.dk .window .lr { flex: 1; min-height: 0; }
+  .lform { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-3); }
+  .lform .f2 { display: flex; gap: var(--s-2); }
+  .lform .f2 > .field-wrap { flex: 1; min-width: 0; }
+  .scr.wide .row-s2 { display: flex; gap: 20px; }
+  #row1011 { flex-wrap: nowrap; }
+
+  .frame.pm { width: 300px; height: 650px; border-radius: 32px; position: relative; overflow: hidden; flex: none;
+    border: 1px solid var(--line); display: flex; flex-direction: column;
+    --control-h: 40px; --control-h-sm: 28px; --control-h-lg: 48px; --row-h: 38px; --pad: 12px; --icon: 20px; --icon-sm: 16px;
+    --type-body: 400 13px/18px var(--font-sans); --type-body-strong: 600 13px/18px var(--font-sans);
+    --type-label: 500 12px/16px var(--font-sans); --type-heading: 600 15px/20px var(--font-sans);
+    --type-title: 600 19px/24px var(--font-sans); --type-display: 600 22px/28px var(--font-sans);
+    --type-caption: 500 9px/12px var(--font-sans);
+    --top-inset: var(--s-3); }
+  .frame.pm .row { padding-inline: 10px; gap: 6px; }
+  .frame.pm .top-bar { --top-title-w: 46cqw; }
+  .frame.pm .tab-all { flex: .75; }
+  .frame.pm .tab { letter-spacing: -.02em; }
+  .frame.pm .tab-div { margin-inline: 0; }
+  .frame.pm .tab-n { min-width: 13px; height: 13px; font-size: 8px; line-height: 13px; top: 0; inset-inline-start: 0; }
+  .frame.pm .banner { font-size: 11px; line-height: 14px; padding: 6px 8px; gap: 6px; }
+  .frame.pm .banner .btn { padding-inline: 8px; }
+  .frame.pm .top-dock { top: 30px; }
+  .sb { display: flex; justify-content: space-between; padding: 12px 22px 2px; font: var(--type-label); font-size: 12px; font-weight: 600; flex: none; }
+  .pb { flex: 1; min-height: 0; overflow: hidden; padding-inline: var(--s-3); display: flex; flex-direction: column; gap: var(--s-2); position: relative; }
+  /* Nothing is drawn behind the tab bar: the room ends where the bar starts. */
+  .pb.tabs { margin-bottom: var(--tab-bar-space); }
+  .pb > * { min-width: 0; max-width: 100%; flex: none; }
+  .pb .list.float { display: flex; flex-direction: column; gap: var(--s-2); }
+  .pb .label { padding-top: var(--s-1); }
+  .pb.pb-tight { gap: var(--s-1); }
+  .pb.pb-tight .list.float { gap: var(--s-1); }
+  .row .row-sub { white-space: normal; overflow: visible; }
+  .row .row-title { white-space: normal; }
+  .frame.pm .top-bar .top-title { text-align: center; }
+
+  /* The New button floats above the tab bar. */
+  .fab-dock { position: absolute; right: var(--s-3); bottom: calc(var(--tab-bar-space) + var(--s-2)); z-index: 4; }
+  .fab-dock .btn { border-radius: 999px; box-shadow: var(--shadow-2); padding-inline: var(--s-4); }
+  /* The menu of New, above the button. */
+  .menu-dock { position: absolute; right: var(--s-3); bottom: calc(var(--tab-bar-space) + var(--s-2) + var(--control-h-lg) + var(--s-1)); z-index: 5; }
+  .menu-dock .menu { min-width: 180px; }
+
+  /* Large timer inside a sheet. */
+  .sheet .card-sub { font: var(--type-label); color: var(--text-2); margin-top: calc(var(--s-2) * -1); }
+  .sheet .card-num { text-align: center; padding-block: var(--s-2); }
+  .sheet .card-end { font: var(--type-label); color: var(--text-2); text-align: center; margin-top: calc(var(--s-2) * -1); }
+  .sheet .actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .sheet .actions .btn { padding-inline: var(--s-3); flex: 1 1 auto; justify-content: center; }
+  /* Form sheets. */
+  .sheet.is-form { gap: var(--s-3); }
+  .f2 { display: flex; gap: var(--s-2); }
+  .f2 > .field-wrap { flex: 1; min-width: 0; }
+  .days { display: flex; gap: 4px; }
+  .days .chip { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 0; }
+  .field-text.ph { color: var(--text-3); }
+</style>
+</head>
+<body class="va light">
+<div class="page">
+
+<header class="page-head">
+  <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
+  <h1>Timers screens <span class="state">Approved</span></h1>
+  <p>Level 3 of the library: the eight screens of the Timers area on the phone, drawn from the approved core and composed parts. One stream with three sections, the Timers, Alarms and Reminders; one accent New button above the tab bar; a touch on a card lifts it into a sheet. The chosen layout is in <b>lists-and-timers.md</b>. Roomy density, glass only for what floats.</p>
+  <div class="page-tools"><span class="set">Look <button class="on" data-t="light">Light</button><button data-t="dark">Dark</button></span></div>
+</header>
+
+<div class="rows">
+
+<div class="row-wrap" id="w14">
+<div class="row-s" id="row14">
+
+<figure class="scr">
+  <h2><b>1</b> Timers area</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="1"></div>
+  <div class="notes">
+    <div class="note"><b>Top bar:</b> the root form of an area, the title Timers centred, no back link. <b>Stream:</b> three section labels, then card rows: a timer has its one small button, an alarm a toggle, a reminder its time. <b>New:</b> the one accent button, floating above the tab bar. <b>Tab bar:</b> All is the open one.</div>
+    <div class="note"><b>Described screen, built from:</b> timer card, alarm card, notification card (reminder), device picker (the device in the second line), toggle, button. The top bar, tab bar and the floating New button belong to the app.</div>
+  </div>
+</figure>
+
+<figure class="scr">
+  <h2><b>2</b> A timer rings</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="2"></div>
+  <div class="notes">
+    <div class="note"><b>Pasta</b> is first, with the second line Ringing · Kitchen tablet. Stop is the one primary button on the screen, so New is drawn quiet. The rest is as screen 1.</div>
+    <div class="note"><b>Built from:</b> timer card (ringing), alarm card, notification card, device picker, toggle, button.</div>
+  </div>
+</figure>
+
+<figure class="scr">
+  <h2><b>3</b> A timer as a sheet</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="3"></div>
+  <div class="notes">
+    <div class="note"><b>Sheet:</b> a card sheet, 12 from the edges, X at its corner, the screen behind dimmed and blurred. Pasta leaves its outline in the stream. Inside: title, device, the number at display size, Ends at 18:40, then Pause, +1 minute and Cancel (quiet).</div>
+    <div class="note"><b>Built from:</b> timer card (large), device picker, button. The sheet frame belongs to the app.</div>
+  </div>
+</figure>
+
+<figure class="scr">
+  <h2><b>4</b> New</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="4"></div>
+  <div class="notes">
+    <div class="note"><b>Menu:</b> thick glass, anchored above the New button: Timer, Alarm, Reminder, each with its icon, no lines between the items.</div>
+    <div class="note"><b>Built from:</b> the menu is the app's (the New button opens it); the button is the app's too. A touch on an item opens its form (screens 5 to 7).</div>
+  </div>
+</figure>
+
+</div>
+</div>
+
+<div class="row-wrap" id="w58">
+<div class="row-s" id="row58">
+
+<figure class="scr">
+  <h2><b>5</b> New timer</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="5"></div>
+  <div class="notes">
+    <div class="note"><b>Form sheet:</b> the time as Minutes and Seconds side by side, an optional Name, Rings on (this phone to begin with; the select offers this device and the other devices, so a person can choose where it rings), and Start as the one primary button. The New button is under the dim layer.</div>
+    <div class="note"><b>Built from:</b> settings fields, text field, select, device picker (Rings on), button.</div>
+  </div>
+</figure>
+
+<figure class="scr">
+  <h2><b>6</b> New alarm</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="6"></div>
+  <div class="notes">
+    <div class="note"><b>Form sheet:</b> Time, the seven days as chips with the weekdays chosen, Name, Rings on (this device or another device), and Save as the one primary button.</div>
+    <div class="note"><b>Built from:</b> settings fields, text field, segmented control (the day chips, several chosen), select, device picker, button.</div>
+  </div>
+</figure>
+
+<figure class="scr">
+  <h2><b>7</b> New reminder</h2>
+  <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="7"></div>
+  <div class="notes">
+    <div class="note"><b>Form sheet:</b> Remind me to, Day, Time, Repeats, and Save as the one primary button.</div>
+    <div class="note"><b>Built from:</b> settings fields, text field, select, button.</div>
+  </div>
+</figure>
+
+<figure class="scr wide">
+  <h2><b>8</b> Nothing in it, and home out of reach</h2>
+  <div class="pair-f">
+    <div class="sub">
+      <span class="t">8a. Nothing in it</span>
+      <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="8a"></div>
+      <div class="notes">
+        <div class="note"><b>Nothing in it:</b> one sentence in secondary text, No timers yet. New stays the one accent button.</div>
+        <div class="note"><b>Built from:</b> label (the sentence), button.</div>
+      </div>
+    </div>
+    <div class="sub">
+      <span class="t">8b. Home cannot be reached</span>
+      <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="8b"></div>
+      <div class="notes">
+        <div class="note"><b>Banner</b> under the top bar with Try again; the chip 1 waiting in the bar. Pasta keeps running on the device. Tea was changed meanwhile: its second line carries the crossed cloud and Waiting to send.</div>
+        <div class="note"><b>Built from:</b> timer card, alarm card, notification card, toggle, button. The banner, the chip and the top bar belong to the app.</div>
+      </div>
+    </div>
+  </div>
+</figure>
+
+</div>
+</div>
+
+<div class="row-wrap" id="w9">
+<div class="row-s" id="row9">
+<figure class="scr wide">
+  <h2><b>9</b> Tablet width</h2>
+  <div class="frame kiosk backdrop accent-tide" data-screen="9"></div>
+  <div class="notes">
+    <div class="note"><b>Side bar:</b> glass, the areas listed with Timers marked. There is no floating top bar or tab bar at this width. <b>Page:</b> plain, beside the side bar, with a page head (the title, one sentence, and New as the one primary button at the end of the title line), then a column of at most 640 with the three sections as plain card rows. Same content as screen 1.</div>
+    <div class="note"><b>Described screen, built from:</b> timer card, alarm card, notification card (reminder), device picker (the device in the second line), toggle, button. The side bar, the page head and the New button belong to the app.</div>
+  </div>
+</figure>
+</div>
+</div>
+
+<div class="row-wrap" id="w1011">
+<div class="row-s" id="row1011">
+<figure class="scr wide">
+  <h2><b>10</b> Desktop launcher: the Timers area</h2>
+  <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="10"></div>
+  <div class="notes">
+    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted and shows Enter at its end; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right, including the timer's own key: Ctrl Space pauses or resumes. The foot has room for three hints, so Ctrl K Actions, the least important, is dropped from its end. Other keys of a timer: Ctrl + one minute more, Ctrl Backspace cancel.</div>
+    <div class="note"><b>A2UI:</b> the launcher window, its search line, the chips and the foot belong to the app. The grouped rows are the described screen: the timer card, alarm card and notification card of the catalog, in their compact row form.</div>
+  </div>
+</figure>
+<figure class="scr wide">
+  <h2><b>11</b> Desktop launcher: a new timer</h2>
+  <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="11"></div>
+  <div class="notes">
+    <div class="note"><b>After Ctrl N and Timer:</b> the form of screen 5 in compact density, in the window in place of the list. Rings on offers this device and the other devices. The first line is the title, New timer. The foot has the keys of this view: Enter starts, Esc goes back.</div>
+    <div class="note"><b>A2UI:</b> the launcher window, its title line and the foot belong to the app. The form fields are the described screen: settings fields, text field, select, device picker (Rings on) and button of the catalog.</div>
+  </div>
+</figure>
+</div>
+</div>
+
+</div>
+</div>
+
+<script src="../lib/icons.js"></script>
+<script>
+  var TABS = '<div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>';
+  function sb(t) { return '<div class="sb"><span>' + (t || '9:41') + '</span><span>●●●</span></div>'; }
+  function topbar(end) {
+    return '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"></span><span class="top-title">Timers</span><span class="top-end">' + (end || '') + '</span></div></div>';
+  }
+  var AVATAR = '<span class="top-avatar"><span class="avatar photo accent-tide"></span></span>';
+  function timer(name, sub, btn, lifted) {
+    return '<div class="row row-float glass card tap' + (lifted ? ' is-lifted' : '') + '"><i data-i="timer"></i><span class="row-main"><span class="row-title">' + name + '</span><span class="row-sub">' + sub + '</span></span><span class="row-end">' + btn + '</span></div>';
+  }
+  function alarm(name, sub, on) {
+    return '<div class="row row-float glass card tap"><i data-i="alarm"></i><span class="row-main"><span class="row-title">' + name + '</span><span class="row-sub">' + sub + '</span></span><span class="row-end"><span class="toggle' + (on ? ' is-on' : '') + '"></span></span></div>';
+  }
+  function rem(name, sub, t) {
+    return '<div class="row row-float glass card tap"><i data-i="bell"></i><span class="row-main"><span class="row-title">' + name + '</span><span class="row-sub">' + sub + '</span></span><span class="row-end"><span class="row-time">' + t + '</span></span></div>';
+  }
+  var B = function (t, c) { return '<span class="btn btn-sm' + (c ? ' ' + c : '') + '">' + t + '</span>'; };
+  function area(o) {
+    o = o || {};
+    var tea = o.wait ? '<span class="card-wait"><i data-i="cloudoff"></i>Waiting to send</span>' : 'Paused · Alex’s phone';
+    var timers = o.ring
+      ? timer('Pasta', 'Ringing · Kitchen tablet', B('Stop', 'btn-primary')) + timer('Tea', tea, B('Resume'))
+      : timer('Pasta', '18:40 · Kitchen tablet', B('Pause'), o.lifted) + timer('Tea', tea, B('Resume'));
+    return '<div class="pb pb-tight top-room tabs"' + (o.extra ? ' style="--top-extra:' + o.extra + '"' : '') + '>' +
+      '<div class="label">Timers</div><div class="list float">' + timers + '</div>' +
+      '<div class="label">Alarms</div><div class="list float">' + alarm('Wake up', '07:00 · Every weekday', true) + alarm('Market', '09:00 · Saturday', false) + '</div>' +
+      '<div class="label">Reminders</div><div class="list float">' + rem('Bins go out', 'Today', '20:00') + (o.wait ? '' : rem('Call the dentist', 'Tomorrow', '9:00')) + '</div></div>';
+  }
+  function fab(quiet) { return '<div class="fab-dock"><span class="btn ' + (quiet ? 'glass-thick ' : 'btn-primary ') + 'btn-lg"><i data-i="plus"></i>New</span></div>'; }
+  var X = '<span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>';
+  function sheet(inner, form) { return '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet' + (form ? ' is-form' : '') + ' glass-thick">' + X + inner + '</div></div>'; }
+  function fld(label, val, ph, cls) { return '<div class="field-wrap"><span class="field-label">' + label + '</span><div class="field' + (cls ? ' ' + cls : '') + '"><span class="field-text' + (ph ? ' ph' : '') + '">' + val + '</span></div></div>'; }
+  function sel(label, val) { return '<div class="field-wrap"><span class="field-label">' + label + '</span><div class="field field-select"><span class="field-pick">' + val + '</span><i data-i="caret-down"></i></div></div>'; }
+  function head(t) { return '<div class="sheet-head"><span class="t-heading">' + t + '</span></div>'; }
+  var BTN = function (t) { return '<span class="btn btn-primary btn-lg btn-block">' + t + '</span>'; };
+
+  var S = {
+    '1': function () { return sb() + area() + topbar(AVATAR) + fab() + TABS; },
+    '2': function () { return sb() + area({ ring: true }) + topbar(AVATAR) + fab(true) + TABS; },
+    '3': function () {
+      return sb() + area({ lifted: true }) + topbar(AVATAR) + fab() + TABS +
+        sheet('<div class="sheet-head"><i data-i="timer"></i><span class="t-strong">Pasta</span></div><div class="card-sub">Kitchen tablet</div><div class="card-num">04:32</div><div class="card-end">Ends at 18:40</div><div class="actions"><span class="btn">Pause</span><span class="btn">+1 minute</span><span class="btn btn-quiet">Cancel</span></div>');
+    },
+    '4': function () {
+      return sb() + area() + topbar(AVATAR) + fab() + TABS +
+        '<div class="menu-dock"><div class="menu glass-thick"><div class="menu-item"><i data-i="timer"></i>Timer</div><div class="menu-item"><i data-i="alarm"></i>Alarm</div><div class="menu-item"><i data-i="bell"></i>Reminder</div></div></div>';
+    },
+    '5': function () {
+      return sb() + area() + topbar(AVATAR) + fab() + TABS +
+        sheet(head('New timer') + '<div class="f2">' + fld('Minutes', '10', 0, 'field-num') + fld('Seconds', '00', 0, 'field-num') + '</div>' + fld('Name', 'Optional', 1) + sel('Rings on', 'This phone') + BTN('Start'), 1);
+    },
+    '6': function () {
+      var d = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(function (c, i) { return '<span class="chip pick' + (i < 5 ? ' is-on' : '') + '">' + c + '</span>'; }).join('');
+      return sb() + area() + topbar(AVATAR) + fab() + TABS +
+        sheet(head('New alarm') + fld('Time', '07:00') + '<div class="field-wrap"><span class="field-label">Repeats on</span><div class="days">' + d + '</div></div>' + fld('Name', 'Optional', 1) + sel('Rings on', 'This phone') + BTN('Save'), 1);
+    },
+    '7': function () {
+      return sb() + area() + topbar(AVATAR) + fab() + TABS +
+        sheet(head('New reminder') + fld('Remind me to', 'Call the dentist') + sel('Day', 'Tomorrow') + fld('Time', '9:00') + sel('Repeats', 'Never') + BTN('Save'), 1);
+    },
+    '8a': function () {
+      return sb() + '<div class="pb top-room tabs"><div class="empty-line" style="padding-inline:0">No timers yet.</div></div>' + topbar(AVATAR) + fab() + TABS;
+    },
+    '8b': function () {
+      var chip = '<span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>1 waiting</span>';
+      return sb('14:09') + area({ wait: true, extra: '48px' }) +
+        '<div class="top-dock"><div class="glass top-bar"><span class="top-title">Timers</span>' + chip + AVATAR + '</div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div>' +
+        fab() + TABS;
+    }
+  };
+  /* Wide screens 9 to 11 */
+  function plainify(h) { return h.split('row-float glass card tap').join('row-float card card-plain tap'); }
+  function sbItem(i, t, on) { return '<a class="row tap sb-item' + (on ? ' is-selected' : '') + '"><span class="sb-ic"><i data-i="' + i + '"></i></span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
+  function kbd(a) { return '<span class="keys">' + a.map(function (k) { return '<span class="kbd">' + k + '</span>'; }).join('') + '</span>'; }
+  function hint(a, t) { return '<span class="hint">' + kbd(a) + t + '</span>'; }
+  var FOOT = function (h) { return '<div class="lfoot"><span class="lfoot-who"><span class="avatar sm accent-tide">A</span><span>Alex</span></span><div class="lfoot-hints">' + h + '</div></div>'; };
+  function lrow(icon, title, sub, end, cls) {
+    return '<div class="row is-inline tap' + (cls ? ' ' + cls : '') + '"><i data-i="' + icon + '"></i><span class="row-main"><span class="row-title">' + title + '</span><span class="row-sub">' + sub + '</span></span><span class="row-end">' + (end || '') + '</span></div>';
+  }
+  S['9'] = function () {
+    var body = '<div class="nl-body"><div class="nl"><div class="nl-sec"><div class="label">Timers</div><div class="list float">' +
+      timer('Pasta', '18:40 · Kitchen tablet', B('Pause')) + timer('Tea', 'Paused · Alex’s phone', B('Resume')) + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Alarms</div><div class="list float">' + alarm('Wake up', '07:00 · Every weekday', true) + alarm('Market', '09:00 · Saturday', false) + '</div></div>' +
+      '<div class="nl-sec"><div class="label">Reminders</div><div class="list float">' + rem('Bins go out', 'Today', '20:00') + rem('Call the dentist', 'Tomorrow', '9:00') + '</div></div></div></div>';
+    return '<div class="set"><aside class="sidebar glass"><div class="sidebar-search"><div class="field field-search"><i data-i="magnifying-glass" data-s="14"></i><span class="field-text"><span class="ph">Search</span></span></div></div>' +
+      '<div class="sidebar-body"><div class="sidebar-group"><div class="list inset">' + sbItem('home', 'Overview') + sbItem('assistant', 'Juno') + sbItem('timeline', 'Timeline') + sbItem('chat', 'Chat') + '</div></div>' +
+      '<hr class="divider sidebar-line"><div class="sidebar-group"><div class="label">All areas</div><div class="list inset">' + sbItem('timer', 'Timers', 1) + sbItem('lists', 'Lists') + sbItem('clip', 'Clipboard') + sbItem('gear', 'Settings') + '</div></div></div>' +
+      '<div class="sidebar-foot"><span class="sb-person"><span class="who"><span class="avatar accent-tide">A</span><div><span class="t-label">Alex</span></div></span></span></div></aside>' +
+      '<div class="surface nl-page"><div class="pghead"><span class="icon-box l"><i data-i="timer"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">Timers</h2><span class="btn btn-primary"><i data-i="plus"></i>New</span></div><p class="pghead-s">Timers, alarms and reminders of the household.</p></div></div>' +
+      plainify(body) + '</div></div>';
+  };
+  function lhead(chips) {
+    return '<div class="lhead"><div class="search"><i data-i="magnifying-glass"></i><span class="search-text"><span class="caret"></span><span class="ph">Search timers, alarms and reminders</span></span></div>' + chips + '</div>';
+  }
+  S['10'] = function () {
+    var chips = '<div class="chips lchips"><span class="chip pick"><i data-i="clip"></i><span>Clipboard</span></span><span class="chip pick is-on"><i data-i="timer"></i><span>Timers</span></span><span class="chip pick"><i data-i="lists"></i><span>Lists</span></span><span class="chip pick"><i data-i="bell"></i><span>Notifications</span></span><span class="chip pick all"><i data-i="all"></i><span>All</span></span></div>';
+    var list = '<div class="list inset lr"><div class="label">Timers</div>' +
+      lrow('timer', 'Pasta', '04:32 · Kitchen tablet', kbd(['↵']), 'is-selected') +
+      lrow('timer', 'Tea', 'Paused · Alex’s phone', '') +
+      '<div class="label">Alarms</div>' +
+      lrow('alarm', 'Wake up', '07:00 · Every weekday', '') +
+      lrow('alarm', 'Market', '09:00 · Saturday', '<span class="row-val">Off</span>', 'is-dimmed') +
+      '<div class="label">Reminders</div>' +
+      lrow('bell', 'Bins go out', 'Today 20:00', '') +
+      lrow('bell', 'Call the dentist', 'Tomorrow 9:00', '') + '</div>';
+    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'Space'], 'Pause') + hint(['Ctrl', 'N'], 'New')) + '</div>';
+  };
+  S['11'] = function () {
+    var head = '<div class="lhead"><div class="search"><i data-i="timer"></i><span class="search-text"><b>New timer</b></span></div></div>';
+    var form = '<div class="lform"><div class="f2">' + fld('Minutes', '10', 0, 'field-num') + fld('Seconds', '00', 0, 'field-num') + '</div>' + fld('Name', 'Optional', 1) + sel('Rings on', 'This computer') + '<span class="btn btn-primary btn-block">Start</span></div>';
+    return '<div class="window glass-thick">' + head + form + FOOT(hint(['↵'], 'Start') + hint(['Esc'], 'Back')) + '</div>';
+  };
+  document.querySelectorAll('.frame[data-screen]').forEach(function (f) { f.innerHTML = S[f.dataset.screen](); });
+  document.querySelectorAll('i[data-i]').forEach(function (e) {
+    var n = e.getAttribute('data-i');
+    e.outerHTML = '<svg class="' + (e.className ? 'ic ' + e.className : 'ic') + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (window.ICONS[n] || '') + '</svg>';
+  });
+
+  function setTheme(t) {
+    document.body.classList.remove('light', 'dark'); document.body.classList.add(t);
+    document.querySelectorAll('.frame').forEach(function (f) { f.classList.remove('light', 'dark'); f.classList.add(t); });
+    document.querySelectorAll('.page-tools button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
+  }
+  document.querySelectorAll('.page-tools button').forEach(function (b) { b.addEventListener('click', function () { setTheme(b.dataset.t); }); });
+  var q = /theme=(dark|light)/.exec(location.search); setTheme(q ? q[1] : 'light');
+  var r = /shot=(14|58|9|1011)/.exec(location.search); if (r) document.body.classList.add('shot', 'r' + r[1]);
+</script>
+</body>
+</html>

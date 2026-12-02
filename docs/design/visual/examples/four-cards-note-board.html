@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note card: three designs</title>
+<link rel="stylesheet" href="../components/composed/composed.css">
+<link rel="stylesheet" href="../components/lib/page.css">
+<style>
+/* Only what an option changes is written here; everything else is the real component. */
+.page { max-width: 1560px; }
+.cap-under b { color: var(--text); font-weight: 700; }
+.cap-under { font-size: 12px; line-height: 16px; }
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
+.opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vp { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); flex: none; max-width: 100%; }
+.page-in { position: absolute; inset: 12px 12px auto 12px; display: flex; flex-direction: column; gap: var(--s-2); }
+.vp-row { height: 84px; }
+.vp-sheet { height: 540px; }
+
+/* The note's parts. Sizes come from tokens. */
+.note-meta { display: flex; align-items: center; gap: var(--s-2); font: var(--type-label); color: var(--text-2); min-width: 0; }
+.note-body { display: flex; flex-direction: column; gap: var(--s-2); font: var(--type-body); margin: 0; padding: 0; list-style: none; }
+.note-title { font: var(--type-title); letter-spacing: -.01em; }
+.note-ta { align-items: flex-start; height: auto; padding: var(--s-3); }
+.note-ta .note-body { flex: 1; white-space: normal; gap: var(--s-2); }
+.paper { background: var(--surface, var(--control)); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-4);
+  display: flex; flex-direction: column; gap: var(--s-3); }
+.paper .note-body { gap: 0; }
+.paper .note-body li { padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.paper .note-body li:last-child { border-bottom: 0; }
+.paper-foot { display: flex; align-items: center; gap: var(--s-2); }
+.sheet-in-row { display: flex; align-items: center; gap: var(--s-2); }
+.grow { flex: 1; min-width: 0; }
+</style>
+</head>
+<body class="va">
+<div class="page">
+<header class="page-head">
+  <span class="crumb"><a href="../components/index.html">Components</a> / Composed / Cards</span>
+  <h1>Note card: three designs <span class="state">To decide</span></h1>
+  <p>The note is the plain-text entry of Lists. Each option shows the closed row and the opened sheet of the same sample note, built from the real components. The sheet sits beside the checklist's, as a sibling. Only what lists.md says is shown: a note is plain text, it records who wrote it and when, it is edited by hand, and it can be sent to another device.</p>
+  <div class="page-tools"></div>
+</header>
+<section class="spec" id="note"><h2>Note card</h2><p>Same note in all three. Light first, then dark.</p>
+<div class="demo" data-ground="bare" data-modes="light"></div>
+<div class="demo" data-ground="bare" data-modes="dark"></div>
+</section>
+</div>
+<script src="../components/lib/icons.js"></script>
+<script>
+/* One markup for the options, put into both demos before page.js builds the stages. */
+(function () {
+  var LINES = ['Pick up Mia from swimming at 10:00', 'Lunch at Oma’s, bring the apple pie', 'Give the drill back to Jo', 'Call the plumber about the kitchen tap', 'Bins out before 18:00', 'Buy a card for Dad'];
+  function lis() { return LINES.map(function (l) { return '<li>' + l + '</li>'; }).join(''); }
+  function behind(row) {
+    return '<div class="page-in"><div class="label">Lists</div><div class="list float">' + row +
+      '<div class="row row-float glass card tap"><i data-i="lists"></i><span class="row-main"><span class="row-title">Shopping</span><span class="row-sub">3 items</span></span><span class="row-end"><span class="row-time">1 h</span></span></div></div></div>';
+  }
+  function lifted(sub, end) {
+    return '<div class="row row-float glass card tap is-lifted"><i data-i="pen"></i><span class="row-main"><span class="row-title">Saturday plans</span><span class="row-sub">' + sub + '</span></span><span class="row-end">' + end + '</span></div>';
+  }
+  var X = '<span class="btn btn-quiet btn-icon btn-sm sheet-x" aria-label="Close"><i data-i="x"></i></span>';
+  function sheet(inner) { return '<div class="sheet-layer"><div class="sheet-dim"></div><div class="sheet glass-thick">' + X + inner + '</div></div>'; }
+  var who = '<span class="note-meta"><span class="avatar sm">S</span>Sam wrote it, changed 2 h ago</span>';
+
+  /* A: read first */
+  var aRow = '<div class="row row-float glass card tap"><i data-i="pen"></i><span class="row-main"><span class="row-title">Saturday plans</span><span class="row-sub">Pick up Mia from swimming at 10:00</span></span><span class="row-end"><span class="btn btn-sm">Edit</span></span></div>';
+  var aSheet = sheet('<div class="sheet-head"><i data-i="pen"></i><span class="t-strong">Saturday plans</span></div>' + who +
+    '<ul class="note-body">' + lis() + '</ul>' +
+    '<div class="actions"><span class="btn btn-primary">Edit</span><span class="btn btn-quiet"><i data-i="devices"></i>Send to a device</span></div>');
+
+  /* B: written in place */
+  var bRow = '<div class="row row-float glass card tap"><i data-i="pen"></i><span class="row-main"><span class="row-title">Saturday plans</span><span class="row-sub">Sam, 2 h ago</span></span><span class="row-end"><span class="btn btn-sm btn-icon" aria-label="Send to a device"><i data-i="devices"></i></span></span></div>';
+  var bSheet = sheet('<div class="sheet-head"><i data-i="pen"></i><span class="t-strong">Note</span></div>' +
+    '<div class="field-wrap is-changed"><span class="field-label">Title</span><div class="field"><span class="field-text">Saturday plans</span></div></div>' +
+    '<div class="field-wrap"><span class="field-label">Text</span><div class="field note-ta"><ul class="note-body">' + lis().replace('Dad</li>', 'Dad<span class="field-caret"></span></li>') + '</ul></div></div>' +
+    who +
+    '<div class="actions"><span class="btn btn-primary">Save</span><span class="btn btn-quiet"><i data-i="devices"></i>Send to a device</span></div>');
+
+  /* C: paper block, small icon buttons */
+  var cRow = '<div class="row row-float glass card tap"><i data-i="pen"></i><span class="row-main"><span class="row-title">Saturday plans</span><span class="row-sub">Sam, 2 h ago</span></span><span class="row-end"><span class="btn btn-sm btn-icon" aria-label="Edit"><i data-i="pencil-simple"></i></span><span class="btn btn-sm btn-icon" aria-label="Send to a device"><i data-i="devices"></i></span></span></div>';
+  var cSheet = sheet('<div class="paper"><span class="note-title" style="padding-right:calc(var(--control-h-sm) + var(--s-2))">Saturday plans</span><ul class="note-body">' + lis() + '</ul>' +
+    '<div class="paper-foot"><span class="note-meta grow"><span class="avatar sm">S</span>Sam, 2 h ago</span></div></div>' +
+    '<div class="actions"><span class="btn btn-primary btn-icon" aria-label="Edit"><i data-i="pencil-simple"></i></span><span class="btn btn-icon" aria-label="Send to a device"><i data-i="devices"></i></span></div>');
+
+  function opt(name, cap, row, sh, sub, end) {
+    return '<div class="opt"><span class="cap-under"><b>' + name + '.</b> ' + cap + '</span>' +
+      '<div class="vp backdrop vp-row"><div class="page-in"><div class="list float">' + row + '</div></div></div>' +
+      '<div class="vp backdrop vp-sheet">' + behind(lifted(sub, end)) + sh + '</div></div>';
+  }
+  var html = '<div class="opts">' +
+    opt('A', 'Read first. The text is shown as plain lines, and Edit is the one primary button.', aRow, aSheet, 'Pick up Mia from swimming at 10:00', '<span class="btn btn-sm">Edit</span>') +
+    opt('B', 'Edit in place. The title and the text are fields at once; Save is the primary button.', bRow, bSheet, 'Sam, 2 h ago', '<span class="btn btn-sm btn-icon"><i data-i="devices"></i></span>') +
+    opt('C', 'Paper. Title and text sit together on one plain block; actions are icon buttons under it.', cRow, cSheet, 'Sam, 2 h ago', '<span class="btn btn-sm btn-icon"><i data-i="pencil-simple"></i></span><span class="btn btn-sm btn-icon"><i data-i="devices"></i></span>') +
+    '</div>';
+  [].forEach.call(document.querySelectorAll('.demo'), function (d) { d.innerHTML = html; });
+})();
+</script>
+<script src="../components/lib/page.js"></script>
+</body>
+</html>

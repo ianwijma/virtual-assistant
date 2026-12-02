@@ -11,7 +11,12 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   the utterance is compared with enrolled voices.
 - The result decides whose permissions the assistant uses.
 - **A person enrols by recording the wake words** of the assistants they
-  use. See [wake word](wake-word.md). They can do it on any of their
+  use, **and by reading about five short sentences,** some 20 seconds in
+  all. The voiceprint is made from both. A household device compares the
+  wake word and the request together, which is longer than a wake word
+  alone. In the measurement on read English, enrolling with longer
+  samples of speech left fewer members unrecognised. See
+  [wake word](wake-word.md) and [what was measured](#what-was-measured). They can do it on any of their
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
 - **Voice data stays on the server.** The recordings and the voiceprint
@@ -33,8 +38,128 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   exception is a desktop set to always listen, which answers only its
   owner. The voice is checked on the wake word, not on a follow-up. See [summoning](summoning.md#ways-to-start-talking-on-a-desktop).
 
-The expected technology is voice embeddings with sherpa-onnx, matched
-against voices enrolled per person.
+## The model
+
+- **The speaker model is 3D-Speaker CAM++, Chinese and English.** Its
+  file is `3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx`,
+  from the speaker models that
+  [sherpa-onnx publishes](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models).
+  It runs in sherpa-onnx, the library that also runs speech to text. The
+  owner chose it from the measurement below, as the best of the eight.
+- **How it works.** The model turns a clip of speech into a list of 192
+  numbers that describes the voice, not the words. Two clips of one
+  person give lists that lie close together; clips of two people give
+  lists that lie far apart.
+  - Enrolling: a person's voiceprint is made from the lists of their
+    recordings, the wake words and the sentences. The measurement
+    averaged them.
+  - Matching: the list of the new utterance is compared with every
+    voiceprint. The closest one wins, but only when it is closer than
+    the strictness allows. Otherwise the voice is unrecognised.
+  - What is compared is set in [summoning](summoning.md): the wake word
+    and the request together, and the wake word only on a desktop that
+    always listens.
+- **Licence.** The code and the weights are under Apache-2.0, see
+  [the model's page](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced).
+  The publisher does not name the data it was trained on. This is
+  allowed by the rule in
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **Size and speed.** The file is 28 MB. A clip of one second takes
+  about 15 ms on one processor core, without a graphics card.
+- **It is downloaded, not bundled.** The server downloads it when it is
+  first set up, as it does the default speech model and voice. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **It stays a part that can be replaced.** A voiceprint belongs to the
+  model that made it. When the model changes, the voiceprints are made
+  again from the kept recordings, and nobody has to enrol again.
+
+### What was measured
+
+Measured on 2 December 2026 with sherpa-onnx 2.0.3, on one processor
+core. The clips are single words of about one second from Speech
+Commands v2, said by many people. A person is enrolled from three clips
+of a word and tested with later clips of the same word, as with a wake
+word. There were 880 trials with the person's own voice and 43,120 with
+another voice. The strict setting of the measurement lets 1 in 1,000
+comparisons with another person's voice through, per comparison of one
+clip with one voiceprint. The product's default is set after a test in
+a real room; see the open questions. The noisy clips have household
+noise mixed in at 10 dB.
+
+A wake word alone gives the model less speech to compare. A household
+device compares the wake word and the request together, which is longer.
+See [what more speech does](#what-more-speech-does).
+
+| Model | Size | Time for 1 s | Members missed, quiet | Members missed, noisy | Trained on |
+|---|---|---|---|---|---|
+| **3D-Speaker CAM++, Chinese and English** | 28 MB | 15 ms | 3.8% | 20% | Not named |
+| 3D-Speaker ERes2NetV2, Chinese | 71 MB | 77 ms | 5.7% | 22% | Not named |
+| 3D-Speaker ERes2Net, English | 27 MB | 29 ms | 7.8% | 25% | VoxCeleb |
+| 3D-Speaker CAM++, English | 30 MB | 15 ms | 9.1% | 29% | VoxCeleb |
+| WeSpeaker ResNet34 | 27 MB | 32 ms | 9.2% | 36% | VoxCeleb |
+| NVIDIA TitaNet small | 40 MB | 13 ms | 10.5% | 56% | VoxCeleb and paid corpora |
+| NVIDIA TitaNet large | 101 MB | 41 ms | 10.6% | 29% | VoxCeleb and paid corpora |
+| WeSpeaker CAM++ | 29 MB | 15 ms | 12.0% | 45% | VoxCeleb |
+
+- The chosen model was also the best with five enrolment clips (1.5%
+  missed in quiet, from 326 trials) and on one-second pieces of read
+  English from LibriSpeech.
+- In 3,000 simulated households of four members and four guests, at the
+  strict setting, it named the right member 96% of the time in quiet and
+  75% in noise. A guest was taken for a member 0.4% of the time, and a
+  member for another member almost never. At a setting ten times
+  looser it named the right member 99% of the time in quiet and 90% in
+  noise, and took a guest for a member 3.8% of the time.
+- More guests get through as a household grows: about the number of
+  members times the share the setting lets through.
+- The two WeSpeaker models gave wrong results in sherpa-onnx 2.0.3 as
+  they are published. On the quiet one-word clips above, with three enrolment clips,
+  WeSpeaker ResNet34 had an equal error
+  rate of 17.6%, and 2.5% once the mean of each recording was taken off
+  its features, as WeSpeaker's own code does. The numbers above are with
+  that step added. WeSpeaker also says a model follows the licence of
+  its data, so the project does not use them.
+- Not measured, for their licence or for having no file for sherpa-onnx:
+  WeSpeaker's VoxBlink2 models (non-commercial), SpeechBrain ECAPA,
+  pyannote and Resemblyzer.
+
+### What more speech does
+
+A second measurement, of the chosen model alone, on 2 December 2026. It
+used read English from LibriSpeech, 40 people, at the strict setting,
+with 800 trials of a person's own voice and 31,200 of another voice in
+each cell. The enrolment clips and the tested clips come from different
+recordings.
+
+Members missed in quiet:
+
+| Enrolled with | Hears 1 s | 2 s | 3 s | 4 s |
+|---|---|---|---|---|
+| 3 clips of 1 s | 12.6% | 5.0% | 2.8% | 2.8% |
+| 5 clips of 1 s | 8.6% | 2.6% | 1.6% | 1.5% |
+| 3 clips of 3 s | 7.4% | 2.6% | 1.3% | 1.1% |
+| 5 clips of 4 s, 20 s in all | 4.4% | 1.6% | 1.0% | 0.8% |
+| 10 clips of 4 s, 40 s in all | 4.1% | 1.4% | 0.9% | 0.9% |
+
+Members missed in noise:
+
+| Enrolled with | Hears 1 s | 2 s | 3 s | 4 s |
+|---|---|---|---|---|
+| 3 clips of 1 s | 38% | 23% | 14% | 10% |
+| 5 clips of 1 s | 29% | 10% | 6.6% | 5.4% |
+| 3 clips of 3 s | 29% | 10% | 5.0% | 3.3% |
+| 5 clips of 4 s, 20 s in all | 22% | 6.1% | 2.6% | 1.9% |
+| 10 clips of 4 s, 40 s in all | 22% | 7.0% | 2.4% | 2.0% |
+
+- Hearing more speech helps most, up to about three seconds.
+- Enrolling with more speech helps next, most of all in noise. Past
+  about 20 seconds it showed no clear gain in this test: 40 seconds did
+  no better than 20.
+- Few trials decide the strict setting, so small differences between
+  cells should be read with care. The speech is read from
+  audiobooks, with one microphone for each person.
+- A voiceprint made from wake words and sentences together was not
+  measured; the sets used have no person who recorded both.
 
 ## What a household device shows
 
@@ -76,10 +201,33 @@ against voices enrolled per person.
 
 ## Verified and assumed
 
+Verified by measurement on 2 December 2026:
+
+- The numbers under [what was measured](#what-was-measured).
+
+Verified from the publishers' pages on 2 December 2026:
+
+- The licences of the models in the table. VoxCeleb is "available to
+  download for research purposes under a Creative Commons Attribution
+  4.0 International License", and the copyright of its videos stays with
+  their owners, see <https://mm.kaist.ac.kr/datasets/voxceleb/>.
+- WeSpeaker says a pretrained model "follows the license of its
+  corresponding dataset", see
+  <https://github.com/wenet-e2e/wespeaker/blob/master/docs/pretrained.md>.
+- The Rust crate of sherpa-onnx has the speaker embedding and an example
+  of matching against enrolled voices.
+
 Assumed, needing a build to confirm:
 
-- Accuracy in a real home, with several people, background noise and
-  children's voices.
+- Accuracy in a real home. The measured clips of a person were mostly
+  recorded in one sitting on one microphone. In a home a person enrols
+  on a phone and is heard by a device across the room, so the real
+  numbers may be worse.
+- Children's voices. Models trained on adults do clearly worse on
+  children, see <https://arxiv.org/abs/2402.15214>.
+- Dutch. The model was best on English, which it was trained on, and a
+  model trained on Chinese alone did as well as the English ones on
+  single English words. Dutch itself was not measured.
 
 ## Settings
 
@@ -88,6 +236,9 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-- Which model matches a speaker, and is its licence fit for hardware
-  that is sold? The design expects voice embeddings with sherpa-onnx.
-  This is research, and the speaker match is built once it is answered.
+- Which sentences does a person read when enrolling, and in which
+  language? The measurement used read English. Settled during the build.
+- How strict is the speaker match by default? A stricter match lets
+  fewer guests through as a member and leaves more members unrecognised,
+  most of all in noise. A number is set after a test in a real room,
+  during the build.

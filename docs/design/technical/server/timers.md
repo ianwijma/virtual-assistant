@@ -25,7 +25,7 @@ Status: draft. Only the outline is decided.
   server is unreachable.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
-- **A timer or reminder is also made and changed by hand,** on any
+- **A timer, an alarm or a reminder is also made and changed by hand,** on any
   client, not only by an assistant. A change syncs like any other.
 - **A running timer is an item in
   [Notifications](notifications-and-routing.md)** under being worked on.
@@ -48,4 +48,6 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-None at the moment.
+- Reading: "ignore three" means that "Everywhere" is not added as a
+  choice of its own. A person chooses where a timer or an alarm rings, on
+  this device or on another, as the design already said.

@@ -125,9 +125,10 @@ Running beside them:
   - which model matches a speaker, with its licence. The wake word is
     found in a transcript in the first release; which small model finds
     it later is a question for after the release;
-  - whether `a2ui-express` covers what we need;
-  - lining a tag up with the speech. The owner wants this one early.
-    Building it can be postponed if the research finds it too hard.
+  - whether `a2ui-express` covers what we need. Done: the crate is used
+    as it is, pinned (decision 903);
+  - lining a tag up with the speech. Done: the voice's own timings,
+    built in the first release for every voice (decisions 912 to 914).
 - **Design threads,** in four small groups, so that each screen thread
   waits only for its own designs: the overview and timeline screens;
   the assistant, call and chat screens; the lists and timers screens;
