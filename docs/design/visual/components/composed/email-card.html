@@ -120,8 +120,13 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
   function ends(m) { return (m.code ? btn('Copy code', 'primary', 1) : '') + btn('Reply', '', 1); }
   function row(m, o) {
     o = o || {};
-    var main = o.least ? two('New email', o.least) : twoM(m, o.sub);
-    var end = o.least ? '<span class="row-time">' + m.time + '</span>' : ends(m);
+    if (o.least) {
+      /* The least level: only the icon and "New email". No buttons, nothing to touch. */
+      return '<div class="row row-float card is-new' + cls(o.form || 'glass') + '"><i data-i="mail"></i>' +
+        '<span class="row-main"><span class="row-title">New email</span></span></div>';
+    }
+    var main = twoM(m, o.sub);
+    var end = ends(m);
     return '<div class="row row-float card tap is-new' + cls(o.form || 'glass') + (o.lifted ? ' is-lifted' : '') + '"><i data-i="mail"></i>' +
       main + '<span class="row-end">' + end + '</span></div>';
   }
@@ -164,7 +169,7 @@ window.ICONS.paperclip = '<path d="M209.66,122.34a8,8,0,0,1,0,11.32l-82.05,82a56
     stack('2. Without a code: Reply, the same button', vpi('vp-r vp-s', row(mB) + other)) + '</div>');
 
   fill('d-levels', '<div class="opts opts-col">' +
-    stack('The least: a household device keeps to this unless the person allows more. It has no buttons and opens no sheet.', vpi('vp-r1', row(mA, { least: 'Ian’s mail' }))) +
+    stack('The least: a household device keeps to this unless the person allows more. It says only "New email", has no buttons and opens no sheet.', vpi('vp-r1', row(mA, { least: 1 }))) +
     stack('With the title: the sender, the subject and the buttons.', vpi('vp-r1', row(mA))) +
     stack('With a summary: the sender, then a summary made by AI, with the same buttons. A long summary is cut with dots.', vpi('vp-r1', row(mA, { sub: 'Code 482 913, valid 10 minutes' }))) + '</div>');
 

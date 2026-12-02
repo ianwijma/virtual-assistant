@@ -807,7 +807,7 @@ Drawn on [the email card page](components/composed/email-card.html).
   An email in which a sign-in code was found also shows a primary button
   Copy code before it.
 - **The row shows what the person's chosen level allows.** At the least it
-  says "New email" with the account's name and has no buttons; with the
+  says only "New email", has no buttons and opens no sheet; with the
   title it shows the sender and the subject; with a summary the summary is
   its second line. See [email](../technical/server/email.md).
 - **The opened sheet leads with the sender,** with the subject as its
@@ -851,7 +851,10 @@ Drawn on [the note card page](components/composed/note-card.html).
 - **Kind is a segmented control with Note and Checklist.** It turns a note
   into a checklist and back: each line of the note becomes one item. Turning
   a checklist back into a note keeps which lines were ticked, so turning it
-  into a checklist again shows the same ticks. See [lists](../technical/server/lists.md).
+  into a checklist again shows the same ticks. A checklist gets its switch
+  to a note in the menu of the open entry, see
+  [lists and timers screens](lists-and-timers.md) and
+  [lists](../technical/server/lists.md).
 
 ### Feedback preview
 
@@ -1017,9 +1020,6 @@ dark, built from [components.css](examples/components.css).
 
 - Who gives the media player its items, and does a video ever have a next
   one?
-- Where does a checklist get the switch that turns it into a note? The
-  note has "Kind" in its edit view, but the checklist's sheet has no edit
-  view. This is for the lists and timers screens thread.
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
