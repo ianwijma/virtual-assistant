@@ -89,8 +89,9 @@ own components through a catalog. We build against A2UI version 1.0. See
     messages before it meets a mistake, so the server sends a device
     nothing of a screen that is later rejected.
   - After a mistake on the streaming path, the server compiles the whole
-    text once more to get the full error with its help text, and sends
-    that to the model.
+    text once more to get the fuller error with its help text. The model
+    gets the fuller error when the second compile reports the same
+    mistake, and the error of the streaming path when it does not.
 - **The crate reports one mistake at a time,** and a checking mistake
   comes with the type of the component and no line number. The model
   fixes a screen one mistake per round.
@@ -178,8 +179,7 @@ Measured on 2 December 2026, by building and running `a2ui-express`
 - A screen of 20 KB that arrives in 1,021 pieces is compiled in 64 ms in
   total, and the slowest piece takes 0.77 ms. Compiling the whole text
   again at each piece takes 852 ms.
-- The surface is created when the `root` line is complete, so the model
-  writes `root` first.
+- The surface is created when the `root` line is complete.
 - The repository has one maintainer, was made on 22 November 2026, and
   its code is mostly written by a bot. Between versions 0.2 and 0.3, two
   days apart, the interface changed incompatibly. The crate is 16,900
@@ -299,9 +299,8 @@ first release. Each has a spoken form.
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
 - Can a model repair a screen well enough from one mistake per round,
-  with no line number on a checking mistake? If not, we fork
-  `a2ui-express` to report every mistake with its place. This is tried
-  with a real model when the cards are built.
+  with no line number on a checking mistake? This is tried with a real
+  model when the cards are built.
 - Does `@a2ui/react` draw a surface whose components come from two
   catalogues, the basic one and ours? The crate marks each component
   with its catalogue. This is tried when the renderer is built.

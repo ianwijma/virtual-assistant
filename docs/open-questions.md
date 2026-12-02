@@ -268,9 +268,8 @@ product, not a complete study.
 ### Described screens, tokens and the repository
 
 27. Can a model repair a screen well enough from one mistake per round,
-    with no line number on a checking mistake? If not, we fork
-    `a2ui-express` to report every mistake with its place. This is tried
-    with a real model when the cards are built. [a2ui]
+    with no line number on a checking mistake? This is tried with a real
+    model when the cards are built. [a2ui]
 28. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
