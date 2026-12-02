@@ -92,3 +92,7 @@ drawn on their pages (2 December 2026).
   for that list and for how long, and what starts a new one? The design
   says a conversation is remembered for a short time only: 2 minutes, and
   at most one hour.
+- What does the state line of the assistant screen say before a call?
+  The approved page says "Listening", as the agreed mockup did. The
+  voice design tells waiting for the wake word apart from listening to a
+  request.

@@ -239,8 +239,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The lower sheet with a grab handle also has an X.**
 - **Where glass cannot be blurred a sheet is solid,** not see-through,
   because rows showing through clash with its text.
-- **During a call a sheet sits above the call buttons,** about 112 from the
-  bottom, set by the screen.
+- **During a call a sheet sits above the call buttons,** and on a phone
+  above the tab bar too. How far from the bottom is set by the screen.
 - **The lower sheet grows to at most 85% of the screen,** then it scrolls
   inside.
 

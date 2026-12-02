@@ -343,6 +343,11 @@ detail.
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
+39. What does the state line of the assistant screen say before a call?
+    The approved page says "Listening", as the agreed mockup did. The
+    voice design tells waiting for the wake word apart from listening to
+    a request. [talking screens], [summoning]
+
 ### The mockups
 
 [identity]: design/technical/server/identity-and-sharing.md
