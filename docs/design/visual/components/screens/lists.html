@@ -73,8 +73,10 @@
   .kiosk .set { position: absolute; inset: 0; padding: var(--s-3); display: flex; gap: var(--s-2); }
   .kiosk .pagecol { flex: 1; min-width: 0; overflow: hidden; padding: var(--s-5) var(--s-6); display: flex; justify-content: center; border-radius: var(--r-lg); }
   .kiosk .pagein { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: var(--s-4); }
-  .kiosk .pagein .segmented { align-self: flex-start; width: 260px; }
-  .kiosk .pagein .segmented > span { flex: 1; justify-content: center; }
+  .kiosk .pagein .pghead-main { flex: 1; min-width: 0; }
+  .kiosk .pagein .pghead-row { display: flex; align-items: center; gap: var(--s-2); }
+  .kiosk .pagein .pghead-t { flex: 1; min-width: 0; }
+  .kiosk .pagein .pg-menu { flex: none; }
   .frame.dsk { width: 920px; height: 580px; border-radius: 12px; }
   .frame.dsk.narrow { width: 520px; }
   .frame.dsk .window { width: 860px; height: 520px; }
@@ -97,8 +99,8 @@
 
 <header class="page-head">
   <span class="crumb"><a href="../index.html">Components</a> / Screens</span>
-  <h1>Lists screens <span class="state">To review</span></h1>
-  <p>Level 3 of the library: the eight screens of the Lists area on the phone, in a frame of 300 by 650, roomy. Each is built from the approved core and composed components. List content is on a plain surface; only the bars, the sheet and the menu are glass. The entry is a checklist or a note; lists are shared with the household unless a person makes them private. The area is "A. Rows" of <a href="../../examples/lists-area-board.html">the board</a>, and the open list is "16. Shopping list" of <a href="../../mockups/phone.html">the phone mockup</a>.</p>
+  <h1>Lists screens <span class="state">Approved</span></h1>
+  <p>Level 3 of the library: the screens of the Lists area, ten on the phone and three wide; the phone frame is of 300 by 650, roomy. Each is built from the approved core and composed components. List content is on a plain surface; only the bars, the sheet and the menu are glass. The entry is a checklist or a note; lists are shared with the household unless a person makes them private. The area is "A. Rows" of <a href="../../examples/lists-area-board.html">the board</a>, and the open list is "16. Shopping list" of <a href="../../mockups/phone.html">the phone mockup</a>.</p>
   <div class="page-tools"></div>
 </header>
 
@@ -116,7 +118,7 @@
 <figure class="screen">
   <figcaption><h3>2. A list open: Shopping</h3></figcaption>
   <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="shopping"></div></div>
-  <div class="note">Top bar: back link "Lists", title centred, one small quiet action at the end. Body: open items first, then ticked ones, struck through; each item has the adder's avatar at its end. The last row is "Add an item"; there is no button under the list.</div>
+  <div class="note">Top bar: back link "Lists", title centred, the menu button at the end (Rename, Turn into a note, Pin list, Make private; see screen 9). Body: open items first, then ticked ones, struck through; each item has the adder's avatar at its end. The last row is "Add an item"; there is no button under the list.</div>
   <div class="note">Described screen: Checklist. Top bar and tab bar belong to the app.</div>
 </figure>
 
@@ -174,35 +176,21 @@
 
 <section class="spec">
   <h2>Switching between checklist and note</h2>
-  <p>A checklist and a note are one kind of entry. In a checklist every line is an item that can be ticked. An entry can be switched at any time, and the ticks are kept when it is switched to a note and back. The switch is in the New list sheet (screen 4) and in the open entry. Three ways to offer it in the open entry, then the result.</p>
+  <p>A checklist and a note are one kind of entry. In a checklist every line is an item that can be ticked. An entry can be switched at any time, and the ticks are kept when it is switched to a note and back. The switch is in the New list sheet (screen 4) and in the menu at the end of the open entry's top bar.</p>
   <div class="srow" data-row="switch">
 
 <figure class="screen">
-  <figcaption><h3>9A. A control under the top bar</h3></figcaption>
-  <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s9a"></div></div>
-  <div class="note">A segmented control, Checklist | Note, between the top bar and the items. The kind is always visible, and one touch switches it. It takes one row of room on the page.</div>
-  <div class="note">Described screen: segmented control and Checklist. Top bar and tab bar belong to the app.</div>
-</figure>
-
-<figure class="screen">
-  <figcaption><h3>9B. In the top bar's menu</h3></figcaption>
-  <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s9b"></div></div>
-  <div class="note">The pen at the end of the top bar becomes a small menu, drawn open: Rename, Turn into a note, Pin list, Make private. The page keeps only the items; the kind is not shown until the menu is opened.</div>
+  <figcaption><h3>9. The menu of an open entry</h3></figcaption>
+  <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s9"></div></div>
+  <div class="note">The end of the top bar holds a small quiet menu button, drawn pressed, with its menu open: Rename, Turn into a note, Pin list, Make private. The page keeps only the items; the kind is not shown until the menu is opened. On a note the same item reads "Turn into a checklist".</div>
   <div class="note">Described screen: Checklist. The menu is the app's action panel; top bar and tab bar belong to the app.</div>
-</figure>
-
-<figure class="screen">
-  <figcaption><h3>9C. A button in the top bar</h3></figcaption>
-  <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s9c"></div></div>
-  <div class="note">A small quiet icon button beside the pen. It shows the checklist icon, and one touch turns the entry into a note. Nothing is added to the page. The bar's title has less room.</div>
-  <div class="note">Described screen: Checklist. Top bar and tab bar belong to the app.</div>
 </figure>
 
 <figure class="screen">
   <figcaption><h3>10. The same entry as a note</h3></figcaption>
   <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s10"></div></div>
-  <div class="note">Shopping after the switch, with design 9A's control: Note chosen. The eight lines are plain text on a plain surface, one per line, in the same order. The ticks and the avatars are kept and come back when it is switched to a checklist.</div>
-  <div class="note">Described screen: segmented control and note. Top bar and tab bar belong to the app.</div>
+  <div class="note">Shopping after the switch. The eight lines are plain text on a plain surface, one per line, in the same order. The menu now offers "Turn into a checklist", and the ticks and the avatars come back when it is used.</div>
+  <div class="note">Described screen: note. Top bar and tab bar belong to the app.</div>
 </figure>
 
   </div>
@@ -216,8 +204,8 @@
 <figure class="screen wide">
   <figcaption><h3>11. Tablet width</h3></figcaption>
   <div class="demo" data-ground="bare"><div class="frame kiosk backdrop accent-tide" data-tpl="tablet"></div></div>
-  <div class="note" style="width:720px">A 1280 by 800 tablet, shown at 75 percent. Left: the side bar with Lists marked. Middle: the list column, 272 wide, headed "Lists", with the entries in Household and Private and a plain full-width "New list" button fixed at its foot; Shopping is chosen. Right: the page, at most 640 wide: title, the kind control, the items, ending with "Add an item".</div>
-  <div class="note" style="width:720px">Described screen: Checklist and the segmented control for the page. The side bar and the list column are the app's.</div>
+  <div class="note" style="width:720px">A 1280 by 800 tablet, shown at 75 percent. Left: the side bar with Lists marked. Middle: the list column, 272 wide, headed "Lists", with the entries in Household and Private and a plain full-width "New list" button fixed at its foot; Shopping is chosen. Right: the page, at most 640 wide: the title with the menu button at the end of its line, then the items, ending with "Add an item".</div>
+  <div class="note" style="width:720px">Described screen: Checklist. The side bar, the list column and the menu are the app's.</div>
 </figure>
 
   </div>
@@ -274,7 +262,7 @@
   var tabs = '<div class="tab-dock"><div class="glass-thick tab-bar"><span class="tab"><span class="tab-ic"><i data-i="home"></i></span><span>Overview</span></span><span class="tab"><span class="tab-ic"><i data-i="assistant"></i></span><span>Juno</span></span><span class="tab"><span class="tab-ic"><i data-i="timeline"></i></span><span>Timeline</span></span><span class="tab"><span class="tab-ic"><i data-i="chat"></i></span><span>Chat</span></span><span class="tab-div"></span><span class="tab tab-all is-on"><span class="tab-ic"><i data-i="all"></i></span><span>All</span></span></div></div>';
   var rootBar = '<div class="top-dock"><div class="glass top-bar"><span class="top-start"></span><span class="top-title">Lists</span><span class="top-end"><span class="top-avatar"><span class="avatar photo"></span></span></span></div></div>';
   function drilled(title, end, banner) {
-    return '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Lists</span></span></span><span class="top-title">' + title + '</span><span class="top-end">' + (end || '<span class="btn btn-quiet btn-icon btn-sm" aria-label="Rename"><i data-i="pen"></i></span>') + '</span></div>' + (banner || '') + '</div>';
+    return '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"><span class="back"><i data-i="back"></i><span>Lists</span></span></span><span class="top-title">' + title + '</span><span class="top-end">' + (end || '<span class="btn btn-quiet btn-icon btn-sm" aria-label="Menu"><i data-i="dots-three"></i></span>') +'</span></div>' + (banner || '') + '</div>';
   }
   var people = '<span class="row-end"><span class="avatars">' + AV.a + AV.s + AV.j + '</span></span>';
   function entry(icon, title, sub, end) {
@@ -334,19 +322,15 @@
   };
 
   /* Screens 9 and 10: switching between checklist and note. */
-  var seg = function (note) { return '<span class="segmented segmented-block"><span' + (note ? '' : ' class="is-on"') + '><span>Checklist</span></span><span' + (note ? ' class="is-on"' : '') + '><span>Note</span></span></span>'; };
   var allItems = shopOpen + shopDone + addRow;
   var lines = ['Milk', 'Eggs', 'Olive oil', 'Bread', 'Washing-up liquid', 'Butter', 'Rice', 'Tea'];
-  var barBtn = function (icon, label) { return '<span class="btn btn-quiet btn-icon btn-sm" aria-label="' + label + '"><i data-i="' + icon + '"></i></span>'; };
-  T.s9a = sb + '<div class="pb top-room tabs">' + seg(0) + list(allItems) + '</div>' + drilled('Shopping') + tabs;
-  T.s9b = sb + '<div class="pb top-room tabs">' + list(allItems) + '</div>' + drilled('Shopping', '<span class="btn btn-quiet btn-icon btn-sm is-pressed" aria-label="Menu"><i data-i="list"></i></span>') + tabs + layer(
+  T.s9 = sb + '<div class="pb top-room tabs">' + list(allItems) + '</div>' + drilled('Shopping', '<span class="btn btn-quiet btn-icon btn-sm is-pressed" aria-label="Menu"><i data-i="dots-three"></i></span>') + tabs + layer(
     '<div class="bar-menu"><div class="menu glass-thick apanel is-touch">' +
     '<div class="menu-item"><i data-i="pen"></i><span class="apanel-name">Rename</span></div>' +
     '<div class="menu-item"><i data-i="pencil-simple"></i><span class="apanel-name">Turn into a note</span></div>' +
     '<div class="menu-item"><i data-i="pin"></i><span class="apanel-name">Pin list</span></div>' +
     '<div class="menu-item"><i data-i="lock"></i><span class="apanel-name">Make private</span></div></div></div>');
-  T.s9c = sb + '<div class="pb top-room tabs">' + list(allItems) + '</div>' + drilled('Shopping', barBtn('list-checks', 'Turn into a note') + barBtn('pen', 'Rename')) + tabs;
-  T.s10 = sb + '<div class="pb top-room tabs">' + seg(1) + '<div class="surface note-lines">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div></div>' + drilled('Shopping') + tabs;
+  T.s10 = sb + '<div class="pb top-room tabs"><div class="surface note-lines">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div></div>' + drilled('Shopping') + tabs;
 
   /* Screens 11 to 13: wide. */
   function sbItem(i, t, on) { return '<a class="row tap sb-item' + (on ? ' is-selected' : '') + '"><span class="sb-ic"><i data-i="' + i + '"></i></span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
@@ -364,8 +348,8 @@
     lcRow('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…', peopleEnd) + lcRow('pencil-simple', 'Remember: Sam’s shoe size is 43', 'Saved by Juno', peopleEnd) + '</div></div>' +
     '<div class="lcol-group"><div class="label">Private</div><div class="list inset">' + lcRow('list-checks', 'Gift ideas', '4 items', lockEnd) + '</div></div></div>' +
     '<div class="lcol-foot"><span class="btn btn-block"><i data-i="plus"></i>New list</span></div></div>' +
-    '<div class="surface pagecol"><div class="pagein"><div class="pghead"><span class="icon-box l"><i data-i="list-checks"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">Shopping</h2></div><p class="pghead-s">3 left of 8</p></div></div>' +
-    seg(0) + list(allItems) + '</div></div></div>';
+    '<div class="surface pagecol"><div class="pagein"><div class="pghead"><span class="icon-box l"><i data-i="list-checks"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">Shopping</h2><span class="btn btn-quiet btn-icon pg-menu" aria-label="Menu"><i data-i="dots-three"></i></span></div><p class="pghead-s">3 left of 8</p></div></div>' +
+    list(allItems) + '</div></div></div>';
 
   var chips = function () { return '<div class="chips lchips"><span class="chip pick"><i data-i="clip"></i><span>Clipboard</span></span><span class="chip pick"><i data-i="timer"></i><span>Timers</span></span><span class="chip pick is-on"><i data-i="lists"></i><span>Lists</span></span><span class="chip pick"><i data-i="bell"></i><span>Notifications</span></span><span class="chip pick all"><i data-i="all"></i><span>All</span></span></div>'; };
   var head = function (ph) { return '<div class="lhead"><div class="search"><i data-i="magnifying-glass"></i><span class="search-text"><span class="caret"></span><span class="ph">' + ph + '</span></span></div>' + chips() + '</div>'; };

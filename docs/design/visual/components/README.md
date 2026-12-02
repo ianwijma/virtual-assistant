@@ -107,6 +107,16 @@ All 37 are drawn (the folded call counts as its own component, drawn on the Call
 | [Person picker](composed/person-picker.html) | People | People shown as avatars in their own accent rings, to choose one. A row of large avatars is the desktop's account switch, which asks for a passcode, and the choice in the cards of an assistant: Who is this for? and Send to which device?. A menu with small avatars is the "Not Alex?" menu of the call header and the person at the foot of the side bar. Drawn here as one component in two forms; it is one component (decision 692). | Approved |
 | [Timeline](composed/timeline.html) | Phone | The Timeline area: the day's stream of what happened and what is coming, on a vertical rail with the times at its side and a Now mark. Every item is a card in its row form. What is coming is at full strength, what happened is dimmed like the settled things of the notification list. A touch lifts an item into its sheet. On the phone it is one of the four areas of the tab bar; at a wider width it is a page beside the side bar. | Approved |
 
+## The screens
+
+Level 3. A page holds the screens of one area, each in a frame, with a
+note for whoever builds it.
+
+| Page | What it holds | State |
+|---|---|---|
+| [Lists](screens/lists.html) | The lists area: thirteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+| [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+
 ## How the core components move
 
 Six films show the components being used: what a press, a choice, a

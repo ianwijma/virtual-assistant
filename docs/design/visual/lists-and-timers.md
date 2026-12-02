@@ -6,8 +6,8 @@ How the lists area and the timers area look. Part of
 [timers](../technical/server/timers.md). Both are described screens,
 bundled in the client build; see [A2UI](../technical/a2ui.md).
 
-Status: the phone screens of both areas are approved by the owner. They
-are drawn on [the lists page](components/screens/lists.html) and
+Status: every screen of both areas is approved by the owner, on the
+phone, at tablet width and in the desktop launcher. They are drawn on [the lists page](components/screens/lists.html) and
 [the timers page](components/screens/timers.html) of
 [the component library](components/README.md), level 3. What is drawn on
 an approved screen counts as approved with it.
@@ -25,8 +25,12 @@ an approved screen counts as approved with it.
 - **The entries are in two sections, "Household" and "Private".**
 - **"New list" is a quiet full-width row at the foot of the entries.**
 - **A touch on a row opens the entry as a screen of its own.** The top
-  bar has the back link "Lists", the title, and a pen at its end to
-  rename it.
+  bar has the back link "Lists", the title, and a menu button with
+  three dots at its end.
+- **The menu of an open entry holds Rename, Turn into a note, Pin list
+  and Make private.** On a note it says "Turn into a checklist". This is
+  how an entry is switched between the two kinds; the owner chose "B. In
+  the top bar's menu" from three designs.
 - **An open checklist shows the open items first and the ticked ones
   after them, struck through.** Each item has the avatar of the person
   who added it at its end. The last row is "Add an item".
@@ -39,8 +43,9 @@ an approved screen counts as approved with it.
   Checklist or Note, a toggle "Private" with the line "Only you see it",
   and Create as the one primary button.
 - **A checklist and a note can be switched into each other,** in the New
-  list sheet and in the open entry. The ticks are kept. See
-  [lists](../technical/server/lists.md).
+  list sheet and in the menu of the open entry. The ticks are kept. A
+  checklist turned into a note shows its lines as plain text, in the same
+  order. See [lists](../technical/server/lists.md).
 - **The menu of a held row holds Rename, Pin list, Send to a device and
   Make private, and Delete last,** in the danger colour. "Pin list" puts
   the list on the tab bar as one of the person's four.
@@ -48,7 +53,19 @@ an approved screen counts as approved with it.
   under it.
 - **While home cannot be reached an open list shows the banner,** a
   changed item carries "Waiting to send", and the chip that counts the
-  waiting changes takes the place of the pen in the top bar.
+  waiting changes takes the place of the menu button in the top bar.
+- **At tablet width the lists area is three columns:** the side bar with
+  Lists chosen, a list column with the entries in their two sections and
+  "New list" at its foot, and the open entry beside it, with its title,
+  what is left, the menu button at the end of the title line, and the
+  items.
+- **In the desktop launcher the entries are compact rows at the left,**
+  with what is left on the same line, and the highlighted entry is
+  previewed at the right. The foot shows Enter Open, Ctrl N New and
+  Ctrl K Actions.
+- **An open list in the launcher shows its items as compact rows.**
+  Ctrl D ticks the highlighted item, the last row "Add an item" takes
+  Ctrl N, and Esc goes back.
 
 ### The timers area
 
@@ -77,8 +94,24 @@ an approved screen counts as approved with it.
 - **While home cannot be reached the area shows the banner.** A timer
   keeps running, a changed one carries "Waiting to send" as its second
   line, and the top bar shows the chip that counts the waiting changes.
+- **"Rings on" offers this device, each other device and "Everywhere".**
+  See [timers](../technical/server/timers.md).
+- **At tablet width the timers area is a page beside the side bar:** the
+  title, one sentence, the primary "New" button at the top right, and the
+  three sections as plain cards in one column of at most 640.
+- **In the desktop launcher the timers area is compact rows in the
+  groups Timers, Alarms and Reminders.** The highlighted timer shows
+  Ctrl Space Pause, and an alarm that is off is dimmed with "Off". The
+  foot shows Enter Open, Ctrl N New and Ctrl K Actions.
+- **A new timer in the launcher is the same form in place of the list,**
+  with Enter Start and Esc Back in the foot.
 
 ## Open questions
+
+- Reading: "choose where it rings, everywhere meaning on this device and
+  also on others" means that the choice "Rings on" of a timer or an alarm
+  offers this device, each other device and "Everywhere", which rings on
+  every device of the household.
 
 - Reading: a checklist and a note are one kind of entry. In a checklist
   every line is an item that can be ticked. An entry can be switched

@@ -24,7 +24,8 @@ Status: draft. Only the outline is decided.
   device that holds its own copy still rings by itself when only the
   server is unreachable.
 - **One rings where it was set.** A person can ask for it to ring
-  somewhere else, such as on their phone.
+  somewhere else, such as on their phone, or everywhere: on every device
+  of the household.
 - **A timer or reminder is also made and changed by hand,** on any
   client, not only by an assistant. A change syncs like any other.
 - **A running timer is an item in
@@ -48,4 +49,7 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-None at the moment.
+- Reading: "choose where it rings, everywhere meaning on this device and
+  also on others" means that the choice "Rings on" of a timer or an alarm
+  offers this device, each other device and "Everywhere", which rings on
+  every device of the household.

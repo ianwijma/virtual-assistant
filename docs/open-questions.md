@@ -147,6 +147,12 @@ the owner.
     action that puts a list on the tab bar is worded "Pin list", in
     place of "Put on the bar". [visual lists and timers]
 
+16. Reading: "choose where it rings, everywhere meaning on this device
+    and also on others" means that the choice "Rings on" of a timer or an
+    alarm offers this device, each other device and "Everywhere", which
+    rings on every device of the household. [timers],
+    [visual lists and timers]
+
 ## 1. Now
 
 None at the moment.
