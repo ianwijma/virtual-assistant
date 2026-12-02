@@ -42,7 +42,4 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
-- Reading: a checklist and a note are one kind of entry. In a checklist
-  every line is an item that can be ticked. An entry can be switched
-  between the two at any time, in the New list sheet and in the open
-  entry, and the ticks are kept when it is switched to a note and back.
+None at the moment.

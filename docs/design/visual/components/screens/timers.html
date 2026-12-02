@@ -156,7 +156,7 @@
   <h2><b>5</b> New timer</h2>
   <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="5"></div>
   <div class="notes">
-    <div class="note"><b>Form sheet:</b> the time as Minutes and Seconds side by side, an optional Name, Rings on (this phone to begin with; the select offers this device, each other device and Everywhere, so a person can choose where it rings), and Start as the one primary button. The New button is under the dim layer.</div>
+    <div class="note"><b>Form sheet:</b> the time as Minutes and Seconds side by side, an optional Name, Rings on (this phone to begin with; the select offers this device and the other devices, so a person can choose where it rings), and Start as the one primary button. The New button is under the dim layer.</div>
     <div class="note"><b>Built from:</b> settings fields, text field, select, device picker (Rings on), button.</div>
   </div>
 </figure>
@@ -165,7 +165,7 @@
   <h2><b>6</b> New alarm</h2>
   <div class="frame pm backdrop accent-tide has-tab-bar" data-screen="6"></div>
   <div class="notes">
-    <div class="note"><b>Form sheet:</b> Time, the seven days as chips with the weekdays chosen, Name, Rings on (this device, each other device or Everywhere), and Save as the one primary button.</div>
+    <div class="note"><b>Form sheet:</b> Time, the seven days as chips with the weekdays chosen, Name, Rings on (this device or another device), and Save as the one primary button.</div>
     <div class="note"><b>Built from:</b> settings fields, text field, segmented control (the day chips, several chosen), select, device picker, button.</div>
   </div>
 </figure>
@@ -223,16 +223,16 @@
   <h2><b>10</b> Desktop launcher: the Timers area</h2>
   <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="10"></div>
   <div class="notes">
-    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted with its key, Ctrl Space, to pause; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right. Keys of a timer: Ctrl Space pause or resume, Ctrl + one minute more, Ctrl Backspace cancel, Ctrl K for the rest.</div>
-    <div class="note"><b>Described screen, built from:</b> timer card, alarm card, notification card (reminder) in their compact launcher-row form, toggle state shown as the word Off, text field (the search line). The launcher window, chips and foot belong to the app.</div>
+    <div class="note"><b>Window:</b> thick glass, compact, used with the keyboard. <b>Head:</b> the search line and the area chips, Timers chosen. <b>List:</b> three small groups of compact rows. Pasta is highlighted and shows Enter at its end; the alarm that is off is dimmed and says Off. <b>Foot:</b> the person at the left, the keys of the view at the right, including the timer's own key: Ctrl Space pauses or resumes. The foot has room for three hints, so Ctrl K Actions, the least important, is dropped from its end. Other keys of a timer: Ctrl + one minute more, Ctrl Backspace cancel.</div>
+    <div class="note"><b>A2UI:</b> the launcher window, its search line, the chips and the foot belong to the app. The grouped rows are the described screen: the timer card, alarm card and notification card of the catalog, in their compact row form.</div>
   </div>
 </figure>
 <figure class="scr wide">
   <h2><b>11</b> Desktop launcher: a new timer</h2>
   <div class="frame dk wallpaper compact backdrop accent-tide" data-screen="11"></div>
   <div class="notes">
-    <div class="note"><b>After Ctrl N and Timer:</b> the form of screen 5 in compact density, in the window in place of the list. Rings on offers this device, each other device and Everywhere. The first line is the title, New timer. The foot has the keys of this view: Enter starts, Esc goes back.</div>
-    <div class="note"><b>Described screen, built from:</b> settings fields, text field, select, device picker (Rings on), button. The window and foot belong to the app.</div>
+    <div class="note"><b>After Ctrl N and Timer:</b> the form of screen 5 in compact density, in the window in place of the list. Rings on offers this device and the other devices. The first line is the title, New timer. The foot has the keys of this view: Enter starts, Esc goes back.</div>
+    <div class="note"><b>A2UI:</b> the launcher window, its title line and the foot belong to the app. The form fields are the described screen: settings fields, text field, select, device picker (Rings on) and button of the catalog.</div>
   </div>
 </figure>
 </div>
@@ -308,7 +308,7 @@
     '8b': function () {
       var chip = '<span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>1 waiting</span>';
       return sb('14:09') + area({ wait: true, extra: '48px' }) +
-        '<div class="top-dock"><div class="glass top-bar is-drilled"><span class="top-start"></span><span class="top-title">Timers</span><span class="top-end">' + chip + '</span></div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div>' +
+        '<div class="top-dock"><div class="glass top-bar"><span class="top-title">Timers</span>' + chip + AVATAR + '</div><div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div></div>' +
         fab() + TABS;
     }
   };
@@ -339,7 +339,7 @@
   S['10'] = function () {
     var chips = '<div class="chips lchips"><span class="chip pick"><i data-i="clip"></i><span>Clipboard</span></span><span class="chip pick is-on"><i data-i="timer"></i><span>Timers</span></span><span class="chip pick"><i data-i="lists"></i><span>Lists</span></span><span class="chip pick"><i data-i="bell"></i><span>Notifications</span></span><span class="chip pick all"><i data-i="all"></i><span>All</span></span></div>';
     var list = '<div class="list inset lr"><div class="label">Timers</div>' +
-      lrow('timer', 'Pasta', '04:32 · Kitchen tablet', hint(['Ctrl', 'Space'], 'Pause'), 'is-selected') +
+      lrow('timer', 'Pasta', '04:32 · Kitchen tablet', kbd(['↵']), 'is-selected') +
       lrow('timer', 'Tea', 'Paused · Alex’s phone', '') +
       '<div class="label">Alarms</div>' +
       lrow('alarm', 'Wake up', '07:00 · Every weekday', '') +
@@ -347,7 +347,7 @@
       '<div class="label">Reminders</div>' +
       lrow('bell', 'Bins go out', 'Today 20:00', '') +
       lrow('bell', 'Call the dentist', 'Tomorrow 9:00', '') + '</div>';
-    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'N'], 'New') + hint(['Ctrl', 'K'], 'Actions')) + '</div>';
+    return '<div class="window glass-thick">' + lhead(chips) + list + FOOT(hint(['↵'], 'Open') + hint(['Ctrl', 'Space'], 'Pause') + hint(['Ctrl', 'N'], 'New')) + '</div>';
   };
   S['11'] = function () {
     var head = '<div class="lhead"><div class="search"><i data-i="timer"></i><span class="search-text"><b>New timer</b></span></div></div>';

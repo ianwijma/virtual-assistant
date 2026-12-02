@@ -114,7 +114,7 @@ note for whoever builds it.
 
 | Page | What it holds | State |
 |---|---|---|
-| [Lists](screens/lists.html) | The lists area: thirteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
+| [Lists](screens/lists.html) | The lists area: fourteen screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
 | [Timers](screens/timers.html) | The timers area: eleven screens, on the phone, at tablet width and in the desktop launcher. See [lists and timers screens](../lists-and-timers.md) | Approved |
 
 ## How the core components move

@@ -91,7 +91,8 @@
   .row-add .field { flex: 1; min-width: 0; --control-h: 32px; }
   .row-add { gap: var(--s-2); }
   .frame.pm .top-bar .top-count { padding-inline: 6px; gap: 2px; }
-  .frame.pm .top-bar .top-end:has(.top-count) { flex: 0 0 auto; }
+  .page-act { display: flex; justify-content: flex-end; margin-bottom: calc(var(--s-1) * -1); }
+  .note-lines .quiet { font: var(--type-label); color: var(--text-2); margin-top: var(--s-1); }
 </style>
 </head>
 <body class="va">
@@ -167,7 +168,7 @@
 <figure class="screen">
   <figcaption><h3>8. Home out of reach</h3></figcaption>
   <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="offline"></div></div>
-  <div class="note">Under the top bar: the banner "Home cannot be reached. Showing the copy from 14:02." with Try again. The top bar's end shows the chip "2 waiting". "Milk" was ticked meanwhile and carries the crossed cloud and "Waiting to send". The second waiting change is on another list.</div>
+  <div class="note">Under the top bar: the banner "Home cannot be reached. Showing the copy from 14:02." with Try again. Drilled in, the top bar's chip shows only the crossed cloud and the number, "2", and the title is centred again. With a count, the bar's action moves into the page: the menu button sits at the right above the items, under the banner. "Milk" was ticked meanwhile and carries the crossed cloud and "Waiting to send". The second waiting change is on another list.</div>
   <div class="note">Described screen: Checklist. Banner, top bar and tab bar belong to the app.</div>
 </figure>
 
@@ -177,6 +178,16 @@
 <section class="spec">
   <h2>Switching between checklist and note</h2>
   <p>A checklist and a note are one kind of entry. In a checklist every line is an item that can be ticked. An entry can be switched at any time, and the ticks are kept when it is switched to a note and back. The switch is in the New list sheet (screen 4) and in the menu at the end of the open entry's top bar.</p>
+  <div class="srow" data-row="r14">
+
+<figure class="screen">
+  <figcaption><h3>14. Changing an item</h3></figcaption>
+  <div class="demo" data-ground="bare"><div class="frame pm backdrop accent-tide has-tab-bar" data-tpl="s14"></div></div>
+  <div class="note">As screen 2, but the text of "Eggs" has turned into a text field in place, with "Eggs, 12" typed and the focus ring; the round tick stays in front of it. A touch on the text edits it in place, as adding does. The round tick alone ticks. Holding an item opens its menu with Edit and Delete.</div>
+  <div class="note">Described screen: Checklist with a text field. Top bar and tab bar belong to the app.</div>
+</figure>
+
+  </div>
   <div class="srow" data-row="switch">
 
 <figure class="screen">
@@ -215,14 +226,14 @@
   <figcaption><h3>12. Desktop launcher: the Lists area</h3></figcaption>
   <div class="demo" data-ground="bare" data-wall="wallpaper" data-density="compact"><div class="frame dsk wallpaper compact" data-tpl="d12"></div></div>
   <div class="note" style="width:720px">The launcher window, compact, thick glass, used with the keyboard. Head: the search line and the area chips, Lists chosen. Left: the entries as compact rows with the second part on the same line; Shopping is highlighted with Enter at its end. Right: a read-only preview of it, the title and its items with ticks. Foot: Alex, then Enter Open, Ctrl N New, Ctrl K Actions.</div>
-  <div class="note" style="width:720px">Described screen: Checklist (the preview). The window, head, rows and foot belong to the app.</div>
+  <div class="note" style="width:720px">Described screen: the rows of entries and the preview, built from the Checklist and note components of the catalog, in the compact density, so a newer layout from the server can replace them. The launcher window, its search line, chips and foot belong to the app.</div>
 </figure>
 
 <figure class="screen wide">
   <figcaption><h3>13. Desktop launcher: a list open</h3></figcaption>
   <div class="demo" data-ground="bare" data-wall="wallpaper" data-density="compact"><div class="frame dsk narrow wallpaper compact" data-tpl="d13"></div></div>
-  <div class="note" style="width:440px">After Enter. Chips stay, Lists chosen; the list's title is the first group label. The items are compact rows with the round tick; "Milk" is highlighted with Ctrl D (Done) at its end, and the last row "Add an item" shows Ctrl N. Foot: Ctrl D Done, Ctrl N New, Esc Back.</div>
-  <div class="note" style="width:440px">Described screen: Checklist. The window, head, rows and foot belong to the app.</div>
+  <div class="note" style="width:440px">After Enter. Chips stay, Lists chosen; the list's title is the first group label. The items are compact rows with the round tick; "Milk" is highlighted with the Enter key at its end and nothing else: Enter ticks the highlighted item (Ctrl D does the same), and Ctrl E edits its text. The last row "Add an item" keeps Ctrl N. Foot: Enter Done, Ctrl E Edit, Ctrl N New, Esc Back; in this narrow window the foot does not fit all four, so Esc Back has dropped from the end, as the foot rule says; New would go next.</div>
+  <div class="note" style="width:440px">Described screen: the rows of items in the open list, built from the Checklist component of the catalog, in the compact density, so a newer layout from the server can replace them. The launcher window, its search line, chips and foot belong to the app.</div>
 </figure>
 
   </div>
@@ -274,7 +285,7 @@
     entry('list-checks', 'Pantry', '12 items') +
     entry('list-checks', 'Packing for the trip', '2 left of 9') +
     entry('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…') +
-    entry('pencil-simple', 'Remember: Sam’s shoe size is 43', 'Saved by Juno') +
+    entry('pencil-simple', 'Sam’s shoe size', 'Sam’s shoe size is 43 · saved by Juno') +
     '</div></div>';
   var priv =
     '<div class="label lbl">Private</div><div class="surface"><div class="list">' +
@@ -316,8 +327,8 @@
       '<div class="menu-item"><i data-i="lock"></i><span class="apanel-name">Make private</span></div>' +
       '<hr class="menu-sep"><div class="menu-item menu-danger"><i data-i="trash"></i><span class="apanel-name">Delete</span></div></div></div>'),
     empty: sb + '<div class="pb top-room tabs"><p class="empty-line">No lists yet.</p>' + newRow + '</div>' + rootBar + tabs,
-    offline: sb + '<div class="pb top-room tabs" style="--top-extra:64px">' + list(item('Eggs', 's') + item('Olive oil', 'j') + item('Milk', 'a', 1, 1) + item('Bread', 's', 1) + item('Washing-up liquid', 'a', 1) + item('Butter', 'j', 1) + item('Rice', 's', 1) + item('Tea', 'a', 1) + addRow) + '</div>' +
-      drilled('Shopping', '<span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>2 waiting</span>',
+    offline: sb + '<div class="pb top-room tabs" style="--top-extra:64px"><div class="page-act"><span class="btn btn-quiet btn-icon btn-sm" aria-label="Menu"><i data-i="dots-three"></i></span></div>' + list(item('Eggs', 's') + item('Olive oil', 'j') + item('Milk', 'a', 1, 1) + item('Bread', 's', 1) + item('Washing-up liquid', 'a', 1) + item('Butter', 'j', 1) + item('Rice', 's', 1) + item('Tea', 'a', 1) + addRow) + '</div>' +
+      drilled('Shopping', '<span class="chip accent top-count"><i data-i="cloudoff" class="sm"></i>2</span>',
         '<div class="banner banner-warn"><span class="grow">Home cannot be reached. Showing the copy from 14:02.</span><span class="btn btn-sm">Try again</span></div>') + tabs
   };
 
@@ -330,7 +341,10 @@
     '<div class="menu-item"><i data-i="pencil-simple"></i><span class="apanel-name">Turn into a note</span></div>' +
     '<div class="menu-item"><i data-i="pin"></i><span class="apanel-name">Pin list</span></div>' +
     '<div class="menu-item"><i data-i="lock"></i><span class="apanel-name">Make private</span></div></div></div>');
-  T.s10 = sb + '<div class="pb top-room tabs"><div class="surface note-lines">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '</div></div>' + drilled('Shopping') + tabs;
+  T.s10 = sb + '<div class="pb top-room tabs"><div class="surface note-lines">' + lines.map(function (l) { return '<p>' + l + '</p>'; }).join('') + '<p class="quiet">Alex · 28 November</p></div></div>' + drilled('Shopping') + tabs;
+
+  var editRow = '<div class="row row-add"><span class="tick"></span><div class="field is-focus"><span class="field-text">Eggs, 12<span class="field-caret"></span></span></div><span class="row-end">' + AV.s + '</span></div>';
+  T.s14 = sb + '<div class="pb top-room tabs">' + list(item('Milk', 'a') + editRow + item('Olive oil', 'j') + shopDone + addRow) + '</div>' + drilled('Shopping') + tabs;
 
   /* Screens 11 to 13: wide. */
   function sbItem(i, t, on) { return '<a class="row tap sb-item' + (on ? ' is-selected' : '') + '"><span class="sb-ic"><i data-i="' + i + '"></i></span><span class="row-main"><span class="row-title">' + t + '</span></span></a>'; }
@@ -345,7 +359,7 @@
     '<div class="surface lcol"><div class="lcol-head"><span class="t-heading">Lists</span></div><div class="lcol-body">' +
     '<div class="lcol-group"><div class="label">Household</div><div class="list inset">' +
     lcRow('list-checks', 'Shopping', '3 left of 8', peopleEnd, 1) + lcRow('list-checks', 'Pantry', '12 items', peopleEnd) + lcRow('list-checks', 'Packing for the trip', '2 left of 9', peopleEnd) +
-    lcRow('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…', peopleEnd) + lcRow('pencil-simple', 'Remember: Sam’s shoe size is 43', 'Saved by Juno', peopleEnd) + '</div></div>' +
+    lcRow('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…', peopleEnd) + lcRow('pencil-simple', 'Sam’s shoe size', 'Sam’s shoe size is 43 · saved by Juno', peopleEnd) + '</div></div>' +
     '<div class="lcol-group"><div class="label">Private</div><div class="list inset">' + lcRow('list-checks', 'Gift ideas', '4 items', lockEnd) + '</div></div></div>' +
     '<div class="lcol-foot"><span class="btn btn-block"><i data-i="plus"></i>New list</span></div></div>' +
     '<div class="surface pagecol"><div class="pagein"><div class="pghead"><span class="icon-box l"><i data-i="list-checks"></i></span><div class="pghead-main"><div class="pghead-row"><h2 class="pghead-t">Shopping</h2><span class="btn btn-quiet btn-icon pg-menu" aria-label="Menu"><i data-i="dots-three"></i></span></div><p class="pghead-s">3 left of 8</p></div></div>' +
@@ -366,16 +380,16 @@
   T.d12 = '<div class="window glass-thick">' + head('Search lists') + '<div class="lbody"><div class="lbody-list"><div class="list inset lr is-dense">' +
     '<div class="label">Household</div>' +
     dRow('list-checks', 'Shopping', '3 left of 8', '<span class="kbd">↵</span>', 1) + dRow('list-checks', 'Pantry', '12 items') + dRow('list-checks', 'Packing for the trip', '2 left of 9') +
-    dRow('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…') + dRow('pencil-simple', 'Remember: Sam’s shoe size is 43', 'Saved by Juno') +
+    dRow('pencil-simple', 'Wifi code for guests', 'heem-guest · 4482-…') + dRow('pencil-simple', 'Sam’s shoe size', 'Sam’s shoe size is 43 · saved by Juno') +
     '<div class="label">Private</div>' + dRow('list-checks', 'Gift ideas', '4 items', '<i data-i="lock"></i>') +
     '</div></div><div class="lbody-prev surface"><div class="prev-head"><i data-i="list-checks"></i><span class="t-heading">Shopping</span><span class="t-label t-2">3 left of 8</span></div>' +
     pItem('Milk') + pItem('Eggs') + pItem('Olive oil') + pItem('Bread', 1) + pItem('Washing-up liquid', 1) + pItem('Butter', 1) + pItem('Rice', 1) + pItem('Tea', 1) +
     '</div></div>' + foot(hint('<span class="kbd">↵</span>', 'Open') + hint(kbd('Ctrl', 'N'), 'New') + hint(kbd('Ctrl', 'K'), 'Actions')) + '</div>';
   T.d13 = '<div class="window glass-thick">' + head('Search this list') + '<div class="list inset lr is-dense">' +
     '<div class="label">Shopping</div>' +
-    dItem('Milk', 0, kbd('Ctrl', 'D'), 1) + dItem('Eggs') + dItem('Olive oil') + dItem('Bread', 1) + dItem('Washing-up liquid', 1) + dItem('Butter', 1) + dItem('Rice', 1) + dItem('Tea', 1) +
+    dItem('Milk', 0, '<span class="kbd">↵</span>', 1) + dItem('Eggs') + dItem('Olive oil') + dItem('Bread', 1) + dItem('Washing-up liquid', 1) + dItem('Butter', 1) + dItem('Rice', 1) + dItem('Tea', 1) +
     '<div class="row check is-inline tap"><i data-i="plus"></i><span class="row-main"><span class="row-title"><span class="check-t" style="color:var(--text-2)">Add an item</span></span></span><span class="row-end">' + kbd('Ctrl', 'N') + '</span></div>' +
-    '</div>' + foot(hint(kbd('Ctrl', 'D'), 'Done') + hint(kbd('Ctrl', 'N'), 'New') + hint('<span class="kbd">Esc</span>', 'Back')) + '</div>';
+    '</div>' + foot(hint('<span class="kbd">↵</span>', 'Done') + hint(kbd('Ctrl', 'E'), 'Edit') + hint(kbd('Ctrl', 'N'), 'New') + hint('<span class="kbd">Esc</span>', 'Back')) + '</div>';
   [].slice.call(document.querySelectorAll('[data-tpl]')).forEach(function (e) { e.innerHTML = T[e.dataset.tpl]; });
 })();
 </script>

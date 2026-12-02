@@ -53,7 +53,13 @@ an approved screen counts as approved with it.
   under it.
 - **While home cannot be reached an open list shows the banner,** a
   changed item carries "Waiting to send", and the chip that counts the
-  waiting changes takes the place of the menu button in the top bar.
+  waiting changes, a crossed cloud and the number, takes the place of
+  the menu button in the top bar. The menu button moves into the page,
+  at the right above the items, as [components](components.md) says for
+  the top bar.
+- **A touch on an item's text turns it into a field in place,** as "Add
+  an item" does. The round tick alone ticks it. Holding an item opens
+  its menu, with Edit and Delete.
 - **At tablet width the lists area is three columns:** the side bar with
   Lists chosen, a list column with the entries in their two sections and
   "New list" at its foot, and the open entry beside it, with its title,
@@ -64,8 +70,9 @@ an approved screen counts as approved with it.
   previewed at the right. The foot shows Enter Open, Ctrl N New and
   Ctrl K Actions.
 - **An open list in the launcher shows its items as compact rows.**
-  Ctrl D ticks the highlighted item, the last row "Add an item" takes
-  Ctrl N, and Esc goes back.
+  Enter ticks the highlighted item, as Ctrl D does, and Ctrl E edits its
+  text. The highlighted row shows the Enter key. The last row "Add an
+  item" takes Ctrl N, and Esc goes back.
 
 ### The timers area
 
@@ -94,29 +101,21 @@ an approved screen counts as approved with it.
 - **While home cannot be reached the area shows the banner.** A timer
   keeps running, a changed one carries "Waiting to send" as its second
   line, and the top bar shows the chip that counts the waiting changes.
-- **"Rings on" offers this device, each other device and "Everywhere".**
-  See [timers](../technical/server/timers.md).
+- **"Rings on" offers this device and the other devices.** See
+  [timers](../technical/server/timers.md).
 - **At tablet width the timers area is a page beside the side bar:** the
   title, one sentence, the primary "New" button at the top right, and the
   three sections as plain cards in one column of at most 640.
 - **In the desktop launcher the timers area is compact rows in the
-  groups Timers, Alarms and Reminders.** The highlighted timer shows
-  Ctrl Space Pause, and an alarm that is off is dimmed with "Off". The
-  foot shows Enter Open, Ctrl N New and Ctrl K Actions.
+  groups Timers, Alarms and Reminders.** The highlighted row shows the
+  Enter key, and an alarm that is off is dimmed with "Off". The foot
+  shows Enter Open, Ctrl Space Pause and Ctrl N New; Ctrl K Actions drops
+  from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.
 
 ## Open questions
 
-- Reading: "choose where it rings, everywhere meaning on this device and
-  also on others" means that the choice "Rings on" of a timer or an alarm
-  offers this device, each other device and "Everywhere", which rings on
-  every device of the household.
-
-- Reading: a checklist and a note are one kind of entry. In a checklist
-  every line is an item that can be ticked. An entry can be switched
-  between the two at any time, in the New list sheet and in the open
-  entry, and the ticks are kept when it is switched to a note and back.
-- Reading: "we should just pin, call it pin list" means that the action
-  that puts a list on the tab bar is worded "Pin list", in place of "Put
-  on the bar".
+- Reading: "ignore three" means that "Everywhere" is not added as a
+  choice of its own. A person chooses where a timer or an alarm rings, on
+  this device or on another, as the design already said.

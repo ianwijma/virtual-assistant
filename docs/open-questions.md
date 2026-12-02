@@ -137,20 +137,9 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-14. Reading: a checklist and a note are one kind of entry. In a
-    checklist every line is an item that can be ticked. An entry can be
-    switched between the two at any time, in the New list sheet and in
-    the open entry, and the ticks are kept when it is switched to a note
-    and back. [lists], [visual lists and timers]
-
-15. Reading: "we should just pin, call it pin list" means that the
-    action that puts a list on the tab bar is worded "Pin list", in
-    place of "Put on the bar". [visual lists and timers]
-
-16. Reading: "choose where it rings, everywhere meaning on this device
-    and also on others" means that the choice "Rings on" of a timer or an
-    alarm offers this device, each other device and "Everywhere", which
-    rings on every device of the household. [timers],
+14. Reading: "ignore three" means that "Everywhere" is not added as a
+    choice of its own. A person chooses where a timer or an alarm rings,
+    on this device or on another, as the design already said. [timers],
     [visual lists and timers]
 
 ## 1. Now
