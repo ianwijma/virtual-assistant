@@ -171,11 +171,11 @@ is in [settings](../server/settings.md).
 ## Talking to an assistant
 
 Talking is one design that follows the width. On a narrow screen it is a
-call: the figure has the screen, with three buttons, Mute, Chat and End.
-Chat folds the call into a conversation as text, with a field to type
-in, and a small view framed on the character's face, animated and
-talking, takes the figure's place in the header. On a wide screen the call opens
-out into the stage: the figure on one side and a column beside it with
+call: the figure has the screen above the tab bar, with three buttons,
+Mute, Chat and End. Chat folds the call into a conversation as text,
+with a field to type in, and a small view framed on the character's
+face, animated and talking, takes the figure's place in the header. From
+600 wide the call opens out into the stage: the figure on one side and a column beside it with
 what was said and any card. The column is shown at first, and Chat hides
 it so that the figure has the whole stage. A household device has the
 same controls as a personal one. See

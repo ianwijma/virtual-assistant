@@ -155,4 +155,8 @@ is used.
 
 ## Open questions
 
-None at the moment.
+- The chat lists earlier conversations. What is kept of a conversation
+  for that list and for how long, and what starts a new one? The design
+  says a conversation is remembered for a short time only: 2 minutes, and
+  at most one hour. See [the talking
+  screens](../../visual/talking-screens.md).

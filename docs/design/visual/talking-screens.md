@@ -6,8 +6,8 @@ Part of [the visual design](README.md). They are level 3 of
 composed components.
 
 Status: being drawn. The narrow call, the stage on a tablet and the
-narrow chat are agreed as [mockups](mockups/README.md). The other widths
-wait for the questions below.
+narrow chat are agreed as [mockups](mockups/README.md). The questions on
+the widths are answered; the screens pages are being drawn.
 
 ## Design
 
@@ -26,43 +26,46 @@ wait for the questions below.
 - **A personal wide screen shows the same stage as the household
   tablet,** in the compact density. See
   [the stage column page](components/composed/stage-column.html).
-- The options the questions below are chosen from are on
-  [the talking widths board](examples/talk-widths-board.html) and
-  [the talking details board](examples/talk-details-board.html).
+- **The stage starts at 600 wide.** The call, with its folded form, is
+  only for a screen below 600.
+- **On a personal screen of medium or wide width the side bar is not
+  shown during a call or on the stage.** A button at the top left of the
+  stage shows the side bar, which slides in from the side over the stage,
+  and hides it again. A household tablet has no side bar on the stage.
+- **The assistant screen at a medium and a wide width is the figure
+  alone,** as on the phone: the figure large in the room beside the side
+  bar, its name and state, and the one line on how to start. A Chat
+  button on this screen shows and hides the glass column with the
+  conversation and the field to type, as Chat does on the stage. The
+  column is hidden at first.
+- **The chat at a medium and a wide width has a list of conversations:**
+  the side bar, then a column that lists earlier conversations by day,
+  then the thread. At a medium width the side bar becomes the rail of
+  icons, as the three-level rule says.
+- **With several assistants, the name in the top bar opens a menu of the
+  assistants,** on the assistant screen and on the chat.
+- **A touch on the person's chip during a call only reports the wrong
+  match.** The menu has one item, "This is not Alex", with the person's
+  name. The assistant then carries on by its rules for a voice it does
+  not recognise. There is no list of other people and no "Carry on as a
+  guest" item. Drawn on
+  [the call header page](components/composed/call-header.html).
+- **On a narrow screen the tab bar stays during a call.** The round
+  buttons Mute, Chat and End sit above it. The agreed phone mockup, which
+  draws the call without the bar, is redrawn on the screens pages.
+- **On a very wide screen the stage fills the window.** The column stays
+  400 wide against the far edge. The figure grows with the height of the
+  window and stands in the middle of the room beside the column.
 
 ## Open questions
 
-- At a medium width, 600 to 1000, is talking to an assistant the call or
-  the stage? The design says the call on a narrow screen and the stage on
-  a wide one. A note in the voice page mockup says the call opens out
-  from 600; the chosen stage and call board drew the medium width as a
-  wider call. At 600 the figure has about 256 beside a column of 320.
-  The folded call exists at a medium width only if it is the call.
-- Does the side bar stay during a call or on the stage, on a personal
-  screen of medium or wide width? On a narrow screen the tab bar is not
-  shown during a call. A household tablet has no side bar on the stage.
-- What is the assistant screen at a medium and a wide width? It is drawn
-  only on a phone: the figure in the middle, its name and state, and one
-  line on how to start.
-- What is the chat at a medium and a wide width: the side bar with one
-  conversation, or also a column that lists conversations? Nothing
-  records a list of conversations.
-- Which assistant do the assistant screen and the chat show when a person
-  has several, and how does the person change it? The tab bar names one
-  assistant. The idle tablet changes its figure with dots.
-- What does a touch on the person's chip during a call offer? The tablet
-  design says a wrong match is only reported. Two ways are drawn: a
-  list of the other people and Guest to choose from, or one item “Carry
-  on as a guest”. Drawn on
-  [the call header page](components/composed/call-header.html).
-- Is the tab bar hidden during a call on a narrow screen? The agreed
-  phone mockup draws the call without it. The tab bar page says the call
-  sits above the bar, as a sheet does.
-  Suggested answer: it is hidden. The call has the whole screen, as the
-  mockup draws it, and the line on the tab bar page is corrected.
-- How does the stage fill a very wide screen, such as a monitor of 2560?
-  The column stops at 400 wide, and the design says the figure gets more
-  of the room on a wider screen.
-  Suggested answer: the stage fills the window. The column stays at 400,
-  against the far edge. The figure grows with the height of the window
-  and stands in the middle of the room beside the column.
+- The chat lists earlier conversations. What is kept of a conversation
+  for that list and for how long, and what starts a new one? The design
+  says a conversation is remembered for a short time only: 2 minutes, and
+  at most one hour.
+- On a narrow screen, how is the list of conversations reached from the
+  chat?
+  Suggested answer: the chat opens on the latest conversation, and a back
+  link in the top bar leads to the list, as the levels do at one column.
+- Does the tab bar also stay under the folded call on a narrow screen,
+  with the field to type above it?

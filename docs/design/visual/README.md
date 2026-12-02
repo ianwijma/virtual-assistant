@@ -59,9 +59,12 @@ TypeScript. See [clients](../technical/clients/README.md).
   the launcher of "Four and All everywhere" on
   [the all areas board](examples/all-areas-board.html).
 - **Talking to an assistant is one design that folds.** On a narrow
-  screen it is the call. On a wide screen the call opens out into the
-  stage: the figure on one side and a glass column beside it with what
-  was said and any card. These are "One design that folds" and its form
+  screen, below 600, it is the call. From 600 wide the call opens out
+  into the stage: the figure on one side and a glass column beside it
+  with what was said and any card. On a personal screen the side bar is
+  not shown on the stage; a button at the top left slides it in over the
+  stage. Detail is in [the talking screens](talking-screens.md). These
+  are "One design that folds" and its form
   for a shared device on
   [the stage and call board](examples/stage-call-board.html), mixed. A
   household device shows the same controls as a personal one: Mute, Chat,

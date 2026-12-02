@@ -464,6 +464,10 @@ rules above hold for all of them. Each is drawn on its page in
 - **The call header is the assistant's name, under it a dot and the state,
   and the chip of the person.** It is centred on a narrow screen and at the
   top left on a wide one. Muted has its dot in the danger colour.
+- **A touch on the person's chip only reports the wrong match.** Its menu
+  has one item, "This is not Alex", with the person's name. The assistant
+  then carries on by its rules for a voice it does not recognise. The
+  menu lists no other people.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -748,8 +752,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **The person picker shows people as large avatars in their rings.**
   Choosing one in the account switch asks for their passcode, with Show
   and Hide.
-- **The account switch, the "Not Alex?" menu and the person and device
-  pickers of A2UI are one component, the person picker,** in two forms: a
+- **The account switch, the menu of the person at the foot of the side
+  bar and the person and device pickers of A2UI are one component, the
+  person picker,** in two forms: a
   row of photos, and a menu. The device boxes are a variant of the same row.
 - **The row wraps, three to a line,** in the window and in the card. After
   three lines it stops growing and scrolls inside, with a fade at the cut. A
@@ -894,10 +899,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- What does a touch on the person's chip during a call offer? The tablet
-  design says a wrong match is only reported. Two ways are drawn: a list
-  of the other people and Guest to choose from, or one item “Carry on as
-  a guest”.
 
 ### Work for the components thread
 
