@@ -15,7 +15,8 @@ use ort::session::Session;
 use ort::value::{Tensor, TensorElementType};
 use serde::Deserialize;
 
-use super::espeak::phonemize;
+use super::espeak::{phonemize, phonemize_words};
+use super::timings::{ClauseTimings, TimingSource, align_words, estimate_timings};
 use super::voice_file::expose_inner_output;
 use crate::audio::{f32_to_i16, resample, to_frames};
 
@@ -35,6 +36,10 @@ pub struct SpokenClause {
     /// run `^`, then each phoneme followed by a `_`, then `$`, so the first
     /// phoneme is at index 1 and phoneme number `n` (from 0) at `1 + 2 * n`.
     pub phoneme_durations_samples: Vec<u32>,
+    /// When each word starts.
+    pub timings: ClauseTimings,
+    /// Whether `timings` come from the voice or are a guess.
+    pub timing_source: TimingSource,
 }
 
 #[derive(Deserialize)]
@@ -124,32 +129,69 @@ impl PiperVoice {
     /// Speak a text.
     pub fn speak(&self, text: &str) -> Result<SpokenClause, PortError> {
         let phonemes = phonemize(text, &self.config.espeak.voice)?;
-        let ids = self.phoneme_ids(&phonemes);
+        let (ids, id_positions) = self.phoneme_ids(&phonemes);
         if ids.len() <= 2 {
             return Ok(SpokenClause {
                 samples: Vec::new(),
                 sample_rate: self.config.audio.sample_rate,
                 phoneme_durations_samples: Vec::new(),
+                timings: ClauseTimings::default(),
+                timing_source: TimingSource::Estimate,
             });
         }
-        self.run(ids)
+        let mut spoken = self.run(ids)?;
+        let aligned = self.align(text, &id_positions, &spoken);
+        (spoken.timings, spoken.timing_source) = match aligned {
+            Some(timings) => (timings, TimingSource::Voice),
+            None => (
+                estimate_timings(text, &spoken.samples, spoken.sample_rate),
+                TimingSource::Estimate,
+            ),
+        };
+        Ok(spoken)
+    }
+
+    /// The words' start times from the voice's durations, or `None` when the
+    /// words cannot be lined up with the sentence.
+    fn align(
+        &self,
+        text: &str,
+        id_positions: &[(char, usize)],
+        spoken: &SpokenClause,
+    ) -> Option<ClauseTimings> {
+        let mut starts = Vec::with_capacity(spoken.phoneme_durations_samples.len());
+        let mut elapsed = 0u32;
+        for duration in &spoken.phoneme_durations_samples {
+            starts.push(elapsed);
+            elapsed = elapsed.saturating_add(*duration);
+        }
+        let sentence: Vec<(char, u32)> = id_positions
+            .iter()
+            .filter(|(phoneme, _)| !phoneme.is_whitespace())
+            .filter_map(|(phoneme, position)| Some((*phoneme, *starts.get(*position)?)))
+            .collect();
+        let words = phonemize_words(text, &self.config.espeak.voice).ok()?;
+        align_words(&words, &sentence, spoken.sample_rate)
     }
 
     /// Piper's ids: `^`, each phoneme followed by `_`, and `$`. Phonemes the
-    /// voice does not know are left out.
-    fn phoneme_ids(&self, phonemes: &str) -> Vec<i64> {
+    /// voice does not know are left out. Also gives, for each phoneme that is
+    /// kept, where its first id is in the ids.
+    fn phoneme_ids(&self, phonemes: &str) -> (Vec<i64>, Vec<(char, usize)>) {
         let map = &self.config.phoneme_id_map;
         let symbol = |name: &str| map.get(name).cloned().unwrap_or_default();
         let mut ids = symbol("^");
         let pad = symbol("_");
+        let mut positions = Vec::new();
         for phoneme in phonemes.chars() {
             if let Some(phoneme_ids) = map.get(phoneme.to_string().as_str()) {
+                positions.push((phoneme, ids.len()));
                 ids.extend_from_slice(phoneme_ids);
                 ids.extend_from_slice(&pad);
             }
         }
         ids.extend(symbol("$"));
-        ids
+        (ids, positions)
     }
 
     fn run(&self, ids: Vec<i64>) -> Result<SpokenClause, PortError> {
@@ -235,6 +277,8 @@ impl PiperVoice {
                 .into_iter()
                 .map(|steps| steps * SAMPLES_PER_DURATION_STEP)
                 .collect(),
+            timings: ClauseTimings::default(),
+            timing_source: TimingSource::Estimate,
         })
     }
 }
@@ -351,6 +395,24 @@ mod tests {
             difference <= SAMPLES_PER_DURATION_STEP,
             "off by {difference}"
         );
+    }
+
+    #[test]
+    #[ignore = "needs models: see crates/voice/README.md"]
+    fn words_get_increasing_start_times_from_the_voice() {
+        let text = "The quick brown fox jumps over the lazy dog.";
+        let spoken = PiperVoice::load(&voice_path())
+            .unwrap()
+            .speak(text)
+            .unwrap();
+        assert_eq!(spoken.timing_source, TimingSource::Voice);
+        let words = &spoken.timings.words;
+        assert_eq!(words.len(), 9);
+        let audio_ms = (spoken.samples.len() as u64 * 1000 / u64::from(spoken.sample_rate)) as u32;
+        for pair in words.windows(2) {
+            assert!(pair[0].start_ms < pair[1].start_ms, "{words:?}");
+        }
+        assert!(words.last().unwrap().start_ms < audio_ms, "{words:?}");
     }
 
     #[test]
