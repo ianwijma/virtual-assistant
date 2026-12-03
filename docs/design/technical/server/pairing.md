@@ -163,11 +163,11 @@ Signing in a device uses these messages, in the envelope of
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
   announcement.
-- The server answers a correct code or invite with
-  `signin.code_accepted`, so the code boxes can show success before the
-  last pane. The message is added to `crates/protocol/src/signin.rs` in
-  a small pull request of its own. Until then the desktop client waits
-  one second for a refusal before it moves on.
+- The server answers a correct code or invite with `signin.accepted`,
+  so the code boxes can show success before the last pane. The message
+  is not in the protocol crate yet and is added in a small pull request
+  of its own. Until then the desktop client waits one second for a
+  refusal before it moves on.
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device;
