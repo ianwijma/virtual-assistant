@@ -157,4 +157,12 @@ about half a second of speech.
 
 ## Open questions
 
-None at the moment.
+- How many requests to the model may one turn make? The design says a
+  turn has a step limit but gives no number. Suggested answer: five
+  requests to the model in one turn, as the fake server of the tests
+  does. The fifth is sent without tools, so the model must answer in
+  words.
+- What instructions (the system prompt) does the model get? The design
+  does not give the text yet. Suggested answer: until the harness package
+  writes the real one, a short fixed text: the assistant's name, that it
+  is a home assistant that answers briefly, and what the device can do.

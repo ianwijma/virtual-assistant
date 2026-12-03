@@ -1,0 +1,105 @@
+//! The tool gateway. Every tool call passes it.
+//!
+//! This builds three of the designed checks, in the designed order: the person
+//! (check 2), the module (check 3) and the role and risk permission (check 4).
+//! The others (approvals, audit log, time limit, result cutting) come later.
+
+mod caller;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use heem_core::ports::ai::ToolCall;
+use heem_core::ports::permission::{Action, Decision, Owner, PermissionCheck};
+use heem_core::ports::tool::{Tool, ToolContext, ToolSpec};
+
+pub use caller::{AssistantModules, Caller, ToolOutcome};
+
+/// The gateway: the registered tools and the checks in front of them.
+pub struct Gateway {
+    permissions: Arc<dyn PermissionCheck>,
+    tools: BTreeMap<String, Arc<dyn Tool>>,
+}
+
+impl Gateway {
+    /// A gateway with no tools. Check 4 asks `permissions`.
+    pub fn new(permissions: Arc<dyn PermissionCheck>) -> Self {
+        Self {
+            permissions,
+            tools: BTreeMap::new(),
+        }
+    }
+
+    /// Add a tool, keyed by its name. A tool of the same name is replaced.
+    pub fn register(&mut self, tool: Arc<dyn Tool>) {
+        self.tools.insert(tool.spec().name, tool);
+    }
+
+    /// The tools the model sees this turn: the ones that pass the checks, sorted by name.
+    pub async fn tools_for(&self, caller: &Caller) -> Vec<ToolSpec> {
+        let mut specs = Vec::new();
+        // The map is sorted by name, so the list has a stable order.
+        for tool in self.tools.values() {
+            let spec = tool.spec();
+            if self.check(caller, &spec).await.is_ok() {
+                specs.push(spec);
+            }
+        }
+        specs
+    }
+
+    /// Run one tool call. The checks run again here: showing a tool is not allowing it.
+    pub async fn call(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
+        let Some(tool) = self.tools.get(&call.name) else {
+            return ToolOutcome::Failed {
+                reason: format!("there is no tool {}", call.name),
+            };
+        };
+        let spec = tool.spec();
+        if let Err(reason) = self.check(caller, &spec).await {
+            return ToolOutcome::Refused { reason };
+        }
+        // Later checks go here: approval (6), time limit (7).
+        let ctx = ToolContext {
+            actor: caller.actor.clone(),
+            assistant: caller.assistant.clone(),
+            capabilities: caller.capabilities.clone(),
+        };
+        // Later checks go after the call: result cutting (8), audit log (9).
+        match tool.call(&ctx, call.args.clone()).await {
+            Ok(value) => ToolOutcome::Done(value),
+            Err(error) => ToolOutcome::Failed {
+                reason: error.message,
+            },
+        }
+    }
+
+    /// Checks 2, 3 and 4. The error is the reason, in one line.
+    async fn check(&self, caller: &Caller, spec: &ToolSpec) -> Result<(), String> {
+        // Check 2: the person. No person is a guest. Only a guest assistant serves one.
+        // Device and household settings that allow guests do not exist yet.
+        if caller.actor.person.is_none() && !caller.guest_assistant {
+            return Err("this assistant does not serve guests".to_string());
+        }
+        // Check 3: the module.
+        if !caller.assistant_modules.contains(&spec.module) {
+            return Err(format!(
+                "this assistant does not have the {} module",
+                spec.module
+            ));
+        }
+        // Check 4: the role and the risk.
+        let action = Action {
+            area: spec.module.clone(),
+            verb: spec.risk,
+            owner: Owner::Household,
+        };
+        match self.permissions.check(&caller.actor, &action).await {
+            Decision::Allow => Ok(()),
+            Decision::Deny { reason } => Err(reason),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

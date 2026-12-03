@@ -120,4 +120,8 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Where are the OpenRouter key and the model name kept? Suggested answer:
+  the key is in the vault under the name `openrouter_api_key`. The name
+  of the provider and of the model are fields of the assistant record,
+  set when the assistant is made (in the set-up, and later on the admin
+  page for assistants). There is no default model in the code.

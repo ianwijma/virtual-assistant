@@ -1,0 +1,69 @@
+//! Who calls a tool, and what comes of the call.
+
+use std::collections::BTreeSet;
+
+use heem_core::ports::permission::Actor;
+use heem_protocol::ids::AssistantId;
+use heem_protocol::session::Capabilities;
+use serde_json::json;
+
+/// Which modules an assistant has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssistantModules {
+    /// Every module.
+    All,
+    /// Only these modules.
+    Named(BTreeSet<String>),
+}
+
+impl AssistantModules {
+    /// The assistant has this module.
+    pub fn contains(&self, module: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Named(names) => names.contains(module),
+        }
+    }
+}
+
+/// Who asks for a tool, and through which assistant.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Caller {
+    /// Who is acting. No person means a guest.
+    pub actor: Actor,
+    /// The assistant that asks.
+    pub assistant: AssistantId,
+    /// The modules the assistant has.
+    pub assistant_modules: AssistantModules,
+    /// The assistant's "guest" setting: it serves guests.
+    pub guest_assistant: bool,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+}
+
+/// What came of a tool call.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolOutcome {
+    /// The tool ran and gave this result.
+    Done(serde_json::Value),
+    /// A check said no.
+    Refused {
+        /// Why, in one line.
+        reason: String,
+    },
+    /// The tool is unknown, or it gave an error.
+    Failed {
+        /// What went wrong, in one line.
+        reason: String,
+    },
+}
+
+impl ToolOutcome {
+    /// What the model reads: the result, or `{"error": reason}`.
+    pub fn for_model(&self) -> serde_json::Value {
+        match self {
+            Self::Done(value) => value.clone(),
+            Self::Refused { reason } | Self::Failed { reason } => json!({ "error": reason }),
+        }
+    }
+}

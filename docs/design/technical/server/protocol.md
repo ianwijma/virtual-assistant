@@ -280,3 +280,20 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
+- What does a person see when a typed turn fails: the assistant is
+  unknown or not on this device, no provider is set up, or the provider
+  gives an error? The protocol has no message for it. Suggested answer:
+  the assistant says one fixed short sentence as its line, "Sorry,
+  something went wrong.", and the device goes back to idle. The real
+  cause goes to the server's log. A guest who types to an assistant that
+  does not serve guests gets the state "refusing", the line "Sorry, I
+  only help people who live here.", and then idle.
+- How are the lines of a conversation numbered? Suggested answer: the
+  numbers count on within one conversation. The first typed line is 1,
+  the assistant's answer 2, the next turn 3 and 4. A new conversation
+  starts at 1 again.
+- A device has no way yet to learn which assistants it has: the design
+  names "the assistants of a device", but no message exists, and a typed
+  text must name its assistant. Which package adds the message: a small
+  contract pull request from the S3 thread, or the package "M1 The joined
+  path"?

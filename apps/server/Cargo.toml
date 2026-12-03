@@ -10,8 +10,11 @@ license.workspace = true
 async-trait = { workspace = true }
 axum = { workspace = true }
 axum-server = { workspace = true }
+futures = { workspace = true }
 getrandom = { workspace = true }
+heem-ai = { workspace = true }
 heem-core = { workspace = true }
+heem-modules = { workspace = true }
 heem-protocol = { workspace = true }
 hostname = { workspace = true }
 if-addrs = { workspace = true }
@@ -32,7 +35,6 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 
 [dev-dependencies]
-futures = { workspace = true }
 tokio-rustls = { workspace = true }
 tokio-tungstenite = { workspace = true }
 

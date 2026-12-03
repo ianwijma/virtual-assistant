@@ -170,5 +170,9 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
+- May a person talk to another person's own assistant, when it is on a
+  device they use? The assistant record holds whose it is, but the design
+  does not say whether only its owner may use it. The first build does
+  not check it.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).

@@ -1,0 +1,145 @@
+//! The conversation at its own interface: no connection, no server state.
+
+use std::sync::{Arc, Mutex};
+
+use heem_core::fakes::{
+    FakeClock, FakeLists, FakePermissionCheck, MemoryEventLog, ScriptedAiProvider,
+};
+use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::clock::Clock;
+use heem_core::ports::lists::Lists;
+use heem_core::ports::permission::{Actor, Role};
+use heem_modules::{Gateway, base_tools};
+use heem_protocol::Envelope;
+use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp};
+use heem_protocol::session::Capabilities;
+use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
+use serde_json::json;
+
+use super::*;
+use crate::assistants::NewAssistant;
+use crate::vault::Vault;
+
+/// Collects what a turn sends.
+#[derive(Default)]
+struct Collect(Mutex<Vec<Envelope>>);
+
+impl ReplySink for Collect {
+    fn send(&self, envelope: Envelope) {
+        self.0.lock().unwrap().push(envelope);
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Seen {
+    State(DeviceState),
+    Text(u32, Speaker, String, bool),
+}
+
+fn seen(sink: &Collect) -> Vec<Seen> {
+    sink.0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|envelope| {
+            if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+                Seen::Text(text.line, text.from, text.append, text.done)
+            } else if let Some(Ok(state)) = envelope.decode::<VoiceState>() {
+                Seen::State(state.state)
+            } else {
+                panic!("an unexpected envelope");
+            }
+        })
+        .collect()
+}
+
+fn text(line: u32, from: Speaker, append: &str, done: bool) -> Seen {
+    Seen::Text(line, from, append.to_string(), done)
+}
+
+#[tokio::test]
+async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let log = Arc::new(MemoryEventLog::new(clock.clone()));
+    let lists = Arc::new(FakeLists::new(log, clock.clone()));
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    for tool in base_tools(lists.clone()) {
+        gateway.register(tool);
+    }
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let providers = AiProviders::new(vault);
+    providers.insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![
+            vec![
+                AiEvent::ToolCall(ToolCall {
+                    id: "call-1".to_string(),
+                    name: "lists.add_item".to_string(),
+                    args: json!({ "list": "Shopping", "text": "eggs" }),
+                }),
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            vec![
+                AiEvent::Text("I've added".to_string()),
+                AiEvent::Text(" eggs to".to_string()),
+                AiEvent::Text(" Shopping.".to_string()),
+                AiEvent::Done {
+                    stop: StopReason::Finished,
+                },
+            ],
+        ])),
+    );
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+
+    let actor = Actor {
+        device: DeviceId("device-1".to_string()),
+        person: Some(PersonId("person-1".to_string())),
+        role: Some(Role::Admin),
+    };
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(
+            TurnOrigin {
+                actor: actor.clone(),
+                capabilities: Capabilities::default(),
+            },
+            Typed {
+                assistant: assistant.id,
+                text: "Add eggs to the shopping list".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+
+    assert_eq!(
+        seen(&sink),
+        vec![
+            text(1, Speaker::Typed, "Add eggs to the shopping list", true),
+            Seen::State(DeviceState::Thinking),
+            Seen::State(DeviceState::Speaking),
+            text(2, Speaker::Assistant, "I've added", false),
+            text(2, Speaker::Assistant, " eggs to", false),
+            text(2, Speaker::Assistant, " Shopping.", true),
+            Seen::State(DeviceState::Idle),
+        ]
+    );
+    let items = lists
+        .items(&actor, &ListId("list-shopping".to_string()))
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].text, "eggs");
+}

@@ -424,3 +424,13 @@ Assumed:
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after
   it has taken what it needs from the trial's canvas glass.
+- May the licence CDLA-Permissive-2.0 be allowed? `genai`, the crate the
+  design names for OpenRouter, brings in `webpki-root-certs`, Mozilla's
+  list of root certificates, through `reqwest` and
+  `rustls-platform-verifier`. The licence check does not allow it yet.
+  Suggested answer: yes, for the crate `webpki-root-certs` only, as an
+  exception in `deny.toml`, the way Zlib is allowed for `foldhash` only
+  (decision 903). CDLA-Permissive-2.0 is a permissive licence for data:
+  it allows use, change and sharing, also in a product that is sold, and
+  asks only that the licence text goes along when the data itself is
+  shared.

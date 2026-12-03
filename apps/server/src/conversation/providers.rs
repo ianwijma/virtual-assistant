@@ -1,0 +1,50 @@
+//! The AI providers an assistant can name.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use heem_core::ports::ai::AiProvider;
+
+use crate::vault::Vault;
+
+/// The name the OpenRouter API key is stored under in the vault.
+pub const OPENROUTER_VAULT_SECRET_NAME: &str = "openrouter_api_key";
+
+/// The provider name of OpenRouter.
+const OPENROUTER: &str = "openrouter";
+
+/// The AI providers, by the name an assistant's record gives. A provider that was
+/// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.
+pub struct AiProviders {
+    vault: Vault,
+    inserted: Mutex<HashMap<String, Arc<dyn AiProvider>>>,
+}
+
+impl AiProviders {
+    /// No providers put in yet. `vault` holds the API keys.
+    pub fn new(vault: Vault) -> Self {
+        Self {
+            vault,
+            inserted: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Use this provider for the name. It replaces an earlier one. It works while
+    /// the server runs.
+    pub fn insert(&self, name: impl Into<String>, provider: Arc<dyn AiProvider>) {
+        self.inserted.lock().unwrap().insert(name.into(), provider);
+    }
+
+    /// The provider for a name. `None` when there is none, or when OpenRouter has
+    /// no key in the vault yet.
+    pub fn get(&self, name: &str) -> Option<Arc<dyn AiProvider>> {
+        if let Some(provider) = self.inserted.lock().unwrap().get(name) {
+            return Some(provider.clone());
+        }
+        if name == OPENROUTER {
+            let key = self.vault.get(OPENROUTER_VAULT_SECRET_NAME)?;
+            return Some(Arc::new(heem_ai::openrouter::OpenRouterProvider::new(key)));
+        }
+        None
+    }
+}
