@@ -50,6 +50,15 @@ impl Message for SignInCode {
     const TYPE: &'static str = "signin.code";
 }
 
+/// Server to device: the code or invite was right.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct SignInAccepted {}
+
+impl Message for SignInAccepted {
+    const TYPE: &'static str = "signin.accepted";
+}
+
 /// Device to server: an invite code.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct SignInInvite {

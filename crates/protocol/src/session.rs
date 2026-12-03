@@ -144,6 +144,25 @@ impl Message for UpdateNeeded {
     const TYPE: &'static str = "session.update_needed";
 }
 
+/// UI to its own core: connect to this server. The core keeps it and never
+/// sends it on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Connect {
+    /// A host, or host and port. The core connects to `wss://<address>/connection`,
+    /// on port 443 when there is no port.
+    pub address: String,
+    /// The fingerprint of the server's key, when the UI knows it (an invite,
+    /// a QR code or a found server). Absent: the core trusts the key of the
+    /// first connection and keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub server_key_fingerprint: Option<String>,
+}
+
+impl Message for Connect {
+    const TYPE: &'static str = "session.connect";
+}
+
 /// Device to server: what the device can do has changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct CapabilitiesChanged {

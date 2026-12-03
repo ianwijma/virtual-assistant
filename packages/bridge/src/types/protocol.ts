@@ -172,6 +172,19 @@ export type CapabilitiesChanged = {
  */
 capabilities: Capabilities, };
 
+export type Connect = { 
+/**
+ * A host, or host and port. The core connects to `wss://<address>/connection`,
+ * on port 443 when there is no port.
+ */
+address: string, 
+/**
+ * The fingerprint of the server's key, when the UI knows it (an invite,
+ * a QR code or a found server). Absent: the core trusts the key of the
+ * first connection and keeps it.
+ */
+server_key_fingerprint?: string, };
+
 export type DeviceKind = "personal" | "household";
 
 export type SignInEmail = { 
@@ -191,6 +204,8 @@ email: string,
  * The code.
  */
 code: string, };
+
+export type SignInAccepted = Record<string, never>;
 
 export type SignInInvite = { 
 /**
@@ -279,6 +294,24 @@ export type SetupHousehold = {
  * The name of the household.
  */
 household_name: string, };
+
+export type SetupAiProvider = { 
+/**
+ * The name of the assistant.
+ */
+assistant_name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * The AI provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The model at that provider. Empty until the provider's default is set.
+ */
+model_name: string, };
 
 export type SetupSaved = Record<string, never>;
 
@@ -377,6 +410,23 @@ export type WithdrawDeviceInvite = {
  * The invite code to withdraw.
  */
 code: string, };
+
+export type AssignedAssistant = { 
+/**
+ * The assistant's id.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the assistant.
+ */
+name: string, };
+
+export type AssistantsAssigned = { 
+/**
+ * The assistants on the device: the ones assigned to it and the ones on
+ * every device.
+ */
+assistants: Array<AssignedAssistant>, };
 
 export type PermissionDenied = { 
 /**
@@ -628,9 +678,11 @@ export type Messages = {
   "session.welcome": Welcome,
   "session.update_needed": UpdateNeeded,
   "session.capabilities": CapabilitiesChanged,
+  "session.connect": Connect,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,
+  "signin.accepted": SignInAccepted,
   "signin.invite": SignInInvite,
   "signin.register": Register,
   "signin.waiting": WaitingForApproval,
@@ -639,6 +691,7 @@ export type Messages = {
   "setup.needed": SetupNeeded,
   "setup.mail_account": SetupMailAccount,
   "setup.household": SetupHousehold,
+  "setup.ai_provider": SetupAiProvider,
   "setup.saved": SetupSaved,
   "setup.refused": SetupRefused,
   "people.invite": InvitePerson,
@@ -651,6 +704,7 @@ export type Messages = {
   "devices.invite_create": CreateDeviceInvite,
   "devices.invite_created": DeviceInviteCreated,
   "devices.invite_withdraw": WithdrawDeviceInvite,
+  "assistants.assigned": AssistantsAssigned,
   "permission.denied": PermissionDenied,
   "sync.push": Push,
   "sync.push_result": PushResult,
