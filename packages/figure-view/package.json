@@ -4,7 +4,25 @@
   "license": "GPL-3.0-or-later",
   "version": "0.0.0",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "imports": {
+    "#heem-figure-wasm": "./wasm/heem_figure.js"
+  },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "wasm:build": "cargo build --release --target wasm32-unknown-unknown -p heem-figure --features wasm --lib && wasm-bindgen --target web --out-dir wasm ../../target/wasm32-unknown-unknown/release/heem_figure.wasm",
+    "demo:prepare": "mkdir -p demo/public && cp ../../figures/*/package/*.zip demo/public/",
+    "demo:dev": "vite --config demo/vite.config.ts demo"
+  },
+  "dependencies": {
+    "@heem/bridge": "workspace:*",
+    "@pixiv/three-vrm": "catalog:",
+    "three": "catalog:"
+  },
+  "devDependencies": {
+    "@types/three": "catalog:",
+    "vite": "catalog:"
   }
 }

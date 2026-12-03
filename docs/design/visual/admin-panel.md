@@ -157,9 +157,3 @@ Status: agreed.
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- Reading: "the canvas for it can be just the butterfly" means the canvas
-  of the waving figure on the welcome holds only the butterfly, with no
-  background or frame of its own.
-- Reading: the waving butterfly on the welcome waits for the figure
-  package (S7); once the figure stands, S7 puts it on the welcome in a
-  small pull request in `apps/web-admin/src/setup`.

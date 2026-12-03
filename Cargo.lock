@@ -1668,6 +1668,14 @@ dependencies = [
 [[package]]
 name = "heem-figure"
 version = "0.0.1-rc.3"
+dependencies = [
+ "heem-protocol",
+ "serde",
+ "serde_json",
+ "toml",
+ "wasm-bindgen",
+ "zip",
+]
 
 [[package]]
 name = "heem-modules"

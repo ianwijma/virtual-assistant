@@ -66,7 +66,7 @@ blender --background --factory-startup --python figures/bee/build.py -- \
 ```
 
 That runs every step. Choose steps with `--steps build,validate,render,export`;
-a step without `build` opens `out/bee/bee.blend` instead. Other options:
+a step without `build` opens `out/bee/bee.blend` instead. `--leave-out-accessories` deletes every accessory part before export (the packages that ship hold none). Other options:
 
 | Option | Does |
 |---|---|

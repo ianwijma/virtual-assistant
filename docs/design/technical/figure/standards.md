@@ -248,6 +248,12 @@ clip made for one may pass through another's head. Each figure keeps
 its own clips first, and the check tool's movement test runs on any
 shared clip.
 
+**The `figure` crate's reader.** It reads the `.vrm` and `.vrma` files
+with a small reader of its own for the binary glTF container and the few
+fields it needs, not with the `gltf` crate that the checks above used. It
+has no dependency and is small. The `gltf` crate is taken in when the check
+tool needs more of the file.
+
 ## Drawing
 
 The figure is drawn with three.js and three-vrm in the web view of each

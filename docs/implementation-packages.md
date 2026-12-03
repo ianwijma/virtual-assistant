@@ -427,7 +427,8 @@ A building thread.
 - The `figure` crate: reading a package, the animation layers, built for the browser too.
 - The view in TypeScript with three.js, first on a fake pose.
 - The built figure files, packaged.
-- Once the figure stands: the butterfly on the welcome of the first-run set-up, in place of S6's placeholder, waving in a loop on a canvas that holds only the butterfly; the welcome grows taller. The welcome lives in S6's folder `apps/web-admin/src/setup`, so this is a small pull request there. Tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76).
+- The drivers that move extra parts, such as the butterfly's wing beat, built now and not later.
+- Once the figure stands: the butterfly on the welcome of the first-run set-up, in place of S6's placeholder, waving in a loop on a canvas that holds only the butterfly, with no background or frame of its own; the welcome grows taller. The butterfly's wave is a one-shot gesture (`loops = false`), so it is made to play in a loop there. The welcome lives in S6's folder `apps/web-admin/src/setup`, so this is a small pull request there. It is not part of S7's pull request: the owner starts it in a thread of its own. Tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76).
 
 Owns: `crates/figure`, `packages/figure-view`.
 

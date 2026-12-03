@@ -579,10 +579,26 @@ def spring_followers(fig):
     return rig.spring_followers(fig)
 
 
-def run(fig, out, debug_glb=False):
+def drop_accessories(fig):
+    """Delete every part whose group any accessory shows, then purge what only
+    they used (meshes, and materials or textures nothing else uses).
+    Returns the deleted part names."""
+    from . import pipeline
+    groups = {g for a in fig.ACCESSORIES for g in a["show"]}
+    gone = [ob for ob in pipeline.figure_objects() if ob.get("group", "always") in groups]
+    names = [ob.name for ob in gone]
+    for ob in gone:
+        bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=False, do_recursive=True)
+    return names
+
+
+def run(fig, out, debug_glb=False, leave_out_accessories=False):
     from . import pipeline
     res = {}
     thumb = None
+    if leave_out_accessories:  # first: the purge would also remove the thumbnail image
+        res["accessories_left_out"] = drop_accessories(fig)
     try:
         thumb = thumbnail(fig, out)
     except Exception as e:  # keep going without a thumbnail, and say so

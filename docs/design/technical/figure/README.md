@@ -269,18 +269,29 @@ Not in the first release:
   option of a figure into one picture, run by hand. It is how the owner
   reviews a figure, and how an agent shows that a change looks right.
 
+The figure view's demo page plays a copy of the glass trial's
+`speech.ogg` (9 KB, made with ffmpeg, free to ship), kept in
+`packages/figure-view/demo`, so that it stays when the trial is removed.
+
 ## The pose
 
 One frame of the pose holds:
 
-- a rotation for each bone, named as in VRM;
+- a rotation for each bone: a humanoid bone by its VRM name, and a driven
+  extra bone by its node name. A humanoid name always wins, and the check
+  tool refuses a figure that drives a node with a humanoid name. The
+  protocol crate's comment on `BonePose.bone` is brought in step in a
+  small pull request of its own;
 - the position of the hips;
 - a weight from 0 to 1 for each expression;
 - where the eyes look, when they look at something.
 
 The type lives in the protocol crate, so that the TypeScript type is
-generated with the others. How a frame crosses from Rust to the view is
-for the figure thread.
+generated with the others. Each frame the view calls
+`step(frame time, audio position)` on the core in WebAssembly, and the core
+returns the `Pose` of the protocol crate as JSON text, which the view
+parses. A faster form, such as numbers in a shared buffer, comes only if
+this shows up as slow on a tablet.
 
 ## The order of the build
 

@@ -114,7 +114,25 @@ and swishing are all simple motions, and they must follow the speed of
 walking and the moment in speech, which a fixed clip cannot. This is a
 change to the decided answer that keeps the parts'
 movements "as ordinary animations in the same file": that route stays
-open, as part tracks, but is not needed first.
+open, as part tracks, but is not needed first. The drivers, such as the
+butterfly's wing beat, are built now, in the S7 Figure package, together
+with the first figures.
+
+**How a driver works out its angles.**
+
+- **A beat driver's angle,** in degrees, for each bone is the driver's
+  value × (the centre + the amplitude × the cosine of the beat). The beat
+  is 2π × the rate × the time in seconds, less the bone's `lag` times its
+  place in the list. The `lag` is in radians for each further bone. A left
+  and a right twin (`wing-fore.L.1`, `wing-fore.R.1`) share one place in a
+  per-bone list, such as the amplitudes or the lags.
+- **`follow.lag` is a fraction of one beat,** so 0.25 trails the beat by a
+  quarter of its cycle.
+- **Several drivers on one bone** turn it one after the other, in the
+  order the manifest lists them, each turn laid on the bone's rest
+  rotation, so the angles add up for the same axis.
+- **A driver does not skip a bone that a spring owns.** Nothing special
+  is done now, since no first figure has a bone with both.
 
 **A driver in the manifest,** shortened:
 
@@ -319,6 +337,25 @@ figures/
 
 The built package is committed, so that building the apps does not need
 Blender. CI runs only the check tool.
+
+**The packages that come with the figures hold just the figures:** the
+first kind of each, with no accessory, so the pink axolotl, the bee
+without its crown and flower, and the butterfly, in their own colours, as
+the build scripts make them when no choice is given. The accessory shapes
+are cut out of the packed files, not hidden; hiding at load stays the way
+for the options a file does hold, such as the bee's kinds. The other
+choices come with the options in step 5 of the build.
+
+**Packing.** A small tool in the `figure` crate, `figure-pack`, packs a
+built figure folder with its manifest into a stored zip. The Blender build
+calls it as its last step later; until then it is run by hand after the
+build.
+
+**`LICENCE` and `preview.png`.** The packages lack them for now, since the
+figure folders hold no `LICENCE` and no still pictures are made yet. A
+`LICENCE` file (CC BY-SA 4.0) is added to each figure folder and packed in
+a small pull request; the preview comes with the still pictures in step 5
+of the build.
 
 **The three first figures** are made in the order of
 [the build](README.md): the axolotl, then the bee, then the butterfly.

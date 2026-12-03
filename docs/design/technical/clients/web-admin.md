@@ -212,6 +212,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
-- Reading: the canvas of the waving butterfly on the welcome holds only
-  the butterfly, and S7 puts it there once the figure stands. See [the
-  visual design](../../visual/admin-panel.md#open-questions).

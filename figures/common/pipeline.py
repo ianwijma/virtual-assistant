@@ -46,7 +46,9 @@ def args():
     ap.add_argument("--scale", type=float, default=1.0, help="render tiles at this size (0.5 for quick looks)")
     ap.add_argument("--debug-glb", action="store_true",
                     help="also write <id>.glb: every clip on every bone, plain glTF, for review")
-    ap.add_argument("--keep-frames", action="store_true", help="video step: keep the PNG frames")
+    ap.add_argument("--leave-out-accessories", action="store_true",
+                    help="export step: delete every accessory part, so the .vrm holds no accessory mesh")
+    ap.add_argument("--keep-frames",action="store_true", help="video step: keep the PNG frames")
     ap.add_argument("--video-step", type=int, default=1, help="video step: render every n-th frame (quick tests)")
     ap.add_argument("--video-resume", action="store_true", help="video step: keep frames already rendered (after a crash)")
     ap.add_argument("--video-frames", default=None, help="video step: render only frames a:b (b excluded), no encoding")
@@ -255,7 +257,7 @@ def main(fig):
         render.review(fig, out, quick=a.quick, only=a.only.split(",") if a.only else None, scale=a.scale)
     if "export" in steps:
         from . import export
-        summary["export"] = export.run(fig, out, debug_glb=a.debug_glb)
+        summary["export"] = export.run(fig, out, debug_glb=a.debug_glb, leave_out_accessories=a.leave_out_accessories)
     if "video" in steps:
         from . import video
         summary["video"] = video.run(fig, out, kind=a.kind, keep_frames=a.keep_frames, scale=a.scale, step=a.video_step,
