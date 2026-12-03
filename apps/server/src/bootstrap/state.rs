@@ -3,11 +3,15 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use heem_core::fakes::FakeLists;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_modules::{Gateway, base_tools};
 
 use super::ServerConfig;
+use crate::assistants::AssistantStore;
 use crate::connection::Registry;
+use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::identity::{Identity, Permissions, SystemClock};
@@ -55,6 +59,10 @@ pub struct AppState {
     /// still allowed, and only then writes. It is never held while sending to other
     /// connections, closing them, or sending mail, and never taken twice by one task.
     pub write_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The assistants.
+    pub assistants: Arc<AssistantStore>,
+    /// The typed conversations.
+    pub conversations: Arc<Conversations>,
 }
 
 impl AppState {
@@ -75,7 +83,24 @@ impl AppState {
             Arc::new(identity.clone()),
             clock.clone(),
         ));
+        let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
+        // The real lists replace the fake ones with a later package.
+        let lists = Arc::new(FakeLists::new(event_log.clone(), clock.clone()));
+        let mut gateway = Gateway::new(permissions.clone());
+        for tool in base_tools(lists) {
+            gateway.register(tool);
+        }
+        let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+        let conversations = Arc::new(Conversations::new(
+            database.clone(),
+            clock.clone(),
+            assistants.clone(),
+            AiProviders::new(vault.clone()),
+            Arc::new(gateway),
+        ));
         Self {
+            assistants,
+            conversations,
             config: Arc::new(config),
             device_invites: DeviceInvites::new(database.clone(), clock.clone()),
             sign_in_codes: Arc::new(SignInCodes::new(clock.clone())),
@@ -87,7 +112,7 @@ impl AppState {
             https_addr,
             clock,
             identity,
-            permissions: Arc::new(Permissions),
+            permissions,
             waiting_devices: Arc::new(WaitingDevices::new()),
             connections: Arc::new(Registry::new()),
             event_log,

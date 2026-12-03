@@ -26,12 +26,14 @@ use heem_protocol::signin::{
     SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Follow, Push, ReadTo};
+use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::registry::{Command, ConnectionId};
+use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
+use crate::conversation::TurnOrigin;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -228,6 +230,11 @@ impl Session {
                 }
                 Ok(())
             }
+            Command::Send(mut envelope) => {
+                envelope.id = self.ids.next();
+                self.outgoing.push(envelope);
+                Ok(())
+            }
             Command::Wake => self.send_new_events().await,
             Command::Close => {
                 self.closing = true;
@@ -346,9 +353,39 @@ impl Session {
                     }
                 }
             }
+            Typed::TYPE => {
+                if let Some(Ok(typed)) = envelope.decode::<Typed>() {
+                    self.on_typed(re, &typed)?;
+                }
+            }
             // A message type this server does not know is ignored.
             _ => {}
         }
+        Ok(())
+    }
+
+    /// Start a typed turn. It runs in its own task, so the reply streams and the
+    /// connection keeps reading.
+    fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        let actor = self
+            .state
+            .identity
+            .actor(&principal.device, principal.person.as_ref())?;
+        let origin = TurnOrigin {
+            actor,
+            capabilities: self.capabilities.clone(),
+        };
+        let sink = Arc::new(ConnectionSink::new(
+            self.commands.clone(),
+            self.state.connections.clone(),
+        ));
+        let conversations = self.state.conversations.clone();
+        let typed = typed.clone();
+        tokio::spawn(async move { conversations.typed(origin, typed, sink).await });
         Ok(())
     }
 

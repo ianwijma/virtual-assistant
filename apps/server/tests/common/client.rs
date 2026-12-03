@@ -95,7 +95,7 @@ impl TestClient {
     }
 
     /// The next envelope, or `None` when the connection is closed.
-    async fn next_envelope(&mut self) -> Option<Envelope> {
+    pub async fn next_envelope(&mut self) -> Option<Envelope> {
         loop {
             let frame = tokio::time::timeout(WAIT, self.socket.next())
                 .await

@@ -4,10 +4,14 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use heem_protocol::MessageId;
+use std::sync::Arc;
+
 use heem_protocol::ids::DeviceId;
 use heem_protocol::signin::{Granted, RefusedReason};
+use heem_protocol::{Envelope, MessageId};
 use tokio::sync::mpsc::UnboundedSender;
+
+use crate::conversation::ReplySink;
 
 /// What the rest of the server asks a connection to do.
 #[derive(Debug)]
@@ -32,6 +36,8 @@ pub enum Command {
         /// The id of the message the refusal answers.
         re: MessageId,
     },
+    /// Send this envelope to the device. The connection numbers it.
+    Send(Envelope),
     /// New events were stored: send the ones this device has not got.
     Wake,
     /// End the connection.
@@ -109,5 +115,28 @@ impl Registry {
                 let _ = entry.commands.send(Command::Wake);
             }
         }
+    }
+}
+
+/// A [`ReplySink`] that writes to one connection.
+pub struct ConnectionSink {
+    commands: UnboundedSender<Command>,
+    registry: Arc<Registry>,
+}
+
+impl ConnectionSink {
+    /// A sink for the connection that takes these commands.
+    pub fn new(commands: UnboundedSender<Command>, registry: Arc<Registry>) -> Self {
+        Self { commands, registry }
+    }
+}
+
+impl ReplySink for ConnectionSink {
+    fn send(&self, envelope: Envelope) {
+        let _ = self.commands.send(Command::Send(envelope));
+    }
+
+    fn events_changed(&self) {
+        self.registry.wake_all();
     }
 }
