@@ -1016,6 +1016,20 @@ What is decided about each is drawn on its page in
   a gap between it and the ring.
 - **The text of the chat is 13, 15 or 17,** and 12, 13 or 15 when
   compact.
+- **The gap between an avatar's ring and its photo or initial is 1, 2, 3
+  and 4** for the sizes 24, 32, 44 and 64. The ring is 2, 2, 3 and 3.
+- **The settings line is one line, in the form of the toggle page.** Its
+  title is regular weight, also when it has a second line, and the dot of
+  a changed setting sits after the title.
+- **A code always keeps the room for the line under its six boxes,** the
+  error or the waiting line, so nothing moves when it shows.
+- **The Clear button of a search shows as soon as something is typed.**
+- **A menu item reached with the keyboard has the soft accent ground and
+  an inset focus ring.**
+- **While a select's menu is open, its field shows the accent border
+  without the focus ring.** The ring is on the item in the list.
+- **The wait before the thin wait line shows is the token `t-wait`,**
+  500 ms. See [motion](motion.md#the-timings).
 - **The mockups are drawn from the component library.** They were drawn
   again from it once the core components were approved, and again once
   the composed components were approved. The owner agreed to both
@@ -1066,47 +1080,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- Avatar: ring and gap. The measures table on [the avatar
-  page](components/core/avatar.html) gives ring and gap as 2 / 2 / 3 / 3
-  for the sizes 24 / 32 / 44 / 64. Its CSS, which is what the page draws,
-  gives a ring of 2 / 2 / 3 / 3 and a gap of 1 / 2 / 3 / 4. Built: as the
-  CSS draws. Suggested answer: keep what is drawn, and correct the table.
-- The settings line is drawn two ways. On [the row
-  page](components/core/row.html) the title is bold when there is a
-  second line, and the dot of a changed setting sits in the gutter before
-  the line. On [the toggle page](components/core/toggle.html)
-  (`.setting`) the title is always regular and the dot sits after the
-  title. Built: both, as `Row` and as `Setting`. Suggested answer: one
-  line, the form of the toggle page, with the dot after the title; the
-  row page is redrawn.
-- Code: the line under the six boxes. The CSS of [the code
-  page](components/core/code.html) always keeps the room for the line
-  under the boxes (the error or the waiting line), by the rule that a part
-  that grows moves nothing around it. Its "In use" drawing leaves that
-  room out. Built: the room is always kept. Suggested answer: keep the
-  room everywhere, and redraw "In use".
-- Search: when the Clear button shows. On [the search
-  page](components/core/search.html) the "Typed" cell has no Clear
-  button, while the page's description and the film "Fields and menus"
-  show it from the first letter. Built: Clear shows from the first
-  letter. Suggested answer: as built, and the cell is redrawn.
-- Menu: an item reached with the keyboard. [The menu
-  page](components/core/menu.html) draws it with the soft accent ground
-  only; `menu.css` also gives a focused item an inset focus ring. Built:
-  ground and ring. Suggested answer: ground and ring, since focus is
-  always shown as a ring in the accent.
-- Select: the field while its menu is open. [The select
-  page](components/core/select.html) draws the open field with its focus
-  ring. In use the focus moves into the list, so the field shows the
-  accent border without the ring. Built: no ring on the field while the
-  list has focus. Suggested answer: as built.
-- The wait before the wait line shows. [The progress
-  page](components/core/progress.html) says the thin wait line shows only
-  after about half a second, and that this delay needs a token. There is
-  none in [tokens](tokens.md) or [motion](motion.md). Built: a constant of
-  500 ms in the component. Suggested answer: a token `t-wait` of 500 ms,
-  with the other timings.
-
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
@@ -1115,3 +1088,14 @@ and launcher result rows with an icon, the folded call with the animated
 face view, the character card and the colour wheel without a character's
 colours, and the admin, tablet, phone and desktop mockups. Where the
 interface used an assistant's colour, it uses the person's accent.
+
+Six more core pages disagree with what is decided above and are redrawn
+in the same thread:
+
+- the avatar page's table of measures, with a gap of 1 / 2 / 3 / 4;
+- the row page's settings line, with a regular title and the dot after
+  the title;
+- the code page's "In use" drawing, with the room under the boxes;
+- the search page's "Typed" cell, with the Clear button;
+- the menu page's "Selected by key", with the ring;
+- the select page's open field, without the ring.

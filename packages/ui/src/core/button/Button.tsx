@@ -100,6 +100,7 @@ export function Button({
   disabled,
   className,
   children,
+  onClick,
   ...rest
 }: ButtonProps) {
   return (
@@ -107,6 +108,16 @@ export function Button({
       type="button"
       disabled={disabled}
       aria-busy={waiting || undefined}
+      aria-disabled={waiting || undefined}
+      // A waiting button stays focusable but does nothing: no click, no form submit.
+      onClick={(event) => {
+        if (waiting) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
       className={cx(
         base,
         block ? "flex w-full" : "inline-flex",

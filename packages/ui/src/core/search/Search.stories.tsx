@@ -86,8 +86,8 @@ function Field215({
 // The field carries the pointer states; `data-state` lands on its input.
 const fieldStates = {
   pseudo: {
-    hover: ['div:has(> input[data-state="hover"])'],
-    focusWithin: ['div:has(> input[data-state="focus"])'],
+    hover: ['div:has(> span > input[data-state="hover"])'],
+    focusWithin: ['div:has(> span > input[data-state="focus"])'],
   },
 };
 
@@ -193,8 +193,7 @@ function Working() {
         <Search
           placeholder="Search settings"
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onClear={() => setQuery("")}
+          onValueChange={setQuery}
         />
         {found.map((line) => (
           <span key={line} className="type-body">

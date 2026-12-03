@@ -1,6 +1,6 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 import { cx, useControlled } from "../shared/hooks";
-import { percentOf } from "./slider";
+import { normaliseValue, percentOf } from "./slider";
 
 export type SliderProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -58,7 +58,7 @@ const fill =
 /** Sets a number between two ends. A thick track fills with the accent. */
 export function Slider({
   value,
-  defaultValue = 50,
+  defaultValue,
   onValueChange,
   min = 0,
   max = 100,
@@ -71,11 +71,13 @@ export function Slider({
   className,
   ...rest
 }: SliderProps) {
-  const [current, setCurrent] = useControlled(
+  const [kept, setCurrent] = useControlled<number | undefined>(
     value,
     defaultValue,
-    onValueChange,
+    onValueChange as ((next: number | undefined) => void) | undefined,
   );
+  // One number for the input, the fill and the words, as the native range has it.
+  const current = normaliseValue(kept, min, max, step);
   const ends = "flex-none [&>svg]:size-icon-sm!";
   return (
     <div

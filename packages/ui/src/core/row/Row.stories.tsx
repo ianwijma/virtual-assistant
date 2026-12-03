@@ -23,6 +23,7 @@ import { StoryGrid } from "../story/StoryGrid";
 import { CellAbove as Cell, OnBackdrop } from "../story/stories";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Swatch } from "../swatch/Swatch";
+import { Setting } from "../toggle/Setting";
 import { Toggle } from "../toggle/Toggle";
 import {
   List,
@@ -178,40 +179,34 @@ export const Lists: Story = {
   ),
 };
 
+// The settings line is `Setting`: regular title, the dot after the title. The
+// row page is to be redrawn to match (decision of 3 December 2026).
 export const TheSettingsLine: Story = {
   name: "The settings line",
   render: () => (
     <OnBackdrop>
       <Plain>
-        <Row
+        <Setting
           leading={<Icon icon={TextAa} />}
           title="Chat text size"
           description="Medium"
-          end={<Button size="small">Change</Button>}
-        />
-        <Row
-          onClick={touch}
-          title="Accent"
-          end={
-            <>
-              <Swatch accent="ember" aria-hidden="true" tabIndex={-1} />
-              <RowValue>Ember</RowValue>
-              <RowChevron />
-            </>
-          }
-        />
-        <Row
+        >
+          <Button size="small">Change</Button>
+        </Setting>
+        <Setting onClick={touch} title="Accent">
+          <Swatch accent="ember" aria-hidden="true" tabIndex={-1} />
+          <RowValue>Ember</RowValue>
+          <RowChevron />
+        </Setting>
+        <Setting
           onClick={touch}
           changed
           title="Name of the assistant"
           description="Shown on every device"
-          end={
-            <>
-              <RowValue>Juno</RowValue>
-              <RowChevron />
-            </>
-          }
-        />
+        >
+          <RowValue>Juno</RowValue>
+          <RowChevron />
+        </Setting>
       </Plain>
     </OnBackdrop>
   ),
@@ -237,7 +232,8 @@ export const States: Story = {
     pseudo: {
       hover: ['[data-state="hover"]'],
       active: ['[data-state="active"]'],
-      focusVisible: ['[data-state="focus"]'],
+      // The ring belongs to the row's own button.
+      focusVisible: ['[data-state="focus"] > button'],
     },
   },
   render: () => (
@@ -277,11 +273,6 @@ export const States: Story = {
           <Cell caption="Disabled">
             <div className="w-full">
               <Pasta onClick={touch} disabled />
-            </div>
-          </Cell>
-          <Cell caption="Changed">
-            <div className="w-full">
-              <Pasta changed />
             </div>
           </Cell>
           <Cell caption="Danger">

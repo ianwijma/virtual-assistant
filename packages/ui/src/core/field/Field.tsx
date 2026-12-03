@@ -13,13 +13,8 @@ import {
 } from "react";
 import { useMotionTokens } from "../../motion";
 import { Button } from "../button/Button";
-import { cx as join, useIsReducedMotion } from "../shared/hooks";
-
-// One state for both controlled and uncontrolled use.
-function useValue(value: string | undefined, defaultValue: string | undefined) {
-  const [inner, setInner] = useState(defaultValue ?? "");
-  return [value ?? inner, setInner] as const;
-}
+import { cx as join, useControlled, useIsReducedMotion } from "../shared/hooks";
+import { useLeavingWords } from "./LeavingWords";
 
 /** The one red line under a field. It slides down and fades in. */
 export function FieldMessage({
@@ -83,6 +78,7 @@ export type FieldProps = Omit<
   multiline?: boolean;
   /** A clear button at the end, shown while there is a value. */
   clearable?: boolean;
+  /** Called after Clear; `onValueChange("")` has been called first. */
   onClear?: () => void;
   /** A read-only value gets a copy button at its end. */
   copyable?: boolean;
@@ -90,9 +86,12 @@ export type FieldProps = Omit<
   copied?: boolean;
   value?: string;
   defaultValue?: string;
+  /** The native change event, for typing. */
   onChange?: (
     event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
   ) => void;
+  /** The new value, for typing and for Clear. Use it with `value`. */
+  onValueChange?: (value: string) => void;
   /** Goes on the outer element, with the label and the hint. */
   className?: string;
 };
@@ -118,6 +117,7 @@ export function Field({
   value,
   defaultValue,
   onChange,
+  onValueChange,
   disabled,
   readOnly,
   className,
@@ -129,7 +129,12 @@ export function Field({
   const autoId = useId();
   const inputId = id ?? autoId;
   const noteId = `${inputId}-note`;
-  const [current, setCurrent] = useValue(value, defaultValue);
+  const [current, setCurrent] = useControlled(
+    value,
+    defaultValue ?? "",
+    onValueChange,
+  );
+  const leavingWords = useLeavingWords();
   const [revealed, setRevealed] = useState(false);
   const [justCopied, setJustCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -138,11 +143,17 @@ export function Field({
   const failed = error || Boolean(message);
   const note = message ? null : hint;
   const isPassword = type === "password";
+  // A number, or any value with a unit, is aligned to the right.
   const isNumber = type === "number" || Boolean(unit);
   const showCopied = copiedShown ?? justCopied;
 
-  const copy = () => {
-    void navigator.clipboard?.writeText(current);
+  // The tick shows only when the text really reached the clipboard.
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(current);
+    } catch {
+      return;
+    }
     setJustCopied(true);
     clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setJustCopied(false), 1600);
@@ -168,6 +179,8 @@ export function Field({
   const inputClass = join(
     "min-w-[0] flex-1 bg-transparent text-ellipsis outline-none placeholder:text-text-3",
     isNumber && "text-right [font-variant-numeric:tabular-nums]!",
+    // The page draws no spinners on a number.
+    "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
     isPassword && !revealed && "tracking-[.15em]",
   );
 
@@ -182,6 +195,13 @@ export function Field({
       setCurrent(event.target.value);
       onChange?.(event);
     },
+  };
+
+  // The value is emptied at once; the old words slide out as a copy.
+  const clear = () => {
+    if (!isPassword && !multiline) leavingWords.start(current);
+    setCurrent("");
+    onClear?.();
   };
 
   const hasClear = clearable && !readOnly && !disabled && current !== "";
@@ -220,13 +240,16 @@ export function Field({
             )}
           />
         ) : (
-          <input
-            {...(rest as InputHTMLAttributes<HTMLInputElement>)}
-            {...common}
-            type={isPassword && revealed ? "text" : isNumber ? "text" : type}
-            inputMode={isNumber ? "decimal" : undefined}
-            className={inputClass}
-          />
+          <span className="relative flex min-w-[0] flex-1">
+            <input
+              {...(rest as InputHTMLAttributes<HTMLInputElement>)}
+              {...common}
+              type={isPassword && revealed ? "text" : type}
+              inputMode={unit && type === "text" ? "decimal" : undefined}
+              className={join(inputClass, "w-full")}
+            />
+            {leavingWords.copy(isNumber ? "justify-end" : undefined)}
+          </span>
         )}
         {unit ? (
           <span className="whitespace-nowrap text-text-2">{unit}</span>
@@ -238,16 +261,14 @@ export function Field({
             aria-label="Clear"
             icon={<X />}
             className={iconButton}
-            onClick={() => {
-              setCurrent("");
-              onClear?.();
-            }}
+            onClick={clear}
           />
         ) : null}
         {isPassword && !readOnly ? (
           <Button
             kind="quiet"
             size="small"
+            disabled={disabled}
             className="-mr-2"
             aria-pressed={revealed}
             aria-label={revealed ? "Hide password" : "Show password"}
@@ -263,8 +284,9 @@ export function Field({
             aria-label={showCopied ? "Copied" : "Copy"}
             title="Copy"
             icon={showCopied ? <Check /> : <Copy />}
+            disabled={disabled}
             className={iconButton}
-            onClick={copy}
+            onClick={() => void copy()}
           />
         ) : null}
       </div>
@@ -290,7 +312,10 @@ export type MessageFieldProps = Omit<
 > & {
   value?: string;
   defaultValue?: string;
+  /** The native change event, for typing. */
   onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
+  /** The new value, for typing and for the empty field after a send. */
+  onValueChange?: (value: string) => void;
   /** Called with the words when the send button or Enter is pressed. */
   onSend?: (text: string) => void;
 };
@@ -303,6 +328,7 @@ export function MessageField({
   value,
   defaultValue,
   onChange,
+  onValueChange,
   onSend,
   disabled,
   className,
@@ -310,27 +336,22 @@ export function MessageField({
   "aria-label": ariaLabel,
   ...rest
 }: MessageFieldProps) {
-  const t = useMotionTokens();
-  const reduced = useIsReducedMotion();
-  const [current, setCurrent] = useValue(value, defaultValue);
-  const [leaving, setLeaving] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [current, setCurrent] = useControlled(
+    value,
+    defaultValue ?? "",
+    onValueChange,
+  );
+  const leavingWords = useLeavingWords();
 
-  const ready = current.trim() !== "" && !disabled && !leaving;
+  const ready = current.trim() !== "" && !disabled;
 
-  // The words leave the field, then they are sent and the field is emptied.
+  // The words are sent and the field is emptied at once; a copy slides out.
   const send = () => {
     if (!ready) return;
     const text = current;
-    const finish = () => {
-      onSend?.(text);
-      setCurrent("");
-      setLeaving(false);
-    };
-    if (reduced) return finish();
-    setLeaving(true);
-    timer.current = setTimeout(finish, t.fast * 1000);
+    leavingWords.start(text);
+    onSend?.(text);
+    setCurrent("");
   };
 
   return (
@@ -344,32 +365,30 @@ export function MessageField({
         className,
       )}
     >
-      <input
-        {...rest}
-        type="text"
-        value={current}
-        disabled={disabled}
-        placeholder={placeholder}
-        aria-label={ariaLabel ?? placeholder}
-        enterKeyHint="send"
-        onChange={(event) => {
-          setCurrent(event.target.value);
-          onChange?.(event);
-        }}
-        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-          rest.onKeyDown?.(event);
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            send();
-          }
-        }}
-        className={join(
-          "min-w-[0] flex-1 bg-transparent text-ellipsis outline-none placeholder:text-text-3",
-          "transition-[opacity,translate] duration-fast ease-standard",
-          leaving &&
-            "translate-x-2 opacity-[0] motion-reduce:translate-x-[0px] in-[.reduced-motion]:translate-x-[0px]",
-        )}
-      />
+      <span className="relative flex min-w-[0] flex-1">
+        <input
+          {...rest}
+          type="text"
+          value={current}
+          disabled={disabled}
+          placeholder={placeholder}
+          aria-label={ariaLabel ?? placeholder}
+          enterKeyHint="send"
+          onChange={(event) => {
+            setCurrent(event.target.value);
+            onChange?.(event);
+          }}
+          onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+            rest.onKeyDown?.(event);
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+          className="w-full min-w-[0] flex-1 bg-transparent text-ellipsis outline-none placeholder:text-text-3"
+        />
+        {leavingWords.copy()}
+      </span>
       <button
         type="button"
         aria-label="Send"

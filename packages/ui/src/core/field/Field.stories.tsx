@@ -15,21 +15,21 @@ const meta: Meta<typeof Field> = {
 export default meta;
 type Story = StoryObj<typeof Field>;
 
-// The pointer states are stills. `data-state` sits on the input; the frame
-// round it, or the button beside it, carries the state.
+// The pointer states are stills. `data-state` sits on the input (inside its
+// own span); the frame round it, or the button beside it, carries the state.
 const stills = {
   pseudo: {
     hover: [
-      'div:has(> input[data-state="hover"])',
-      'input[data-state="copy-hover"] ~ button',
+      'div:has(> span > input[data-state="hover"])',
+      'span:has(> input[data-state="copy-hover"]) ~ button',
     ],
     active: [
-      'input[data-state="copy-active"] ~ button',
-      'input[data-state="send-active"] ~ button',
+      'span:has(> input[data-state="copy-active"]) ~ button',
+      'span:has(> input[data-state="send-active"]) ~ button',
     ],
-    focusVisible: ['input[data-state="copy-focus"] ~ button'],
+    focusVisible: ['span:has(> input[data-state="copy-focus"]) ~ button'],
     focusWithin: [
-      'div:has(> input[data-state="focus"])',
+      'div:has(> span > input[data-state="focus"])',
       'div:has(> textarea[data-state="focus"])',
     ],
   },

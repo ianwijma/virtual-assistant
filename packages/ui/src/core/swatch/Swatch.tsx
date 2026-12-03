@@ -3,9 +3,12 @@ import type {
   ButtonHTMLAttributes,
   CSSProperties,
   HTMLAttributes,
+  KeyboardEvent,
   ReactNode,
 } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { cx } from "../shared/hooks";
+import { radioKeyTarget, radioTabStop } from "../shared/radio-group";
 
 export type SwatchSize = "regular" | "small" | "dot" | "pair";
 
@@ -149,16 +152,58 @@ export function Swatch({
   );
 }
 
+// The swatches are the radios of the group, wherever they sit inside it. The
+// group keeps one Tab stop (the chosen one, or the first enabled) and moves
+// the choice with the arrow keys, Home and End.
+function useRadioGroupKeys({ onKeyDown }: HTMLAttributes<HTMLDivElement>) {
+  const root = useRef<HTMLDivElement>(null);
+  const radios = () =>
+    Array.from(
+      root.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [],
+    );
+  // Runs after every render, as the swatches are the children of the owner.
+  useLayoutEffect(() => {
+    const all = radios();
+    const off = all.map((radio) => radio.disabled);
+    const stop = radioTabStop(
+      off,
+      all.findIndex((radio) => radio.getAttribute("aria-checked") === "true"),
+    );
+    all.forEach((radio, index) => {
+      radio.tabIndex = index === stop ? 0 : -1;
+    });
+  });
+  function move(event: KeyboardEvent<HTMLDivElement>) {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    const all = radios();
+    const from = all.indexOf(event.target as HTMLButtonElement);
+    if (from < 0) return;
+    const to = radioKeyTarget(
+      event.key,
+      all.map((radio) => radio.disabled),
+      from,
+    );
+    if (to === null) return;
+    event.preventDefault();
+    all[to]?.focus();
+    all[to]?.click();
+  }
+  return { ref: root, onKeyDown: move };
+}
+
 /** A row of swatches, each with its name. */
 export function SwatchRow({
   className,
   ...rest
 }: HTMLAttributes<HTMLDivElement>) {
+  const keys = useRadioGroupKeys(rest);
   return (
     <div
       role="radiogroup"
       className={cx("flex flex-wrap gap-4 px-2 pt-2 pb-1", className)}
       {...rest}
+      {...keys}
     />
   );
 }
@@ -168,6 +213,7 @@ export function SwatchPairs({
   className,
   ...rest
 }: HTMLAttributes<HTMLDivElement>) {
+  const keys = useRadioGroupKeys(rest);
   return (
     <div
       role="radiogroup"
@@ -177,6 +223,7 @@ export function SwatchPairs({
         className,
       )}
       {...rest}
+      {...keys}
     />
   );
 }

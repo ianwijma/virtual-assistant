@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { percentOf } from "./slider";
+import { normaliseValue, percentOf } from "./slider";
+
+describe("normaliseValue", () => {
+  it("defaults to the middle of the range, on a step", () => {
+    expect(normaliseValue(undefined, 0, 100, 1)).toBe(50);
+    expect(normaliseValue(undefined, 0, 10, 1)).toBe(5);
+    expect(normaliseValue(undefined, 0, 5, 1)).toBe(3);
+  });
+
+  it("keeps the value between the ends", () => {
+    expect(normaliseValue(-4, 0, 10, 1)).toBe(0);
+    expect(normaliseValue(40, 0, 10, 1)).toBe(10);
+  });
+
+  it("snaps to a step counted from min and never passes max", () => {
+    expect(normaliseValue(7, 2, 20, 5)).toBe(7);
+    expect(normaliseValue(8, 2, 20, 5)).toBe(7);
+    expect(normaliseValue(20, 2, 20, 5)).toBe(17);
+    expect(normaliseValue(0.3, 0, 1, 0.1)).toBe(0.3);
+  });
+
+  it("is min for an empty range", () => {
+    expect(normaliseValue(9, 4, 4, 1)).toBe(4);
+  });
+});
 
 describe("percentOf", () => {
   it("gives the place of a value in its range", () => {

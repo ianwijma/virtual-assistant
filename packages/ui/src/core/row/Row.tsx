@@ -1,6 +1,6 @@
 import { CaretRight } from "@heem/assets/icons";
 import { motion } from "motion/react";
-import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
+import type { HTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import { useMotionTokens } from "../../motion";
 import { cx, useIsReducedMotion } from "../shared/hooks";
 import { Glass } from "../surface/Surface";
@@ -33,7 +33,10 @@ export function List({ kind = "plain", className, ...rest }: ListProps) {
   );
 }
 
-export type RowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
+export type RowProps = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "title" | "onClick"
+> & {
   /** At the start: an icon, or an avatar. */
   leading?: ReactNode;
   title: ReactNode;
@@ -41,13 +44,13 @@ export type RowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   description?: ReactNode;
   /** At the end: a time, a value, a chevron, a number or a small button. */
   end?: ReactNode;
+  /** Makes the row touchable. It is a real button beside its `end` parts. */
+  onClick?: MouseEventHandler<HTMLButtonElement>;
   /** The chosen row, in the soft accent. */
   selected?: boolean;
   /** Snoozed: faded. */
   dimmed?: boolean;
   disabled?: boolean;
-  /** The accent dot before the line, until it is saved. */
-  changed?: boolean;
   /** The words in the danger colour. */
   danger?: boolean;
   /** A new notification: the soft accent over glass. */
@@ -60,20 +63,112 @@ export type RowProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   entering?: boolean;
 };
 
-const base =
+// The ring is drawn by the stretched button (see `RowMain`), so a list does not cut it off.
+export const rowBase =
   "relative flex min-h-row min-w-[0] items-center gap-3 text-left text-text type-body " +
-  "[transition:background_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring),opacity_var(--t-base)_var(--ease)] " +
-  // The ring sits inside the row, so a list does not cut it off.
-  "outline-solid outline-transparent outline-focus outline-offset-[calc(var(--focus-ring)*-1)] focus-visible:outline-accent";
+  "[transition:background_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring),opacity_var(--t-base)_var(--ease)]";
 
 // A row you can touch: pointing darkens the ground, pressing darkens it more.
 const pressed = "active:bg-[color-mix(in_srgb,var(--text)_16%,transparent)]";
-const touch = `cursor-pointer hover:bg-control-hover ${pressed}`;
+export const rowTouch = `cursor-pointer hover:bg-control-hover ${pressed}`;
 // A floating glass row also gives under a press.
 const touchFloat = `cursor-pointer hover:bg-glass-thick ${pressed} active:scale-[.98] motion-reduce:active:scale-100 in-[.reduced-motion]:active:scale-100`;
 
 const soft =
   "[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass)]!";
+
+/**
+ * The part of a row that is touched: the leading part and the words. When the
+ * row is touchable it is a real button that is stretched over the whole row,
+ * and the `end` parts sit above it as its siblings, so nothing is nested.
+ */
+export function RowMain({
+  touchable,
+  disabled,
+  selected,
+  onClick,
+  className,
+  children,
+}: {
+  touchable?: boolean;
+  disabled?: boolean;
+  selected?: boolean;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const shared = cx(
+    "flex min-w-[0] flex-1 items-center gap-3 text-left",
+    className,
+  );
+  if (!touchable) return <div className={shared}>{children}</div>;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-current={selected || undefined}
+      onClick={onClick}
+      className={cx(
+        shared,
+        "cursor-pointer outline-none disabled:cursor-default",
+        // The stretched cover carries the pointer and the focus ring of the whole row.
+        "after:absolute after:inset-[0px] after:rounded-[inherit] after:outline-solid after:outline-transparent after:outline-focus after:outline-offset-[calc(var(--focus-ring)*-1)] focus-visible:after:outline-accent",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The end of a row. It lies above the stretched button; its words let the
+ * press through to the row, and its controls take their own presses.
+ */
+export function RowEnd({
+  touchable,
+  disabled,
+  children,
+}: {
+  touchable?: boolean;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <span
+      className={cx(
+        "relative flex flex-none items-center gap-2",
+        disabled ? "text-text-3" : "text-text-2",
+        touchable &&
+          "pointer-events-none [&_:is(a,button,input,select,textarea,label)]:pointer-events-auto",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** The icon before a row. */
+export function RowLeading({
+  tone,
+  children,
+}: {
+  tone: "disabled" | "danger" | "selected" | "plain";
+  children?: ReactNode;
+}) {
+  return (
+    <span
+      className={cx(
+        "flex flex-none items-center",
+        tone === "disabled" && "text-text-3",
+        tone === "danger" && "text-danger",
+        tone === "selected" && "text-text",
+        tone === "plain" && "text-text-2",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
 /**
  * The list row, the part used most. It is plain inside a list, and floats as
@@ -87,7 +182,6 @@ export function Row({
   selected,
   dimmed,
   disabled,
-  changed,
   danger,
   fresh,
   inline,
@@ -95,40 +189,18 @@ export function Row({
   entering,
   className,
   onClick,
-  onKeyDown,
-  onKeyUp,
   ...rest
 }: RowProps) {
   const t = useMotionTokens();
   const still = useIsReducedMotion();
-  const touchable = Boolean(onClick) && !disabled;
-
-  const press = (event: KeyboardEvent<HTMLDivElement>) => {
-    onKeyDown?.(event);
-    if (!touchable || event.target !== event.currentTarget) return;
-    // Like a button: Enter at key-down, Space at key-up (and no page scroll).
-    if (event.key === "Enter") {
-      event.preventDefault();
-      event.currentTarget.click();
-    } else if (event.key === " ") {
-      event.preventDefault();
-    }
-  };
-
-  const release = (event: KeyboardEvent<HTMLDivElement>) => {
-    onKeyUp?.(event);
-    if (!touchable || event.target !== event.currentTarget) return;
-    if (event.key === " ") {
-      event.preventDefault();
-      event.currentTarget.click();
-    }
-  };
+  const interactive = Boolean(onClick);
+  const touchable = interactive && !disabled;
 
   const classes = cx(
-    base,
+    rowBase,
     float ? "px-3 py-2" : "px-pad py-2",
     float ? "rounded-lg" : "",
-    touchable && !selected && (float ? touchFloat : touch),
+    touchable && !selected && (float ? touchFloat : rowTouch),
     touchable && selected && float ? touchFloat : "",
     selected && !float && "bg-accent-soft",
     selected && float && soft,
@@ -142,84 +214,67 @@ export function Row({
 
   const content = (
     <>
-      {changed ? (
-        <span
-          role="img"
-          aria-label="Changed"
-          className="absolute top-1/2 left-[calc(var(--pad)/2-var(--s-1)+1px)] mt-[calc(var(--s-1)*-1)] size-2 rounded-full bg-accent"
-        />
-      ) : null}
-      {leading ? (
-        <span
-          className={cx(
-            "flex flex-none items-center",
-            disabled
-              ? "text-text-3"
-              : danger
-                ? "text-danger"
-                : selected
-                  ? "text-text"
-                  : "text-text-2",
-          )}
-        >
-          {leading}
-        </span>
-      ) : null}
-      <span
-        className={cx(
-          "flex min-w-[0] flex-1",
-          inline ? "items-baseline gap-2" : "flex-col",
-        )}
+      <RowMain
+        touchable={interactive}
+        disabled={disabled}
+        selected={selected}
+        onClick={onClick}
       >
+        {leading ? (
+          <RowLeading
+            tone={
+              disabled
+                ? "disabled"
+                : danger
+                  ? "danger"
+                  : selected
+                    ? "selected"
+                    : "plain"
+            }
+          >
+            {leading}
+          </RowLeading>
+        ) : null}
         <span
           className={cx(
-            "overflow-hidden text-ellipsis whitespace-nowrap",
-            description && !inline ? "type-body-strong" : "type-body",
-            inline && "max-w-[60%] flex-none",
-            danger && !disabled && "text-danger",
+            "flex min-w-[0] flex-1",
+            inline ? "items-baseline gap-2" : "flex-col",
           )}
         >
-          {title}
-        </span>
-        {description ? (
           <span
             className={cx(
-              "type-label overflow-hidden text-ellipsis whitespace-nowrap",
-              inline && "min-w-[0] flex-1",
-              disabled ? "text-text-3" : "text-text-2",
+              "overflow-hidden text-ellipsis whitespace-nowrap",
+              description && !inline ? "type-body-strong" : "type-body",
+              inline && "max-w-[60%] flex-none",
+              danger && !disabled && "text-danger",
             )}
           >
-            {description}
+            {title}
           </span>
-        ) : null}
-      </span>
-      {end ? (
-        <span
-          className={cx(
-            "flex flex-none items-center gap-2",
-            disabled ? "text-text-3" : "text-text-2",
-          )}
-        >
-          {end}
+          {description ? (
+            <span
+              className={cx(
+                "type-label overflow-hidden text-ellipsis whitespace-nowrap",
+                inline && "min-w-[0] flex-1",
+                disabled ? "text-text-3" : "text-text-2",
+              )}
+            >
+              {description}
+            </span>
+          ) : null}
         </span>
+      </RowMain>
+      {end ? (
+        <RowEnd touchable={touchable} disabled={disabled}>
+          {end}
+        </RowEnd>
       ) : null}
     </>
   );
 
-  const shared = {
-    role: touchable ? "button" : undefined,
-    tabIndex: touchable ? 0 : undefined,
-    "aria-disabled": disabled || undefined,
-    "aria-current": selected || undefined,
-    onClick: disabled ? undefined : onClick,
-    onKeyDown: press,
-    onKeyUp: release,
-    ...rest,
-  };
-
   if (!float) {
     return (
-      <div {...shared} className={classes}>
+      <div {...rest} className={classes}>
         {content}
       </div>
     );
@@ -231,7 +286,7 @@ export function Row({
       transition={{ duration: t.base, ease: t.spring }}
       style={{ transformOrigin: "50% 0" }}
     >
-      <Glass {...shared} className={classes}>
+      <Glass {...rest} className={classes}>
         {content}
       </Glass>
     </motion.div>

@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { type InputHTMLAttributes, useEffect, useState } from "react";
+import { type InputHTMLAttributes, useEffect, useRef, useState } from "react";
 import { useMotionTokens } from "../../motion";
 import { FieldMessage } from "../field/Field";
 import { Loader } from "../progress/Progress";
@@ -13,7 +13,7 @@ export type CodeProps = Omit<
   value?: string;
   defaultValue?: string;
   /** Called with the digits typed so far. */
-  onChange?: (value: string) => void;
+  onValueChange?: (value: string) => void;
   /** Called once, when the last box is filled. */
   onComplete?: (value: string) => void;
   /** How many boxes. */
@@ -57,7 +57,7 @@ function Caret() {
 export function Code({
   value,
   defaultValue,
-  onChange,
+  onValueChange,
   onComplete,
   length = 6,
   error,
@@ -75,15 +75,19 @@ export function Code({
   const waiter = waitingBox(current, length);
 
   // The code is complete once; typing a digit again after a wrong code asks anew.
-  const [announced, setAnnounced] = useState(false);
+  // A ref set before the call, so a second run of the effect (Strict Mode) sees it.
+  const announced = useRef(false);
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
   useEffect(() => {
-    if (current.length === length && !announced) {
-      setAnnounced(true);
-      onComplete?.(current);
-    } else if (current.length < length && announced) {
-      setAnnounced(false);
+    if (current.length === length) {
+      if (announced.current) return;
+      announced.current = true;
+      completeRef.current?.(current);
+    } else {
+      announced.current = false;
     }
-  }, [current, length, announced, onComplete]);
+  }, [current, length]);
 
   return (
     <div className={join("flex flex-col", className)}>
@@ -103,15 +107,16 @@ export function Code({
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9]*"
-          maxLength={length}
           value={current}
           disabled={rest.disabled || waiting}
           aria-label={ariaLabel}
           aria-invalid={error || undefined}
+          // No maxLength: the browser would cut a paste like "123 456" before
+          // the spaces are dropped. The length is applied after.
           onChange={(event) => {
             const next = digitsOnly(event.target.value, length);
             setInner(next);
-            onChange?.(next);
+            onValueChange?.(next);
           }}
           // Typing always goes on at the end, in the box that waits.
           onSelect={(event) => {

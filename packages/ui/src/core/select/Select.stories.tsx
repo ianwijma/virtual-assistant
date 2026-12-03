@@ -113,9 +113,18 @@ export const States: Story = {
   ),
 };
 
-// The page draws an open field with its focus ring.
+// While open, the field shows the accent border without the focus ring; the
+// ring is on the item in the list. The page draws the ring on the field, and is
+// to be redrawn (decision of 3 December 2026).
+const openRing = {
+  pseudo: {
+    ...fieldStates.pseudo,
+    focusVisible: ['[role="listbox"] [role="option"][aria-selected="true"]'],
+  },
+};
+
 export const Open: Story = {
-  parameters: fieldStates,
+  parameters: openRing,
   render: () => (
     <OnBackdrop align="top">
       <Slot caption="Open, the first one chosen" height={220}>
@@ -124,7 +133,6 @@ export const Open: Story = {
           options={models}
           defaultValue="small"
           defaultOpen
-          data-state="focus"
         />
       </Slot>
       <Slot caption="Open, pointing at Dutch" height={270}>
@@ -133,7 +141,6 @@ export const Open: Story = {
           options={four}
           defaultValue="English (UK)"
           defaultOpen
-          data-state="focus"
         />
       </Slot>
     </OnBackdrop>
@@ -142,7 +149,11 @@ export const Open: Story = {
 
 export const ALongList: Story = {
   name: "A long list, and on a phone",
-  parameters: { pseudo: { focusVisible: ['[data-state="focus"]'] } },
+  parameters: {
+    pseudo: {
+      focusVisible: ['[role="listbox"] [role="option"][aria-selected="true"]'],
+    },
+  },
   render: () => (
     <OnBackdrop align="top">
       <Slot
@@ -154,7 +165,6 @@ export const ALongList: Story = {
           options={languages}
           defaultValue="English (UK)"
           defaultOpen
-          data-state="focus"
         />
       </Slot>
       <Slot caption="Scrolled to the end: no fade" height={340}>
@@ -163,7 +173,6 @@ export const ALongList: Story = {
           options={languages}
           defaultValue="Polish"
           defaultOpen
-          data-state="focus"
         />
       </Slot>
     </OnBackdrop>
@@ -227,7 +236,7 @@ function Working() {
           label="Speech model"
           options={models}
           value={value}
-          onChange={setValue}
+          onValueChange={setValue}
           changed={value !== "small"}
           hint={`Chosen: ${value}`}
         />

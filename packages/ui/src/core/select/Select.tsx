@@ -39,7 +39,7 @@ export type SelectProps = Omit<
   /** The `value` of the chosen option. */
   value?: string;
   defaultValue?: string;
-  onChange?: (value: string) => void;
+  onValueChange?: (value: string) => void;
   /** Shown while nothing is chosen. */
   placeholder?: string;
   open?: boolean;
@@ -64,7 +64,7 @@ export function Select({
   options,
   value,
   defaultValue,
-  onChange,
+  onValueChange,
   placeholder,
   open: openProp,
   defaultOpen,
@@ -75,6 +75,8 @@ export function Select({
   id,
   onClick,
   onKeyDown,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
   ...rest
 }: SelectProps) {
   const t = useMotionTokens();
@@ -87,13 +89,18 @@ export function Select({
   const [current, setCurrent] = useControlled<string | undefined>(
     value,
     defaultValue,
-    (next) => onChange?.(next as string),
+    (next) => onValueChange?.(next as string),
   );
-  const [open, setOpen] = useControlled(
+  const [openState, setOpen] = useControlled(
     openProp,
     defaultOpen ?? false,
     onOpenChange,
   );
+  const open = openState && !disabled;
+  // A select that becomes disabled while open folds its list.
+  useEffect(() => {
+    if (disabled && openState) setOpen(false);
+  }, [disabled, openState, setOpen]);
   // Opened with a keyboard, the focus goes to an item; by a pointer, to the list.
   const [byKeyboard, setByKeyboard] = useState(false);
 
@@ -145,6 +152,8 @@ export function Select({
           aria-controls={open ? listId : undefined}
           aria-describedby={hint ? hintId : undefined}
           disabled={disabled}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
           className={cx(
             frame,
             open
@@ -196,7 +205,8 @@ export function Select({
         <MenuPopup
           id={listId}
           role="listbox"
-          label={label}
+          label={label ?? ariaLabel}
+          labelledBy={label ? undefined : ariaLabelledBy}
           open={open}
           anchorRef={anchor}
           onClose={close}
@@ -210,7 +220,9 @@ export function Select({
               key={option.value}
               chosen={option.value === current}
               disabled={option.disabled}
-              onSelect={() => setCurrent(option.value)}
+              onSelect={() => {
+                if (!disabled) setCurrent(option.value);
+              }}
             >
               {option.label}
             </MenuItem>

@@ -32,13 +32,14 @@ type Story = StoryObj<typeof Menu>;
 
 const ground = "flex flex-col gap-6";
 
-// The pointer and key states as stills. An item reached by key has the
-// focus, and its ground comes from :focus. The page draws it without the
-// inset ring that :focus-visible adds by keyboard.
+// The pointer and key states as stills. An item reached by key has the soft
+// accent ground (:focus) and the inset ring (:focus-visible).
+// The page is to be redrawn: it shows no ring (decision of 3 December 2026).
 const itemStates = {
   pseudo: {
     hover: ['[data-state="hover"]'],
     focus: ['[data-state="focus"]'],
+    focusVisible: ['[data-state="focus"]'],
   },
 };
 
@@ -255,7 +256,6 @@ function MoreButton({ defaultOpen }: { defaultOpen?: boolean }) {
           aria-label="More actions"
           icon={<DotsSixVertical />}
           {...props}
-          ref={props.ref as React.Ref<HTMLButtonElement>}
         />
       )}
     >
@@ -308,7 +308,6 @@ export const OpensOutOfItsButton: Story = {
                   aria-label="More actions"
                   icon={<DotsSixVertical />}
                   {...props}
-                  ref={props.ref as React.Ref<HTMLButtonElement>}
                 />
               )}
             >
@@ -327,7 +326,6 @@ export const OpensOutOfItsButton: Story = {
                   aria-label="More actions"
                   icon={<DotsSixVertical />}
                   {...props}
-                  ref={props.ref as React.Ref<HTMLButtonElement>}
                 />
               )}
             >

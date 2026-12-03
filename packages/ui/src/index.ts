@@ -1,3 +1,8 @@
 // The component library.
-export * from "./core";
+export {
+  Button,
+  type ButtonKind,
+  type ButtonProps,
+  type ButtonSize,
+} from "./core/button/Button";
 export { ReducedMotionProvider, useMotionTokens } from "./motion";

@@ -62,7 +62,7 @@ const slot =
   "[transition:grid-template-rows_var(--t-fast)_var(--ease),opacity_var(--t-fast)_var(--ease)] " +
   "motion-reduce:[transition-property:opacity] in-[.reduced-motion]:[transition-property:opacity]";
 const slotOpen =
-  "grid-rows-[1fr] opacity-100 " +
+  "grid grid-rows-[1fr] opacity-100 " +
   "[transition:grid-template-rows_var(--t-base)_var(--ease),opacity_var(--t-base)_var(--ease)] " +
   "motion-reduce:[transition-property:opacity] in-[.reduced-motion]:[transition-property:opacity]";
 

@@ -10,7 +10,7 @@ import {
   useControlled,
   useIsReducedMotion,
 } from "../shared/hooks";
-import { nextEnabledIndex } from "./segmented";
+import { radioKeyTarget, radioTabStop } from "../shared/radio-group";
 
 export type SegmentOption = {
   value: string;
@@ -81,36 +81,37 @@ export function Segmented({
   onKeyDown,
   ...rest
 }: SegmentedProps) {
-  const [chosen, choose] = useControlled<string | undefined>(
+  const [kept, choose] = useControlled<string | undefined>(
     value,
     defaultValue,
     onValueChange as ((next: string | undefined) => void) | undefined,
   );
   const reduced = useIsReducedMotion();
   const root = useRef<HTMLDivElement>(null);
-  const box = useChosenBox(root, '[aria-checked="true"]', chosen);
   const offs = options.map((option) => disabled || !!option.disabled);
-  const chosenIndex = options.findIndex((option) => option.value === chosen);
+  // One is always chosen: when nothing is, or the kept one is gone from the
+  // options, the first enabled one is. A controlled value is the owner's word.
+  const keptIndex = options.findIndex((option) => option.value === kept);
+  const chosenIndex =
+    value === undefined && keptIndex < 0 ? offs.indexOf(false) : keptIndex;
+  const chosen = options[chosenIndex]?.value;
+  const box = useChosenBox(root, '[aria-checked="true"]', chosen);
   // One thumb slides from segment to segment. It is left out when the
   // chosen segment is disabled, and with reduced motion.
   const thumb = !reduced && box !== null && !offs[chosenIndex];
   // Only one segment is a tab stop: the chosen one, or the first enabled.
-  const stop =
-    chosenIndex >= 0 && !offs[chosenIndex] ? chosenIndex : offs.indexOf(false);
+  const stop = radioTabStop(offs, chosenIndex);
 
   function move(event: KeyboardEvent<HTMLDivElement>) {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
-    const step =
-      event.key === "ArrowRight" || event.key === "ArrowDown"
-        ? 1
-        : event.key === "ArrowLeft" || event.key === "ArrowUp"
-          ? -1
-          : 0;
-    if (step === 0) return;
+    const to = radioKeyTarget(
+      event.key,
+      offs,
+      chosenIndex >= 0 ? chosenIndex : stop,
+    );
+    if (to === null) return;
     event.preventDefault();
-    const from = chosenIndex >= 0 ? chosenIndex : stop;
-    const to = nextEnabledIndex(offs, from, step);
     const next = options[to];
     if (!next) return;
     choose(next.value);

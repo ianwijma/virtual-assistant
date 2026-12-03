@@ -6,12 +6,11 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
-  useEffect,
   useRef,
-  useState,
 } from "react";
 import { useMotionTokens } from "../../motion";
 import { Button } from "../button/Button";
+import { useLeavingWords } from "../field/LeavingWords";
 import { cx, useControlled, useIsReducedMotion } from "../shared/hooks";
 import { splitMatches } from "./search";
 
@@ -23,8 +22,11 @@ export type SearchProps = Omit<
   launcher?: boolean;
   value?: string;
   defaultValue?: string;
+  /** The native change event, for typing. */
   onChange?: (event: ChangeEvent<HTMLInputElement>) => void;
-  /** Called when the Clear button, or Escape, empties the field. */
+  /** The new value, for typing and for Clear and Escape (called with ""). */
+  onValueChange?: (value: string) => void;
+  /** Called after Clear or Escape, once `onValueChange("")` has been called. */
   onClear?: () => void;
   /** Goes on the outer element. */
   className?: string;
@@ -44,6 +46,7 @@ export function Search({
   value,
   defaultValue,
   onChange,
+  onValueChange,
   onClear,
   disabled,
   placeholder,
@@ -52,26 +55,19 @@ export function Search({
   ...rest
 }: SearchProps) {
   const field = useRef<HTMLInputElement>(null);
-  const [current, setCurrent] = useControlled(value, defaultValue ?? "");
-  const t = useMotionTokens();
-  const reduced = useIsReducedMotion();
-  // The typed words slide out before the field is emptied.
-  const [leaving, setLeaving] = useState(false);
-  const leaveTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  const [current, setCurrent] = useControlled(
+    value,
+    defaultValue ?? "",
+    onValueChange,
+  );
+  const leavingWords = useLeavingWords();
 
-  // A controlled field is emptied by its owner, in `onClear`.
-  const empty = () => {
-    setLeaving(false);
-    setCurrent("");
-    onClear?.();
-  };
+  // Emptied at once, like typing; the old words slide out as a copy.
   const clear = () => {
     field.current?.focus();
-    if (reduced) return empty();
-    setLeaving(true);
-    window.clearTimeout(leaveTimer.current);
-    leaveTimer.current = window.setTimeout(empty, t.fast * 1000);
+    leavingWords.start(current);
+    setCurrent("");
+    onClear?.();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -84,27 +80,25 @@ export function Search({
   };
 
   const text = (
-    <input
-      {...rest}
-      ref={field}
-      type="search"
-      enterKeyHint="search"
-      value={current}
-      disabled={disabled}
-      placeholder={placeholder}
-      aria-label={ariaLabel ?? placeholder}
-      onKeyDown={onKeyDown}
-      onChange={(event) => {
-        setCurrent(event.target.value);
-        onChange?.(event);
-      }}
-      className={cx(
-        input,
-        "[transition:opacity_var(--t-fast)_var(--ease),translate_var(--t-fast)_var(--ease)]",
-        leaving &&
-          "translate-x-2 opacity-0 motion-reduce:translate-x-[0px] in-[.reduced-motion]:translate-x-[0px]",
-      )}
-    />
+    <span className="relative flex min-w-[0] flex-1">
+      <input
+        {...rest}
+        ref={field}
+        type="search"
+        enterKeyHint="search"
+        value={current}
+        disabled={disabled}
+        placeholder={placeholder}
+        aria-label={ariaLabel ?? placeholder}
+        onKeyDown={onKeyDown}
+        onChange={(event) => {
+          setCurrent(event.target.value);
+          onChange?.(event);
+        }}
+        className={cx(input, "w-full")}
+      />
+      {leavingWords.copy()}
+    </span>
   );
 
   if (launcher) {
@@ -125,7 +119,7 @@ export function Search({
     );
   }
 
-  const hasText = current !== "" && !leaving;
+  const hasText = current !== "";
   return (
     <div
       className={cx(

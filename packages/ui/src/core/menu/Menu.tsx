@@ -81,6 +81,8 @@ export type MenuProps = Omit<
 > & {
   /** What the menu is, for a screen reader. */
   label?: string;
+  /** The id of an element that names the menu, instead of `label`. */
+  labelledBy?: string;
   /** A list of choices under a select is a `listbox`. */
   role?: "menu" | "listbox";
   /** As narrow as its items. Without it the menu is at least 200 wide. */
@@ -103,6 +105,7 @@ export type MenuProps = Omit<
  */
 export function Menu({
   label,
+  labelledBy,
   role = "menu",
   narrow,
   scrollable,
@@ -142,7 +145,12 @@ export function Menu({
     // A long list opens at the chosen item.
     if (chosen) reveal(chosen, scroller.current);
     if (autoFocus === "list") list.current?.focus({ preventScroll: true });
-    else if (autoFocus === "item") focusItem(chosen ?? all.find(open));
+    else if (autoFocus === "item") {
+      const target = chosen ?? all.find(open);
+      // No enabled item: the list itself keeps Escape and Tab working.
+      if (target) focusItem(target);
+      else list.current?.focus({ preventScroll: true });
+    }
   }, []);
 
   useEffect(() => () => window.clearTimeout(typed.current.timer), []);
@@ -211,6 +219,7 @@ export function Menu({
           id={id}
           role={role}
           aria-label={label}
+          aria-labelledby={labelledBy}
           tabIndex={-1}
           onKeyDown={onKeyDown}
           className="flex flex-col outline-none"
@@ -394,9 +403,17 @@ export type MenuPopupProps = Omit<MenuProps, "ref" | "narrow" | "onClose"> & {
  */
 export function MenuPopup(props: MenuPopupProps) {
   const { open, ...rest } = props;
+  // A fresh key for every opening: a sheet that is still folding away is never
+  // brought back (its exit left it unclickable), a new one opens beside it.
+  const [seenOpen, setSeenOpen] = useState(open);
+  const [opening, setOpening] = useState(0);
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    if (open) setOpening(opening + 1);
+  }
   return (
     <AnimatePresence>
-      {open ? <MenuSheet key="sheet" {...rest} /> : null}
+      {open ? <MenuSheet key={`sheet-${opening}`} {...rest} /> : null}
     </AnimatePresence>
   );
 }
@@ -573,12 +590,15 @@ function MenuSheet({
         className,
       )}
       {...menuProps}
+      // Only the sheet that is open owns the id the control points at.
+      id={isPresent ? menuProps.id : undefined}
     />
   );
 }
 
 export type MenuTriggerProps = {
-  ref: RefObject<HTMLElement | null>;
+  /** A callback ref: it fits the `ref` of a `Button` or of any element. */
+  ref: (element: HTMLElement | null) => void;
   onClick: (event: { detail: number }) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   "aria-haspopup": "menu";
@@ -623,7 +643,10 @@ export function MenuButton({
     defaultOpen ?? false,
     onOpenChange,
   );
-  const anchor = useRef<HTMLElement>(null);
+  const anchor = useRef<HTMLElement | null>(null);
+  const anchorRef = useCallback((element: HTMLElement | null) => {
+    anchor.current = element;
+  }, []);
   const menuId = useId();
   // Opened with a keyboard, the focus goes to an item; by a pointer, to the menu.
   const [byKeyboard, setByKeyboard] = useState(false);
@@ -639,7 +662,7 @@ export function MenuButton({
   return (
     <div className={cx("relative inline-flex", className)}>
       {trigger({
-        ref: anchor,
+        ref: anchorRef,
         "aria-haspopup": "menu",
         "aria-expanded": open,
         "aria-controls": open ? menuId : undefined,

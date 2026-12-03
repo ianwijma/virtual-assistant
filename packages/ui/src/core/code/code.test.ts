@@ -6,6 +6,11 @@ describe("digitsOnly", () => {
     expect(digitsOnly("48a1-9 2x6 7", 6)).toBe("481926");
     expect(digitsOnly("", 6)).toBe("");
   });
+
+  it("strips before it cuts, so a pasted group of digits keeps all six", () => {
+    expect(digitsOnly("123 456", 6)).toBe("123456");
+    expect(digitsOnly("12 34 56 78", 6)).toBe("123456");
+  });
 });
 
 describe("waitingBox", () => {

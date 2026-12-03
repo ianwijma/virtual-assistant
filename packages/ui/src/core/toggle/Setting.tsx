@@ -1,67 +1,102 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { HTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import { cx } from "../shared/hooks";
+import { RowEnd, RowLeading, RowMain, rowTouch } from "../row/Row";
 
-export type SettingProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
+export type SettingProps = Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "title" | "onClick"
+> & {
+  /** An icon before the title. */
+  leading?: ReactNode;
   title: ReactNode;
   /** The second line. */
   description?: ReactNode;
-  /** Puts the accent dot beside the title, for a setting not saved yet. */
+  /** Makes the whole line touchable, to open the setting. */
+  onClick?: MouseEventHandler<HTMLButtonElement>;
+  /** Puts the accent dot after the title, for a setting not saved yet. */
   changed?: boolean;
   /** Quietens the words. The control at the end is disabled by its own prop. */
   disabled?: boolean;
-  /** The control at the end of the line. */
+  /**
+   * The end of the line: a toggle, a segmented control, a slider, or a value
+   * with a chevron (`RowValue`, `RowChevron`).
+   */
   children?: ReactNode;
 };
 
 /**
- * A setting line: a title and a second line, then the control at the end.
- * Used with a toggle, a segmented control or a slider.
+ * The settings line: a title in regular weight and a second line, then the
+ * control or the value at the end. With `onClick` the line is touchable; the
+ * end parts stay their own controls.
  */
 export function Setting({
+  leading,
   title,
   description,
+  onClick,
   changed,
   disabled,
   className,
   children,
   ...rest
 }: SettingProps) {
+  const touchable = Boolean(onClick) && !disabled;
   return (
     <div
       className={cx(
-        "flex min-h-row min-w-[0] items-center gap-3 px-pad py-2 [&+&]:border-t [&+&]:border-line",
+        "relative flex min-h-row min-w-[0] items-center gap-3 px-pad py-2 [&+&]:border-t [&+&]:border-line",
+        "[transition:background_var(--t-fast)_var(--ease)]",
+        touchable && rowTouch,
         className,
       )}
       {...rest}
     >
-      <div className="flex min-w-[0] flex-1 flex-col gap-[2px]">
-        <span
-          className={cx(
-            "type-body flex items-center gap-2",
-            disabled ? "text-text-3" : "text-text",
-          )}
-        >
-          {title}
-          {changed ? (
-            <span
-              role="img"
-              aria-label="Changed"
-              className="size-2 flex-none rounded-full bg-accent"
-            />
-          ) : null}
-        </span>
-        {description ? (
+      <RowMain
+        touchable={Boolean(onClick)}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        {leading ? (
+          <RowLeading tone={disabled ? "disabled" : "plain"}>
+            {leading}
+          </RowLeading>
+        ) : null}
+        <span className="flex min-w-[0] flex-1 flex-col gap-[2px]">
           <span
             className={cx(
-              "type-label",
-              disabled ? "text-text-3" : "text-text-2",
+              "type-body flex items-center gap-2",
+              disabled ? "text-text-3" : "text-text",
             )}
           >
-            {description}
+            {title}
+            {changed ? (
+              <span
+                role="img"
+                aria-label="Changed"
+                className="size-2 flex-none rounded-full bg-accent"
+              />
+            ) : null}
           </span>
-        ) : null}
-      </div>
-      {children}
+          {description ? (
+            <span
+              className={cx(
+                "type-label",
+                disabled ? "text-text-3" : "text-text-2",
+              )}
+            >
+              {description}
+            </span>
+          ) : null}
+        </span>
+      </RowMain>
+      {/* A control sits straight in the line, so it can size itself; a touchable line wraps its end. */}
+      {onClick && children ? (
+        <RowEnd touchable={touchable} disabled={disabled}>
+          {children}
+        </RowEnd>
+      ) : (
+        children
+      )}
     </div>
   );
 }

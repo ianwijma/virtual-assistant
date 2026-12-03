@@ -34,7 +34,9 @@ const colours = {
 // The knob widens while pressed, inside the track: its far edge stays put.
 const knobBase =
   "absolute top-[var(--toggle-gap)] left-[var(--toggle-gap)] block h-[var(--toggle-knob)] w-[var(--toggle-knob)] rounded-full " +
-  "[transition:translate_var(--t-base)_var(--spring),width_var(--t-fast)_var(--ease),background-color_var(--t-base)_var(--ease)]";
+  "[transition:translate_var(--t-base)_var(--spring),width_var(--t-fast)_var(--ease),background-color_var(--t-base)_var(--ease)] " +
+  // With reduced motion the knob snaps: only the colour fades.
+  "motion-reduce:[transition-property:background-color] in-[.reduced-motion]:[transition-property:background-color]";
 
 const knobs = {
   off:
