@@ -47,6 +47,27 @@ impl Splitmix64 {
 struct BasePose {
     rotations: BTreeMap<String, Quat>,
     hips_position: [f64; 3],
+    /// Expression weights the state's clip authors, such as `blink` closed while asleep.
+    expressions: BTreeMap<String, f64>,
+}
+
+/// What a crossfade leaves: the old state, still playing, or a pose held from an
+/// interrupted crossfade.
+enum Outgoing {
+    Playing { state: String, time: f64 },
+    Held(BasePose),
+}
+
+/// A state change in progress.
+struct Fade {
+    outgoing: Outgoing,
+    elapsed: f64,
+}
+
+/// An ease in and out (smoothstep) of `amount` from 0 to 1.
+fn ease(amount: f64) -> f64 {
+    let amount = amount.clamp(0.0, 1.0);
+    amount * amount * (3.0 - 2.0 * amount)
 }
 
 struct StateClip {
@@ -69,8 +90,8 @@ pub struct FigureRuntime {
     state_time: f64,
     /// Seconds since the runtime started.
     time: f64,
-    /// The pose the crossfade starts from, and how long it has run.
-    fade: Option<(BasePose, f64)>,
+    fade: Option<Fade>,
+    /// The base pose of the last frame.
     last_base: BasePose,
     random: Splitmix64,
     blink_start: f64,
@@ -114,6 +135,7 @@ impl FigureRuntime {
             last_base: BasePose {
                 rotations: BTreeMap::new(),
                 hips_position: model.hips_position,
+                expressions: BTreeMap::new(),
             },
             random: Splitmix64(seed),
             blink_start: FIRST_BLINK_AT,
@@ -123,7 +145,7 @@ impl FigureRuntime {
         if !runtime.state_clips.contains_key(START_STATE) {
             return Err(FigureError::UnknownState(START_STATE.to_string()));
         }
-        runtime.last_base = runtime.sample_state(0.0);
+        runtime.last_base = runtime.sample_state(START_STATE, 0.0);
         Ok(runtime)
     }
 
@@ -137,12 +159,23 @@ impl FigureRuntime {
         &self.state
     }
 
-    /// Changes state: the pose crossfades to the new clip over 0.42 s.
+    /// Changes state: the pose crossfades to the new clip over 0.42 s, while the old
+    /// clip keeps playing. A change during a crossfade holds the blended pose instead.
     pub fn set_state(&mut self, name: &str) -> Result<(), FigureError> {
         if !self.state_clips.contains_key(name) {
             return Err(FigureError::UnknownState(name.to_string()));
         }
-        self.fade = Some((self.last_base.clone(), 0.0));
+        let outgoing = match self.fade.take() {
+            Some(_) => Outgoing::Held(self.last_base.clone()),
+            None => Outgoing::Playing {
+                state: self.state.clone(),
+                time: self.state_time,
+            },
+        };
+        self.fade = Some(Fade {
+            outgoing,
+            elapsed: 0.0,
+        });
         self.state = name.to_string();
         self.state_time = 0.0;
         Ok(())
@@ -161,35 +194,56 @@ impl FigureRuntime {
         self.speech = None;
     }
 
-    fn sample_state(&self, state_time: f64) -> BasePose {
-        let state_clip = &self.state_clips[&self.state];
+    fn sample_state(&self, state: &str, state_time: f64) -> BasePose {
+        let state_clip = &self.state_clips[state];
         let sample: ClipSample =
             self.clips[&state_clip.clip_path].sample(state_time, state_clip.loops);
         BasePose {
             rotations: sample.rotations,
             hips_position: sample.hips_position.unwrap_or(self.hips_rest_position),
+            expressions: sample.expressions,
         }
     }
 
-    /// The clip's pose at the current time, with the crossfade applied.
+    /// The clip's pose at the current time, with the crossfade applied: the outgoing
+    /// motion keeps playing while its weight eases out.
     fn base_pose(&mut self, dt: f64) -> BasePose {
-        let target = self.sample_state(self.state_time);
-        let Some((from, elapsed)) = self.fade.as_mut() else {
+        let target = self.sample_state(&self.state, self.state_time);
+        let Some(fade) = self.fade.as_mut() else {
             return target;
         };
-        *elapsed += dt;
-        let amount = (*elapsed / FADE_SECONDS).min(1.0);
+        fade.elapsed += dt;
+        let raw = (fade.elapsed / FADE_SECONDS).min(1.0);
+        let amount = ease(raw);
+        let from = match &mut fade.outgoing {
+            Outgoing::Playing { state, time } => {
+                *time += dt;
+                let (state, time) = (state.clone(), *time);
+                self.sample_state(&state, time)
+            }
+            Outgoing::Held(held) => held.clone(),
+        };
         let mut rotations = BTreeMap::new();
         for bone in from.rotations.keys().chain(target.rotations.keys()) {
             let from_rotation = from.rotations.get(bone).copied().unwrap_or(QUAT_IDENTITY);
             let to_rotation = target.rotations.get(bone).copied().unwrap_or(QUAT_IDENTITY);
             rotations.insert(bone.clone(), quat_slerp(from_rotation, to_rotation, amount));
         }
+        let mut expressions = BTreeMap::new();
+        for name in from.expressions.keys().chain(target.expressions.keys()) {
+            let from_weight = from.expressions.get(name).copied().unwrap_or(0.0);
+            let to_weight = target.expressions.get(name).copied().unwrap_or(0.0);
+            expressions.insert(
+                name.clone(),
+                from_weight + (to_weight - from_weight) * amount,
+            );
+        }
         let blended = BasePose {
             rotations,
             hips_position: vec3_lerp(from.hips_position, target.hips_position, amount),
+            expressions,
         };
-        if amount >= 1.0 {
+        if raw >= 1.0 {
             self.fade = None;
         }
         blended
@@ -245,6 +299,14 @@ impl FigureRuntime {
         let target = self.mouth_target(audio_position);
         self.mouth += (target - self.mouth) * (dt * 18.0).min(1.0);
 
+        // The authored expressions come first; the automatic blink and the mouth go on
+        // top: a blink never opens an eye the clip closes, and the mouth adds to the clip's.
+        let mut expressions = base.expressions.clone();
+        let authored_blink = expressions.get("blink").copied().unwrap_or(0.0);
+        expressions.insert("blink".to_string(), authored_blink.max(blink));
+        let authored_mouth = expressions.get("aa").copied().unwrap_or(0.0);
+        expressions.insert("aa".to_string(), authored_mouth + self.mouth);
+
         Pose {
             bones: base
                 .rotations
@@ -255,16 +317,13 @@ impl FigureRuntime {
                 })
                 .collect(),
             hips_position: base.hips_position.map(|value| value as f32),
-            expressions: vec![
-                ExpressionWeight {
-                    name: "blink".to_string(),
-                    weight: blink as f32,
-                },
-                ExpressionWeight {
-                    name: "aa".to_string(),
-                    weight: self.mouth as f32,
-                },
-            ],
+            expressions: expressions
+                .into_iter()
+                .map(|(name, weight)| ExpressionWeight {
+                    name,
+                    weight: weight.clamp(0.0, 1.0) as f32,
+                })
+                .collect(),
             look_at: None,
         }
     }

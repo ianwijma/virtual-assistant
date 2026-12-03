@@ -61,6 +61,7 @@ export async function createFigurePlayer(
   let speaking = false;
   let fake = false;
   let stopped = false;
+  let disposed = false;
   let frameRequest = 0;
   let lastFrameMs = -1;
   let clockSeconds = 0;
@@ -103,6 +104,7 @@ export async function createFigurePlayer(
   window.addEventListener("resize", onResize);
 
   const endSpeech = () => {
+    if (disposed) return;
     speaking = false;
     source = null;
     handle.clearSpeech();
@@ -116,6 +118,7 @@ export async function createFigurePlayer(
       fake = on;
     },
     async speak(sound) {
+      if (disposed) return;
       audioContext ??= new AudioContext();
       const context = audioContext;
       await context.resume();
@@ -124,13 +127,19 @@ export async function createFigurePlayer(
           ? await (await fetch(sound)).arrayBuffer()
           : sound.slice(0);
       const decoded = await context.decodeAudioData(encoded);
+      if (disposed) return;
       source?.stop();
       handle.setSpeech(mixToMono(decoded), decoded.sampleRate);
       const node = context.createBufferSource();
       node.buffer = decoded;
       node.connect(context.destination);
       node.onended = () => {
-        if (source === node) endSpeech();
+        if (source !== node) return;
+        // The sound reaches the speakers outputLatency after the source ends.
+        const latencyMs = (context.outputLatency || 0) * 1000;
+        setTimeout(() => {
+          if (source === node) endSpeech();
+        }, latencyMs);
       };
       source = node;
       speechStart = context.currentTime;
@@ -138,10 +147,14 @@ export async function createFigurePlayer(
       node.start();
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       stopped = true;
       cancelAnimationFrame(frameRequest);
       window.removeEventListener("resize", onResize);
+      if (source) source.onended = null;
       source?.stop();
+      source = null;
       void audioContext?.close();
       view.dispose();
       handle.free();

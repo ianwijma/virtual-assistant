@@ -57,6 +57,19 @@ pub struct HumanoidClip {
     pub rotations: BTreeMap<String, RotationTrack>,
     /// The hips' position track, if the clip moves the hips.
     pub hips_translation: Option<TranslationTrack>,
+    /// Expression name to its weight track.
+    pub expressions: BTreeMap<String, ScalarTrack>,
+}
+
+/// The weight keyframes of one expression.
+#[derive(Clone, Debug)]
+pub struct ScalarTrack {
+    /// Keyframe times in seconds, rising.
+    pub times: Vec<f64>,
+    /// One weight per keyframe.
+    pub values: Vec<f64>,
+    /// How to move between keyframes.
+    pub interpolation: Interpolation,
 }
 
 /// A clip sampled at one time.
@@ -66,6 +79,8 @@ pub struct ClipSample {
     pub rotations: BTreeMap<String, Quat>,
     /// The hips' position, if the clip moves the hips.
     pub hips_position: Option<[f64; 3]>,
+    /// Expression name to weight.
+    pub expressions: BTreeMap<String, f64>,
 }
 
 /// The humanoid bone parents, from `VRMHumanBoneParentMap`.
@@ -160,6 +175,20 @@ impl HumanoidClip {
                 }
             }
         }
+        // Expression node index to the expression's name (presets and custom ones).
+        let mut node_expressions: BTreeMap<usize, String> = BTreeMap::new();
+        for group in ["preset", "custom"] {
+            if let Some(found) = extension
+                .pointer(&format!("/expressions/{group}"))
+                .and_then(Value::as_object)
+            {
+                for (name, expression) in found {
+                    if let Some(node) = expression.get("node").and_then(Value::as_u64) {
+                        node_expressions.insert(node as usize, name.clone());
+                    }
+                }
+            }
+        }
         let worlds = glb.node_worlds()?;
         let world_of_bone = |bone: &str| {
             bone_nodes
@@ -169,9 +198,17 @@ impl HumanoidClip {
         let hips_node = *bone_nodes
             .get("hips")
             .ok_or_else(|| glb.problem("it has no hips bone"))?;
-        let hips_parent_world =
-            worlds.parent[hips_node].map_or(MAT4_IDENTITY, |parent| worlds.world[parent]);
-        let hips_rest_y = mat4_translation(&worlds.world[hips_node])[1];
+        let hips_world = worlds
+            .world
+            .get(hips_node)
+            .ok_or_else(|| glb.problem("the hips bone names a node that does not exist"))?;
+        let hips_parent_world = worlds
+            .parent
+            .get(hips_node)
+            .copied()
+            .flatten()
+            .map_or(MAT4_IDENTITY, |parent| worlds.world[parent]);
+        let hips_rest_y = mat4_translation(hips_world)[1];
         let hips_scale = if hips_rest_y.abs() < 1e-9 {
             1.0
         } else {
@@ -194,6 +231,7 @@ impl HumanoidClip {
         let mut duration: f64 = 0.0;
         let mut rotations = BTreeMap::new();
         let mut hips_translation = None;
+        let mut expressions = BTreeMap::new();
         for channel in channels {
             let sampler_index = channel
                 .get("sampler")
@@ -214,6 +252,9 @@ impl HumanoidClip {
                 .ok_or_else(|| glb.problem("a sampler has no output"))?
                 as usize;
             let (times, _) = glb.read_float_accessor(input)?;
+            if times.iter().any(|time| !time.is_finite()) || times.windows(2).any(|w| w[1] < w[0]) {
+                return Err(glb.problem("a track has keyframe times that are not finite or rising"));
+            }
             if let Some(last) = times.last() {
                 // The clip is as long as its longest track, expressions and gaze included.
                 duration = duration.max(*last);
@@ -226,16 +267,32 @@ impl HumanoidClip {
             let (Some(node), Some(path)) = (node, path) else {
                 continue;
             };
-            let Some(bone) = node_bones.get(&node) else {
-                // An expression or gaze track: ignored for now.
-                continue;
-            };
             let interpolation = match sampler.get("interpolation").and_then(Value::as_str) {
                 None | Some("LINEAR") => Interpolation::Linear,
                 Some("STEP") => Interpolation::Step,
                 Some(other) => {
                     return Err(glb.problem(format!("interpolation {other} is not supported")));
                 }
+            };
+            let Some(bone) = node_bones.get(&node) else {
+                // An expression track moves its node's x by the weight. Gaze is ignored.
+                if let (Some(name), "translation") = (node_expressions.get(&node), path) {
+                    let (values, components) = glb.read_float_accessor(output)?;
+                    if components != 3 || values.len() != times.len() * 3 {
+                        return Err(glb.problem(format!(
+                            "the {name} expression track does not fit its times"
+                        )));
+                    }
+                    expressions.insert(
+                        name.clone(),
+                        ScalarTrack {
+                            times,
+                            values: values.as_chunks::<3>().0.iter().map(|v| v[0]).collect(),
+                            interpolation,
+                        },
+                    );
+                }
+                continue;
             };
             match path {
                 "translation" => {
@@ -310,6 +367,7 @@ impl HumanoidClip {
             duration,
             rotations,
             hips_translation,
+            expressions,
         })
     }
 
@@ -332,6 +390,11 @@ impl HumanoidClip {
                 .hips_translation
                 .as_ref()
                 .map(|track| track.sample(time)),
+            expressions: self
+                .expressions
+                .iter()
+                .map(|(name, track)| (name.clone(), track.sample(time)))
+                .collect(),
         }
     }
 }
@@ -339,13 +402,13 @@ impl HumanoidClip {
 /// The keyframe pair around `time` and how far between them: `(before, after, amount)`.
 fn bracket(times: &[f64], time: f64) -> (usize, usize, f64) {
     let last = times.len().saturating_sub(1);
-    if times.is_empty() || time <= times[0] {
+    if times.is_empty() || time.is_nan() || time <= times[0] {
         return (0, 0, 0.0);
     }
     if time >= times[last] {
         return (last, last, 0.0);
     }
-    let after = times.partition_point(|keyframe| *keyframe <= time);
+    let after = times.partition_point(|keyframe| *keyframe <= time).max(1);
     let before = after - 1;
     let span = times[after] - times[before];
     let amount = if span > 0.0 {
@@ -372,6 +435,22 @@ impl RotationTrack {
     }
 }
 
+impl ScalarTrack {
+    /// The weight at `time`.
+    pub fn sample(&self, time: f64) -> f64 {
+        if self.values.is_empty() {
+            return 0.0;
+        }
+        let (before, after, amount) = bracket(&self.times, time);
+        match self.interpolation {
+            Interpolation::Step => self.values[before],
+            Interpolation::Linear => {
+                self.values[before] + (self.values[after] - self.values[before]) * amount
+            }
+        }
+    }
+}
+
 impl TranslationTrack {
     /// The position at `time`.
     pub fn sample(&self, time: f64) -> [f64; 3] {
@@ -393,6 +472,20 @@ mod tests {
     use super::*;
 
     const IDLE: &[u8] = include_bytes!("../../../apps/glass-trial/public/figure/idle.vrma");
+
+    #[test]
+    fn sampling_a_track_never_panics_on_odd_times() {
+        let track = ScalarTrack {
+            times: vec![0.0, 1.0],
+            values: vec![0.0, 1.0],
+            interpolation: Interpolation::Linear,
+        };
+        assert_eq!(track.sample(f64::NAN), 0.0);
+        assert_eq!(track.sample(f64::INFINITY), 1.0);
+        assert!((track.sample(0.5) - 0.5).abs() < 1e-9);
+        let (before, after, _) = bracket(&[f64::NAN, 1.0], 0.5);
+        assert!(before <= after);
+    }
 
     #[test]
     fn the_idle_clip_reads_and_samples() {

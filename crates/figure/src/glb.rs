@@ -109,7 +109,7 @@ impl Glb {
         }
         let mut world: Vec<Option<Mat4>> = vec![None; nodes.len()];
         for index in 0..nodes.len() {
-            self.fill_world(nodes, &parent, &mut world, index, 0)?;
+            self.fill_world(nodes, &parent, &mut world, index)?;
         }
         Ok(NodeWorlds {
             world: world
@@ -126,25 +126,33 @@ impl Glb {
         parent: &[Option<usize>],
         world: &mut [Option<Mat4>],
         index: usize,
-        depth: usize,
-    ) -> Result<Mat4, FigureError> {
-        if let Some(done) = world[index] {
-            return Ok(done);
-        }
-        if depth > nodes.len() {
-            return Err(self.problem("its node tree loops"));
-        }
-        let local = self.local_matrix(&nodes[index])?;
-        let result = match parent[index] {
-            Some(parent_index) => {
-                let parent_world =
-                    self.fill_world(nodes, parent, world, parent_index, depth + 1)?;
-                mat4_multiply(&parent_world, &local)
+    ) -> Result<(), FigureError> {
+        // Walk up to a node that is done or a root, then fill the chain back down.
+        // No recursion, so a long chain cannot exhaust the stack.
+        let mut chain = Vec::new();
+        let mut on_chain = vec![false; nodes.len()];
+        let mut current = Some(index);
+        while let Some(at) = current {
+            if world[at].is_some() {
+                break;
             }
-            None => local,
-        };
-        world[index] = Some(result);
-        Ok(result)
+            if on_chain[at] {
+                return Err(self.problem("its node tree loops"));
+            }
+            on_chain[at] = true;
+            chain.push(at);
+            current = parent[at];
+        }
+        for at in chain.into_iter().rev() {
+            let local = self.local_matrix(&nodes[at])?;
+            world[at] = Some(match parent[at] {
+                Some(parent_index) => {
+                    mat4_multiply(&world[parent_index].unwrap_or(MAT4_IDENTITY), &local)
+                }
+                None => local,
+            });
+        }
+        Ok(())
     }
 
     fn local_matrix(&self, node: &Value) -> Result<Mat4, FigureError> {
@@ -218,15 +226,26 @@ impl Glb {
             .get("byteStride")
             .and_then(Value::as_u64)
             .map_or(element_size, |stride| stride as usize);
-        let start = view_offset + accessor_offset;
+        let past_end = || self.problem("an accessor reads past the binary chunk");
+        let start = view_offset
+            .checked_add(accessor_offset)
+            .ok_or_else(past_end)?;
+        // Check the whole byte range against the buffer before allocating from `count`.
+        if count > 0 {
+            let end = (count - 1)
+                .checked_mul(stride)
+                .and_then(|span| span.checked_add(start))
+                .and_then(|last| last.checked_add(element_size))
+                .ok_or_else(past_end)?;
+            if end > self.binary.len() {
+                return Err(past_end());
+            }
+        }
         let mut values = Vec::with_capacity(count * components);
         for element in 0..count {
             for component in 0..components {
                 let at = start + element * stride + component * 4;
-                let slice = self
-                    .binary
-                    .get(at..at + 4)
-                    .ok_or_else(|| self.problem("an accessor reads past the binary chunk"))?;
+                let slice = self.binary.get(at..at + 4).ok_or_else(past_end)?;
                 values.push(f64::from(f32::from_le_bytes([
                     slice[0], slice[1], slice[2], slice[3],
                 ])));
@@ -242,4 +261,43 @@ fn numbers(values: &Value, expected: usize) -> Option<Vec<f64>> {
         return None;
     }
     list.iter().map(Value::as_f64).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn glb(json: &str, binary: &[u8]) -> Vec<u8> {
+        let mut json = json.as_bytes().to_vec();
+        while !json.len().is_multiple_of(4) {
+            json.push(b' ');
+        }
+        let total = 12 + 8 + json.len() + 8 + binary.len();
+        let mut bytes = Vec::new();
+        bytes.extend(MAGIC.to_le_bytes());
+        bytes.extend(2u32.to_le_bytes());
+        bytes.extend((total as u32).to_le_bytes());
+        bytes.extend((json.len() as u32).to_le_bytes());
+        bytes.extend(CHUNK_JSON.to_le_bytes());
+        bytes.extend(json);
+        bytes.extend((binary.len() as u32).to_le_bytes());
+        bytes.extend(CHUNK_BINARY.to_le_bytes());
+        bytes.extend(binary);
+        bytes
+    }
+
+    #[test]
+    fn an_accessor_longer_than_the_binary_is_an_error() {
+        let json = r#"{"accessors":[{"componentType":5126,"type":"VEC4","count":4000000000,"bufferView":0}],
+            "bufferViews":[{"buffer":0}]}"#;
+        let file = Glb::parse("x.glb", &glb(json, &[0; 16])).unwrap();
+        assert!(file.read_float_accessor(0).is_err());
+    }
+
+    #[test]
+    fn a_node_loop_is_an_error() {
+        let json = r#"{"nodes":[{"children":[1]},{"children":[0]}]}"#;
+        let file = Glb::parse("x.glb", &glb(json, &[0; 4])).unwrap();
+        assert!(file.node_worlds().is_err());
+    }
 }
