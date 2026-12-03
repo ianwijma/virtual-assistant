@@ -114,7 +114,9 @@ and swishing are all simple motions, and they must follow the speed of
 walking and the moment in speech, which a fixed clip cannot. This is a
 change to the decided answer that keeps the parts'
 movements "as ordinary animations in the same file": that route stays
-open, as part tracks, but is not needed first.
+open, as part tracks, but is not needed first. The drivers, such as the
+butterfly's wing beat, are built now, in the S7 Figure package, together
+with the first figures.
 
 **A driver in the manifest,** shortened:
 
@@ -320,6 +322,24 @@ figures/
 The built package is committed, so that building the apps does not need
 Blender. CI runs only the check tool.
 
+**The packages that come with the figures hold just the figures:** the
+first kind of each, with no accessory, so the pink axolotl, the bee
+without its crown and flower, and the butterfly, in their own colours, as
+the build scripts make them when no choice is given. The other choices come
+with the options in step 5 of the build. (Reading of the owner's answer,
+to confirm.)
+
+**Packing.** A small tool in the `figure` crate, `figure-pack`, packs a
+built figure folder with its manifest into a stored zip. The Blender build
+calls it as its last step later; until then it is run by hand after the
+build.
+
+**`LICENCE` and `preview.png`.** The packages lack them for now, since the
+figure folders hold no `LICENCE` and no still pictures are made yet. A
+`LICENCE` file (CC BY-SA 4.0) is added to each figure folder and packed in
+a small pull request; the preview comes with the still pictures in step 5
+of the build.
+
 **The three first figures** are made in the order of
 [the build](README.md): the axolotl, then the bee, then the butterfly.
 
@@ -398,21 +418,4 @@ Assumed:
 
 ## Open questions
 
-- Which choice of each figure is packed into the package that comes
-  with the app?
-  Suggested answer: the first kind of each figure with no accessory:
-  the pink axolotl, the bee in its own colours and the butterfly in its
-  own colours, as the build scripts make them when no choice is given.
-  The other choices come with the options in step 5 of the build.
-- The packages lack the `LICENCE` file and `preview.png` that the
-  package layout names, because the figure folders hold no `LICENCE` and
-  no still pictures are made yet. Is that acceptable for now?
-  Suggested answer: yes for now. A `LICENCE` file (CC BY-SA 4.0) is added
-  to each figure folder and packed in a small pull request; the preview
-  comes with the still pictures in step 5 of the build.
-- Where is a built figure packed into its zip? The design has one build
-  command that also packs the result.
-  Suggested answer: a small tool in the `figure` crate, `figure-pack`,
-  packs a built figure folder with its manifest into a stored zip. The
-  Blender build calls it as its last step later; until then it is run by
-  hand after the build.
+None at the moment.

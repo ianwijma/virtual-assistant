@@ -177,92 +177,12 @@ the owner.
     S7 also makes it play in a loop there.
     [visual admin panel], [packages]
 
-21. When and how fast does the figure blink? The design says only "a
-    blink every few seconds, at random".
-    Suggested answer: the first blink 1.5 s after the figure loads, then
-    one every 2 to 6 s, picked at random from the seeded generator; a
-    blink takes 0.18 s, closing and opening along half a sine wave. Taken
-    from the glass trial.
-    (from S7 Figure) [figure animation]
-
-22. How does loudness open the mouth? The design says the mouth follows
-    the loudness of the voice, on the `aa` shape, but gives no numbers.
-    Suggested answer: the loudness is the RMS of the last 21 ms of the
-    sound at the playback position; the mouth opens by
-    `(loudness - 0.01) × 7`, kept between 0 and 1. Each frame it closes
-    a share of the gap to that value, 18 × the frame time and at most the
-    whole gap, so it opens and closes smoothly. Taken from the glass
-    trial.
-    (from S7 Figure) [figure animation]
-
-23. What does a state clip that does not loop do at its end, such as the
-    axolotl's `listen` (`loops = false`)?
-    Suggested answer: it holds its last frame until the state changes.
-    (from S7 Figure) [figure animation]
-
-24. How does the pose cross from the core in WebAssembly to the figure
-    view each frame?
-    Suggested answer: the view calls `step(frame time, audio position)`
-    on the core each frame, and the core returns the `Pose` of the
-    protocol crate as JSON text, which the view parses. A faster form,
-    such as numbers in a shared buffer, comes only if this shows up as
-    slow on a tablet.
-    (from S7 Figure) [figure framework]
-
-25. Which choice of each figure is packed into the package that comes
-    with the app?
-    Suggested answer: the first kind of each figure with no accessory:
-    the pink axolotl, the bee in its own colours and the butterfly in its
-    own colours, as the build scripts make them when no choice is given.
-    The other choices come with the options in step 5 of the build.
-    (from S7 Figure) [figure data]
-
-26. The packages lack the `LICENCE` file and `preview.png` that the
-    package layout names, because the figure folders hold no `LICENCE` and
-    no still pictures are made yet. Is that acceptable for now?
-    Suggested answer: yes for now. A `LICENCE` file (CC BY-SA 4.0) is added
-    to each figure folder and packed in a small pull request; the preview
-    comes with the still pictures in step 5 of the build.
-    (from S7 Figure) [figure data]
-
-27. Where is a built figure packed into its zip? The design has one build
-    command that also packs the result.
-    Suggested answer: a small tool in the `figure` crate, `figure-pack`,
-    packs a built figure folder with its manifest into a stored zip. The
-    Blender build calls it as its last step later; until then it is run by
-    hand after the build.
-    (from S7 Figure) [figure data]
-
-28. The `figure` crate reads the `.vrm` and `.vrma` files with a small
-    reader of its own for the binary glTF container and the few fields it
-    needs, not with the `gltf` crate that the standards checked. Is that
-    acceptable?
-    Suggested answer: yes. It has no dependency and is small. The `gltf`
-    crate is taken in when the check tool needs more of the file.
-    (from S7 Figure) [figure standards]
-
-29. Which camera and light numbers does the figure view use? The design
-    names one key light from above and in front with an even fill, but no
-    numbers.
-    Suggested answer: those of the glass trial: a camera with a 28 degree
-    field of view framing the whole figure, a hemisphere light of 2.4 as
-    the fill and a key light of 1.7, with the dark-mode values of the
-    trial.
-    (from S7 Figure) [figure rendering]
-
-30. The figure view's demo page plays the glass trial's `speech.ogg`,
-    which goes when the trial is removed (issue 30). Where does the demo's
-    sound come from then?
-    Suggested answer: a copy of `speech.ogg` (9 KB, made with ffmpeg, free
-    to ship) is kept in `packages/figure-view/demo`.
-    (from S7 Figure) [figure framework]
-
-31. Along which curve does the 420 ms fade between two states run? The
-    design gives the length of the fade but no curve.
-    Suggested answer: smoothstep: it starts slowly, runs fastest in the
-    middle and ends slowly. The outgoing clip keeps playing during the
-    fade.
-    (from S7 Figure) [figure animation]
+21. Reading: "ideally all the models come with everywhere ... I don't
+    think we need accessory bags, just the figures" means the packages
+    that come with the figures hold just the figures, the first kind of
+    each, with no accessory (the bee without its crown and flower). The
+    other choices come with the options in step 5 of the build.
+    [figure data]
 
 ## 1. Now
 

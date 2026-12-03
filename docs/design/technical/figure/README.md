@@ -269,6 +269,10 @@ Not in the first release:
   option of a figure into one picture, run by hand. It is how the owner
   reviews a figure, and how an agent shows that a change looks right.
 
+The figure view's demo page plays a copy of the glass trial's
+`speech.ogg` (9 KB, made with ffmpeg, free to ship), kept in
+`packages/figure-view/demo`, so that it stays when the trial is removed.
+
 ## The pose
 
 One frame of the pose holds:
@@ -279,8 +283,11 @@ One frame of the pose holds:
 - where the eyes look, when they look at something.
 
 The type lives in the protocol crate, so that the TypeScript type is
-generated with the others. How a frame crosses from Rust to the view is
-for the figure thread.
+generated with the others. Each frame the view calls
+`step(frame time, audio position)` on the core in WebAssembly, and the core
+returns the `Pose` of the protocol crate as JSON text, which the view
+parses. A faster form, such as numbers in a shared buffer, comes only if
+this shows up as slow on a tablet.
 
 ## The order of the build
 
@@ -367,15 +374,4 @@ Assumed:
 
 ## Open questions
 
-- How does the pose cross from the core in WebAssembly to the figure
-  view each frame?
-  Suggested answer: the view calls `step(frame time, audio position)`
-  on the core each frame, and the core returns the `Pose` of the
-  protocol crate as JSON text, which the view parses. A faster form,
-  such as numbers in a shared buffer, comes only if this shows up as
-  slow on a tablet.
-- The figure view's demo page plays the glass trial's `speech.ogg`,
-  which goes when the trial is removed (issue 30). Where does the demo's
-  sound come from then?
-  Suggested answer: a copy of `speech.ogg` (9 KB, made with ffmpeg, free
-  to ship) is kept in `packages/figure-view/demo`.
+None at the moment.

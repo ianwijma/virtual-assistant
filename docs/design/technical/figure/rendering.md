@@ -86,7 +86,10 @@ the finished picture.
 
 - **One light,** from above and in front, and an even fill. It is fixed
   per view, not per figure. In dark mode the fill is lower and cooler, so
-  the figure sits in the dark backdrop. When the tablet darkens with the
+  the figure sits in the dark backdrop. The numbers are those of the glass
+  trial: a camera with a 28 degree field of view framing the whole figure,
+  a hemisphere light of 2.4 as the fill and a key light of 1.7, with the
+  trial's dark-mode values. When the tablet darkens with the
   room, the figure darkens with it. The figure is also dimmed while the
   muted flag is set, as if the lights went off; its colours do not change
   otherwise.
@@ -225,10 +228,4 @@ Assumed:
 
 ## Open questions
 
-- Which camera and light numbers does the figure view use? The design
-  names one key light from above and in front with an even fill, but no
-  numbers.
-  Suggested answer: those of the glass trial: a camera with a 28 degree
-  field of view framing the whole figure, a hemisphere light of 2.4 as
-  the fill and a key light of 1.7, with the dark-mode values of the
-  trial.
+None at the moment.
