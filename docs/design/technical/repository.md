@@ -56,6 +56,12 @@ while it exists:
   from `figures/axolotl`, because CI has no Blender. How built figures
   are packaged is for the figure package to decide.
 
+The desktop client's Rust crate, `apps/client/src-tauri`, is its own Cargo
+workspace for now, as `apps/glass-trial` is. Its dependency versions are
+written there and not in the root list. The checks of `ci.yml` install no
+WebKit or GTK packages, so the client's own workflow builds and tests it,
+and the root licence check does not cover it yet.
+
 A folder keeps a short name and its package carries the prefix. The
 browser build of `bridge-wasm` is written into `packages/bridge` and is
 not kept in git. The generated TypeScript types are kept in git, and CI
@@ -428,10 +434,3 @@ Assumed:
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after
   it has taken what it needs from the trial's canvas glass.
-- `apps/client/src-tauri` is its own Cargo workspace, so its dependency
-  versions are written there and not in the root list. May it be so?
-  Suggested answer: yes, as for `apps/glass-trial`. As a member of the
-  root workspace the crate would be built by the checks of `ci.yml`,
-  which install no WebKit or GTK packages; the client's own workflow
-  (pull request 69) builds and tests it, and the root licence check does
-  not cover it yet.
