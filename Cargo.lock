@@ -1648,10 +1648,14 @@ dependencies = [
 name = "heem-bridge-wasm"
 version = "0.0.1-rc.3"
 dependencies = [
+ "async-trait",
+ "futures",
  "heem-bridge",
+ "heem-core",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -1707,6 +1711,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.3",
  "heem-ai",
+ "heem-bridge",
  "heem-core",
  "heem-modules",
  "heem-protocol",
