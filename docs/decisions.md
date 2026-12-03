@@ -1139,4 +1139,5 @@ points through the question input.
 | 1028 | A menu item reached with the keyboard has the soft accent ground and an inset focus ring. Decided on 3 December 2026 | [components](design/visual/components.md) |
 | 1029 | While a select's menu is open, its field shows the accent border without the focus ring; the ring is on the item in the list. Decided on 3 December 2026 | [components](design/visual/components.md) |
 | 1030 | The wait before the thin wait line shows is a token, `t-wait`, of 500 ms, with the other timings. Decided on 3 December 2026 | [motion](design/visual/motion.md), [components](design/visual/components.md) |
-| 1031 | When Astra cannot review, a Claude Sonnet or Opus review counts in its place. Decided on 4 December 2026 | [AGENTS.md](../AGENTS.md), [implementation kick-off](implementation-kickoff.md) |
+| 1031 | When Sol cannot review, a Claude Sonnet or Opus review counts in its place. Decided on 4 December 2026 | [AGENTS.md](../AGENTS.md), [implementation kick-off](implementation-kickoff.md) |
+| 1032 | The GPT reviewer is Sol (the GPT Sol model, through Codex), in place of Astra. Decided on 4 December 2026 | [AGENTS.md](../AGENTS.md), [implementation kick-off](implementation-kickoff.md) |

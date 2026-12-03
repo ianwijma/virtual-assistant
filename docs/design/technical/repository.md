@@ -343,7 +343,7 @@ Speed to a first working product comes before thorough testing.
 
 - There are few tests. They run in CI, and they must pass.
 - The owner starts the research threads, each in a thread of its own.
-- **Each pull request is reviewed by Astra** before the owner sees it,
+- **Each pull request is reviewed by Sol** before the owner sees it,
   and the findings are fixed: two or three rounds, and fewer when a
   round finds nothing major. What is still open after that is filed as
   an issue on GitHub. The owner then reviews and merges it.
