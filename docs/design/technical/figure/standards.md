@@ -312,4 +312,9 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- The `figure` crate reads the `.vrm` and `.vrma` files with a small
+  reader of its own for the binary glTF container and the few fields it
+  needs, not with the `gltf` crate that the standards checked. Is that
+  acceptable?
+  Suggested answer: yes. It has no dependency and is small. The `gltf`
+  crate is taken in when the check tool needs more of the file.

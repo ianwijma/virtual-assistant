@@ -398,4 +398,21 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Which choice of each figure is packed into the package that comes
+  with the app?
+  Suggested answer: the first kind of each figure with no accessory:
+  the pink axolotl, the bee in its own colours and the butterfly in its
+  own colours, as the build scripts make them when no choice is given.
+  The other choices come with the options in step 5 of the build.
+- The packages lack the `LICENCE` file and `preview.png` that the
+  package layout names, because the figure folders hold no `LICENCE` and
+  no still pictures are made yet. Is that acceptable for now?
+  Suggested answer: yes for now. A `LICENCE` file (CC BY-SA 4.0) is added
+  to each figure folder and packed in a small pull request; the preview
+  comes with the still pictures in step 5 of the build.
+- Where is a built figure packed into its zip? The design has one build
+  command that also packs the result.
+  Suggested answer: a small tool in the `figure` crate, `figure-pack`,
+  packs a built figure folder with its manifest into a stored zip. The
+  Blender build calls it as its last step later; until then it is run by
+  hand after the build.

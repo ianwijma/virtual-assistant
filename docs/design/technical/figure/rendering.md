@@ -225,5 +225,10 @@ Assumed:
 
 ## Open questions
 
-
-None at the moment.
+- Which camera and light numbers does the figure view use? The design
+  names one key light from above and in front with an even fill, but no
+  numbers.
+  Suggested answer: those of the glass trial: a camera with a 28 degree
+  field of view framing the whole figure, a hemisphere light of 2.4 as
+  the fill and a key light of 1.7, with the dark-mode values of the
+  trial.

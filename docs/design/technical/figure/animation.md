@@ -346,5 +346,20 @@ Assumed:
 
 ## Open questions
 
-
-None at the moment.
+- When and how fast does the figure blink? The design says only "a
+  blink every few seconds, at random".
+  Suggested answer: the first blink 1.5 s after the figure loads, then
+  one every 2 to 6 s, picked at random from the seeded generator; a
+  blink takes 0.18 s, closing and opening along half a sine wave. Taken
+  from the glass trial.
+- How does loudness open the mouth? The design says the mouth follows
+  the loudness of the voice, on the `aa` shape, but gives no numbers.
+  Suggested answer: the loudness is the RMS of the last 21 ms of the
+  sound at the playback position; the mouth opens by
+  `(loudness - 0.01) × 7`, kept between 0 and 1. Each frame it closes a
+  share of the gap to that value, 18 × the frame time and at most the
+  whole gap, so it opens and closes smoothly. Taken from the glass
+  trial.
+- What does a state clip that does not loop do at its end, such as the
+  axolotl's `listen` (`loops = false`)?
+  Suggested answer: it holds its last frame until the state changes.

@@ -367,4 +367,15 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- How does the pose cross from the core in WebAssembly to the figure
+  view each frame?
+  Suggested answer: the view calls `step(frame time, audio position)`
+  on the core each frame, and the core returns the `Pose` of the
+  protocol crate as JSON text, which the view parses. A faster form,
+  such as numbers in a shared buffer, comes only if this shows up as
+  slow on a tablet.
+- The figure view's demo page plays the glass trial's `speech.ogg`,
+  which goes when the trial is removed (issue 30). Where does the demo's
+  sound come from then?
+  Suggested answer: a copy of `speech.ogg` (9 KB, made with ffmpeg, free
+  to ship) is kept in `packages/figure-view/demo`.
