@@ -1,24 +1,31 @@
-import type { Bridge, Granted } from "@heem/bridge";
-import { Banner, Button, Field } from "@heem/ui";
-import { useEffect, useRef, useState } from "react";
-import { Pane } from "./Pane";
-import { pair, requestCode } from "./pairing";
+import { Envelope } from "@heem/assets/icons";
+import type { Bridge } from "@heem/bridge";
+import { Banner, Code, Field } from "@heem/ui";
+import { useState } from "react";
+import { SetupPane } from "./Pane";
+import { requestCode, sendCode } from "./pairing";
+import { useWalk } from "./useWalk";
 
-/** Step two: the email, then the code that was mailed. */
+const CODE_LENGTH = 6;
+
+/** Pane four: the email address, then the six boxes for the code that was mailed. */
 export function PairingScreen(props: {
   bridge: Bridge;
-  deviceName: string;
+  step: number;
+  steps: number;
   walk: boolean;
-  onGranted: (granted: Granted) => void;
+  email: string;
+  onEmailChange: (email: string) => void;
+  onBack: () => void;
+  onSignedIn: () => void;
 }) {
-  const { bridge, deviceName, walk, onGranted } = props;
-  const [email, setEmail] = useState(walk ? "alex@example.com" : "");
+  const { bridge, email, walk } = props;
   const [code, setCode] = useState(walk ? "123456" : "");
   const [codeSent, setCodeSent] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState("");
 
-  const sendCode = async () => {
+  const sendEmail = async () => {
     setWaiting(true);
     setProblem("");
     try {
@@ -31,70 +38,50 @@ export function PairingScreen(props: {
     }
   };
 
-  const pairDevice = async () => {
-    setWaiting(true);
-    setProblem("");
-    try {
-      onGranted(await pair(bridge, { email, code, deviceName }));
-    } catch (error) {
-      setProblem(String(error));
-      setWaiting(false);
-    }
+  const giveCode = () => {
+    sendCode(bridge, { email, code });
+    props.onSignedIn();
   };
 
-  // Walk mode: send the code, then pair, 2.5 s apart. Each runs once.
-  const walked = useRef({ send: false, pair: false });
-  const walkSend = useRef(sendCode);
-  walkSend.current = sendCode;
-  const walkPair = useRef(pairDevice);
-  walkPair.current = pairDevice;
-  useEffect(() => {
-    if (!walk) return;
-    if (!codeSent && !walked.current.send) {
-      walked.current.send = true;
-      const timer = setTimeout(() => walkSend.current(), 2500);
-      return () => clearTimeout(timer);
-    }
-    if (codeSent && !walked.current.pair) {
-      walked.current.pair = true;
-      const timer = setTimeout(() => walkPair.current(), 2500);
-      return () => clearTimeout(timer);
-    }
-  }, [walk, codeSent]);
+  // Walk mode: send the code, then give it, 2 s apart.
+  useWalk(walk, codeSent ? "code" : "email", codeSent ? giveCode : sendEmail);
+
+  if (codeSent) {
+    return (
+      <SetupPane
+        step={props.step}
+        steps={props.steps}
+        symbol={Envelope}
+        title="Enter your code"
+        lead={`We sent a code to ${email}.`}
+        onBack={() => setCodeSent(false)}
+        continueOff={code.length < CODE_LENGTH}
+        onContinue={giveCode}
+      >
+        <Code length={CODE_LENGTH} value={code} onValueChange={setCode} />
+      </SetupPane>
+    );
+  }
 
   return (
-    <Pane
-      step={1}
-      steps={2}
-      title={codeSent ? "Enter the code" : "Sign in with your email"}
+    <SetupPane
+      step={props.step}
+      steps={props.steps}
+      symbol={Envelope}
+      title="Sign in"
+      lead="We will email you a code."
+      onBack={props.onBack}
+      continueOff={!email.includes("@")}
+      waiting={waiting}
+      onContinue={sendEmail}
     >
       {problem && <Banner kind="error">{problem}</Banner>}
-      {codeSent ? (
-        <>
-          <Field
-            label="Code"
-            value={code}
-            onValueChange={setCode}
-            inputMode="numeric"
-            maxLength={6}
-          />
-          <Button kind="primary" block waiting={waiting} onClick={pairDevice}>
-            Pair
-          </Button>
-        </>
-      ) : (
-        <>
-          <Field
-            label="Email"
-            type="email"
-            value={email}
-            onValueChange={setEmail}
-          />
-          <Button kind="primary" block waiting={waiting} onClick={sendCode}>
-            Send code
-          </Button>
-        </>
-      )}
-    </Pane>
+      <Field
+        label="Email"
+        type="email"
+        value={email}
+        onValueChange={props.onEmailChange}
+      />
+    </SetupPane>
   );
 }

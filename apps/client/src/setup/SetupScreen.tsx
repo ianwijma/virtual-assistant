@@ -1,37 +1,238 @@
-import { Button, Field } from "@heem/ui";
+import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
+import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import {
+  ChoiceCard,
+  Field,
+  List,
+  Loader,
+  RadioGroup,
+  Row,
+  Select,
+} from "@heem/ui";
 import { useEffect, useState } from "react";
-import { Pane } from "./Pane";
+import { DevicePane } from "./DevicePane";
+import { PairingScreen } from "./PairingScreen";
+import { SetupPane } from "./Pane";
+import { type FoundServer, findServers } from "./serverSearch";
+import { useWalk } from "./useWalk";
 
-/** Step one: where the server is and what this device is called. */
+const STEPS = 5;
+
+// English is the only language at first.
+const LANGUAGES = [{ value: "en", label: "English" }];
+
+type Pane = "welcome" | "server" | "kind" | "signin" | "device";
+
+/** The five panes of setting up a device, one after the other. */
 export function SetupScreen(props: {
+  bridge: Bridge;
   walk: boolean;
-  onContinue: (deviceName: string) => void;
+  onGranted: (granted: Granted) => void;
 }) {
-  const [serverAddress, setServerAddress] = useState("heem.local");
-  const [deviceName, setDeviceName] = useState("Desk");
-  const { walk, onContinue } = props;
+  const { bridge, walk, onGranted } = props;
+  const [pane, setPane] = useState<Pane>("welcome");
+  const [language, setLanguage] = useState("en");
+  const [serverAddress, setServerAddress] = useState("");
+  const [kind, setKind] = useState<DeviceKind>("personal");
+  const [email, setEmail] = useState(walk ? "alex@example.com" : "");
+
+  if (pane === "welcome") {
+    return (
+      <Welcome
+        language={language}
+        onLanguageChange={setLanguage}
+        walk={walk}
+        onContinue={() => setPane("server")}
+      />
+    );
+  }
+  if (pane === "server") {
+    return (
+      <ServerPane
+        walk={walk}
+        address={serverAddress}
+        onAddressChange={setServerAddress}
+        onBack={() => setPane("welcome")}
+        onContinue={() => setPane("kind")}
+      />
+    );
+  }
+  if (pane === "kind") {
+    return (
+      <KindPane
+        walk={walk}
+        kind={kind}
+        onKindChange={setKind}
+        onBack={() => setPane("server")}
+        onContinue={() => setPane("signin")}
+      />
+    );
+  }
+  if (pane === "signin") {
+    return (
+      <PairingScreen
+        bridge={bridge}
+        step={3}
+        steps={STEPS}
+        walk={walk}
+        email={email}
+        onEmailChange={setEmail}
+        onBack={() => setPane("kind")}
+        onSignedIn={() => setPane("device")}
+      />
+    );
+  }
+  return (
+    <DevicePane
+      bridge={bridge}
+      step={4}
+      steps={STEPS}
+      walk={walk}
+      kind={kind}
+      onBack={() => setPane("signin")}
+      onGranted={onGranted}
+    />
+  );
+}
+
+/** Pane one: a welcome, where the language is chosen. */
+function Welcome(props: {
+  language: string;
+  onLanguageChange: (language: string) => void;
+  walk: boolean;
+  onContinue: () => void;
+}) {
+  useWalk(props.walk, "welcome", props.onContinue);
+  return (
+    <SetupPane
+      step={0}
+      steps={STEPS}
+      symbol={HandWaving}
+      title="Hello"
+      lead="I am your home's assistant. Let us begin."
+      continueLabel="Get started"
+      onContinue={props.onContinue}
+    >
+      <Select
+        label="Language"
+        options={LANGUAGES}
+        value={props.language}
+        onValueChange={props.onLanguageChange}
+      />
+    </SetupPane>
+  );
+}
+
+/** Pane two: the servers found on the network, or a typed address. */
+function ServerPane(props: {
+  walk: boolean;
+  address: string;
+  onAddressChange: (address: string) => void;
+  onBack: () => void;
+  onContinue: () => void;
+}) {
+  const { walk, address, onAddressChange } = props;
+  const [found, setFound] = useState<FoundServer[] | null>(null);
+  const [typing, setTyping] = useState(false);
 
   useEffect(() => {
-    if (!walk) return;
-    const timer = setTimeout(() => onContinue("Desk"), 2500);
-    return () => clearTimeout(timer);
-  }, [walk, onContinue]);
+    let current = true;
+    findServers().then((servers) => {
+      if (!current) return;
+      setFound(servers);
+      // Walk mode picks the first server found.
+      if (walk && servers[0]) onAddressChange(servers[0].address);
+    });
+    return () => {
+      current = false;
+    };
+  }, [walk, onAddressChange]);
+
+  const typed = typing || (found !== null && found.length === 0);
+  useWalk(walk, address ? "chosen" : null, props.onContinue);
 
   return (
-    <Pane step={0} steps={2} title="Set up this device">
-      <Field
-        label="Server address"
-        value={serverAddress}
-        onValueChange={setServerAddress}
-      />
-      <Field
-        label="Device name"
-        value={deviceName}
-        onValueChange={setDeviceName}
-      />
-      <Button kind="primary" block onClick={() => onContinue(deviceName)}>
-        Continue
-      </Button>
-    </Pane>
+    <SetupPane
+      step={1}
+      steps={STEPS}
+      symbol={HardDrives}
+      title="Find your home server"
+      lead="Choose the server this device joins."
+      onBack={props.onBack}
+      continueOff={address.trim() === ""}
+      onContinue={props.onContinue}
+      quietLink={
+        found === null
+          ? undefined
+          : {
+              label: typed ? "Show the servers found" : "Type the address",
+              onClick: () => setTyping(!typed),
+            }
+      }
+    >
+      {found === null ? (
+        <div className="flex items-center justify-center gap-2 text-text-2">
+          <Loader /> Looking for servers
+        </div>
+      ) : typed ? (
+        <Field
+          label="Server address"
+          value={address}
+          onValueChange={onAddressChange}
+        />
+      ) : (
+        <List kind="inset">
+          {found.map((server) => (
+            <Row
+              key={server.address}
+              title={server.householdName}
+              description={server.address}
+              selected={server.address === address}
+              onClick={() => onAddressChange(server.address)}
+            />
+          ))}
+        </List>
+      )}
+    </SetupPane>
+  );
+}
+
+/** Pane three: a personal or a household device. */
+function KindPane(props: {
+  walk: boolean;
+  kind: DeviceKind;
+  onKindChange: (kind: DeviceKind) => void;
+  onBack: () => void;
+  onContinue: () => void;
+}) {
+  useWalk(props.walk, "kind", props.onContinue);
+  return (
+    <SetupPane
+      step={2}
+      steps={STEPS}
+      symbol={Users}
+      title="Whose device is this?"
+      lead="You can change this later."
+      onBack={props.onBack}
+      onContinue={props.onContinue}
+    >
+      <RadioGroup
+        value={props.kind}
+        onValueChange={(value) => props.onKindChange(value as DeviceKind)}
+        aria-label="Whose device is this?"
+        className="flex flex-col gap-2"
+      >
+        <ChoiceCard
+          value="personal"
+          title="Personal"
+          description="My phone. My notifications and assistants."
+        />
+        <ChoiceCard
+          value="household"
+          title="Household"
+          description="Shared by the family. Anyone can use it."
+        />
+      </RadioGroup>
+    </SetupPane>
   );
 }
