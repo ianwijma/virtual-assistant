@@ -21,3 +21,4 @@ futures.workspace = true
 heem-core.workspace = true
 heem-protocol.workspace = true
 hound.workspace = true
+sherpa-onnx.workspace = true
