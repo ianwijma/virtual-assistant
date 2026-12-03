@@ -142,10 +142,10 @@ the owner.
     on this device or on another, as the design already said. [timers],
     [visual lists and timers]
 
-15. Reading: an admin's own assistant can be a guest assistant, like a
-    household assistant. The server looks at the owner's role at the
-    moment a guest talks, so it stops when the owner is no longer an
-    admin. [assistants]
+15. Reading: an admin's own assistant is a personal assistant like any
+    other. It answers only the admin unless they share it with the
+    household, and it is never a guest assistant. Only a household
+    assistant can be a guest assistant. [assistants]
 
 ## 1. Now
 

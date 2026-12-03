@@ -12,9 +12,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
-use heem_core::ports::permission::{Actor, Role};
+use heem_core::ports::permission::Actor;
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
 use heem_protocol::ids::{AssistantId, PersonId};
@@ -49,12 +48,6 @@ pub(crate) const GUESTS_REFUSED_SENTENCE: &str = "Sorry, I only help people who 
 /// that is not shared.
 pub(crate) const NOT_SHARED_SENTENCE: &str = "Sorry, this assistant is not shared with you.";
 
-/// Looks up what a person may do in the household, as it is right now.
-pub trait PersonRoles: Send + Sync {
-    /// The person's role, or `None` when the person is unknown or removed.
-    fn role_of(&self, person: &PersonId) -> Result<Option<Role>, PortError>;
-}
-
 /// Where a turn's messages to the device go, as they happen.
 pub trait ReplySink: Send + Sync {
     /// Send an envelope to the device. Its `id` is a placeholder: the connection
@@ -83,7 +76,6 @@ pub struct Conversations {
     assistants: Arc<AssistantStore>,
     providers: AiProviders,
     gateway: Arc<Gateway>,
-    person_roles: Arc<dyn PersonRoles>,
     store: ConversationStore,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -96,13 +88,11 @@ impl Conversations {
         assistants: Arc<AssistantStore>,
         providers: AiProviders,
         gateway: Arc<Gateway>,
-        person_roles: Arc<dyn PersonRoles>,
     ) -> Self {
         Self {
             assistants,
             providers,
             gateway,
-            person_roles,
             store: ConversationStore::new(db, clock),
             locks: Mutex::new(HashMap::new()),
         }
