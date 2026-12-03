@@ -9,7 +9,8 @@ const walk = new URLSearchParams(location.search).has("walk");
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
-    <div className="light min-h-screen bg-bg text-text">
+    // No `light` or `dark` class: the tokens follow the device's appearance.
+    <div className="min-h-screen bg-bg text-text">
       <ReducedMotionProvider reduced={false}>
         <HeemIconProvider>
           <App walk={walk} />

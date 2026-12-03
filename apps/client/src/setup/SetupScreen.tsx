@@ -14,7 +14,7 @@ import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
 import { type FoundServer, findServers } from "./serverSearch";
-import { useWalk } from "./useWalk";
+import { useWalk, walkVariant } from "./useWalk";
 
 const STEPS = 5;
 
@@ -33,7 +33,10 @@ export function SetupScreen(props: {
   const [pane, setPane] = useState<Pane>("welcome");
   const [language, setLanguage] = useState("en");
   const [serverAddress, setServerAddress] = useState("");
-  const [kind, setKind] = useState<DeviceKind>("personal");
+  // The household walk chooses a household device.
+  const [kind, setKind] = useState<DeviceKind>(
+    walkVariant === "household" ? "household" : "personal",
+  );
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
 
   if (pane === "welcome") {

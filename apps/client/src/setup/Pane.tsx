@@ -46,7 +46,8 @@ export function SetupPane(props: {
   continueLabel?: string;
   continueOff?: boolean;
   waiting?: boolean;
-  onContinue: () => void;
+  /** Left out: the pane has no Continue button. */
+  onContinue?: () => void;
   quietLink?: { label: string; onClick: () => void };
 }) {
   return (
@@ -75,16 +76,18 @@ export function SetupPane(props: {
               {props.quietLink.label}
             </Link>
           ) : null}
-          <Button
-            kind="primary"
-            size="large"
-            block
-            waiting={props.waiting}
-            disabled={props.continueOff}
-            onClick={props.onContinue}
-          >
-            {props.continueLabel ?? "Continue"}
-          </Button>
+          {props.onContinue ? (
+            <Button
+              kind="primary"
+              size="large"
+              block
+              waiting={props.waiting}
+              disabled={props.continueOff}
+              onClick={props.onContinue}
+            >
+              {props.continueLabel ?? "Continue"}
+            </Button>
+          ) : null}
         </Glass>
       </div>
     </Backdrop>

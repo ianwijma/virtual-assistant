@@ -1,6 +1,6 @@
 import { Desktop } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
-import { Banner, Field, Setting, Surface, Toggle } from "@heem/ui";
+import { Banner, Field, Loader, Setting, Surface, Toggle } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
@@ -62,12 +62,11 @@ export function DevicePane(props: {
         steps={props.steps}
         symbol={Desktop}
         title="Waiting for approval"
-        lead="An admin sees this device's name and room and can approve it."
-        continueOff
-        waiting
-        onContinue={() => {}}
+        lead="An admin of the household approves this device."
       >
-        <span />
+        <div className="flex items-center justify-center text-text-2">
+          <Loader />
+        </div>
       </SetupPane>
     );
   }
