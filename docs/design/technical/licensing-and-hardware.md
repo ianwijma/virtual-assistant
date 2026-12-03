@@ -85,6 +85,10 @@ sold. See [speech to text](voice/speech-to-text.md) and
 | `ort` and ONNX Runtime | MIT or Apache-2.0; MIT | Run the Piper and Kokoro voice files; one copy of ONNX Runtime, the one sherpa-onnx brings |
 | espeak-ng | GPL-3.0-or-later, with its data | Makes the phonemes for Piper and Kokoro. Built from source in our build; its sources must ship |
 
+- **The espeak-ng sources ship with each release.** The release holds the
+  espeak-ng 1.52.0 source archive and the built `espeak-ng-data` next to
+  the server, as GPLv3 asks. See
+  [text to speech](voice/text-to-speech.md#local-voices).
 - **The default model and voice are downloaded, not bundled.** The
   server downloads them when it is first set up, with their attribution
   shown. This keeps the package small and lets the set-up suggest or

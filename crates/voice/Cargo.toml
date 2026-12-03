@@ -8,3 +8,30 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Microphone and speaker through cpal. Off by default: the server does not need
+# it, and CI has no ALSA headers.
+device-sound = ["dep:cpal"]
+
+[dependencies]
+async-trait.workspace = true
+cpal = { workspace = true, optional = true }
+futures.workspace = true
+heem-core.workspace = true
+heem-protocol.workspace = true
+hound.workspace = true
+ort.workspace = true
+# Only here to switch off ort-sys's own linking (see the root Cargo.toml).
+ort-sys.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sherpa-onnx.workspace = true
+
+[build-dependencies]
+cmake.workspace = true
+sha2.workspace = true
+
+# ort-sys is used only for its feature, which no code names.
+[package.metadata.cargo-shear]
+ignored = ["ort-sys"]
