@@ -62,7 +62,6 @@ export async function register(
     kind: DeviceKind;
     deviceName: string;
     room?: string;
-    microphone: boolean;
   },
 ): Promise<Registered> {
   const answer = await bridge.request("signin.register", {
@@ -73,7 +72,8 @@ export async function register(
       screen: true,
       character: "live",
       text_input: true,
-      microphone: entry.microphone,
+      // Found later, when a person starts talking.
+      microphone: false,
       speaker: false,
       wake_word_on_device: false,
       media: false,
@@ -110,7 +110,6 @@ export async function pair(
     kind: entry.kind ?? "personal",
     deviceName: entry.deviceName,
     room: entry.room,
-    microphone: false,
   });
   if (registered.state === "waiting")
     throw new Error("The device waits for approval");

@@ -62,7 +62,6 @@ test("a household device waits and is not granted", async () => {
   const registered = await register(bridge, {
     kind: "household",
     deviceName: "Hall",
-    microphone: false,
   });
   expect(registered.state).toBe("waiting");
 });

@@ -1,13 +1,15 @@
 import { Desktop } from "@heem/assets/icons";
 import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
-import { Banner, Field, Loader, Setting, Surface, Toggle } from "@heem/ui";
+import { Banner, Field, Loader } from "@heem/ui";
 import { useEffect, useState } from "react";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
-import { useWalk } from "./useWalk";
+import { RoomField } from "./RoomField";
+import { findRooms } from "./rooms";
+import { useWalk, walkVariant } from "./useWalk";
 
 /**
- * The last pane: the device's name, its room and the microphone. Continue
+ * The last pane: the device's name and its room. Continue
  * registers the device. A household device may then wait for an admin.
  */
 export function DevicePane(props: {
@@ -21,9 +23,17 @@ export function DevicePane(props: {
 }) {
   const { bridge, walk } = props;
   const [deviceName, setDeviceName] = useState(walk ? "Desk" : "");
-  // There is no list of rooms yet, so the room is typed.
-  const [room, setRoom] = useState(walk ? "Living room" : "");
-  const [microphone, setMicrophone] = useState(false);
+  // The `rooms` walk stays on this pane with the suggestions open.
+  const roomsWalk = walk && walkVariant === "rooms";
+  const [room, setRoom] = useState(walk && !roomsWalk ? "Living room" : "");
+  const [rooms, setRooms] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    findRooms().then((found) => current && setRooms(found));
+    return () => {
+      current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState(false);
   const [problem, setProblem] = useState("");
@@ -35,8 +45,7 @@ export function DevicePane(props: {
       const registered = await register(bridge, {
         kind: props.kind,
         deviceName,
-        room,
-        microphone,
+        room: room.trim(),
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
       else setApproval(true);
@@ -53,7 +62,7 @@ export function DevicePane(props: {
     return bridge.on("signin.granted", (granted) => onGranted(granted));
   }, [approval, bridge, onGranted]);
 
-  useWalk(walk, "device", finish);
+  useWalk(walk, roomsWalk ? null : "device", finish);
 
   if (approval) {
     return (
@@ -89,19 +98,12 @@ export function DevicePane(props: {
         value={deviceName}
         onValueChange={setDeviceName}
       />
-      <Field label="Room" value={room} onValueChange={setRoom} />
-      <Surface level={2}>
-        <Setting
-          title="Microphone"
-          description="Lets you talk to the assistant."
-        >
-          <Toggle
-            aria-label="Microphone"
-            checked={microphone}
-            onCheckedChange={setMicrophone}
-          />
-        </Setting>
-      </Surface>
+      <RoomField
+        rooms={rooms}
+        value={room}
+        onValueChange={setRoom}
+        openAtStart={roomsWalk}
+      />
     </SetupPane>
   );
 }
