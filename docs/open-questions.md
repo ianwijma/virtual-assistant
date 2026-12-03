@@ -180,9 +180,43 @@ the owner.
 21. Reading: "ideally all the models come with everywhere ... I don't
     think we need accessory bags, just the figures" means the packages
     that come with the figures hold just the figures, the first kind of
-    each, with no accessory (the bee without its crown and flower). The
-    other choices come with the options in step 5 of the build.
+    each, with no accessory (the bee without its crown and flower), shown
+    by default; whether the accessory meshes stay in the file is
+    question 22. The other choices come with the options in step 5 of the
+    build.
     [figure data]
+
+22. Do the packages that come with the app also leave out the accessory
+    meshes, such as the bee's crown and flower, or do the meshes stay in
+    the `.vrm` and get hidden at load?
+    Suggested answer: they stay in the file, and the parts the default
+    choice does not show are hidden at load, as the options section of
+    figure data describes. This refines the reading in 21.
+    (from S7 Figure) [figure data]
+
+23. What does a driver's `follow.lag` measure? The code in
+    `crates/figure/src/drivers.rs` turns it into a delay of the follower
+    behind the beat.
+    Suggested answer: a fraction of one beat, so 0.25 trails the beat by a
+    quarter of its cycle. The beat driver's own `lag` is another number:
+    radians of delay for each further bone in its list.
+    (from S7 Figure) [figure data]
+
+24. How is a beat driver's value worked out, and how do several drivers
+    on one bone combine?
+    Suggested answer: as the code does it. A bone's angle in degrees is
+    the driver's value × (the centre + the amplitude × the cosine of the
+    beat), where the beat is 2π × the rate × the time in seconds, less the
+    bone's `lag` times its place in the list. Drivers on one bone turn it
+    one after the other, in the order the manifest lists them, each turn
+    laid on the bone's rest rotation, so the angles add up for the same
+    axis.
+    (from S7 Figure) [figure data]
+
+25. Does a driver skip a bone that a spring owns?
+    Suggested answer: not now; no first figure has a bone with both. A
+    check or a rule comes when a figure needs it.
+    (from S7 Figure) [figure standards]
 
 ## 1. Now
 

@@ -418,4 +418,22 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- Do the packages that come with the app also leave out the accessory
+  meshes, such as the bee's crown and flower, or do the meshes stay in
+  the `.vrm` and get hidden at load?
+  Suggested answer: they stay in the file, and the parts the default
+  choice does not show are hidden at load, as the options section above
+  describes. This refines the reading under "The packages that come with
+  the figures".
+- What does a driver's `follow.lag` measure?
+  Suggested answer: a fraction of one beat, so 0.25 trails the beat by a
+  quarter of its cycle. The beat driver's own `lag` is another number:
+  radians of delay for each further bone in its list.
+- How is a beat driver's value worked out, and how do several drivers on
+  one bone combine?
+  Suggested answer: as the code does it. A bone's angle in degrees is the
+  driver's value × (the centre + the amplitude × the cosine of the beat),
+  where the beat is 2π × the rate × the time in seconds, less the bone's
+  `lag` times its place in the list. Drivers on one bone turn it one after
+  the other, in the order the manifest lists them, each turn laid on the
+  bone's rest rotation, so the angles add up for the same axis.
