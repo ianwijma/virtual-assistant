@@ -144,6 +144,31 @@ impl Identity {
         })
     }
 
+    /// Undo [`Self::register_device_with_invite`]: revoke the device and give the
+    /// invite its use back, in one transaction.
+    pub fn undo_device_with_invite(
+        &self,
+        id: &DeviceId,
+        invite: Option<&str>,
+    ) -> Result<(), PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|c| {
+            let tx = c.transaction()?;
+            let revoked = tx.execute(
+                "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
+                params![id.0, now],
+            )?;
+            if let (Some(code), true) = (invite, revoked > 0) {
+                tx.execute(
+                    "UPDATE device_invites SET devices_added = devices_added - 1
+                     WHERE invite_code = ?1 AND devices_added > 0",
+                    [code],
+                )?;
+            }
+            tx.commit()
+        })
+    }
+
     /// The device that holds this credential. `None` when it is unknown, revoked,
     /// or belongs to a person who was removed.
     pub fn device_by_credential(

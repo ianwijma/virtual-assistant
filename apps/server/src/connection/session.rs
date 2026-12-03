@@ -27,6 +27,7 @@ use heem_protocol::signin::{
 };
 use heem_protocol::sync::{Follow, Push, ReadTo};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId};
@@ -472,7 +473,7 @@ impl Session {
         re: MessageId,
         account: SetupMailAccount,
     ) -> Result<(), PortError> {
-        let lock = self.state.setup_lock.clone();
+        let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
         if !self.setup_open().await? {
             self.refuse_setup(re);
@@ -502,7 +503,7 @@ impl Session {
         re: MessageId,
         household: SetupHousehold,
     ) -> Result<(), PortError> {
-        let lock = self.state.setup_lock.clone();
+        let lock = self.state.write_lock.clone();
         let name = {
             let _held = lock.lock().await;
             if !self.setup_open().await? {
@@ -545,7 +546,17 @@ impl Session {
                 );
                 return Ok(());
             };
-            let code = self.state.sign_in_codes.issue(&email);
+            let Some(code) = self.state.sign_in_codes.issue(&email) else {
+                tracing::warn!("a sign-in code could not be made: too many codes are waiting");
+                self.reply(
+                    re,
+                    &SetupRefused {
+                        reason: SetupRefusedReason::MailFailed,
+                        detail: Some("too many sign-in codes are waiting".to_string()),
+                    },
+                );
+                return Ok(());
+            };
             match send_sign_in_code(&account, &email, &code).await {
                 Ok(()) => self.reply(re, &CodeSent {}),
                 Err(error) => self.reply(
@@ -567,14 +578,18 @@ impl Session {
             .is_some_and(|person| !person.removed);
         if known {
             match self.mail_account() {
-                Some(account) => {
-                    let code = self.state.sign_in_codes.issue(&email);
-                    tokio::spawn(async move {
-                        if let Err(error) = send_sign_in_code(&account, &email, &code).await {
-                            tracing::warn!("a sign-in code could not be mailed: {error}");
-                        }
-                    });
-                }
+                Some(account) => match self.state.sign_in_codes.issue(&email) {
+                    Some(code) => {
+                        tokio::spawn(async move {
+                            if let Err(error) = send_sign_in_code(&account, &email, &code).await {
+                                tracing::warn!("a sign-in code could not be mailed: {error}");
+                            }
+                        });
+                    }
+                    None => tracing::warn!(
+                        "a sign-in code could not be mailed: too many codes are waiting"
+                    ),
+                },
                 None => tracing::warn!("a sign-in code could not be mailed: no mail account"),
             }
         } else {
@@ -593,7 +608,7 @@ impl Session {
         self.confirmed_email = None;
         self.invite = None;
         let email = normalize_email(&code.email);
-        let lock = self.state.setup_lock.clone();
+        let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
         if let Err(reason) = self.state.sign_in_codes.check(&email, &code.code) {
             self.reply(re, &Refused { reason });
@@ -721,12 +736,9 @@ impl Session {
         re: MessageId,
         invite: InvitePerson,
     ) -> Result<(), PortError> {
-        if !self
-            .allowed(re, "people", Risk::Change, Owner::Household)
-            .await?
-        {
+        let Some(_held) = self.lock_allowed(re, "people", Owner::Household).await? else {
             return Ok(());
-        }
+        };
         let person = self
             .state
             .identity
@@ -748,29 +760,29 @@ impl Session {
     }
 
     async fn on_approve(&mut self, re: MessageId, approve: ApproveDevice) -> Result<(), PortError> {
-        if !self
-            .allowed(re, "devices", Risk::Change, Owner::Household)
-            .await?
-        {
-            return Ok(());
-        }
-        let Some(request) = self.state.waiting_devices.remove(&approve.device) else {
-            self.deny(re, "that device is not waiting for approval");
-            return Ok(());
+        let (request, credential) = {
+            let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
+                return Ok(());
+            };
+            let Some(request) = self.state.waiting_devices.remove(&approve.device) else {
+                self.deny(re, "that device is not waiting for approval");
+                return Ok(());
+            };
+            // The invite is checked again, counted and the device stored in one transaction.
+            let credential = self.state.identity.register_device_with_invite(
+                NewDevice {
+                    id: request.device.clone(),
+                    kind: DeviceKind::Household,
+                    person: None,
+                    name: request.name.clone(),
+                    room: request.room.clone(),
+                    capabilities: request.capabilities.clone(),
+                },
+                request.invite.as_deref(),
+            )?;
+            (request, credential)
         };
-        // The invite is checked again, counted and the device stored in one transaction.
-        let Some(credential) = self.state.identity.register_device_with_invite(
-            NewDevice {
-                id: request.device.clone(),
-                kind: DeviceKind::Household,
-                person: None,
-                name: request.name,
-                room: request.room,
-                capabilities: request.capabilities,
-            },
-            request.invite.as_deref(),
-        )?
-        else {
+        let Some(credential) = credential else {
             let _ = request.connection.send(Command::Refuse {
                 device: request.device,
                 reason: RefusedReason::Expired,
@@ -779,50 +791,95 @@ impl Session {
             self.deny(re, "the invite of this device no longer works");
             return Ok(());
         };
-        let _ = request.connection.send(Command::Granted {
+        let sent = request.connection.send(Command::Granted {
             message: Granted {
                 credential,
-                device: request.device,
+                device: request.device.clone(),
                 person: None,
             },
             re: request.register_message,
         });
+        if sent.is_err() {
+            // The waiting connection closed in the meantime: undo the registration.
+            // (A connection that closes after the send is handled by the grant
+            // command itself, which revokes a device nobody waits as.)
+            let lock = self.state.write_lock.clone();
+            let _held = lock.lock().await;
+            self.state
+                .identity
+                .undo_device_with_invite(&request.device, request.invite.as_deref())?;
+            self.deny(re, "the device is no longer waiting");
+            return Ok(());
+        }
         self.reply(re, &DeviceDone {});
         Ok(())
     }
 
     async fn on_revoke(&mut self, re: MessageId, revoke: RevokeDevice) -> Result<(), PortError> {
-        let device = self.state.identity.device_by_id(&revoke.device)?;
-        // A person may remove their own device; anything else is for an admin.
-        let owner = match device.as_ref().and_then(|device| device.person.clone()) {
-            Some(person) => Owner::Person(person),
-            None => Owner::Household,
-        };
-        if let Decision::Deny { reason } = self.decide("devices", Risk::Change, owner).await? {
-            self.deny(re, &reason);
-            return Ok(());
-        }
-        if device.is_some() {
-            {
-                // Under the set-up lock, so a set-up write that passed its device check
-                // finishes before the revoke is acknowledged.
-                let lock = self.state.setup_lock.clone();
-                let _held = lock.lock().await;
-                self.state.identity.revoke_device(&revoke.device)?;
+        let waiting = {
+            let Some(_held) = self.lock_writes().await? else {
+                return Ok(());
+            };
+            let device = self.state.identity.device_by_id(&revoke.device)?;
+            // A person may remove their own device; anything else is for an admin.
+            let owner = match device.as_ref().and_then(|device| device.person.clone()) {
+                Some(person) => Owner::Person(person),
+                None => Owner::Household,
+            };
+            if let Decision::Deny { reason } = self.decide("devices", Risk::Change, owner).await? {
+                self.deny(re, &reason);
+                return Ok(());
             }
-            self.state.connections.close_device(&revoke.device);
-        } else if let Some(request) = self.state.waiting_devices.remove(&revoke.device) {
-            let _ = request.connection.send(Command::Refuse {
-                device: request.device,
-                reason: RefusedReason::NotApproved,
-                re: request.register_message,
-            });
-        } else {
-            self.deny(re, "there is no such device");
-            return Ok(());
+            if device.is_some() {
+                self.state.identity.revoke_device(&revoke.device)?;
+                None
+            } else if let Some(request) = self.state.waiting_devices.remove(&revoke.device) {
+                Some(request)
+            } else {
+                self.deny(re, "there is no such device");
+                return Ok(());
+            }
+        };
+        // The lock is released: now the other connections are told.
+        match waiting {
+            Some(request) => {
+                let _ = request.connection.send(Command::Refuse {
+                    device: request.device,
+                    reason: RefusedReason::NotApproved,
+                    re: request.register_message,
+                });
+            }
+            None => self.state.connections.close_device(&revoke.device),
         }
         self.reply(re, &DeviceDone {});
         Ok(())
+    }
+
+    /// Take the write lock, then check that this connection's device is still
+    /// active. `None` when it is not: the connection is closing and nothing is written.
+    async fn lock_writes(&mut self) -> Result<Option<OwnedMutexGuard<()>>, PortError> {
+        let guard = self.state.write_lock.clone().lock_owned().await;
+        if !self.still_active()? {
+            return Ok(None);
+        }
+        Ok(Some(guard))
+    }
+
+    /// [`Self::lock_writes`], then check the permission under the lock too. `None`
+    /// when the device is gone or not allowed (`permission.denied` is answered then).
+    async fn lock_allowed(
+        &mut self,
+        re: MessageId,
+        area: &str,
+        owner: Owner,
+    ) -> Result<Option<OwnedMutexGuard<()>>, PortError> {
+        let Some(guard) = self.lock_writes().await? else {
+            return Ok(None);
+        };
+        if !self.allowed(re, area, Risk::Change, owner).await? {
+            return Ok(None);
+        }
+        Ok(Some(guard))
     }
 
     async fn on_invite_create(
@@ -830,12 +887,9 @@ impl Session {
         re: MessageId,
         create: CreateDeviceInvite,
     ) -> Result<(), PortError> {
-        if !self
-            .allowed(re, "devices", Risk::Change, Owner::Household)
-            .await?
-        {
+        let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
             return Ok(());
-        }
+        };
         let Some(person) = self
             .principal
             .as_ref()
@@ -863,12 +917,9 @@ impl Session {
         re: MessageId,
         withdraw: WithdrawDeviceInvite,
     ) -> Result<(), PortError> {
-        if !self
-            .allowed(re, "devices", Risk::Change, Owner::Household)
-            .await?
-        {
+        let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
             return Ok(());
-        }
+        };
         self.state.device_invites.withdraw(&withdraw.code)?;
         self.reply(re, &DeviceDone {});
         Ok(())
