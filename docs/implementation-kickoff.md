@@ -54,7 +54,8 @@ A goal that says "by the rules" means these.
    carry on. Ask the owner through the question input only when you
    cannot go further without the answer.
 8. **Work in parts.** Open small pull requests into `develop`, often.
-   Each one is reviewed by Astra and fixed, in two or three rounds,
+   Each one is reviewed by Astra, or by Claude Sonnet or Opus when
+   Astra cannot run, and fixed, in two or three rounds,
    before the owner sees it; fewer when a round finds nothing major.
    The rest follows "Commits and pull requests" in `AGENTS.md`:
    planning questions go to the open questions list, code findings to

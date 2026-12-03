@@ -178,7 +178,9 @@ or approval about how something looks or moves comes with a preview.
   request before the owner sees it. Fix the findings and have it
   reviewed again: two or three rounds. Stop earlier when a round finds
   nothing major. This holds for each pull request, also when one step
-  raises several. Fix the small findings yourself. A finding that needs a decision becomes an open
+  raises several. When Astra cannot run, for example when its usage
+  limit is reached, a Claude Sonnet or Opus review counts in its place.
+  Say in the pull request which reviewer did which round. Fix the small findings yourself. A finding that needs a decision becomes an open
   question, with a suggested answer where you are fairly sure. If the
   pull request depends on it, wait for the owner's answer before the
   merge. What remains and can wait goes into `docs/open-questions.md`
