@@ -1150,3 +1150,5 @@ points through the question input.
 | 1039 | The set-up shows no "I have no code" link, for now. Decided on 4 December 2026 | [pairing](design/technical/server/pairing.md) |
 | 1040 | The step dots become a shared component of `packages/ui`, in a small pull request by its owner. The desktop client keeps its own dots until then. Decided on 4 December 2026 | [components](design/visual/components.md) |
 | 1041 | The server answers a right sign-in code with `signin.accepted`, as decision 1001 states. The message is not in the protocol crate yet and is added in a small pull request of its own; the desktop client keeps its one-second wait until then. Decided on 4 December 2026 | [pairing](design/technical/server/pairing.md) |
+| 1042 | When Sol cannot review, a Claude Sonnet or Opus review counts in its place. Decided on 4 December 2026 | [AGENTS.md](../AGENTS.md), [implementation kick-off](implementation-kickoff.md) |
+| 1043 | The GPT reviewer is Sol (the GPT Sol model, through Codex), in place of Astra. Decided on 4 December 2026 | [AGENTS.md](../AGENTS.md), [implementation kick-off](implementation-kickoff.md) |

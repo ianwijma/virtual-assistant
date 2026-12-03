@@ -19,7 +19,7 @@ Status: agreed by the owner on 1 December 2026.
 - **Research does not hold the set-up.** The research that is left runs
   beside stages 1 and 2.
 - **Speed before polish.** Few tests, two or three review rounds by
-  Astra on each pull request before the owner sees it, and what is
+  Sol on each pull request before the owner sees it, and what is
   still open after that becomes a GitHub issue. This is the
   rule in [the repository layout](design/technical/repository.md#review-and-testing).
 
