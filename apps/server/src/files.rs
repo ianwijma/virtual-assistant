@@ -9,11 +9,25 @@ use std::path::Path;
 pub fn create_private_dir(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(path)?;
+        // A file the server creates is owned by the user the server runs as (std
+        // has no `geteuid`), so compare that owner with the folder's owner.
+        let probe = tempfile::NamedTempFile::new_in(path)?;
+        let own_uid = probe.as_file().metadata()?.uid();
+        drop(probe);
+        if std::fs::metadata(path)?.uid() != own_uid {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "the data folder {} belongs to another user; it must belong to the user the server runs as",
+                    path.display()
+                ),
+            ));
+        }
         let permissions = std::fs::metadata(path)?.permissions();
         if permissions.mode() & 0o077 != 0 {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
