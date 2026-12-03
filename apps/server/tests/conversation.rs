@@ -219,6 +219,46 @@ async fn a_second_message_continues_and_a_failure_is_told() {
 }
 
 #[tokio::test]
+async fn messages_typed_back_to_back_are_answered_in_order() {
+    let mut setup = setup(vec![
+        vec![say("one"), done(StopReason::Finished)],
+        vec![say("two"), done(StopReason::Finished)],
+    ])
+    .await;
+    for text in ["first", "second"] {
+        setup
+            .client
+            .send(&Typed {
+                assistant: setup.assistant.id.clone(),
+                text: text.to_string(),
+            })
+            .await;
+    }
+
+    let mut lines = Vec::new();
+    let mut idles = 0;
+    while idles < 2 {
+        let envelope: Envelope = setup.client.next_envelope().await.expect("still connected");
+        if let Some(Ok(text)) = envelope.decode::<VoiceText>() {
+            lines.push((text.line, text.append));
+        } else if let Some(Ok(state)) = envelope.decode::<VoiceState>()
+            && state.state == DeviceState::Idle
+        {
+            idles += 1;
+        }
+    }
+    assert_eq!(
+        lines,
+        vec![
+            (1, "first".to_string()),
+            (2, "one".to_string()),
+            (3, "second".to_string()),
+            (4, "two".to_string()),
+        ]
+    );
+}
+
+#[tokio::test]
 #[ignore = "calls OpenRouter; needs OPENROUTER_API_KEY"]
 async fn live_openrouter_adds_an_item_to_the_list() {
     let key = std::env::var("OPENROUTER_API_KEY").expect("OPENROUTER_API_KEY is set");

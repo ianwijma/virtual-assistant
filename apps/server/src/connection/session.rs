@@ -83,7 +83,12 @@ pub struct Session {
     /// A grant answered but not yet confirmed written: the device and its invite.
     pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
+    /// The typed turns still to run, taken in order by one task. Made on the first one.
+    turns: Option<UnboundedSender<PendingTurn>>,
 }
+
+/// A typed turn waiting its turn: who typed, what, and where the reply goes.
+type PendingTurn = (TurnOrigin, Typed, Arc<ConnectionSink>);
 
 impl Session {
     /// A session for a connection that has not said hello yet.
@@ -109,6 +114,7 @@ impl Session {
             waiting_device: None,
             pending_grant: None,
             sync: None,
+            turns: None,
         }
     }
 
@@ -383,9 +389,20 @@ impl Session {
             self.commands.clone(),
             self.state.connections.clone(),
         ));
-        let conversations = self.state.conversations.clone();
         let typed = typed.clone();
-        tokio::spawn(async move { conversations.typed(origin, typed, sink).await });
+        // One task per connection takes the turns one by one, so they are
+        // answered in the order they were typed.
+        let turns = self.turns.get_or_insert_with(|| {
+            let (turns, mut pending) = tokio::sync::mpsc::unbounded_channel::<PendingTurn>();
+            let conversations = self.state.conversations.clone();
+            tokio::spawn(async move {
+                while let Some((origin, typed, sink)) = pending.recv().await {
+                    conversations.typed(origin, typed, sink).await;
+                }
+            });
+            turns
+        });
+        let _ = turns.send((origin, typed, sink));
         Ok(())
     }
 
