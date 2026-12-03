@@ -73,8 +73,10 @@ const squares: Record<ButtonSize, string> = {
 };
 
 // The loader turns even with reduced motion: it is a sign of waiting.
+// The page's ring is a pseudo-element, which is not border-box: the ring is
+// the icon size plus its two borders.
 const loader =
-  "pointer-events-none absolute size-icon-sm animate-spin rounded-full border-2 border-solid " +
+  "pointer-events-none absolute size-[calc(var(--icon-sm)+4px)] animate-spin rounded-full border-2 border-solid " +
   "[animation-duration:800ms] transition-opacity duration-fast ease-standard";
 const loaderColours: Record<ButtonKind, string> = {
   default:

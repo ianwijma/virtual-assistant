@@ -54,7 +54,7 @@ export const KeyChordAndHint: Story = {
               </Cell>
             </Cells>
             <Footer />
-            <span className="type-label text-text-2">
+            <span className="font-body [font-weight:500] text-[11px] leading-[14px] tracking-[0] text-text-2">
               A footer line of hints
             </span>
           </div>

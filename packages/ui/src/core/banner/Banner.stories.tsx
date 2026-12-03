@@ -10,6 +10,9 @@ const meta: Meta<typeof Banner> = { title: "Core/Banner", component: Banner };
 export default meta;
 type Story = StoryObj<typeof Banner>;
 
+// The padding of a stage on the approved page.
+const stage = "rounded-[20px] px-[20px] pt-4 pb-[20px]";
+
 function Banners() {
   return (
     <div className="flex w-full flex-col gap-[10px]">
@@ -27,14 +30,16 @@ function Banners() {
 export const Kinds: Story = {
   render: () => (
     <div className="flex flex-col gap-6">
-      <Backdrop className="rounded-lg p-6">
+      <Backdrop className={stage}>
         <Cell caption="Edge to edge, under the top bar">
           <Banners />
         </Cell>
       </Backdrop>
-      <Surface className="p-6">
-        <Banners />
-      </Surface>
+      <Backdrop className={stage}>
+        <Surface className="p-pad">
+          <Banners />
+        </Surface>
+      </Backdrop>
     </div>
   ),
 };

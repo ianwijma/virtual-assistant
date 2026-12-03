@@ -19,7 +19,12 @@ const stills = {
 };
 
 function Stack({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-[10px]">{children}</div>;
+  return <div className="flex flex-col gap-4">{children}</div>;
+}
+
+// The page keeps a second line of room under a code with a message.
+function Spare() {
+  return <div className="min-h-[calc(var(--icon-sm)+var(--s-1))]" />;
 }
 
 export const States: Story = {
@@ -39,9 +44,11 @@ export const States: Story = {
           </Cell>
           <Cell caption="Wrong">
             <Code defaultValue="481925" error message={wrong} />
+            <Spare />
           </Cell>
           <Cell caption="Waiting while it is checked">
             <Code defaultValue="481926" waiting />
+            <Spare />
           </Cell>
         </Stack>
       </OnGlass>
@@ -52,6 +59,7 @@ export const States: Story = {
           </Cell>
           <Cell caption="Wrong">
             <Code defaultValue="481925" error message={wrong} />
+            <Spare />
           </Cell>
         </Stack>
       </OnPlain>

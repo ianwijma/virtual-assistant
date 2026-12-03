@@ -71,7 +71,9 @@ export function CellAbove({
 }) {
   return (
     <div className="flex min-w-[0] flex-col gap-1">
-      <span className="type-caption text-text-2">{caption}</span>
+      <span className="font-body [font-weight:500] text-[11px] leading-[14px] tracking-[0] text-text-2">
+        {caption}
+      </span>
       {children}
     </div>
   );

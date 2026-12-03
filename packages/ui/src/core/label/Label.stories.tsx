@@ -1,4 +1,4 @@
-import { Lock, PencilSimple } from "@heem/assets/icons";
+import { LockSimple, PencilSimple } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../button/Button";
@@ -40,7 +40,7 @@ function Labels({ all }: { all?: boolean }) {
   return (
     <div className={stack}>
       <Label>Devices</Label>
-      <Label icon={<Lock />}>For an admin</Label>
+      <Label icon={<LockSimple />}>For an admin</Label>
       {all ? <Label kind="day">Today</Label> : null}
       {all ? <Label kind="day">Yesterday</Label> : null}
       <Label kind="day">Monday 23 November</Label>
@@ -136,7 +136,7 @@ export const LightAndDarkBothDensities: Story = {
     <StoryGrid>
       <div className="flex flex-col gap-2">
         <Label>Devices</Label>
-        <Label icon={<Lock />}>For an admin</Label>
+        <Label icon={<LockSimple />}>For an admin</Label>
         <Label kind="day">Today</Label>
         <Path className="px-pad" parts={["Devices", "Kitchen tablet"]} />
         <Divider word="or" />

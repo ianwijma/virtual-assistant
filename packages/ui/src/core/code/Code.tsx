@@ -146,7 +146,7 @@ export function Code({
               className={join(
                 "grid h-[calc(var(--control-h-lg)+var(--s-1))] w-control min-w-[0] shrink grow-0 basis-auto place-items-center",
                 "rounded-md border border-solid bg-control text-text caret-accent",
-                "type-title [.compact_&]:type-heading [font-variant-numeric:tabular-nums]!",
+                "type-title [.compact_&]:type-heading tracking-[0]! [font-variant-numeric:tabular-nums]!",
                 "outline-solid outline-focus transition-[border-color,outline-color,outline-offset] duration-fast ease-standard",
                 // Wrong: a ring of 2 inside, over the border, in the danger colour.
                 error
@@ -178,7 +178,11 @@ export function Code({
       <div className="flex min-h-[calc(var(--icon-sm)+var(--s-1))] items-center">
         {waiting ? (
           <span className="type-label flex items-center gap-2 text-text-2">
-            <Loader tone="text" label="Checking" />
+            <Loader
+              tone="text"
+              label="Checking"
+              className="size-[calc(var(--icon-sm)+4px)]!"
+            />
             {waitingLabel}
           </span>
         ) : error && message ? (

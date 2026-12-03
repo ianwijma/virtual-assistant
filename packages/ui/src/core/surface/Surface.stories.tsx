@@ -35,7 +35,10 @@ function GlassSlab(props: GlassProps & { title: string; note: string }) {
 
 function Ground({ children, wall }: { children: ReactNode; wall?: boolean }) {
   const Base = wall ? Wallpaper : Backdrop;
-  return <Base className="rounded-lg p-6">{children}</Base>;
+  // The padding of a stage on the approved page.
+  return (
+    <Base className="rounded-[20px] px-[20px] pt-4 pb-[20px]">{children}</Base>
+  );
 }
 
 export const TheFourSurfaces: Story = {

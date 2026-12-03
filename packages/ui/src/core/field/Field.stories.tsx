@@ -1,4 +1,4 @@
-import { Globe, Lock } from "@heem/assets/icons";
+import { Globe, LockSimple } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { StoryGrid } from "../story/StoryGrid";
@@ -212,7 +212,7 @@ export const IconButtonUnit: Story = {
               label="Password"
               type="password"
               defaultValue="sunny-kettle-42"
-              icon={<Lock />}
+              icon={<LockSimple />}
             />
           </Cell>
           <Cell width={215} caption="Password, shown">
@@ -220,7 +220,7 @@ export const IconButtonUnit: Story = {
               label="Password"
               type="password"
               defaultValue="sunny-kettle-42"
-              icon={<Lock />}
+              icon={<LockSimple />}
               data-state="focus"
               data-reveal=""
             />
