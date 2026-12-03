@@ -159,7 +159,11 @@ the owner.
 
 18. `apps/client/src-tauri` is its own Cargo workspace, so its dependency
     versions are written there and not in the root list. May it be so?
-    Suggested answer: yes, as for `apps/glass-trial`.
+    Suggested answer: yes, as for `apps/glass-trial`. As a member of the
+    root workspace the crate would be built by the checks of `ci.yml`,
+    which install no WebKit or GTK packages; the client's own workflow
+    (pull request 69) builds and tests it, and the root licence check
+    does not cover it yet.
     (from S4 Desktop shell) [repository]
 
 19. The titles and text of set-up panes 2, 4 and 5 on the desktop are not
@@ -192,6 +196,15 @@ the owner.
     Suggested answer: yes, in a small pull request by the owner of
     `packages/ui`. S4 keeps its local dots until then.
     (from S4 Desktop shell) [components]
+
+26. The server stays silent when a sign-in code is right, so the protocol
+    has no "code accepted" answer; the desktop client waits one second
+    for a refusal before it moves on. Should the server answer a right
+    code?
+    Suggested answer: yes, a `signin.code_accepted` message in
+    `crates/protocol/src/signin.rs`, in a small pull request of its own;
+    the client keeps the one-second wait until then.
+    (from S4 Desktop shell) [pairing]
 
 ## 1. Now
 

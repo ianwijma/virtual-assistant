@@ -430,4 +430,8 @@ Assumed:
   it has taken what it needs from the trial's canvas glass.
 - `apps/client/src-tauri` is its own Cargo workspace, so its dependency
   versions are written there and not in the root list. May it be so?
-  Suggested answer: yes, as for `apps/glass-trial`.
+  Suggested answer: yes, as for `apps/glass-trial`. As a member of the
+  root workspace the crate would be built by the checks of `ci.yml`,
+  which install no WebKit or GTK packages; the client's own workflow
+  (pull request 69) builds and tests it, and the root licence check does
+  not cover it yet.

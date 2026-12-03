@@ -200,3 +200,9 @@ real homes.
   Suggested answer: it only sets the device's capability for now.
 - Does the set-up show an "I have no code" link?
   Suggested answer: left out for now.
+- The server stays silent when a sign-in code is right, so the protocol
+  has no "code accepted" answer; the desktop client waits one second for
+  a refusal before it moves on. Should the server answer a right code?
+  Suggested answer: yes, a `signin.code_accepted` message in
+  `crates/protocol/src/signin.rs`, in a small pull request of its own;
+  the client keeps the one-second wait until then.
