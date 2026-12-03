@@ -54,6 +54,10 @@ assistant, where this part works. It is to be confirmed in Rust.
   - The character's mouth follows loudness. See
     [character control](character-control.md) and
     [the research](../../../reference/tag-timing.md).
+- **The playback position is what the person has heard.** A device
+  reports `samples_played` as the samples heard, with its output delay
+  already counted, and reports `output_delay_ms` as 0. A consumer does not
+  take the delay off again.
 
 ## Local voices
 
@@ -78,6 +82,26 @@ How Piper and Kokoro are run.
   lined up with the sentence's phonemes, which gives the word a start
   time, and so a tag's place in the text becomes a time. Counting words
   is not enough: espeak-ng joins some short words into one phoneme group.
+- **A clause longer than a local voice takes at a time is cut.** Kokoro
+  is reported to take at most 510 tokens. The clause is cut at the last
+  word boundary before the limit, at a punctuation mark where there is
+  one. The parts are spoken one after the other as the same clause, and
+  the word times of a later part count on from the audio before it.
+- **The word times travel on the last chunk of a clause.** The core's
+  `SpeechChunk` carries them there: each word's place in the clause text,
+  counted in bytes, its start in milliseconds from the start of the
+  clause's audio, and where they came from (the voice, or the estimate).
+  Other chunks carry none. The core has the field; the local voices fill
+  it.
+- **The installed server finds espeak-ng's data folder** because the
+  release puts the built `espeak-ng-data` next to the server, which
+  points espeak-ng at it on start with `ESPEAK_DATA_PATH`. The espeak-ng
+  1.52.0 source archive ships with each release, as GPLv3 asks. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **Set-up offers sherpa-onnx's Kokoro export** (Apache-2.0), since its
+  voices file and token list are plain to read. The name of the node
+  that holds the durations differs between exports, so it is kept with
+  each offered voice.
 
 ## Starting point from the earlier voice assistant
 
@@ -168,12 +192,10 @@ Assumed, needing a build to confirm:
 - espeak-ng builds, and `ort` links to sherpa-onnx's ONNX Runtime, on
   ARM64. Nothing was run on ARM64.
 - Kokoro takes at most 510 tokens at a time. This is reported, not
-  checked. See the open question.
+  checked. See [Local voices](#local-voices).
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
 
 ## Open questions
 
-- How is a clause cut when it is longer than a local voice takes at a
-  time? Kokoro is reported to take at most 510 tokens. The Speech parts
-  thread needs this.
+None at the moment.
