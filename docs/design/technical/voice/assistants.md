@@ -187,6 +187,17 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
+- What is the default assistant called when set-up makes it? S6 uses the
+  placeholder "Heem".
+  Suggested answer: "Heem", which an admin can change later.
+- Which model does each AI provider start with when set-up makes the
+  default assistant? S6 leaves the field empty.
+  Suggested answer: leave it empty until the AI providers thread settles
+  the default for each provider.
+- When is the default assistant made in the first-run set-up? See [the
+  admin panel](../clients/web-admin.md#open-questions).
+  Suggested answer: a new `setup.ai_provider` message, whose save makes
+  the default assistant on the server.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

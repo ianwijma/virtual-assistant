@@ -201,3 +201,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
+- Reading: "AI provider and speech" is one pane of the first-run set-up,
+  so the five dots are welcome, mail, code, household, and AI provider
+  with speech.
+- Which languages does the welcome offer for the choice of language? No
+  list is decided; S6 offers English only.
+  Suggested answer: English only until translations exist.
+- When is the default assistant made in the first-run set-up? There is no
+  message for it; the mock makes it on the last Continue.
+  Suggested answer: a new `setup.ai_provider` message, whose save makes
+  the default assistant on the server.
