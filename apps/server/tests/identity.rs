@@ -12,7 +12,8 @@ use heem_protocol::ids::{ChangeId, LogId, Seq};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
-use heem_protocol::setup::{SetupHousehold, SetupNeeded, SetupSaved};
+use heem_protocol::assistants::AssistantsAssigned;
+use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
     WaitingForApproval,
@@ -100,12 +101,28 @@ async fn the_first_admin_sets_up_the_server() {
     assert_eq!(admin.id, person);
     assert_eq!(admin.role, Role::Admin);
 
-    // The device comes back with its credential.
+    // The admin was told its assistants right after being granted (none yet).
+    // The AI provider save makes the default assistant. The model may be empty.
+    let _: SetupSaved = client
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+        })
+        .await;
+    assert!(client.has_seen::<AssistantsAssigned>());
+
+    // The device comes back with its credential and is told its assistants.
     let mut again = TestClient::connect(&server).await;
     let welcome: Welcome = again.hello(Some(&granted.credential)).await;
     assert_eq!(welcome.device, Some(granted.device.clone()));
     assert_eq!(welcome.person, Some(person));
     assert_eq!(welcome.household_name, "Casa Test");
+    let (assigned, envelope) = again.expect::<AssistantsAssigned>().await;
+    assert_eq!(envelope.re, None);
+    assert_eq!(assigned.assistants.len(), 1);
+    assert_eq!(assigned.assistants[0].name, "Heem");
     settle(&mut again).await;
     assert!(!again.has_seen::<SetupNeeded>());
 

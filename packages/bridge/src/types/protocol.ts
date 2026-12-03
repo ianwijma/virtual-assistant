@@ -280,6 +280,24 @@ export type SetupHousehold = {
  */
 household_name: string, };
 
+export type SetupAiProvider = { 
+/**
+ * The name of the assistant.
+ */
+assistant_name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * The AI provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The model at that provider. Empty until the provider's default is set.
+ */
+model_name: string, };
+
 export type SetupSaved = Record<string, never>;
 
 export type SetupRefusedReason = "already_set_up" | "mail_failed";
@@ -377,6 +395,23 @@ export type WithdrawDeviceInvite = {
  * The invite code to withdraw.
  */
 code: string, };
+
+export type AssignedAssistant = { 
+/**
+ * The assistant's id.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the assistant.
+ */
+name: string, };
+
+export type AssistantsAssigned = { 
+/**
+ * The assistants on the device: the ones assigned to it and the ones on
+ * every device.
+ */
+assistants: Array<AssignedAssistant>, };
 
 export type PermissionDenied = { 
 /**
@@ -639,6 +674,7 @@ export type Messages = {
   "setup.needed": SetupNeeded,
   "setup.mail_account": SetupMailAccount,
   "setup.household": SetupHousehold,
+  "setup.ai_provider": SetupAiProvider,
   "setup.saved": SetupSaved,
   "setup.refused": SetupRefused,
   "people.invite": InvitePerson,
@@ -651,6 +687,7 @@ export type Messages = {
   "devices.invite_create": CreateDeviceInvite,
   "devices.invite_created": DeviceInviteCreated,
   "devices.invite_withdraw": WithdrawDeviceInvite,
+  "assistants.assigned": AssistantsAssigned,
   "permission.denied": PermissionDenied,
   "sync.push": Push,
   "sync.push_result": PushResult,

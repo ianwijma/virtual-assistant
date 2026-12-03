@@ -6,6 +6,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Decision, Owner, Risk};
 use heem_core::sync::{Positions, SyncSession};
+use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -18,8 +19,8 @@ use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
 };
 use heem_protocol::setup::{
-    MailSecurity as WireMailSecurity, SetupHousehold, SetupMailAccount, SetupNeeded, SetupRefused,
-    SetupRefusedReason, SetupSaved,
+    MailSecurity as WireMailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount,
+    SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
@@ -39,6 +40,7 @@ use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::pairing::WaitingRequest;
 use crate::pairing::codes::VALID_MS;
+use crate::setup::{DefaultAssistantChoice, make_default_assistant};
 
 /// How many wrong invite codes one connection may try.
 const MAX_INVITE_TRIES: u32 = 5;
@@ -240,7 +242,7 @@ impl Session {
                     match self.still_active() {
                         Ok(true) => {
                             self.reply(re, &message);
-                            Ok(())
+                            self.send_assistants()
                         }
                         // Revoked meanwhile: closing, and the grant is undone.
                         Ok(false) => Ok(()),
@@ -314,6 +316,11 @@ impl Session {
             SetupHousehold::TYPE => {
                 if let Some(Ok(household)) = envelope.decode::<SetupHousehold>() {
                     self.on_setup_household(re, household).await?;
+                }
+            }
+            SetupAiProvider::TYPE => {
+                if let Some(Ok(provider)) = envelope.decode::<SetupAiProvider>() {
+                    self.on_setup_ai_provider(re, provider).await?;
                 }
             }
             SignInEmail::TYPE => {
@@ -493,6 +500,26 @@ impl Session {
                 mail_account_set: self.mail_account().is_some(),
             });
         }
+        self.send_assistants()
+    }
+
+    /// Tell a device its assistants. Nothing is sent to a connection that is
+    /// not a registered device.
+    fn send_assistants(&mut self) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let assistants = self
+            .state
+            .assistants
+            .for_device(&principal.device)?
+            .into_iter()
+            .map(|assistant| AssignedAssistant {
+                assistant: assistant.id,
+                name: assistant.name,
+            })
+            .collect();
+        self.send(&AssistantsAssigned { assistants });
         Ok(())
     }
 
@@ -669,6 +696,30 @@ impl Session {
                 .rename(self.state.identity.clone())
                 .await;
         }
+        self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
+    async fn on_setup_ai_provider(
+        &mut self,
+        re: MessageId,
+        provider: SetupAiProvider,
+    ) -> Result<(), PortError> {
+        let lock = self.state.write_lock.clone();
+        let _held = lock.lock().await;
+        if !self.setup_open().await? {
+            self.refuse_setup(re);
+            return Ok(());
+        }
+        make_default_assistant(
+            &self.state.assistants,
+            DefaultAssistantChoice {
+                assistant_name: provider.assistant_name,
+                language: provider.language,
+                provider_name: provider.provider_name,
+                model_name: provider.model_name,
+            },
+        )?;
         self.reply(re, &SetupSaved {});
         Ok(())
     }
@@ -923,7 +974,7 @@ impl Session {
                 person: Some(person.id),
             },
         );
-        Ok(())
+        self.send_assistants()
     }
 
     // What an admin does

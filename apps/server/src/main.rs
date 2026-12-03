@@ -7,13 +7,16 @@ use heem_server::{ServerConfig, start};
 /// The data folder when none is given.
 const DEFAULT_DATA_DIR: &str = "/var/lib/heem";
 
-/// Read the options: `--data-dir`, `--https-port` and `--http-port`. The data
-/// folder can also come from the `HEEM_DATA_DIR` environment variable.
+/// Read the options: `--data-dir`, `--admin-dir`, `--https-port` and
+/// `--http-port`. The data folder can also come from the `HEEM_DATA_DIR`
+/// environment variable, and the admin panel's folder from `HEEM_ADMIN_DIR`.
 fn read_config(
     mut arguments: impl Iterator<Item = String>,
     data_dir_from_environment: Option<String>,
-) -> Result<ServerConfig, String> {
+    admin_dir_from_environment: Option<String>,
+) ->Result<ServerConfig, String> {
     let mut data_dir = data_dir_from_environment.map(PathBuf::from);
+    let mut admin_dir = admin_dir_from_environment.map(PathBuf::from);
     let mut https_port = 443;
     let mut http_port = 80;
     while let Some(argument) = arguments.next() {
@@ -24,6 +27,7 @@ fn read_config(
         };
         match argument.as_str() {
             "--data-dir" => data_dir = Some(PathBuf::from(value("--data-dir")?)),
+            "--admin-dir" => admin_dir = Some(PathBuf::from(value("--admin-dir")?)),
             "--https-port" => {
                 https_port = value("--https-port")?
                     .parse()
@@ -40,6 +44,7 @@ fn read_config(
     let mut config = ServerConfig::new(data_dir.unwrap_or_else(|| PathBuf::from(DEFAULT_DATA_DIR)));
     config.https_port = https_port;
     config.http_port = http_port;
+    config.admin_dir = admin_dir;
     Ok(config)
 }
 
@@ -49,6 +54,7 @@ async fn main() {
     let config = match read_config(
         std::env::args().skip(1),
         std::env::var("HEEM_DATA_DIR").ok(),
+        std::env::var("HEEM_ADMIN_DIR").ok(),
     ) {
         Ok(config) => config,
         Err(error) => {

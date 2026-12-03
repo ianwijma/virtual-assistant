@@ -6,6 +6,7 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE, HOST};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{Html, IntoResponse};
 use axum::routing::get;
+use tower_http::services::{ServeDir, ServeFile};
 
 use super::state::AppState;
 use crate::connection;
@@ -18,12 +19,21 @@ const TEST_PAGE: &str = include_str!("pages/test-page.html");
 /// is replaced by the secure address.
 const INSTALL_PAGE: &str = include_str!("pages/install-page.html");
 
-/// The routes of the HTTPS listener: the page and the `/connection` WebSocket.
+/// The routes of the HTTPS listener: the `/connection` WebSocket and the page.
+/// The page is the admin panel's build folder when the config names one (an
+/// unknown path gets its `index.html`, so the panel's own routes work), and the
+/// test page otherwise.
 pub fn https_router(state: AppState) -> Router {
-    Router::new()
-        .route("/", get(test_page))
-        .route("/connection", get(connection::upgrade))
-        .with_state(state)
+    let admin_dir = state.config.admin_dir.clone();
+    let router = Router::new().route("/connection", get(connection::upgrade));
+    let router = match admin_dir {
+        Some(dir) => {
+            let index = dir.join("index.html");
+            router.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(index)))
+        }
+        None => router.route("/", get(test_page)),
+    };
+    router.with_state(state)
 }
 
 /// The routes of the plain HTTP listener: the install page and the certificate.
