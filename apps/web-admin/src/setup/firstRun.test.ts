@@ -1,0 +1,61 @@
+import { createBridge } from "@heem/bridge";
+import { expect, test } from "vitest";
+import { createFakeAssistantInterface } from "./assistants";
+import { createFakeServerTransport } from "./fakeServer";
+import {
+  confirmCode,
+  finishSetup,
+  peopleOf,
+  requestCode,
+  saveHousehold,
+  saveMailAccount,
+  waitForSetupNeeded,
+} from "./firstRun";
+
+test("the first run goes from the welcome to the people page", async () => {
+  const bridge = createBridge(createFakeServerTransport());
+  const assistants = createFakeAssistantInterface();
+
+  expect(await waitForSetupNeeded(bridge)).toEqual({ mail_account_set: false });
+  await saveMailAccount(bridge, {
+    host: "mail.example.org",
+    port: 465,
+    security: "tls",
+    username: "heem",
+    password: "secret",
+    fromAddress: "heem@example.org",
+  });
+  await requestCode(bridge, "ada@example.org");
+  await expect(
+    confirmCode(bridge, "ada@example.org", "000000"),
+  ).rejects.toThrow("wrong");
+  await confirmCode(bridge, "ada@example.org", "123456");
+  await saveHousehold(bridge, "Lovelace");
+  const household = await finishSetup(assistants, {
+    householdName: "Lovelace",
+    adminEmail: "ada@example.org",
+    language: "en",
+    assistantName: "Heem",
+    providerName: "ollama",
+    modelName: "llama3",
+  });
+
+  expect(assistants.made()).toEqual([household.assistant]);
+  expect(household.assistant).toMatchObject({
+    assistantName: "Heem",
+    language: "en",
+    providerName: "ollama",
+    modelName: "llama3",
+    figure: "butterfly",
+    servesGuests: true,
+  });
+  expect(peopleOf(household)).toEqual([
+    {
+      name: "ada",
+      email: "ada@example.org",
+      role: "Admin",
+      assistantName: "Heem",
+    },
+  ]);
+  bridge.close();
+});

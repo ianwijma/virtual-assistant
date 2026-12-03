@@ -1,0 +1,69 @@
+import type { Icon as PhosphorIcon } from "@heem/assets/icons";
+import { Backdrop, BackLink, Button, Glass, Icon, Link, Steps } from "@heem/ui";
+import type { ReactNode } from "react";
+
+/**
+ * One step of the set-up: the dots and a back link on top, then one thick
+ * glass pane 320 wide (the compact width of the 384 pane) with a round symbol (or `top`), a title, a sentence,
+ * the body, a quiet link and Continue as the one primary button.
+ */
+export function SetupPane(props: {
+  step: number;
+  steps: number;
+  symbol: PhosphorIcon;
+  /** Replaces the round symbol. */
+  top?: ReactNode;
+  title: string;
+  lead: string;
+  children: ReactNode;
+  onBack?: () => void;
+  continueLabel?: string;
+  continueOff?: boolean;
+  waiting?: boolean;
+  onContinue: () => void;
+  quietLink?: { label: string; onClick: () => void };
+}) {
+  return (
+    <Backdrop className="flex min-h-screen flex-col">
+      <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
+        <div className="justify-self-start">
+          {props.onBack ? (
+            <BackLink onClick={props.onBack}>Back</BackLink>
+          ) : null}
+        </div>
+        <Steps count={props.steps} current={props.step} />
+        <span />
+      </div>
+      <div className="flex flex-1 items-center justify-center p-6">
+        {/* The tokens reset Tailwind's spacing scale, so the width is given in px. */}
+        <Glass thick className="flex w-[320px] max-w-full flex-col gap-4 p-6">
+          {props.top ?? (
+            <span className="flex size-12 items-center justify-center self-center rounded-full bg-accent-soft text-accent">
+              <Icon icon={props.symbol} />
+            </span>
+          )}
+          <h1 className="type-title text-center">{props.title}</h1>
+          <p className="type-body -mt-2 text-center text-text-2">
+            {props.lead}
+          </p>
+          {props.children}
+          {props.quietLink ? (
+            <Link className="self-center" onClick={props.quietLink.onClick}>
+              {props.quietLink.label}
+            </Link>
+          ) : null}
+          <Button
+            kind="primary"
+            size="large"
+            block
+            waiting={props.waiting}
+            disabled={props.continueOff}
+            onClick={props.onContinue}
+          >
+            {props.continueLabel ?? "Continue"}
+          </Button>
+        </Glass>
+      </div>
+    </Backdrop>
+  );
+}
