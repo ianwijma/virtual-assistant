@@ -4,36 +4,20 @@
 
 use std::ops::Range;
 
+use heem_core::ports::text_to_speech::{ClauseTimings, TimingSource, WordTime};
+
 use super::espeak::WordPhonemes;
 
 /// Audio quieter than this (of a full scale of 1.0) counts as silence when the
 /// timings are estimated.
 const SILENCE_AMPLITUDE: f32 = 0.01;
 
-/// Where a clause's timings come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TimingSource {
-    /// The voice's own durations, or a cloud voice's times.
-    Voice,
-    /// A guess from the text's length.
-    Estimate,
-}
-
-/// The moment one word starts.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WordTime {
-    /// Where the word starts in the clause's text, in bytes.
-    pub text_start: usize,
-    /// Where the word ends in the clause's text, in bytes.
-    pub text_end: usize,
-    /// When the word starts in the clause's audio, in milliseconds.
-    pub start_ms: u32,
-}
-
-/// The words of a clause, in order, with their start times.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ClauseTimings {
-    pub words: Vec<WordTime>,
+/// Timings without words, from `source`.
+pub fn no_timings(source: TimingSource) -> ClauseTimings {
+    ClauseTimings {
+        words: Vec::new(),
+        source,
+    }
 }
 
 /// The time of the word that holds `text_offset`, or else the first word after
@@ -115,7 +99,7 @@ pub fn align_words(
         return None;
     }
 
-    let mut timings = ClauseTimings::default();
+    let mut timings = no_timings(TimingSource::Voice);
     let mut first_char = vec![None; words.len()];
     for (index, (_, word)) in word_chars.iter().enumerate() {
         first_char[*word].get_or_insert(index);
@@ -165,6 +149,7 @@ pub fn estimate_timings(text: &str, samples: &[f32], sample_rate: u32) -> Clause
                 }
             })
             .collect(),
+        source: TimingSource::Estimate,
     }
 }
 
@@ -175,7 +160,7 @@ pub fn timings_from_character_times(
     characters: &[String],
     character_start_times_ms: &[u32],
 ) -> ClauseTimings {
-    let mut timings = ClauseTimings::default();
+    let mut timings = no_timings(TimingSource::Voice);
     let mut offset = 0usize;
     let mut open = false;
     for (character, &start_ms) in characters.iter().zip(character_start_times_ms) {
@@ -207,7 +192,7 @@ pub fn timings_from_word_times(
     words: &[String],
     start_seconds: &[f32],
 ) -> ClauseTimings {
-    let mut timings = ClauseTimings::default();
+    let mut timings = no_timings(TimingSource::Voice);
     let mut cursor = 0usize;
     for (word, &start) in words.iter().zip(start_seconds) {
         let Some(found) = text[cursor..].find(word.as_str()) else {
@@ -298,12 +283,13 @@ mod tests {
                     start_ms: 700,
                 },
             ],
+            source: TimingSource::Voice,
         };
         assert_eq!(tag_time_ms(&timings, 2), 100);
         assert_eq!(tag_time_ms(&timings, 5), 700, "between words: the next one");
         assert_eq!(tag_time_ms(&timings, 8), 700);
         assert_eq!(tag_time_ms(&timings, 40), 700, "past the end: the last one");
-        assert_eq!(tag_time_ms(&ClauseTimings::default(), 3), 0);
+        assert_eq!(tag_time_ms(&no_timings(TimingSource::Estimate), 3), 0);
     }
 
     #[test]

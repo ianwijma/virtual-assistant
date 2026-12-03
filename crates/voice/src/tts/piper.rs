@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use futures::channel::mpsc::unbounded;
 use heem_core::ports::PortError;
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{
+    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
+};
 use heem_core::ports::{Stream, boxed};
 use heem_protocol::audio::SAMPLE_RATE;
 use ort::environment::Environment;
@@ -16,7 +18,7 @@ use serde::Deserialize;
 
 use super::espeak::{phonemize, phonemize_words};
 use super::kokoro::KokoroVoice;
-use super::timings::{ClauseTimings, TimingSource, align_words, estimate_timings};
+use super::timings::{align_words, estimate_timings, no_timings};
 use super::voice_file::expose_inner_output;
 use crate::audio::{f32_to_i16, resample, to_frames};
 use crate::cancel::watch;
@@ -37,10 +39,8 @@ pub struct SpokenClause {
     /// run `^`, then each phoneme followed by a `_`, then `$`, so the first
     /// phoneme is at index 1 and phoneme number `n` (from 0) at `1 + 2 * n`.
     pub phoneme_durations_samples: Vec<u32>,
-    /// When each word starts.
+    /// When each word starts, and whether that is from the voice or a guess.
     pub timings: ClauseTimings,
-    /// Whether `timings` come from the voice or are a guess.
-    pub timing_source: TimingSource,
 }
 
 #[derive(Deserialize)]
@@ -211,19 +211,13 @@ impl PiperVoice {
                 samples: Vec::new(),
                 sample_rate: self.config.audio.sample_rate,
                 phoneme_durations_samples: Vec::new(),
-                timings: ClauseTimings::default(),
-                timing_source: TimingSource::Estimate,
+                timings: no_timings(TimingSource::Estimate),
             });
         }
         let mut spoken = self.run(ids)?;
         let aligned = self.align(text, &id_positions, &spoken);
-        (spoken.timings, spoken.timing_source) = match aligned {
-            Some(timings) => (timings, TimingSource::Voice),
-            None => (
-                estimate_timings(text, &spoken.samples, spoken.sample_rate),
-                TimingSource::Estimate,
-            ),
-        };
+        spoken.timings =
+            aligned.unwrap_or_else(|| estimate_timings(text, &spoken.samples, spoken.sample_rate));
         Ok(spoken)
     }
 
@@ -329,8 +323,7 @@ impl PiperVoice {
                 .into_iter()
                 .map(|steps| steps * SAMPLES_PER_DURATION_STEP)
                 .collect(),
-            timings: ClauseTimings::default(),
-            timing_source: TimingSource::Estimate,
+            timings: no_timings(TimingSource::Estimate),
         })
     }
 }
@@ -393,18 +386,21 @@ impl TextToSpeech for LocalTextToSpeech {
                     }
                     // A clause that fails to speak becomes an empty chunk, so
                     // the listener still hears the next ones.
-                    let frames = piper
+                    let (frames, timings) = piper
                         .speak(&clause.text)
                         .map(|spoken| {
                             let samples =
                                 resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE);
-                            to_frames(&f32_to_i16(&samples))
+                            (to_frames(&f32_to_i16(&samples)), Some(spoken.timings))
                         })
                         .unwrap_or_default();
+                    // The clause is one chunk, so it is the last one and
+                    // carries the word times.
                     let chunk = SpeechChunk {
                         clause: clause.id,
                         frames,
                         last: true,
+                        timings,
                     };
                     if chunks_tx.unbounded_send(chunk).is_err() {
                         return;
@@ -434,6 +430,10 @@ mod tests {
     }
 
     fn speak_sentence(text: &str) -> Vec<AudioFrame> {
+        speak_chunks(text)[0].frames.clone()
+    }
+
+    fn speak_chunks(text: &str) -> Vec<SpeechChunk> {
         let speech = LocalTextToSpeech::new(&voice_path()).unwrap();
         let voice = Voice {
             id: "ljspeech".into(),
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(chunks.len(), 1);
         assert_eq!(chunks[0].clause, 7);
         assert!(chunks[0].last);
-        chunks[0].frames.clone()
+        chunks
     }
 
     #[test]
@@ -475,19 +475,27 @@ mod tests {
 
     #[test]
     #[ignore = "needs models: see crates/voice/README.md"]
-    fn words_get_increasing_start_times_from_the_voice() {
+    fn the_last_chunk_carries_the_word_times_from_the_voice() {
         let text = "The quick brown fox jumps over the lazy dog.";
-        let spoken = PiperVoice::load(&voice_path())
-            .unwrap()
-            .speak(text)
-            .unwrap();
-        assert_eq!(spoken.timing_source, TimingSource::Voice);
-        let words = &spoken.timings.words;
+        let chunks = speak_chunks(text);
+        // Exactly the last chunk has timings.
+        let with_timings: Vec<&SpeechChunk> = chunks
+            .iter()
+            .filter(|chunk| chunk.timings.is_some())
+            .collect();
+        assert_eq!(with_timings.len(), 1);
+        assert!(with_timings[0].last);
+        let timings = with_timings[0].timings.as_ref().unwrap();
+        assert_eq!(timings.source, TimingSource::Voice);
+        let words = &timings.words;
         assert_eq!(words.len(), 9);
-        let audio_ms = (spoken.samples.len() as u64 * 1000 / u64::from(spoken.sample_rate)) as u32;
+        // The words cover the sentence, and their starts rise.
+        assert_eq!(words[0].text_start, 0);
+        assert_eq!(words.last().unwrap().text_end, text.len());
         for pair in words.windows(2) {
             assert!(pair[0].start_ms < pair[1].start_ms, "{words:?}");
         }
+        let audio_ms = chunks[0].frames.len() as u32 * 20;
         assert!(words.last().unwrap().start_ms < audio_ms, "{words:?}");
     }
 

@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use heem_core::ports::PortError;
+use heem_core::ports::text_to_speech::{TimingSource, WordTime};
 use ort::session::Session;
 use ort::value::Tensor;
 
@@ -12,7 +13,7 @@ use super::espeak::{phonemize, phonemize_words};
 use super::piper::{
     SpokenClause, align_from_durations, duration_steps_or_none, session_with_durations,
 };
-use super::timings::{ClauseTimings, TimingSource, WordTime, estimate_timings};
+use super::timings::{estimate_timings, no_timings};
 
 /// The inner value of a Kokoro voice that holds how long each token lasts.
 const DURATIONS_VALUE: &str = "/Clip_output_0";
@@ -115,8 +116,7 @@ impl KokoroVoice {
             samples: Vec::new(),
             sample_rate: SAMPLE_RATE,
             phoneme_durations_samples: Vec::new(),
-            timings: ClauseTimings::default(),
-            timing_source: TimingSource::Voice,
+            timings: no_timings(TimingSource::Voice),
         };
         let mut part_offset = 0;
         let mut remaining = text;
@@ -138,8 +138,8 @@ impl KokoroVoice {
                     text_end: word.text_end + part_offset,
                     start_ms: word.start_ms + before_ms,
                 }));
-            if part.timing_source == TimingSource::Estimate {
-                spoken.timing_source = TimingSource::Estimate;
+            if part.timings.source == TimingSource::Estimate {
+                spoken.timings.source = TimingSource::Estimate;
             }
             spoken.samples.extend(part.samples);
             spoken
@@ -228,8 +228,7 @@ impl KokoroVoice {
                 samples: Vec::new(),
                 sample_rate: SAMPLE_RATE,
                 phoneme_durations_samples: Vec::new(),
-                timings: ClauseTimings::default(),
-                timing_source: TimingSource::Estimate,
+                timings: no_timings(TimingSource::Estimate),
             });
         }
         ids.push(0);
@@ -288,19 +287,12 @@ impl KokoroVoice {
                 )
             })
             .flatten();
-        let (timings, timing_source) = match aligned {
-            Some(timings) => (timings, TimingSource::Voice),
-            None => (
-                estimate_timings(text, &samples, SAMPLE_RATE),
-                TimingSource::Estimate,
-            ),
-        };
+        let timings = aligned.unwrap_or_else(|| estimate_timings(text, &samples, SAMPLE_RATE));
         Ok(SpokenClause {
             samples,
             sample_rate: SAMPLE_RATE,
             phoneme_durations_samples: durations_samples,
             timings,
-            timing_source,
         })
     }
 }
@@ -368,7 +360,7 @@ mod tests {
             "off by {difference}"
         );
 
-        assert_eq!(spoken.timing_source, TimingSource::Voice);
+        assert_eq!(spoken.timings.source, TimingSource::Voice);
         let words = &spoken.timings.words;
         assert_eq!(words.len(), 9);
         for pair in words.windows(2) {

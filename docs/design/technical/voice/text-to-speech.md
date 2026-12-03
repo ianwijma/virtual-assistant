@@ -85,10 +85,10 @@ How Piper and Kokoro are run.
   the word times of a later part count on from the audio before it.
 - **The word times travel on the last chunk of a clause.** The core's
   `SpeechChunk` carries them there: each word's place in the clause text,
-  its start in milliseconds from the start of the clause's audio, and
-  where they came from (the voice, or the estimate). This is added to the
-  core in a small pull request of its own, which is merged first. S8
-  Speech parts waits for it and then fills the field.
+  counted in bytes, its start in milliseconds from the start of the
+  clause's audio, and where they came from (the voice, or the estimate).
+  Other chunks carry none. The core has the field; the local voices fill
+  it.
 - **The installed server finds espeak-ng's data folder** because the
   release puts the built `espeak-ng-data` next to the server, which
   points espeak-ng at it on start with `ESPEAK_DATA_PATH`. The espeak-ng
