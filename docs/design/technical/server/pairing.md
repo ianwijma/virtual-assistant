@@ -40,7 +40,8 @@ first-run setup of the server does, in the density of that device. See
 3. **Personal or household.**
 4. **Signing in,** with an email address and a code in six boxes, or with
    an invite code.
-5. **The last pane:** the device's name, its room and the microphone.
+5. **The last pane:** the device's name, its room and, except on the
+   desktop, the microphone.
 
 - **A pairing code is six digits,** lasts 10 minutes, and five wrong
   tries cancel it. An invite code uses the same six boxes.
@@ -50,6 +51,21 @@ first-run setup of the server does, in the density of that device. See
   line. It offers to ask an admin for a new one, which is a code an admin
   issues.
 - The flows below say what happens behind these panes.
+
+On the desktop:
+
+- **The room is a typed field with suggestions** of the existing rooms
+  as the person types, so that devices in one room are grouped. A new
+  room can be typed and is added.
+- **There is no microphone toggle.** The device checks for a microphone
+  when a person starts talking to the assistant. See
+  [the desktop client](../clients/desktop.md#the-set-up-and-chat-window).
+- **The words of panes 2, 4 and 5** are those that are built, until a
+  design thread approves others.
+- **The set-up scans no QR code.**
+- **The invite code in the set-up comes later,** not in the first
+  desktop build.
+- **There is no "I have no code" link** for now.
 
 ## A personal device
 
@@ -148,7 +164,10 @@ Signing in a device uses these messages, in the envelope of
   room and its capabilities. For a household device this is its
   announcement.
 - The server answers a correct code or invite with `signin.accepted`,
-  so the code boxes can show success before the last pane.
+  so the code boxes can show success before the last pane. The message
+  is not in the protocol crate yet and is added in a small pull request
+  of its own. Until then the desktop client waits one second for a
+  refusal before it moves on.
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device;
@@ -186,3 +205,12 @@ real homes.
   server keeps only as a hash, as the pairing design says. Where the work
   package of the server says a device "reconnects with its key", this
   credential is meant.
+- Reading: "the desktop set-up has no microphone toggle" holds for the
+  desktop only. The pane list covers phones and tablets too, and the
+  microphone stays on their last pane until their threads decide
+  otherwise.
+- No protocol message lists the existing rooms, so the desktop set-up
+  suggests rooms from a local fake list. Which message gives a device the
+  rooms?
+  Suggested answer: a rooms list in the protocol, in a small pull request
+  of its own; S4 keeps the local list until then.

@@ -290,6 +290,19 @@ On Linux Tauri draws with the system's web engine, WebKitGTK. Electron
 is a possible fallback on the Linux desktop; it can still run the Rust
 core.
 
+### The set-up and chat window
+
+- **The window is 960×640 with the normal window frame,** for now. It
+  holds the set-up and the chat. The launcher's sizes are set when the
+  Launcher package builds it.
+- **Typed text in the chat goes to the assistant of the reference
+  conversation,** until the message of M1 tells the device which
+  assistants it has.
+- **The set-up has no microphone toggle.** A desktop's microphone can
+  disappear, so when a person starts talking to the assistant, the device
+  checks whether it has a microphone and shows a warning or an error when
+  it has none.
+
 ## The first build task
 
 The first build task is a trial app, `apps/glass-trial`: the launcher
@@ -395,3 +408,6 @@ are not gates.
   operating system supports blurring behind the window, we should be
   see-through; where it does not, we show our own background" is what
   the design already says, so nothing changed there.
+- Reading: "I want to support resizing in the future" means that the
+  person can resize the set-up and chat window later. It is not built or
+  tested in S4.
