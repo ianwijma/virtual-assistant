@@ -30,7 +30,8 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
         }
         let permissions = std::fs::metadata(path)?.permissions();
         // A folder that others could write to may already hold keys they made.
-        if permissions.mode() & 0o022 != 0 {
+        // An empty one holds nothing yet, so it is only made private below.
+        if permissions.mode() & 0o022 != 0 && std::fs::read_dir(path)?.next().is_some() {
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
