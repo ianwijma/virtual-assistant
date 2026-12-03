@@ -17,17 +17,30 @@ const MAX_ENTRIES: usize = 10_000;
 /// How many wrong tries cancel a code.
 const MAX_TRIES: u32 = 5;
 
+/// The longest address that is stored (the limit of an email address).
+const MAX_ADDRESS_LEN: usize = 254;
+
 struct IssuedCode {
     code: String,
     issued_at: i64,
     wrong_tries: u32,
 }
 
+type Pool = HashMap<String, IssuedCode>;
+
+/// The two pools: codes for known addresses, and never-mailed codes for unknown
+/// ones. Separate, so unknown addresses can never take a slot from a known one.
+#[derive(Default)]
+struct Pools {
+    real: Pool,
+    placeholders: Pool,
+}
+
 /// The sign-in codes that were sent and not used yet. The addresses must
 /// already be normalized (see [`crate::identity::normalize_email`]).
 pub struct SignInCodes {
     clock: Arc<dyn Clock>,
-    issued: Mutex<HashMap<String, IssuedCode>>,
+    issued: Mutex<Pools>,
 }
 
 impl SignInCodes {
@@ -35,48 +48,50 @@ impl SignInCodes {
     pub fn new(clock: Arc<dyn Clock>) -> Self {
         Self {
             clock,
-            issued: Mutex::new(HashMap::new()),
+            issued: Mutex::new(Pools::default()),
         }
     }
 
     /// Make a new code for an address. It replaces an earlier one. Every expired
-    /// entry (locked ones too) is dropped first. `None` when the map is still full
-    /// after that: no code is made.
+    /// entry (locked ones too) is dropped first. `None` when the pool is still full
+    /// after that, or the address is too long: no code is made.
     pub fn issue(&self, email: &str) -> Option<String> {
-        let code = six_digits();
         let now = self.clock.now().0;
-        let mut issued = self.issued.lock().unwrap();
-        issued.retain(|_, entry| now - entry.issued_at <= VALID_MS);
-        if issued.len() >= MAX_ENTRIES && !issued.contains_key(email) {
-            return None;
-        }
-        issued.insert(
-            email.to_string(),
-            IssuedCode {
-                code: code.clone(),
-                issued_at: now,
-                wrong_tries: 0,
-            },
-        );
-        Some(code)
+        let mut pools = self.issued.lock().unwrap();
+        insert(&mut pools.real, email, now)
+    }
+
+    /// Make a placeholder code for an unknown address, in the separate pool. It
+    /// is never mailed. When the pool is full or the address too long, nothing is
+    /// stored; `check` answers the same either way.
+    pub fn issue_unknown(&self, email: &str) {
+        let now = self.clock.now().0;
+        let mut pools = self.issued.lock().unwrap();
+        insert(&mut pools.placeholders, email, now);
     }
 
     /// Check a code. A right code is used up. A wrong one counts as a try, and the
     /// fifth wrong try cancels the code.
     pub fn check(&self, email: &str, code: &str) -> Result<(), RefusedReason> {
-        let mut issued = self.issued.lock().unwrap();
-        let Some(entry) = issued.get_mut(email) else {
+        let now = self.clock.now().0;
+        let mut pools = self.issued.lock().unwrap();
+        let pool = if pools.real.contains_key(email) {
+            &mut pools.real
+        } else {
+            &mut pools.placeholders
+        };
+        let Some(entry) = pool.get_mut(email) else {
             return Err(RefusedReason::Wrong);
         };
-        if self.clock.now().0 - entry.issued_at > VALID_MS {
-            issued.remove(email);
+        if now - entry.issued_at > VALID_MS {
+            pool.remove(email);
             return Err(RefusedReason::Expired);
         }
         if entry.wrong_tries >= MAX_TRIES {
             return Err(RefusedReason::TooManyTries);
         }
         if entry.code == code.trim() {
-            issued.remove(email);
+            pool.remove(email);
             return Ok(());
         }
         entry.wrong_tries += 1;
@@ -86,6 +101,27 @@ impl SignInCodes {
             Err(RefusedReason::Wrong)
         }
     }
+}
+
+/// Sweep the expired entries of a pool, then store a new code for an address.
+fn insert(pool: &mut Pool, email: &str, now: i64) -> Option<String> {
+    if email.len() > MAX_ADDRESS_LEN {
+        return None;
+    }
+    pool.retain(|_, entry| now - entry.issued_at <= VALID_MS);
+    if pool.len() >= MAX_ENTRIES && !pool.contains_key(email) {
+        return None;
+    }
+    let code = six_digits();
+    pool.insert(
+        email.to_string(),
+        IssuedCode {
+            code: code.clone(),
+            issued_at: now,
+            wrong_tries: 0,
+        },
+    );
+    Some(code)
 }
 
 #[cfg(test)]
@@ -151,16 +187,43 @@ mod tests {
     #[test]
     fn expired_and_locked_entries_are_swept_on_issue() {
         let (clock, codes) = codes();
-        codes.issue("unknown@example.org").unwrap();
+        codes.issue("old@example.org").unwrap();
         codes.issue("locked@example.org").unwrap();
         for _ in 0..5 {
             let _ = codes.check("locked@example.org", "x");
         }
-        assert_eq!(codes.issued.lock().unwrap().len(), 2);
+        assert_eq!(codes.issued.lock().unwrap().real.len(), 2);
         clock.advance(11 * 60 * 1000);
         codes.issue("new@example.org").unwrap();
-        let issued = codes.issued.lock().unwrap();
-        assert_eq!(issued.len(), 1);
-        assert!(issued.contains_key("new@example.org"));
+        let pools = codes.issued.lock().unwrap();
+        assert_eq!(pools.real.len(), 1);
+        assert!(pools.real.contains_key("new@example.org"));
+    }
+
+    #[test]
+    fn full_placeholder_pool_does_not_block_a_known_address() {
+        let (_, codes) = codes();
+        for number in 0..MAX_ENTRIES {
+            codes.issue_unknown(&format!("u{number}@example.org"));
+        }
+        codes.issue_unknown("one-more@example.org");
+        assert_eq!(codes.issued.lock().unwrap().placeholders.len(), MAX_ENTRIES);
+        let code = codes.issue("known@example.org").unwrap();
+        assert_eq!(codes.check("known@example.org", &code), Ok(()));
+        // An address that was not stored answers like any unknown one.
+        assert_eq!(
+            codes.check("one-more@example.org", "000000"),
+            Err(RefusedReason::Wrong)
+        );
+    }
+
+    #[test]
+    fn address_over_254_characters_is_not_stored() {
+        let (_, codes) = codes();
+        let long = format!("{}@example.org", "a".repeat(250));
+        assert!(codes.issue(&long).is_none());
+        codes.issue_unknown(&long);
+        let pools = codes.issued.lock().unwrap();
+        assert!(pools.real.is_empty() && pools.placeholders.is_empty());
     }
 }

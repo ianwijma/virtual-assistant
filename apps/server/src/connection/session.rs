@@ -595,7 +595,7 @@ impl Session {
         } else {
             // An unknown address gets a code too, which is never mailed, so that
             // the answers to `signin.code` are the same as for a known one.
-            self.state.sign_in_codes.issue(&email);
+            self.state.sign_in_codes.issue_unknown(&email);
         }
         self.reply(re, &CodeSent {});
         Ok(())
@@ -939,34 +939,44 @@ impl Session {
     }
 
     async fn on_push(&mut self, re: MessageId, push: Push) -> Result<(), PortError> {
-        // Every change must be allowed, or nothing of the push is stored.
-        let Some(principal) = &self.principal else {
-            self.deny(re, NOT_SIGNED_IN);
-            return Ok(());
-        };
-        let actor = self
-            .state
-            .identity
-            .actor(&principal.device, principal.person.as_ref())?;
-        for change in &push.changes {
-            let action = Action {
-                area: area_of_kind(&change.kind).to_string(),
-                verb: Risk::Change,
-                owner: match &change.log {
-                    LogId::Household => Owner::Household,
-                    LogId::Person(person) => Owner::Person(person.clone()),
-                },
-            };
-            if let Decision::Deny { reason } = self.state.permissions.check(&actor, &action).await {
-                self.deny(re, &reason);
+        // The write lock covers the recheck that the device is active, the
+        // permission check and the append, so a revoke cannot land in between.
+        // It is released before anything is sent or anyone is woken.
+        let result = {
+            let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
+            };
+            // Every change must be allowed, or nothing of the push is stored.
+            let Some(principal) = &self.principal else {
+                self.deny(re, NOT_SIGNED_IN);
+                return Ok(());
+            };
+            let actor = self
+                .state
+                .identity
+                .actor(&principal.device, principal.person.as_ref())?;
+            for change in &push.changes {
+                let action = Action {
+                    area: area_of_kind(&change.kind).to_string(),
+                    verb: Risk::Change,
+                    owner: match &change.log {
+                        LogId::Household => Owner::Household,
+                        LogId::Person(person) => Owner::Person(person.clone()),
+                    },
+                };
+                if let Decision::Deny { reason } =
+                    self.state.permissions.check(&actor, &action).await
+                {
+                    self.deny(re, &reason);
+                    return Ok(());
+                }
             }
-        }
-        let Some(sync) = self.sync.as_mut() else {
-            self.deny(re, NOT_SIGNED_IN);
-            return Ok(());
+            let Some(sync) = self.sync.as_mut() else {
+                self.deny(re, NOT_SIGNED_IN);
+                return Ok(());
+            };
+            sync.on_push(push).await?
         };
-        let result = sync.on_push(push).await?;
         self.reply(re, &result);
         self.send_new_events().await?;
         self.state.connections.wake_others(self.connection);
