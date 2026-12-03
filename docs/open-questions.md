@@ -147,6 +147,52 @@ the owner.
     household, and it is never a guest assistant. Only a household
     assistant can be a guest assistant. [assistants]
 
+16. What size and frame does the desktop's set-up and chat window have?
+    Suggested answer: 960×640 with the normal window frame for now. The
+    launcher's sizes are set when the Launcher package builds it.
+    (from S4 Desktop shell) [desktop]
+
+17. Which assistant does typed text in the desktop chat go to?
+    Suggested answer: the assistant of the reference conversation, until
+    the message of M1 tells the device which assistants it has.
+    (from S4 Desktop shell) [desktop]
+
+18. `apps/client/src-tauri` is its own Cargo workspace, so its dependency
+    versions are written there and not in the root list. May it be so?
+    Suggested answer: yes, as for `apps/glass-trial`.
+    (from S4 Desktop shell) [repository]
+
+19. The titles and text of set-up panes 2, 4 and 5 on the desktop are not
+    recorded in the design. Which words do they use?
+    Suggested answer: keep the wording that is built until a design
+    thread approves it. (from S4 Desktop shell) [pairing]
+
+20. Does the desktop set-up scan a QR code?
+    Suggested answer: not on the desktop. (from S4 Desktop shell)
+    [pairing]
+
+21. Does the desktop set-up take an invite code?
+    Suggested answer: later, not in S4. (from S4 Desktop shell) [pairing]
+
+22. How does a person choose the room in the set-up?
+    Suggested answer: typed text for now. (from S4 Desktop shell)
+    [pairing]
+
+23. What does the microphone toggle in the set-up do?
+    Suggested answer: it only sets the device's capability for now.
+    (from S4 Desktop shell) [pairing]
+
+24. Does the set-up show an "I have no code" link?
+    Suggested answer: left out for now. (from S4 Desktop shell)
+    [pairing]
+
+25. `packages/ui` has no Steps (step dots) core component, so S4 draws the
+    dots locally in `apps/client/src/setup`. Should step dots become a
+    shared component?
+    Suggested answer: yes, in a small pull request by the owner of
+    `packages/ui`. S4 keeps its local dots until then.
+    (from S4 Desktop shell) [components]
+
 ## 1. Now
 
 None at the moment.

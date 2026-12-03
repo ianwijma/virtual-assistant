@@ -1080,6 +1080,11 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+- `packages/ui` has no Steps (step dots) core component, so S4 draws the
+  dots locally in `apps/client/src/setup`. Should step dots become a
+  shared component?
+  Suggested answer: yes, in a small pull request by the owner of
+  `packages/ui`. S4 keeps its local dots until then.
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character

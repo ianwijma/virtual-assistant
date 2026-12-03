@@ -428,3 +428,6 @@ Assumed:
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after
   it has taken what it needs from the trial's canvas glass.
+- `apps/client/src-tauri` is its own Cargo workspace, so its dependency
+  versions are written there and not in the root list. May it be so?
+  Suggested answer: yes, as for `apps/glass-trial`.

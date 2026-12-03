@@ -395,3 +395,9 @@ are not gates.
   operating system supports blurring behind the window, we should be
   see-through; where it does not, we show our own background" is what
   the design already says, so nothing changed there.
+- What size and frame does the desktop's set-up and chat window have?
+  Suggested answer: 960×640 with the normal window frame for now. The
+  launcher's sizes are set when the Launcher package builds it.
+- Which assistant does typed text in the desktop chat go to?
+  Suggested answer: the assistant of the reference conversation, until
+  the message of M1 tells the device which assistants it has.

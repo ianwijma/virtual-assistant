@@ -186,3 +186,17 @@ real homes.
   server keeps only as a hash, as the pairing design says. Where the work
   package of the server says a device "reconnects with its key", this
   credential is meant.
+- The titles and text of set-up panes 2, 4 and 5 on the desktop are not
+  recorded in the design. Which words do they use?
+  Suggested answer: keep the wording that is built until a design thread
+  approves it.
+- Does the desktop set-up scan a QR code?
+  Suggested answer: not on the desktop.
+- Does the desktop set-up take an invite code?
+  Suggested answer: later, not in S4.
+- How does a person choose the room in the set-up?
+  Suggested answer: typed text for now.
+- What does the microphone toggle in the set-up do?
+  Suggested answer: it only sets the device's capability for now.
+- Does the set-up show an "I have no code" link?
+  Suggested answer: left out for now.
