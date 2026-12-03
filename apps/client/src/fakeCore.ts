@@ -117,8 +117,8 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
           body.code === REFERENCE_CODE &&
           attempt.wrongTries < MOST_WRONG_TRIES
         ) {
-          // The real server sends no answer to a right code.
           attempt.confirmed = true;
+          send("signin.accepted", {}, sent.id);
           break;
         }
         attempt.wrongTries += 1;

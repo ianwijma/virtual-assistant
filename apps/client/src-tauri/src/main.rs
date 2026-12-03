@@ -1,14 +1,21 @@
-//! The Heem desktop app: the page talks to the bridge, and the bridge to a
-//! fake core that answers by rules (MVP).
+//! The Heem desktop app: the page talks to the bridge, and the bridge to the
+//! real relay core, which talks to the server over a TLS connection pinned to
+//! the server's key. A fake core that answers by rules stands in for screenshot
+//! walks (`HEEM_CLIENT_WALK`) and for `HEEM_CLIENT_FAKE=1`.
 
 mod fake_core;
+mod stored_server;
 
-use std::sync::Arc;
+use std::error::Error;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use fake_core::FakeCore;
 use heem_bridge::Bridge;
+use heem_bridge::native_network::PinnedNetwork;
+use heem_bridge::relay::{RelayCore, connection_url};
 use heem_core::fakes::reference_conversation;
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use heem_protocol::ids::Credential;
+use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The page, for `HEEM_CLIENT_WALK`: the page walks itself through the
 /// screens, for screenshots. Empty or `1` is the plain walk, anything else
@@ -21,16 +28,92 @@ fn page() -> String {
     }
 }
 
-fn main() {
+/// Whether the fake core answers: for a walk, or when asked for.
+fn use_fake_core() -> bool {
+    std::env::var_os("HEEM_CLIENT_WALK").is_some()
+        || std::env::var("HEEM_CLIENT_FAKE").is_ok_and(|value| value == "1")
+}
+
+fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
+    state.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The bridge in front of the fake core.
+fn fake_bridge() -> Bridge {
     let run = futures::executor::block_on(reference_conversation())
         .expect("the reference conversation runs");
-    let steps = run.steps;
+    Bridge::new(Arc::new(FakeCore::new(run.steps)))
+}
+
+/// The bridge in front of the real relay core. With a `server.json`, it
+/// connects to that server at once, with its pin and credential. Without,
+/// it waits for the page's `session.connect`. It keeps the server in
+/// `server.json` when the server grants a credential.
+fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
+    let file = stored_server::path(&app.path().app_data_dir()?);
+    let stored = stored_server::read(&file);
+
+    let network = Arc::new(PinnedNetwork::new(
+        stored.as_ref().and_then(|server| server.pin.clone()),
+    ));
+    let core = match &stored {
+        Some(server) => {
+            let core = RelayCore::new(network.clone(), connection_url(&server.address));
+            match &server.credential {
+                Some(credential) => core.with_credential(Credential(credential.clone())),
+                None => core,
+            }
+        }
+        None => RelayCore::waiting(network.clone()),
+    };
+    let kept = Arc::new(Mutex::new(stored.unwrap_or_default()));
+
+    // The page chose a server: pin its key (none: trust the first connection).
+    core.on_connect({
+        let network = network.clone();
+        let kept = kept.clone();
+        move |connect| {
+            network.set_pinned(connect.server_key_fingerprint.clone());
+            let mut server = lock(&kept);
+            server.address = connect.address.clone();
+            server.pin = connect.server_key_fingerprint.clone();
+            server.credential = None;
+        }
+    });
+    // The server granted a credential: the first connection has shown its key,
+    // so keep the address, the pin and the credential.
+    core.on_credential({
+        let kept = kept.clone();
+        move |credential| {
+            let mut server = lock(&kept);
+            server.pin = network.pinned();
+            server.credential = Some(credential.0.clone());
+            if let Err(error) = stored_server::write(&file, &server) {
+                eprintln!("heem: could not keep server.json: {error}");
+            }
+        }
+    });
+
+    let core = Arc::new(core);
+    let bridge = Bridge::new(core.clone());
+    let ui = bridge.ui();
+    tauri::async_runtime::spawn(async move { core.run(ui).await });
+    Ok(bridge)
+}
+
+fn main() {
     let page = page();
+    let fake = use_fake_core();
 
     tauri::Builder::default()
         .plugin(heem_bridge::tauri::plugin())
         .setup(move |app| {
-            heem_bridge::tauri::attach(app.handle(), Bridge::new(Arc::new(FakeCore::new(steps))));
+            let bridge = if fake {
+                fake_bridge()
+            } else {
+                relay_bridge(app)?
+            };
+            heem_bridge::tauri::attach(app.handle(), bridge);
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App(page.into()))
                 .title("Heem")
                 .inner_size(960.0, 640.0)

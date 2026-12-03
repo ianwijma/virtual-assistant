@@ -56,7 +56,15 @@ export function SetupScreen(props: {
         address={serverAddress}
         onAddressChange={setServerAddress}
         onBack={() => setPane("welcome")}
-        onContinue={() => setPane("kind")}
+        onContinue={(fingerprint) => {
+          // Tell the core which server to join. No fingerprint: it trusts the
+          // key of the first connection.
+          bridge.send("session.connect", {
+            address: serverAddress.trim(),
+            ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
+          });
+          setPane("kind");
+        }}
       />
     );
   }
@@ -132,7 +140,7 @@ function ServerPane(props: {
   address: string;
   onAddressChange: (address: string) => void;
   onBack: () => void;
-  onContinue: () => void;
+  onContinue: (fingerprint?: string) => void;
 }) {
   const { walk, address, onAddressChange } = props;
   const [found, setFound] = useState<FoundServer[] | null>(null);
@@ -152,7 +160,12 @@ function ServerPane(props: {
   }, [walk, onAddressChange]);
 
   const typed = typing || (found !== null && found.length === 0);
-  useWalk(walk, address ? "chosen" : null, props.onContinue);
+  // The fingerprint of a found server; a typed address has none.
+  const fingerprint = found?.find(
+    (server) => server.address === address,
+  )?.fingerprint;
+  const confirm = () => props.onContinue(fingerprint);
+  useWalk(walk, address ? "chosen" : null, confirm);
 
   return (
     <SetupPane
@@ -163,7 +176,7 @@ function ServerPane(props: {
       lead="Choose the server this device joins."
       onBack={props.onBack}
       continueOff={address.trim() === ""}
-      onContinue={props.onContinue}
+      onContinue={confirm}
       quietLink={
         found === null
           ? undefined
