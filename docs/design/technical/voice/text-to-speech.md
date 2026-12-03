@@ -193,5 +193,11 @@ Assumed, needing a build to confirm:
   the server, which points espeak-ng at it on start (`ESPEAK_DATA_PATH`
   already overrides the path); the espeak-ng 1.52.0 source archive ships
   with each release, as GPLv3 asks.
+- Which Kokoro voice file does set-up offer? The durations node is
+  `/encoder/Clip_output_0` in the export measured above and
+  `/Clip_output_0` in sherpa-onnx's `kokoro-en-v0_19`.
+  Suggested answer: sherpa-onnx's Kokoro export (Apache-2.0), since its
+  voices file and token list are plain to read; the node name is kept
+  with each offered voice.
 - Which package builds the cloud clients for ElevenLabs and Cartesia? S8
   Speech parts only turns the timings they send into word times.

@@ -204,6 +204,14 @@ the owner.
     source archive ships with each release, as GPLv3 asks. (from S8 Speech
     parts) [text to speech], [licensing]
 
+24. Which Kokoro voice file does set-up offer? The node that holds the
+    durations has a different name in each export: `/encoder/Clip_output_0`
+    in the one measured for the design, `/Clip_output_0` in sherpa-onnx's
+    `kokoro-en-v0_19`, which S8 tests with.
+    Suggested answer: sherpa-onnx's Kokoro export (Apache-2.0), since its
+    voices file and token list are plain to read; the node name is kept
+    with each offered voice. (from S8 Speech parts) [text to speech]
+
 ## 1. Now
 
 None at the moment.
