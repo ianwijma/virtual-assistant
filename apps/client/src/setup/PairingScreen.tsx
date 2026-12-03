@@ -1,7 +1,7 @@
 import { Envelope } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
 import { Banner, Code, Field } from "@heem/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SetupPane } from "./Pane";
 import { requestCode, sendCode } from "./pairing";
 import { useWalk, walkVariant } from "./useWalk";
@@ -31,6 +31,7 @@ export function PairingScreen(props: {
   const [checking, setChecking] = useState(false);
   const [codeProblem, setCodeProblem] = useState("");
   const [refused, setRefused] = useState(false);
+  const latestCheck = useRef(0);
 
   const sendEmail = async () => {
     setWaiting(true);
@@ -47,20 +48,25 @@ export function PairingScreen(props: {
 
   // Wait for the answer. A refusal keeps the person on this pane.
   const giveCode = async (given = code) => {
+    const check = ++latestCheck.current;
     setChecking(true);
     setCodeProblem("");
     try {
       await sendCode(bridge, { email, code: given });
-      props.onSignedIn();
+      if (check === latestCheck.current) props.onSignedIn();
     } catch (error) {
+      if (check !== latestCheck.current) return;
       setCodeProblem(error instanceof Error ? error.message : String(error));
       setRefused(true);
     } finally {
-      setChecking(false);
+      if (check === latestCheck.current) setChecking(false);
     }
   };
 
   const backToEmail = () => {
+    // The result of a check still open is dropped.
+    latestCheck.current += 1;
+    setChecking(false);
     setCodeSent(false);
     setCode("");
     setCodeProblem("");

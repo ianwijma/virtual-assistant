@@ -99,7 +99,8 @@ impl FakeCore {
     fn code(&self, envelope: &Envelope, code: &SignInCode, ui: &Ui) {
         let mut conversation = self.lock();
         let attempt = conversation.attempts.entry(code.email.clone()).or_default();
-        if code.code == REFERENCE_CODE {
+        let locked = attempt.wrong_tries >= MOST_WRONG_TRIES;
+        if code.code == REFERENCE_CODE && !locked {
             // The real server sends no answer to a right code.
             attempt.confirmed = true;
             return;

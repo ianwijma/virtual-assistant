@@ -110,7 +110,11 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
           confirmed: false,
         };
         attempts.set(email, attempt);
-        if (body.code === REFERENCE_CODE) {
+        // Locked until a new code is asked for by email.
+        if (
+          body.code === REFERENCE_CODE &&
+          attempt.wrongTries < MOST_WRONG_TRIES
+        ) {
           // The real server sends no answer to a right code.
           attempt.confirmed = true;
           break;
