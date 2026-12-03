@@ -177,40 +177,16 @@ the owner.
     S7 also makes it play in a loop there.
     [visual admin panel], [packages]
 
-21. How is a clause cut when it is longer than a local voice takes at a
-    time? Kokoro is reported to take at most 510 tokens.
-    Suggested answer: cut it at the last word boundary before the limit,
-    at a punctuation mark where there is one, and speak the parts one
-    after the other as the same clause; the word times of a later part
-    count on from the audio before it. (from 2. Next) [text to speech]
-
-22. The text-to-speech interface in the core (`SpeechChunk`) has no field
-    for the voice's timings, while the design says the interface returns
-    them with the audio. How do they travel?
-    Suggested answer: the last chunk of a clause gets the word times (each
-    word's place in the clause text and its start in milliseconds from the
-    start of the clause's audio) and where they came from (the voice, or
-    the estimate), in a small pull request to the core; S8 fills them.
-    Until then S8 returns them from its own voice type. (from S8 Speech
-    parts) [text to speech], [core]
-
-23. The built espeak-ng has its data folder (`espeak-ng-data`) at a path
-    fixed when the program is built, which exists only on the build
-    machine. How does an installed server find it, and how do its sources
-    ship?
-    Suggested answer: the release puts the built `espeak-ng-data` next to
-    the server, which points espeak-ng at it on start (the variable
-    `ESPEAK_DATA_PATH` already overrides the path); the espeak-ng 1.52.0
-    source archive ships with each release, as GPLv3 asks. (from S8 Speech
-    parts) [text to speech], [licensing]
-
-24. Which Kokoro voice file does set-up offer? The node that holds the
-    durations has a different name in each export: `/encoder/Clip_output_0`
-    in the one measured for the design, `/Clip_output_0` in sherpa-onnx's
-    `kokoro-en-v0_19`, which S8 tests with.
-    Suggested answer: sherpa-onnx's Kokoro export (Apache-2.0), since its
-    voices file and token list are plain to read; the node name is kept
-    with each offered voice. (from S8 Speech parts) [text to speech]
+21. The core's `PlaybackPosition` has two values: `samples_played` and
+    `output_delay_ms`. The local speaker's `samples_played` already counts
+    only what the person has heard, with the output delay taken off, but it
+    still reports `output_delay_ms` next to it. A consumer that takes the
+    delay off again counts it twice. What does each value mean?
+    Suggested answer: the position is what was heard and the delay is
+    reported as 0. The core's comment says only "Samples played since the
+    last stop" and "The delay of the output in milliseconds", and does not
+    say that the consumer subtracts the delay, so this is the smaller
+    change. (from S8 Speech parts) [text to speech]
 
 ## 1. Now
 
@@ -240,10 +216,6 @@ None at the moment.
 20. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
-21. Which package builds the cloud speech clients: Deepgram for speech to
-   text, ElevenLabs and Cartesia for voices? S8 Speech parts only turns
-   the timings ElevenLabs and Cartesia send into word times.
-   [speech to text], [text to speech], [packages]
 
 ### The server
 

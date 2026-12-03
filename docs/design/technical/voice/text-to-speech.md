@@ -78,6 +78,26 @@ How Piper and Kokoro are run.
   lined up with the sentence's phonemes, which gives the word a start
   time, and so a tag's place in the text becomes a time. Counting words
   is not enough: espeak-ng joins some short words into one phoneme group.
+- **A clause longer than a local voice takes at a time is cut.** Kokoro
+  is reported to take at most 510 tokens. The clause is cut at the last
+  word boundary before the limit, at a punctuation mark where there is
+  one. The parts are spoken one after the other as the same clause, and
+  the word times of a later part count on from the audio before it.
+- **The word times travel on the last chunk of a clause.** The core's
+  `SpeechChunk` carries them there: each word's place in the clause text,
+  its start in milliseconds from the start of the clause's audio, and
+  where they came from (the voice, or the estimate). This is added to the
+  core in a small pull request of its own, which is merged first. S8
+  Speech parts waits for it and then fills the field.
+- **The installed server finds espeak-ng's data folder** because the
+  release puts the built `espeak-ng-data` next to the server, which
+  points espeak-ng at it on start with `ESPEAK_DATA_PATH`. The espeak-ng
+  1.52.0 source archive ships with each release, as GPLv3 asks. See
+  [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices).
+- **Set-up offers sherpa-onnx's Kokoro export** (Apache-2.0), since its
+  voices file and token list are plain to read. The name of the node
+  that holds the durations differs between exports, so it is kept with
+  each offered voice.
 
 ## Starting point from the earlier voice assistant
 
@@ -168,36 +188,19 @@ Assumed, needing a build to confirm:
 - espeak-ng builds, and `ort` links to sherpa-onnx's ONNX Runtime, on
   ARM64. Nothing was run on ARM64.
 - Kokoro takes at most 510 tokens at a time. This is reported, not
-  checked. See the open question.
+  checked. See [Local voices](#local-voices).
 - Kokoro sounds the same with espeak-ng's phonemes as with misaki. It was
   not compared by ear.
 
 ## Open questions
 
-- How is a clause cut when it is longer than a local voice takes at a
-  time? Kokoro is reported to take at most 510 tokens.
-  Suggested answer: cut it at the last word boundary before the limit,
-  at a punctuation mark where there is one, and speak the parts one
-  after the other as the same clause; the word times of a later part
-  count on from the audio before it.
-- The text-to-speech interface in the core (`SpeechChunk`) has no field
-  for the voice's timings. How do they travel?
-  Suggested answer: the last chunk of a clause gets the word times (each
-  word's place in the clause text and its start in milliseconds from the
-  start of the clause's audio) and where they came from (the voice, or
-  the estimate), in a small pull request to the core; S8 fills them.
-- The built espeak-ng has its data folder at a path fixed when the
-  program is built. How does an installed server find it, and how do its
-  sources ship?
-  Suggested answer: the release puts the built `espeak-ng-data` next to
-  the server, which points espeak-ng at it on start (`ESPEAK_DATA_PATH`
-  already overrides the path); the espeak-ng 1.52.0 source archive ships
-  with each release, as GPLv3 asks.
-- Which Kokoro voice file does set-up offer? The durations node is
-  `/encoder/Clip_output_0` in the export measured above and
-  `/Clip_output_0` in sherpa-onnx's `kokoro-en-v0_19`.
-  Suggested answer: sherpa-onnx's Kokoro export (Apache-2.0), since its
-  voices file and token list are plain to read; the node name is kept
-  with each offered voice.
-- Which package builds the cloud clients for ElevenLabs and Cartesia? S8
-  Speech parts only turns the timings they send into word times.
+- The core's `PlaybackPosition` has two values: `samples_played` and
+  `output_delay_ms`. The local speaker's `samples_played` already counts
+  only what the person has heard, with the output delay taken off, but it
+  still reports `output_delay_ms` next to it. A consumer that takes the
+  delay off again counts it twice. What does each value mean?
+  Suggested answer: the position is what was heard and the delay is
+  reported as 0. The core's comment says only "Samples played since the
+  last stop" and "The delay of the output in milliseconds", and does not
+  say that the consumer subtracts the delay, so this is the smaller
+  change. (from S8 Speech parts)
