@@ -18,6 +18,8 @@ pub(super) struct Output {
     held: Option<String>,
     /// All the words sent on the assistant's line so far.
     said: String,
+    /// The words of the current step only. Earlier steps are saved already.
+    step_said: String,
 }
 
 impl Output {
@@ -29,6 +31,7 @@ impl Output {
             speaking: false,
             held: None,
             said: String::new(),
+            step_said: String::new(),
         }
     }
 
@@ -81,6 +84,7 @@ impl Output {
             self.state(DeviceState::Speaking);
         }
         self.said.push_str(&piece);
+        self.step_said.push_str(&piece);
         if let Some(before) = self.held.replace(piece) {
             self.assistant_text(before, false);
         }
@@ -93,6 +97,11 @@ impl Output {
         }
     }
 
+    /// A new step starts: its words are tracked apart from the line so far.
+    pub(super) fn begin_step(&mut self) {
+        self.step_said.clear();
+    }
+
     /// Whether the assistant has said any words this turn.
     pub(super) fn has_said(&self) -> bool {
         !self.said.is_empty()
@@ -100,10 +109,11 @@ impl Output {
 
     /// Something went wrong. When words were already shown, the sentence is added
     /// to the end of that line; otherwise it is the assistant's line. Returns what
-    /// the device was shown, to be saved.
+    /// the device was shown in the current step, to be saved: the words of earlier
+    /// steps are saved with their tool calls already.
     pub(super) fn fail(&mut self, sentence: &str) -> String {
-        let shown = if self.has_said() {
-            format!("{} {sentence}", self.said)
+        let shown = if !self.step_said.is_empty() {
+            format!("{} {sentence}", self.step_said)
         } else {
             sentence.to_string()
         };

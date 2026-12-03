@@ -34,7 +34,8 @@ pub const CONVERSATION_MEMORY: Duration = Duration::from_secs(2 * 60);
 /// tools, so the model must answer in words.
 pub const STEP_LIMIT: usize = 25;
 
-// The wording of the sentences below is an open question, see docs/open-questions.md
+// The sentences below are fixed: decisions 1015 and 1022 in docs/decisions.md. The
+// instructions text is decision 1017 (a stand-in until the harness package) and 1021.
 
 /// Said when something goes wrong. When part of the answer was already shown, it
 /// is added to the end of that line.

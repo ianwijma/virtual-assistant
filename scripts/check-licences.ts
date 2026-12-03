@@ -9,6 +9,7 @@ const ALLOWED = new Set([
   "MIT",
   "Apache-2.0",
   "BSD-3-Clause",
+  "CDLA-Permissive-2.0",
   "ISC",
   "MPL-2.0",
   "Unicode-3.0",

@@ -275,6 +275,80 @@ async fn a_failure_after_part_of_the_answer_adds_the_sentence_to_that_line() {
 }
 
 #[tokio::test]
+async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let log = Arc::new(MemoryEventLog::new(clock.clone()));
+    let lists = Arc::new(FakeLists::new(log, clock.clone()));
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    for tool in base_tools(lists) {
+        gateway.register(tool);
+    }
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let ai = Arc::new(ScriptedAiProvider::new(vec![
+        vec![
+            AiEvent::Text("I'll add eggs.".to_string()),
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "lists.add_item".to_string(),
+                args: json!({ "list": "Shopping", "text": "eggs" }),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        vec![AiEvent::Done {
+            stop: StopReason::Error("boom".to_string()),
+        }],
+        vec![
+            AiEvent::Text("Fine.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+    ]));
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", ai.clone());
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    for _ in 0..2 {
+        conversations
+            .typed(
+                TurnOrigin {
+                    actor: Actor {
+                        device: DeviceId("device-1".to_string()),
+                        person: Some(PersonId("person-1".to_string())),
+                        role: Some(Role::Admin),
+                    },
+                    capabilities: Capabilities::default(),
+                },
+                Typed {
+                    assistant: assistant.id.clone(),
+                    text: "Add eggs".to_string(),
+                },
+                Arc::new(Collect::default()),
+            )
+            .await;
+    }
+    let requests = ai.requests();
+    let repeats = requests[2]
+        .messages
+        .iter()
+        .filter(|message| message.text.contains("I'll add eggs."))
+        .count();
+    assert_eq!(repeats, 1);
+}
+
+#[tokio::test]
 async fn an_answer_without_words_is_a_failure() {
     let seen = run_scripted(vec![vec![AiEvent::Done {
         stop: StopReason::Finished,

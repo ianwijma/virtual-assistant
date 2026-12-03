@@ -19,7 +19,8 @@ use super::{
 };
 use crate::assistants::Assistant;
 
-// The wording of the system prompt is an open question, see docs/open-questions.md
+// The instructions text is a stand-in until the harness package writes the real
+// one (decisions 1017 and 1021). The fixed sentences are decisions 1015 and 1022.
 /// The start of the system prompt. It is the same every turn, so the model's
 /// provider can cache it. What differs comes after it.
 fn system_prompt(assistant: &Assistant, from: &TurnOrigin) -> Result<String, PortError> {
@@ -183,6 +184,7 @@ impl Conversations {
         for step in 1..=STEP_LIMIT {
             // The last request gets no tools, so the model must answer in words.
             let last = step == STEP_LIMIT;
+            out.begin_step();
             let mut stream = provider
                 .stream(AiRequest {
                     model: assistant.model_name.clone(),
@@ -220,11 +222,11 @@ impl Conversations {
             }
             match stop {
                 None => {
-                    wait_for(running).await;
+                    wait_for(running, out).await;
                     return Err(PortError::other("the model stream ended without a Done"));
                 }
                 Some(StopReason::Error(message)) => {
-                    wait_for(running).await;
+                    wait_for(running, out).await;
                     return Err(PortError::other(format!("the model failed: {message}")));
                 }
                 Some(_) => {}
@@ -288,8 +290,13 @@ impl Conversations {
 }
 
 /// Let the started tool calls end, so none is left running in the background.
-async fn wait_for(running: Vec<RunningCall>) {
+/// When any ran, devices are told that stored events may have changed.
+async fn wait_for(running: Vec<RunningCall>, out: &Output) {
+    let any = !running.is_empty();
     for call in running {
         let _ = call.outcome.await;
+    }
+    if any {
+        out.events_changed();
     }
 }
