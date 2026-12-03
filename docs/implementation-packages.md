@@ -410,7 +410,7 @@ A building thread.
 
 - The panel's frame with the core built for the browser.
 - The first-run set-up flow: the welcome, the mail account, the first admin's code, the household, the AI provider and speech.
-- The default household assistant, made at the end of the set-up.
+- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048).
 
 Owns: `apps/web-admin` (its root, `src/frame`, `src/setup`), `apps/server/src/setup`.
 

@@ -270,19 +270,22 @@ function SignInPane(props: {
   onContinue: (email: string) => void;
 }) {
   const [email, setEmail] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
+  // The address the code was mailed to; the code step uses this, not the field.
+  const [sentTo, setSentTo] = useState<string | undefined>();
+  const codeSent = sentTo !== undefined;
   const [code, setCode] = useState("");
   const action = useAction();
 
   const sendCode = () =>
     action.run(async () => {
       await requestCode(props.bridge, email);
-      setCodeSent(true);
+      setSentTo(email);
     });
   const checkCode = () =>
     action.run(async () => {
-      await confirmCode(props.bridge, email, code);
-      props.onContinue(email);
+      if (sentTo === undefined) return;
+      await confirmCode(props.bridge, sentTo, code);
+      props.onContinue(sentTo);
     });
 
   return (
@@ -293,7 +296,7 @@ function SignInPane(props: {
       title="Your email"
       lead={
         codeSent
-          ? `Enter the code sent to ${email}.`
+          ? `Enter the code sent to ${sentTo}.`
           : "You are the first admin. We mail you a code."
       }
       onBack={props.onBack}
@@ -305,7 +308,7 @@ function SignInPane(props: {
           ? {
               label: "Use another email",
               onClick: () => {
-                setCodeSent(false);
+                setSentTo(undefined);
                 setCode("");
                 action.clear();
               },
@@ -330,6 +333,7 @@ function SignInPane(props: {
           type="email"
           value={email}
           onValueChange={setEmail}
+          disabled={action.busy}
           message={action.problem || undefined}
         />
       )}
@@ -425,10 +429,9 @@ function SpeechPane(props: { onBack: () => void; onContinue: () => void }) {
       steps={STEPS}
       symbol={Microphone}
       title="Speech"
-      lead="Speech to text: Moonshine. Voice: Piper, ljspeech. Downloaded now."
+      lead="The assistant starts with Moonshine for speech to text and the Piper voice ljspeech, small and local."
       onBack={props.onBack}
       onContinue={props.onContinue}
-      quietLink={{ label: "Other options", onClick: () => {} }}
     >
       {null}
     </SetupPane>

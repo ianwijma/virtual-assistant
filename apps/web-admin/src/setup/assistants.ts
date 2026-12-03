@@ -31,9 +31,12 @@ export function createFakeAssistantInterface(): AssistantInterface & {
   const madeAssistants: MadeAssistant[] = [];
   return {
     async makeDefaultAssistant(choice) {
-      // Like the server: a second call makes no second assistant.
+      // One default assistant: a second save updates it with the latest choice.
       const existing = madeAssistants[0];
-      if (existing) return existing;
+      if (existing) {
+        Object.assign(existing, choice);
+        return existing;
+      }
       const assistant: MadeAssistant = {
         ...choice,
         figure: "butterfly",

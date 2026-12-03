@@ -10,6 +10,7 @@ import {
 import {
   Avatar,
   Backdrop,
+  BackLink,
   Button,
   Glass,
   Icon,
@@ -18,7 +19,7 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { type Household, peopleOf } from "../setup/firstRun";
 
 const DESTINATIONS = [
@@ -34,32 +35,71 @@ const DESTINATIONS = [
   { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
 ];
 
+const PHONE_QUERY = "(max-width: 599px)";
+
+/** True below 600 px, where the panel is one column. */
+function usePhone() {
+  const [phone, setPhone] = useState(
+    () => window.matchMedia(PHONE_QUERY).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(PHONE_QUERY);
+    const update = () => setPhone(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return phone;
+}
+
 /** The admin panel: three columns, "Three columns, calmer". Only People has content. */
 export function Frame(props: { household: Household }) {
   const people = peopleOf(props.household);
+  const phone = usePhone();
   const [destination, setDestination] = useState("People");
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
+  // On a phone one level shows at a time. Arrival shows the People list.
+  const [level, setLevel] = useState<"destinations" | "list" | "page">("list");
   const person = people.find((one) => one.email === chosen);
   const shown = DESTINATIONS.find((one) => one.name === destination);
+  const showDestinations = !phone || level === "destinations";
+  const showList = !phone || level === "list";
+  const showPage = !phone || level === "page";
 
   return (
-    <Backdrop className="grid h-screen grid-cols-[15rem_18rem_1fr] gap-3 p-3">
-      <Glass className="flex flex-col gap-3 p-3">
-        <Search aria-label="Search settings" placeholder="Search" />
-        <List kind="inset" className="p-0">
-          {DESTINATIONS.map((one) => (
-            <Row
-              key={one.name}
-              leading={<Icon icon={one.icon} />}
-              title={one.name}
-              selected={one.name === destination}
-              onClick={() => setDestination(one.name)}
-            />
-          ))}
-        </List>
-      </Glass>
-      <div className="flex flex-col gap-3 py-3">
+    <Backdrop
+      className={`grid h-screen gap-3 p-3 ${phone ? "grid-cols-1" : "grid-cols-[15rem_18rem_1fr]"}`}
+    >
+      {showDestinations ? (
+        <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
+          <Search aria-label="Search settings" placeholder="Search" />
+          <List kind="inset" className="p-0">
+            {DESTINATIONS.map((one) => (
+              <Row
+                key={one.name}
+                leading={<Icon icon={one.icon} />}
+                title={one.name}
+                selected={one.name === destination}
+                onClick={() => {
+                  setDestination(one.name);
+                  setLevel("list");
+                }}
+              />
+            ))}
+          </List>
+        </Glass>
+      ) : null}
+      <div
+        className={`min-w-0 flex-col gap-3 py-3 ${showList ? "flex" : "hidden"}`}
+      >
+        {phone ? (
+          <BackLink
+            className="self-start px-3"
+            onClick={() => setLevel("destinations")}
+          >
+            Back
+          </BackLink>
+        ) : null}
         <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" ? (
           <>
@@ -71,7 +111,10 @@ export function Frame(props: { household: Household }) {
                   title={one.name}
                   description={one.email}
                   selected={one.email === chosen}
-                  onClick={() => setChosen(one.email)}
+                  onClick={() => {
+                    setChosen(one.email);
+                    setLevel("page");
+                  }}
                 />
               ))}
             </List>
@@ -83,7 +126,14 @@ export function Frame(props: { household: Household }) {
           <p className="type-body px-3 text-text-2">{shown?.summary}</p>
         )}
       </div>
-      <main className="flex flex-col gap-4 p-6">
+      <main
+        className={`min-w-0 flex-col gap-4 p-6 ${showPage ? "flex" : "hidden"}`}
+      >
+        {phone ? (
+          <BackLink className="self-start" onClick={() => setLevel("list")}>
+            Back
+          </BackLink>
+        ) : null}
         {destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />

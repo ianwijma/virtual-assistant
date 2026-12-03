@@ -50,6 +50,12 @@ export async function saveMailAccount(bridge: Bridge, account: MailAccount) {
 /** Asks the server to mail a code to the first admin. */
 export async function requestCode(bridge: Bridge, email: string) {
   const answer = await bridge.request("signin.email", { email });
+  if (answer.type === "setup.refused") {
+    const { detail } = answer.body as { reason: string; detail?: string };
+    throw new Error(
+      `The code could not be mailed${detail ? `: ${detail}` : "."}`,
+    );
+  }
   if (answer.type === "signin.refused") {
     throw new Error("That email was refused.");
   }
@@ -66,9 +72,11 @@ const REFUSED_LINES: Record<string, string> = {
 /** Hands over the code. Rejects with one line about why it was refused. */
 export async function confirmCode(bridge: Bridge, email: string, code: string) {
   const answer = await bridge.request("signin.code", { email, code });
-  if (answer.type !== "signin.refused") return;
-  const { reason } = answer.body as { reason: string };
-  throw new Error(REFUSED_LINES[reason] ?? "That code was refused.");
+  // The real server does not send `signin.accepted` yet (decision 1041); it is
+  // not in the protocol crate, so it is read as a plain type string.
+  if (answer.type === "signin.accepted") return;
+  const { reason } = (answer.body ?? {}) as { reason?: string };
+  throw new Error(REFUSED_LINES[reason ?? ""] ?? "That code was refused.");
 }
 
 /** Saves the household's name. */

@@ -1,4 +1,4 @@
-import type { Envelope, Granted, Transport } from "@heem/bridge";
+import type { Envelope, Transport } from "@heem/bridge";
 
 // The code the fake server accepts.
 const RIGHT_CODE = "123456";
@@ -20,12 +20,6 @@ export function createFakeServerTransport(): Transport {
     queueMicrotask(() => receive?.(text));
   };
 
-  const firstAdmin: Granted = {
-    credential: "fake-credential",
-    device: "fake-device",
-    person: "fake-person",
-  };
-
   const handle = (sent: Envelope) => {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
@@ -38,8 +32,7 @@ export function createFakeServerTransport(): Transport {
         send("signin.code_sent", {}, sent.id);
         break;
       case "signin.code":
-        if (body.code === RIGHT_CODE)
-          send("signin.granted", firstAdmin, sent.id);
+        if (body.code === RIGHT_CODE) send("signin.accepted", {}, sent.id);
         else send("signin.refused", { reason: "wrong" }, sent.id);
         break;
       case "setup.household":

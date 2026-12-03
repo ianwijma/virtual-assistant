@@ -51,6 +51,17 @@ test("the first run goes from the welcome to the people page", async () => {
     figure: "butterfly",
     servesGuests: true,
   });
+  // A second save with another provider updates the one default assistant.
+  const again = await saveAiProvider(assistants, {
+    householdName: "Lovelace",
+    adminEmail: "ada@example.org",
+    language: "en",
+    assistantName: "Heem",
+    providerName: "openrouter",
+    modelName: "m",
+  });
+  expect(again.assistant.providerName).toBe("openrouter");
+  expect(assistants.made()).toHaveLength(1);
   expect(peopleOf(household)).toEqual([
     {
       name: "ada",
