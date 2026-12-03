@@ -1,10 +1,10 @@
 import { Envelope } from "@heem/assets/icons";
 import type { Bridge } from "@heem/bridge";
 import { Banner, Code, Field } from "@heem/ui";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SetupPane } from "./Pane";
 import { requestCode, sendCode } from "./pairing";
-import { useWalk } from "./useWalk";
+import { useWalk, walkVariant } from "./useWalk";
 
 const CODE_LENGTH = 6;
 
@@ -20,10 +20,18 @@ export function PairingScreen(props: {
   onSignedIn: () => void;
 }) {
   const { bridge, email, walk } = props;
-  const [code, setCode] = useState(walk ? "123456" : "");
+  // The refused walk gives a wrong code first.
+  const refusedWalk = walkVariant === "refused";
+  const [code, setCode] = useState(
+    walk ? (refusedWalk ? "111111" : "123456") : "",
+  );
   const [codeSent, setCodeSent] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [problem, setProblem] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [codeProblem, setCodeProblem] = useState("");
+  const [refused, setRefused] = useState(false);
+  const latestCheck = useRef(0);
 
   const sendEmail = async () => {
     setWaiting(true);
@@ -38,13 +46,48 @@ export function PairingScreen(props: {
     }
   };
 
-  const giveCode = () => {
-    sendCode(bridge, { email, code });
-    props.onSignedIn();
+  // Wait for the answer. A refusal keeps the person on this pane.
+  const giveCode = async (given = code) => {
+    const check = ++latestCheck.current;
+    setChecking(true);
+    setCodeProblem("");
+    try {
+      await sendCode(bridge, { email, code: given });
+      if (check === latestCheck.current) props.onSignedIn();
+    } catch (error) {
+      if (check !== latestCheck.current) return;
+      setCodeProblem(error instanceof Error ? error.message : String(error));
+      setRefused(true);
+    } finally {
+      if (check === latestCheck.current) setChecking(false);
+    }
   };
 
-  // Walk mode: send the code, then give it, 2 s apart.
-  useWalk(walk, codeSent ? "code" : "email", codeSent ? giveCode : sendEmail);
+  const backToEmail = () => {
+    // The result of a check still open is dropped.
+    latestCheck.current += 1;
+    setChecking(false);
+    setCodeSent(false);
+    setCode("");
+    setCodeProblem("");
+    setRefused(false);
+  };
+
+  // Walk mode: send the code, then give it, 2 s apart. The refused walk
+  // shows the refusal for 3 s, then gives the right code.
+  const walkKey = !codeSent ? "email" : refused ? "retry" : "code";
+  useWalk(
+    walk,
+    walkKey,
+    () => {
+      if (walkKey === "email") sendEmail();
+      else if (walkKey === "retry") {
+        setCode("123456");
+        giveCode("123456");
+      } else giveCode();
+    },
+    walkKey === "retry" ? 3000 : undefined,
+  );
 
   if (codeSent) {
     return (
@@ -54,11 +97,22 @@ export function PairingScreen(props: {
         symbol={Envelope}
         title="Enter your code"
         lead={`We sent a code to ${email}.`}
-        onBack={() => setCodeSent(false)}
+        onBack={backToEmail}
         continueOff={code.length < CODE_LENGTH}
-        onContinue={giveCode}
+        waiting={checking}
+        onContinue={() => giveCode()}
       >
-        <Code length={CODE_LENGTH} value={code} onValueChange={setCode} />
+        <Code
+          length={CODE_LENGTH}
+          value={code}
+          onValueChange={(value) => {
+            setCode(value);
+            setCodeProblem("");
+          }}
+          error={codeProblem !== ""}
+          message={codeProblem}
+          waiting={checking}
+        />
       </SetupPane>
     );
   }
