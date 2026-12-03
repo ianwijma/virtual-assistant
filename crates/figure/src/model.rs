@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::FigureError;
 use crate::glb::Glb;
-use crate::math::{QUAT_IDENTITY, Quat, mat4_translation};
+use crate::math::{QUAT_IDENTITY, Quat, mat4_rotation, mat4_translation};
 
 /// The rest pose facts of a model.
 #[derive(Clone, Debug, PartialEq)]
@@ -43,6 +43,12 @@ impl ModelRest {
             let Some(name) = node.get("name").and_then(Value::as_str) else {
                 continue;
             };
+            // A node may give its rotation directly or as part of a matrix.
+            let from_matrix = glb
+                .local_matrix(node)
+                .ok()
+                .filter(|_| node.get("matrix").is_some())
+                .map(|matrix| mat4_rotation(&matrix));
             let rotation = node
                 .get("rotation")
                 .and_then(Value::as_array)
@@ -55,6 +61,7 @@ impl ModelRest {
                     quat
                 })
                 .unwrap_or(QUAT_IDENTITY);
+            let rotation = from_matrix.unwrap_or(rotation);
             node_rotations.insert(name.to_string(), rotation);
         }
         Ok(Self {

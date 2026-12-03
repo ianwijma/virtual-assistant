@@ -374,4 +374,13 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- `BonePose.bone` in the protocol crate (`crates/protocol/src/figure.rs:9`)
+  is documented as a humanoid bone name, but the pose now also carries
+  the node names of driven extra bones, with the rest rotation included.
+  A figure whose driven node is called `hips`, `head`, `chest`, `neck` or
+  `spine` would be taken for the humanoid bone. How does a pose tell the
+  two apart?
+  Suggested answer: the protocol crate's comment is brought in step in a
+  small pull request of its own: a pose carries humanoid bones by their
+  VRM name and extra bones by node name; a humanoid name always wins, and
+  the check tool refuses a figure that drives a node with a humanoid name.

@@ -47,6 +47,10 @@ export class FigureView {
   private springTime = 0;
   /** Every node of the loaded file by the name the file gives it. */
   private readonly namedNodes = new Map<string, Object3D>();
+  /** The rotation each named node has in the file, as x, y, z, w. */
+  private readonly namedRest = new Map<string, number[]>();
+  /** The extra bones the last pose set, to put back to rest when a pose omits them. */
+  private drivenNames = new Set<string>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -98,6 +102,7 @@ export class FigureView {
       const name = index === undefined ? undefined : fileNodes[index]?.name;
       if (name && (object as Object3D).isObject3D) {
         this.namedNodes.set(name, object as Object3D);
+        this.namedRest.set(name, (object as Object3D).quaternion.toArray());
       }
     }
     vrm.update(0);
@@ -127,13 +132,28 @@ export class FigureView {
         .getNormalizedBoneNode(name as VRMHumanBoneName)
         ?.quaternion.identity();
     }
+    const driven = new Set<string>();
     for (const { bone, rotation } of pose.bones) {
       // A humanoid bone goes to its normalised node; any other name is an extra bone,
       // whose local rotation the core gives in full.
       const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
       if (node) node.quaternion.fromArray(rotation);
-      else this.namedNodes.get(bone)?.quaternion.fromArray(rotation);
+      else {
+        const extra = this.namedNodes.get(bone);
+        if (extra) {
+          extra.quaternion.fromArray(rotation);
+          driven.add(bone);
+        }
+      }
     }
+    // An extra bone the pose leaves out goes back to its rest rotation.
+    for (const name of this.drivenNames) {
+      const rest = this.namedRest.get(name);
+      if (!driven.has(name) && rest) {
+        this.namedNodes.get(name)?.quaternion.fromArray(rest);
+      }
+    }
+    this.drivenNames = driven;
     const hips = vrm.humanoid.getNormalizedBoneNode("hips");
     if (hips) hips.position.fromArray(pose.hips_position);
     const expressions = vrm.expressionManager;
@@ -213,6 +233,8 @@ export class FigureView {
     VRMUtils.deepDispose(this.vrm.scene);
     this.vrm = null;
     this.namedNodes.clear();
+    this.namedRest.clear();
+    this.drivenNames = new Set();
     this.bounds.makeEmpty();
   }
 }

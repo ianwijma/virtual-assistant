@@ -48,7 +48,8 @@ pub enum DriverAxis {
 pub enum PerBone {
     /// The same for every bone.
     All(f64),
-    /// One for each bone, in the order of the driver's `bones`.
+    /// One for each bone, by the bone's place in the driver's `bones`, counting a left and
+    /// right twin (`wing-fore.L.1` and `wing-fore.R.1`) once: the twins share one entry.
     Each(Vec<f64>),
 }
 
@@ -199,7 +200,64 @@ impl Manifest {
                 known: KNOWN_FORMAT,
             });
         }
-        toml::from_str(text).map_err(|error| FigureError::Manifest(error.to_string()))
+        let manifest: Self =
+            toml::from_str(text).map_err(|error| FigureError::Manifest(error.to_string()))?;
+        manifest.check_finite()?;
+        Ok(manifest)
+    }
+
+    /// TOML allows `nan` and `inf`; a pose built from them would silently collapse bones.
+    fn check_finite(&self) -> Result<(), FigureError> {
+        fn axis_numbers(axis: &DriverAxis) -> Vec<f64> {
+            match axis {
+                DriverAxis::Letter(_) => Vec::new(),
+                DriverAxis::Vector(vector) => vector.to_vec(),
+                DriverAxis::ByBone(vectors) => vectors.values().flatten().copied().collect(),
+            }
+        }
+        let bad = |what: String| {
+            FigureError::Manifest(format!(
+                "{what} is not a finite number (nan and inf are refused)"
+            ))
+        };
+        for (clip, settings) in &self.clips {
+            if settings.parts.values().any(|value| !value.is_finite()) {
+                return Err(bad(format!("a part value of clip {clip}")));
+            }
+        }
+        for option in &self.options {
+            for choice in &option.choices {
+                if choice.expressions.values().any(|value| !value.is_finite()) {
+                    return Err(bad(format!(
+                        "an expression weight of choice {}",
+                        choice.name
+                    )));
+                }
+            }
+        }
+        for driver in &self.drivers {
+            let mut numbers = vec![driver.from, driver.to, driver.rest, driver.centre];
+            numbers.extend([driver.rate, driver.lag]);
+            numbers.extend(driver.middle);
+            numbers.extend(axis_numbers(&driver.axis));
+            match &driver.amplitude {
+                PerBone::All(value) => numbers.push(*value),
+                PerBone::Each(values) => numbers.extend(values),
+            }
+            for also in &driver.also {
+                numbers.extend([also.from, also.to]);
+                numbers.extend(also.middle);
+                numbers.extend(axis_numbers(&also.axis));
+            }
+            if let Some(follow) = &driver.follow {
+                numbers.extend([follow.amplitude, follow.lag]);
+                numbers.extend(axis_numbers(&follow.axis));
+            }
+            if numbers.iter().any(|value| !value.is_finite()) {
+                return Err(bad(format!("a number of driver {}", driver.name)));
+            }
+        }
+        Ok(())
     }
 
     /// The settings of the clip at `clip_path`. The clip's name is its file stem:
@@ -290,5 +348,15 @@ mod tests {
     fn a_newer_format_is_refused() {
         let error = Manifest::parse("format = 2\nunknown = true\n").unwrap_err();
         assert_eq!(error, FigureError::NewerFormat { found: 2, known: 1 });
+    }
+
+    #[test]
+    fn a_driver_number_that_is_not_finite_is_refused() {
+        let text = "format = 1\nid = \"a\"\nversion = \"1\"\nname = \"A\"\nmodel = \"a.vrm\"\n\
+            [[driver]]\nname = \"d\"\nkind = \"beat\"\nbones = [\"w\"]\naxis = \"x\"\nrate = nan\n";
+        assert!(matches!(
+            Manifest::parse(text),
+            Err(FigureError::Manifest(_))
+        ));
     }
 }

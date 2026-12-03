@@ -155,7 +155,7 @@ impl Glb {
         Ok(())
     }
 
-    fn local_matrix(&self, node: &Value) -> Result<Mat4, FigureError> {
+    pub(crate) fn local_matrix(&self, node: &Value) -> Result<Mat4, FigureError> {
         if let Some(values) = node.get("matrix") {
             let numbers = numbers(values, 16)
                 .ok_or_else(|| self.problem("a node matrix is not 16 numbers"))?;
