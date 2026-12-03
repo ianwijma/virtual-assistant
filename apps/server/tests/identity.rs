@@ -188,7 +188,7 @@ async fn wrong_codes_get_the_same_answers_for_known_and_unknown_addresses() {
             device
                 .send(&SignInCode {
                     email: address.to_string(),
-                    code: "000000".to_string(),
+                    code: "xxxxxx".to_string(),
                 })
                 .await;
             let (refused, _) = device.expect::<Refused>().await;
@@ -197,7 +197,7 @@ async fn wrong_codes_get_the_same_answers_for_known_and_unknown_addresses() {
         device
             .send(&SignInCode {
                 email: address.to_string(),
-                code: "000000".to_string(),
+                code: "xxxxxx".to_string(),
             })
             .await;
         let (refused, _) = device.expect::<Refused>().await;

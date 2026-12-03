@@ -8,7 +8,8 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
-use heem_protocol::Envelope;
+use heem_protocol::signin::Granted;
+use heem_protocol::{Envelope, Message as ProtocolMessage};
 use tokio::sync::mpsc;
 
 pub use registry::{Command, ConnectionId, Registry};
@@ -58,6 +59,9 @@ async fn serve(state: AppState, mut socket: WebSocket) {
             if !send_bounded(&mut socket, Message::Text(text.into())).await {
                 break 'serving;
             }
+            if envelope.kind == Granted::TYPE {
+                session.grant_written();
+            }
         }
         if session.is_closing() {
             break 'serving;
@@ -67,7 +71,17 @@ async fn serve(state: AppState, mut socket: WebSocket) {
     // Forget the connection first, so nothing is queued to it any more, then say
     // goodbye (bounded too: the device may have stopped reading).
     state.connections.remove(connection);
-    session.ended();
+    // A grant whose write failed, and every grant still queued, is undone.
+    session.ended().await;
+    commands.close();
+    while let Ok(command) = commands.try_recv() {
+        if let Command::Granted {
+            message, invite, ..
+        } = command
+        {
+            session.undo_grant(&message.device, invite.as_deref()).await;
+        }
+    }
     let _ = send_bounded(&mut socket, Message::Close(None)).await;
 }
 

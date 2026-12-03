@@ -73,6 +73,15 @@ impl SignInCodes {
         self.issued.lock().unwrap().remove(email);
     }
 
+    /// Drop one issuance only: the code of the address is removed when it is still
+    /// this code, so a newer code issued meanwhile stays.
+    pub fn forget_code(&self, email: &str, code: &str) {
+        let mut issued = self.issued.lock().unwrap();
+        if issued.get(email).is_some_and(|entry| entry.code == code) {
+            issued.remove(email);
+        }
+    }
+
     /// Check a code. `true` for a right one, which is used up. A wrong one counts
     /// as a try, and the fifth wrong try locks the entry until it expires.
     pub fn check(&self, email: &str, code: &str) -> bool {

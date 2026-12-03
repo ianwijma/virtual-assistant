@@ -78,6 +78,8 @@ pub struct Session {
     wrong_invites: u32,
     sign_in_attempt: Option<SignInAttempt>,
     waiting_device: Option<DeviceId>,
+    /// A grant answered but not yet confirmed written: the device and its invite.
+    pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
 }
 
@@ -103,6 +105,7 @@ impl Session {
             wrong_invites: 0,
             sign_in_attempt: None,
             waiting_device: None,
+            pending_grant: None,
             sync: None,
         }
     }
@@ -117,9 +120,28 @@ impl Session {
         self.closing
     }
 
-    /// The connection ended: forget its request to join, if it had one.
-    pub fn ended(&mut self) {
+    /// The connection ended: forget its request to join, if it had one, and undo
+    /// a grant whose `signin.granted` never reached the socket.
+    pub async fn ended(&mut self) {
         self.cancel_waiting();
+        if let Some((device, invite)) = self.pending_grant.take() {
+            self.principal = None;
+            self.sync = None;
+            self.undo_grant(&device, invite.as_deref()).await;
+        }
+    }
+
+    /// `signin.granted` was written to the socket: it is not undone any more.
+    pub fn grant_written(&mut self) {
+        self.pending_grant = None;
+    }
+
+    /// Revoke a device whose grant did not arrive, and give its invite the use back.
+    pub async fn undo_grant(&self, device: &DeviceId, invite: Option<&str>) {
+        let _held = self.state.write_lock.clone().lock_owned().await;
+        if let Err(error) = self.state.identity.undo_device_with_invite(device, invite) {
+            tracing::warn!("a grant could not be undone: {error}");
+        }
     }
 
     /// Withdraw this connection's request to join, if it has one. Pairing starts
@@ -181,6 +203,8 @@ impl Session {
                     self.become_device(message.device.clone(), message.person.clone());
                     self.still_active().map(|active| {
                         if active {
+                            // Undone by `ended` unless the socket write is confirmed.
+                            self.pending_grant = Some((message.device.clone(), invite));
                             self.reply(re, &message);
                         }
                     })
@@ -589,13 +613,17 @@ impl Session {
             };
             match send_sign_in_code(&account, &email, &code).await {
                 Ok(()) => self.reply(re, &CodeSent {}),
-                Err(error) => self.reply(
-                    re,
-                    &SetupRefused {
-                        reason: SetupRefusedReason::MailFailed,
-                        detail: Some(error.to_string()),
-                    },
-                ),
+                Err(error) => {
+                    // A code that was not mailed must not be redeemable.
+                    self.state.sign_in_codes.forget_code(&email, &code);
+                    self.reply(
+                        re,
+                        &SetupRefused {
+                            reason: SetupRefusedReason::MailFailed,
+                            detail: Some(error.to_string()),
+                        },
+                    );
+                }
             }
             return Ok(());
         }
@@ -610,9 +638,11 @@ impl Session {
             match self.mail_account() {
                 Some(account) => match self.state.sign_in_codes.issue(&email) {
                     Some(code) => {
+                        let codes = self.state.sign_in_codes.clone();
                         tokio::spawn(async move {
                             if let Err(error) = send_sign_in_code(&account, &email, &code).await {
                                 tracing::warn!("a sign-in code could not be mailed: {error}");
+                                codes.forget_code(&email, &code);
                             }
                         });
                     }
@@ -656,13 +686,15 @@ impl Session {
             );
             return Ok(());
         };
+        // The attempt's own state answers first, so a locked or expired attempt
+        // never uses up a code or counts a try against it.
+        if attempt.locked.is_none() && now - attempt.started_at > VALID_MS {
+            attempt.locked = Some(RefusedReason::Expired);
+        }
         let reason = if let Some(reason) = attempt.locked {
             Some(reason)
         } else if self.state.sign_in_codes.check(&email, &code.code) {
             None
-        } else if now - attempt.started_at > VALID_MS {
-            attempt.locked = Some(RefusedReason::Expired);
-            attempt.locked
         } else {
             attempt.wrong_tries += 1;
             if attempt.wrong_tries >= MAX_CODE_TRIES {
