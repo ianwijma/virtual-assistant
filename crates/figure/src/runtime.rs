@@ -564,9 +564,9 @@ mod tests {
     fn the_bee_hides_the_parts_its_choices_do_not_show() {
         let (figure, _) = committed_runtime("bee");
         let hidden = figure.hidden_parts();
-        for name in ["acc-crown", "acc-flower", "wings-long"] {
-            assert!(hidden.iter().any(|part| part == name), "{name} is shown");
-        }
+        assert!(hidden.iter().any(|part| part == "wings-long"));
+        // the packaged bee holds no accessory meshes at all
+        assert!(!hidden.iter().any(|part| part.starts_with("acc-")));
         assert!(!hidden.iter().any(|part| part == "wings-clear"));
     }
 

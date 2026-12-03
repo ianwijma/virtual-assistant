@@ -1,6 +1,6 @@
 //! The figure package: one stored zip with `figure.toml`, the model and the clips.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 use std::path::Path;
 
@@ -8,6 +8,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::error::FigureError;
+use crate::glb::Glb;
 use crate::manifest::Manifest;
 
 /// The manifest's name in the zip.
@@ -75,6 +76,92 @@ fn read_file(path: &Path) -> Result<Vec<u8>, FigureError> {
     std::fs::read(path).map_err(|error| FigureError::Io(format!("{}: {error}", path.display())))
 }
 
+/// The names of the nodes and meshes in a glb.
+fn model_names(model_name: &str, model: &[u8]) -> Result<BTreeSet<String>, FigureError> {
+    let glb = Glb::parse(model_name, model)?;
+    let mut names = BTreeSet::new();
+    for list in ["nodes", "meshes"] {
+        for entry in glb
+            .json
+            .get(list)
+            .and_then(|v| v.as_array())
+            .into_iter()
+            .flatten()
+        {
+            if let Some(name) = entry.get("name").and_then(|v| v.as_str()) {
+                names.insert(name.to_string());
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// A manifest that names no mesh the model lacks: such names leave `optional`, a choice that
+/// shows one is dropped, and an option left with nothing to change is dropped. The manifest is
+/// returned as written when nothing is missing (the rewrite loses its comments).
+fn drop_missing_meshes(
+    model_name: &str,
+    model: &[u8],
+    manifest_text: &str,
+    manifest_bytes: Vec<u8>,
+) -> Result<Vec<u8>, FigureError> {
+    use toml::{Table, Value};
+    let present = model_names(model_name, model)?;
+    let mut table: Table =
+        toml::from_str(manifest_text).map_err(|error| FigureError::Manifest(error.to_string()))?;
+    let missing = |name: &Value| name.as_str().is_some_and(|name| !present.contains(name));
+    let mut changed = false;
+    if let Some(Value::Array(optional)) = table.get_mut("optional") {
+        let before = optional.len();
+        optional.retain(|name| !missing(name));
+        changed |= optional.len() != before;
+    }
+    if let Some(Value::Array(options)) = table.get_mut("option") {
+        for option in options.iter_mut() {
+            let Some(Value::Array(choices)) = option.get_mut("choice") else {
+                continue;
+            };
+            let before = choices.len();
+            choices.retain(|choice| {
+                !choice
+                    .get("show")
+                    .and_then(Value::as_array)
+                    .is_some_and(|show| show.iter().any(missing))
+            });
+            if choices.len() == before {
+                continue;
+            }
+            changed = true;
+            // Left with no choice that shows a mesh or holds an expression: it changes nothing.
+            let changes = |choice: &Value| {
+                choice
+                    .get("show")
+                    .and_then(Value::as_array)
+                    .is_some_and(|show| !show.is_empty())
+                    || choice
+                        .get("expressions")
+                        .and_then(Value::as_table)
+                        .is_some_and(|expressions| !expressions.is_empty())
+            };
+            if !choices.iter().any(changes) {
+                choices.clear();
+            }
+        }
+        options.retain(|option| {
+            option
+                .get("choice")
+                .and_then(Value::as_array)
+                .is_none_or(|choices| !choices.is_empty())
+        });
+    }
+    if !changed {
+        return Ok(manifest_bytes);
+    }
+    toml::to_string(&table)
+        .map(String::into_bytes)
+        .map_err(|error| FigureError::Manifest(error.to_string()))
+}
+
 /// Packs a built figure folder into a stored zip: `figure.toml` (from `manifest_path`), the model,
 /// every file under `clips/`, and `LICENCE` if it sits next to the manifest.
 pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, FigureError> {
@@ -83,12 +170,12 @@ pub fn pack_folder(built_dir: &Path, manifest_path: &Path) -> Result<Vec<u8>, Fi
         .map_err(|_| FigureError::Manifest("it is not UTF-8 text".to_string()))?;
     let manifest = Manifest::parse(&manifest_text)?;
 
+    let model = read_file(&built_dir.join(&manifest.model))?;
+    let manifest_bytes =
+        drop_missing_meshes(&manifest.model, &model, &manifest_text, manifest_bytes)?;
     let mut files = vec![
         (MANIFEST_FILE.to_string(), manifest_bytes),
-        (
-            manifest.model.clone(),
-            read_file(&built_dir.join(&manifest.model))?,
-        ),
+        (manifest.model.clone(), model),
     ];
     let clips_dir = built_dir.join("clips");
     if clips_dir.is_dir() {

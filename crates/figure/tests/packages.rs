@@ -1,5 +1,6 @@
 //! Every committed figure package gives finite poses for its idle state.
 
+use heem_figure::glb::Glb;
 use heem_figure::{FigurePackage, FigureRuntime};
 
 #[test]
@@ -17,6 +18,31 @@ fn committed_packages_give_finite_idle_poses() {
             }
             let bytes = std::fs::read(&path).unwrap();
             let package = FigurePackage::from_zip(&bytes).unwrap();
+            // the shipped packages hold no accessory mesh, and name none
+            let glb = Glb::parse("model", &package.model).unwrap();
+            for list in ["nodes", "meshes"] {
+                for entry in glb.json[list].as_array().into_iter().flatten() {
+                    let name = entry["name"].as_str().unwrap_or("");
+                    assert!(
+                        !name.starts_with("acc-"),
+                        "{}: {list} {name}",
+                        path.display()
+                    );
+                }
+            }
+            let manifest = &package.manifest;
+            let shown = manifest
+                .options
+                .iter()
+                .flat_map(|o| &o.choices)
+                .flat_map(|c| &c.show);
+            for name in manifest.optional.iter().chain(shown) {
+                assert!(
+                    !name.starts_with("acc-"),
+                    "{}: manifest names {name}",
+                    path.display()
+                );
+            }
             let mut runtime = FigureRuntime::new(package, 1).unwrap();
             for _ in 0..90 {
                 let pose = runtime.step(1.0 / 30.0, None);
