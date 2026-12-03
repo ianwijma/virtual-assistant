@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heem</title>
+<style>
+body { font-family: system-ui, sans-serif; line-height: 1.5; max-width: 36rem; margin: 0 auto; padding: 1rem; }
+a.button { display: inline-block; padding: 0.6rem 1rem; margin: 0.5rem 0; background: #2b5fd9; color: #fff; border-radius: 0.4rem; text-decoration: none; }
+li { margin-bottom: 0.4rem; }
+</style>
+</head>
+<body>
+<h1>Heem</h1>
+<p>This is the Heem server. To use it in a browser, your device must trust its certificate.</p>
+<ol>
+<li>Download the certificate:<br><a class="button" href="/ca.crt">Download the certificate</a></li>
+<li>Check that it is the right certificate. Open the downloaded file on your device and look at its SHA-256 fingerprint. It must be the same as the line "certificate authority fingerprint (SHA-256)" the server wrote in its log when it started. Do not continue if they differ.</li>
+<li>Add it to your device or browser as a trusted certificate authority:
+<ul>
+<li>Android: Settings, Security, Install a certificate, CA certificate.</li>
+<li>iOS: open the file, install the profile, then turn on full trust for it in Settings, General, About, Certificate Trust Settings.</li>
+<li>macOS: open the file to add it to Keychain Access, then open the certificate there and set "Always Trust" for SSL.</li>
+<li>Windows: open the file, Install Certificate, and place it in Trusted Root Certification Authorities.</li>
+<li>Linux and Firefox: Settings, Privacy and Security, View Certificates, Authorities, Import, and trust it to identify websites.</li>
+</ul></li>
+<li>Open the secure address:<br><a href="{{https_url}}">{{https_url}}</a></li>
+</ol>
+</body>
+</html>

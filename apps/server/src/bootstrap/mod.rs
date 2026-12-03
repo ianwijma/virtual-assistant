@@ -1,0 +1,247 @@
+//! Starting the server: its data folder, certificates, vault and listeners.
+
+mod routes;
+mod state;
+
+use std::fmt;
+use std::io;
+use std::net::{Ipv6Addr, SocketAddr, TcpListener};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum_server::Handle;
+use axum_server::tls_rustls::RustlsConfig;
+use socket2::{Domain, Protocol, Socket, Type};
+use tokio::task::JoinHandle;
+
+pub use routes::{http_router, https_router};
+pub use state::AppState;
+
+use crate::db::Database;
+use crate::pairing::announce::{self, MdnsAnnouncement};
+use crate::tls::{self, TlsError};
+use crate::vault::{Vault, VaultError};
+
+/// How the server is started.
+#[derive(Debug, Clone)]
+pub struct ServerConfig {
+    /// The folder that holds the database, the vault and the certificates.
+    pub data_dir: PathBuf,
+    /// The port of the HTTPS listener. 0 picks a free port.
+    pub https_port: u16,
+    /// The port of the plain HTTP listener. 0 picks a free port.
+    pub http_port: u16,
+    /// Whether the server announces itself on the home network (mDNS).
+    pub announce_on_mdns: bool,
+}
+
+impl ServerConfig {
+    /// A configuration with the usual ports (443 and 80) and mDNS on.
+    pub fn new(data_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            https_port: 443,
+            http_port: 80,
+            announce_on_mdns: true,
+        }
+    }
+}
+
+/// Why the server could not start.
+#[derive(Debug)]
+pub enum StartError {
+    /// The data folder or a listener could not be set up.
+    Io(String, io::Error),
+    /// The database could not be opened.
+    Database(String),
+    /// The certificates could not be set up.
+    Tls(TlsError),
+    /// The vault could not be opened.
+    Vault(VaultError),
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(what, error) => write!(f, "{what}: {error}"),
+            Self::Database(reason) => write!(f, "database: {reason}"),
+            Self::Tls(error) => write!(f, "{error}"),
+            Self::Vault(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for StartError {}
+
+/// A server that is running. Stop it with [`RunningServer::shutdown`].
+pub struct RunningServer {
+    /// The address the HTTPS listener is bound to (the real port when 0 was asked).
+    pub https_addr: SocketAddr,
+    /// The address the plain HTTP listener is bound to.
+    pub http_addr: SocketAddr,
+    /// The fingerprint of the server's key, as lowercase hex.
+    pub server_key_fingerprint: String,
+    /// The certificate authority's certificate, in PEM.
+    pub ca_certificate_pem: String,
+    /// The SHA-256 of the authority's certificate, as upper-case hex with colons.
+    pub ca_certificate_fingerprint: String,
+    /// The shared state of the running server.
+    pub state: AppState,
+    https_handle: Handle<SocketAddr>,
+    http_handle: Handle<SocketAddr>,
+    tasks: Vec<JoinHandle<()>>,
+    announcement: Option<MdnsAnnouncement>,
+}
+
+impl RunningServer {
+    /// Stop the listeners and the announcement, and wait until they are done.
+    pub async fn shutdown(self) {
+        if let Some(announcement) = self.announcement {
+            announcement.stop();
+        }
+        self.https_handle
+            .graceful_shutdown(Some(Duration::from_secs(2)));
+        self.http_handle
+            .graceful_shutdown(Some(Duration::from_secs(2)));
+        for task in self.tasks {
+            let _ = task.await;
+        }
+    }
+}
+
+/// Start the server. From an empty data folder it sets itself up: the folder,
+/// the database, the certificate authority and the vault are made when missing.
+pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
+    crate::files::create_private_dir(&config.data_dir)
+        .map_err(|e| StartError::Io(format!("data folder {}", config.data_dir.display()), e))?;
+
+    let database = Database::open(config.data_dir.join("heem.db"))
+        .map_err(|e| StartError::Database(e.to_string()))?;
+    let identity = tls::load_or_create(&config.data_dir).map_err(StartError::Tls)?;
+    let vault = Vault::open(config.data_dir.join("vault.json")).map_err(StartError::Vault)?;
+
+    let https_listener = bind(config.https_port)?;
+    let http_listener = bind(config.http_port)?;
+    let https_addr = local_addr(&https_listener)?;
+    let http_addr = local_addr(&http_listener)?;
+
+    let state = AppState {
+        config: Arc::new(config),
+        database,
+        vault,
+        server_key_fingerprint: identity.server_key_fingerprint.as_str().into(),
+        ca_certificate_pem: identity.ca_certificate_pem.as_str().into(),
+        ca_certificate_fingerprint: identity.ca_certificate_fingerprint.as_str().into(),
+        https_addr,
+    };
+
+    let https_handle = Handle::new();
+    let http_handle = Handle::new();
+    let https_server = axum_server::from_tcp_rustls(
+        https_listener,
+        RustlsConfig::from_config(identity.server_config),
+    )
+    .map_err(|e| StartError::Io("HTTPS listener".to_string(), e))?
+    .handle(https_handle.clone());
+    let http_server = axum_server::from_tcp(http_listener)
+        .map_err(|e| StartError::Io("HTTP listener".to_string(), e))?
+        .handle(http_handle.clone());
+
+    let tasks = vec![
+        spawn_listener(
+            "HTTPS",
+            https_router(state.clone()),
+            move |router| async move { https_server.serve(router.into_make_service()).await },
+        ),
+        spawn_listener(
+            "HTTP",
+            http_router(state.clone()),
+            move |router| async move { http_server.serve(router.into_make_service()).await },
+        ),
+    ];
+
+    let announcement = if state.config.announce_on_mdns {
+        // The identity part supplies the household's real name later.
+        match announce::announce("Heem", https_addr.port(), &identity.server_key_fingerprint) {
+            Ok(announcement) => Some(announcement),
+            Err(error) => {
+                tracing::warn!("could not announce the server on the network: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");
+    Ok(RunningServer {
+        https_addr,
+        http_addr,
+        server_key_fingerprint: identity.server_key_fingerprint,
+        ca_certificate_pem: identity.ca_certificate_pem,
+        ca_certificate_fingerprint: identity.ca_certificate_fingerprint,
+        state,
+        https_handle,
+        http_handle,
+        tasks,
+        announcement,
+    })
+}
+
+/// Run a listener in its own task, and log when it stops with an error.
+fn spawn_listener<F, Fut>(name: &'static str, router: Router, serve: F) -> JoinHandle<()>
+where
+    F: FnOnce(Router) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = io::Result<()>> + Send + 'static,
+{
+    tokio::spawn(async move {
+        if let Err(error) = serve(router).await {
+            tracing::error!("{name} listener stopped: {error}");
+        }
+    })
+}
+
+/// Bind a listener on every address of the machine, IPv4 and IPv6: one
+/// IPv6 wildcard socket that also takes IPv4. Where IPv6 cannot be bound (for
+/// example switched off), fall back to IPv4 only, with a warning.
+fn bind(port: u16) -> Result<TcpListener, StartError> {
+    match bind_dual_stack(port) {
+        Ok(listener) => Ok(listener),
+        // A port that is taken or not allowed is a real failure, not a
+        // machine without IPv6: falling back would leave IPv6 to another program.
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            Err(StartError::Io(
+                format!("cannot listen on port {port}"),
+                error,
+            ))
+        }
+        Err(error) => {
+            tracing::warn!("cannot listen on IPv6 port {port} ({error}); using IPv4 only");
+            TcpListener::bind(("0.0.0.0", port))
+                .map_err(|e| StartError::Io(format!("cannot listen on port {port}"), e))
+        }
+    }
+}
+
+fn bind_dual_stack(port: u16) -> io::Result<TcpListener> {
+    let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
+    socket.set_only_v6(false)?;
+    // Like std's TcpListener::bind, so a restart does not wait for old connections.
+    socket.set_reuse_address(true)?;
+    socket.bind(&SocketAddr::from((Ipv6Addr::UNSPECIFIED, port)).into())?;
+    socket.listen(128)?;
+    Ok(socket.into())
+}
+
+fn local_addr(listener: &TcpListener) -> Result<SocketAddr, StartError> {
+    listener
+        .local_addr()
+        .map_err(|e| StartError::Io("listener address".to_string(), e))
+}
