@@ -29,6 +29,16 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
             ));
         }
         let permissions = std::fs::metadata(path)?.permissions();
+        // A folder that others could write to may already hold keys they made.
+        if permissions.mode() & 0o022 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "the data folder {} can be written by other users; use a new private folder, or restore one from a backup you trust",
+                    path.display()
+                ),
+            ));
+        }
         if permissions.mode() & 0o077 != 0 {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
                 |error| {
