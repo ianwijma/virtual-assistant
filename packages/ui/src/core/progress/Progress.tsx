@@ -1,9 +1,7 @@
 import { type HTMLMotionProps, motion } from "motion/react";
 import type { HTMLAttributes } from "react";
 import { useMotionTokens } from "../../motion";
-
-const join = (...parts: (string | false | undefined)[]) =>
-  parts.filter(Boolean).join(" ");
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 
 // How long a wait lasts before the line shows (progress.css: --wait-delay, needs a token).
 const WAIT_DELAY = 0.5;
@@ -21,7 +19,8 @@ export function WaitLine({
   still?: boolean;
 }) {
   const t = useMotionTokens();
-  const standing = still || t.fast === 0;
+  const reduced = useIsReducedMotion();
+  const standing = still || reduced;
   return (
     <motion.div
       role="progressbar"
@@ -172,7 +171,8 @@ export function LevelBars({
   heights?: number[];
 }) {
   const t = useMotionTokens();
-  const moving = speaking && t.fast !== 0;
+  const reduced = useIsReducedMotion();
+  const moving = speaking && !reduced;
   return (
     <div
       role="img"

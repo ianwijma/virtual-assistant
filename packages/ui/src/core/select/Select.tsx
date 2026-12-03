@@ -181,7 +181,7 @@ export function Select({
             aria-hidden="true"
             className={cx(
               "flex shrink-0 [&>svg]:size-icon-sm!",
-              "transition-[transform,color] duration-fast ease-standard",
+              "transition-[rotate,color] duration-fast ease-standard",
               disabled
                 ? "text-text-3"
                 : open

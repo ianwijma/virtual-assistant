@@ -36,10 +36,10 @@ export function Label({
         "transition-colors duration-fast ease-standard",
         iconSize,
         kind === "field"
-          ? "type-label tracking-normal normal-case"
+          ? "type-label normal-case"
           : "px-pad pt-2 pb-1 type-caption",
         kind === "section" && "tracking-[.04em]! uppercase",
-        kind === "day" && "tracking-normal normal-case",
+        kind === "day" && "tracking-[0]! normal-case",
         className,
       )}
       {...rest}
@@ -132,7 +132,7 @@ export function Divider({
   return (
     <hr
       className={join(
-        "m-0 block h-px border-0 bg-line",
+        "m-[0] block h-px border-0 bg-line",
         inset && "mx-pad",
         className,
       )}
@@ -148,16 +148,13 @@ export function EmptyLine({
 }: HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={join("m-0 p-pad text-text-2 type-body", className)}
+      className={join("m-[0] p-pad text-text-2 type-body", className)}
       {...rest}
     />
   );
 }
 
-export type NoteProps = HTMLAttributes<HTMLSpanElement> & {
-  /** The note sits on glass: an error gets a solid ground. */
-  onGlass?: boolean;
-};
+export type NoteProps = HTMLAttributes<HTMLSpanElement>;
 
 const note =
   "flex w-fit items-center gap-2 type-label transition-opacity duration-base ease-standard";
@@ -176,15 +173,15 @@ export function NoteOk({ className, children, ...rest }: NoteProps) {
   );
 }
 
-/** A line that says something went wrong, in the danger colour. */
-export function NoteError({ onGlass, className, ...rest }: NoteProps) {
+/** A line that says something went wrong, in the danger colour. On glass it gets a solid ground. */
+export function NoteError({ className, ...rest }: NoteProps) {
   return (
     <span
       role="alert"
       className={join(
         note,
         "[font-weight:600]! text-danger",
-        onGlass && "rounded-xs bg-glass-solid px-2 py-1",
+        "in-[[data-glass]]:rounded-xs in-[[data-glass]]:bg-glass-solid in-[[data-glass]]:px-2 in-[[data-glass]]:py-1",
         className,
       )}
       {...rest}

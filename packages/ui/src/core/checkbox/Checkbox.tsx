@@ -14,16 +14,16 @@ export type CheckboxProps = Omit<
 // works with keyboard and screen reader; the tick and the words follow it
 // with `peer-*`. The ring goes round the tick, not the line.
 const line =
-  "group flex min-h-control min-w-[0] cursor-pointer select-none items-center gap-3 type-body text-text " +
+  "group/check flex min-h-control min-w-[0] cursor-pointer select-none items-center gap-3 type-body text-text " +
   "has-[:disabled]:pointer-events-none has-[:disabled]:text-text-3";
 
 const tick =
   "grid size-icon flex-none place-items-center rounded-full border-solid border-[length:var(--focus-ring)] border-text-3 bg-transparent text-on-accent " +
   "[transition:background-color_var(--t-fast)_var(--ease),border-color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus peer-focus-visible:outline-accent " +
-  "group-hover:border-text-2 group-hover:bg-control group-active:scale-[.88] " +
+  "group-hover/check:border-text-2 group-hover/check:bg-control group-active/check:scale-[.88] " +
   "peer-checked:border-accent peer-checked:bg-accent " +
-  "group-hover:peer-checked:border-accent group-hover:peer-checked:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] " +
+  "group-hover/check:peer-checked:border-accent group-hover/check:peer-checked:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] " +
   "peer-disabled:border-line peer-disabled:bg-transparent " +
   "peer-disabled:peer-checked:border-transparent peer-disabled:peer-checked:bg-[color-mix(in_srgb,var(--accent)_30%,transparent)]";
 

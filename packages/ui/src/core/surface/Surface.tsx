@@ -1,10 +1,7 @@
 import type { CSSProperties, HTMLAttributes } from "react";
+import { cx as join } from "../shared/hooks";
 
 type DivProps = HTMLAttributes<HTMLDivElement>;
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
 
 // The backdrop: a soft field of colour that takes the accent, over --bg.
 const backdropGround: CSSProperties = {
@@ -59,7 +56,6 @@ const glassBase =
   "border border-solid border-glass-edge " +
   "backdrop-blur-glass backdrop-saturate-[var(--glass-saturate)] " +
   // The same fallbacks, taken by the device itself.
-  "motion-reduce:transition-none " +
   "supports-[not(backdrop-filter:blur(1px))]:backdrop-filter-none " +
   "supports-[not(backdrop-filter:blur(1px))]:bg-glass-flat " +
   "[@media(prefers-reduced-transparency:reduce)]:backdrop-filter-none " +
@@ -78,9 +74,10 @@ export function Glass({ thick, fallback, className, ...rest }: GlassProps) {
       className={join(
         glassBase,
         thick
-          ? "rounded-xl bg-glass-thick shadow-[var(--shadow-3),inset_0_1px_0_var(--glass-edge)]"
-          : "rounded-lg bg-glass shadow-[var(--shadow-2),inset_0_1px_0_var(--glass-edge)]",
-        fallback && fallbacks[fallback],
+          ? "rounded-xl shadow-[var(--shadow-3),inset_0_1px_0_var(--glass-edge)]"
+          : "rounded-lg shadow-[var(--shadow-2),inset_0_1px_0_var(--glass-edge)]",
+        // One ground only: a fallback replaces the tint of either glass.
+        fallback ? fallbacks[fallback] : thick ? "bg-glass-thick" : "bg-glass",
         className,
       )}
       // Marks the glass, so a control inside can take its ground from it.

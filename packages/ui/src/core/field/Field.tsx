@@ -1,4 +1,4 @@
-import { Check, Copy, PaperPlaneRight, X } from "@heem/assets/icons";
+import { ArrowUp, Check, Copy, X } from "@heem/assets/icons";
 import { AnimatePresence, type HTMLMotionProps, motion } from "motion/react";
 import {
   type ChangeEvent,
@@ -13,9 +13,7 @@ import {
 } from "react";
 import { useMotionTokens } from "../../motion";
 import { Button } from "../button/Button";
-
-const join = (...parts: (string | false | undefined)[]) =>
-  parts.filter(Boolean).join(" ");
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 
 // One state for both controlled and uncontrolled use.
 function useValue(value: string | undefined, defaultValue: string | undefined) {
@@ -32,7 +30,7 @@ export function FieldMessage({
   children?: ReactNode;
 }) {
   const t = useMotionTokens();
-  const reduced = t.fast === 0;
+  const reduced = useIsReducedMotion();
   return (
     <motion.span
       role="alert"
@@ -151,9 +149,9 @@ export function Field({
 
   const ground = readOnly
     ? "border-dashed bg-transparent"
-    : "bg-control hover:bg-control-hover";
+    : "border-solid bg-control hover:bg-control-hover";
   const frame = join(
-    "flex w-full min-w-[0] items-center gap-2 border border-solid type-body text-text caret-accent",
+    "flex w-full min-w-[0] items-center gap-2 border type-body text-text caret-accent",
     "outline-solid outline-transparent outline-focus outline-offset-focus focus-within:outline-accent",
     "transition-colors duration-fast ease-standard",
     failed ? "border-danger" : "border-line",
@@ -312,6 +310,7 @@ export function MessageField({
   ...rest
 }: MessageFieldProps) {
   const t = useMotionTokens();
+  const reduced = useIsReducedMotion();
   const [current, setCurrent] = useValue(value, defaultValue);
   const [leaving, setLeaving] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -328,7 +327,7 @@ export function MessageField({
       setCurrent("");
       setLeaving(false);
     };
-    if (t.fast === 0) return finish();
+    if (reduced) return finish();
     setLeaving(true);
     timer.current = setTimeout(finish, t.fast * 1000);
   };
@@ -337,7 +336,7 @@ export function MessageField({
     <div
       className={join(
         "flex h-control w-full min-w-[0] items-center gap-2 rounded-full border border-solid border-line bg-control",
-        "pr-[calc((var(--control-h)_-_var(--control-sm))/2)] pl-4 type-body text-text caret-accent",
+        "pr-[calc((var(--control-h)_-_var(--control-h-sm))/2)] pl-4 type-body text-text caret-accent",
         "outline-solid outline-transparent outline-focus outline-offset-focus focus-within:outline-accent",
         "transition-colors duration-fast ease-standard hover:bg-control-hover",
         disabled && "pointer-events-none text-text-3",
@@ -369,24 +368,23 @@ export function MessageField({
           leaving && "translate-x-2 opacity-[0]",
         )}
       />
-      <motion.button
+      <button
         type="button"
         aria-label="Send"
         disabled={!ready}
         onClick={send}
-        whileTap={ready ? { scale: 0.94 } : undefined}
-        transition={{ duration: t.fast, ease: t.spring }}
         className={join(
           "grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
-          "transition-colors duration-fast ease-standard",
+          // Pressed, it gives a little with the spring.
+          "[transition:background-color_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] active:scale-[.94]",
           "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
           "hover:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]",
           "disabled:pointer-events-none disabled:bg-control-hover disabled:text-text-3",
           "[&>svg]:size-icon-sm!",
         )}
       >
-        <PaperPlaneRight />
-      </motion.button>
+        <ArrowUp />
+      </button>
     </div>
   );
 }

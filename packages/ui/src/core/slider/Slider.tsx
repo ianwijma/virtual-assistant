@@ -93,6 +93,7 @@ export function Slider({
           step={step}
           value={current}
           disabled={disabled}
+          aria-valuetext={format(current)}
           onChange={(event) => setCurrent(Number(event.target.value))}
           className={input}
           {...rest}

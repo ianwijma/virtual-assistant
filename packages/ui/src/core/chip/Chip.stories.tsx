@@ -1,6 +1,7 @@
 import { Bell, ClipboardText, ListChecks, Timer } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { Cell } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Chip, ChipRow, ChoiceChip, PersonChip } from "./Chip";
@@ -9,16 +10,15 @@ const meta: Meta<typeof Chip> = { title: "Core/Chip", component: Chip };
 export default meta;
 type Story = StoryObj<typeof Chip>;
 
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <figure className="m-0 flex flex-col items-center gap-2">
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
+const cells = "flex flex-wrap items-end gap-4";
 
-const cells = "flex flex-wrap items-start gap-6";
+const pseudo = {
+  pseudo: {
+    hover: ['[data-state="hover"]'],
+    active: ['[data-state="active"]'],
+    focusVisible: ['[data-state="focus"]'],
+  },
+};
 
 function OnGlass({ children }: { children: ReactNode }) {
   return (
@@ -28,49 +28,49 @@ function OnGlass({ children }: { children: ReactNode }) {
   );
 }
 
-function OnPlain({ children }: { children: ReactNode }) {
+function OnPlain({
+  compact,
+  children,
+}: {
+  compact?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="compact">
+    <Backdrop className={compact ? "compact rounded-lg p-6" : "rounded-lg p-6"}>
       <Surface className="p-6">{children}</Surface>
-    </div>
+    </Backdrop>
   );
 }
 
-function Kinds({ onGlass }: { onGlass?: boolean }) {
+function Kinds() {
   return (
     <div className={cells}>
       <Cell caption="Label">
-        <Chip onGlass={onGlass}>Kitchen tablet</Chip>
+        <Chip>Kitchen tablet</Chip>
       </Cell>
       <Cell caption="Accent">
-        <Chip kind="accent" onGlass={onGlass}>
-          This device
-        </Chip>
+        <Chip kind="accent">This device</Chip>
       </Cell>
       <Cell caption="Status, success">
-        <Chip kind="success" dot onGlass={onGlass}>
+        <Chip kind="success" dot>
           Online
         </Chip>
       </Cell>
       <Cell caption="Status, warning">
-        <Chip kind="warning" dot onGlass={onGlass}>
+        <Chip kind="warning" dot>
           Waiting to send
         </Chip>
       </Cell>
       <Cell caption="Status, neutral">
-        <Chip dot onGlass={onGlass}>
-          Offline
-        </Chip>
+        <Chip dot>Offline</Chip>
       </Cell>
       <Cell caption="Status, danger">
-        <Chip kind="danger" dot onGlass={onGlass}>
+        <Chip kind="danger" dot>
           Not reachable
         </Chip>
       </Cell>
       <Cell caption="Count">
-        <Chip count={3} onGlass={onGlass}>
-          Reminders
-        </Chip>
+        <Chip count={3}>Reminders</Chip>
       </Cell>
     </div>
   );
@@ -80,7 +80,7 @@ export const KindsOnGlass: Story = {
   name: "Kinds, on glass",
   render: () => (
     <OnGlass>
-      <Kinds onGlass />
+      <Kinds />
     </OnGlass>
   ),
 };
@@ -94,54 +94,87 @@ export const KindsOnAPlainSurface: Story = {
   ),
 };
 
-function Chosen() {
+function AreaRow() {
   return (
-    <div className="flex flex-col gap-6">
-      <div className={cells}>
-        <Cell caption="Rest">
-          <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
-        </Cell>
-        <Cell caption="On">
-          <ChoiceChip icon={<Bell />} chosen>
-            Alerts
-          </ChoiceChip>
-        </Cell>
-        <Cell caption="Disabled">
-          <ChoiceChip icon={<Bell />} disabled>
-            Alerts
-          </ChoiceChip>
-        </Cell>
-      </div>
-      <p className="type-caption text-text-2">
-        Point at a chip, press it or Tab to it to see the other states.
-      </p>
-      <ChipRow className="max-w-[520px]">
-        <ChoiceChip all chosen>
-          All
-        </ChoiceChip>
-        <ChoiceChip icon={<Timer />}>Timers</ChoiceChip>
-        <ChoiceChip icon={<ListChecks />}>Lists</ChoiceChip>
-        <ChoiceChip icon={<ClipboardText />}>Clipboard</ChoiceChip>
-        <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
-      </ChipRow>
-    </div>
+    <ChipRow className="max-w-[520px]">
+      <ChoiceChip all chosen>
+        All
+      </ChoiceChip>
+      <ChoiceChip icon={<Timer />}>Timers</ChoiceChip>
+      <ChoiceChip icon={<ListChecks />}>Lists</ChoiceChip>
+      <ChoiceChip icon={<ClipboardText />}>Clipboard</ChoiceChip>
+      <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
+    </ChipRow>
   );
 }
 
 export const TheChipThatIsChosenOnGlass: Story = {
   name: "The chip that is chosen, on glass",
+  parameters: pseudo,
   render: () => (
     <OnGlass>
-      <Chosen />
+      <div className="flex flex-col gap-4">
+        <div className={cells}>
+          <Cell caption="Rest">
+            <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
+          </Cell>
+          <Cell caption="Pointed at">
+            <ChoiceChip icon={<Bell />} data-state="hover">
+              Alerts
+            </ChoiceChip>
+          </Cell>
+          <Cell caption="Pressed">
+            <ChoiceChip icon={<Bell />} data-state="active">
+              Alerts
+            </ChoiceChip>
+          </Cell>
+          <Cell caption="On">
+            <ChoiceChip icon={<Bell />} chosen>
+              Alerts
+            </ChoiceChip>
+          </Cell>
+          <Cell caption="Focus">
+            <ChoiceChip icon={<Bell />} data-state="focus">
+              Alerts
+            </ChoiceChip>
+          </Cell>
+          <Cell caption="Disabled">
+            <ChoiceChip icon={<Bell />} disabled>
+              Alerts
+            </ChoiceChip>
+          </Cell>
+        </div>
+        <AreaRow />
+      </div>
     </OnGlass>
   ),
 };
 
 export const TheChipThatIsChosenOnAPlainSurface: Story = {
   name: "The chip that is chosen, on a plain surface",
+  parameters: pseudo,
   render: () => (
-    <OnPlain>
-      <Chosen />
+    <OnPlain compact>
+      <div className="flex flex-col gap-4">
+        <div className={cells}>
+          <Cell caption="Rest">
+            <ChoiceChip>Alerts</ChoiceChip>
+          </Cell>
+          <Cell caption="Pointed at">
+            <ChoiceChip data-state="hover">Alerts</ChoiceChip>
+          </Cell>
+          <Cell caption="On">
+            <ChoiceChip chosen>Alerts</ChoiceChip>
+          </Cell>
+          <Cell caption="Focus">
+            <ChoiceChip data-state="focus">Alerts</ChoiceChip>
+          </Cell>
+          <Cell caption="Disabled">
+            <ChoiceChip disabled>Alerts</ChoiceChip>
+          </Cell>
+        </div>
+        <AreaRow />
+      </div>
     </OnPlain>
   ),
 };
@@ -177,7 +210,7 @@ export const APersonOnGlass: Story = {
 export const APersonOnAPlainSurface: Story = {
   name: "A person, on a plain surface",
   render: () => (
-    <OnPlain>
+    <OnPlain compact>
       <People />
     </OnPlain>
   ),
@@ -186,23 +219,23 @@ export const APersonOnAPlainSurface: Story = {
 export const InUse: Story = {
   render: () => (
     <Backdrop className="rounded-lg p-6">
-      <Glass thick className="flex max-w-[560px] flex-col gap-4 p-6">
-        <ChipRow>
-          <ChoiceChip all chosen>
-            All
-          </ChoiceChip>
-          <ChoiceChip icon={<Timer />}>Timers</ChoiceChip>
-          <ChoiceChip icon={<ListChecks />}>Lists</ChoiceChip>
-          <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
-        </ChipRow>
-        <div className="flex items-center gap-3">
-          <Chip kind="success" dot onGlass>
-            Online
-          </Chip>
-          <Chip kind="accent" onGlass>
-            Office desktop
-          </Chip>
-          <PersonChip name="Sam" initial="S" className="accent-ember" />
+      <Glass thick className="p-6">
+        <div className="flex max-w-[520px] flex-col gap-3">
+          <ChipRow>
+            <ChoiceChip all chosen>
+              All
+            </ChoiceChip>
+            <ChoiceChip icon={<Timer />}>Timers</ChoiceChip>
+            <ChoiceChip icon={<ListChecks />}>Lists</ChoiceChip>
+            <ChoiceChip icon={<Bell />}>Alerts</ChoiceChip>
+          </ChipRow>
+          <div className="flex items-center gap-3">
+            <Chip kind="success" dot>
+              Online
+            </Chip>
+            <Chip kind="accent">Office desktop</Chip>
+            <PersonChip name="Sam" initial="S" className="accent-ember" />
+          </div>
         </div>
       </Glass>
     </Backdrop>
@@ -238,6 +271,15 @@ export const LightAndDarkBothDensities: Story = {
           <PersonChip name="Alex" initial="A" className="accent-tide" />
           <PersonChip name="Sam" photo className="accent-ember" />
         </div>
+        <Glass className="flex flex-wrap items-center gap-2 p-3">
+          <Chip kind="accent">This device</Chip>
+          <Chip kind="success" dot>
+            Online
+          </Chip>
+          <Chip kind="danger" dot>
+            Not reachable
+          </Chip>
+        </Glass>
       </div>
     </StoryGrid>
   ),

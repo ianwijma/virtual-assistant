@@ -1,5 +1,5 @@
 import {
-  Chat,
+  ChatCircle,
   DeviceMobile,
   ListChecks,
   Moon,
@@ -7,14 +7,7 @@ import {
   Timer,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import {
-  Cell,
-  Cells,
-  FocusOnMount,
-  OnBoth,
-  OnGlass,
-  OnPlain,
-} from "../shared/stories";
+import { Cell, Cells, OnBoth, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Setting } from "../toggle/Setting";
 import { Segmented, type SegmentOption } from "./Segmented";
@@ -42,7 +35,7 @@ const appearance: SegmentOption[] = [
   },
 ];
 const areas: SegmentOption[] = [
-  { value: "Chat", label: "Chat", icon: <Chat /> },
+  { value: "Chat", label: "Chat", icon: <ChatCircle /> },
   { value: "Timers", label: "Timers", icon: <Timer /> },
   { value: "Lists", label: "Lists", icon: <ListChecks /> },
 ];
@@ -80,7 +73,7 @@ export const TwoThreeAndFour: Story = {
   ),
 };
 
-function IconCells() {
+function IconCells({ look }: { look: string }) {
   return (
     <Cells>
       <Cell caption="Icon and word">
@@ -90,7 +83,7 @@ function IconCells() {
         <Segmented
           aria-label="Appearance"
           options={appearance}
-          defaultValue="Light"
+          defaultValue={look}
         />
       </Cell>
     </Cells>
@@ -102,57 +95,90 @@ export const WithIcons: Story = {
   render: () => (
     <div className="flex flex-col gap-4">
       <OnGlass>
-        <IconCells />
+        <IconCells look="Light" />
       </OnGlass>
       <div className="compact">
         <OnPlain>
-          <IconCells />
+          <IconCells look="Dark" />
         </OnPlain>
       </div>
     </div>
   ),
 };
 
-// Pointed at and pressed are left to the pointer: hover and press a segment.
+// The pointer states are stills: the group carries `data-state`, and the
+// pseudo-states addon puts the state on its first (or last) segment.
 export const States: Story = {
+  parameters: {
+    pseudo: {
+      hover: ['[data-state="hover"] > button:first-of-type'],
+      active: ['[data-state="active"] > button:first-of-type'],
+      focusVisible: ['[data-state="focus"] > button:last-of-type'],
+    },
+  },
   render: () => (
     <OnGlass>
-      <Cells>
-        <Cell caption="Rest">
-          <Segmented aria-label="Rest" options={sizes} defaultValue="Medium" />
-        </Cell>
-        <Cell caption="Focus">
-          <FocusOnMount>
+      <div className="flex flex-col gap-4">
+        <Cells>
+          <Cell caption="Rest">
+            <Segmented
+              aria-label="Rest"
+              options={sizes}
+              defaultValue="Medium"
+            />
+          </Cell>
+          <Cell caption="Pointed at">
+            <Segmented
+              aria-label="Pointed at"
+              options={sizes}
+              defaultValue="Medium"
+              data-state="hover"
+            />
+          </Cell>
+          <Cell caption="Pressed">
+            <Segmented
+              aria-label="Pressed"
+              options={sizes}
+              defaultValue="Medium"
+              data-state="active"
+            />
+          </Cell>
+          <Cell caption="Focus">
             <Segmented
               aria-label="Focus"
               options={sizes}
               defaultValue="Medium"
+              data-state="focus"
             />
-          </FocusOnMount>
-        </Cell>
-        <Cell caption="One segment disabled">
-          <Segmented
-            aria-label="One segment disabled"
-            options={sizes.map((option) =>
-              option.value === "Large" ? { ...option, disabled: true } : option,
-            )}
-            defaultValue="Medium"
-          />
-        </Cell>
-        <Cell caption="Whole group disabled">
-          <Segmented
-            aria-label="Whole group disabled"
-            options={sizes}
-            defaultValue="Medium"
-            disabled
-          />
-        </Cell>
-      </Cells>
+          </Cell>
+        </Cells>
+        <Cells>
+          <Cell caption="One segment disabled">
+            <Segmented
+              aria-label="One segment disabled"
+              options={sizes.map((option) =>
+                option.value === "Large"
+                  ? { ...option, disabled: true }
+                  : option,
+              )}
+              defaultValue="Medium"
+            />
+          </Cell>
+          <Cell caption="Whole group disabled">
+            <Segmented
+              aria-label="Whole group disabled"
+              options={sizes}
+              defaultValue="Medium"
+              disabled
+            />
+          </Cell>
+        </Cells>
+      </div>
     </OnGlass>
   ),
 };
 
-function BlockLines() {
+function BlockLines({ look }: { look: string }) {
   return (
     <div className="flex max-w-[360px] flex-col gap-[10px]">
       <span className="type-label text-text-2">Chat text size</span>
@@ -167,7 +193,7 @@ function BlockLines() {
         block
         aria-label="Appearance"
         options={appearance}
-        defaultValue="Light"
+        defaultValue={look}
       />
     </div>
   );
@@ -178,11 +204,11 @@ export const FullWidth: Story = {
   render: () => (
     <div className="flex flex-col gap-4">
       <OnGlass>
-        <BlockLines />
+        <BlockLines look="Light" />
       </OnGlass>
       <div className="compact">
         <OnPlain>
-          <BlockLines />
+          <BlockLines look="Dark" />
         </OnPlain>
       </div>
     </div>

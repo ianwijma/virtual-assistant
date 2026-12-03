@@ -67,10 +67,10 @@ const base =
   "outline-solid outline-transparent outline-focus outline-offset-[calc(var(--focus-ring)*-1)] focus-visible:outline-accent";
 
 // A row you can touch: pointing darkens the ground, pressing darkens it more.
-const touch =
-  "cursor-pointer hover:bg-control-hover active:bg-[color-mix(in_srgb,var(--text)_16%,transparent)]";
-const touchFloat =
-  "cursor-pointer hover:bg-glass-thick active:scale-[.98] motion-reduce:active:scale-100 in-[.reduced-motion]:active:scale-100";
+const pressed = "active:bg-[color-mix(in_srgb,var(--text)_16%,transparent)]";
+const touch = `cursor-pointer hover:bg-control-hover ${pressed}`;
+// A floating glass row also gives under a press.
+const touchFloat = `cursor-pointer hover:bg-glass-thick ${pressed} active:scale-[.98] motion-reduce:active:scale-100 in-[.reduced-motion]:active:scale-100`;
 
 const soft =
   "[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass)]!";

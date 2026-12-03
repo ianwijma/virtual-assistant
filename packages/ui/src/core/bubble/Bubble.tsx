@@ -50,9 +50,10 @@ export type BubbleProps = Omit<HTMLMotionProps<"div">, "children"> & {
   children?: ReactNode;
 };
 
+// One ground only: a bubble that did not go replaces the ground of its side.
 const grounds = {
-  assistant: "self-start bg-control text-text",
-  me: "self-end bg-accent text-on-accent",
+  assistant: "bg-control text-text",
+  me: "bg-accent text-on-accent",
   error: "bg-glass-solid text-text border border-solid border-danger",
 };
 
@@ -80,8 +81,8 @@ export function Bubble({
       className={cx(
         "max-w-[80%] rounded-md [overflow-wrap:anywhere]",
         "[font:var(--bubble-font,var(--type-body))] [padding:var(--bubble-pad,var(--s-2)_var(--s-3))]",
-        side === "me" ? grounds.me : grounds.assistant,
-        error && grounds.error,
+        side === "me" ? "self-end" : "self-start",
+        error ? grounds.error : side === "me" ? grounds.me : grounds.assistant,
         waiting && "flex h-[calc(var(--s-4)+var(--s-3))] items-center gap-1",
         className,
       )}

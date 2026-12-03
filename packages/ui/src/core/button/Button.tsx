@@ -1,11 +1,10 @@
-import { type HTMLMotionProps, motion } from "motion/react";
-import type { ReactNode } from "react";
-import { useMotionTokens } from "../../motion";
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { cx } from "../shared/hooks";
 
 export type ButtonKind = "default" | "primary" | "quiet" | "danger";
 export type ButtonSize = "small" | "regular" | "large";
 
-export type ButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
+export type ButtonProps = ComponentPropsWithRef<"button"> & {
   kind?: ButtonKind;
   size?: ButtonSize;
   /** An icon before the word. */
@@ -25,7 +24,11 @@ export type ButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
 const base =
   "relative cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap " +
   "border border-solid " +
-  "transition-colors duration-fast ease-standard " +
+  // The press shrinks the button on the spring; the colours fade on the
+  // standard easing. CSS, so the pressed still can be shown in a story.
+  "transition-[scale,color,background-color,border-color,outline-color] duration-fast " +
+  "ease-[var(--spring),var(--ease),var(--ease),var(--ease),var(--ease)] " +
+  "active:scale-[0.97] disabled:scale-[1] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus " +
   "focus-visible:outline-accent " +
   "disabled:pointer-events-none disabled:border-line disabled:bg-control disabled:text-text-3";
@@ -45,7 +48,8 @@ const kinds: Record<ButtonKind, string> = {
   danger:
     `${plain}text-danger ` +
     "in-[[data-glass]]:bg-glass-solid " +
-    "in-[[data-glass]]:hover:bg-[color-mix(in_srgb,var(--danger)_8%,var(--glass-solid))]",
+    "in-[[data-glass]]:hover:bg-[color-mix(in_srgb,var(--danger)_8%,var(--glass-solid))] " +
+    "in-[[data-glass]]:active:bg-glass-solid",
 };
 
 const sizes: Record<ButtonSize, string> = {
@@ -96,28 +100,22 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const t = useMotionTokens();
   return (
-    <motion.button
+    <button
       type="button"
       disabled={disabled}
       aria-busy={waiting || undefined}
-      // The press: a small shrink on the spring easing.
-      whileTap={disabled ? undefined : { scale: 0.97 }}
-      transition={{ duration: t.fast, ease: t.spring }}
-      className={[
+      className={cx(
         base,
         block ? "flex w-full" : "inline-flex",
         kinds[kind],
         sizes[size],
         iconOnly ? `${squares[size]} px-[0px]` : sides[size],
-        waiting ? "pointer-events-none text-transparent!" : "",
+        waiting && "pointer-events-none text-transparent!",
         // `!` because the type classes set the whole `font` shorthand.
         "[font-weight:600]!",
         className,
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      )}
       {...rest}
     >
       {icon}
@@ -127,8 +125,12 @@ export function Button({
       ) : null}
       <span
         aria-hidden="true"
-        className={`${loader} ${loaderColours[kind]} ${waiting ? "opacity-100" : "opacity-0"}`}
+        className={cx(
+          loader,
+          loaderColours[kind],
+          waiting ? "opacity-100" : "opacity-0",
+        )}
       />
-    </motion.button>
+    </button>
   );
 }

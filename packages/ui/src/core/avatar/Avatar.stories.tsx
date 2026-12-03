@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { Cell } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import {
   AccountChoice,
   Avatar,
+  type AvatarSize,
   AvatarLine,
   AvatarStack,
   Character,
@@ -21,16 +23,15 @@ const people = [
   { name: "Kit", initial: "K", accent: "accent-moss" },
 ];
 
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <figure className="m-0 flex flex-col items-center gap-2">
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
+const cells = "flex flex-wrap items-end gap-4";
+const cellsTop = "flex flex-wrap items-start gap-4";
 
-const cells = "flex flex-wrap items-start gap-6";
+const pseudo = {
+  pseudo: {
+    hover: ['[data-state="hover"]'],
+    focusVisible: ['[data-state="focus"]'],
+  },
+};
 
 function OnGlass({ children }: { children: ReactNode }) {
   return (
@@ -42,102 +43,117 @@ function OnGlass({ children }: { children: ReactNode }) {
 
 function OnPlain({ children }: { children: ReactNode }) {
   return (
-    <div className="compact">
+    <Backdrop className="compact rounded-lg p-6">
       <Surface className="p-6">{children}</Surface>
-    </div>
+    </Backdrop>
   );
 }
 
-function APerson() {
-  return (
-    <div className="flex flex-col gap-4">
-      <div className={cells}>
-        {people.map((p) => (
-          <Cell key={p.name} caption={p.name}>
-            <Avatar size={24} className={p.accent} name={p.name}>
-              {p.initial}
-            </Avatar>
-          </Cell>
-        ))}
-      </div>
-      <span className="type-caption text-text-2">
-        24, initial and photo below
-      </span>
-      <div className={cells}>
-        {[32, 44, 64].map((size) => (
-          <div key={size} className={cells}>
-            {people.map((p) => (
-              <Cell key={p.name} caption={`${p.name}, ${size}`}>
-                <Avatar
-                  size={size as 32 | 44 | 64}
-                  className={p.accent}
-                  name={p.name}
-                >
-                  {p.initial}
-                </Avatar>
-              </Cell>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className={cells}>
-        {people.map((p) => (
-          <Cell key={p.name} caption={p.name}>
-            <Avatar size={44} photo className={p.accent} name={p.name} />
-          </Cell>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export const APersonOnGlass: Story = {
-  name: "A person, on glass",
+export const APerson: Story = {
+  name: "A person",
   render: () => (
     <OnGlass>
-      <APerson />
+      <div className="flex flex-col gap-3">
+        <div className={cells}>
+          {people.map((p) => (
+            <Cell key={p.name} caption={p.name}>
+              <Avatar size={24} className={p.accent} name={p.name}>
+                {p.initial}
+              </Avatar>
+            </Cell>
+          ))}
+        </div>
+        <span className="type-label text-text-2">
+          24, initial and photo below
+        </span>
+        <div className={cells}>
+          {people.map((p) => (
+            <Cell key={p.name} caption={p.name}>
+              <Avatar size={44} className={p.accent} name={p.name}>
+                {p.initial}
+              </Avatar>
+            </Cell>
+          ))}
+          {people.map((p) => (
+            <Cell key={`${p.name}-photo`} caption={p.name}>
+              <Avatar size={44} photo className={p.accent} name={p.name} />
+            </Cell>
+          ))}
+        </div>
+      </div>
     </OnGlass>
   ),
 };
 
-export const APersonOnAPlainSurface: Story = {
-  name: "A person, on a plain surface",
+export const AllFourSizes: Story = {
+  name: "All four sizes",
   render: () => (
-    <OnPlain>
-      <APerson />
-    </OnPlain>
+    <OnGlass>
+      <div className={cells}>
+        {([24, 32, 44, 64] as AvatarSize[]).map((size) => (
+          <Cell key={size} caption={String(size)}>
+            <Avatar size={size} className="accent-tide">
+              A
+            </Avatar>
+          </Cell>
+        ))}
+        {([24, 32, 44, 64] as AvatarSize[]).map((size) => (
+          <Cell key={`${size}-photo`} caption={`${size}, photo`}>
+            <Avatar size={size} photo className="accent-ember" />
+          </Cell>
+        ))}
+      </div>
+    </OnGlass>
   ),
 };
 
-function Switch({ ground }: { ground: "glass" | "plain" }) {
+function Choice({
+  person,
+  chosen,
+  state,
+}: {
+  person: (typeof people)[number];
+  chosen?: boolean;
+  state?: "hover" | "focus";
+}) {
   return (
-    <div className="flex flex-col gap-6">
-      <div className={cells}>
+    <AccountChoice
+      chosen={chosen}
+      name={person.name}
+      // As on the page, only the chosen one takes the person's accent for its ground.
+      className={chosen ? person.accent : undefined}
+      data-state={state}
+      avatar={
+        <Avatar size={44} className={person.accent}>
+          {person.initial}
+        </Avatar>
+      }
+    />
+  );
+}
+
+const [alex, sam, jo, kit] = people;
+
+export const TheAccountSwitchOnGlass: Story = {
+  name: "The account switch, a stack and a line, on glass",
+  parameters: pseudo,
+  render: () => (
+    <OnGlass>
+      <div className={cellsTop}>
         <Cell caption="Rest">
-          <AccountChoice
-            name="Alex"
-            className="accent-tide"
-            avatar={
-              <Avatar size={44} className="accent-tide">
-                A
-              </Avatar>
-            }
-          />
+          <Choice person={alex} />
+        </Cell>
+        <Cell caption="Pointed at">
+          <Choice person={sam} state="hover" />
         </Cell>
         <Cell caption="Chosen">
-          <AccountChoice
-            chosen
-            name="Jo"
-            className="accent-aurora"
-            avatar={
-              <Avatar size={44} className="accent-aurora">
-                J
-              </Avatar>
-            }
-          />
+          <Choice person={jo} chosen />
+        </Cell>
+        <Cell caption="Focus">
+          <Choice person={kit} state="focus" />
         </Cell>
         <Cell caption="Stack">
-          <AvatarStack ground={ground}>
+          <AvatarStack>
             <Avatar photo className="accent-tide" />
             <Avatar className="accent-ember">S</Avatar>
             <Avatar className="accent-aurora">J</Avatar>
@@ -145,7 +161,7 @@ function Switch({ ground }: { ground: "glass" | "plain" }) {
           </AvatarStack>
         </Cell>
         <Cell caption="Stack, 24">
-          <AvatarStack ground={ground}>
+          <AvatarStack>
             <Avatar size={24} className="accent-tide">
               A
             </Avatar>
@@ -165,43 +181,6 @@ function Switch({ ground }: { ground: "glass" | "plain" }) {
           />
         </Cell>
       </div>
-      <p className="type-caption text-text-2">
-        Point at the first two, or press Tab, to see the ground and the focus
-        ring.
-      </p>
-      <div className={cells}>
-        <Cell caption="Pointed at (hover)">
-          <AccountChoice
-            name="Sam"
-            className="accent-ember"
-            avatar={
-              <Avatar size={44} className="accent-ember">
-                S
-              </Avatar>
-            }
-          />
-        </Cell>
-        <Cell caption="Focus (Tab)">
-          <AccountChoice
-            name="Kit"
-            className="accent-moss"
-            avatar={
-              <Avatar size={44} className="accent-moss">
-                K
-              </Avatar>
-            }
-          />
-        </Cell>
-      </div>
-    </div>
-  );
-}
-
-export const TheAccountSwitchOnGlass: Story = {
-  name: "The account switch, a stack and a line, on glass",
-  render: () => (
-    <OnGlass>
-      <Switch ground="glass" />
     </OnGlass>
   ),
 };
@@ -210,7 +189,28 @@ export const TheAccountSwitchOnAPlainSurface: Story = {
   name: "The account switch, a stack and a line, on a plain surface",
   render: () => (
     <OnPlain>
-      <Switch ground="plain" />
+      <div className={cellsTop}>
+        <Cell caption="Rest">
+          <Choice person={alex} />
+        </Cell>
+        <Cell caption="Chosen">
+          <Choice person={jo} chosen />
+        </Cell>
+        <Cell caption="Stack">
+          <AvatarStack>
+            <Avatar photo className="accent-tide" />
+            <Avatar className="accent-ember">S</Avatar>
+            <Avatar className="accent-aurora">J</Avatar>
+          </AvatarStack>
+        </Cell>
+        <Cell caption="Line">
+          <AvatarLine
+            name="Alex"
+            detail="Admin"
+            avatar={<Avatar className="accent-tide">A</Avatar>}
+          />
+        </Cell>
+      </div>
     </OnPlain>
   ),
 };
@@ -218,23 +218,25 @@ export const TheAccountSwitchOnAPlainSurface: Story = {
 export const TheCharacter: Story = {
   name: "The character (a placeholder)",
   render: () => (
-    <div className={cells}>
-      <Cell caption="Small, in a row">
-        <Character size={20} />
-      </Cell>
-      <Cell caption="Regular">
-        <Character size={32} />
-      </Cell>
-      <Cell caption="Listening">
-        <Character size={32} listening />
-      </Cell>
-      <Cell caption="Muted">
-        <Character size={32} muted />
-      </Cell>
-      <Cell caption="Large">
-        <Character size={64} />
-      </Cell>
-    </div>
+    <OnGlass>
+      <div className={cells}>
+        <Cell caption="Small, in a row">
+          <Character size={20} />
+        </Cell>
+        <Cell caption="Regular">
+          <Character size={32} />
+        </Cell>
+        <Cell caption="Listening">
+          <Character size={32} listening />
+        </Cell>
+        <Cell caption="Muted">
+          <Character size={32} muted />
+        </Cell>
+        <Cell caption="Large">
+          <Character size={64} />
+        </Cell>
+      </div>
+    </OnGlass>
   ),
 };
 
@@ -246,28 +248,15 @@ export const LightAndDarkBothDensities: Story = {
     <StoryGrid>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          {[24, 32, 44, 64].map((size) => (
-            <Avatar
-              key={size}
-              size={size as AvatarSizeNumber}
-              className="accent-tide"
-            >
+          {([24, 32, 44, 64] as AvatarSize[]).map((size) => (
+            <Avatar key={size} size={size} className="accent-tide">
               A
             </Avatar>
           ))}
           <Avatar size={44} photo className="accent-ember" />
         </div>
-        <div className="flex flex-wrap items-center gap-4">
-          <AccountChoice
-            chosen
-            name="Jo"
-            className="accent-aurora"
-            avatar={
-              <Avatar size={44} className="accent-aurora">
-                J
-              </Avatar>
-            }
-          />
+        <Glass className="flex flex-wrap items-center gap-4 p-3">
+          <Choice person={jo} chosen />
           <AvatarStack>
             <Avatar photo className="accent-tide" />
             <Avatar className="accent-ember">S</Avatar>
@@ -278,10 +267,16 @@ export const LightAndDarkBothDensities: Story = {
             detail="Admin"
             avatar={<Avatar className="accent-tide">A</Avatar>}
           />
-        </div>
+        </Glass>
+        <Surface className="flex flex-wrap items-center gap-4 p-3">
+          <Choice person={alex} />
+          <AvatarStack>
+            <Avatar photo className="accent-tide" />
+            <Avatar className="accent-ember">S</Avatar>
+            <Avatar className="accent-aurora">J</Avatar>
+          </AvatarStack>
+        </Surface>
       </div>
     </StoryGrid>
   ),
 };
-
-type AvatarSizeNumber = 24 | 32 | 44 | 64;

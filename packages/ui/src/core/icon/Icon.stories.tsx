@@ -1,19 +1,22 @@
 import {
   Alarm,
+  ArrowBendUpLeft,
   ArrowCounterClockwise,
   ArrowRight,
+  ArrowSquareOut,
   ArrowUp,
   Bell,
   Brain,
-  Briefcase,
   CaretDown,
   CaretLeft,
   CaretRight,
   ChatCircle,
   ChatCircleText,
   Check,
+  Clipboard,
   ClipboardText,
   Clock,
+  ClockCountdown,
   ClockCounterClockwise,
   CloudArrowUp,
   CloudSlash,
@@ -27,20 +30,23 @@ import {
   DotsSixVertical,
   DotsThree,
   Ear,
-  Envelope,
-  Eye,
+  EnvelopeSimple,
   FloppyDisk,
   Gear,
   Globe,
+  GlobeHemisphereWest,
   HandWaving,
+  Hourglass,
   House,
+  HouseSimple,
   Image,
+  Images,
   Info,
   Laptop,
   Link,
-  List,
   ListChecks,
-  Lock,
+  ListMagnifyingGlass,
+  LockSimple,
   MagnifyingGlass,
   Microphone,
   MicrophoneSlash,
@@ -49,6 +55,7 @@ import {
   Palette,
   PencilSimple,
   PhoneDisconnect,
+  type Icon as PhosphorIcon,
   Plus,
   Power,
   PushPin,
@@ -61,12 +68,13 @@ import {
   Sparkle,
   SpeakerHigh,
   SpeakerSlash,
+  SquaresFour,
   Sun,
   TextAa,
   Timer,
   ToggleLeft,
   Trash,
-  User,
+  UserCircle,
   Users,
   Vibrate,
   Warning,
@@ -74,185 +82,214 @@ import {
   X,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { Badged, Count } from "../badge/Badge";
+import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Icon, IconBox, IconSymbol } from "./Icon";
 
 const meta: Meta<typeof Icon> = { title: "Core/Icon", component: Icon };
 export default meta;
 type Story = StoryObj<typeof Icon>;
 
-const cell = "flex flex-col items-start gap-2";
-const cells = "flex flex-wrap items-start gap-6";
-
-function Cell({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <figure className={cell}>
-      {children}
-      <figcaption className="type-label text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
+const iconRow = "flex items-center gap-[10px]";
 
 export const SizesAndColour: Story = {
   name: "Sizes and colour",
   render: () => (
-    <div className="flex flex-col gap-6">
-      <div className={cells}>
-        <Cell caption="Roomy: 22 and 18">
-          <span className="flex items-center gap-[10px]">
-            <Icon icon={Bell} />
-            <Icon icon={Bell} small />
-          </span>
-        </Cell>
-        <Cell caption="Compact: 16 and 14">
-          <span className="compact flex items-center gap-[10px]">
-            <Icon icon={Bell} />
-            <Icon icon={Bell} small />
-          </span>
-        </Cell>
-        <Cell caption="Text colour">
-          <span className="flex items-center gap-[10px]">
-            <Icon icon={Clock} />
-            <span className="type-label">Beside a word</span>
-          </span>
-        </Cell>
-        <Cell caption="Secondary text">
-          <span className="flex items-center gap-[10px] text-text-2">
-            <Icon icon={Clock} />
-            <span className="type-label">Secondary</span>
-          </span>
-        </Cell>
-        <Cell caption="Disabled">
-          <span className="flex items-center gap-[10px] text-text-3">
-            <Icon icon={Clock} />
-            <span className="type-label">Disabled</span>
-          </span>
-        </Cell>
+    <OnGlass>
+      <div className="flex flex-col gap-4">
+        <Cells>
+          <Cell caption="Roomy: 22 and 18">
+            <span className={iconRow}>
+              <Icon icon={Bell} />
+              <Icon icon={Bell} small />
+            </span>
+          </Cell>
+          <Cell caption="Compact: 16 and 14">
+            <span className={`compact ${iconRow}`}>
+              <Icon icon={Bell} />
+              <Icon icon={Bell} small />
+            </span>
+          </Cell>
+          <Cell caption="Text colour">
+            <span className={iconRow}>
+              <Icon icon={Clock} />
+              <span className="type-label">Beside a word</span>
+            </span>
+          </Cell>
+          <Cell caption="Secondary text">
+            <span className={`${iconRow} text-text-2`}>
+              <Icon icon={Clock} />
+              <span className="type-label">Secondary</span>
+            </span>
+          </Cell>
+          <Cell caption="Disabled">
+            <span className={`${iconRow} text-text-3`}>
+              <Icon icon={Clock} />
+              <span className="type-label">Disabled</span>
+            </span>
+          </Cell>
+        </Cells>
+        <Cells>
+          <Cell caption="Accent">
+            <Icon icon={Gear} tone="accent" />
+          </Cell>
+          <Cell caption="Success">
+            <Icon icon={Check} tone="success" />
+          </Cell>
+          <Cell caption="Warning">
+            <Icon icon={Warning} tone="warning" />
+          </Cell>
+          <Cell caption="Danger">
+            <Icon icon={Trash} tone="danger" />
+          </Cell>
+        </Cells>
       </div>
-      <div className={cells}>
-        <Cell caption="Accent">
-          <Icon icon={Gear} tone="accent" />
-        </Cell>
-        <Cell caption="Success">
-          <Icon icon={Check} tone="success" />
-        </Cell>
-        <Cell caption="Warning">
-          <Icon icon={Warning} tone="warning" />
-        </Cell>
-        <Cell caption="Danger">
-          <Icon icon={Trash} tone="danger" />
-        </Cell>
-      </div>
-    </div>
+    </OnGlass>
   ),
 };
 
-const set = {
-  Alarm,
-  ArrowCounterClockwise,
-  ArrowRight,
-  ArrowUp,
-  Bell,
-  Brain,
-  Briefcase,
-  CaretDown,
-  CaretLeft,
-  CaretRight,
-  ChatCircle,
-  ChatCircleText,
-  Check,
-  ClipboardText,
-  Clock,
-  ClockCounterClockwise,
-  CloudArrowUp,
-  CloudSlash,
-  ClosedCaptioning,
-  Copy,
-  Cursor,
-  Desktop,
-  DeviceMobile,
-  DeviceTablet,
-  Devices,
-  DotsSixVertical,
-  DotsThree,
-  Ear,
-  Envelope,
-  Eye,
-  FloppyDisk,
-  Gear,
-  Globe,
-  HandWaving,
-  House,
-  Image,
-  Info,
-  Laptop,
-  Link,
-  List,
-  ListChecks,
-  Lock,
-  MagnifyingGlass,
-  Microphone,
-  MicrophoneSlash,
-  Moon,
-  PaintBrushBroad,
-  Palette,
-  PencilSimple,
-  PhoneDisconnect,
-  Plus,
-  Power,
-  PushPin,
-  PuzzlePiece,
-  Question,
-  Receipt,
-  ShieldCheck,
-  Shuffle,
-  Sliders,
-  Sparkle,
-  SpeakerHigh,
-  SpeakerSlash,
-  Sun,
-  TextAa,
-  Timer,
-  ToggleLeft,
-  Trash,
-  User,
-  Users,
-  Vibrate,
-  Warning,
-  WifiSlash,
-  X,
+// Every name of the page's set, with its Phosphor equal. Some icons are
+// held under two names, as on the page.
+const set: Record<string, PhosphorIcon> = {
+  alarm: Alarm,
+  all: SquaresFour,
+  "arrow-counter-clockwise": ArrowCounterClockwise,
+  "arrow-right": ArrowRight,
+  assistant: Sparkle,
+  back: CaretLeft,
+  bell: Bell,
+  brain: Brain,
+  caret: CaretRight,
+  "caret-down": CaretDown,
+  "caret-left": CaretLeft,
+  "caret-right": CaretRight,
+  caretdown: CaretDown,
+  cc: ClosedCaptioning,
+  chat: ChatCircle,
+  "chat-circle": ChatCircle,
+  "chat-circle-text": ChatCircleText,
+  check: Check,
+  clip: Clipboard,
+  "clipboard-text": ClipboardText,
+  clock: Clock,
+  "clock-counter-clockwise": ClockCounterClockwise,
+  "cloud-arrow-up": CloudArrowUp,
+  cloudoff: CloudSlash,
+  copy: Copy,
+  cursor: Cursor,
+  desktop: Desktop,
+  device: DeviceMobile,
+  "device-mobile": DeviceMobile,
+  "device-tablet": DeviceTablet,
+  devices: Devices,
+  "dots-six-vertical": DotsSixVertical,
+  "dots-three": DotsThree,
+  ear: Ear,
+  end: PhoneDisconnect,
+  gear: Gear,
+  globe: Globe,
+  "globe-hemisphere-west": GlobeHemisphereWest,
+  "hand-waving": HandWaving,
+  home: House,
+  house: HouseSimple,
+  image: Image,
+  images: Images,
+  info: Info,
+  laptop: Laptop,
+  link: Link,
+  list: ListChecks,
+  "list-checks": ListChecks,
+  "list-magnifying-glass": ListMagnifyingGlass,
+  lists: ListChecks,
+  lock: LockSimple,
+  look: Palette,
+  "magnifying-glass": MagnifyingGlass,
+  mail: EnvelopeSimple,
+  mic: Microphone,
+  micoff: MicrophoneSlash,
+  microphone: Microphone,
+  moon: Moon,
+  mute: MicrophoneSlash,
+  next: CaretRight,
+  open: ArrowSquareOut,
+  "paint-brush-broad": PaintBrushBroad,
+  palette: Palette,
+  pen: PencilSimple,
+  "pencil-simple": PencilSimple,
+  pin: PushPin,
+  plus: Plus,
+  power: Power,
+  "push-pin": PushPin,
+  "puzzle-piece": PuzzlePiece,
+  question: Question,
+  receipt: Receipt,
+  reply: ArrowBendUpLeft,
+  reset: ArrowCounterClockwise,
+  save: FloppyDisk,
+  search: MagnifyingGlass,
+  send: ArrowUp,
+  "shield-check": ShieldCheck,
+  shuffle: Shuffle,
+  sliders: Sliders,
+  snooze: ClockCountdown,
+  sparkle: Sparkle,
+  speaker: SpeakerHigh,
+  "speaker-high": SpeakerHigh,
+  "speaker-slash": SpeakerSlash,
+  sun: Sun,
+  tablet: DeviceTablet,
+  textaa: TextAa,
+  timeline: ClockCounterClockwise,
+  timer: Timer,
+  "toggle-left": ToggleLeft,
+  trash: Trash,
+  up: ArrowUp,
+  user: UserCircle,
+  "user-circle": UserCircle,
+  users: Users,
+  vibrate: Vibrate,
+  warn: Warning,
+  warning: Warning,
+  wifioff: WifiSlash,
+  work: Hourglass,
+  x: X,
 };
+
+// Sorted as the page sorts them.
+const setNames = Object.keys(set).sort();
 
 export const TheSet: Story = {
   name: "The set",
   render: () => (
-    <Surface className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-x-2 gap-y-3 p-pad">
-      {Object.entries(set).map(([name, glyph]) => (
-        <div
-          key={name}
-          className="flex min-w-0 flex-col items-center gap-2 text-center"
-        >
-          <Icon icon={glyph} />
-          <span className="[overflow-wrap:anywhere] text-text-2 [font:500_11px/14px_var(--font-sans)]">
-            {name}
-          </span>
+    // The page draws the set in light only: it is the same in dark.
+    <div className="light text-text">
+      <OnPlain>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-x-2 gap-y-3">
+          {setNames.map((name) => {
+            const glyph = set[name] as PhosphorIcon;
+            return (
+              <div
+                key={name}
+                className="flex min-w-[0] flex-col items-center gap-2 text-center"
+              >
+                <Icon icon={glyph} />
+                <span className="[overflow-wrap:anywhere] text-text-2 [font:500_11px/14px_var(--font-sans)]">
+                  {name}
+                </span>
+              </div>
+            );
+          })}
         </div>
-      ))}
-    </Surface>
+      </OnPlain>
+    </div>
   ),
 };
 
 function Boxes({ withBadge }: { withBadge?: boolean }) {
   return (
-    <div className={cells}>
+    <Cells>
       <Cell caption="Small">
         <IconBox>
           <Icon icon={Bell} small />
@@ -275,7 +312,7 @@ function Boxes({ withBadge }: { withBadge?: boolean }) {
       </Cell>
       <Cell caption="Chosen">
         <IconBox large selected>
-          <Icon icon={List} />
+          <Icon icon={ListChecks} />
         </IconBox>
       </Cell>
       {withBadge ? (
@@ -292,33 +329,26 @@ function Boxes({ withBadge }: { withBadge?: boolean }) {
           <Icon icon={Microphone} />
         </IconSymbol>
       </Cell>
-    </div>
+    </Cells>
   );
+}
+
+function Compact({ children }: { children: ReactNode }) {
+  return <div className="compact">{children}</div>;
 }
 
 export const TheIconBoxAndTheSymbol: Story = {
   name: "The icon box and the symbol",
   render: () => (
-    <div className="flex flex-col gap-6">
-      <Boxes withBadge />
-      <Surface className="compact p-pad">
-        <Boxes />
-      </Surface>
-      <Backdrop className="rounded-lg p-6">
-        <Glass className="p-pad">
-          <div className={cells}>
-            <IconBox accent>
-              <Icon icon={Bell} small />
-            </IconBox>
-            <IconBox large accent>
-              <Icon icon={Timer} />
-            </IconBox>
-            <IconSymbol>
-              <Icon icon={Microphone} />
-            </IconSymbol>
-          </div>
-        </Glass>
-      </Backdrop>
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <Boxes withBadge />
+      </OnGlass>
+      <Compact>
+        <OnPlain>
+          <Boxes />
+        </OnPlain>
+      </Compact>
     </div>
   ),
 };
@@ -341,7 +371,7 @@ export const LightAndDarkBothDensities: Story = {
           <Icon icon={Timer} />
         </IconBox>
         <IconBox large selected>
-          <Icon icon={List} />
+          <Icon icon={ListChecks} />
         </IconBox>
         <IconSymbol>
           <Icon icon={Microphone} />

@@ -1,8 +1,5 @@
 import type { HTMLAttributes } from "react";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
+import { cx as join } from "../shared/hooks";
 
 /** One keyboard key, as a cap. Desktop only: other clients show no key hints. */
 export function Key({ className, ...rest }: HTMLAttributes<HTMLElement>) {
@@ -10,7 +7,8 @@ export function Key({ className, ...rest }: HTMLAttributes<HTMLElement>) {
     <kbd
       className={join(
         "box-border inline-grid h-5 min-w-5 place-items-center whitespace-nowrap rounded-xs border border-line border-solid bg-control px-1 text-text-2",
-        "type-caption tracking-normal normal-case",
+        // `!` because the type class sets the caption's own spacing.
+        "type-caption [letter-spacing:0]! normal-case",
         className,
       )}
       {...rest}

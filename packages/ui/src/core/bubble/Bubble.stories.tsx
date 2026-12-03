@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Button } from "../button/Button";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface } from "../surface/Surface";
+import { Backdrop, Glass, Surface, Wallpaper } from "../surface/Surface";
 import { Bubble, BubbleTime, Chat, LiveLine } from "./Bubble";
 
 const meta: Meta<typeof Bubble> = { title: "Core/Bubble", component: Bubble };
@@ -90,45 +90,47 @@ export const KindsOnGlass: Story = {
 export const WhileItIsSaid: Story = {
   name: "While it is said, with a time, waiting and not sent, on a plain surface",
   render: () => (
-    <Surface className="p-6">
-      <div className={columns}>
-        <div className={column}>
-          <Cell caption="With a time under each">
-            <Chat className="w-full">
-              <Bubble>Your pasta timer has 7 minutes left.</Bubble>
-              <BubbleTime>14:32</BubbleTime>
-              <Bubble side="me">Thanks, Juno</Bubble>
-              <BubbleTime side="me">14:33</BubbleTime>
-            </Chat>
-          </Cell>
-          <Cell caption="Waiting for the assistant">
-            <Chat className="w-full">
-              <Bubble side="me">Add milk and eggs to the list</Bubble>
-              <Bubble waiting />
-            </Chat>
-          </Cell>
+    <Backdrop className="rounded-xl p-6">
+      <Surface className="p-4">
+        <div className={columns}>
+          <div className={column}>
+            <Cell caption="With a time under each">
+              <Chat className="w-full">
+                <Bubble>Your pasta timer has 7 minutes left.</Bubble>
+                <BubbleTime>14:32</BubbleTime>
+                <Bubble side="me">Thanks, Juno</Bubble>
+                <BubbleTime side="me">14:33</BubbleTime>
+              </Chat>
+            </Cell>
+            <Cell caption="Waiting for the assistant">
+              <Chat className="w-full">
+                <Bubble side="me">Add milk and eggs to the list</Bubble>
+                <Bubble waiting />
+              </Chat>
+            </Cell>
+          </div>
+          <div className={column}>
+            <Cell caption="While the assistant is still speaking">
+              <Chat className="w-full">
+                <Bubble said="The pasta timer has seven">
+                  minutes left, and the shopping list
+                </Bubble>
+              </Chat>
+            </Cell>
+            <Cell caption="Not sent">
+              <Chat className="w-full">
+                <Bubble side="me" error>
+                  Remind Alex about the bin
+                </Bubble>
+                <BubbleTime side="me" error>
+                  Not sent. Try again
+                </BubbleTime>
+              </Chat>
+            </Cell>
+          </div>
         </div>
-        <div className={column}>
-          <Cell caption="While the assistant is still speaking">
-            <Chat className="w-full">
-              <Bubble said="The pasta timer has seven">
-                minutes left, and the shopping list
-              </Bubble>
-            </Chat>
-          </Cell>
-          <Cell caption="Not sent">
-            <Chat className="w-full">
-              <Bubble side="me" error>
-                Remind Alex about the bin
-              </Bubble>
-              <BubbleTime side="me" error>
-                Not sent. Try again
-              </BubbleTime>
-            </Chat>
-          </Cell>
-        </div>
-      </div>
-    </Surface>
+      </Surface>
+    </Backdrop>
   ),
 };
 
@@ -162,6 +164,9 @@ export const TheLiveLineOfACall: Story = {
           Sam and Jo.
         </LiveLine>
       </Backdrop>
+      <Wallpaper className="rounded-xl p-6">
+        <LiveLine said="The pasta timer has seven">minutes left.</LiveLine>
+      </Wallpaper>
     </div>
   ),
 };

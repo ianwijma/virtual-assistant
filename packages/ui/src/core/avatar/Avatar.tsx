@@ -1,5 +1,10 @@
-import { type HTMLMotionProps, motion, useReducedMotion } from "motion/react";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  HTMLAttributes,
+  ReactNode,
+} from "react";
 import { useMotionTokens } from "../../motion";
 
 export type AvatarSize = 24 | 32 | 44 | 64;
@@ -72,7 +77,7 @@ export function Avatar({
         "bg-accent-soft bg-clip-content text-text",
         sizes[size],
         // `!` because the type classes set the whole `font` shorthand.
-        "[font-weight:600]! tracking-normal normal-case",
+        "[font-weight:600]! tracking-[0]! normal-case",
         photo && "text-[0px]!",
         className,
       )}
@@ -84,24 +89,18 @@ export function Avatar({
   );
 }
 
-export type AvatarStackProps = HTMLAttributes<HTMLSpanElement> & {
-  /** The ground each avatar is cut out against: glass, or the plain page. */
-  ground?: "glass" | "plain";
-};
+export type AvatarStackProps = HTMLAttributes<HTMLSpanElement>;
 
-/** Avatars that overlap, each cut out from the next. */
-export function AvatarStack({
-  ground = "glass",
-  className,
-  ...rest
-}: AvatarStackProps) {
+/**
+ * Avatars that overlap, each cut out from the next by a gap of the solid
+ * glass, or of the page on a plain surface.
+ */
+export function AvatarStack({ className, ...rest }: AvatarStackProps) {
   return (
     <span
       className={join(
         "inline-flex",
-        ground === "glass"
-          ? "[--avatar-ground:var(--glass-solid)]"
-          : "[--avatar-ground:var(--bg)]",
+        "[--avatar-ground:var(--glass-solid)] in-[[data-surface]]:[--avatar-ground:var(--bg)]",
         "[&>*]:[box-shadow:inset_0_0_0_var(--rg)_var(--avatar-ground)]",
         "[&>*+*]:-ml-2",
         className,
@@ -128,11 +127,11 @@ export function AvatarLine({
 }: AvatarLineProps) {
   return (
     <span
-      className={join("flex min-w-0 items-center gap-3", className)}
+      className={join("flex min-w-[0] items-center gap-3", className)}
       {...rest}
     >
       {avatar}
-      <span className="flex min-w-0 flex-col">
+      <span className="flex min-w-[0] flex-col">
         <span className="type-body-strong">{name}</span>
         {detail ? (
           <span className="type-label text-text-2">{detail}</span>
@@ -143,7 +142,7 @@ export function AvatarLine({
 }
 
 export type AccountChoiceProps = Omit<
-  HTMLMotionProps<"button">,
+  ButtonHTMLAttributes<HTMLButtonElement>,
   "children" | "name"
 > & {
   /** The avatar, at 44. */
@@ -161,22 +160,20 @@ export function AccountChoice({
   avatar,
   name,
   chosen,
-  disabled,
   className,
   ...rest
 }: AccountChoiceProps) {
-  const t = useMotionTokens();
   return (
-    <motion.button
+    <button
       type="button"
       aria-pressed={chosen}
-      disabled={disabled}
-      whileTap={disabled ? undefined : { scale: 0.97 }}
-      transition={{ duration: t.fast, ease: t.spring }}
       className={join(
-        "group flex cursor-pointer select-none flex-col items-center gap-2 rounded-lg border-0 p-3 text-text",
+        "flex cursor-pointer select-none flex-col items-center gap-2 rounded-lg border-0 p-3 text-text",
         "type-label [font-weight:600]!",
-        "transition-colors duration-fast ease-standard",
+        // The press gives a little on the spring; the ground fades on the
+        // standard easing. CSS, so the pressed still can be shown in a story.
+        "transition-[scale,background-color,outline-color] duration-fast ease-[var(--spring),var(--ease),var(--ease)]",
+        "active:scale-[0.97] disabled:scale-[1] motion-reduce:active:scale-[1]",
         "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
         chosen
           ? "bg-accent-soft hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
@@ -196,7 +193,7 @@ export function AccountChoice({
         {avatar}
       </span>
       {name}
-    </motion.button>
+    </button>
   );
 }
 

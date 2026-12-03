@@ -1,5 +1,6 @@
 import {
   Bell,
+  ClockCountdown,
   Copy,
   DotsSixVertical,
   Desktop,
@@ -9,19 +10,18 @@ import {
   Image,
   Link,
   MicrophoneSlash,
-  Moon,
   PencilSimple,
   Power,
   PushPin,
   TextAa,
   Timer,
   Trash,
-  User,
+  UserCircle,
   Users,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "../button/Button";
-import { Cell, Cells, FocusOnMount } from "../shared/stories";
+import { Cell } from "../shared/stories";
 import { StoryGrid, StoryRow } from "../story/StoryGrid";
 import { Backdrop, Surface } from "../surface/Surface";
 import { Menu, MenuButton, MenuHeading, MenuItem, MenuSeparator } from "./Menu";
@@ -32,22 +32,46 @@ type Story = StoryObj<typeof Menu>;
 
 const ground = "flex flex-col gap-6";
 
+// The cells line up at their tops, as on the page.
 function OnBackdrop({ children }: { children: React.ReactNode }) {
   return (
     <Backdrop className="rounded-xl p-6">
-      <Cells>{children}</Cells>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-[14px]">
+        {children}
+      </div>
     </Backdrop>
   );
 }
 
+// The pointer and key states as stills. An item reached by key has the
+// focus, and its ground comes from :focus. The page draws it without the
+// inset ring that :focus-visible adds by keyboard.
+const itemStates = {
+  pseudo: {
+    hover: ['[data-state="hover"]'],
+    focus: ['[data-state="focus"]'],
+  },
+};
+
 // The tray menu of the desktop.
-function TrayItems({ disabled }: { disabled?: boolean }) {
+function TrayItems({
+  disabled,
+  selected,
+}: {
+  disabled?: boolean;
+  selected?: boolean;
+}) {
   return (
     <>
       <MenuItem icon={<House />} keyHint="Ctrl J">
         Open Juno
       </MenuItem>
-      <MenuItem icon={<MicrophoneSlash />}>Mute the microphone</MenuItem>
+      <MenuItem
+        icon={<MicrophoneSlash />}
+        data-state={selected ? "focus" : undefined}
+      >
+        Mute the microphone
+      </MenuItem>
       <MenuItem icon={<Bell />}>Quiet for one hour</MenuItem>
       <MenuSeparator />
       <MenuItem icon={<Gear />} keyHint="Ctrl ,">
@@ -66,11 +90,12 @@ function TrayItems({ disabled }: { disabled?: boolean }) {
 }
 
 export const Parts: Story = {
+  parameters: itemStates,
   render: () => (
     <OnBackdrop>
       <Cell caption="The tray menu of the desktop">
         <Menu label="Juno" className="w-[230px]">
-          <TrayItems disabled />
+          <TrayItems disabled selected />
         </Menu>
       </Cell>
       <Cell caption="With a header and a ticked item">
@@ -112,18 +137,21 @@ function One({
 }
 
 export const States: Story = {
+  parameters: itemStates,
   render: () => (
     <OnBackdrop>
       <One caption="Rest">
         <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
       </One>
-      <One caption="Pointed at (with a pointer)">
-        <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
+      <One caption="Pointed at">
+        <MenuItem icon={<PencilSimple />} data-state="hover">
+          Rename
+        </MenuItem>
       </One>
       <One caption="Selected by key">
-        <FocusOnMount>
-          <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
-        </FocusOnMount>
+        <MenuItem icon={<PencilSimple />} data-state="focus">
+          Rename
+        </MenuItem>
       </One>
       <One caption="Chosen">
         <MenuItem icon={<PencilSimple />} chosen>
@@ -140,13 +168,13 @@ export const States: Story = {
           Remove
         </MenuItem>
       </One>
-      <One caption="Danger, pointed at (with a pointer)">
-        <MenuItem icon={<Trash />} danger>
+      <One caption="Danger, pointed at">
+        <MenuItem icon={<Trash />} danger data-state="hover">
           Remove
         </MenuItem>
       </One>
       <One caption="With a key hint">
-        <MenuItem icon={<Copy />} keyHint="Ctrl C">
+        <MenuItem icon={<Copy />} keyHint="Ctrl C" data-state="hover">
           Copy
         </MenuItem>
       </One>
@@ -189,7 +217,7 @@ export const Groups: Story = {
         <Menu label="Entry" className="w-[210px]">
           <MenuItem icon={<Copy />}>Copy</MenuItem>
           <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
-          <MenuItem icon={<Moon />}>Snooze</MenuItem>
+          <MenuItem icon={<ClockCountdown />}>Snooze</MenuItem>
         </Menu>
       </Cell>
     </OnBackdrop>
@@ -216,7 +244,7 @@ export const SizesAndDensity: Story = {
           </Cell>
           <Cell caption="Compact, one item">
             <Menu label="Person" className="w-[230px]">
-              <MenuItem icon={<User />}>This is not Alex</MenuItem>
+              <MenuItem icon={<UserCircle />}>This is not Alex</MenuItem>
             </Menu>
           </Cell>
         </OnBackdrop>
@@ -242,7 +270,7 @@ function MoreButton({ defaultOpen }: { defaultOpen?: boolean }) {
         />
       )}
     >
-      <MenuItem icon={<Moon />}>Snooze 1 minute</MenuItem>
+      <MenuItem icon={<ClockCountdown />}>Snooze 1 minute</MenuItem>
       <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
       <MenuItem icon={<Devices />}>Move to Living room tablet</MenuItem>
       <MenuSeparator />

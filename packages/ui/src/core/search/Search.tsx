@@ -6,7 +6,9 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
+  useEffect,
   useRef,
+  useState,
 } from "react";
 import { useMotionTokens } from "../../motion";
 import { Button } from "../button/Button";
@@ -51,12 +53,24 @@ export function Search({
 }: SearchProps) {
   const field = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useControlled(value, defaultValue ?? "");
+  const t = useMotionTokens();
+  // The typed words slide out before the field is emptied.
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   // A controlled field is emptied by its owner, in `onClear`.
-  const clear = () => {
+  const empty = () => {
+    setLeaving(false);
     setCurrent("");
     onClear?.();
+  };
+  const clear = () => {
     field.current?.focus();
+    if (t.fast === 0) return empty();
+    setLeaving(true);
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(empty, t.fast * 1000);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -83,7 +97,12 @@ export function Search({
         setCurrent(event.target.value);
         onChange?.(event);
       }}
-      className={input}
+      className={cx(
+        input,
+        "[transition:opacity_var(--t-fast)_var(--ease),translate_var(--t-fast)_var(--ease)]",
+        leaving &&
+          "translate-x-2 opacity-0 motion-reduce:translate-x-[0px] in-[.reduced-motion]:translate-x-[0px]",
+      )}
     />
   );
 
@@ -105,7 +124,7 @@ export function Search({
     );
   }
 
-  const hasText = current !== "";
+  const hasText = current !== "" && !leaving;
   return (
     <div
       className={cx(
@@ -117,7 +136,12 @@ export function Search({
         className,
       )}
     >
-      <span className="flex shrink-0 text-text-2 [&>svg]:size-icon-sm!">
+      <span
+        className={cx(
+          "flex shrink-0 [&>svg]:size-icon-sm!",
+          disabled ? "text-text-3" : "text-text-2",
+        )}
+      >
         <MagnifyingGlass />
       </span>
       {text}
@@ -125,10 +149,10 @@ export function Search({
       <span
         aria-hidden={!hasText}
         className={cx(
-          "-mr-1 flex shrink-0 [transition:transform_var(--t-fast)_var(--spring),opacity_var(--t-fast)_var(--ease)]",
+          "-mr-1 flex shrink-0 [transition:scale_var(--t-fast)_var(--spring),opacity_var(--t-fast)_var(--ease)]",
           hasText
             ? "scale-100 opacity-100"
-            : "pointer-events-none scale-80 opacity-0",
+            : "pointer-events-none scale-80 opacity-0 motion-reduce:scale-100 in-[.reduced-motion]:scale-100",
         )}
       >
         <Button

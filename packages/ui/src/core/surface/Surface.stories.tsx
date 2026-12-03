@@ -136,7 +136,7 @@ export const TheDimmedLayer: Story = {
           className="absolute top-1/2 left-1/2 flex w-[70%] -translate-x-1/2 -translate-y-1/2 flex-col gap-3 p-pad"
         >
           <span className="type-body-strong">Remove the shopping list?</span>
-          <div className="flex gap-2 [&>button]:min-w-0 [&>button]:flex-1">
+          <div className="flex gap-2 [&>button]:min-w-[0][&>button]:flex-1">
             <Button kind="danger">Remove</Button>
             <Button>Keep</Button>
           </div>

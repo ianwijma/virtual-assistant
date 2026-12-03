@@ -203,9 +203,10 @@ export function ColourWell({
       disabled={disabled}
       aria-invalid={error || undefined}
       className={cx(
-        "flex h-control w-full min-w-[0] cursor-pointer items-center gap-2 rounded-sm border border-solid bg-control px-3 type-label text-text outline-hidden " +
+        "flex h-control w-full min-w-[0] cursor-pointer items-center gap-2 rounded-sm border border-solid bg-control px-3 type-label text-text " +
+          "outline-solid outline-transparent outline-focus outline-offset-focus " +
           "transition-colors duration-fast ease-standard " +
-          "hover:bg-control-hover focus-visible:border-accent " +
+          "hover:bg-control-hover focus-visible:border-accent focus-visible:outline-accent " +
           "disabled:pointer-events-none disabled:text-text-3",
         error ? "border-danger" : "border-line",
         className,

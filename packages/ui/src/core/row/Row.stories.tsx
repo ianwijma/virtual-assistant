@@ -19,9 +19,8 @@ import { Checkbox } from "../checkbox/Checkbox";
 import { Chip } from "../chip/Chip";
 import { Icon, IconBox } from "../icon/Icon";
 import { Keys } from "../key/Key";
-import { FocusOnMount } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Surface } from "../surface/Surface";
+import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Swatch } from "../swatch/Swatch";
 import { Toggle } from "../toggle/Toggle";
 import {
@@ -160,66 +159,75 @@ function GlassRows() {
   );
 }
 
+// The page shows every specimen over the backdrop.
+function OnBackdrop({ children }: { children: ReactNode }) {
+  return <Backdrop className="rounded-xl p-6">{children}</Backdrop>;
+}
+
 export const Lists: Story = {
   render: () => (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-start gap-6">
-        <div className="min-w-[230px] flex-1">
-          <Cell caption="Plain list, with lines">
-            <div className="w-full">
-              <PlainRows />
-            </div>
-          </Cell>
+    <OnBackdrop>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="min-w-[230px] flex-1">
+            <Cell caption="Plain list, with lines">
+              <div className="w-full">
+                <PlainRows />
+              </div>
+            </Cell>
+          </div>
+          <div className="min-w-[230px] flex-1">
+            <Cell caption="Inset list, a chosen row">
+              <div className="w-full">
+                <InsetRows />
+              </div>
+            </Cell>
+          </div>
         </div>
-        <div className="min-w-[230px] flex-1">
-          <Cell caption="Inset list, a chosen row">
-            <div className="w-full">
-              <InsetRows />
-            </div>
-          </Cell>
-        </div>
+        <Cell caption="Glass rows, stacked: a timer, a question and a reminder">
+          <GlassRows />
+        </Cell>
       </div>
-      <Backdrop className="rounded-xl p-6">
-        <GlassRows />
-      </Backdrop>
-    </div>
+    </OnBackdrop>
   ),
 };
 
 export const TheSettingsLine: Story = {
   name: "The settings line",
   render: () => (
-    <Plain>
-      <Row
-        leading={<Icon icon={TextAa} />}
-        title="Chat text size"
-        description="Medium"
-        end={<Button size="small">Change</Button>}
-      />
-      <Row
-        onClick={touch}
-        title="Accent"
-        end={
-          <>
-            <Swatch accent="ember" aria-hidden="true" tabIndex={-1} />
-            <RowValue>Ember</RowValue>
-            <RowChevron />
-          </>
-        }
-      />
-      <Row
-        onClick={touch}
-        changed
-        title="Name of the assistant"
-        description="Shown on every device"
-        end={
-          <>
-            <RowValue>Juno</RowValue>
-            <RowChevron />
-          </>
-        }
-      />
-    </Plain>
+    <OnBackdrop>
+      <Plain>
+        <Row
+          leading={<Icon icon={TextAa} />}
+          title="Chat text size"
+          description="Medium"
+          end={<Button size="small">Change</Button>}
+        />
+        <Row
+          onClick={touch}
+          title="Accent"
+          end={
+            <>
+              <Swatch accent="ember" aria-hidden="true" tabIndex={-1} />
+              <RowValue>Ember</RowValue>
+              <RowChevron />
+            </>
+          }
+        />
+        <Row
+          onClick={touch}
+          changed
+          title="Name of the assistant"
+          description="Shown on every device"
+          end={
+            <>
+              <RowValue>Juno</RowValue>
+              <RowChevron />
+            </>
+          }
+        />
+      </Plain>
+    </OnBackdrop>
   ),
 };
 
@@ -237,61 +245,78 @@ function Pasta({ ...state }: Partial<RowProps>) {
   );
 }
 
-// Pointed at and pressed are left to the pointer: hover and press the rows.
+// Pointed at, pressed and focus are stills of the pointer and key states.
 export const States: Story = {
+  parameters: {
+    pseudo: {
+      hover: ['[data-state="hover"]'],
+      active: ['[data-state="active"]'],
+      focusVisible: ['[data-state="focus"]'],
+    },
+  },
   render: () => (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Cell caption="Rest">
-          <div className="w-full">
-            <Pasta onClick={touch} />
-          </div>
-        </Cell>
-        <Cell caption="Focus">
-          <div className="w-full">
-            <FocusOnMount>
+    <OnBackdrop>
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          <Cell caption="Rest">
+            <div className="w-full">
               <Pasta onClick={touch} />
-            </FocusOnMount>
-          </div>
-        </Cell>
-        <Cell caption="Selected">
-          <div className="w-full">
-            <Pasta onClick={touch} selected />
-          </div>
-        </Cell>
-        <Cell caption="Dimmed (snoozed)">
-          <div className="w-full">
-            <Pasta onClick={touch} dimmed />
-          </div>
-        </Cell>
-        <Cell caption="Disabled">
-          <div className="w-full">
-            <Pasta onClick={touch} disabled />
-          </div>
-        </Cell>
-        <Cell caption="Changed">
-          <div className="w-full">
-            <Pasta changed />
-          </div>
-        </Cell>
-        <Cell caption="Danger">
-          <div className="w-full">
-            <Plain>
-              <Row
-                onClick={touch}
-                danger
-                leading={<Icon icon={Timer} />}
-                title="Pasta timer"
-                description="7 minutes left"
-              />
-            </Plain>
-          </div>
-        </Cell>
-      </div>
-      <Backdrop className="rounded-xl p-6">
+            </div>
+          </Cell>
+          <Cell caption="Pointed at">
+            <div className="w-full">
+              <Pasta onClick={touch} data-state="hover" />
+            </div>
+          </Cell>
+          <Cell caption="Pressed">
+            <div className="w-full">
+              <Pasta onClick={touch} data-state="active" />
+            </div>
+          </Cell>
+          <Cell caption="Focus">
+            <div className="w-full">
+              <Pasta onClick={touch} data-state="focus" />
+            </div>
+          </Cell>
+          <Cell caption="Selected">
+            <div className="w-full">
+              <Pasta onClick={touch} selected />
+            </div>
+          </Cell>
+          <Cell caption="Dimmed (snoozed)">
+            <div className="w-full">
+              <Pasta onClick={touch} dimmed />
+            </div>
+          </Cell>
+          <Cell caption="Disabled">
+            <div className="w-full">
+              <Pasta onClick={touch} disabled />
+            </div>
+          </Cell>
+          <Cell caption="Changed">
+            <div className="w-full">
+              <Pasta changed />
+            </div>
+          </Cell>
+          <Cell caption="Danger">
+            <div className="w-full">
+              <Plain>
+                <Row
+                  onClick={touch}
+                  danger
+                  leading={<Icon icon={Timer} />}
+                  title="Pasta timer"
+                  description="7 minutes left"
+                />
+              </Plain>
+            </div>
+          </Cell>
+        </div>
         <div className="max-w-[520px]">
           <List kind="float">
             <FloatState title="Rest" />
+            <FloatState title="Pointed at" data-state="hover" />
+            <FloatState title="Pressed" data-state="active" />
             <FloatState title="Selected" selected />
             <FloatState
               title="New"
@@ -299,13 +324,11 @@ export const States: Story = {
               fresh
               end={<Button size="small">Mark as read</Button>}
             />
-            <FocusOnMount>
-              <FloatState title="Focus" />
-            </FocusOnMount>
+            <FloatState title="Focus" data-state="focus" />
           </List>
         </div>
-      </Backdrop>
-    </div>
+      </div>
+    </OnBackdrop>
   ),
 };
 
@@ -329,21 +352,20 @@ function FloatState({
 export const DangerousLines: Story = {
   name: "Dangerous lines",
   render: () => (
-    <div className="flex flex-col gap-6">
-      <Plain>
-        <Row
-          onClick={touch}
-          danger
-          leading={<Icon icon={ArrowCounterClockwise} />}
-          title="Reset this device"
-          description="Forgets its name and its saved copy"
-        />
-      </Plain>
+    <div className="flex flex-col gap-4">
+      <OnBackdrop>
+        <Plain>
+          <Row
+            onClick={touch}
+            danger
+            leading={<Icon icon={ArrowCounterClockwise} />}
+            title="Reset this device"
+            description="Forgets its name and its saved copy"
+          />
+        </Plain>
+      </OnBackdrop>
       <Backdrop className="rounded-xl p-6">
-        <div
-          className="rounded-xl border border-glass-edge bg-glass-thick p-2 backdrop-blur-glass"
-          data-glass=""
-        >
+        <Glass thick className="p-2">
           <List kind="inset">
             <Row
               onClick={touch}
@@ -358,7 +380,7 @@ export const DangerousLines: Story = {
               title="Reset this device"
             />
           </List>
-        </div>
+        </Glass>
       </Backdrop>
     </div>
   ),
@@ -367,42 +389,44 @@ export const DangerousLines: Story = {
 export const RoomyAndCompact: Story = {
   name: "Roomy and compact",
   render: () => (
-    <div className="compact flex flex-col gap-4">
-      <PlainRows />
-      <Plain>
-        <Row
-          inline
-          selected
-          onClick={touch}
-          leading={<Icon icon={Timer} />}
-          title="Pasta timer"
-          description="7 minutes left"
-          end={<RowNumber>07:12</RowNumber>}
-        />
-        <Row
-          inline
-          onClick={touch}
-          leading={<Icon icon={ListChecks} />}
-          title="Add milk"
-          description="Shopping list"
-          end={<RowTime>now</RowTime>}
-        />
-        <Row
-          inline
-          onClick={touch}
-          leading={<Icon icon={Clipboard} />}
-          title="Clipboard history"
-          description="Ctrl Shift V"
-        />
-        <Row
-          inline
-          onClick={touch}
-          leading={<Avatar size={24}>S</Avatar>}
-          title="Sam"
-          description="Mobile, online"
-        />
-      </Plain>
-    </div>
+    <Backdrop className="compact rounded-xl p-6">
+      <div className="flex flex-col gap-4">
+        <PlainRows />
+        <Plain>
+          <Row
+            inline
+            selected
+            onClick={touch}
+            leading={<Icon icon={Timer} />}
+            title="Pasta timer"
+            description="7 minutes left"
+            end={<RowNumber>07:12</RowNumber>}
+          />
+          <Row
+            inline
+            onClick={touch}
+            leading={<Icon icon={ListChecks} />}
+            title="Add milk"
+            description="Shopping list"
+            end={<RowTime>now</RowTime>}
+          />
+          <Row
+            inline
+            onClick={touch}
+            leading={<Icon icon={Clipboard} />}
+            title="Clipboard history"
+            description="Ctrl Shift V"
+          />
+          <Row
+            inline
+            onClick={touch}
+            leading={<Avatar size={24}>S</Avatar>}
+            title="Sam"
+            description="Mobile, online"
+          />
+        </Plain>
+      </div>
+    </Backdrop>
   ),
 };
 

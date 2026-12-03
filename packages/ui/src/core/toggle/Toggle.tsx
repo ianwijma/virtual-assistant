@@ -14,7 +14,7 @@ export type ToggleProps = Omit<
 // with a knob of 14, and 3 of space round the knob. They are local variables.
 // The knob travels the track less its own width and the space at both ends.
 const track =
-  "group relative block flex-none cursor-pointer rounded-full border-0 p-[0] " +
+  "group/toggle relative block flex-none cursor-pointer rounded-full border-0 p-[0] " +
   "[--toggle-w:44px] [--toggle-h:26px] [--toggle-knob:20px] [--toggle-gap:3px] " +
   "in-[.compact]:[--toggle-w:34px] in-[.compact]:[--toggle-h:20px] in-[.compact]:[--toggle-knob:14px] " +
   "[--toggle-travel:calc(var(--toggle-w)-var(--toggle-knob)-var(--toggle-gap)*2)] " +
@@ -37,11 +37,11 @@ const knobBase =
   "[transition:translate_var(--t-base)_var(--spring),width_var(--t-fast)_var(--ease),background-color_var(--t-base)_var(--ease)]";
 
 const knobs = {
-  off: "bg-glass-solid shadow-control group-active:w-[calc(var(--toggle-knob)+var(--s-1))]",
+  off: "bg-glass-solid shadow-control group-active/toggle:w-[calc(var(--toggle-knob)+var(--s-1))]",
   on:
     "bg-on-accent shadow-control translate-x-[var(--toggle-travel)] " +
-    "group-active:w-[calc(var(--toggle-knob)+var(--s-1))] " +
-    "group-active:translate-x-[calc(var(--toggle-travel)-var(--s-1))]",
+    "group-active/toggle:w-[calc(var(--toggle-knob)+var(--s-1))] " +
+    "group-active/toggle:translate-x-[calc(var(--toggle-travel)-var(--s-1))]",
   offDisabled: "bg-text-3",
   onDisabled:
     "translate-x-[var(--toggle-travel)] bg-[color-mix(in_srgb,var(--on-accent)_70%,transparent)]",

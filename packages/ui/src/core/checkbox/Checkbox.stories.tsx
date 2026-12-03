@@ -1,12 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import {
-  Cell,
-  Cells,
-  FocusOnMount,
-  OnBoth,
-  OnGlass,
-  OnPlain,
-} from "../shared/stories";
+import { Cell, Cells, OnBoth, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Setting } from "../toggle/Setting";
 import { Toggle } from "../toggle/Toggle";
@@ -19,7 +12,8 @@ const meta: Meta<typeof Checkbox> = {
 export default meta;
 type Story = StoryObj<typeof Checkbox>;
 
-// Pointed at and pressed are left to the pointer: hover and press the ticks.
+// The rest props go to the hidden input, so `data-state` sits on it. Pointed
+// at and pressed are styles of the line, the input's parent label.
 function Ticks() {
   return (
     <Cells>
@@ -29,10 +23,14 @@ function Ticks() {
       <Cell caption="Done">
         <Checkbox defaultChecked>Bread</Checkbox>
       </Cell>
+      <Cell caption="Pointed at">
+        <Checkbox data-state="hover">Eggs</Checkbox>
+      </Cell>
+      <Cell caption="Pressed">
+        <Checkbox data-state="active">Butter</Checkbox>
+      </Cell>
       <Cell caption="Focus">
-        <FocusOnMount>
-          <Checkbox>Olive oil</Checkbox>
-        </FocusOnMount>
+        <Checkbox data-state="focus">Olive oil</Checkbox>
       </Cell>
       <Cell caption="Disabled">
         <Checkbox disabled>Jam</Checkbox>
@@ -48,6 +46,13 @@ function Ticks() {
 
 export const TheRoundTick: Story = {
   name: "The round tick",
+  parameters: {
+    pseudo: {
+      hover: ['label:has(> [data-state="hover"])'],
+      active: ['label:has(> [data-state="active"])'],
+      focusVisible: ['[data-state="focus"]'],
+    },
+  },
   render: () => (
     <OnBoth>
       <Ticks />

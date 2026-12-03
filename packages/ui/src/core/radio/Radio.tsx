@@ -33,7 +33,7 @@ const ringAlone =
   `${focusRing} focus-visible:outline-accent ` +
   "hover:border-text-2 checked:hover:border-accent active:scale-[.88]";
 const ringInRow =
-  "group-hover:border-text-2 group-hover:checked:border-accent group-active:scale-[.88]";
+  "group-hover/choice:border-text-2 group-hover/choice:checked:border-accent group-active/choice:scale-[.88]";
 
 export type RadioProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
 
@@ -154,7 +154,7 @@ export type ChoiceProps = Omit<
 };
 
 const choiceBase =
-  `group relative z-[1] flex min-h-[calc(var(--row-h)+var(--s-2))] min-w-[0] cursor-pointer select-none items-center gap-3 rounded-md px-pad py-2 text-text ${focusRing} ` +
+  `group/choice relative z-[1] flex min-h-[calc(var(--row-h)+var(--s-2))] min-w-[0] cursor-pointer select-none items-center gap-3 rounded-md px-pad py-2 text-text ${focusRing} ` +
   "has-[:focus-visible]:outline-accent transition-colors duration-fast ease-standard " +
   "has-[:disabled]:pointer-events-none";
 

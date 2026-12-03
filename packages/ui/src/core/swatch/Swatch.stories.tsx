@@ -1,13 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
-import {
-  Cell,
-  Cells,
-  FocusOnMount,
-  OnBoth,
-  OnGlass,
-  OnPlain,
-} from "../shared/stories";
+import { type ReactNode, useState } from "react";
+import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { ColourWell, Swatch, SwatchPairs, SwatchRow } from "./Swatch";
 
@@ -80,31 +73,68 @@ function Accents({
 export const TheSwatch: Story = {
   name: "The swatch",
   render: () => (
-    <OnBoth>
-      <Accents />
-    </OnBoth>
+    <OnGlass>
+      <div className="flex flex-col gap-[10px]">
+        <Accents />
+        <span className="type-label text-text-2">
+          The seven accents, Tide chosen
+        </span>
+      </div>
+    </OnGlass>
   ),
 };
 
-// Pointed at and pressed are left to the pointer: hover and press the swatches.
+/** A specimen centred over its name, as the page's states are. */
+function Centred({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <figure className="m-[0] flex flex-col items-center gap-[6px]">
+      {children}
+      <figcaption className="type-label text-text-2">{caption}</figcaption>
+    </figure>
+  );
+}
+
+const stills = {
+  pseudo: {
+    hover: ['[data-state="hover"]'],
+    active: ['[data-state="active"]'],
+    focusVisible: ['[data-state="focus"]'],
+  },
+};
+
+// The pointer states are stills, set with the pseudo-states addon.
 export const States: Story = {
+  parameters: stills,
   render: () => (
     <OnGlass>
       <Cells>
-        <Cell caption="Rest">
+        <Centred caption="Rest">
           <Swatch accent="ember" aria-label="Ember" />
-        </Cell>
-        <Cell caption="Chosen">
+        </Centred>
+        <Centred caption="Pointed at">
+          <Swatch accent="ember" aria-label="Ember" data-state="hover" />
+        </Centred>
+        <Centred caption="Pressed">
+          <Swatch accent="ember" aria-label="Ember" data-state="active" />
+        </Centred>
+        <Centred caption="Focus">
+          <Swatch accent="ember" aria-label="Ember" data-state="focus" />
+        </Centred>
+        <Centred caption="Chosen">
           <Swatch accent="ember" aria-label="Ember" chosen />
-        </Cell>
-        <Cell caption="Chosen, in focus">
-          <FocusOnMount>
-            <Swatch accent="ember" aria-label="Ember" chosen />
-          </FocusOnMount>
-        </Cell>
-        <Cell caption="Disabled">
+        </Centred>
+        <Centred caption="Chosen, in focus">
+          <Swatch accent="ember" aria-label="Ember" chosen data-state="focus" />
+        </Centred>
+        <Centred caption="Disabled">
           <Swatch accent="ember" aria-label="Ember" disabled />
-        </Cell>
+        </Centred>
       </Cells>
     </OnGlass>
   ),
@@ -217,11 +247,22 @@ function Wells() {
             <ColourWell aria-label="Second" value="#22C1E6" />
           </div>
         </Cell>
+        <Cell caption="Pointed at">
+          <div className="w-[170px]">
+            <ColourWell
+              aria-label="Main, pointed at"
+              value="#5B43E0"
+              data-state="hover"
+            />
+          </div>
+        </Cell>
         <Cell caption="Focus">
           <div className="w-[170px]">
-            <FocusOnMount>
-              <ColourWell aria-label="Main, in focus" value="#5B43E0" />
-            </FocusOnMount>
+            <ColourWell
+              aria-label="Main, in focus"
+              value="#5B43E0"
+              data-state="focus"
+            />
           </div>
         </Cell>
         <Cell caption="Not a colour">
@@ -241,6 +282,7 @@ function Wells() {
 
 export const TheColourWell: Story = {
   name: "The colour well",
+  parameters: stills,
   render: () => (
     <div className="flex flex-col gap-4">
       <OnGlass>

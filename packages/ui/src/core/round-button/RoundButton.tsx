@@ -1,11 +1,18 @@
-import { type HTMLMotionProps, motion } from "motion/react";
-import { type HTMLAttributes, type ReactNode, useEffect, useRef } from "react";
+import { motion } from "motion/react";
+import {
+  type ComponentPropsWithRef,
+  type HTMLAttributes,
+  type ReactNode,
+  useEffect,
+  useRef,
+} from "react";
 import { useMotionTokens } from "../../motion";
+import { cx as join } from "../shared/hooks";
 
 export type RoundButtonKind = "glass" | "primary" | "end" | "wide";
 export type RoundButtonSize = "small" | "regular" | "large";
 
-export type RoundButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
+export type RoundButtonProps = ComponentPropsWithRef<"button"> & {
   /** Glass is the usual one. Primary is a small accent one, such as send. End is the danger fill. Wide is the Talk pill. */
   kind?: RoundButtonKind;
   size?: RoundButtonSize;
@@ -23,9 +30,19 @@ export type RoundButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
 
 const base =
   "relative grid flex-none cursor-pointer select-none place-items-center rounded-full border border-solid p-[0px] " +
-  "transition-[background-color,color,box-shadow] duration-fast ease-standard " +
+  // The press shrinks the button on the spring; the colours fade on the
+  // standard easing. CSS, so the pressed still can be shown in a story.
+  "transition-[scale,background-color,color,box-shadow] duration-fast " +
+  "ease-[var(--spring),var(--ease),var(--ease),var(--ease)] " +
+  "active:scale-[0.94] disabled:scale-[1] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
   "disabled:pointer-events-none disabled:opacity-50";
+
+// On the stage a filled button keeps the shadow of the glass one; on glass
+// or a plain surface it has none.
+const stageShadow =
+  "shadow-[var(--shadow-1),inset_0_1px_0_var(--glass-edge)] " +
+  "in-[[data-glass]]:shadow-none in-[[data-surface]]:shadow-none";
 
 // On glass or a plain surface, a round button is a control and not glass of its own.
 const glass =
@@ -37,7 +54,7 @@ const glass =
   "in-[[data-surface]]:hover:bg-control-hover in-[[data-surface]]:active:bg-control-hover";
 
 const accent =
-  "border-transparent bg-accent text-on-accent " +
+  `${stageShadow} border-transparent bg-accent text-on-accent ` +
   "hover:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] " +
   "active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]";
 
@@ -46,7 +63,7 @@ const kinds: Record<RoundButtonKind, string> = {
   primary: accent,
   wide: accent,
   end:
-    "border-transparent bg-danger text-on-accent " +
+    `${stageShadow} border-transparent bg-danger text-on-accent ` +
     "hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))] " +
     "active:bg-[color-mix(in_srgb,var(--danger)_78%,var(--text))]",
 };
@@ -65,10 +82,6 @@ const sizes: Record<RoundButtonSize, string> = {
 
 const wide =
   "inline-flex h-control min-w-control gap-2 px-6 type-body-strong whitespace-nowrap [&_svg]:size-icon-sm!";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
 
 export function RoundButton({
   kind = "glass",
@@ -96,12 +109,12 @@ export function RoundButton({
         ? muted
         : kinds[kind];
   const button = (
-    <motion.button
+    <button
       type="button"
       disabled={disabled}
       aria-pressed={on}
-      whileTap={disabled ? undefined : { scale: 0.94 }}
-      transition={{ duration: t.fast, ease: t.spring }}
+      // The word under the circle is the button's name.
+      aria-label={caption}
       className={join(
         base,
         colours,
@@ -120,13 +133,16 @@ export function RoundButton({
         {icon}
       </motion.span>
       {children}
-    </motion.button>
+    </button>
   );
   if (!caption) return button;
   return (
     <RoundButtonItem dimmed={disabled}>
       {button}
-      <span className="whitespace-nowrap rounded-full bg-glass px-2 py-[1px] text-center text-text backdrop-blur-glass type-caption normal-case">
+      <span
+        aria-hidden="true"
+        className="whitespace-nowrap rounded-full bg-glass px-2 py-[1px] text-center text-text backdrop-blur-glass type-caption normal-case"
+      >
         {caption}
       </span>
     </RoundButtonItem>

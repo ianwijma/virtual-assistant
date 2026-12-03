@@ -3,10 +3,8 @@ import { type InputHTMLAttributes, useEffect, useState } from "react";
 import { useMotionTokens } from "../../motion";
 import { FieldMessage } from "../field/Field";
 import { Loader } from "../progress/Progress";
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 import { digitsOnly, waitingBox } from "./code";
-
-const join = (...parts: (string | false | undefined)[]) =>
-  parts.filter(Boolean).join(" ");
 
 export type CodeProps = Omit<
   InputHTMLAttributes<HTMLInputElement>,
@@ -31,14 +29,16 @@ export type CodeProps = Omit<
   className?: string;
 };
 
+// The caret shows only while the code has the focus.
 function Caret() {
   const t = useMotionTokens();
+  const reduced = useIsReducedMotion();
   return (
     <motion.span
       aria-hidden
-      className="block h-[1em] w-[var(--focus-ring)] bg-accent"
+      className="hidden h-[1em] w-[var(--focus-ring)] bg-accent group-focus-within/code:block"
       // A blink that steps, not fades.
-      animate={t.fast === 0 ? undefined : { opacity: [1, 1, 0, 0] }}
+      animate={reduced ? undefined : { opacity: [1, 1, 0, 0] }}
       transition={{
         duration: t.slow * 2,
         times: [0, 0.5, 0.5, 1],
@@ -69,11 +69,10 @@ export function Code({
   ...rest
 }: CodeProps) {
   const t = useMotionTokens();
+  const reduced = useIsReducedMotion();
   const [inner, setInner] = useState(digitsOnly(defaultValue ?? "", length));
-  const [focused, setFocused] = useState(false);
   const current = value ?? inner;
   const waiter = waitingBox(current, length);
-  const reduced = t.fast === 0;
 
   // The code is complete once; typing a digit again after a wrong code asks anew.
   const [announced, setAnnounced] = useState(false);
@@ -89,7 +88,8 @@ export function Code({
   return (
     <div className={join("flex flex-col", className)}>
       <motion.div
-        className="relative flex max-w-full gap-2"
+        // The ring of the box that waits follows the focus of the input.
+        className="group/code relative flex max-w-full gap-2"
         animate={{ x: error && !reduced ? [0, -8, 8, -4, 0] : 0 }}
         transition={{
           duration: t.slow,
@@ -108,14 +108,6 @@ export function Code({
           disabled={rest.disabled || waiting}
           aria-label={ariaLabel}
           aria-invalid={error || undefined}
-          onFocus={(event) => {
-            setFocused(true);
-            rest.onFocus?.(event);
-          }}
-          onBlur={(event) => {
-            setFocused(false);
-            rest.onBlur?.(event);
-          }}
           onChange={(event) => {
             const next = digitsOnly(event.target.value, length);
             setInner(next);
@@ -132,7 +124,7 @@ export function Code({
         />
         {Array.from({ length }, (_, box) => {
           const digit = current[box];
-          const isWaiting = focused && box === waiter;
+          const isWaiting = box === waiter;
           return (
             <motion.span
               key={box}
@@ -155,12 +147,13 @@ export function Code({
                 "grid h-[calc(var(--control-h-lg)+var(--s-1))] w-control min-w-[0] shrink grow-0 basis-auto place-items-center",
                 "rounded-md border border-solid bg-control text-text caret-accent",
                 "type-title [.compact_&]:type-heading [font-variant-numeric:tabular-nums]!",
-                "outline-solid outline-focus outline-offset-focus transition-[border-color,outline-color,outline-offset] duration-fast ease-standard",
+                "outline-solid outline-focus transition-[border-color,outline-color,outline-offset] duration-fast ease-standard",
+                // Wrong: a ring of 2 inside, over the border, in the danger colour.
                 error
                   ? "border-danger outline-danger [outline-offset:calc(var(--focus-ring)*-1)]"
                   : isWaiting
-                    ? "border-line outline-accent"
-                    : "border-line outline-transparent",
+                    ? "border-line outline-transparent outline-offset-focus group-focus-within/code:outline-accent"
+                    : "border-line outline-transparent outline-offset-focus",
               )}
             >
               {digit ? (

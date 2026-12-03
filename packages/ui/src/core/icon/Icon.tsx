@@ -1,13 +1,16 @@
-import type { Icon as PhosphorIcon } from "@heem/assets/icons";
+import type {
+  IconProps as PhosphorIconProps,
+  Icon as PhosphorIcon,
+} from "@heem/assets/icons";
 import type { HTMLAttributes, ReactNode } from "react";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
+import { cx as join } from "../shared/hooks";
 
 export type IconTone = "accent" | "success" | "warning" | "danger";
 
-export type IconProps = {
+export type IconProps = Omit<
+  PhosphorIconProps,
+  "weight" | "size" | "color" | "mirrored"
+> & {
   /** A Phosphor icon from `@heem/assets/icons`, such as `Bell`. */
   icon: PhosphorIcon;
   /** The small size: beside a word, inside a control. */
@@ -16,7 +19,6 @@ export type IconProps = {
   tone?: IconTone;
   /** A name for a screen reader. Without it the icon is hidden from one. */
   label?: string;
-  className?: string;
 };
 
 const tones: Record<IconTone, string> = {
@@ -33,17 +35,20 @@ export function Icon({
   tone,
   label,
   className,
+  style,
+  ...rest
 }: IconProps) {
   const size = small ? "var(--icon-sm)" : "var(--icon)";
   return (
     <Glyph
       weight="regular"
       // The size is set here as well, so one icon can differ from the provider's.
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, ...style }}
       className={join("block flex-none", tone && tones[tone], className)}
       aria-label={label}
       aria-hidden={label ? undefined : true}
       role={label ? "img" : undefined}
+      {...rest}
     />
   );
 }

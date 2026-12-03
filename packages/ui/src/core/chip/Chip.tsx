@@ -1,6 +1,9 @@
-import { type HTMLMotionProps, motion } from "motion/react";
-import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
-import { useMotionTokens } from "../../motion";
+import type {
+  ButtonHTMLAttributes,
+  CSSProperties,
+  HTMLAttributes,
+  ReactNode,
+} from "react";
 import { photoStandIn } from "../avatar/Avatar";
 import { Dot } from "../badge/Badge";
 
@@ -10,26 +13,14 @@ function join(...parts: (string | false | undefined)[]) {
   return parts.filter(Boolean).join(" ");
 }
 
-// A coloured word never sits straight on glass: it sits on a solid ground.
-const kinds: Record<ChipKind, { plain: string; glass: string }> = {
-  label: { plain: "bg-control text-text-2", glass: "bg-control text-text-2" },
-  accent: {
-    plain: "bg-accent-soft text-accent",
-    glass:
-      "text-accent [background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]",
-  },
-  success: {
-    plain: "bg-control text-success",
-    glass: "bg-glass-solid text-success",
-  },
-  warning: {
-    plain: "bg-control text-warning",
-    glass: "bg-glass-solid text-warning",
-  },
-  danger: {
-    plain: "bg-control text-danger",
-    glass: "bg-glass-solid text-danger",
-  },
+// A coloured word never sits straight on glass: inside a Glass it sits on a solid ground.
+const kinds: Record<ChipKind, string> = {
+  label: "bg-control text-text-2",
+  accent:
+    "bg-accent-soft text-accent in-[[data-glass]]:[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--glass-solid)]",
+  success: "bg-control text-success in-[[data-glass]]:bg-glass-solid",
+  warning: "bg-control text-warning in-[[data-glass]]:bg-glass-solid",
+  danger: "bg-control text-danger in-[[data-glass]]:bg-glass-solid",
 };
 
 export type ChipProps = HTMLAttributes<HTMLSpanElement> & {
@@ -38,8 +29,6 @@ export type ChipProps = HTMLAttributes<HTMLSpanElement> & {
   dot?: boolean;
   /** A number after the word. */
   count?: number | string;
-  /** The chip sits on glass, so a coloured word gets a solid ground. */
-  onGlass?: boolean;
 };
 
 /** A small round label: names a kind, shows a status or counts something. */
@@ -47,7 +36,6 @@ export function Chip({
   kind = "label",
   dot,
   count,
-  onGlass,
   className,
   children,
   ...rest
@@ -57,7 +45,7 @@ export function Chip({
       className={join(
         "inline-flex h-6 items-center gap-2 whitespace-nowrap rounded-full px-3",
         "type-caption tracking-[.04em]! uppercase",
-        onGlass ? kinds[kind].glass : kinds[kind].plain,
+        kinds[kind],
         "[&>svg]:size-icon-sm!",
         className,
       )}
@@ -66,7 +54,7 @@ export function Chip({
       {dot ? <Dot /> : null}
       {children}
       {count !== undefined ? (
-        <span className="[font-weight:700]! tracking-normal text-text tabular-nums">
+        <span className="[font-weight:700]! tracking-[0]! text-text tabular-nums">
           {count}
         </span>
       ) : null}
@@ -74,14 +62,13 @@ export function Chip({
   );
 }
 
-export type ChoiceChipProps = Omit<HTMLMotionProps<"button">, "children"> & {
+export type ChoiceChipProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   /** An icon before the word. */
   icon?: ReactNode;
   /** This chip is the chosen one. */
   chosen?: boolean;
   /** Keeps its own width in a row; the others share the rest. */
   all?: boolean;
-  children?: ReactNode;
 };
 
 /** A chip that is chosen from a row of others, such as the launcher's areas. */
@@ -89,24 +76,22 @@ export function ChoiceChip({
   icon,
   chosen,
   all,
-  disabled,
   className,
   children,
   ...rest
 }: ChoiceChipProps) {
-  const t = useMotionTokens();
   return (
-    <motion.button
+    <button
       type="button"
       aria-pressed={chosen}
-      disabled={disabled}
-      whileTap={disabled ? undefined : { scale: 0.96 }}
-      transition={{ duration: t.fast, ease: t.spring }}
       className={join(
         "inline-flex h-control-sm cursor-pointer select-none items-center gap-1 whitespace-nowrap rounded-full border-0 px-3 text-text",
         // The word keeps its weight in every state, so a row does not shift.
-        "type-label [font-weight:600]! tracking-normal normal-case",
-        "transition-colors duration-fast ease-standard",
+        "type-label [font-weight:600]! normal-case",
+        // The press shrinks the chip on the spring; the colours fade on the
+        // standard easing. CSS, so the pressed still can be shown in a story.
+        "transition-[scale,background-color,outline-color] duration-fast ease-[var(--spring),var(--ease),var(--ease)]",
+        "active:scale-[0.96] disabled:scale-[1] motion-reduce:active:scale-[1]",
         "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
         "[&>svg]:size-icon-sm!",
         chosen
@@ -120,7 +105,7 @@ export function ChoiceChip({
     >
       {icon}
       {children}
-    </motion.button>
+    </button>
   );
 }
 
@@ -132,8 +117,8 @@ export function ChipRow({
   return (
     <fieldset
       className={join(
-        "m-0 flex min-w-0 gap-1 border-0 p-0",
-        "[&>*]:min-w-0 [&>*]:flex-1 [&>*]:justify-center [&>*]:overflow-hidden [&>*]:px-2",
+        "m-[0] flex min-w-[0] gap-1 border-0 p-[0]",
+        "[&>*]:min-w-[0] [&>*]:flex-1 [&>*]:justify-center [&>*]:overflow-hidden [&>*]:px-2",
         className,
       )}
       {...rest}
@@ -176,7 +161,7 @@ export function PersonChip({
     <span
       className={join(
         "inline-flex h-[calc(var(--control-h-sm)+var(--s-1))] items-center gap-2 whitespace-nowrap rounded-full bg-glass-solid pr-3 pl-1 text-text",
-        "type-label [font-weight:600]! tracking-normal normal-case",
+        "type-label [font-weight:600]! normal-case",
         touched &&
           "outline-solid outline-accent outline-focus outline-offset-focus",
         className,
@@ -188,7 +173,7 @@ export function PersonChip({
         className={join(
           "box-border grid size-[calc(var(--control-h-sm)-var(--s-1))] flex-none place-items-center rounded-full",
           "border-[length:calc(var(--s-1)/2)] border-solid border-accent bg-accent-soft text-text",
-          "type-caption [font-weight:600]! tracking-normal normal-case",
+          "type-caption [font-weight:600]! tracking-[0]! normal-case",
           photo && "text-[0px]!",
         )}
         style={ground}

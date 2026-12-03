@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
 import { Button } from "../button/Button";
+import { OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface } from "../surface/Surface";
+import { Backdrop, Glass } from "../surface/Surface";
 import { Code } from "./Code";
 
 const meta: Meta<typeof Code> = { title: "Core/Code", component: Code };
@@ -10,108 +12,114 @@ type Story = StoryObj<typeof Code>;
 
 const wrong = "That code is not right. Try again.";
 
-function Cell({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: React.ReactNode;
-}) {
+// Focus is a still: `data-state` sits on the input, and the row round it
+// takes the focus inside it, which rings the box that waits.
+const stills = {
+  pseudo: { focusWithin: ['div:has(> input[data-state="focus"])'] },
+};
+
+function Cell({ caption, children }: { caption: string; children: ReactNode }) {
   return (
-    <figure className="flex flex-col gap-1">
+    <figure className="m-[0] flex flex-col items-start gap-[6px]">
       {children}
       <figcaption className="type-caption text-text-2">{caption}</figcaption>
     </figure>
   );
 }
 
-const focusFirst: Story["play"] = ({ canvasElement }) => {
-  canvasElement.querySelector("input")?.focus();
-};
+function Stack({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-[10px]">{children}</div>;
+}
 
 export const States: Story = {
+  parameters: stills,
   render: () => (
-    <Backdrop className="flex flex-col gap-3 rounded-lg p-4">
-      <Cell caption="Partly typed: the next box has the focus">
-        <Code defaultValue="481" />
-      </Cell>
-      <Cell caption="Complete">
-        <Code defaultValue="481926" />
-      </Cell>
-      <Cell caption="Wrong">
-        <Code defaultValue="481925" error message={wrong} />
-      </Cell>
-      <Cell caption="Waiting while it is checked">
-        <Code defaultValue="481926" waiting />
-      </Cell>
-    </Backdrop>
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <Stack>
+          <Cell caption="Empty, the first box has the focus">
+            <Code data-state="focus" />
+          </Cell>
+          <Cell caption="Partly typed">
+            <Code defaultValue="481" data-state="focus" />
+          </Cell>
+          <Cell caption="Complete">
+            <Code defaultValue="481926" />
+          </Cell>
+          <Cell caption="Wrong">
+            <Code defaultValue="481925" error message={wrong} />
+          </Cell>
+          <Cell caption="Waiting while it is checked">
+            <Code defaultValue="481926" waiting />
+          </Cell>
+        </Stack>
+      </OnGlass>
+      <OnPlain>
+        <Stack>
+          <Cell caption="On a plain surface, partly typed">
+            <Code defaultValue="481" data-state="focus" />
+          </Cell>
+          <Cell caption="Wrong">
+            <Code defaultValue="481925" error message={wrong} />
+          </Cell>
+        </Stack>
+      </OnPlain>
+    </div>
   ),
-  play: ({ canvasElement }) => {
-    canvasElement.querySelector("input")?.focus();
-  },
-};
-
-export const Empty: Story = {
-  name: "Empty, the first box has the focus",
-  render: () => <Code />,
-  play: focusFirst,
-};
-
-export const OnAPlainSurface: Story = {
-  name: "On a plain surface",
-  render: () => (
-    <Surface className="flex flex-col gap-3 p-4">
-      <Cell caption="Partly typed">
-        <Code defaultValue="481" />
-      </Cell>
-      <Cell caption="Wrong">
-        <Code defaultValue="481925" error message={wrong} />
-      </Cell>
-    </Surface>
-  ),
-  play: focusFirst,
 };
 
 export const SizesAndDensity: Story = {
   name: "Sizes and density",
+  parameters: stills,
   render: () => (
-    <Cell caption="Roomy is the tablet, compact the desktop: use the toolbar">
-      <Code defaultValue="481" />
-    </Cell>
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <Cell caption="Roomy">
+          <Code defaultValue="481" data-state="focus" />
+        </Cell>
+      </OnGlass>
+      <div className="compact">
+        <OnGlass>
+          <Cell caption="Compact">
+            <Code defaultValue="481" data-state="focus" />
+          </Cell>
+        </OnGlass>
+      </div>
+    </div>
   ),
-  play: focusFirst,
 };
 
 export const InUse: Story = {
   name: "In use",
+  parameters: stills,
   render: () => (
-    <Backdrop className="rounded-lg p-6">
-      <Glass className="flex w-[380px] flex-col items-center gap-3 rounded-xl p-pad text-center">
+    <Backdrop className="rounded-xl p-6">
+      <Glass className="flex w-[380px] flex-col items-center gap-4 rounded-xl p-pad text-center">
         <span className="type-title">Sign in this device</span>
         <span className="type-body text-text-2">
           Type the code shown on the Kitchen tablet.
         </span>
-        <Code defaultValue="48" />
+        <Code defaultValue="48" data-state="focus" />
         <Button kind="primary" size="large" disabled className="w-full">
           Continue
         </Button>
       </Glass>
     </Backdrop>
   ),
-  play: focusFirst,
 };
 
 // Narrow place: the boxes shrink evenly to share the width.
 export const NarrowPhone: Story = {
   name: "A narrow phone",
+  parameters: stills,
   render: () => (
     <div className="w-[260px]">
-      <Code defaultValue="481" />
+      <Code defaultValue="481" data-state="focus" />
     </div>
   ),
-  play: focusFirst,
 };
 
+// Ignores the toolbar: each cell sets its own scheme and density.
 export const LightAndDarkBothDensities: Story = {
   name: "Light and dark, both densities",
   parameters: { ownScheme: true },

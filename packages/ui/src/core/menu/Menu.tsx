@@ -111,6 +111,7 @@ export function Menu({
   className,
   children,
   ref,
+  id,
   onKeyDown: outerKeyDown,
   ...rest
 }: MenuProps) {
@@ -207,6 +208,7 @@ export function Menu({
         {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: its role is the menu's or the list's */}
         <div
           ref={list}
+          id={id}
           role={role}
           aria-label={label}
           tabIndex={-1}
@@ -331,8 +333,10 @@ export function MenuItem({
           aria-hidden="true"
           className={cx(
             "ml-auto flex pl-4 text-text [&>svg]:size-icon-sm!",
-            "[transition:opacity_var(--t-fast)_var(--ease),transform_var(--t-base)_var(--spring)]",
-            chosen ? "scale-100 opacity-100" : "scale-50 opacity-0",
+            "[transition:opacity_var(--t-fast)_var(--ease),scale_var(--t-base)_var(--spring)]",
+            chosen
+              ? "scale-100 opacity-100"
+              : "scale-50 opacity-0 motion-reduce:scale-100 in-[.reduced-motion]:scale-100",
           )}
         >
           <Check />

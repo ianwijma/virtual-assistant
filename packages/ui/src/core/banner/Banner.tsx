@@ -13,7 +13,6 @@ export type BannerProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
 };
 
 // The dot and the line carry the kind, so the words keep the usual colour.
-// (bg-warning border-b-warning)
 const kinds: Record<BannerKind, { dot: string; line: string }> = {
   neutral: { dot: "bg-text-3", line: "border-b-text-3" },
   warning: { dot: "bg-warning", line: "border-b-warning" },

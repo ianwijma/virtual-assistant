@@ -8,7 +8,9 @@ import {
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import { Button } from "../button/Button";
+import { Icon, IconBox } from "../icon/Icon";
 import { Label } from "../label/Label";
+import { Cell } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Badged, Count, Dot } from "./Badge";
@@ -17,16 +19,7 @@ const meta: Meta<typeof Dot> = { title: "Core/Badge", component: Dot };
 export default meta;
 type Story = StoryObj<typeof Dot>;
 
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <figure className="m-0 flex flex-col items-center gap-2">
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
-
-const cells = "flex flex-wrap items-end gap-6";
+const cells = "flex flex-wrap items-end gap-4";
 
 function OnGlass({ children }: { children: ReactNode }) {
   return (
@@ -36,28 +29,17 @@ function OnGlass({ children }: { children: ReactNode }) {
   );
 }
 
-function OnPlain({ children }: { children: ReactNode }) {
-  return (
-    <div className="compact">
-      <Surface className="p-6">{children}</Surface>
-    </div>
-  );
-}
-
-// A stand-in for the icon box, which is built elsewhere.
-function IconBox({
-  accent,
+function OnPlain({
+  compact,
   children,
 }: {
-  accent?: boolean;
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
-    <span
-      className={`grid size-10 place-items-center rounded-md ${accent ? "bg-accent-soft text-accent" : "bg-control text-text"}`}
-    >
-      {children}
-    </span>
+    <Backdrop className={compact ? "compact rounded-lg p-6" : "rounded-lg p-6"}>
+      <Surface className="p-6">{children}</Surface>
+    </Backdrop>
   );
 }
 
@@ -116,47 +98,51 @@ export const DotsAndCountsOnAPlainSurface: Story = {
   ),
 };
 
-function Corners({ ground }: { ground: "glass" | "plain" }) {
+function Corners({ all }: { all?: boolean }) {
   return (
     <div className={cells}>
       <Cell caption="Dot on an icon">
-        <Badged ground={ground} badge={<Dot kind="accent" />}>
-          <Bell />
+        <Badged badge={<Dot kind="accent" />}>
+          <Icon icon={Bell} />
         </Badged>
       </Cell>
       <Cell caption="Count on an icon">
-        <Badged ground={ground} count badge={<Count value={3} />}>
-          <Bell />
+        <Badged count badge={<Count value={3} />}>
+          <Icon icon={Bell} />
         </Badged>
       </Cell>
       <Cell caption="On an icon box">
-        <Badged ground={ground} count badge={<Count value={1} />}>
-          <IconBox>
-            <Timer />
+        <Badged count badge={<Count value={1} />}>
+          <IconBox large>
+            <Icon icon={Timer} />
           </IconBox>
         </Badged>
       </Cell>
       <Cell caption="Accent box">
-        <Badged ground={ground} count badge={<Count value={12} />}>
-          <IconBox accent>
-            <ListChecks />
+        <Badged count badge={<Count value={12} />}>
+          <IconBox large accent>
+            <Icon icon={ListChecks} />
           </IconBox>
         </Badged>
       </Cell>
-      <Cell caption="99+">
-        <Badged ground={ground} count badge={<Count value={120} />}>
-          <IconBox>
-            <ClipboardText />
-          </IconBox>
-        </Badged>
-      </Cell>
-      <Cell caption="Neutral number">
-        <Badged ground={ground} count badge={<Count value={2} neutral />}>
-          <IconBox>
-            <Gear />
-          </IconBox>
-        </Badged>
-      </Cell>
+      {all ? (
+        <Cell caption="99+">
+          <Badged count badge={<Count value={120} />}>
+            <IconBox large>
+              <Icon icon={ClipboardText} />
+            </IconBox>
+          </Badged>
+        </Cell>
+      ) : null}
+      {all ? (
+        <Cell caption="Neutral number">
+          <Badged count badge={<Count value={2} neutral />}>
+            <IconBox large>
+              <Icon icon={Gear} />
+            </IconBox>
+          </Badged>
+        </Cell>
+      ) : null}
     </div>
   );
 }
@@ -165,7 +151,7 @@ export const PlacedOnACornerOnGlass: Story = {
   name: "Placed on a corner, on glass",
   render: () => (
     <OnGlass>
-      <Corners ground="glass" />
+      <Corners all />
     </OnGlass>
   ),
 };
@@ -173,8 +159,8 @@ export const PlacedOnACornerOnGlass: Story = {
 export const PlacedOnACornerOnAPlainSurface: Story = {
   name: "Placed on a corner, on a plain surface",
   render: () => (
-    <OnPlain>
-      <Corners ground="plain" />
+    <OnPlain compact>
+      <Corners />
     </OnPlain>
   ),
 };
@@ -183,9 +169,9 @@ function Counter() {
   const [value, setValue] = useState(3);
   return (
     <div className="flex items-center gap-6">
-      <Badged ground="plain" count badge={<Count value={value} bump />}>
-        <IconBox>
-          <Bell />
+      <Badged count badge={<Count value={value} bump />}>
+        <IconBox large>
+          <Icon icon={Bell} />
         </IconBox>
       </Badged>
       <Button onClick={() => setValue((n) => n + 1)}>Add one</Button>
@@ -208,7 +194,7 @@ export const ACountThatChanges: Story = {
 export const AChangedSetting: Story = {
   name: "A changed setting",
   render: () => (
-    <OnPlain>
+    <OnPlain compact>
       <div className="flex flex-col gap-3">
         <Label kind="field">
           Wake word <Dot kind="accent" />
@@ -216,7 +202,7 @@ export const AChangedSetting: Story = {
         <Label kind="field">
           Volume of timers <Dot kind="accent" />
         </Label>
-        <span className="flex items-center gap-3 type-label">
+        <span className="flex items-center gap-2 type-label">
           <Dot kind="warning" />
           Office desktop has not been seen for two days
         </span>
@@ -242,16 +228,26 @@ export const LightAndDarkBothDensities: Story = {
           <Count value={100} />
           <Count value={2} neutral />
         </div>
-        <div className="flex flex-wrap items-center gap-6">
-          <Badged ground="plain" badge={<Dot kind="accent" />}>
-            <Bell />
+        <Surface className="flex flex-wrap items-center gap-6 p-4">
+          <Badged badge={<Dot kind="accent" />}>
+            <Icon icon={Bell} />
           </Badged>
-          <Badged ground="plain" count badge={<Count value={12} />}>
-            <IconBox accent>
-              <ListChecks />
+          <Badged count badge={<Count value={12} />}>
+            <IconBox large accent>
+              <Icon icon={ListChecks} />
             </IconBox>
           </Badged>
-        </div>
+        </Surface>
+        <Glass className="flex flex-wrap items-center gap-6 p-4">
+          <Badged badge={<Dot kind="accent" />}>
+            <Icon icon={Bell} />
+          </Badged>
+          <Badged count badge={<Count value={12} />}>
+            <IconBox large accent>
+              <Icon icon={ListChecks} />
+            </IconBox>
+          </Badged>
+        </Glass>
       </div>
     </StoryGrid>
   ),

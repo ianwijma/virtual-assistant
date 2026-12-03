@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { Cell, FocusOnMount } from "../shared/stories";
+import { Cell } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Surface } from "../surface/Surface";
+import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Select, type SelectOption } from "./Select";
 
 const meta: Meta<typeof Select> = { title: "Core/Select", component: Select };
@@ -57,48 +57,73 @@ function OnBackdrop({ children }: { children: ReactNode }) {
   );
 }
 
+// The pointer states as stills: `data-state` lands on the field itself.
+// "Dutch" is the third item of the open Language list.
+const fieldStates = {
+  pseudo: {
+    hover: [
+      '[data-state="hover"]',
+      '[role="listbox"][aria-label="Language"] [role="option"]:nth-child(3)',
+    ],
+    focusVisible: ['[data-state="focus"]'],
+  },
+};
+
 export const States: Story = {
+  parameters: fieldStates,
   render: () => (
-    <OnBackdrop>
-      <Slot caption="Rest">
-        <Select label="Speech model" options={models} defaultValue="small" />
-      </Slot>
-      <Slot caption="Pointed at (with a pointer)">
-        <Select label="Speech model" options={models} defaultValue="small" />
-      </Slot>
-      <Slot caption="Focus">
-        <FocusOnMount>
+    <Backdrop className="rounded-xl p-6">
+      <Glass className="flex flex-wrap items-start gap-4 p-4">
+        <Slot caption="Rest">
           <Select label="Speech model" options={models} defaultValue="small" />
-        </FocusOnMount>
-      </Slot>
-      <Slot caption="Changed">
-        <Select
-          label="Speech model"
-          options={models}
-          defaultValue="large"
-          changed
-        />
-      </Slot>
-      <Slot caption="Disabled">
-        <Select
-          label="Speech model"
-          options={models}
-          defaultValue="small"
-          disabled
-        />
-      </Slot>
-      <Slot caption="Nothing chosen yet">
-        <Select
-          label="Speech model"
-          options={models}
-          placeholder="Choose a model"
-        />
-      </Slot>
-    </OnBackdrop>
+        </Slot>
+        <Slot caption="Pointed at">
+          <Select
+            label="Speech model"
+            options={models}
+            defaultValue="small"
+            data-state="hover"
+          />
+        </Slot>
+        <Slot caption="Focus">
+          <Select
+            label="Speech model"
+            options={models}
+            defaultValue="small"
+            data-state="focus"
+          />
+        </Slot>
+        <Slot caption="Changed">
+          <Select
+            label="Speech model"
+            options={models}
+            defaultValue="large"
+            changed
+          />
+        </Slot>
+        <Slot caption="Disabled">
+          <Select
+            label="Speech model"
+            options={models}
+            defaultValue="small"
+            disabled
+          />
+        </Slot>
+        <Slot caption="Nothing chosen yet">
+          <Select
+            label="Speech model"
+            options={models}
+            placeholder="Choose a model"
+          />
+        </Slot>
+      </Glass>
+    </Backdrop>
   ),
 };
 
+// The page draws an open field with its focus ring.
 export const Open: Story = {
+  parameters: fieldStates,
   render: () => (
     <OnBackdrop>
       <Slot caption="Open, the first one chosen" height={220}>
@@ -107,14 +132,16 @@ export const Open: Story = {
           options={models}
           defaultValue="small"
           defaultOpen
+          data-state="focus"
         />
       </Slot>
-      <Slot caption="Open, Dutch chosen" height={270}>
+      <Slot caption="Open, pointing at Dutch" height={270}>
         <Select
           label="Language"
           options={four}
-          defaultValue="Dutch"
+          defaultValue="English (UK)"
           defaultOpen
+          data-state="focus"
         />
       </Slot>
     </OnBackdrop>
@@ -123,6 +150,7 @@ export const Open: Story = {
 
 export const ALongList: Story = {
   name: "A long list, and on a phone",
+  parameters: { pseudo: { focusVisible: ['[data-state="focus"]'] } },
   render: () => (
     <OnBackdrop>
       <Slot
@@ -134,6 +162,7 @@ export const ALongList: Story = {
           options={languages}
           defaultValue="English (UK)"
           defaultOpen
+          data-state="focus"
         />
       </Slot>
       <Slot caption="Scrolled to the end: no fade" height={340}>
@@ -142,6 +171,7 @@ export const ALongList: Story = {
           options={languages}
           defaultValue="Polish"
           defaultOpen
+          data-state="focus"
         />
       </Slot>
     </OnBackdrop>

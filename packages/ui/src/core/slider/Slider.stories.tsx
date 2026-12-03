@@ -1,6 +1,6 @@
 import { Moon, SpeakerHigh, SpeakerSlash, Sun } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Cell, Cells, FocusOnMount, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Setting } from "../toggle/Setting";
 import { Slider } from "./Slider";
@@ -14,30 +14,42 @@ const volume = {
   highIcon: <SpeakerHigh />,
 };
 
-function Volume({ value, disabled }: { value: number; disabled?: boolean }) {
+function Volume({
+  value,
+  disabled,
+  state,
+}: {
+  value: number;
+  disabled?: boolean;
+  state?: "hover" | "active" | "focus";
+}) {
   return (
     <div className="w-[210px]">
       <Slider
         aria-label="Volume"
         defaultValue={value}
         disabled={disabled}
+        data-state={state}
         {...volume}
       />
     </div>
   );
 }
 
-// Pointed at and dragged are left to the pointer: hover the bar, and drag it.
 function StateCells() {
   return (
     <Cells>
       <Cell caption="Rest">
         <Volume value={60} />
       </Cell>
+      <Cell caption="Pointed at">
+        <Volume value={60} state="hover" />
+      </Cell>
+      <Cell caption="Dragged">
+        <Volume value={60} state="active" />
+      </Cell>
       <Cell caption="Focus on the bar">
-        <FocusOnMount>
-          <Volume value={60} />
-        </FocusOnMount>
+        <Volume value={60} state="focus" />
       </Cell>
       <Cell caption="Disabled">
         <Volume value={60} disabled />
@@ -55,8 +67,17 @@ function StateCells() {
   );
 }
 
+// The pointer states are stills. `data-state` sits on the input; the bar round
+// it carries the hover and the press its track reacts to.
 export const States: Story = {
   name: "States",
+  parameters: {
+    pseudo: {
+      hover: ['div:has(> input[data-state="hover"])'],
+      active: ['div:has(> input[data-state="active"])'],
+      focusVisible: ['input[data-state="focus"]'],
+    },
+  },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnGlass>

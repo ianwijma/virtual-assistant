@@ -98,7 +98,7 @@ export function Count({
       key={bump ? value : "count"}
       className={join(
         "box-border inline-block h-4 min-w-4 flex-none rounded-full px-1 text-center tabular-nums",
-        "type-caption [font-weight:700]! tracking-normal",
+        "type-caption [font-weight:700]! tracking-[0]!",
         neutral ? "bg-text-2 text-bg" : "bg-accent text-on-accent",
         className,
       )}
@@ -119,8 +119,6 @@ export function Count({
 export type BadgedProps = HTMLAttributes<HTMLSpanElement> & {
   /** The dot or the count that sits on the corner. */
   badge: ReactNode;
-  /** The ground cut out around the badge: glass, or the plain page. */
-  ground?: "glass" | "plain";
   /** The badge is a count, which grows to the right as it gets wider. */
   count?: boolean;
 };
@@ -128,10 +126,10 @@ export type BadgedProps = HTMLAttributes<HTMLSpanElement> & {
 /**
  * An icon or an icon box with a badge on its top right corner. The badge is
  * fixed by its left edge and takes no room, so a wider count pushes nothing.
+ * The ring around it is the solid glass, or the page on a plain surface.
  */
 export function Badged({
   badge,
-  ground = "glass",
   count,
   className,
   children,
@@ -141,9 +139,7 @@ export function Badged({
     <span
       className={join(
         "relative inline-flex",
-        ground === "glass"
-          ? "[--badge-ground:var(--glass-solid)]"
-          : "[--badge-ground:var(--bg)]",
+        "[--badge-ground:var(--glass-solid)] in-[[data-surface]]:[--badge-ground:var(--bg)]",
         className,
       )}
       {...rest}

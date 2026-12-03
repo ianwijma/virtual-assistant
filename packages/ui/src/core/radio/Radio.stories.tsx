@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Cell, Cells, FocusOnMount, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Choice, ChoiceCard, Radio, RadioGroup } from "./Radio";
 
@@ -7,9 +7,25 @@ const meta: Meta<typeof Radio> = { title: "Core/Radio", component: Radio };
 export default meta;
 type Story = StoryObj<typeof Radio>;
 
-// Pointed at and pressed are left to the pointer: hover and press them.
+// The rest props of a choice or a card go to its input, so `data-state` sits
+// on the input. Pointed at and pressed are styles of the row, its parent label.
+const pseudo = {
+  pseudo: {
+    hover: [
+      'input[data-state="hover"]',
+      'label:has(> input[data-state="hover"])',
+    ],
+    active: [
+      'input[data-state="active"]',
+      'label:has(> input[data-state="active"])',
+    ],
+    focusVisible: ['input[data-state="focus"]'],
+  },
+};
+
 export const TheBareRadio: Story = {
   name: "The bare radio",
+  parameters: pseudo,
   render: () => (
     <OnGlass>
       <Cells>
@@ -19,10 +35,21 @@ export const TheBareRadio: Story = {
         <Cell caption="On">
           <Radio aria-label="On" defaultChecked />
         </Cell>
+        <Cell caption="Pointed at">
+          <Radio aria-label="Pointed at" data-state="hover" />
+        </Cell>
+        <Cell caption="On, pointed at">
+          <Radio
+            aria-label="On, pointed at"
+            data-state="hover"
+            defaultChecked
+          />
+        </Cell>
+        <Cell caption="Pressed">
+          <Radio aria-label="Pressed" data-state="active" />
+        </Cell>
         <Cell caption="Focus">
-          <FocusOnMount>
-            <Radio aria-label="Focus" />
-          </FocusOnMount>
+          <Radio aria-label="Focus" data-state="focus" />
         </Cell>
         <Cell caption="Disabled">
           <Radio aria-label="Disabled" disabled />
@@ -81,10 +108,12 @@ function Solo({
   description,
   chosen,
   disabled,
+  state,
 }: {
   description: string;
   chosen?: boolean;
   disabled?: boolean;
+  state?: "hover" | "active" | "focus";
 }) {
   return (
     <RadioGroup
@@ -97,6 +126,7 @@ function Solo({
         title="Hey Juno"
         description={description}
         disabled={disabled}
+        data-state={state}
       />
     </RadioGroup>
   );
@@ -104,15 +134,17 @@ function Solo({
 
 export const StatesOfAChoice: Story = {
   name: "States of a choice",
+  parameters: pseudo,
   render: () => (
     <OnGlass>
       <div className="flex max-w-[420px] flex-col gap-[6px]">
         <Solo description="Rest" />
-        <FocusOnMount>
-          <Solo description="Focus" />
-        </FocusOnMount>
+        <Solo description="Pointed at" state="hover" />
+        <Solo description="Pressed" state="active" />
+        <Solo description="Focus" state="focus" />
         <Solo description="Disabled" disabled />
         <Solo description="Chosen" chosen />
+        <Solo description="Chosen, pointed at" chosen state="hover" />
         <Solo description="Chosen, disabled" chosen disabled />
       </div>
     </OnGlass>
@@ -149,10 +181,12 @@ function SoloCard({
   title,
   chosen,
   disabled,
+  state,
 }: {
   title: string;
   chosen?: boolean;
   disabled?: boolean;
+  state?: "hover" | "active" | "focus";
 }) {
   return (
     <RadioGroup
@@ -166,6 +200,7 @@ function SoloCard({
         title={title}
         description="What the phone is for."
         disabled={disabled}
+        data-state={state}
       />
     </RadioGroup>
   );
@@ -173,6 +208,7 @@ function SoloCard({
 
 export const TheCardForm: Story = {
   name: "The card form",
+  parameters: pseudo,
   render: () => (
     <div className="flex flex-col gap-4">
       <OnGlass>
@@ -186,10 +222,14 @@ export const TheCardForm: Story = {
           <Cell caption="Chosen">
             <SoloCard title="Personal" chosen />
           </Cell>
+          <Cell caption="Pointed at">
+            <SoloCard title="Shared" state="hover" />
+          </Cell>
+          <Cell caption="Pressed">
+            <SoloCard title="Shared" state="active" />
+          </Cell>
           <Cell caption="Focus">
-            <FocusOnMount>
-              <SoloCard title="Shared" />
-            </FocusOnMount>
+            <SoloCard title="Shared" state="focus" />
           </Cell>
           <Cell caption="Disabled">
             <SoloCard title="Shared" disabled />

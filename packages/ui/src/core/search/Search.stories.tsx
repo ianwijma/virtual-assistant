@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { Cell, Cells, FocusOnMount } from "../shared/stories";
+import { Cell, Cells, FocusOnMount, OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface, Wallpaper } from "../surface/Surface";
 import { Highlight, Search, SearchResults } from "./Search";
@@ -76,45 +76,64 @@ function Field215({
   );
 }
 
+// The field carries the pointer states; `data-state` lands on its input.
+const fieldStates = {
+  pseudo: {
+    hover: ['div:has(> input[data-state="hover"])'],
+    focusWithin: ['div:has(> input[data-state="focus"])'],
+  },
+};
+
 export const TheRegularSearchField: Story = {
   name: "The regular search field",
+  parameters: fieldStates,
   render: () => (
     <div className="flex flex-col gap-6">
-      <Backdrop className="rounded-xl p-6">
+      <OnGlass>
         <Cells>
           <Field215 caption="Empty, with a placeholder">
             <Search placeholder="Search settings" />
           </Field215>
           <Field215 caption="Focus">
-            <FocusOnMount>
-              <Search placeholder="Search settings" />
-            </FocusOnMount>
+            <Search placeholder="Search settings" data-state="focus" />
           </Field215>
           <Field215 caption="Typed">
-            <Search placeholder="Search settings" defaultValue="wake" />
+            <Search
+              placeholder="Search settings"
+              defaultValue="wake"
+              data-state="focus"
+            />
           </Field215>
           <Field215 caption="Typed, with Clear">
-            <Search placeholder="Search settings" defaultValue="wake word" />
+            <Search
+              placeholder="Search settings"
+              defaultValue="wake word"
+              data-state="focus"
+            />
           </Field215>
-          <Field215 caption="Pointed at (with a pointer)">
-            <Search placeholder="Search settings" />
+          <Field215 caption="Pointed at">
+            <Search placeholder="Search settings" data-state="hover" />
           </Field215>
           <Field215 caption="Disabled">
             <Search placeholder="Search settings" disabled />
           </Field215>
         </Cells>
-      </Backdrop>
+      </OnGlass>
       <div className="compact">
-        <Surface className="p-4">
+        <OnPlain>
           <Cells>
             <Field215 caption="Compact, empty">
               <Search placeholder="Search settings" />
             </Field215>
             <Field215 caption="Compact, typed">
-              <Search placeholder="Search settings" defaultValue="wake word" />
+              <Search
+                placeholder="Search settings"
+                defaultValue="wake word"
+                data-state="focus"
+              />
             </Field215>
           </Cells>
-        </Surface>
+        </OnPlain>
       </div>
     </div>
   ),
@@ -133,7 +152,7 @@ export const TheMatchedPart: Story = {
   name: "The matched part",
   render: () => (
     <div className="compact">
-      <Surface className="p-4">
+      <OnPlain>
         <div className="flex w-[420px] flex-col gap-[10px]">
           {matches.map((match) => (
             <div key={match.text} className="flex flex-col">
@@ -144,7 +163,7 @@ export const TheMatchedPart: Story = {
             </div>
           ))}
         </div>
-      </Surface>
+      </OnPlain>
     </div>
   ),
 };

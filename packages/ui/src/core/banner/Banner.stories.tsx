@@ -12,7 +12,7 @@ type Story = StoryObj<typeof Banner>;
 
 function Banners() {
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div className="flex w-full flex-col gap-[10px]">
       <Banner kind="warning" action={<Button size="small">Try again</Button>}>
         Home cannot be reached. Showing the copy from 14:32.
       </Banner>

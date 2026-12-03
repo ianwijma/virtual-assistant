@@ -22,11 +22,17 @@ function OnGlass({ children }: { children: ReactNode }) {
   );
 }
 
-function OnPlain({ children }: { children: ReactNode }) {
+function OnPlain({
+  compact,
+  children,
+}: {
+  compact?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="compact">
+    <Backdrop className={compact ? "compact rounded-lg p-6" : "rounded-lg p-6"}>
       <Surface className="p-6">{children}</Surface>
-    </div>
+    </Backdrop>
   );
 }
 
@@ -51,7 +57,7 @@ function Labels({ all }: { all?: boolean }) {
 export const LabelsAndThePathOnAPlainSurface: Story = {
   name: "Labels and the path, on a plain surface",
   render: () => (
-    <OnPlain>
+    <OnPlain compact>
       <Labels all />
     </OnPlain>
   ),
@@ -81,9 +87,7 @@ function Notes({ onGlass }: { onGlass?: boolean }) {
       />
       <EmptyLine>Nothing is waiting for you.</EmptyLine>
       <NoteOk>Saved on the Kitchen tablet</NoteOk>
-      <NoteError onGlass={onGlass}>
-        Jo changed this first. Your change was not saved.
-      </NoteError>
+      <NoteError>Jo changed this first. Your change was not saved.</NoteError>
     </div>
   );
 }
@@ -91,9 +95,9 @@ function Notes({ onGlass }: { onGlass?: boolean }) {
 export const DividersTheEmptyLineAndTheNotesOnAPlainSurface: Story = {
   name: "Dividers, the empty line and the notes, on a plain surface",
   render: () => (
-    <Surface className="p-6">
+    <OnPlain>
       <Notes />
-    </Surface>
+    </OnPlain>
   ),
 };
 
@@ -108,7 +112,7 @@ export const DividersTheEmptyLineAndTheNotesOnGlass: Story = {
 
 export const InUse: Story = {
   render: () => (
-    <OnPlain>
+    <OnPlain compact>
       <div className="flex max-w-[420px] flex-col gap-1">
         <Path className="px-pad" parts={["Alerts", "Earlier"]} />
         <Label kind="day">Today</Label>
@@ -139,6 +143,9 @@ export const LightAndDarkBothDensities: Story = {
         <EmptyLine>Nothing is waiting for you.</EmptyLine>
         <NoteOk>Saved on the Kitchen tablet</NoteOk>
         <NoteError>Your change was not saved.</NoteError>
+        <Glass className="p-3">
+          <NoteError>On glass: your change was not saved.</NoteError>
+        </Glass>
       </div>
     </StoryGrid>
   ),

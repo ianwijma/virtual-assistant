@@ -1,31 +1,62 @@
 import { Globe, Lock } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { StoryGrid, StoryRow } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface } from "../surface/Surface";
+import type { ReactNode } from "react";
+import { OnGlass, OnPlain } from "../shared/stories";
+import { StoryGrid } from "../story/StoryGrid";
+import { Backdrop, Glass } from "../surface/Surface";
 import { Field, MessageField } from "./Field";
 
-// The page is `field`, the title of the page is "Text field": the story id
-// must start with `core-field--`, so the title is "Core/Field".
-const meta: Meta<typeof Field> = { title: "Core/Field", component: Field };
+const meta: Meta<typeof Field> = {
+  title: "Core/Text field",
+  // The id follows the page's file name.
+  id: "core-field",
+  component: Field,
+};
 export default meta;
 type Story = StoryObj<typeof Field>;
 
-const caption = "type-caption text-text-2";
+// The pointer states are stills. `data-state` sits on the input; the frame
+// round it, or the button beside it, carries the state.
+const stills = {
+  pseudo: {
+    hover: [
+      'div:has(> input[data-state="hover"])',
+      'input[data-state="copy-hover"] ~ button',
+    ],
+    active: [
+      'input[data-state="copy-active"] ~ button',
+      'input[data-state="send-active"] ~ button',
+    ],
+    focusVisible: ['input[data-state="copy-focus"] ~ button'],
+    focusWithin: [
+      'div:has(> input[data-state="focus"])',
+      'div:has(> textarea[data-state="focus"])',
+    ],
+  },
+};
 
 function Cell({
   width,
-  caption: text,
+  caption,
   children,
 }: {
   width: number;
   caption: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <figure className="flex flex-col gap-2" style={{ width }}>
+    <figure className="m-[0] flex flex-col gap-[6px]" style={{ width }}>
       {children}
-      <figcaption className={caption}>{text}</figcaption>
+      <figcaption className="type-caption text-text-2">{caption}</figcaption>
     </figure>
+  );
+}
+
+function Cells({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-[14px]">
+      {children}
+    </div>
   );
 }
 
@@ -35,217 +66,338 @@ const fiveLines =
 
 export const Parts: Story = {
   render: () => (
-    <Cell width={260} caption="Label, value and hint">
-      <Field
-        label="Device name"
-        defaultValue="Kitchen tablet"
-        hint="Shown in the list of devices."
-      />
-    </Cell>
+    <OnGlass>
+      <Cell width={260} caption="Label, value and hint">
+        <Field
+          label="Device name"
+          defaultValue="Kitchen tablet"
+          hint="Shown in the list of devices."
+        />
+      </Cell>
+    </OnGlass>
   ),
 };
 
-const stateCells = (
-  <>
-    <Cell width={140} caption="Rest">
-      <Field label="Name" defaultValue="Alex" />
-    </Cell>
-    <Cell width={140} caption="Changed">
-      <Field label="Name" defaultValue="Alexander" changed />
-    </Cell>
-    <Cell width={140} caption="Error">
-      <Field label="Wake word" defaultValue="Hey" message="Too short." />
-    </Cell>
-    <Cell width={140} caption="Disabled">
-      <Field label="Name" defaultValue="Alex" disabled />
-    </Cell>
-    <Cell width={140} caption="Read-only value">
-      <Field label="Home address" defaultValue="juno.home.local" readOnly />
-    </Cell>
-    <Cell width={140} caption="Changed and error">
-      <Field
-        label="Wake word"
-        defaultValue="Hey"
-        changed
-        message="Too short."
-      />
-    </Cell>
-  </>
-);
-
 export const States: Story = {
+  parameters: stills,
   render: () => (
-    <div className="flex flex-col gap-6">
-      <Backdrop className="rounded-lg p-4">
-        <StoryRow>{stateCells}</StoryRow>
-      </Backdrop>
-      <Surface className="p-4">
-        <StoryRow>{stateCells}</StoryRow>
-      </Surface>
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <div className="flex flex-col gap-[14px]">
+          <Cells>
+            <Cell width={140} caption="Rest">
+              <Field label="Name" defaultValue="Alex" />
+            </Cell>
+            <Cell width={140} caption="Pointed at">
+              <Field label="Name" defaultValue="Alex" data-state="hover" />
+            </Cell>
+            <Cell width={140} caption="Focus">
+              <Field label="Name" defaultValue="Alex" data-state="focus" />
+            </Cell>
+            <Cell width={140} caption="Changed">
+              <Field label="Name" defaultValue="Alexander" changed />
+            </Cell>
+          </Cells>
+          <Cells>
+            <Cell width={140} caption="Error">
+              <Field
+                label="Wake word"
+                defaultValue="Hey"
+                message="Too short."
+              />
+            </Cell>
+            <Cell width={140} caption="Disabled">
+              <Field label="Name" defaultValue="Alex" disabled />
+            </Cell>
+            <Cell width={140} caption="Read-only value">
+              <Field
+                label="Home address"
+                defaultValue="juno.home.local"
+                readOnly
+              />
+            </Cell>
+            <Cell width={140} caption="Changed, error, focus">
+              <Field
+                label="Wake word"
+                defaultValue="Hey"
+                changed
+                message="Too short."
+                data-state="focus"
+              />
+            </Cell>
+          </Cells>
+        </div>
+      </OnGlass>
+      <OnPlain>
+        <Cells>
+          <Cell width={140} caption="Rest">
+            <Field label="Name" defaultValue="Alex" />
+          </Cell>
+          <Cell width={140} caption="Focus">
+            <Field label="Name" defaultValue="Alex" data-state="focus" />
+          </Cell>
+          <Cell width={140} caption="Changed">
+            <Field label="Name" defaultValue="Alexander" changed />
+          </Cell>
+          <Cell width={140} caption="Error">
+            <Field label="Wake word" defaultValue="Hey" message="Too short." />
+          </Cell>
+          <Cell width={140} caption="Disabled">
+            <Field label="Name" defaultValue="Alex" disabled />
+          </Cell>
+        </Cells>
+      </OnPlain>
     </div>
   ),
 };
 
-// Focus is a real state: the story takes the focus when it opens.
-export const Focus: Story = {
-  render: () => (
-    <Cell width={140} caption="Focus">
-      <Field label="Name" defaultValue="Alex" />
+function Address({
+  caption,
+  state,
+  copied,
+  copyable = true,
+}: {
+  caption: string;
+  state?: "copy-hover" | "copy-active" | "copy-focus";
+  copied?: boolean;
+  copyable?: boolean;
+}) {
+  return (
+    <Cell width={215} caption={caption}>
+      <Field
+        label="Home address"
+        defaultValue="juno.home.local"
+        readOnly
+        copyable={copyable}
+        copied={copied}
+        data-state={state}
+      />
     </Cell>
-  ),
-  play: ({ canvasElement }) => {
-    canvasElement.querySelector("input")?.focus();
-  },
-};
+  );
+}
 
 export const ReadOnlyValue: Story = {
   name: "A read-only value",
+  parameters: stills,
   render: () => (
-    <div className="flex flex-col gap-6">
-      <StoryRow>
-        <Cell width={215} caption="No copy button">
-          <Field label="Home address" defaultValue="juno.home.local" readOnly />
-        </Cell>
-        <Cell width={215} caption="With copy, at rest">
-          <Field
-            label="Home address"
-            defaultValue="juno.home.local"
-            readOnly
-            copyable
-          />
-        </Cell>
-        <Cell width={215} caption="Copied: the icon is a tick for a moment">
-          <Field
-            label="Home address"
-            defaultValue="juno.home.local"
-            readOnly
-            copyable
-            copied
-          />
-        </Cell>
-        <Cell width={215} caption="A code with copy">
-          <Field
-            label="Device code"
-            defaultValue="K7M2-9QX4"
-            readOnly
-            copyable
-          />
-        </Cell>
-        <Cell width={215} caption="A value with no copy">
-          <Field label="Owner" defaultValue="Alex" readOnly />
-        </Cell>
-      </StoryRow>
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <div className="flex flex-col gap-[14px]">
+          <Cells>
+            <Address caption="No copy button" copyable={false} />
+            <Address caption="With copy, at rest" />
+            <Address caption="Copy, pointed at" state="copy-hover" />
+            <Address caption="Copy, pressed" state="copy-active" />
+          </Cells>
+          <Cells>
+            <Address caption="Copy, focus" state="copy-focus" />
+            <Address caption="Copied: the icon is a tick for a moment" copied />
+            <Cell width={215} caption="A code with copy">
+              <Field
+                label="Device code"
+                defaultValue="K7M2-9QX4"
+                readOnly
+                copyable
+              />
+            </Cell>
+            <Cell width={215} caption="A value with no copy">
+              <Field label="Owner" defaultValue="Alex" readOnly />
+            </Cell>
+          </Cells>
+        </div>
+      </OnGlass>
+      <div className="compact">
+        <OnPlain>
+          <Cells>
+            <Address caption="No copy button" copyable={false} />
+            <Address caption="With copy" />
+            <Address caption="Copied" copied />
+          </Cells>
+        </OnPlain>
+      </div>
     </div>
   ),
 };
 
 export const IconButtonUnit: Story = {
   name: "With an icon, a button, a unit",
+  parameters: stills,
   render: () => (
-    <div className="flex flex-col gap-6">
-      <StoryRow>
-        <Cell width={215} caption="Icon before">
-          <Field label="Wi-Fi network" defaultValue="Home" icon={<Globe />} />
-        </Cell>
-        <Cell width={215} caption="Clear at the end">
-          <Field label="Message" defaultValue="Back at six" clearable />
-        </Cell>
-        <Cell width={215} caption="Password">
-          <Field
-            label="Password"
-            type="password"
-            defaultValue="sunny-kettle-42"
-            icon={<Lock />}
-          />
-        </Cell>
-      </StoryRow>
-      <StoryRow>
-        <Cell width={100} caption="Number with a unit">
-          <Field label="Quiet after" defaultValue="5" unit="min" />
-        </Cell>
-        <Cell width={100} caption="Number, changed">
-          <Field label="Volume" defaultValue="70" unit="%" changed />
-        </Cell>
-        <Cell width={215} caption="Multi-line, two lines">
-          <Field
-            label="Note"
-            multiline
-            defaultValue={bins}
-            hint="Shown on the kitchen tablet."
-          />
-        </Cell>
-        <Cell width={215} caption="The same field, five lines: taller">
-          <Field
-            label="Note"
-            multiline
-            defaultValue={fiveLines}
-            hint="Shown on the kitchen tablet."
-          />
-        </Cell>
-        <Cell width={215} caption="Multi-line, empty">
-          <Field label="Note" multiline placeholder="Write a note" />
-        </Cell>
-      </StoryRow>
-    </div>
+    <OnGlass>
+      <div className="flex flex-col gap-[14px]">
+        <Cells>
+          <Cell width={215} caption="Icon before">
+            <Field label="Wi-Fi network" defaultValue="Home" icon={<Globe />} />
+          </Cell>
+          <Cell width={215} caption="Clear at the end">
+            <Field label="Message" defaultValue="Back at six" clearable />
+          </Cell>
+          <Cell width={215} caption="Password">
+            <Field
+              label="Password"
+              type="password"
+              defaultValue="sunny-kettle-42"
+              icon={<Lock />}
+            />
+          </Cell>
+          <Cell width={215} caption="Password, shown">
+            <Field
+              label="Password"
+              type="password"
+              defaultValue="sunny-kettle-42"
+              icon={<Lock />}
+              data-state="focus"
+              data-reveal=""
+            />
+          </Cell>
+        </Cells>
+        <Cells>
+          <Cell width={100} caption="Number with a unit">
+            <Field label="Quiet after" defaultValue="5" unit="min" />
+          </Cell>
+          <Cell width={100} caption="Number in focus">
+            <Field
+              label="Volume"
+              defaultValue="70"
+              unit="%"
+              changed
+              data-state="focus"
+            />
+          </Cell>
+          <Cell width={215} caption="Multi-line, two lines">
+            <Field
+              label="Note"
+              multiline
+              defaultValue={bins}
+              hint="Shown on the kitchen tablet."
+            />
+          </Cell>
+          <Cell width={215} caption="The same field, five lines: taller">
+            <Field
+              label="Note"
+              multiline
+              defaultValue={fiveLines}
+              hint="Shown on the kitchen tablet."
+            />
+          </Cell>
+          <Cell width={215} caption="Multi-line, empty">
+            <Field
+              label="Note"
+              multiline
+              placeholder="Write a note"
+              data-state="focus"
+            />
+          </Cell>
+        </Cells>
+      </div>
+    </OnGlass>
   ),
+  // "Password, shown" is the password after a press on Show.
+  play: ({ canvasElement }) => {
+    canvasElement
+      .querySelector<HTMLButtonElement>(
+        "input[data-reveal] ~ button[aria-label='Show password']",
+      )
+      ?.click();
+  },
 };
+
+function Bar({ children }: { children: ReactNode }) {
+  return <Glass className="w-full rounded-full p-1">{children}</Glass>;
+}
 
 export const MessageFieldOnGlass: Story = {
   name: "The message field of the chat bar",
+  parameters: stills,
   render: () => (
-    <Backdrop className="rounded-lg p-4">
-      <StoryRow>
-        <Cell width={260} caption="Empty, send dimmed">
-          <Glass className="w-full rounded-full p-1">
+    <Backdrop className="rounded-xl p-6">
+      <Cells>
+        <Cell width={215} caption="Empty, send dimmed">
+          <Bar>
             <MessageField placeholder="Type to Juno…" />
-          </Glass>
+          </Bar>
         </Cell>
-        <Cell width={260} caption="Typed, send ready">
-          <Glass className="w-full rounded-full p-1">
+        <Cell width={215} caption="Focus">
+          <Bar>
+            <MessageField placeholder="Type to Juno…" data-state="focus" />
+          </Bar>
+        </Cell>
+        <Cell width={215} caption="Typed, send ready">
+          <Bar>
             <MessageField
               placeholder="Type to Juno…"
               defaultValue="Add milk to the list"
+              data-state="focus"
             />
-          </Glass>
+          </Bar>
         </Cell>
-      </StoryRow>
+        <Cell width={215} caption="Send pressed">
+          <Bar>
+            <MessageField
+              placeholder="Type to Juno…"
+              defaultValue="Add milk to the list"
+              data-state="send-active"
+            />
+          </Bar>
+        </Cell>
+      </Cells>
     </Backdrop>
   ),
 };
 
-export const SizesAndDensity: Story = {
-  name: "Sizes and density",
-  render: () => (
-    <StoryRow>
+function SizeCells() {
+  return (
+    <Cells>
       <Cell width={215} caption="Regular">
         <Field label="Name" defaultValue="Alex" />
       </Cell>
       <Cell width={215} caption="Small">
         <Field label="Name" defaultValue="Alex" size="small" />
       </Cell>
-    </StoryRow>
+    </Cells>
+  );
+}
+
+export const SizesAndDensity: Story = {
+  name: "Sizes and density",
+  render: () => (
+    <div className="flex flex-col gap-4">
+      <OnGlass>
+        <SizeCells />
+      </OnGlass>
+      <div className="compact">
+        <OnGlass>
+          <SizeCells />
+        </OnGlass>
+      </div>
+    </div>
   ),
 };
 
 export const InUse: Story = {
   name: "In use",
   render: () => (
-    <Surface className="grid max-w-[640px] grid-cols-2 gap-4 p-4">
-      <Field label="Device name" defaultValue="Kitchen tablet" />
-      <Field label="Wake word" defaultValue="Hey Juno" changed />
-      <Field label="Home address" defaultValue="juno.home.local" readOnly />
-      <Field label="Quiet after" defaultValue="5" unit="min" />
-      <Field label="Timer name" message="Give the timer a name." />
-      <Field
-        label="Owner"
-        defaultValue="Alex"
-        disabled
-        hint="Only an admin can change this."
-      />
-    </Surface>
+    <div className="compact">
+      <OnPlain>
+        <div className="grid max-w-[640px] grid-cols-2 gap-4">
+          <Field label="Device name" defaultValue="Kitchen tablet" />
+          <Field label="Wake word" defaultValue="Hey Juno" changed />
+          <Field label="Home address" defaultValue="juno.home.local" readOnly />
+          <Field label="Quiet after" defaultValue="5" unit="min" />
+          <Field label="Timer name" message="Give the timer a name." />
+          <Field
+            label="Owner"
+            defaultValue="Alex"
+            disabled
+            hint="Only an admin can change this."
+          />
+        </div>
+      </OnPlain>
+    </div>
   ),
 };
 
+// Ignores the toolbar: each cell sets its own scheme and density.
 export const LightAndDarkBothDensities: Story = {
   name: "Light and dark, both densities",
   parameters: { ownScheme: true },
