@@ -4,19 +4,23 @@
 mod common;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
 use heem_core::fakes::{FakeLists, ScriptedAiProvider};
-use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
+use heem_core::ports::ai::{AiEvent, AiProvider, AiRequest, ChatRole, StopReason, ToolCall};
 use heem_core::ports::lists::Lists;
+use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
+use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::ListId;
 use heem_protocol::signin::Granted;
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
 use serde_json::json;
+use tokio::sync::Notify;
 
 /// What the device saw of one turn, in order.
 #[derive(Debug, PartialEq)]
@@ -256,6 +260,84 @@ async fn messages_typed_back_to_back_are_answered_in_order() {
             (4, "two".to_string()),
         ]
     );
+}
+
+/// A model that holds every request open until released, and counts the requests.
+struct HoldingProvider {
+    requests: AtomicUsize,
+    release: Notify,
+    /// Set when a held request was dropped (its turn was stopped).
+    dropped: Arc<AtomicBool>,
+}
+
+struct SetOnDrop(Arc<AtomicBool>);
+
+impl Drop for SetOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
+#[async_trait::async_trait]
+impl AiProvider for HoldingProvider {
+    async fn stream(&self, _request: AiRequest) -> Result<Stream<'static, AiEvent>, PortError> {
+        self.requests.fetch_add(1, Ordering::SeqCst);
+        let _guard = SetOnDrop(self.dropped.clone());
+        self.release.notified().await;
+        Ok(boxed(futures::stream::iter(vec![
+            say("late"),
+            done(StopReason::Finished),
+        ])))
+    }
+}
+
+/// Wait until a condition holds, for at most five seconds.
+async fn wait_until(mut condition: impl FnMut() -> bool) {
+    for _ in 0..500 {
+        if condition() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the condition did not hold in time");
+}
+
+#[tokio::test]
+async fn queued_turns_stop_when_the_connection_ends() {
+    let mut setup = setup(Vec::new()).await;
+    let provider = Arc::new(HoldingProvider {
+        requests: AtomicUsize::new(0),
+        release: Notify::new(),
+        dropped: Arc::new(AtomicBool::new(false)),
+    });
+    setup
+        .server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", provider.clone());
+
+    for text in ["first", "second"] {
+        setup
+            .client
+            .send(&Typed {
+                assistant: setup.assistant.id.clone(),
+                text: text.to_string(),
+            })
+            .await;
+        if text == "first" {
+            wait_until(|| provider.requests.load(Ordering::SeqCst) == 1).await;
+        }
+    }
+    // The second message was read by the server: it answers the ping after it.
+    let _: Pong = setup.client.ask(&Ping {}).await;
+    drop(setup.client);
+
+    // The server notices: the turn that hangs is stopped.
+    wait_until(|| provider.dropped.load(Ordering::SeqCst)).await;
+    provider.release.notify_one();
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(provider.requests.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

@@ -84,11 +84,34 @@ pub struct Session {
     pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
     /// The typed turns still to run, taken in order by one task. Made on the first one.
-    turns: Option<UnboundedSender<PendingTurn>>,
+    turns: Option<TurnTask>,
 }
 
-/// A typed turn waiting its turn: who typed, what, and where the reply goes.
-type PendingTurn = (TurnOrigin, Typed, Arc<ConnectionSink>);
+/// How many typed turns of one connection may wait; more are ignored.
+const MAX_WAITING_TYPED_TURNS: usize = 8;
+
+/// A typed turn waiting its turn: what arrived and from which device. The actor
+/// is built when the turn runs.
+struct PendingTurn {
+    device: DeviceId,
+    person: Option<PersonId>,
+    capabilities: Capabilities,
+    typed: Typed,
+    sink: Arc<ConnectionSink>,
+}
+
+/// The queue of typed turns and the task that runs them. The task stops when
+/// this is dropped.
+struct TurnTask {
+    queue: tokio::sync::mpsc::Sender<PendingTurn>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for TurnTask {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
 
 impl Session {
     /// A session for a connection that has not said hello yet.
@@ -131,6 +154,8 @@ impl Session {
     /// The connection ended: forget its request to join, if it had one, and undo
     /// a grant whose `signin.granted` never reached the socket.
     pub async fn ended(&mut self) {
+        // Dropping the task stops the running turn and the queued ones.
+        self.turns = None;
         self.cancel_waiting();
         if let Some((device, invite)) = self.pending_grant.take() {
             self.principal = None;
@@ -377,32 +402,47 @@ impl Session {
             self.deny(re, NOT_SIGNED_IN);
             return Ok(());
         };
-        let actor = self
-            .state
-            .identity
-            .actor(&principal.device, principal.person.as_ref())?;
-        let origin = TurnOrigin {
-            actor,
-            capabilities: self.capabilities.clone(),
-        };
         let sink = Arc::new(ConnectionSink::new(
             self.commands.clone(),
             self.state.connections.clone(),
         ));
-        let typed = typed.clone();
+        let pending = PendingTurn {
+            device: principal.device.clone(),
+            person: principal.person.clone(),
+            capabilities: self.capabilities.clone(),
+            typed: typed.clone(),
+            sink,
+        };
         // One task per connection takes the turns one by one, so they are
         // answered in the order they were typed.
         let turns = self.turns.get_or_insert_with(|| {
-            let (turns, mut pending) = tokio::sync::mpsc::unbounded_channel::<PendingTurn>();
-            let conversations = self.state.conversations.clone();
-            tokio::spawn(async move {
-                while let Some((origin, typed, sink)) = pending.recv().await {
-                    conversations.typed(origin, typed, sink).await;
+            let (queue, mut waiting) =
+                tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
+            let state = self.state.clone();
+            let task = tokio::spawn(async move {
+                while let Some(turn) = waiting.recv().await {
+                    // Who acts is decided now, not when the turn was typed.
+                    let allowed = matches!(state.identity.device_by_id(&turn.device), Ok(Some(_)));
+                    let Ok(actor) = state.identity.actor(&turn.device, turn.person.as_ref()) else {
+                        continue;
+                    };
+                    if !allowed {
+                        continue;
+                    }
+                    let origin = TurnOrigin {
+                        actor,
+                        capabilities: turn.capabilities,
+                    };
+                    state
+                        .conversations
+                        .typed(origin, turn.typed, turn.sink)
+                        .await;
                 }
             });
-            turns
+            TurnTask { queue, task }
         });
-        let _ = turns.send((origin, typed, sink));
+        // A full queue ignores the message.
+        let _ = turns.queue.try_send(pending);
         Ok(())
     }
 
