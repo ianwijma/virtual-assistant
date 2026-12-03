@@ -58,6 +58,7 @@ impl SignInCodes {
     pub fn issue(&self, email: &str) -> Option<String> {
         let now = self.clock.now().0;
         let mut pools = self.issued.lock().unwrap();
+        pools.placeholders.remove(email);
         insert(&mut pools.real, email, now)
     }
 
@@ -75,10 +76,11 @@ impl SignInCodes {
     pub fn check(&self, email: &str, code: &str) -> Result<(), RefusedReason> {
         let now = self.clock.now().0;
         let mut pools = self.issued.lock().unwrap();
-        let pool = if pools.real.contains_key(email) {
-            &mut pools.real
-        } else {
+        let placeholder = !pools.real.contains_key(email);
+        let pool = if placeholder {
             &mut pools.placeholders
+        } else {
+            &mut pools.real
         };
         let Some(entry) = pool.get_mut(email) else {
             return Err(RefusedReason::Wrong);
@@ -90,7 +92,8 @@ impl SignInCodes {
         if entry.wrong_tries >= MAX_TRIES {
             return Err(RefusedReason::TooManyTries);
         }
-        if entry.code == code.trim() {
+        // A placeholder was never mailed: even its digits never give success.
+        if !placeholder && entry.code == code.trim() {
             pool.remove(email);
             return Ok(());
         }
@@ -215,6 +218,39 @@ mod tests {
             codes.check("one-more@example.org", "000000"),
             Err(RefusedReason::Wrong)
         );
+    }
+
+    #[test]
+    fn placeholder_code_is_never_accepted() {
+        let (_, codes) = codes();
+        codes.issue_unknown("u@example.org");
+        let digits = codes.issued.lock().unwrap().placeholders["u@example.org"]
+            .code
+            .clone();
+        assert_eq!(
+            codes.check("u@example.org", &digits),
+            Err(RefusedReason::Wrong)
+        );
+        // The refused right digits counted as tries.
+        for _ in 0..3 {
+            assert_eq!(
+                codes.check("u@example.org", &digits),
+                Err(RefusedReason::Wrong)
+            );
+        }
+        assert_eq!(
+            codes.check("u@example.org", &digits),
+            Err(RefusedReason::TooManyTries)
+        );
+    }
+
+    #[test]
+    fn issuing_a_real_code_removes_the_placeholder() {
+        let (_, codes) = codes();
+        codes.issue_unknown("u@example.org");
+        let code = codes.issue("u@example.org").unwrap();
+        assert!(codes.issued.lock().unwrap().placeholders.is_empty());
+        assert_eq!(codes.check("u@example.org", &code), Ok(()));
     }
 
     #[test]

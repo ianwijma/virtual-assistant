@@ -151,6 +151,7 @@ impl Session {
             Command::Granted { message, re } => {
                 // Only the connection that waits as this device may become it.
                 if self.waiting_device.as_ref() != Some(&message.device) {
+                    let _held = self.state.write_lock.clone().lock_owned().await;
                     self.state
                         .identity
                         .revoke_device(&message.device)
@@ -748,13 +749,12 @@ impl Session {
     }
 
     async fn on_list_waiting(&mut self, re: MessageId) -> Result<(), PortError> {
-        if !self
-            .allowed(re, "devices", Risk::Change, Owner::Household)
-            .await?
-        {
-            return Ok(());
-        }
-        let devices = self.state.waiting_devices.list();
+        let devices = {
+            let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
+                return Ok(());
+            };
+            self.state.waiting_devices.list()
+        };
         self.reply(re, &WaitingDevices { devices });
         Ok(())
     }

@@ -3,6 +3,8 @@
 mod registry;
 mod session;
 
+use std::time::Duration;
+
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::response::Response;
@@ -13,6 +15,10 @@ pub use registry::{Command, ConnectionId, Registry};
 use session::Session;
 
 use crate::bootstrap::AppState;
+
+/// How long a write to a device may take. A device that stopped reading is
+/// dropped after this, which also ends the growth of its (unbounded) command queue.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The route handler: upgrade the request to a WebSocket and serve it.
 pub async fn upgrade(State(state): State<AppState>, socket: WebSocketUpgrade) -> Response {
@@ -49,7 +55,7 @@ async fn serve(state: AppState, mut socket: WebSocket) {
             let Ok(text) = envelope.to_json() else {
                 continue;
             };
-            if socket.send(Message::Text(text.into())).await.is_err() {
+            if !send_bounded(&mut socket, Message::Text(text.into())).await {
                 break 'serving;
             }
         }
@@ -58,7 +64,18 @@ async fn serve(state: AppState, mut socket: WebSocket) {
         }
     }
 
-    let _ = socket.send(Message::Close(None)).await;
+    // Forget the connection first, so nothing is queued to it any more, then say
+    // goodbye (bounded too: the device may have stopped reading).
     state.connections.remove(connection);
     session.ended();
+    let _ = send_bounded(&mut socket, Message::Close(None)).await;
+}
+
+/// Send one frame. `false` when it failed or took too long: the connection must
+/// then stop.
+async fn send_bounded(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        tokio::time::timeout(WRITE_TIMEOUT, socket.send(message)).await,
+        Ok(Ok(()))
+    )
 }
