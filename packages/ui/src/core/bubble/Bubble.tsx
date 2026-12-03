@@ -208,11 +208,17 @@ export function Bubble({
     const width = node.offsetWidth;
     const height = node.offsetHeight;
     node.style.overflow = "hidden";
-    const run = animate(
-      node,
-      { width: [box.width, width], height: [box.height, height] },
-      { duration: t.base, ease: t.ease },
-    );
+    // Motion renders its values in a later frame than the one that resolves
+    // the animation, so animating `width` on the node itself would write the
+    // last size after it is cleared. Write the sizes here instead.
+    const run = animate(0, 1, {
+      duration: t.base,
+      ease: t.ease,
+      onUpdate: (progress) => {
+        node.style.width = `${box.width + (width - box.width) * progress}px`;
+        node.style.height = `${box.height + (height - box.height) * progress}px`;
+      },
+    });
     run.then(() => {
       node.style.width = "";
       node.style.height = "";
