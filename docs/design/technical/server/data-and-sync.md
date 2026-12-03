@@ -76,7 +76,9 @@ home cannot be reached.
 - **A change that makes a record says so.** It is refused, with the
   value that stands, when the record is already there. A change that
   only adds to a record, such as an item to a list, carries no version
-  and is always applied.
+  and is always applied when the sender may make the change and the
+  record's key and the event's kind name the same subject. Otherwise
+  that change is refused with its reason.
 - **Data that is only added** has no conflicts. See the sync model.
 
 ## Removing data
@@ -170,9 +172,18 @@ Sync uses these messages, in the envelope of
   - its data as free JSON;
   - when it changes something that exists, a record key that names the
     record and the version it was based on.
+- A record's key starts with the same word as the kind of its events, as
+  lists do: `list:…` with `list.item_added`. The server refuses a change
+  whose key and kind name different subjects. The permission area comes
+  from that word, so a change cannot name the record of a protected
+  area under the kind of an allowed one. See
+  [identity and sharing](identity-and-sharing.md#who-may-change-what).
 - The server answers each push with one `sync.push_result`: the accepted
   changes with their sequence numbers, and the refused ones with the
-  value and version as they are now.
+  reason and, for a conflict, the value and version as they are now.
+- When a push holds several changes and some are not allowed, the
+  allowed ones are stored and only the others are refused, each with its
+  reason.
 - The version of a record is the sequence number of the event that last
   changed it.
 

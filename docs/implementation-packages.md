@@ -880,12 +880,15 @@ A building thread.
 - People and roles, a person's page, and inviting a person.
 - Devices and a device's page, with the settings of a household tablet.
 - The household device invites, and the devices waiting for approval.
+- The two offline ways to sign in: a code from a device that is already
+  signed in, and a code an admin issues. This includes the small server
+  part they need, such as `devices.invite_list`.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
 Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
 
-Done when: Against the mock, an admin invites a person, opens a device's page, and approves a waiting household device.
+Done when: Against the mock, an admin invites a person, opens a device's page, and approves a waiting household device. A person can sign in with a code from a signed-in device or from an admin.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [pairing](design/technical/server/pairing.md).
 

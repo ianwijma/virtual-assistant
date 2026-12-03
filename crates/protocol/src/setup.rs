@@ -1,0 +1,100 @@
+//! The first-run set-up of a new server.
+//!
+//! The first admin is the first person who confirms an emailed code with
+//! the ordinary `signin.*` messages while the server has no admin.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+
+/// How the connection to the mail server is encrypted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum MailSecurity {
+    /// TLS from the start.
+    Tls,
+    /// The connection starts plain and switches to TLS.
+    StartTls,
+    /// No encryption. An admin switches encryption off on purpose.
+    None,
+}
+
+/// Server to device: the server has no admin yet, so set-up is open.
+///
+/// Sent after `session.welcome` on a connection without a credential.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupNeeded {
+    /// Whether the mail account is already saved.
+    pub mail_account_set: bool,
+}
+
+impl Message for SetupNeeded {
+    const TYPE: &'static str = "setup.needed";
+}
+
+/// Device to server: the mail account the server sends its codes from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupMailAccount {
+    /// The host name of the mail server.
+    pub host: String,
+    /// The port of the mail server.
+    pub port: u16,
+    /// How the connection is encrypted.
+    pub security: MailSecurity,
+    /// The user name for the mail server.
+    pub username: String,
+    /// The password for the mail server.
+    pub password: String,
+    /// The address the mails are sent from.
+    pub from_address: String,
+}
+
+impl Message for SetupMailAccount {
+    const TYPE: &'static str = "setup.mail_account";
+}
+
+/// Device to server: the name of the household.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupHousehold {
+    /// The name of the household.
+    pub household_name: String,
+}
+
+impl Message for SetupHousehold {
+    const TYPE: &'static str = "setup.household";
+}
+
+/// Server to device: the mail account or the household name was saved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct SetupSaved {}
+
+impl Message for SetupSaved {
+    const TYPE: &'static str = "setup.saved";
+}
+
+/// Why a set-up message was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum SetupRefusedReason {
+    /// The server has an admin. Only an admin may change this now.
+    AlreadySetUp,
+    /// The mail account could not send a mail.
+    MailFailed,
+}
+
+/// Server to device: a set-up message was refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupRefused {
+    /// Why it was refused.
+    pub reason: SetupRefusedReason,
+    /// The mail server's answer, when the mail account failed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detail: Option<String>,
+}
+
+impl Message for SetupRefused {
+    const TYPE: &'static str = "setup.refused";
+}

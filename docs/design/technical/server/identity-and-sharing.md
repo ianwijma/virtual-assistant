@@ -29,6 +29,10 @@ these per child.
 An admin invites a person with an email address and a role. The person
 signs in with a one-time code like anyone else.
 
+Inviting an email address that already belongs to a person changes
+nothing: the server answers with that person, and their role stays. A
+removed person is not brought back by an invite; an admin restores them.
+
 ## A person's profile
 
 A person's page holds their name, photo, email address, role, accent,
@@ -59,6 +63,9 @@ local thing.
 - **The server sends the codes through a mail account the admin enters**
   during first-run setup. A relay hosted by the project may come later; it
   is not built first, because abuse could get it blocked for everyone.
+- **The mail account uses encryption by default.** Its settings have a
+  switch with which an admin turns encryption off, for any mail server,
+  not only one on the same machine.
 - **Without internet no email arrives.** A person can then sign in a new
   device with a code from a device where they are already signed in, or
   with a code an admin issues for them. If neither is available, they
@@ -190,6 +197,9 @@ Removing a person is a soft deletion: their data is marked as removed. It
 is never erased, and the person can always be restored. An admin has no
 way to erase it from inside the system.
 
+The open connections of the person's devices are closed at once, as for
+a removed device.
+
 ## Admin access
 
 - An admin can read all data for now. Clipboard history is the
@@ -236,6 +246,20 @@ On a household device:
 | A household tablet's volume, brightness, chat text size and how dark it gets | Anyone at the tablet |
 | The rest of a household tablet's settings | An admin |
 
+The first rules of the permission check:
+
+- **An admin may do everything.**
+- **A member may do everything with their own things,** and may read and
+  change the household's things, except the household's settings,
+  people, roles, devices and galleries, which only an admin changes.
+- **A guest,** who is no known person, may read and change the
+  household's things that a member may, and nothing of a person's.
+- **The area of a change comes from its kind.** The key of a record
+  starts with the same word as the kind of its events, such as
+  `list:…` with `list.item_added`, and that word is the permission area.
+  The server refuses a change whose key and kind name different
+  subjects.
+
 Who may approve what an assistant asks is in
 [approvals](approvals.md).
 
@@ -247,3 +271,7 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Reading: the mail account for sign-in codes uses encryption by
+  default. The mail account's settings have a switch with which an admin
+  turns encryption off, for any mail server, not only one on the same
+  machine.

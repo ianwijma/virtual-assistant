@@ -63,6 +63,13 @@ together is not needed for now.
   for users. Settings have three scopes and are saved with one Save. See
   [settings.md](settings.md).
 
+## Where it keeps its files
+
+- **One data folder** holds everything the server keeps: the database,
+  the vault file, the certificate authority and the server's key.
+- **The folder is named when the server is started,** with `--data-dir`
+  or `HEEM_DATA_DIR`. When it is not named, it is `/var/lib/heem`.
+
 ## What it runs on
 
 For the first release the server runs on Linux, on both ARM and x86

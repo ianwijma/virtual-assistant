@@ -7,16 +7,18 @@ Status: draft.
 
 ## Home network by default
 
-By default the server is reachable only on the home network. Data stays in
-the house unless the household chooses otherwise.
+By default devices are given only the home-network address of the server.
+Data stays in the house unless the household chooses otherwise.
 
 ## Remote access
 
 Remote access is opt-in, through Tailscale, and is hidden behind one
-`tailnet` crate with three backends:
+`tailnet` crate with three backends. The server listens on every address
+of the machine, a Tailscale address included. Switching remote access on
+is what gives devices the Tailscale address.
 
 1. **The installed Tailscale app.** Works on every platform now. The
-   server also listens on its Tailscale address.
+   server is reached on its Tailscale address.
 2. **Embedded `tailscale-rs`,** on the server and the desktop, as an
    experimental setting.
 3. **Embedded `libtailscale`,** on phones, if it proves workable from the
@@ -32,10 +34,28 @@ neither address works from its saved copy, keeps what can wait in its
 outbox and says that home is out of reach. The admin panel stores nothing
 in the browser and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
+## Ports and addresses
+
+- **HTTPS on port 443** serves the admin panel and the connection, at
+  the path `/connection`.
+- **Plain HTTP on port 80** serves one page only: the certificate of the
+  server's own certificate authority as a download, with the steps to
+  trust it, and a link to the HTTPS address. This is where a browser
+  gets the certificate authority.
+- **Both ports can be changed** when the server is started.
+- **The server listens on every address of the machine,** IPv4 and
+  IPv6, a Tailscale address included. Remote access only decides whether
+  that address is given out to devices.
+
 ## Certificates
 
 - **Native apps** need no web certificate. They pin the server's key at
   pairing.
+- **The server's key** is the public key of the server's certificate. It
+  is made once and kept, so it stays the same when the certificate is
+  renewed. Its fingerprint is the SHA-256 of that public key. A native
+  app pins the fingerprint, and an invite or a QR code carries it. See
+  [pairing](pairing.md#finding-the-server).
 - **Browsers** need HTTPS to use the microphone. For now the browser
   pages use the server's own certificate authority, which each browser
   device trusts once and which needs no internet. After the first

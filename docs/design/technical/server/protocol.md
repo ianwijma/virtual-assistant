@@ -18,6 +18,11 @@ Status: draft. The first messages are designed; the set grows while we build.
   not allowed, whatever the client shows. A client hides or greys out what
   is not allowed as a courtesy only; the check is the server's. See
   [identity and sharing](identity-and-sharing.md).
+- **A message the sender may not send** is answered by
+  `permission.denied`, with the reason. So is a message that names a
+  device, a person or an invite that does not exist. One exception: once
+  the server has an admin, a `setup.*` message from someone who may not
+  send it is answered `setup.refused` with `already_set_up`.
 - A device acts as a node of the server:
   - it **sends events up**, such as a copied item or a desktop
     notification;
@@ -64,7 +69,8 @@ Audio travels on the same connection as binary frames.
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
 | Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
-| Sign-in | Email address, code, invite | Credential; "waiting for approval" |
+| Set-up | The mail account; the household's name | That set-up is needed; saved or refused |
+| Sign-in | Email address, code, invite | Code accepted; credential; "waiting for approval" |
 | Glance bars | | The glance bars of a household device with an idle screen, with the time each applies to |
 | Health | Ping | Pong |
 
@@ -136,6 +142,28 @@ with four fields:
 - The sign-in messages are in [pairing](pairing.md#the-messages).
 - The sync messages are in
   [data and sync](data-and-sync.md#the-messages).
+- The messages an admin sends to invite a person and to approve or
+  remove a device are in [pairing](pairing.md#the-messages).
+
+### The set-up messages
+
+The first-run set-up of the server uses the one connection, with these
+messages:
+
+- `setup.needed`: while the server has no admin, the server sends it
+  after the welcome.
+- `setup.mail_account`: the set-up sends the mail account the server
+  sends its codes from. Encryption is on unless the message turns it off.
+- `setup.household`: the set-up sends the household's name and the
+  language chosen on the welcome. The server keeps the language as the
+  household's interface language.
+- `setup.saved`: the server's answer when it kept what was sent.
+- `setup.refused`: the server's answer when it did not. The reasons are
+  `already_set_up` (the server has an admin already, and the sender is
+  none) and `mail_failed` (the mail account did not work).
+- **The first admin** is the first person who confirms an emailed code
+  with the ordinary sign-in messages while the server has no admin.
+  After that only an admin may send the `setup.*` messages.
 
 ## What the messages must carry
 

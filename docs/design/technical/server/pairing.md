@@ -20,7 +20,14 @@ Status: draft. The rules it builds on are in
    are opened by their address.
 
 A QR code or an invite carries the server's address and the fingerprint
-of its key, so the device knows it is talking to the right server.
+of its key, so the device knows it is talking to the right server. What
+the key and its fingerprint are is in
+[networking](networking.md#certificates).
+
+The mDNS service is `_heem._tcp`. Its record holds the household's name,
+the fingerprint of the server's key and the protocol version. Until the
+household is named in the set-up, the server calls it "Heem"; that name
+shows in the welcome and in the list of servers an app finds.
 
 ## The five steps of setting up a device
 
@@ -49,10 +56,13 @@ first-run setup of the server does, in the density of that device. See
 1. The app finds the server and shows its name. It remembers the server's
    key from now on.
 2. The person enters their email address.
-3. The server emails a one-time code, and the person enters it.
-4. The server gives the device its own credential. The device keeps it in
+3. The server emails a one-time code. The person enters it, and the
+   server answers that it is accepted.
+4. The device registers with its name, room and
+   [capabilities](protocol.md).
+5. The server gives the device its own credential. The device keeps it in
    the operating system's secure storage. The server keeps only a hash.
-5. The device reports its [capabilities](protocol.md), and sync starts.
+   Sync starts.
 
 Steps 2 and 3 can be replaced by a code or QR code from a device where the
 person is already signed in, or by a code an admin issues. Both also work
@@ -73,6 +83,18 @@ it ends by waiting for an admin's approval.
 4. Every admin is notified. One of them approves it in the admin panel,
    and can then name its room and assign assistants to it.
 5. The server gives the device its credential, as for a personal device.
+
+Waiting lasts as long as the connection:
+
+- **The request lives with the connection.** A device that loses the
+  connection announces itself again when it is back.
+- **Approval is granted on the open connection:** the server sends
+  `signin.granted` to the waiting device.
+- **An invite is counted as used when the device is approved,** not when
+  it is entered.
+- **A device that an admin does not approve** is told with
+  `signin.refused` and the reason `not_approved`, and its connection is
+  closed.
 
 An invite, as a code or a QR code, is the other way to do steps 1 and 2.
 It carries the server's address, so it also works when the server is not
@@ -125,10 +147,33 @@ Signing in a device uses these messages, in the envelope of
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
   announcement.
-- The server answers with one of:
+- The server answers a correct code or invite with `signin.accepted`,
+  so the code boxes can show success before the last pane.
+- The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device;
-  - `signin.refused`, with the reason: wrong, expired or too many tries.
+  - `signin.refused`, with the reason: wrong, expired, too many tries
+    or `not_approved`.
+
+What an admin sends to invite a person, to approve or remove a device
+and to make an invite:
+
+- `people.invite`, answered by `people.invited`.
+- `devices.list_waiting`, answered by `devices.waiting_list`.
+- `devices.approve`, `devices.revoke` and `devices.invite_withdraw`,
+  each answered by `devices.done`.
+- `devices.invite_create`, answered by `devices.invite_created`, with
+  the code and the fingerprint of the server's key.
+- `devices.invite_list`, answered by `devices.invites`: every invite that
+  still works, with its code, how many devices it may add, how many it
+  has added, until when it is valid and who made it. Only an admin may
+  ask. An admin withdraws an invite from this list.
+- A message that the sender may not send is answered by
+  `permission.denied` with the reason. A message that names a device, a
+  person or an invite that does not exist is answered the same way. One
+  exception: once the server has an admin, a `setup.*` message from
+  someone who may not send it is answered `setup.refused` with
+  `already_set_up`.
 
 ## Verified and assumed
 

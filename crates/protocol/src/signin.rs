@@ -116,6 +116,8 @@ pub enum RefusedReason {
     Expired,
     /// Too many wrong tries.
     TooManyTries,
+    /// An admin did not approve the device.
+    NotApproved,
 }
 
 /// Server to device: the code or invite was refused.

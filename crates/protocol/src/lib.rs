@@ -1,12 +1,16 @@
 //! The message types every Rust binary imports.
 
 pub mod audio;
+pub mod devices;
 mod envelope;
 pub mod figure;
 pub mod health;
 pub mod ids;
+pub mod people;
+pub mod permission;
 pub mod reference;
 pub mod session;
+pub mod setup;
 pub mod signin;
 pub mod sync;
 pub mod typescript;

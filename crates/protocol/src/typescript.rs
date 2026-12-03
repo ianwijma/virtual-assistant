@@ -6,7 +6,10 @@
 use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
-use crate::{audio, figure, health, ids, reference, session, signin, sync, voice};
+use crate::{
+    audio, devices, figure, health, ids, people, permission, reference, session, setup, signin,
+    sync, voice,
+};
 
 const HEADER: &str = "\
 // biome-ignore-all format: generated
@@ -83,6 +86,30 @@ pub fn protocol_ts() -> String {
     o.message::<signin::Granted>();
     o.plain::<signin::RefusedReason>();
     o.message::<signin::Refused>();
+    // Set-up.
+    o.plain::<setup::MailSecurity>();
+    o.message::<setup::SetupNeeded>();
+    o.message::<setup::SetupMailAccount>();
+    o.message::<setup::SetupHousehold>();
+    o.message::<setup::SetupSaved>();
+    o.plain::<setup::SetupRefusedReason>();
+    o.message::<setup::SetupRefused>();
+    // People.
+    o.plain::<people::Role>();
+    o.message::<people::InvitePerson>();
+    o.message::<people::PersonInvited>();
+    // Devices.
+    o.message::<devices::ListWaitingDevices>();
+    o.plain::<devices::WaitingDevice>();
+    o.message::<devices::WaitingDevices>();
+    o.message::<devices::ApproveDevice>();
+    o.message::<devices::RevokeDevice>();
+    o.message::<devices::DeviceDone>();
+    o.message::<devices::CreateDeviceInvite>();
+    o.message::<devices::DeviceInviteCreated>();
+    o.message::<devices::WithdrawDeviceInvite>();
+    // Permission.
+    o.message::<permission::PermissionDenied>();
     // Sync.
     o.plain::<sync::Change>();
     o.message::<sync::Push>();

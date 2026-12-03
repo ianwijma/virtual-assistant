@@ -2,7 +2,10 @@
 
 use heem_protocol::ids::{LogId, PersonId};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION};
-use heem_protocol::{Envelope, MessageIds};
+use heem_protocol::setup::{
+    MailSecurity, SetupMailAccount, SetupRefused, SetupRefusedReason, SetupSaved,
+};
+use heem_protocol::{Envelope, Message, MessageIds};
 
 #[test]
 fn hello_round_trips_through_the_envelope() {
@@ -31,6 +34,25 @@ fn capabilities_default_and_ignore_unknown_fields() {
     let future: Capabilities = serde_json::from_str(r#"{"screen":true,"hologram":true}"#).unwrap();
     assert!(future.screen);
     assert!(!future.speaker);
+}
+
+#[test]
+fn setup_messages_wire_shape() {
+    let refused = SetupRefused {
+        reason: SetupRefusedReason::AlreadySetUp,
+        detail: None,
+    };
+    assert_eq!(
+        serde_json::to_string(&refused).unwrap(),
+        r#"{"reason":"already_set_up"}"#
+    );
+    let mail: SetupMailAccount = serde_json::from_str(
+        r#"{"host":"h","port":465,"security":"start_tls","username":"u","password":"p","from_address":"a@b"}"#,
+    )
+    .unwrap();
+    assert_eq!(mail.security, MailSecurity::StartTls);
+    assert_eq!(SetupSaved::TYPE, "setup.saved");
+    assert_eq!(serde_json::to_string(&SetupSaved {}).unwrap(), "{}");
 }
 
 #[test]

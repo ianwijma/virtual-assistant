@@ -248,7 +248,10 @@ request, as for every contract.
 - Every dependency must fit [the licence](licensing-and-hardware.md).
   The licence check allows MIT, Apache-2.0, BSD-3-Clause, ISC and
   MPL-2.0, the licences of the starting list, and Unicode-3.0, which the
-  Unicode tables inside common crates carry. Any other licence fails
+  Unicode tables inside common crates carry. It also allows 0BSD, which
+  asks for nothing and so fits GPLv3 and hardware that is sold; the
+  message builder of `lettre` needs a crate under it
+  (`quoted_printable`). Any other licence fails
   the check until it is added by hand, after checking that it fits
   GPLv3 and hardware that is sold.
 

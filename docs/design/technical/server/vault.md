@@ -27,7 +27,8 @@ Status: draft. Only the outline is decided.
   like an environment file, and the server relies on the operating
   system's disk encryption. A key tied to the machine would be lost when
   the machine dies, and anyone with access to the server has access to
-  everything else anyway.
+  everything else anyway. The file sits in the server's data folder, see
+  [the server](README.md#where-it-keeps-its-files).
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.
