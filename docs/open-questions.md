@@ -177,17 +177,6 @@ the owner.
     S7 also makes it play in a loop there.
     [visual admin panel], [packages]
 
-21. The core's `PlaybackPosition` has two values: `samples_played` and
-    `output_delay_ms`. The local speaker's `samples_played` already counts
-    only what the person has heard, with the output delay taken off, but it
-    still reports `output_delay_ms` next to it. A consumer that takes the
-    delay off again counts it twice. What does each value mean?
-    Suggested answer: the position is what was heard and the delay is
-    reported as 0. The core's comment says only "Samples played since the
-    last stop" and "The delay of the output in milliseconds", and does not
-    say that the consumer subtracts the delay, so this is the smaller
-    change. (from S8 Speech parts) [text to speech]
-
 ## 1. Now
 
 None at the moment.
@@ -225,13 +214,13 @@ None at the moment.
 
 ### Data and settings
 
-22. Sealed data and a password manager, after the first release: data
+21. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-23. How often is a ping sent, and after how long without an answer does a
+22. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-24. Where does an archived conversation show, and how long after it is
+23. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -239,43 +228,43 @@ None at the moment.
 
 ### Voice and the character
 
-25. How strict is the speaker match by default? A stricter match lets
+24. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-26. Which sentences does a person read when enrolling, and in which
+25. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
 
 ### The harness and memory
 
-27. After the first release: may an assistant search a person's past
+26. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-28. After the first release: does "remember this for me" go to memory
+27. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-29. Is there a memory of the household, who may add to it, and may guests
+28. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-30. Does an assistant say when it uses something it remembered, such as
+29. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-31. After the first release: may a household install outside tool
+30. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-32. May a person have an answer remembered ("always allow this"), and for
+31. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-33. After the first release: may a household add skills, and who may: an
+32. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-34. Skills with scripts: are they wanted at all, given that they need a
+33. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-35. After the first release: is a fast model put in front of a slow one,
+34. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-36. Is there a limit to what one person, or one piece of background work,
+35. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -283,16 +272,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-37. Where the translations live, when a second language is added. English
+36. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-38. Which web address does the project use? heem.com, heem.app, heem.nl
+37. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-39. How does the core wait, for a time-out or the next ping, without a
+38. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -327,7 +316,7 @@ product, not a complete study.
 
 ### Data and settings
 
-40. Whether audio on the same connection is fast enough, or needs a
+39. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -340,7 +329,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-41. Which small model finds the wake word in a stream, after the first
+40. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -351,13 +340,13 @@ product, not a complete study.
 
 ### The harness
 
-42. How a local model on a small box fares with our own loop, and whether
+41. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-43. Which share of what a household says the fast path can handle. Home
+42. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-44. How fast a small box reads the kept memories at the start of a
+43. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
@@ -365,16 +354,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-45. Can a model repair a screen well enough from one mistake per round,
+44. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-46. Does `@a2ui/react` draw a surface whose components come from two
+45. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-47. Do passkeys work with the server's own certificate? They need a secure
+46. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-48. What does the renderer cost in time against plain React? This is
+47. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -390,7 +379,7 @@ detail.
 
 ### The glass
 
-49. Can the launcher find out how bright the windows behind it are? This
+48. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -401,7 +390,7 @@ detail.
 
 ### Shape, spacing and icons
 
-50. Which icons are added to the set? Builders missed: a phone (a call),
+49. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -412,15 +401,15 @@ detail.
 
 ### Tokens and components
 
-51. Should the tablet's welcome step have the languages and the language
+50. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-52. Should a bar over text be more solid where glass cannot be blurred?
+51. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-53. Who gives the media player its items, and does a video ever have a
+52. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
 
 ### Assistant visuals
@@ -428,20 +417,20 @@ detail.
 
 ### The clients
 
-54. How does a person reach the settings of the voice page, which has no
+53. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-55. What fills the last place of the idle tablet's shelf? The glance bar
+54. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-56. What does the All chip open in the launcher? The launcher head page
+55. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-57. How does a person get from the idle screen of a household tablet to
+56. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-58. Which four areas does a household tablet have at first? The tablet
+57. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

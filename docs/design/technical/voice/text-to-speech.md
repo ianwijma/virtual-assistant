@@ -54,6 +54,10 @@ assistant, where this part works. It is to be confirmed in Rust.
   - The character's mouth follows loudness. See
     [character control](character-control.md) and
     [the research](../../../reference/tag-timing.md).
+- **The playback position is what the person has heard.** A device
+  reports `samples_played` as the samples heard, with its output delay
+  already counted, and reports `output_delay_ms` as 0. A consumer does not
+  take the delay off again.
 
 ## Local voices
 
@@ -194,13 +198,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- The core's `PlaybackPosition` has two values: `samples_played` and
-  `output_delay_ms`. The local speaker's `samples_played` already counts
-  only what the person has heard, with the output delay taken off, but it
-  still reports `output_delay_ms` next to it. A consumer that takes the
-  delay off again counts it twice. What does each value mean?
-  Suggested answer: the position is what was heard and the delay is
-  reported as 0. The core's comment says only "Samples played since the
-  last stop" and "The delay of the output in milliseconds", and does not
-  say that the consumer subtracts the delay, so this is the smaller
-  change. (from S8 Speech parts)
+None at the moment.

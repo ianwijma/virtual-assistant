@@ -245,7 +245,8 @@ impl SoundOut for DeviceSoundOut {
                 .lock()
                 .expect("sound timeline lock")
                 .heard_at(Instant::now()),
-            output_delay_ms: self.shared.output_delay_ms.load(Ordering::Relaxed),
+            // `samples_played` already counts what was heard.
+            output_delay_ms: 0,
         }
     }
 }
