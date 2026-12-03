@@ -13,6 +13,25 @@
     "apps/client": {
       "name": "@heem/client",
       "version": "0.0.0",
+      "dependencies": {
+        "@heem/assets": "workspace:*",
+        "@heem/bridge": "workspace:*",
+        "@heem/tokens": "workspace:*",
+        "@heem/ui": "workspace:*",
+        "@tauri-apps/api": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@tailwindcss/vite": "catalog:",
+        "@tauri-apps/cli": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "tailwindcss": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:",
+      },
     },
     "apps/glass-trial": {
       "name": "@heem/glass-trial",

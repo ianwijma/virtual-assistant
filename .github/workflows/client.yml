@@ -1,0 +1,95 @@
+name: Client
+
+# Checks the desktop client's Tauri crate (apps/client/src-tauri). It is its
+# own Cargo workspace, so `just check` and ci.yml do not cover it, and it
+# needs the WebKit and GTK packages. Same need as glass-trial.yml.
+
+on:
+  pull_request:
+    paths:
+      - apps/client/**
+      - crates/**
+      - packages/**
+      - Cargo.toml
+      - Cargo.lock
+      - bun.lock
+      - package.json
+      - rust-toolchain.toml
+      - rustfmt.toml
+      - .github/workflows/client.yml
+  push:
+    branches: [develop]
+    paths:
+      - apps/client/**
+      - crates/**
+      - packages/**
+      - Cargo.toml
+      - Cargo.lock
+      - bun.lock
+      - package.json
+      - rust-toolchain.toml
+      - rustfmt.toml
+      - .github/workflows/client.yml
+
+concurrency:
+  group: client-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: 10
+
+jobs:
+  check:
+    name: Client (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            patchelf pkg-config wget xdg-utils
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The Rust version is not set here: rustup reads rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/client/src-tauri
+          key: client
+
+      # Mirrors the version pinned in scripts/install-tools.sh.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.9
+
+      - name: Install TypeScript dependencies
+        run: bun install --frozen-lockfile
+
+      # The Tauri build reads the built frontend (frontendDist: ../dist).
+      - name: Build the frontend
+        working-directory: apps/client
+        run: bun run build
+
+      - name: Formatting
+        working-directory: apps/client/src-tauri
+        run: cargo fmt --check
+
+      - name: Lint
+        working-directory: apps/client/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Tests
+        working-directory: apps/client/src-tauri
+        run: cargo test --locked

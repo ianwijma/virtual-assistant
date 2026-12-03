@@ -147,6 +147,22 @@ the owner.
     household, and it is never a guest assistant. Only a household
     assistant can be a guest assistant. [assistants]
 
+16. Reading: "I want to support resizing in the future" means that the
+    person can resize the desktop's set-up and chat window later. It is
+    not built or tested in S4. [desktop]
+
+17. Reading: "the desktop set-up has no microphone toggle" holds for the
+    desktop only. The pane list covers phones and tablets too, and the
+    microphone stays on their last pane until their threads decide
+    otherwise. [pairing]
+
+18. No protocol message lists the existing rooms, so the desktop set-up
+    suggests rooms from a local fake list. Which message gives a device
+    the rooms?
+    Suggested answer: a rooms list in the protocol, in a small pull
+    request of its own; S4 keeps the local list until then.
+    (from S4 Desktop shell) [pairing]
+
 ## 1. Now
 
 None at the moment.

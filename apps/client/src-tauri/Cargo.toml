@@ -1,0 +1,22 @@
+[package]
+name = "heem-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+# Not a member of the root workspace: CI has no WebKit packages, so Tauri
+# cannot build there. The demo and glass-trial are kept out for the same reason.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }
+
+[dependencies]
+async-trait = "0.1.92"
+futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
+heem-bridge = { path = "../../../crates/bridge", features = ["tauri"] }
+heem-core = { path = "../../../crates/core" }
+heem-protocol = { path = "../../../crates/protocol" }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+tauri = { version = "2.13.0", features = [] }
