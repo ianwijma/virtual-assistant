@@ -1,6 +1,6 @@
 import { Field } from "@heem/ui";
 import { type KeyboardEvent, useId, useState } from "react";
-import { matchRooms } from "./rooms";
+import { canonicalRoom, matchRooms } from "./rooms";
 
 /**
  * A text field with the existing rooms as suggestions. A room that is not in
@@ -41,7 +41,12 @@ export function RoomField(props: {
           ? Math.min(lit + 1, suggestions.length - 1)
           : Math.max(lit - 1, 0),
       );
-    } else if (event.key === "Enter" && showing && suggestions[lit]) {
+    } else if (
+      event.key === "Enter" &&
+      !event.nativeEvent.isComposing &&
+      showing &&
+      suggestions[lit]
+    ) {
       event.preventDefault();
       take(suggestions[lit]);
     } else if (event.key === "Escape" && showing) {
@@ -70,6 +75,8 @@ export function RoomField(props: {
         }}
         onFocus={() => setOpen(true)}
         onBlur={() => {
+          const exact = canonicalRoom(rooms, value);
+          if (exact !== value) onValueChange(exact);
           setOpen(false);
           setLit(-1);
         }}
@@ -80,6 +87,7 @@ export function RoomField(props: {
           id={listId}
           role="listbox"
           aria-label="Rooms"
+          onMouseLeave={() => setLit(-1)}
           className="absolute top-full w-full z-10 mt-1 flex flex-col rounded-md border border-solid border-glass-edge bg-glass-solid p-1 shadow-[var(--shadow-3)]"
         >
           {suggestions.map((room, place) => (

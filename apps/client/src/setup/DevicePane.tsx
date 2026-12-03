@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { SetupPane } from "./Pane";
 import { register } from "./pairing";
 import { RoomField } from "./RoomField";
-import { findRooms } from "./rooms";
+import { canonicalRoom, findRooms } from "./rooms";
 import { useWalk, walkVariant } from "./useWalk";
 
 /**
@@ -45,7 +45,7 @@ export function DevicePane(props: {
       const registered = await register(bridge, {
         kind: props.kind,
         deviceName,
-        room: room.trim(),
+        room: canonicalRoom(rooms, room),
       });
       if (registered.state === "granted") props.onGranted(registered.granted);
       else setApproval(true);
