@@ -1,7 +1,9 @@
 //! The Heem server.
 
 pub mod bootstrap;
+pub mod connection;
 pub mod db;
+pub mod identity;
 pub mod mail;
 pub mod pairing;
 pub mod tls;

@@ -271,7 +271,3 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Reading: the mail account for sign-in codes uses encryption by
-  default. The mail account's settings have a switch with which an admin
-  turns encryption off, for any mail server, not only one on the same
-  machine.

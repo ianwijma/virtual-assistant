@@ -8,6 +8,7 @@ use axum::response::{Html, IntoResponse};
 use axum::routing::get;
 
 use super::state::AppState;
+use crate::connection;
 
 /// The page that stands in for the admin panel's build until that exists. A
 /// real build folder replaces it later.
@@ -17,10 +18,12 @@ const TEST_PAGE: &str = include_str!("pages/test-page.html");
 /// is replaced by the secure address.
 const INSTALL_PAGE: &str = include_str!("pages/install-page.html");
 
-/// The routes of the HTTPS listener. The `/connection` WebSocket route is added
-/// here later.
+/// The routes of the HTTPS listener: the page and the `/connection` WebSocket.
 pub fn https_router(state: AppState) -> Router {
-    Router::new().route("/", get(test_page)).with_state(state)
+    Router::new()
+        .route("/", get(test_page))
+        .route("/connection", get(connection::upgrade))
+        .with_state(state)
 }
 
 /// The routes of the plain HTTP listener: the install page and the certificate.

@@ -190,9 +190,9 @@ pub fn certificate_fingerprint(pem: &str) -> Result<String, TlsError> {
 
 /// A fresh random serial number: 16 random bytes, positive and not zero.
 fn random_serial_number() -> Result<SerialNumber, TlsError> {
-    // The random bytes come from the cryptographic generator behind key making.
-    let random = Sha256::digest(KeyPair::generate()?.serialize_der());
-    let mut bytes = random[..16].to_vec();
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes)
+        .map_err(|e| TlsError::Certificate(format!("no random numbers: {e}")))?;
     bytes[0] = (bytes[0] & 0x7f) | 0x40;
     Ok(SerialNumber::from_slice(&bytes))
 }
