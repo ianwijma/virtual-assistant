@@ -65,11 +65,16 @@ export async function createFigurePlayer(
   let frameRequest = 0;
   let lastFrameMs = -1;
   let clockSeconds = 0;
+  let latestSpeech = 0;
+
+  /** Seconds between the audio graph and the speakers. */
+  const latencySeconds = (context: AudioContext): number =>
+    (context.baseLatency || 0) + (context.outputLatency || 0);
 
   const audioPosition = (): number => {
     if (!speaking || !audioContext) return -1;
     return (
-      audioContext.currentTime - speechStart - (audioContext.outputLatency || 0)
+      audioContext.currentTime - speechStart - latencySeconds(audioContext)
     );
   };
 
@@ -113,21 +118,27 @@ export async function createFigurePlayer(
   return {
     view,
     stateNames: handle.stateNames(),
-    setState: (name) => handle.setState(name),
+    setState: (name) => {
+      if (!disposed) handle.setState(name);
+    },
     setFakePose: (on) => {
       fake = on;
     },
     async speak(sound) {
       if (disposed) return;
+      const request = ++latestSpeech;
+      const outdated = () => disposed || request !== latestSpeech;
       audioContext ??= new AudioContext();
       const context = audioContext;
       await context.resume();
+      if (outdated()) return;
       const encoded =
         typeof sound === "string"
           ? await (await fetch(sound)).arrayBuffer()
           : sound.slice(0);
+      if (outdated()) return;
       const decoded = await context.decodeAudioData(encoded);
-      if (disposed) return;
+      if (outdated()) return;
       source?.stop();
       handle.setSpeech(mixToMono(decoded), decoded.sampleRate);
       const node = context.createBufferSource();
@@ -136,7 +147,7 @@ export async function createFigurePlayer(
       node.onended = () => {
         if (source !== node) return;
         // The sound reaches the speakers outputLatency after the source ends.
-        const latencyMs = (context.outputLatency || 0) * 1000;
+        const latencyMs = latencySeconds(context) * 1000;
         setTimeout(() => {
           if (source === node) endSpeech();
         }, latencyMs);

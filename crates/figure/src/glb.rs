@@ -227,6 +227,9 @@ impl Glb {
             .and_then(Value::as_u64)
             .map_or(element_size, |stride| stride as usize);
         let past_end = || self.problem("an accessor reads past the binary chunk");
+        if stride < element_size {
+            return Err(self.problem("a buffer view's stride is smaller than its elements"));
+        }
         let start = view_offset
             .checked_add(accessor_offset)
             .ok_or_else(past_end)?;
@@ -237,7 +240,11 @@ impl Glb {
                 .and_then(|span| span.checked_add(start))
                 .and_then(|last| last.checked_add(element_size))
                 .ok_or_else(past_end)?;
-            if end > self.binary.len() {
+            let view_end = match view.get("byteLength").and_then(Value::as_u64) {
+                Some(length) => view_offset.saturating_add(length as usize),
+                None => self.binary.len(),
+            };
+            if end > self.binary.len().min(view_end) {
                 return Err(past_end());
             }
         }
@@ -290,6 +297,14 @@ mod tests {
     fn an_accessor_longer_than_the_binary_is_an_error() {
         let json = r#"{"accessors":[{"componentType":5126,"type":"VEC4","count":4000000000,"bufferView":0}],
             "bufferViews":[{"buffer":0}]}"#;
+        let file = Glb::parse("x.glb", &glb(json, &[0; 16])).unwrap();
+        assert!(file.read_float_accessor(0).is_err());
+    }
+
+    #[test]
+    fn a_zero_stride_with_a_huge_count_is_an_error() {
+        let json = r#"{"accessors":[{"componentType":5126,"type":"VEC4","count":4000000000,"bufferView":0}],
+            "bufferViews":[{"buffer":0,"byteStride":0}]}"#;
         let file = Glb::parse("x.glb", &glb(json, &[0; 16])).unwrap();
         assert!(file.read_float_accessor(0).is_err());
     }

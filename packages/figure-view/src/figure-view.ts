@@ -100,6 +100,12 @@ export class FigureView {
   applyPose(pose: Pose) {
     const vrm = this.vrm;
     if (!vrm) return;
+    // What the pose leaves out goes back to rest: identity rotation, weight 0.
+    for (const name of Object.keys(vrm.humanoid.humanBones)) {
+      vrm.humanoid
+        .getNormalizedBoneNode(name as VRMHumanBoneName)
+        ?.quaternion.identity();
+    }
     for (const { bone, rotation } of pose.bones) {
       const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
       if (node) node.quaternion.fromArray(rotation);
@@ -108,8 +114,12 @@ export class FigureView {
     if (hips) hips.position.fromArray(pose.hips_position);
     const expressions = vrm.expressionManager;
     if (expressions) {
-      for (const { name, weight } of pose.expressions) {
-        expressions.setValue(name, weight);
+      const weights = new Map(pose.expressions.map((e) => [e.name, e.weight]));
+      for (const expression of expressions.expressions) {
+        expressions.setValue(
+          expression.expressionName,
+          weights.get(expression.expressionName) ?? 0,
+        );
       }
     }
     if (vrm.lookAt) {
