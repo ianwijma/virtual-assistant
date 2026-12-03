@@ -90,9 +90,13 @@ impl FakeCore {
     }
 
     fn email(&self, envelope: &Envelope, email: &SignInEmail, ui: &Ui) {
-        self.lock()
+        let mut conversation = self.lock();
+        // A new email attempt clears any earlier confirmation, as the real server does.
+        conversation.attempts.clear();
+        conversation
             .attempts
             .insert(email.email.clone(), Attempt::default());
+        drop(conversation);
         answer(ui, envelope, &CodeSent {});
     }
 
@@ -299,6 +303,29 @@ mod tests {
             assert!(sent[0].is::<CodeSent>());
             assert_eq!(sent[0].re, Some(MessageId(id)));
         }
+    }
+
+    #[test]
+    fn a_new_email_clears_the_earlier_confirmation() {
+        let (bridge, got) = bridge();
+        say(&bridge, &got, 1, "signin.email", EMAIL);
+        say(
+            &bridge,
+            &got,
+            2,
+            "signin.code",
+            r#"{"email":"alex@example.com","code":"123456"}"#,
+        );
+        say(
+            &bridge,
+            &got,
+            3,
+            "signin.email",
+            r#"{"email":"sam@example.com"}"#,
+        );
+        let sent = say(&bridge, &got, 4, "signin.register", REGISTER_HOUSEHOLD);
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].is::<Refused>());
     }
 
     #[test]

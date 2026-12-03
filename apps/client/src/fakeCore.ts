@@ -100,6 +100,8 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
       case "signin.email":
+        // A new email attempt clears any earlier confirmation, as the real server does.
+        attempts.clear();
         attempts.set(String(body.email), { wrongTries: 0, confirmed: false });
         send("signin.code_sent", {}, sent.id);
         break;
