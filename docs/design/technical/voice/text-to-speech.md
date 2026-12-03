@@ -54,11 +54,6 @@ assistant, where this part works. It is to be confirmed in Rust.
   - The character's mouth follows loudness. See
     [character control](character-control.md) and
     [the research](../../../reference/tag-timing.md).
-- **The timings travel with the last chunk of a clause.** It gets the
-  word times (each word's place in the clause text and its start in
-  milliseconds from the start of the clause's audio) and where they came
-  from (the voice, or the estimate). Other chunks carry none. A word's
-  place is counted in bytes.
 
 ## Local voices
 
