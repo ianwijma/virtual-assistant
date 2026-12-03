@@ -3,6 +3,7 @@
 //! connection's business, not the store's.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use heem_core::ports::clock::Clock;
@@ -23,6 +24,8 @@ const MAX_ADDRESS_LEN: usize = 254;
 
 struct IssuedCode {
     code: String,
+    /// Which issuance this is, unique over the store's life.
+    number: u64,
     issued_at: i64,
     wrong_tries: u32,
 }
@@ -32,6 +35,7 @@ struct IssuedCode {
 pub struct SignInCodes {
     clock: Arc<dyn Clock>,
     issued: Mutex<HashMap<String, IssuedCode>>,
+    next_number: AtomicU64,
 }
 
 impl SignInCodes {
@@ -40,13 +44,20 @@ impl SignInCodes {
         Self {
             clock,
             issued: Mutex::new(HashMap::new()),
+            next_number: AtomicU64::new(0),
         }
     }
 
     /// Make a new code for an address. It replaces an earlier one. Every expired
     /// entry (locked ones too) is dropped first. `None` when the map is still full
     /// after that, or the address is too long: no code is made.
+    #[cfg(test)]
     pub fn issue(&self, email: &str) -> Option<String> {
+        self.issue_numbered(email).map(|(code, _)| code)
+    }
+
+    /// [`Self::issue`], with the issuance number that [`Self::forget_code`] compares.
+    pub fn issue_numbered(&self, email: &str) -> Option<(String, u64)> {
         if email.len() > MAX_ADDRESS_LEN {
             return None;
         }
@@ -57,15 +68,17 @@ impl SignInCodes {
             return None;
         }
         let code = six_digits();
+        let number = self.next_number.fetch_add(1, Ordering::Relaxed);
         issued.insert(
             email.to_string(),
             IssuedCode {
                 code: code.clone(),
+                number,
                 issued_at: now,
                 wrong_tries: 0,
             },
         );
-        Some(code)
+        Some((code, number))
     }
 
     /// Drop the code of an address, so an old one cannot be used.
@@ -74,10 +87,13 @@ impl SignInCodes {
     }
 
     /// Drop one issuance only: the code of the address is removed when it is still
-    /// this code, so a newer code issued meanwhile stays.
-    pub fn forget_code(&self, email: &str, code: &str) {
+    /// this issuance, so a newer code issued meanwhile stays, even with the same digits.
+    pub fn forget_code(&self, email: &str, number: u64) {
         let mut issued = self.issued.lock().unwrap();
-        if issued.get(email).is_some_and(|entry| entry.code == code) {
+        if issued
+            .get(email)
+            .is_some_and(|entry| entry.number == number)
+        {
             issued.remove(email);
         }
     }
@@ -173,6 +189,19 @@ mod tests {
         assert!(codes.issue("one-more@example.org").is_none());
         // An address that has a code can still get a new one.
         assert!(codes.issue("u0@example.org").is_some());
+    }
+
+    #[test]
+    fn forget_code_keeps_a_newer_issuance() {
+        let (_, codes) = codes();
+        let (_, first) = codes.issue_numbered("a@example.org").unwrap();
+        let (newer, second) = codes.issue_numbered("a@example.org").unwrap();
+        codes.forget_code("a@example.org", first);
+        assert!(codes.check("a@example.org", &newer));
+        let (_, third) = codes.issue_numbered("a@example.org").unwrap();
+        assert_ne!(second, third);
+        codes.forget_code("a@example.org", third);
+        assert!(codes.issued.lock().unwrap().is_empty());
     }
 
     #[test]

@@ -200,14 +200,23 @@ impl Session {
                         .undo_device_with_invite(&message.device, invite.as_deref())
                 } else {
                     self.waiting_device = None;
+                    // Recorded first, so `ended` undoes the grant unless the socket
+                    // write is confirmed, whatever happens below.
+                    self.pending_grant = Some((message.device.clone(), invite));
                     self.become_device(message.device.clone(), message.person.clone());
-                    self.still_active().map(|active| {
-                        if active {
-                            // Undone by `ended` unless the socket write is confirmed.
-                            self.pending_grant = Some((message.device.clone(), invite));
+                    match self.still_active() {
+                        Ok(true) => {
                             self.reply(re, &message);
+                            Ok(())
                         }
-                    })
+                        // Revoked meanwhile: closing, and the grant is undone.
+                        Ok(false) => Ok(()),
+                        Err(error) => {
+                            // Unknown state: close, so the teardown undoes the grant.
+                            self.closing = true;
+                            Err(error)
+                        }
+                    }
                 }
             }
             Command::Refuse { device, reason, re } => {
@@ -600,7 +609,7 @@ impl Session {
                 );
                 return Ok(());
             };
-            let Some(code) = self.state.sign_in_codes.issue(&email) else {
+            let Some((code, number)) = self.state.sign_in_codes.issue_numbered(&email) else {
                 tracing::warn!("a sign-in code could not be made: too many codes are waiting");
                 self.reply(
                     re,
@@ -615,7 +624,7 @@ impl Session {
                 Ok(()) => self.reply(re, &CodeSent {}),
                 Err(error) => {
                     // A code that was not mailed must not be redeemable.
-                    self.state.sign_in_codes.forget_code(&email, &code);
+                    self.state.sign_in_codes.forget_code(&email, number);
                     self.reply(
                         re,
                         &SetupRefused {
@@ -636,13 +645,13 @@ impl Session {
             .is_some_and(|person| !person.removed);
         if known {
             match self.mail_account() {
-                Some(account) => match self.state.sign_in_codes.issue(&email) {
-                    Some(code) => {
+                Some(account) => match self.state.sign_in_codes.issue_numbered(&email) {
+                    Some((code, number)) => {
                         let codes = self.state.sign_in_codes.clone();
                         tokio::spawn(async move {
                             if let Err(error) = send_sign_in_code(&account, &email, &code).await {
                                 tracing::warn!("a sign-in code could not be mailed: {error}");
-                                codes.forget_code(&email, &code);
+                                codes.forget_code(&email, number);
                             }
                         });
                     }

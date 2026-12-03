@@ -144,8 +144,9 @@ impl Identity {
         })
     }
 
-    /// Undo [`Self::register_device_with_invite`]: revoke the device and give the
-    /// invite its use back, in one transaction.
+    /// Undo [`Self::register_device_with_invite`] for a grant that was never
+    /// delivered: revoke the device if it is not revoked yet, and give the invite
+    /// its use back in any case, in one transaction. Call it once per grant.
     pub fn undo_device_with_invite(
         &self,
         id: &DeviceId,
@@ -154,11 +155,11 @@ impl Identity {
         let now = self.clock.now().0;
         self.db.with(|c| {
             let tx = c.transaction()?;
-            let revoked = tx.execute(
+            tx.execute(
                 "UPDATE devices SET revoked_at = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
                 params![id.0, now],
             )?;
-            if let (Some(code), true) = (invite, revoked > 0) {
+            if let Some(code) = invite {
                 tx.execute(
                     "UPDATE device_invites SET devices_added = devices_added - 1
                      WHERE invite_code = ?1 AND devices_added > 0",
@@ -238,5 +239,48 @@ impl Devices for Identity {
                 Some(person) => DeviceAccess::Personal(person),
                 None => DeviceAccess::Household,
             }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use heem_core::fakes::FakeClock;
+    use heem_protocol::ids::Timestamp;
+
+    use super::*;
+    use crate::db::Database;
+    use crate::pairing::invites::DeviceInvites;
+
+    #[test]
+    fn undo_refunds_the_invite_also_when_the_device_was_revoked_already() {
+        let db = Database::open_in_memory().unwrap();
+        let clock = Arc::new(FakeClock::new(Timestamp(1_000)));
+        let identity = Identity::new(db.clone(), clock.clone());
+        let invites = DeviceInvites::new(db, clock);
+        let admin = identity
+            .create_first_admin("a@example.org")
+            .unwrap()
+            .unwrap();
+        let code = invites.create(&admin.id, Some(1), None).unwrap();
+        let id = DeviceId("device-1".to_string());
+        let device = NewDevice {
+            id: id.clone(),
+            kind: DeviceKind::Household,
+            person: None,
+            name: "kitchen".to_string(),
+            room: None,
+            capabilities: Capabilities::default(),
+        };
+        let credential = identity
+            .register_device_with_invite(device, Some(&code))
+            .unwrap();
+        assert!(credential.is_some());
+        assert!(invites.check(&code).unwrap().is_err());
+        // An admin revokes the device before the grant is written.
+        assert!(identity.revoke_device(&id).unwrap());
+        identity.undo_device_with_invite(&id, Some(&code)).unwrap();
+        assert!(invites.check(&code).unwrap().is_ok());
     }
 }
