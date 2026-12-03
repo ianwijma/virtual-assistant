@@ -9,9 +9,10 @@ use ort::session::Session;
 use ort::value::Tensor;
 
 use super::espeak::{phonemize, phonemize_words};
-use super::piper::{SpokenClause, align_from_durations, read_duration_steps, session_from_bytes};
+use super::piper::{
+    SpokenClause, align_from_durations, duration_steps_or_none, session_with_durations,
+};
 use super::timings::{ClauseTimings, TimingSource, WordTime, estimate_timings};
-use super::voice_file::expose_inner_output;
 
 /// The inner value of a Kokoro voice that holds how long each token lasts.
 const DURATIONS_VALUE: &str = "/Clip_output_0";
@@ -96,9 +97,11 @@ impl KokoroVoice {
             .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
 
-        let changed_bytes = expose_inner_output(&read("model.onnx")?, DURATIONS_VALUE)?;
         Ok(Self {
-            session: Mutex::new(session_from_bytes(&changed_bytes)?),
+            session: Mutex::new(session_with_durations(
+                &read("model.onnx")?,
+                DURATIONS_VALUE,
+            )?),
             token_ids,
             styles,
             // The last four voices of the release are British.
@@ -175,11 +178,23 @@ impl KokoroVoice {
                 last_clause_end = Some(word.span.end);
             }
         }
-        // A single word over the limit is cut by `speak_part`.
-        Ok(last_clause_end
-            .or(last_word_end)
-            .unwrap_or(text.len())
-            .max(1))
+        if let Some(end) = last_clause_end.or(last_word_end) {
+            return Ok(end.max(1));
+        }
+        // The first word alone is over the limit: cut it, and the rest of it
+        // is spoken in the next part.
+        let word_end = text.find(char::is_whitespace).unwrap_or(text.len());
+        let mut failure = None;
+        let length = split_oversized_word(&text[..word_end], |prefix| {
+            match phonemize(prefix, self.espeak_voice) {
+                Ok(phonemes) => self.known_tokens(&phonemes) <= MAX_TOKENS,
+                Err(error) => {
+                    failure = Some(error);
+                    true
+                }
+            }
+        });
+        failure.map_or(Ok(length), Err)
     }
 
     fn known_tokens(&self, phonemes: &str) -> usize {
@@ -256,7 +271,7 @@ impl KokoroVoice {
         let (_, audio) = outputs[audio_name.as_str()]
             .try_extract_tensor::<f32>()
             .map_err(failed)?;
-        let durations_samples: Vec<u32> = read_duration_steps(&outputs[DURATIONS_VALUE])?
+        let durations_samples: Vec<u32> = duration_steps_or_none(outputs.get(DURATIONS_VALUE))
             .into_iter()
             .map(|steps| steps * SAMPLES_PER_DURATION_STEP)
             .collect();
@@ -290,10 +305,43 @@ impl KokoroVoice {
     }
 }
 
+/// How many bytes of a word that is too long to speak in one go to take: the
+/// longest start of it, cut at a character boundary, for which `fits` is true.
+/// At least one character.
+fn split_oversized_word(word: &str, mut fits: impl FnMut(&str) -> bool) -> usize {
+    let boundaries: Vec<usize> = word
+        .char_indices()
+        .map(|(index, _)| index)
+        .skip(1)
+        .chain([word.len()])
+        .collect();
+    // `fits` only gets harder as the start grows, so bisect.
+    let (mut low, mut high) = (0, boundaries.len());
+    while low < high {
+        let middle = (low + high).div_ceil(2);
+        if fits(&word[..boundaries[middle - 1]]) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    boundaries[low.max(1) - 1]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::models_dir;
+
+    #[test]
+    fn an_oversized_word_is_cut_inside_the_limit_at_a_character_boundary() {
+        let word = "ééééééééééééé";
+        // Each é is two bytes; at most five characters fit.
+        let length = split_oversized_word(word, |prefix| prefix.chars().count() <= 5);
+        assert_eq!(length, 10);
+        assert_eq!(split_oversized_word(word, |_| false), 2);
+        assert_eq!(split_oversized_word(word, |_| true), word.len());
+    }
 
     fn voice() -> KokoroVoice {
         KokoroVoice::load(&models_dir().join("kokoro-en-v0_19"), "af_bella").unwrap()

@@ -10,16 +10,23 @@ use std::sync::{Mutex, MutexGuard};
 
 use heem_core::ports::PortError;
 
-const AUDIO_OUTPUT_SYNCHRONOUS: c_int = 2;
+/// `ENOUTPUT_MODE_SYNCHRONOUS` of espeak-ng.
+const OUTPUT_MODE_SYNCHRONOUS: c_int = 1;
 const CHARS_UTF8: c_int = 1;
 const PHONEMES_IPA: c_int = 0x02;
+/// `ENS_OK` of espeak-ng.
+const STATUS_OK: c_int = 0;
 
 unsafe extern "C" {
-    fn espeak_Initialize(
-        output: c_int,
+    // The status-returning start. `espeak_Initialize` calls `exit(1)` when the
+    // data is missing, which would end the whole program.
+    fn espeak_ng_InitializePath(path: *const c_char);
+    fn espeak_ng_Initialize(context: *mut *mut c_void) -> c_int;
+    fn espeak_ng_ClearErrorContext(context: *mut *mut c_void);
+    fn espeak_ng_InitializeOutput(
+        output_mode: c_int,
         buffer_length: c_int,
-        path: *const c_char,
-        options: c_int,
+        device: *const c_char,
     ) -> c_int;
     fn espeak_SetVoiceByName(name: *const c_char) -> c_int;
     fn espeak_TextToPhonemes(
@@ -80,10 +87,22 @@ fn lock_ready() -> Result<MutexGuard<'static, bool>, PortError> {
             .unwrap_or_else(|| PathBuf::from(env!("HEEM_ESPEAK_DATA")));
         let data_dir_text = CString::new(data_dir.to_string_lossy().as_bytes())
             .map_err(|_| PortError::unavailable("the espeak-ng data path has a NUL byte"))?;
-        // SAFETY: the pointer is a valid C string for the whole call.
-        let rate =
-            unsafe { espeak_Initialize(AUDIO_OUTPUT_SYNCHRONOUS, 0, data_dir_text.as_ptr(), 0) };
-        if rate < 0 {
+        let mut error_context: *mut c_void = std::ptr::null_mut();
+        // SAFETY: the pointer is a valid C string for the whole call, and
+        // espeak-ng copies the path.
+        let status = unsafe {
+            espeak_ng_InitializePath(data_dir_text.as_ptr());
+            let status = espeak_ng_Initialize(&mut error_context);
+            espeak_ng_ClearErrorContext(&mut error_context);
+            status
+        };
+        // SAFETY: a null device is allowed for synchronous output.
+        let output_status = if status == STATUS_OK {
+            unsafe { espeak_ng_InitializeOutput(OUTPUT_MODE_SYNCHRONOUS, 0, std::ptr::null()) }
+        } else {
+            status
+        };
+        if output_status != STATUS_OK {
             return Err(PortError::unavailable(format!(
                 "espeak-ng cannot start with its data in {}",
                 data_dir.display()

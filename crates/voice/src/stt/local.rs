@@ -4,7 +4,6 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
-use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
 use heem_core::ports::{PortError, Stream, boxed};
@@ -12,6 +11,7 @@ use heem_protocol::audio::AudioFrame;
 use sherpa_onnx::{OfflineMoonshineModelConfig, OfflineRecognizer, OfflineRecognizerConfig};
 
 use crate::audio::i16_to_f32;
+use crate::cancel::{OutputDropped, watch};
 use crate::vad::{SpeechDetector, TurnEvent, TurnTracker};
 
 /// How many frames before the first detected speech are kept, because the
@@ -71,8 +71,11 @@ impl SpeechToText for LocalSpeechToText {
         let detector = SpeechDetector::new(&self.silero_model)?;
         let recogniser = Arc::clone(&self.recogniser);
         let (events_tx, events_rx) = unbounded::<SttEvent>();
+        let (events_rx, dropped) = watch(events_rx);
         std::thread::spawn(move || {
-            futures::executor::block_on(listen(settings, audio, detector, recogniser, events_tx));
+            futures::executor::block_on(listen(
+                settings, audio, detector, recogniser, events_tx, dropped,
+            ));
         });
         Ok(boxed(events_rx))
     }
@@ -86,13 +89,14 @@ async fn listen(
     mut detector: SpeechDetector,
     recogniser: Arc<OfflineRecognizer>,
     events: UnboundedSender<SttEvent>,
+    mut dropped: OutputDropped,
 ) {
     let mut tracker = TurnTracker::new(settings.early_end_ms, settings.end_ms);
     let mut pre_roll: VecDeque<Vec<f32>> = VecDeque::new();
     let mut turn_audio: Vec<f32> = Vec::new();
     let send = |event: SttEvent| events.unbounded_send(event).is_ok();
 
-    while let Some(frame) = audio.next().await {
+    while let Some(frame) = dropped.next_of(&mut audio).await {
         if events.is_closed() {
             return;
         }
@@ -147,6 +151,7 @@ fn recognise(recogniser: &OfflineRecognizer, samples: &[f32]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use futures::StreamExt;
     use futures::executor::block_on;
     use futures::stream;
     use heem_protocol::audio::SAMPLE_RATE;

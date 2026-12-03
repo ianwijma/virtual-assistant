@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use futures::StreamExt;
 use futures::channel::mpsc::unbounded;
 use heem_core::ports::PortError;
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
@@ -20,6 +19,7 @@ use super::kokoro::KokoroVoice;
 use super::timings::{ClauseTimings, TimingSource, align_words, estimate_timings};
 use super::voice_file::expose_inner_output;
 use crate::audio::{f32_to_i16, resample, to_frames};
+use crate::cancel::watch;
 
 /// The inner value of a Piper voice that holds how long each phoneme lasts.
 const DURATIONS_VALUE: &str = "/Ceil_output_0";
@@ -102,6 +102,29 @@ pub(super) fn session_from_bytes(bytes: &[u8]) -> Result<Session, PortError> {
         .map_err(|error| unavailable(&error))
 }
 
+/// A session over a voice file that also outputs its durations. When the file
+/// cannot be changed for that, the voice still works, without durations: its
+/// word times are then estimated.
+pub(super) fn session_with_durations(
+    bytes: &[u8],
+    durations_value: &str,
+) -> Result<Session, PortError> {
+    if let Ok(changed_bytes) = expose_inner_output(bytes, durations_value)
+        && let Ok(session) = session_from_bytes(&changed_bytes)
+    {
+        return Ok(session);
+    }
+    session_from_bytes(bytes)
+}
+
+/// The duration steps of a run, or none when the voice gave none or they
+/// cannot be read.
+pub(super) fn duration_steps_or_none(value: Option<&ort::value::DynValue>) -> Vec<u32> {
+    value
+        .and_then(|value| read_duration_steps(value).ok())
+        .unwrap_or_default()
+}
+
 /// The whole numbers in a duration output, whether the voice gives them as
 /// integers or as floats.
 pub(super) fn read_duration_steps(value: &ort::value::DynValue) -> Result<Vec<u32>, PortError> {
@@ -172,10 +195,9 @@ impl PiperVoice {
         let voice_bytes = std::fs::read(onnx_path).map_err(|error| {
             PortError::not_found(format!("no voice file at {}: {error}", onnx_path.display()))
         })?;
-        let changed_bytes = expose_inner_output(&voice_bytes, DURATIONS_VALUE)?;
 
         Ok(Self {
-            session: Mutex::new(session_from_bytes(&changed_bytes)?),
+            session: Mutex::new(session_with_durations(&voice_bytes, DURATIONS_VALUE)?),
             config,
         })
     }
@@ -213,6 +235,9 @@ impl PiperVoice {
         id_positions: &[(char, usize)],
         spoken: &SpokenClause,
     ) -> Option<ClauseTimings> {
+        if spoken.phoneme_durations_samples.is_empty() {
+            return None;
+        }
         align_from_durations(
             text,
             &self.config.espeak.voice,
@@ -296,7 +321,7 @@ impl PiperVoice {
         let (_, audio) = outputs[audio_name.as_str()]
             .try_extract_tensor::<f32>()
             .map_err(failed)?;
-        let steps = read_duration_steps(&outputs[DURATIONS_VALUE])?;
+        let steps = duration_steps_or_none(outputs.get(DURATIONS_VALUE));
         Ok(SpokenClause {
             samples: audio.to_vec(),
             sample_rate: self.config.audio.sample_rate,
@@ -359,9 +384,10 @@ impl TextToSpeech for LocalTextToSpeech {
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
         let piper = Arc::clone(&self.voice);
         let (chunks_tx, chunks_rx) = unbounded::<SpeechChunk>();
+        let (chunks_rx, mut dropped) = watch(chunks_rx);
         std::thread::spawn(move || {
             futures::executor::block_on(async {
-                while let Some(clause) = clauses.next().await {
+                while let Some(clause) = dropped.next_of(&mut clauses).await {
                     if chunks_tx.is_closed() {
                         return;
                     }
@@ -392,6 +418,7 @@ impl TextToSpeech for LocalTextToSpeech {
 
 #[cfg(test)]
 mod tests {
+    use futures::StreamExt;
     use futures::executor::block_on;
     use futures::stream;
 

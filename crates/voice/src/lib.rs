@@ -7,6 +7,7 @@
 //! - [`tts`]: text to speech.
 
 pub mod audio;
+mod cancel;
 pub mod stt;
 #[cfg(test)]
 mod test_support;

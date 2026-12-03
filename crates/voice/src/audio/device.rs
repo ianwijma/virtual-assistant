@@ -4,9 +4,9 @@
 //! its own, which ends when the stream is no longer wanted.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SampleFormat, SizedSample};
@@ -114,12 +114,61 @@ where
     Ok(stream)
 }
 
+/// A stretch of samples handed to the device in one callback.
+struct Handed {
+    /// When the device starts to play the first of them.
+    starts_at: Instant,
+    /// How long the device takes to play them.
+    length: Duration,
+    /// How many 16 kHz samples of the queue they used up.
+    samples: u64,
+}
+
+/// What has been handed to the device, and when it is really heard.
+#[derive(Default)]
+struct Timeline {
+    /// Samples fully played already.
+    heard_before: u64,
+    /// What was handed over and may still be playing.
+    handed: VecDeque<Handed>,
+}
+
+impl Timeline {
+    /// Fold the stretches that are done at `now` into `heard_before`.
+    fn settle(&mut self, now: Instant) {
+        while let Some(front) = self.handed.front() {
+            if front.starts_at + front.length > now {
+                break;
+            }
+            self.heard_before += front.samples;
+            self.handed.pop_front();
+        }
+    }
+
+    /// The samples heard at `now`: a stretch counts for the part of its
+    /// duration that has passed since it started to play.
+    fn heard_at(&mut self, now: Instant) -> u64 {
+        self.settle(now);
+        let partial: f64 = self
+            .handed
+            .iter()
+            .filter(|handed| handed.starts_at < now)
+            .map(|handed| {
+                let passed = now.duration_since(handed.starts_at).as_secs_f64();
+                handed.samples as f64 * (passed / handed.length.as_secs_f64()).min(1.0)
+            })
+            .sum();
+        self.heard_before + partial as u64
+    }
+}
+
 /// What the speaker thread and the callers share.
 struct OutputShared {
     /// 16 kHz samples waiting to be played.
     queue: Mutex<VecDeque<i16>>,
-    /// 16 kHz samples handed to the device since the last stop.
-    samples_played: AtomicU64,
+    /// The samples handed to the device since the last stop, with the time
+    /// each is heard.
+    timeline: Mutex<Timeline>,
     /// The device's reported output delay.
     output_delay_ms: AtomicU32,
     /// Set when the speaker is dropped.
@@ -136,7 +185,7 @@ impl DeviceSoundOut {
     pub fn new() -> Result<Self, PortError> {
         let shared = Arc::new(OutputShared {
             queue: Mutex::new(VecDeque::new()),
-            samples_played: AtomicU64::new(0),
+            timeline: Mutex::new(Timeline::default()),
             output_delay_ms: AtomicU32::new(0),
             finished: AtomicBool::new(false),
         });
@@ -183,12 +232,19 @@ impl SoundOut for DeviceSoundOut {
 
     async fn stop(&self) {
         self.shared.queue.lock().expect("sound queue lock").clear();
-        self.shared.samples_played.store(0, Ordering::Relaxed);
+        *self.shared.timeline.lock().expect("sound timeline lock") = Timeline::default();
     }
 
+    /// `samples_played` is what the person has really heard by now, so the
+    /// output delay is already counted in it.
     fn position(&self) -> PlaybackPosition {
         PlaybackPosition {
-            samples_played: self.shared.samples_played.load(Ordering::Relaxed),
+            samples_played: self
+                .shared
+                .timeline
+                .lock()
+                .expect("sound timeline lock")
+                .heard_at(Instant::now()),
             output_delay_ms: self.shared.output_delay_ms.load(Ordering::Relaxed),
         }
     }
@@ -218,7 +274,8 @@ where
 {
     let channels = usize::from(supported.channels());
     // How many 16 kHz samples one device sample uses up.
-    let step = f64::from(SAMPLE_RATE) / f64::from(supported.sample_rate());
+    let device_rate = f64::from(supported.sample_rate());
+    let step = f64::from(SAMPLE_RATE) / device_rate;
     let shared = Arc::clone(shared);
     let mut fraction = 0.0f64;
     let stream = device
@@ -255,7 +312,20 @@ where
                         consumed += 1;
                     }
                 }
-                shared.samples_played.fetch_add(consumed, Ordering::Relaxed);
+                if consumed > 0 {
+                    let now = Instant::now();
+                    let mut timeline = shared.timeline.lock().expect("sound timeline lock");
+                    timeline.settle(now);
+                    // The buffer reaches the speaker after `delay`, and then
+                    // takes as long to play as its frames at the device rate.
+                    timeline.handed.push_back(Handed {
+                        starts_at: now + delay,
+                        length: Duration::from_secs_f64(
+                            (out.len() / channels) as f64 / device_rate,
+                        ),
+                        samples: consumed,
+                    });
+                }
             },
             |error| eprintln!("speaker error: {error}"),
             None,
