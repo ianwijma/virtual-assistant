@@ -22,6 +22,40 @@ pub struct SpeechChunk {
     pub frames: Vec<AudioFrame>,
     /// This is the last chunk of the clause.
     pub last: bool,
+    /// Word times for the whole clause. Only the last chunk of a clause has
+    /// them; other chunks carry `None`.
+    pub timings: Option<ClauseTimings>,
+}
+
+/// When each word of a clause is spoken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClauseTimings {
+    /// The words of the clause, in order. Word places are counted in bytes
+    /// of the clause text, and starts in milliseconds from the start of the
+    /// clause's audio.
+    pub words: Vec<WordTime>,
+    /// Where the times came from.
+    pub source: TimingSource,
+}
+
+/// The moment one word starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WordTime {
+    /// Where the word starts in the clause's text, in bytes.
+    pub text_start: usize,
+    /// Where the word ends in the clause's text, in bytes.
+    pub text_end: usize,
+    /// When the word starts in the clause's audio, in milliseconds.
+    pub start_ms: u32,
+}
+
+/// Where a clause's word times come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimingSource {
+    /// The voice's own durations, or a cloud voice's times.
+    Voice,
+    /// A guess from the clause's audio length and the word's place in the text.
+    Estimate,
 }
 
 /// A voice.
