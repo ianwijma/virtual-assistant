@@ -16,7 +16,7 @@ pub enum MailSecurity {
     Tls,
     /// The connection starts plain and switches to TLS.
     StartTls,
-    /// No encryption. For a test mail server.
+    /// No encryption. An admin switches encryption off on purpose.
     None,
 }
 
