@@ -192,6 +192,8 @@ email: string,
  */
 code: string, };
 
+export type SignInAccepted = Record<string, never>;
+
 export type SignInInvite = { 
 /**
  * The invite code.
@@ -666,6 +668,7 @@ export type Messages = {
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,
+  "signin.accepted": SignInAccepted,
   "signin.invite": SignInInvite,
   "signin.register": Register,
   "signin.waiting": WaitingForApproval,

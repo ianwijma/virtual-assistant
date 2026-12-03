@@ -16,7 +16,7 @@ use heem_core::fakes::ScriptedAiProvider;
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::setup::{SetupNeeded, SetupSaved};
-use heem_protocol::signin::{CodeSent, Granted};
+use heem_protocol::signin::{CodeSent, Granted, SignInAccepted};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_server::{ServerConfig, start};
 use network::TlsNetwork;
@@ -97,12 +97,14 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     let _: CodeSent = panel.ask("signin.email", json!({ "email": email })).await;
     wait_for_mail(&sink, email, 0).await;
     let code = code_sent_to(&sink, email);
-    // A right code is not answered.
-    panel
-        .send("signin.code", json!({ "email": email, "code": code }))
+    let _: SignInAccepted = panel
+        .ask("signin.code", json!({ "email": email, "code": code }))
         .await;
     let _: SetupSaved = panel
-        .ask("setup.household", json!({ "household_name": "The Joneses" }))
+        .ask(
+            "setup.household",
+            json!({ "household_name": "The Joneses" }),
+        )
         .await;
     let _: SetupSaved = panel
         .ask(
@@ -144,13 +146,11 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     // 4. The desktop: pairing.ts, in its order.
     let mut desktop = Ui::start(network(), &address);
     let before = mails_to(&sink, email);
-    let _: CodeSent = desktop
-        .ask("signin.email", json!({ "email": email }))
-        .await;
+    let _: CodeSent = desktop.ask("signin.email", json!({ "email": email })).await;
     wait_for_mail(&sink, email, before).await;
     let code = code_sent_to(&sink, email);
-    desktop
-        .send("signin.code", json!({ "email": email, "code": code }))
+    let _: SignInAccepted = desktop
+        .ask("signin.code", json!({ "email": email, "code": code }))
         .await;
     let granted: Granted = desktop
         .ask(

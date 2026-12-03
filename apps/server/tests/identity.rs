@@ -4,6 +4,7 @@ mod common;
 
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
+use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
 };
@@ -12,7 +13,6 @@ use heem_protocol::ids::{ChangeId, LogId, Seq};
 use heem_protocol::people::Role;
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
-use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,

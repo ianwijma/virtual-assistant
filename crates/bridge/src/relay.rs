@@ -199,7 +199,14 @@ mod tests {
                 let mut server = network.take_server_end().unwrap();
                 let hello = text(server.recv().await);
                 assert_eq!(hello.kind, "session.hello");
-                assert!(hello.decode::<Hello>().unwrap().unwrap().credential.is_none());
+                assert!(
+                    hello
+                        .decode::<Hello>()
+                        .unwrap()
+                        .unwrap()
+                        .credential
+                        .is_none()
+                );
 
                 let queued = text(server.recv().await);
                 assert_eq!(queued.kind, "health.ping");
@@ -212,9 +219,13 @@ mod tests {
 
                 // Answers: the welcome (re = hello), then the two pongs.
                 let reply = |id, re, kind: &str| {
-                    Frame::Text(format!(r#"{{"type":"{kind}","id":{id},"re":{re},"body":{{}}}}"#))
+                    Frame::Text(format!(
+                        r#"{{"type":"{kind}","id":{id},"re":{re},"body":{{}}}}"#
+                    ))
                 };
-                server.send(reply(1, hello.id.0, "session.welcome")).unwrap();
+                server
+                    .send(reply(1, hello.id.0, "session.welcome"))
+                    .unwrap();
                 server.send(reply(2, queued.id.0, Pong::TYPE)).unwrap();
                 server.send(reply(3, live.id.0, Pong::TYPE)).unwrap();
                 network.cut();
@@ -249,14 +260,19 @@ mod tests {
                     person: None,
                 };
                 let envelope = Envelope::new(MessageId(1), &granted).unwrap();
-                server.send(Frame::Text(envelope.to_json().unwrap())).unwrap();
+                server
+                    .send(Frame::Text(envelope.to_json().unwrap()))
+                    .unwrap();
                 network.cut();
             };
             join!(relay.run(bridge.ui()), script);
 
             let script = async {
                 let mut server = network.take_server_end().unwrap();
-                let hello = text(server.recv().await).decode::<Hello>().unwrap().unwrap();
+                let hello = text(server.recv().await)
+                    .decode::<Hello>()
+                    .unwrap()
+                    .unwrap();
                 assert_eq!(hello.credential, Some(Credential("secret".into())));
                 network.cut();
             };

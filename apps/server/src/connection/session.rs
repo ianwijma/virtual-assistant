@@ -23,8 +23,8 @@ use heem_protocol::setup::{
     SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
-    SignInInvite, WaitingForApproval,
+    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted, SignInCode,
+    SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Follow, Push, ReadTo};
 use heem_protocol::voice::Typed;
@@ -878,6 +878,7 @@ impl Session {
             return Ok(());
         }
         self.confirmed_email = Some(email);
+        self.reply(re, &SignInAccepted {});
         Ok(())
     }
 

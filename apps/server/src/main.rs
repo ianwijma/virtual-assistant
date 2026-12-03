@@ -14,7 +14,7 @@ fn read_config(
     mut arguments: impl Iterator<Item = String>,
     data_dir_from_environment: Option<String>,
     admin_dir_from_environment: Option<String>,
-) ->Result<ServerConfig, String> {
+) -> Result<ServerConfig, String> {
     let mut data_dir = data_dir_from_environment.map(PathBuf::from);
     let mut admin_dir = admin_dir_from_environment.map(PathBuf::from);
     let mut https_port = 443;

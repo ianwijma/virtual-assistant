@@ -80,6 +80,7 @@ pub fn protocol_ts() -> String {
     o.message::<signin::SignInEmail>();
     o.message::<signin::CodeSent>();
     o.message::<signin::SignInCode>();
+    o.message::<signin::SignInAccepted>();
     o.message::<signin::SignInInvite>();
     o.message::<signin::Register>();
     o.message::<signin::WaitingForApproval>();

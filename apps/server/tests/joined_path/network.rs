@@ -96,9 +96,10 @@ impl Connection for TlsConnection {
             .unwrap()
             .take()
             .expect("incoming is taken once");
-        boxed(futures::stream::unfold(receiver, |mut receiver| async move {
-            receiver.recv().await.map(|frame| (frame, receiver))
-        }))
+        boxed(futures::stream::unfold(
+            receiver,
+            |mut receiver| async move { receiver.recv().await.map(|frame| (frame, receiver)) },
+        ))
     }
 
     async fn close(&self) {
