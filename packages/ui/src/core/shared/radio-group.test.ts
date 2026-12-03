@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { nextEnabledIndex, radioKeyTarget, radioTabStop } from "./radio-group";
+import {
+  chosenIndexOf,
+  nextEnabledIndex,
+  radioKeyTarget,
+  radioTabStop,
+} from "./radio-group";
+
+describe("chosenIndexOf", () => {
+  const values = ["a", "b", "c"];
+
+  it("keeps the kept value", () => {
+    expect(chosenIndexOf(values, [false, false, false], "b", false)).toBe(1);
+  });
+
+  it("falls back to the first enabled part when uncontrolled", () => {
+    expect(chosenIndexOf(values, [true, false, false], undefined, false)).toBe(
+      1,
+    );
+    expect(chosenIndexOf(values, [false, false, false], "gone", false)).toBe(0);
+  });
+
+  it("leaves a controlled value alone", () => {
+    expect(chosenIndexOf(values, [false, false, false], "gone", true)).toBe(-1);
+  });
+});
 
 describe("nextEnabledIndex", () => {
   it("moves one step and wraps round", () => {

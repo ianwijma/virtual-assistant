@@ -21,10 +21,19 @@ export function normaliseValue(
     value === undefined || Number.isNaN(value) ? min + (max - min) / 2 : value;
   const clamped = Math.min(max, Math.max(min, wanted));
   if (!(step > 0)) return clamped;
-  const snapped = min + Math.round((clamped - min) / step) * step;
+  // Count in steps with a small epsilon, so 0.3 / 0.1 is 3 and not 2.99999.
+  const epsilon = 1e-9;
+  const count = Math.round((clamped - min) / step);
   // Rounding up may pass the end: the last whole step is the highest value.
-  const last = min + Math.floor((max - min) / step) * step;
-  const result = Math.min(snapped, last);
-  // Trim the float noise of steps such as 0.1.
-  return Number(result.toPrecision(12));
+  const lastCount = Math.floor((max - min) / step + epsilon);
+  const steps = Math.min(count, lastCount);
+  // Round to the decimals of the step, the min and the step count together.
+  const decimals = Math.max(decimalsOf(step), decimalsOf(min));
+  return Number((min + steps * step).toFixed(Math.min(decimals, 12)));
+}
+
+function decimalsOf(number: number): number {
+  const [mantissa = "", exponent] = String(number).split("e");
+  const fraction = (mantissa.split(".")[1] ?? "").length;
+  return Math.max(0, fraction - Number(exponent ?? 0));
 }
