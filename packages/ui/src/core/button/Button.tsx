@@ -8,14 +8,22 @@ export type ButtonSize = "small" | "regular" | "large";
 export type ButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {
   kind?: ButtonKind;
   size?: ButtonSize;
-  /** An icon before the label. */
+  /** An icon before the word. */
   icon?: ReactNode;
+  /** A small icon after the word, such as the arrow of a menu. */
+  trailingIcon?: ReactNode;
+  /** An icon alone makes a square button. Give it an `aria-label`. */
+  iconOnly?: boolean;
+  /** As wide as its place. */
+  block?: boolean;
+  /** Waiting: the button keeps its width and shows a loader in place of its word. */
+  waiting?: boolean;
   children?: ReactNode;
 };
 
 // The classes use tokens only. The pressed ground and the focus ring follow button.css.
 const base =
-  "relative inline-flex cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap " +
+  "relative cursor-pointer select-none items-center justify-center gap-2 whitespace-nowrap " +
   "border border-solid " +
   "transition-colors duration-fast ease-standard " +
   "outline-solid outline-transparent outline-focus outline-offset-focus " +
@@ -33,22 +41,56 @@ const kinds: Record<ButtonKind, string> = {
     "active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]",
   quiet:
     "border-transparent bg-transparent text-text hover:bg-control-hover active:bg-control-hover",
-  danger: `${plain}text-danger`,
+  // A coloured word never sits straight on glass, so on glass the ground is solid.
+  danger:
+    `${plain}text-danger ` +
+    "in-[[data-glass]]:bg-glass-solid " +
+    "in-[[data-glass]]:hover:bg-[color-mix(in_srgb,var(--danger)_8%,var(--glass-solid))]",
 };
 
 const sizes: Record<ButtonSize, string> = {
   small:
-    "h-control-sm min-w-control-sm rounded-[calc(var(--r-sm)-2px)] px-3 type-label [&>svg]:size-icon-sm!",
+    "h-control-sm min-w-control-sm rounded-[calc(var(--r-sm)-2px)] type-label [&>svg]:size-icon-sm!",
   regular:
-    "h-control min-w-control rounded-sm px-pad type-label [&>svg]:size-icon-sm!",
+    "h-control min-w-control rounded-sm type-label [&>svg]:size-icon-sm!",
   large:
-    "h-control-lg min-w-control-lg rounded-md px-6 type-heading [&>svg]:size-icon!",
+    "h-control-lg min-w-control-lg rounded-md type-heading [&>svg]:size-icon!",
+};
+const sides: Record<ButtonSize, string> = {
+  small: "px-3",
+  regular: "px-pad",
+  large: "px-6",
+};
+// An icon alone is a square, and its icon is the larger one (the small button keeps the small one).
+const squares: Record<ButtonSize, string> = {
+  small: "w-control-sm [&>svg]:size-icon-sm!",
+  regular: "w-control [&>svg]:size-icon!",
+  large: "w-control-lg [&>svg]:size-icon!",
+};
+
+// The loader turns even with reduced motion: it is a sign of waiting.
+const loader =
+  "pointer-events-none absolute size-icon-sm animate-spin rounded-full border-2 border-solid " +
+  "[animation-duration:800ms] transition-opacity duration-fast ease-standard";
+const loaderColours: Record<ButtonKind, string> = {
+  default:
+    "border-[color-mix(in_srgb,var(--text)_25%,transparent)] border-t-text",
+  quiet:
+    "border-[color-mix(in_srgb,var(--text)_25%,transparent)] border-t-text",
+  danger:
+    "border-[color-mix(in_srgb,var(--text)_25%,transparent)] border-t-text",
+  primary:
+    "border-[color-mix(in_srgb,var(--on-accent)_35%,transparent)] border-t-on-accent",
 };
 
 export function Button({
   kind = "default",
   size = "regular",
   icon,
+  trailingIcon,
+  iconOnly,
+  block,
+  waiting,
   disabled,
   className,
   children,
@@ -59,13 +101,17 @@ export function Button({
     <motion.button
       type="button"
       disabled={disabled}
+      aria-busy={waiting || undefined}
       // The press: a small shrink on the spring easing.
       whileTap={disabled ? undefined : { scale: 0.97 }}
       transition={{ duration: t.fast, ease: t.spring }}
       className={[
         base,
+        block ? "flex w-full" : "inline-flex",
         kinds[kind],
         sizes[size],
+        iconOnly ? `${squares[size]} px-[0px]` : sides[size],
+        waiting ? "pointer-events-none text-transparent!" : "",
         // `!` because the type classes set the whole `font` shorthand.
         "[font-weight:600]!",
         className,
@@ -76,6 +122,13 @@ export function Button({
     >
       {icon}
       {children}
+      {trailingIcon ? (
+        <span className="flex [&>svg]:size-[12px]!">{trailingIcon}</span>
+      ) : null}
+      <span
+        aria-hidden="true"
+        className={`${loader} ${loaderColours[kind]} ${waiting ? "opacity-100" : "opacity-0"}`}
+      />
     </motion.button>
   );
 }
