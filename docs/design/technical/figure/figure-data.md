@@ -118,6 +118,22 @@ open, as part tracks, but is not needed first. The drivers, such as the
 butterfly's wing beat, are built now, in the S7 Figure package, together
 with the first figures.
 
+**How a driver works out its angles.**
+
+- **A beat driver's angle,** in degrees, for each bone is the driver's
+  value × (the centre + the amplitude × the cosine of the beat). The beat
+  is 2π × the rate × the time in seconds, less the bone's `lag` times its
+  place in the list. The `lag` is in radians for each further bone. A left
+  and a right twin (`wing-fore.L.1`, `wing-fore.R.1`) share one place in a
+  per-bone list, such as the amplitudes or the lags.
+- **`follow.lag` is a fraction of one beat,** so 0.25 trails the beat by a
+  quarter of its cycle.
+- **Several drivers on one bone** turn it one after the other, in the
+  order the manifest lists them, each turn laid on the bone's rest
+  rotation, so the angles add up for the same axis.
+- **A driver does not skip a bone that a spring owns.** Nothing special
+  is done now, since no first figure has a bone with both.
+
 **A driver in the manifest,** shortened:
 
 ```toml
@@ -325,9 +341,10 @@ Blender. CI runs only the check tool.
 **The packages that come with the figures hold just the figures:** the
 first kind of each, with no accessory, so the pink axolotl, the bee
 without its crown and flower, and the butterfly, in their own colours, as
-the build scripts make them when no choice is given. The other choices come
-with the options in step 5 of the build. (Reading of the owner's answer,
-to confirm.)
+the build scripts make them when no choice is given. The accessory shapes
+are cut out of the packed files, not hidden; hiding at load stays the way
+for the options a file does hold, such as the bee's kinds. The other
+choices come with the options in step 5 of the build.
 
 **Packing.** A small tool in the `figure` crate, `figure-pack`, packs a
 built figure folder with its manifest into a stored zip. The Blender build
@@ -418,22 +435,4 @@ Assumed:
 
 ## Open questions
 
-- Do the packages that come with the app also leave out the accessory
-  meshes, such as the bee's crown and flower, or do the meshes stay in
-  the `.vrm` and get hidden at load?
-  Suggested answer: they stay in the file, and the parts the default
-  choice does not show are hidden at load, as the options section above
-  describes. This refines the reading under "The packages that come with
-  the figures".
-- What does a driver's `follow.lag` measure?
-  Suggested answer: a fraction of one beat, so 0.25 trails the beat by a
-  quarter of its cycle. The beat driver's own `lag` is another number:
-  radians of delay for each further bone in its list.
-- How is a beat driver's value worked out, and how do several drivers on
-  one bone combine?
-  Suggested answer: as the code does it. A bone's angle in degrees is the
-  driver's value × (the centre + the amplitude × the cosine of the beat),
-  where the beat is 2π × the rate × the time in seconds, less the bone's
-  `lag` times its place in the list. Drivers on one bone turn it one after
-  the other, in the order the manifest lists them, each turn laid on the
-  bone's rest rotation, so the angles add up for the same axis.
+None at the moment.

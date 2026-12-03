@@ -177,61 +177,6 @@ the owner.
     S7 also makes it play in a loop there.
     [visual admin panel], [packages]
 
-21. Reading: "ideally all the models come with everywhere ... I don't
-    think we need accessory bags, just the figures" means the packages
-    that come with the figures hold just the figures, the first kind of
-    each, with no accessory (the bee without its crown and flower), shown
-    by default; whether the accessory meshes stay in the file is
-    question 22. The other choices come with the options in step 5 of the
-    build.
-    [figure data]
-
-22. Do the packages that come with the app also leave out the accessory
-    meshes, such as the bee's crown and flower, or do the meshes stay in
-    the `.vrm` and get hidden at load?
-    Suggested answer: they stay in the file, and the parts the default
-    choice does not show are hidden at load, as the options section of
-    figure data describes. This refines the reading in 21.
-    (from S7 Figure) [figure data]
-
-23. What does a driver's `follow.lag` measure? The code in
-    `crates/figure/src/drivers.rs` turns it into a delay of the follower
-    behind the beat.
-    Suggested answer: a fraction of one beat, so 0.25 trails the beat by a
-    quarter of its cycle. The beat driver's own `lag` is another number:
-    radians of delay for each further bone in its list.
-    (from S7 Figure) [figure data]
-
-24. How is a beat driver's value worked out, and how do several drivers
-    on one bone combine?
-    Suggested answer: as the code does it. A bone's angle in degrees is
-    the driver's value × (the centre + the amplitude × the cosine of the
-    beat), where the beat is 2π × the rate × the time in seconds, less the
-    bone's `lag` times its place in the list, where a left and right twin
-    (`wing-fore.L.1`, `wing-fore.R.1`) share one place. Drivers on one bone turn it
-    one after the other, in the order the manifest lists them, each turn
-    laid on the bone's rest rotation, so the angles add up for the same
-    axis.
-    (from S7 Figure) [figure data]
-
-25. Does a driver skip a bone that a spring owns?
-    Suggested answer: not now; no first figure has a bone with both. A
-    check or a rule comes when a figure needs it.
-    (from S7 Figure) [figure standards]
-
-26. `BonePose.bone` in the protocol crate
-    (`crates/protocol/src/figure.rs:9`) is documented as a humanoid bone
-    name, but the pose now also carries the node names of driven extra
-    bones, with the rest rotation included. A figure whose driven node is
-    called `hips`, `head`, `chest`, `neck` or `spine` would be taken for
-    the humanoid bone. How does a pose tell the two apart?
-    Suggested answer: the protocol crate's comment is brought in step in a
-    small pull request of its own: a pose carries humanoid bones by their
-    VRM name and extra bones by node name; a humanoid name always wins,
-    and the check tool refuses a figure that drives a node with a humanoid
-    name.
-    (from S7 Figure) [figure framework]
-
 ## 1. Now
 
 None at the moment.

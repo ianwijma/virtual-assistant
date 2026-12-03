@@ -277,7 +277,11 @@ The figure view's demo page plays a copy of the glass trial's
 
 One frame of the pose holds:
 
-- a rotation for each bone, named as in VRM;
+- a rotation for each bone: a humanoid bone by its VRM name, and a driven
+  extra bone by its node name. A humanoid name always wins, and the check
+  tool refuses a figure that drives a node with a humanoid name. The
+  protocol crate's comment on `BonePose.bone` is brought in step in a
+  small pull request of its own;
 - the position of the hips;
 - a weight from 0 to 1 for each expression;
 - where the eyes look, when they look at something.
@@ -374,13 +378,4 @@ Assumed:
 
 ## Open questions
 
-- `BonePose.bone` in the protocol crate (`crates/protocol/src/figure.rs:9`)
-  is documented as a humanoid bone name, but the pose now also carries
-  the node names of driven extra bones, with the rest rotation included.
-  A figure whose driven node is called `hips`, `head`, `chest`, `neck` or
-  `spine` would be taken for the humanoid bone. How does a pose tell the
-  two apart?
-  Suggested answer: the protocol crate's comment is brought in step in a
-  small pull request of its own: a pose carries humanoid bones by their
-  VRM name and extra bones by node name; a humanoid name always wins, and
-  the check tool refuses a figure that drives a node with a humanoid name.
+None at the moment.

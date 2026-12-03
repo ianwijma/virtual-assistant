@@ -318,6 +318,4 @@ Assumed:
 
 ## Open questions
 
-- Does a driver skip a bone that a spring owns?
-  Suggested answer: not now; no first figure has a bone with both. A
-  check or a rule comes when a figure needs it.
+None at the moment.
