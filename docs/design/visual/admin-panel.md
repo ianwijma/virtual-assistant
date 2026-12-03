@@ -57,17 +57,26 @@ Status: agreed.
   [the welcome board](examples/welcome-board.html), together. Each step is then one calm
   pane, centred on the backdrop: a round symbol, a large title, a short
   sentence, the few fields or choices, a quiet link for the alternative,
-  and one wide Continue button at the bottom. Five dots across the top
+  and one wide Continue button at the bottom. Dots across the top
   show the steps, with a back arrow at the top left. This is "Apple
   pane, dots on top" on
   [the second setup board](examples/setup-board-2.html).
+- **The first-run setup has six dots, one per pane:** the welcome, the
+  mail account, the first admin's code, the household, the AI provider
+  and speech. The AI provider and speech each have their own pane. A new
+  device's setup keeps its five.
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.
 - It uses the compact density. See
   [shape and spacing](shape-and-spacing.md).
 - **The figure in the welcome is that of the default household
-  assistant.**
+  assistant.** It is the real butterfly figure, playing its wave in a
+  loop, so it waves all the time. Its canvas holds only the butterfly,
+  with no background or frame of its own. The welcome may grow taller for
+  it. It is done after the figure package (S7), tracked in
+  [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
+  until then the welcome shows a placeholder.
 - **The language is chosen on the welcome itself.**
 - **The page of a device also holds** its name, room and kind, vibration
   on a phone, the size of the chat's text, and what it is signed in as.
@@ -148,3 +157,9 @@ Status: agreed.
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- Reading: "the canvas for it can be just the butterfly" means the canvas
+  of the waving figure on the welcome holds only the butterfly, with no
+  background or frame of its own.
+- Reading: the waving butterfly on the welcome waits for the figure
+  package (S7); once the figure stands, S7 puts it on the welcome in a
+  small pull request in `apps/web-admin/src/setup`.

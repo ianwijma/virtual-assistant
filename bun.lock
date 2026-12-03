@@ -58,6 +58,23 @@
     "apps/web-admin": {
       "name": "@heem/web-admin",
       "version": "0.0.0",
+      "dependencies": {
+        "@heem/assets": "workspace:*",
+        "@heem/bridge": "workspace:*",
+        "@heem/tokens": "workspace:*",
+        "@heem/ui": "workspace:*",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+      },
+      "devDependencies": {
+        "@tailwindcss/vite": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "tailwindcss": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:",
+      },
     },
     "apps/web-voice": {
       "name": "@heem/web-voice",

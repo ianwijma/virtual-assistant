@@ -1,0 +1,145 @@
+import type { Bridge, MailSecurity, SetupNeeded } from "@heem/bridge";
+import type { AssistantInterface, MadeAssistant } from "./assistants";
+
+/** The calls of the first-run set-up, without React. */
+
+/** Resolves when the server says the set-up is needed. */
+export function waitForSetupNeeded(bridge: Bridge): Promise<SetupNeeded> {
+  return new Promise((resolve) => {
+    // A message that came before the listener is handed over inside `on`,
+    // before it returns, so the stop function may not be there yet.
+    let arrived = false;
+    let stop: (() => void) | undefined;
+    stop = bridge.on("setup.needed", (body) => {
+      arrived = true;
+      stop?.();
+      resolve(body);
+    });
+    if (arrived) stop();
+  });
+}
+
+export type MailAccount = {
+  host: string;
+  port: number;
+  security: MailSecurity;
+  username: string;
+  password: string;
+  fromAddress: string;
+};
+
+/** Saves the mail account. Rejects with one line about why the server refused it. */
+export async function saveMailAccount(bridge: Bridge, account: MailAccount) {
+  const answer = await bridge.request("setup.mail_account", {
+    host: account.host,
+    port: account.port,
+    security: account.security,
+    username: account.username,
+    password: account.password,
+    from_address: account.fromAddress,
+  });
+  if (answer.type !== "setup.refused") return;
+  const body = answer.body as { reason: string; detail?: string };
+  throw new Error(
+    body.reason === "already_set_up"
+      ? "The mail account is already set up."
+      : `The mail server did not accept this${body.detail ? `: ${body.detail}` : "."}`,
+  );
+}
+
+/** Asks the server to mail a code to the first admin. */
+export async function requestCode(bridge: Bridge, email: string) {
+  const answer = await bridge.request("signin.email", { email });
+  if (answer.type === "setup.refused") {
+    const { detail } = answer.body as { reason: string; detail?: string };
+    throw new Error(
+      `The code could not be mailed${detail ? `: ${detail}` : "."}`,
+    );
+  }
+  if (answer.type === "signin.refused") {
+    throw new Error("That email was refused.");
+  }
+}
+
+// One line for each reason the server refuses a code.
+const REFUSED_LINES: Record<string, string> = {
+  wrong: "That code is wrong.",
+  expired: "That code has run out.",
+  too_many_tries: "Too many wrong tries. Ask for a new code.",
+  not_approved: "This sign-in is not approved.",
+};
+
+/** Hands over the code. Rejects with one line about why it was refused. */
+export async function confirmCode(bridge: Bridge, email: string, code: string) {
+  const answer = await bridge.request("signin.code", { email, code });
+  // The real server does not send `signin.accepted` yet (decision 1041); it is
+  // not in the protocol crate, so it is read as a plain type string.
+  if (answer.type === "signin.accepted") return;
+  const { reason } = (answer.body ?? {}) as { reason?: string };
+  throw new Error(REFUSED_LINES[reason ?? ""] ?? "That code was refused.");
+}
+
+/** Saves the household's name. */
+export async function saveHousehold(bridge: Bridge, householdName: string) {
+  const answer = await bridge.request("setup.household", {
+    household_name: householdName,
+  });
+  if (answer.type === "setup.refused") {
+    throw new Error("The household is already set up.");
+  }
+}
+
+/** What the set-up learned, for the admin panel to show. */
+export type Household = {
+  householdName: string;
+  adminEmail: string;
+  language: string;
+  assistant: MadeAssistant;
+};
+
+/**
+ * Saves the AI provider. The server makes the default assistant when it saves
+ * it, so the mock makes it here, through the assistant interface.
+ */
+export async function saveAiProvider(
+  assistants: AssistantInterface,
+  learned: Omit<Household, "assistant"> & {
+    providerName: string;
+    modelName: string;
+    assistantName: string;
+  },
+): Promise<Household> {
+  const assistant = await assistants.makeDefaultAssistant({
+    assistantName: learned.assistantName,
+    language: learned.language,
+    providerName: learned.providerName,
+    modelName: learned.modelName,
+  });
+  return {
+    householdName: learned.householdName,
+    adminEmail: learned.adminEmail,
+    language: learned.language,
+    assistant,
+  };
+}
+
+/** A person on the people page. */
+export type Person = {
+  name: string;
+  email: string;
+  role: "Admin";
+  assistantName: string;
+};
+
+/** The people of the household. After the set-up that is the first admin. */
+export function peopleOf(household: Household): Person[] {
+  return [
+    {
+      // No name is asked yet: the email's local part stands in.
+      name: household.adminEmail.split("@")[0] ?? household.adminEmail,
+      email: household.adminEmail,
+      role: "Admin",
+      assistantName: household.assistant.assistantName,
+    },
+  ];
+}

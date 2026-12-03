@@ -410,7 +410,7 @@ A building thread.
 
 - The panel's frame with the core built for the browser.
 - The first-run set-up flow: the welcome, the mail account, the first admin's code, the household, the AI provider and speech.
-- The default household assistant, made at the end of the set-up.
+- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048).
 
 Owns: `apps/web-admin` (its root, `src/frame`, `src/setup`), `apps/server/src/setup`.
 
@@ -427,6 +427,7 @@ A building thread.
 - The `figure` crate: reading a package, the animation layers, built for the browser too.
 - The view in TypeScript with three.js, first on a fake pose.
 - The built figure files, packaged.
+- Once the figure stands: the butterfly on the welcome of the first-run set-up, in place of S6's placeholder, waving in a loop on a canvas that holds only the butterfly; the welcome grows taller. The welcome lives in S6's folder `apps/web-admin/src/setup`, so this is a small pull request there. Tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76).
 
 Owns: `crates/figure`, `packages/figure-view`.
 

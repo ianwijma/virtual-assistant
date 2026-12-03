@@ -163,6 +163,20 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
+19. Reading: "the canvas for it can be just the butterfly" means the
+    canvas of the waving butterfly on the first-run welcome holds only the
+    butterfly, with no background or frame of its own.
+    [visual admin panel], [admin panel]
+
+20. Reading: "update the S7 points that we update the default figure
+    during the set-up phase" means S7 gets a point: once the figure
+    stands, it replaces the placeholder on the first-run welcome with the
+    butterfly waving in a loop, in a small pull request in S6's folder
+    `apps/web-admin/src/setup`. The butterfly's wave is built as a one-shot
+    gesture today (`loops = false` in `figures/butterfly/figure.toml`), so
+    S7 also makes it play in a loop there.
+    [visual admin panel], [packages]
+
 ## 1. Now
 
 None at the moment.
