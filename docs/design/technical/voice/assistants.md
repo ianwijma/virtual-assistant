@@ -36,6 +36,11 @@ device. A household can have several, each a distinct character.
   talk to it, each with their own permissions. Someone else who types to
   an assistant that is not shared is told "Sorry, this assistant is not
   shared with you."
+- **An own assistant of someone who is not an admin can never be a guest
+  assistant.** It can only be shared with the household. A guest is
+  served by a person's own assistant only when it is a guest assistant and
+  its owner is an admin. A guest who types to any other own assistant is
+  told "Sorry, I only help people who live here."
 - **An assistant's personality and purpose are a text of its record,**
   and part of the model's instructions. A kitchen assistant that talks
   like a well-known chef has that in its text. See
@@ -105,7 +110,8 @@ device. A household can have several, each a distinct character.
   on. A guest assistant works at guest level for an unrecognised voice,
   and with the person's own permissions when it recognises them. Any
   other assistant refuses an unrecognised voice. There can be several
-  guest assistants. See
+  guest assistants. A person's own assistant can be a guest assistant
+  only when its owner is an admin. See
   [identity and sharing](../server/identity-and-sharing.md).
 - **Each assistant has a language.** It selects the speech-to-text model,
   the voice and the wake words that fit. Only English exists in the first
@@ -176,6 +182,9 @@ is used.
 
 ## Open questions
 
+- Reading: an admin's own assistant can be a guest assistant, like a
+  household assistant. The server looks at the owner's role at the moment
+  a guest talks, so it stops when the owner is no longer an admin.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

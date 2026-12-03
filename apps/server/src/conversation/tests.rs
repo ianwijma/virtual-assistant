@@ -30,6 +30,95 @@ impl ReplySink for Collect {
     }
 }
 
+/// Maps persons to roles. A person that is not listed is unknown.
+struct FakeRoles(Vec<(PersonId, Role)>);
+
+impl PersonRoles for FakeRoles {
+    fn role_of(&self, person: &PersonId) -> Result<Option<Role>, PortError> {
+        Ok(self
+            .0
+            .iter()
+            .find(|(id, _)| id == person)
+            .map(|(_, role)| *role))
+    }
+}
+
+fn roles(listed: &[(&str, Role)]) -> Arc<dyn PersonRoles> {
+    Arc::new(FakeRoles(
+        listed
+            .iter()
+            .map(|(name, role)| (PersonId(name.to_string()), *role))
+            .collect(),
+    ))
+}
+
+#[tokio::test]
+async fn a_guest_is_served_by_a_persons_assistant_only_when_the_owner_is_an_admin() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let own = |owner: &str| NewAssistant {
+        owner: Some(PersonId(owner.to_string())),
+        serves_guests: true,
+        ..NewAssistant::default_household("Own", "scripted", "test-model")
+    };
+    let members = assistants.create(own("member")).unwrap();
+    let admins = assistants.create(own("admin")).unwrap();
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Hello.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", ai.clone());
+    let conversations = Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+        roles(&[("member", Role::Member), ("admin", Role::Admin)]),
+    );
+    let guest = || TurnOrigin {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: None,
+            role: None,
+        },
+        capabilities: Capabilities::default(),
+    };
+    let typed = |assistant| Typed {
+        assistant,
+        text: "Hi".to_string(),
+    };
+
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(guest(), typed(members.id), sink.clone())
+        .await;
+    assert!(ai.requests().is_empty());
+    assert_eq!(
+        seen(&sink),
+        vec![
+            text(1, Speaker::Typed, "Hi", true),
+            Seen::State(DeviceState::Refusing),
+            text(2, Speaker::Assistant, GUESTS_REFUSED_SENTENCE, true),
+            Seen::State(DeviceState::Idle),
+        ]
+    );
+
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(guest(), typed(admins.id), sink.clone())
+        .await;
+    assert_eq!(ai.requests().len(), 1);
+    assert!(seen(&sink).contains(&text(2, Speaker::Assistant, "Hello.", true)));
+}
+
 #[derive(Debug, PartialEq)]
 enum Seen {
     State(DeviceState),
@@ -82,8 +171,14 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
     ]]));
     let providers = AiProviders::new(vault);
     providers.insert("scripted", ai.clone());
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+        roles(&[]),
+    );
     let from_person_2 = || TurnOrigin {
         actor: Actor {
             device: DeviceId("device-1".to_string()),
@@ -169,8 +264,14 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
             ],
         ])),
     );
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+        roles(&[]),
+    );
 
     let actor = Actor {
         device: DeviceId("device-1".to_string()),
@@ -229,8 +330,14 @@ async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
         .unwrap();
     let providers = AiProviders::new(vault);
     providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+        roles(&[]),
+    );
     let sink = Arc::new(Collect::default());
     conversations
         .typed(
@@ -318,8 +425,14 @@ async fn a_failure_in_a_later_step_does_not_repeat_the_words_of_an_earlier_step(
     ]));
     let providers = AiProviders::new(vault);
     providers.insert("scripted", ai.clone());
-    let conversations =
-        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let conversations = Conversations::new(
+        database,
+        clock,
+        assistants,
+        providers,
+        Arc::new(gateway),
+        roles(&[]),
+    );
     for _ in 0..2 {
         conversations
             .typed(

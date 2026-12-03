@@ -7,6 +7,7 @@ use std::panic::AssertUnwindSafe;
 use futures::{FutureExt, StreamExt};
 use heem_core::ports::PortError;
 use heem_core::ports::ai::{AiEvent, AiRequest, ChatMessage, ChatRole, StopReason, ToolCall};
+use heem_core::ports::permission::Role;
 use heem_modules::{Caller, ToolOutcome};
 use heem_protocol::voice::{DeviceState, Typed};
 use tokio::task::JoinHandle;
@@ -122,7 +123,16 @@ impl Conversations {
             out.typed_line(1, &typed.text);
             return Err(PortError::refused("the assistant is not on this device"));
         }
-        if from.actor.person.is_none() && !assistant.serves_guests {
+        // A guest is served by a household assistant that serves guests, or by a
+        // person's own assistant only when it serves guests and its owner is an
+        // admin right now (decision 1023).
+        let guest_refused = from.actor.person.is_none()
+            && (!assistant.serves_guests
+                || match &assistant.owner {
+                    Some(owner) => self.person_roles.role_of(owner)? != Some(Role::Admin),
+                    None => false,
+                });
+        if guest_refused {
             out.typed_line(1, &typed.text);
             out.refuse(GUESTS_REFUSED_SENTENCE);
             return Ok(());
