@@ -32,7 +32,7 @@ function licenceFolder(): string {
 const config: StorybookConfig = {
   framework: "@storybook/react-vite",
   stories: ["../src/**/*.stories.tsx"],
-  addons: [],
+  addons: ["storybook-addon-pseudo-states"],
   core: { disableTelemetry: true },
   staticDirs: [{ from: licenceFolder(), to: "/licences" }],
   viteFinal: (config) => {

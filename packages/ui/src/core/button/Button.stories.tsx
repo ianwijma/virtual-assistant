@@ -60,19 +60,51 @@ export const Kinds: Story = {
   ),
 };
 
+// Pointed at, pressed and focus are shown as stills by the pseudo-states
+// addon: the buttons carry a data attribute and the parameters name it.
+// No prop on the Button itself.
+const stateCells = [
+  ["rest", "Rest"],
+  ["hover", "Pointed at"],
+  ["active", "Pressed"],
+  ["focus", "Focus"],
+  ["disabled", "Disabled"],
+  ["waiting", "Waiting"],
+] as const;
+
 export const States: Story = {
+  parameters: {
+    pseudo: {
+      hover: ['[data-state="hover"]'],
+      active: ['[data-state="active"]'],
+      focusVisible: ['[data-state="focus"]'],
+    },
+  },
   render: () => (
     <div className="flex flex-col gap-4">
       {kindWords.map(([kind, word]) => (
         <div key={kind} className={row}>
-          <Button kind={kind}>{word}</Button>
-          <Button kind={kind} disabled>
-            {word}
-          </Button>
-          {kind === "quiet" || kind === "danger" ? null : (
-            <Button kind={kind} waiting>
-              {word}
-            </Button>
+          {stateCells.map(([state, caption]) =>
+            // Quiet and danger buttons have no waiting still on the page.
+            state === "waiting" &&
+            (kind === "quiet" || kind === "danger") ? null : (
+              <figure
+                key={state}
+                className="m-0 flex flex-col items-center gap-2"
+              >
+                <Button
+                  kind={kind}
+                  data-state={state}
+                  disabled={state === "disabled"}
+                  waiting={state === "waiting"}
+                >
+                  {word}
+                </Button>
+                <figcaption className="type-label text-text-2">
+                  {caption}
+                </figcaption>
+              </figure>
+            ),
           )}
         </div>
       ))}
