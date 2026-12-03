@@ -4,16 +4,25 @@
 
 // Native builds only need to compile. The browser glue is for wasm32.
 #[cfg(not(target_arch = "wasm32"))]
-use {heem_bridge as _, js_sys as _, wasm_bindgen as _, wasm_bindgen_futures as _};
+use {
+    async_trait as _, futures as _, heem_bridge as _, heem_core as _, js_sys as _,
+    wasm_bindgen as _, wasm_bindgen_futures as _, web_sys as _,
+};
 
 #[cfg(target_arch = "wasm32")]
 pub use browser::WasmBridge;
 
 #[cfg(target_arch = "wasm32")]
+mod network;
+
+#[cfg(target_arch = "wasm32")]
 mod browser {
     use std::sync::Arc;
 
-    use heem_bridge::{Bridge, Core, PingCore};
+    use heem_bridge::relay::RelayCore;
+    use heem_bridge::{Bridge, Core};
+
+    use crate::network::BrowserNetwork;
     use wasm_bindgen::prelude::*;
 
     /// The bridge for the page.
@@ -40,7 +49,22 @@ mod browser {
         /// `on_message` is called with the JSON text of every message for the UI.
         #[wasm_bindgen(constructor)]
         pub fn new(on_message: js_sys::Function) -> WasmBridge {
-            WasmBridge::with_core(Arc::new(PingCore), on_message)
+            // The page or the worker the code runs in: both have a `location`.
+            let host = js_sys::Reflect::get(&js_sys::global(), &"location".into())
+                .and_then(|location| js_sys::Reflect::get(&location, &"host".into()))
+                .ok()
+                .and_then(|host| host.as_string())
+                .unwrap_or_default();
+            // The browser has no threads, so `Send` and `Sync` do not matter.
+            #[allow(clippy::arc_with_non_send_sync)]
+            let relay = Arc::new(RelayCore::new(
+                Arc::new(BrowserNetwork),
+                format!("wss://{host}/connection"),
+            ));
+            let bridge = WasmBridge::with_core(relay.clone(), on_message);
+            let ui = bridge.bridge.ui();
+            wasm_bindgen_futures::spawn_local(async move { relay.run(ui).await });
+            bridge
         }
 
         /// One message from the UI, as JSON text. Rejects with a string on bad input.

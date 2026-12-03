@@ -123,6 +123,43 @@ export async function saveAiProvider(
   };
 }
 
+/**
+ * Saves the AI provider on the real server with `setup.ai_provider`. The
+ * server makes the default assistant. Rejects with one line when it refuses.
+ */
+export async function saveAiProviderOnServer(
+  bridge: Bridge,
+  learned: Parameters<typeof saveAiProvider>[1],
+): Promise<Household> {
+  const answer = await bridge.request("setup.ai_provider", {
+    assistant_name: learned.assistantName,
+    language: learned.language,
+    provider_name: learned.providerName,
+    model_name: learned.modelName,
+  });
+  if (answer.type === "setup.refused") {
+    const { detail } = answer.body as { reason: string; detail?: string };
+    throw new Error(
+      `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,
+    );
+  }
+  return {
+    householdName: learned.householdName,
+    adminEmail: learned.adminEmail,
+    language: learned.language,
+    assistant: {
+      assistantName: learned.assistantName,
+      language: learned.language,
+      providerName: learned.providerName,
+      modelName: learned.modelName,
+      figure: "butterfly",
+      servesGuests: true,
+      everyModule: true,
+      everyDevice: true,
+    },
+  };
+}
+
 /** A person on the people page. */
 export type Person = {
   name: string;

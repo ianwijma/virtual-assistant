@@ -6,6 +6,7 @@ import {
   applyVoiceText,
   type ConversationLine,
   sendTyped,
+  watchAssignedAssistant,
 } from "./conversation";
 
 const WALK_TEXT = "Add eggs to the shopping list";
@@ -24,9 +25,11 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
     const stopState = bridge.on("voice.state", (body) =>
       setDeviceState(body.state),
     );
+    const stopAssigned = watchAssignedAssistant(bridge);
     return () => {
       stopText();
       stopState();
+      stopAssigned();
     };
   }, [bridge]);
 

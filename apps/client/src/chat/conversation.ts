@@ -27,11 +27,27 @@ export function applyVoiceText(
   );
 }
 
-// The one assistant of the reference conversation. The choice of assistant
-// comes later.
+// The assistant of the reference conversation, until the server names one.
 const ASSISTANT = "assistant-1";
+
+// The first assistant each bridge was told about.
+const assigned = new WeakMap<Bridge, string>();
+
+/**
+ * Take the assistant from the first `assistants.assigned` of the bridge. The
+ * choice among several assistants comes later. Returns the stop function.
+ */
+export function watchAssignedAssistant(bridge: Bridge): () => void {
+  return bridge.on("assistants.assigned", (body) => {
+    const first = body.assistants[0];
+    if (first && !assigned.has(bridge)) assigned.set(bridge, first.assistant);
+  });
+}
 
 /** Send what the person typed to the assistant. */
 export function sendTyped(bridge: Bridge, text: string) {
-  return bridge.send("voice.typed", { assistant: ASSISTANT, text });
+  return bridge.send("voice.typed", {
+    assistant: assigned.get(bridge) ?? ASSISTANT,
+    text,
+  });
 }

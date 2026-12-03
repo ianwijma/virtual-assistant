@@ -23,6 +23,7 @@ import {
   type Household,
   requestCode,
   saveAiProvider,
+  saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
   waitForSetupNeeded,
@@ -156,17 +157,20 @@ export function SetupScreen(props: {
         onModelChange={setModel}
         onBack={back}
         onContinue={async (providerName, modelName) => {
-          // Stands in for the server making the default assistant when it
-          // saves the AI provider.
+          const learned = {
+            householdName: householdName || "Heem",
+            adminEmail,
+            language,
+            assistantName: DEFAULT_ASSISTANT_NAME,
+            providerName,
+            modelName,
+          };
+          // The real server makes the default assistant when it saves the
+          // AI provider. The mock stands in for it with the fake interface.
           setHousehold(
-            await saveAiProvider(assistants, {
-              householdName: householdName || "Heem",
-              adminEmail,
-              language,
-              assistantName: DEFAULT_ASSISTANT_NAME,
-              providerName,
-              modelName,
-            }),
+            import.meta.env.VITE_HEEM_SERVER === "1"
+              ? await saveAiProviderOnServer(bridge, learned)
+              : await saveAiProvider(assistants, learned),
           );
           next();
         }}
