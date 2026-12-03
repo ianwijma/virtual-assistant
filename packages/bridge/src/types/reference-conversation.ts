@@ -13,26 +13,26 @@ export const referenceConversation: Step[] = [
       "type": "session.hello",
       "id": 1,
       "body": {
-        "app_version": "0.1.0",
-        "capabilities": {
-          "always_on": false,
-          "character": "live",
-          "clipboard": false,
-          "idle_screen": false,
-          "media": false,
-          "microphone": false,
-          "notifications_actions": false,
-          "notifications_source": false,
-          "screen": true,
-          "speaker": false,
-          "start_applications": false,
-          "text_input": true,
-          "wake_word_on_device": false,
-          "window_control": false
-        },
         "version": {
           "major": 1,
           "minor": 0
+        },
+        "app_version": "0.1.0",
+        "capabilities": {
+          "screen": true,
+          "character": "live",
+          "text_input": true,
+          "microphone": false,
+          "speaker": false,
+          "wake_word_on_device": false,
+          "media": false,
+          "notifications_source": false,
+          "notifications_actions": false,
+          "clipboard": false,
+          "window_control": false,
+          "start_applications": false,
+          "always_on": false,
+          "idle_screen": false
         }
       }
     }
@@ -44,12 +44,12 @@ export const referenceConversation: Step[] = [
       "id": 1,
       "re": 1,
       "body": {
-        "household_name": "Home",
-        "server_version": "0.1.0",
         "version": {
           "major": 1,
           "minor": 0
-        }
+        },
+        "server_version": "0.1.0",
+        "household_name": "Home"
       }
     }
   },
@@ -78,8 +78,8 @@ export const referenceConversation: Step[] = [
       "type": "signin.code",
       "id": 3,
       "body": {
-        "code": "123456",
-        "email": "alex@example.com"
+        "email": "alex@example.com",
+        "code": "123456"
       }
     }
   },
@@ -89,24 +89,24 @@ export const referenceConversation: Step[] = [
       "type": "signin.register",
       "id": 4,
       "body": {
-        "capabilities": {
-          "always_on": false,
-          "character": "live",
-          "clipboard": false,
-          "idle_screen": false,
-          "media": false,
-          "microphone": false,
-          "notifications_actions": false,
-          "notifications_source": false,
-          "screen": true,
-          "speaker": false,
-          "start_applications": false,
-          "text_input": true,
-          "wake_word_on_device": false,
-          "window_control": false
-        },
         "kind": "personal",
-        "name": "Desk"
+        "name": "Desk",
+        "capabilities": {
+          "screen": true,
+          "character": "live",
+          "text_input": true,
+          "microphone": false,
+          "speaker": false,
+          "wake_word_on_device": false,
+          "media": false,
+          "notifications_source": false,
+          "notifications_actions": false,
+          "clipboard": false,
+          "window_control": false,
+          "start_applications": false,
+          "always_on": false,
+          "idle_screen": false
+        }
       }
     }
   },
@@ -131,14 +131,14 @@ export const referenceConversation: Step[] = [
       "body": {
         "from": [
           {
-            "after": 0,
             "log": {
               "person": "person-1"
-            }
+            },
+            "after": 0
           },
           {
-            "after": 0,
-            "log": "household"
+            "log": "household",
+            "after": 0
           }
         ]
       }
@@ -150,19 +150,19 @@ export const referenceConversation: Step[] = [
       "type": "sync.events",
       "id": 4,
       "body": {
+        "log": "household",
         "events": [
           {
+            "seq": 1,
+            "kind": "list.created",
+            "record_key": "list:list-shopping",
             "at": 1700000000000,
             "data": {
               "list": "list-shopping",
               "name": "Shopping"
-            },
-            "kind": "list.created",
-            "record_key": "list:list-shopping",
-            "seq": 1
+            }
           }
-        ],
-        "log": "household"
+        ]
       }
     }
   },
@@ -189,27 +189,27 @@ export const referenceConversation: Step[] = [
       "type": "session.hello",
       "id": 1,
       "body": {
-        "app_version": "0.1.0",
-        "capabilities": {
-          "always_on": false,
-          "character": "live",
-          "clipboard": false,
-          "idle_screen": false,
-          "media": false,
-          "microphone": false,
-          "notifications_actions": false,
-          "notifications_source": false,
-          "screen": true,
-          "speaker": false,
-          "start_applications": false,
-          "text_input": true,
-          "wake_word_on_device": false,
-          "window_control": false
-        },
-        "credential": "credential-1",
         "version": {
           "major": 1,
           "minor": 0
+        },
+        "app_version": "0.1.0",
+        "credential": "credential-1",
+        "capabilities": {
+          "screen": true,
+          "character": "live",
+          "text_input": true,
+          "microphone": false,
+          "speaker": false,
+          "wake_word_on_device": false,
+          "media": false,
+          "notifications_source": false,
+          "notifications_actions": false,
+          "clipboard": false,
+          "window_control": false,
+          "start_applications": false,
+          "always_on": false,
+          "idle_screen": false
         }
       }
     }
@@ -221,14 +221,14 @@ export const referenceConversation: Step[] = [
       "id": 1,
       "re": 1,
       "body": {
-        "device": "device-1",
-        "household_name": "Home",
-        "person": "person-1",
-        "server_version": "0.1.0",
         "version": {
           "major": 1,
           "minor": 0
-        }
+        },
+        "server_version": "0.1.0",
+        "household_name": "Home",
+        "device": "device-1",
+        "person": "person-1"
       }
     }
   },
@@ -240,14 +240,14 @@ export const referenceConversation: Step[] = [
       "body": {
         "from": [
           {
-            "after": 0,
             "log": {
               "person": "person-1"
-            }
+            },
+            "after": 0
           },
           {
-            "after": 1,
-            "log": "household"
+            "log": "household",
+            "after": 1
           }
         ]
       }
@@ -262,13 +262,13 @@ export const referenceConversation: Step[] = [
         "changes": [
           {
             "change": "3f2b8c1e-7a4d-4e9b-9c55-0d1a6b7e2f10",
-            "data": {
-              "item": "local-1",
-              "list": "list-shopping",
-              "text": "milk"
-            },
+            "log": "household",
             "kind": "list.item_added",
-            "log": "household"
+            "data": {
+              "list": "list-shopping",
+              "item": "local-1",
+              "text": "milk"
+            }
           }
         ]
       }
@@ -297,20 +297,20 @@ export const referenceConversation: Step[] = [
       "type": "sync.events",
       "id": 3,
       "body": {
+        "log": "household",
         "events": [
           {
-            "at": 1700000002000,
-            "by": "person-1",
-            "data": {
-              "item": "local-1",
-              "list": "list-shopping",
-              "text": "milk"
-            },
+            "seq": 2,
             "kind": "list.item_added",
-            "seq": 2
+            "by": "person-1",
+            "at": 1700000002000,
+            "data": {
+              "list": "list-shopping",
+              "item": "local-1",
+              "text": "milk"
+            }
           }
-        ],
-        "log": "household"
+        ]
       }
     }
   },
@@ -342,10 +342,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.text",
       "id": 4,
       "body": {
-        "append": "Add eggs to the shopping list",
-        "done": true,
+        "line": 1,
         "from": "typed",
-        "line": 1
+        "append": "Add eggs to the shopping list",
+        "done": true
       }
     }
   },
@@ -355,10 +355,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.state",
       "id": 5,
       "body": {
-        "muted": false,
-        "notification_arrived": false,
         "state": "thinking",
-        "winding_down": false
+        "muted": false,
+        "winding_down": false,
+        "notification_arrived": false
       }
     }
   },
@@ -368,21 +368,21 @@ export const referenceConversation: Step[] = [
       "type": "sync.events",
       "id": 6,
       "body": {
+        "log": "household",
         "events": [
           {
-            "at": 1700000003000,
-            "by": "person-1",
-            "data": {
-              "item": "fake-item-1",
-              "list": "list-shopping",
-              "text": "eggs"
-            },
+            "seq": 3,
             "kind": "list.item_added",
             "record_key": "list:list-shopping/item:fake-item-1",
-            "seq": 3
+            "by": "person-1",
+            "at": 1700000003000,
+            "data": {
+              "list": "list-shopping",
+              "item": "fake-item-1",
+              "text": "eggs"
+            }
           }
-        ],
-        "log": "household"
+        ]
       }
     }
   },
@@ -403,10 +403,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.state",
       "id": 7,
       "body": {
-        "muted": false,
-        "notification_arrived": false,
         "state": "speaking",
-        "winding_down": false
+        "muted": false,
+        "winding_down": false,
+        "notification_arrived": false
       }
     }
   },
@@ -416,10 +416,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.text",
       "id": 8,
       "body": {
-        "append": "I've added",
-        "done": false,
+        "line": 2,
         "from": "assistant",
-        "line": 2
+        "append": "I've added",
+        "done": false
       }
     }
   },
@@ -429,10 +429,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.text",
       "id": 9,
       "body": {
-        "append": " eggs to",
-        "done": false,
+        "line": 2,
         "from": "assistant",
-        "line": 2
+        "append": " eggs to",
+        "done": false
       }
     }
   },
@@ -442,10 +442,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.text",
       "id": 10,
       "body": {
-        "append": " Shopping.",
-        "done": true,
+        "line": 2,
         "from": "assistant",
-        "line": 2
+        "append": " Shopping.",
+        "done": true
       }
     }
   },
@@ -455,10 +455,10 @@ export const referenceConversation: Step[] = [
       "type": "voice.state",
       "id": 11,
       "body": {
-        "muted": false,
-        "notification_arrived": false,
         "state": "idle",
-        "winding_down": false
+        "muted": false,
+        "winding_down": false,
+        "notification_arrived": false
       }
     }
   },
