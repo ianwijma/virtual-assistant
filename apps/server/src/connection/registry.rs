@@ -17,6 +17,8 @@ pub enum Command {
     Granted {
         /// The credential, device and person.
         message: Granted,
+        /// The invite code the device used, so a stale grant can give it back.
+        invite: Option<String>,
         /// The id of the message the grant answers.
         re: MessageId,
     },

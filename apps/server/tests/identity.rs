@@ -14,7 +14,7 @@ use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInEmail,
+    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
     WaitingForApproval,
 };
 use heem_protocol::sync::{Change, Events, Follow, Push, PushResult};
@@ -162,6 +162,47 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     let (denied, envelope) = device.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
+async fn wrong_codes_get_the_same_answers_for_known_and_unknown_addresses() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+
+    for address in ["stranger@example.org", "member@example.org"] {
+        let mut device = TestClient::connect(&server).await;
+        device.hello(None).await;
+        let _: CodeSent = device
+            .ask(&SignInEmail {
+                email: address.to_string(),
+            })
+            .await;
+        for _ in 0..4 {
+            device
+                .send(&SignInCode {
+                    email: address.to_string(),
+                    code: "000000".to_string(),
+                })
+                .await;
+            let (refused, _) = device.expect::<Refused>().await;
+            assert_eq!(refused.reason, RefusedReason::Wrong);
+        }
+        device
+            .send(&SignInCode {
+                email: address.to_string(),
+                code: "000000".to_string(),
+            })
+            .await;
+        let (refused, _) = device.expect::<Refused>().await;
+        assert_eq!(refused.reason, RefusedReason::TooManyTries);
+    }
 
     server.shutdown().await;
 }

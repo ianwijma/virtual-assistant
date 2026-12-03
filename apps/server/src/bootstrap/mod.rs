@@ -158,10 +158,9 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     ];
 
     if state.config.announce_on_mdns {
-        match state.identity.household_name() {
-            Ok(name) => state.announcer.announce(&name),
-            Err(error) => tracing::warn!("could not read the household's name: {error}"),
-        }
+        // The name is read under the announcer's mutex, like a rename, so this
+        // cannot overwrite a newer name.
+        state.announcer.rename(state.identity.clone()).await;
     }
 
     tracing::info!("HTTPS on {https_addr}, HTTP on {http_addr}");

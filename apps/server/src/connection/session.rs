@@ -36,9 +36,23 @@ use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::pairing::WaitingRequest;
+use crate::pairing::codes::VALID_MS;
 
 /// How many wrong invite codes one connection may try.
 const MAX_INVITE_TRIES: u32 = 5;
+
+/// How many wrong sign-in codes one attempt may give.
+const MAX_CODE_TRIES: u32 = 5;
+
+/// One pairing attempt by email: when `signin.email` came and how the codes went.
+/// The same for every address, so the answers tell nothing about the address.
+struct SignInAttempt {
+    email: String,
+    started_at: i64,
+    wrong_tries: u32,
+    /// Set once the attempt ran out: every later code is refused with this.
+    locked: Option<RefusedReason>,
+}
 
 /// The device a connection is, once it is a registered device.
 struct Principal {
@@ -62,6 +76,7 @@ pub struct Session {
     confirmed_email: Option<String>,
     invite: Option<String>,
     wrong_invites: u32,
+    sign_in_attempt: Option<SignInAttempt>,
     waiting_device: Option<DeviceId>,
     sync: Option<SyncSession>,
 }
@@ -86,6 +101,7 @@ impl Session {
             confirmed_email: None,
             invite: None,
             wrong_invites: 0,
+            sign_in_attempt: None,
             waiting_device: None,
             sync: None,
         }
@@ -148,14 +164,18 @@ impl Session {
     /// Handle a command from the rest of the server.
     pub async fn command(&mut self, command: Command) {
         let result = match command {
-            Command::Granted { message, re } => {
+            Command::Granted {
+                message,
+                invite,
+                re,
+            } => {
                 // Only the connection that waits as this device may become it.
                 if self.waiting_device.as_ref() != Some(&message.device) {
+                    // A stale grant: revoke the device and give the invite its use back.
                     let _held = self.state.write_lock.clone().lock_owned().await;
                     self.state
                         .identity
-                        .revoke_device(&message.device)
-                        .map(|_| ())
+                        .undo_device_with_invite(&message.device, invite.as_deref())
                 } else {
                     self.waiting_device = None;
                     self.become_device(message.device.clone(), message.person.clone());
@@ -538,6 +558,12 @@ impl Session {
         self.confirmed_email = None;
         self.invite = None;
         let email = normalize_email(&email.email);
+        self.sign_in_attempt = Some(SignInAttempt {
+            email: email.clone(),
+            started_at: self.state.clock.now().0,
+            wrong_tries: 0,
+            locked: None,
+        });
         if !self.state.identity.has_admin()? {
             // Set-up: a code goes to any address, and a failing mail is told.
             let Some(account) = self.mail_account() else {
@@ -597,9 +623,10 @@ impl Session {
                 None => tracing::warn!("a sign-in code could not be mailed: no mail account"),
             }
         } else {
-            // An unknown address gets a code too, which is never mailed, so that
-            // the answers to `signin.code` are the same as for a known one.
-            self.state.sign_in_codes.issue_unknown(&email);
+            // No code for this address, and an old one must not work any more.
+            // The answers to `signin.code` come from the connection, so they are
+            // the same as for a known address.
+            self.state.sign_in_codes.forget(&email);
         }
         self.reply(re, &CodeSent {});
         Ok(())
@@ -614,7 +641,38 @@ impl Session {
         let email = normalize_email(&code.email);
         let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
-        if let Err(reason) = self.state.sign_in_codes.check(&email, &code.code) {
+        let now = self.state.clock.now().0;
+        // A code needs an earlier `signin.email` for the same address on this connection.
+        let Some(attempt) = self
+            .sign_in_attempt
+            .as_mut()
+            .filter(|attempt| attempt.email == email)
+        else {
+            self.reply(
+                re,
+                &Refused {
+                    reason: RefusedReason::Wrong,
+                },
+            );
+            return Ok(());
+        };
+        let reason = if let Some(reason) = attempt.locked {
+            Some(reason)
+        } else if self.state.sign_in_codes.check(&email, &code.code) {
+            None
+        } else if now - attempt.started_at > VALID_MS {
+            attempt.locked = Some(RefusedReason::Expired);
+            attempt.locked
+        } else {
+            attempt.wrong_tries += 1;
+            if attempt.wrong_tries >= MAX_CODE_TRIES {
+                attempt.locked = Some(RefusedReason::TooManyTries);
+                attempt.locked
+            } else {
+                Some(RefusedReason::Wrong)
+            }
+        };
+        if let Some(reason) = reason {
             self.reply(re, &Refused { reason });
             return Ok(());
         }
@@ -793,7 +851,19 @@ impl Session {
                     return Ok(());
                 }
             };
-            self.state.waiting_devices.remove(&approve.device);
+            // The device may have cancelled its request in the meantime: then
+            // nobody waits as it, and the registration (and the invite use) is undone.
+            if credential.is_some() && self.state.waiting_devices.remove(&approve.device).is_none()
+            {
+                self.state
+                    .identity
+                    .undo_device_with_invite(&request.device, request.invite.as_deref())?;
+                self.deny(re, "the device is no longer waiting");
+                return Ok(());
+            }
+            if credential.is_none() {
+                self.state.waiting_devices.remove(&approve.device);
+            }
             (request, credential)
         };
         let Some(credential) = credential else {
@@ -811,6 +881,7 @@ impl Session {
                 device: request.device.clone(),
                 person: None,
             },
+            invite: request.invite.clone(),
             re: request.register_message,
         });
         if sent.is_err() {
@@ -934,8 +1005,11 @@ impl Session {
         let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
             return Ok(());
         };
-        self.state.device_invites.withdraw(&withdraw.code)?;
-        self.reply(re, &DeviceDone {});
+        if self.state.device_invites.withdraw(&withdraw.code)? {
+            self.reply(re, &DeviceDone {});
+        } else {
+            self.deny(re, "there is no such invite, or it is withdrawn already");
+        }
         Ok(())
     }
 
