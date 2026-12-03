@@ -26,12 +26,14 @@ use heem_protocol::signin::{
     SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Follow, Push, ReadTo};
+use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::registry::{Command, ConnectionId};
+use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
+use crate::conversation::TurnOrigin;
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -81,6 +83,34 @@ pub struct Session {
     /// A grant answered but not yet confirmed written: the device and its invite.
     pending_grant: Option<(DeviceId, Option<String>)>,
     sync: Option<SyncSession>,
+    /// The typed turns still to run, taken in order by one task. Made on the first one.
+    turns: Option<TurnTask>,
+}
+
+/// How many typed turns of one connection may wait; more are ignored.
+const MAX_WAITING_TYPED_TURNS: usize = 8;
+
+/// A typed turn waiting its turn: what arrived and from which device. The actor
+/// is built when the turn runs.
+struct PendingTurn {
+    device: DeviceId,
+    person: Option<PersonId>,
+    capabilities: Capabilities,
+    typed: Typed,
+    sink: Arc<ConnectionSink>,
+}
+
+/// The queue of typed turns and the task that runs them. The task stops when
+/// this is dropped.
+struct TurnTask {
+    queue: tokio::sync::mpsc::Sender<PendingTurn>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for TurnTask {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 
 impl Session {
@@ -107,6 +137,7 @@ impl Session {
             waiting_device: None,
             pending_grant: None,
             sync: None,
+            turns: None,
         }
     }
 
@@ -123,6 +154,8 @@ impl Session {
     /// The connection ended: forget its request to join, if it had one, and undo
     /// a grant whose `signin.granted` never reached the socket.
     pub async fn ended(&mut self) {
+        // Dropping the task stops the running turn and the queued ones.
+        self.turns = None;
         self.cancel_waiting();
         if let Some((device, invite)) = self.pending_grant.take() {
             self.principal = None;
@@ -226,6 +259,11 @@ impl Session {
                     self.reply(re, &Refused { reason });
                     self.closing = true;
                 }
+                Ok(())
+            }
+            Command::Send(mut envelope) => {
+                envelope.id = self.ids.next();
+                self.outgoing.push(envelope);
                 Ok(())
             }
             Command::Wake => self.send_new_events().await,
@@ -346,9 +384,65 @@ impl Session {
                     }
                 }
             }
+            Typed::TYPE => {
+                if let Some(Ok(typed)) = envelope.decode::<Typed>() {
+                    self.on_typed(re, &typed)?;
+                }
+            }
             // A message type this server does not know is ignored.
             _ => {}
         }
+        Ok(())
+    }
+
+    /// Start a typed turn. It runs in its own task, so the reply streams and the
+    /// connection keeps reading.
+    fn on_typed(&mut self, re: MessageId, typed: &Typed) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            self.deny(re, NOT_SIGNED_IN);
+            return Ok(());
+        };
+        let sink = Arc::new(ConnectionSink::new(
+            self.commands.clone(),
+            self.state.connections.clone(),
+        ));
+        let pending = PendingTurn {
+            device: principal.device.clone(),
+            person: principal.person.clone(),
+            capabilities: self.capabilities.clone(),
+            typed: typed.clone(),
+            sink,
+        };
+        // One task per connection takes the turns one by one, so they are
+        // answered in the order they were typed.
+        let turns = self.turns.get_or_insert_with(|| {
+            let (queue, mut waiting) =
+                tokio::sync::mpsc::channel::<PendingTurn>(MAX_WAITING_TYPED_TURNS);
+            let state = self.state.clone();
+            let task = tokio::spawn(async move {
+                while let Some(turn) = waiting.recv().await {
+                    // Who acts is decided now, not when the turn was typed.
+                    let allowed = matches!(state.identity.device_by_id(&turn.device), Ok(Some(_)));
+                    let Ok(actor) = state.identity.actor(&turn.device, turn.person.as_ref()) else {
+                        continue;
+                    };
+                    if !allowed {
+                        continue;
+                    }
+                    let origin = TurnOrigin {
+                        actor,
+                        capabilities: turn.capabilities,
+                    };
+                    state
+                        .conversations
+                        .typed(origin, turn.typed, turn.sink)
+                        .await;
+                }
+            });
+            TurnTask { queue, task }
+        });
+        // A full queue ignores the message.
+        let _ = turns.queue.try_send(pending);
         Ok(())
     }
 

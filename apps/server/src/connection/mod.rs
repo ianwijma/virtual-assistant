@@ -12,7 +12,7 @@ use heem_protocol::signin::Granted;
 use heem_protocol::{Envelope, Message as ProtocolMessage};
 use tokio::sync::mpsc;
 
-pub use registry::{Command, ConnectionId, Registry};
+pub use registry::{Command, ConnectionId, ConnectionSink, Registry};
 use session::Session;
 
 use crate::bootstrap::AppState;
