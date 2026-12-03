@@ -599,7 +599,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The pane is 384 wide (320 compact)** and thick glass, inset 12 from the
   edges on a phone.
 - **The welcome counts among the dots of the steps:** it is the first of
-  five.
+  five on a new device, and the first of six on the first-run set-up of a
+  server, where the AI provider and speech each have a pane.
 - **The step dots become a shared component** of `packages/ui`, made in a
   small pull request by the owner of `packages/ui`. Until then the
   desktop client draws its own dots in `apps/client/src/setup`.

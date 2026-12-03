@@ -17,7 +17,10 @@ device. A household can have several, each a distinct character.
 | Scope | The whole household, or one person |
 
 - **There is a default household assistant.** First-run setup creates
-  it, with the butterfly as its figure. It is used by everyone and on every device, personal devices
+  it, with the butterfly as its figure and the name "Heem", which an admin
+  can change later. It is made when the AI provider pane of the set-up is
+  saved, with the `setup.ai_provider` message; the model is left empty
+  until the AI providers thread settles each provider's default. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
   starting point, with every module switched on. It can be
   removed, provided other assistants cover what it did, such as answering
@@ -187,17 +190,6 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
-- What is the default assistant called when set-up makes it? S6 uses the
-  placeholder "Heem".
-  Suggested answer: "Heem", which an admin can change later.
-- Which model does each AI provider start with when set-up makes the
-  default assistant? S6 leaves the field empty.
-  Suggested answer: leave it empty until the AI providers thread settles
-  the default for each provider.
-- When is the default assistant made in the first-run set-up? See [the
-  admin panel](../clients/web-admin.md#open-questions).
-  Suggested answer: a new `setup.ai_provider` message, whose save makes
-  the default assistant on the server.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

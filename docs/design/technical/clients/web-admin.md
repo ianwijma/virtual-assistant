@@ -139,13 +139,19 @@ starts the setup. It creates the first admin, names the household, and
 sets the mail account for sign-in codes, the AI provider and speech.
 
 The setup opens with a welcome, in which the figure of the default
-household assistant says "Hello". Around it the greeting is shown in a
+household assistant says "Hello": the real butterfly figure, playing its
+wave in a loop, on a canvas that holds only the butterfly. The welcome
+may grow taller for it. Until the figure package stands it shows a
+placeholder; see [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
-is offered in. The language is chosen on the welcome. On the first-run
+is offered in. The language is chosen on the welcome; it offers English
+only until translations exist. On the first-run
 setup it sets the household's language: the start for the interface on
 every device, and the language of the default assistant. On a later
 device's setup it sets that device's interface language only. Each step is then
-one pane, with the steps shown on top. The same panes set up every new
+one pane, with the steps shown on top. The first-run set-up has six
+steps, each its own pane: the welcome, the mail account, the first
+admin's code, the household, the AI provider and speech. The same panes set up every new
 phone, tablet or desktop that joins the household, in five short steps: a
 welcome, finding the home server, personal or household, signing in with
 an email address and a code or an invite code, and a last pane for its
@@ -166,6 +172,10 @@ messages. They are listed in
   carries the household's name and the language chosen on the welcome;
   the server keeps the language as the household's interface language.
   Until the household is named, the server calls it "Heem".
+- The AI provider pane sends `setup.ai_provider`. Its save makes the
+  default household assistant on the server. See
+  [assistants](../voice/assistants.md). The message is added to the
+  protocol in a small pull request of its own.
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
@@ -201,13 +211,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
-- Reading: "AI provider and speech" is one pane of the first-run set-up,
-  so the five dots are welcome, mail, code, household, and AI provider
-  with speech.
-- Which languages does the welcome offer for the choice of language? No
-  list is decided; S6 offers English only.
-  Suggested answer: English only until translations exist.
-- When is the default assistant made in the first-run set-up? There is no
-  message for it; the mock makes it on the last Continue.
-  Suggested answer: a new `setup.ai_provider` message, whose save makes
-  the default assistant on the server.
+- Reading: the canvas of the waving butterfly on the welcome holds only
+  the butterfly, and S7 puts it there once the figure stands. See [the
+  visual design](../../visual/admin-panel.md#open-questions).

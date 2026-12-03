@@ -163,32 +163,19 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
-19. What is the default assistant called when set-up makes it? S6 uses
-    the placeholder "Heem".
-    Suggested answer: "Heem", which an admin can change later.
-    (from 2. Next, S6 Admin panel) [assistants]
+19. Reading: "the canvas for it can be just the butterfly" means the
+    canvas of the waving butterfly on the first-run welcome holds only the
+    butterfly, with no background or frame of its own.
+    [visual admin panel], [admin panel]
 
-20. Which model does each AI provider start with when set-up makes the
-    default assistant? S6 leaves the field empty.
-    Suggested answer: leave it empty until the AI providers thread settles
-    the default for each provider.
-    (from 2. Next, S6 Admin panel) [assistants]
-
-21. Reading: "AI provider and speech" is one pane of the first-run set-up,
-    so the five dots are welcome, mail, code, household, and AI provider
-    with speech. (Decision 679 already counts the welcome as the first of
-    five.) [visual admin panel], [admin panel]
-
-22. Which languages does the welcome offer for the choice of language? No
-    list is decided; S6 offers English only.
-    Suggested answer: English only until translations exist.
-    (from 2. Next, S6 Admin panel) [admin panel]
-
-23. When is the default assistant made in the first-run set-up? There is
-    no message for it; the mock makes it on the last Continue.
-    Suggested answer: a new `setup.ai_provider` message, whose save makes
-    the default assistant on the server.
-    (from 2. Next, S6 Admin panel) [admin panel], [assistants]
+20. Reading: "update the S7 points that we update the default figure
+    during the set-up phase" means S7 gets a point: once the figure
+    stands, it replaces the placeholder on the first-run welcome with the
+    butterfly waving in a loop, in a small pull request in S6's folder
+    `apps/web-admin/src/setup`. The butterfly's wave is built as a one-shot
+    gesture today (`loops = false` in `figures/butterfly/figure.toml`), so
+    S7 also makes it play in a loop there.
+    [visual admin panel], [packages]
 
 ## 1. Now
 

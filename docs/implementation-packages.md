@@ -427,6 +427,7 @@ A building thread.
 - The `figure` crate: reading a package, the animation layers, built for the browser too.
 - The view in TypeScript with three.js, first on a fake pose.
 - The built figure files, packaged.
+- Once the figure stands: the butterfly on the welcome of the first-run set-up, in place of S6's placeholder, waving in a loop on a canvas that holds only the butterfly; the welcome grows taller. The welcome lives in S6's folder `apps/web-admin/src/setup`, so this is a small pull request there.
 
 Owns: `crates/figure`, `packages/figure-view`.
 
