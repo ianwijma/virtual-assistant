@@ -23,7 +23,7 @@ export function normaliseValue(
   if (!(step > 0)) return clamped;
   // Count in steps with a small epsilon, so 0.3 / 0.1 is 3 and not 2.99999.
   const epsilon = 1e-9;
-  const count = Math.round((clamped - min) / step);
+  const count = Math.round((clamped - min) / step + epsilon);
   // Rounding up may pass the end: the last whole step is the highest value.
   const lastCount = Math.floor((max - min) / step + epsilon);
   const steps = Math.min(count, lastCount);

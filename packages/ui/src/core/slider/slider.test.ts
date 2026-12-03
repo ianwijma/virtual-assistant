@@ -26,6 +26,11 @@ describe("normaliseValue", () => {
     expect(normaliseValue(0.7, 0.1, 0.7, 0.2)).toBe(0.7);
   });
 
+  it("rounds a half step up through float noise", () => {
+    expect(normaliseValue(0.15, 0, 1, 0.1)).toBe(0.2);
+    expect(normaliseValue(-0.05, -1, 1, 0.1)).toBeCloseTo(0, 10);
+  });
+
   it("is min for an empty range", () => {
     expect(normaliseValue(9, 4, 4, 1)).toBe(4);
   });
