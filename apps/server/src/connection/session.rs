@@ -505,7 +505,7 @@ impl Session {
         household: SetupHousehold,
     ) -> Result<(), PortError> {
         let lock = self.state.write_lock.clone();
-        let name = {
+        {
             let _held = lock.lock().await;
             if !self.setup_open().await? {
                 self.refuse_setup(re);
@@ -513,11 +513,14 @@ impl Session {
             }
             let name = household.household_name.trim().to_string();
             self.state.identity.set_household_name(&name)?;
-            name
-        };
-        // The announcement is made after the lock is released.
+        }
+        // The announcement is made after the lock is released, under the name
+        // that is stored at that moment.
         if self.state.config.announce_on_mdns {
-            self.state.announcer.rename(name).await;
+            self.state
+                .announcer
+                .rename(self.state.identity.clone())
+                .await;
         }
         self.reply(re, &SetupSaved {});
         Ok(())
@@ -764,12 +767,13 @@ impl Session {
             let Some(_held) = self.lock_allowed(re, "devices", Owner::Household).await? else {
                 return Ok(());
             };
-            let Some(request) = self.state.waiting_devices.remove(&approve.device) else {
+            // The request stays in the list until the registration has worked.
+            let Some(request) = self.state.waiting_devices.get(&approve.device) else {
                 self.deny(re, "that device is not waiting for approval");
                 return Ok(());
             };
             // The invite is checked again, counted and the device stored in one transaction.
-            let credential = self.state.identity.register_device_with_invite(
+            let registered = self.state.identity.register_device_with_invite(
                 NewDevice {
                     id: request.device.clone(),
                     kind: DeviceKind::Household,
@@ -779,7 +783,17 @@ impl Session {
                     capabilities: request.capabilities.clone(),
                 },
                 request.invite.as_deref(),
-            )?;
+            );
+            let credential = match registered {
+                Ok(credential) => credential,
+                Err(error) => {
+                    // The device keeps waiting, so the admin can try again.
+                    tracing::warn!("a device could not be approved: {error}");
+                    self.deny(re, "the device could not be registered, try again");
+                    return Ok(());
+                }
+            };
+            self.state.waiting_devices.remove(&approve.device);
             (request, credential)
         };
         let Some(credential) = credential else {

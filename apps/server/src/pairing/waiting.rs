@@ -50,6 +50,11 @@ impl WaitingDevices {
             .insert(request.device.clone(), request);
     }
 
+    /// A copy of a request, when it is waiting. It stays in the list.
+    pub fn get(&self, device: &DeviceId) -> Option<WaitingRequest> {
+        self.requests.lock().unwrap().get(device).cloned()
+    }
+
     /// Take a request out, when it is waiting.
     pub fn remove(&self, device: &DeviceId) -> Option<WaitingRequest> {
         self.requests.lock().unwrap().remove(device)

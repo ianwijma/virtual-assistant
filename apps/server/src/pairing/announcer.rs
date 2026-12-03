@@ -2,6 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
+use crate::identity::Identity;
+
 use super::announce::{MdnsAnnouncement, announce};
 
 /// Owns the running announcement. Clones share it.
@@ -25,6 +27,10 @@ impl Announcer {
     /// Announce the server under a household name, in place of an earlier announcement.
     pub fn announce(&self, household_name: &str) {
         let mut current = self.current.lock().unwrap();
+        self.replace(&mut current, household_name);
+    }
+
+    fn replace(&self, current: &mut Option<MdnsAnnouncement>, household_name: &str) {
         if let Some(old) = current.take() {
             old.stop();
         }
@@ -38,10 +44,19 @@ impl Announcer {
         }
     }
 
-    /// Announce under a new name without blocking the caller's task.
-    pub async fn rename(&self, household_name: String) {
+    /// Announce under the household's current name, without blocking the
+    /// caller's task. The name is read while the announcements are held, so
+    /// the last one applied always carries the newest name.
+    pub async fn rename(&self, identity: Identity) {
         let announcer = self.clone();
-        let _ = tokio::task::spawn_blocking(move || announcer.announce(&household_name)).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            let mut current = announcer.current.lock().unwrap();
+            match identity.household_name() {
+                Ok(name) => announcer.replace(&mut current, &name),
+                Err(error) => tracing::warn!("could not read the household name: {error}"),
+            }
+        })
+        .await;
     }
 
     /// Withdraw the announcement.
