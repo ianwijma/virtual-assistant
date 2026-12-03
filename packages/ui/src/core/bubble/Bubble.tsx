@@ -110,11 +110,19 @@ function Words({
   useEffect(() => {
     if (!started) return;
     if (heard < count) {
-      const timer = setTimeout(() => setHeard(heard + 1), wordMs);
+      // The first word shows at once; the others follow one word step apart.
+      const timer = setTimeout(
+        () => setHeard(heard + 1),
+        heard === 0 ? 0 : wordMs,
+      );
       return () => clearTimeout(timer);
     }
-    setSettled(true);
-    const timer = setTimeout(() => done.current(), settleMs);
+    // The earlier words settle one word step plus the settle delay after the
+    // last word shows.
+    const timer = setTimeout(() => {
+      setSettled(true);
+      done.current();
+    }, wordMs + settleMs);
     return () => clearTimeout(timer);
   }, [started, heard, count]);
   return (
@@ -211,7 +219,13 @@ export function Bubble({
       node.style.overflow = "";
       setGrown(true);
     });
-    return () => run.stop();
+    return () => {
+      // A stopped animation never resolves, so clear the sizes here too.
+      run.stop();
+      node.style.width = "";
+      node.style.height = "";
+      node.style.overflow = "";
+    };
   }, [phase]);
 
   const answer = plainText(children);

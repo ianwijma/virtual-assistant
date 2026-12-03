@@ -70,6 +70,10 @@ const actionKeys = [
   "aria-haspopup",
   "aria-pressed",
   "aria-current",
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-disabled",
+  "aria-keyshortcuts",
 ] as const;
 
 /** The ARIA attributes that describe what a touchable row does. */
