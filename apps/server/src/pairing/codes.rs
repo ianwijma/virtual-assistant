@@ -48,15 +48,16 @@ impl SignInCodes {
         }
     }
 
-    /// Make a new code for an address. It replaces an earlier one. Every expired
-    /// entry (locked ones too) is dropped first. `None` when the map is still full
-    /// after that, or the address is too long: no code is made.
+    /// [`Self::issue_numbered`] without the issuance number, for tests.
     #[cfg(test)]
     pub fn issue(&self, email: &str) -> Option<String> {
         self.issue_numbered(email).map(|(code, _)| code)
     }
 
-    /// [`Self::issue`], with the issuance number that [`Self::forget_code`] compares.
+    /// Make a new code for an address. It replaces an earlier one. Every expired
+    /// entry (locked ones too) is dropped first. `None` when the map is still full
+    /// after that, or the address is too long: no code is made. The number names
+    /// this issuance, for [`Self::forget_code`].
     pub fn issue_numbered(&self, email: &str) -> Option<(String, u64)> {
         if email.len() > MAX_ADDRESS_LEN {
             return None;
