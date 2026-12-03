@@ -1,5 +1,6 @@
-import { HeemIconProvider, Plus } from "@heem/assets/icons";
+import { Plus } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { StoryGrid } from "../story/StoryGrid";
 import { Button } from "./Button";
 
 const meta: Meta<typeof Button> = { title: "Core/Button", component: Button };
@@ -53,39 +54,22 @@ export const Disabled: Story = {
   ),
 };
 
-const cells = [
-  { name: "Light, roomy", classes: "light" },
-  { name: "Light, compact", classes: "light compact" },
-  { name: "Dark, roomy", classes: "dark" },
-  { name: "Dark, compact", classes: "dark compact" },
-];
-
 // Ignores the toolbar: each cell sets its own scheme and density.
 export const LightAndDarkBothDensities: Story = {
   name: "Light and dark, both densities",
   parameters: { ownScheme: true },
   render: () => (
-    <div className="grid grid-cols-2 gap-4">
-      {cells.map((cell) => (
-        <div
-          key={cell.name}
-          className={`${cell.classes} rounded-md border border-line bg-bg p-4 text-text`}
-        >
-          <HeemIconProvider small>
-            <p className="type-caption mb-3 text-text-2">{cell.name}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button kind="primary">Save</Button>
-              <Button>Snooze</Button>
-              <Button kind="quiet">Cancel</Button>
-              <Button kind="danger">Remove</Button>
-              <Button kind="primary" icon={<Plus />}>
-                Add
-              </Button>
-              <Button disabled>Off</Button>
-            </div>
-          </HeemIconProvider>
-        </div>
-      ))}
-    </div>
+    <StoryGrid>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button kind="primary">Save</Button>
+        <Button>Snooze</Button>
+        <Button kind="quiet">Cancel</Button>
+        <Button kind="danger">Remove</Button>
+        <Button kind="primary" icon={<Plus />}>
+          Add
+        </Button>
+        <Button disabled>Off</Button>
+      </div>
+    </StoryGrid>
   ),
 };

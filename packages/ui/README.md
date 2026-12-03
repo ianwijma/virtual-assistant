@@ -6,9 +6,7 @@ screens from these components.
 - `src/styles.css` is the one style entry: Tailwind, the generated
   tokens, the Tailwind theme and the bundled fonts.
 - `src/motion.ts` gives the timings of the motion tokens to Motion.
-- `src/button` holds the first component. The package "S5 Core
-  components" builds the 25 core components in `src/core` and moves it
-  there.
+- `src/core` holds the 25 core components, one folder each.
 
 ## Storybook
 

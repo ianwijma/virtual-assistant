@@ -1,7 +1,6 @@
-// Later, package S5 builds all the core components in `src/core` and moves this file there.
 import { type HTMLMotionProps, motion } from "motion/react";
 import type { ReactNode } from "react";
-import { useMotionTokens } from "../motion";
+import { useMotionTokens } from "../../motion";
 
 export type ButtonKind = "default" | "primary" | "quiet" | "danger";
 export type ButtonSize = "small" | "regular" | "large";
