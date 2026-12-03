@@ -1,10 +1,13 @@
 use futures::StreamExt;
-use heem_protocol::audio::AudioFrame;
+use heem_protocol::audio::{AudioFrame, FRAME_MS};
 
-use crate::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use crate::ports::text_to_speech::{
+    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice, WordTime,
+};
 use crate::ports::{PortError, Stream, boxed};
 
-/// A [`TextToSpeech`] that gives one silent frame per word, marked with the clause id.
+/// A [`TextToSpeech`] that gives one silent frame per word, marked with the clause id,
+/// and the word times that go with those frames.
 #[derive(Default)]
 pub struct FakeTextToSpeech;
 
@@ -23,10 +26,29 @@ impl TextToSpeech for FakeTextToSpeech {
         _voice: Voice,
         clauses: Stream<'static, Clause>,
     ) -> Result<Stream<'static, SpeechChunk>, PortError> {
-        Ok(boxed(clauses.map(|clause| SpeechChunk {
-            clause: clause.id,
-            frames: vec![AudioFrame::silence(); clause.text.split_whitespace().count()],
-            last: true,
+        Ok(boxed(clauses.map(|clause| {
+            let words: Vec<WordTime> = clause
+                .text
+                .split_whitespace()
+                .zip((0..).step_by(FRAME_MS as usize))
+                .map(|(word, start_ms)| {
+                    let text_start = word.as_ptr() as usize - clause.text.as_ptr() as usize;
+                    WordTime {
+                        text_start,
+                        text_end: text_start + word.len(),
+                        start_ms,
+                    }
+                })
+                .collect();
+            SpeechChunk {
+                clause: clause.id,
+                frames: vec![AudioFrame::silence(); words.len()],
+                last: true,
+                timings: Some(ClauseTimings {
+                    words,
+                    source: TimingSource::Voice,
+                }),
+            }
         })))
     }
 }

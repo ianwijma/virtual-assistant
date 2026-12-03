@@ -281,6 +281,11 @@ fn text_to_speech_chunks_carry_clause_id() {
             .await;
         assert_eq!(chunks[0].clause, 7);
         assert_eq!(chunks[0].frames.len(), 2);
+        let second = &chunks[0].timings.as_ref().unwrap().words[1];
+        assert_eq!(
+            (second.text_start, second.text_end, second.start_ms),
+            (6, 11, 20)
+        );
     });
 }
 
