@@ -44,6 +44,8 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
         // A folder that others could write to may already hold keys they made.
         // It is made private first, so nobody can add a file after the check.
         if mode & 0o022 != 0 && std::fs::read_dir(path)?.next().is_some() {
+            // Put the mode back, so the next start refuses the folder again.
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode & 0o7777))?;
             return Err(io::Error::new(
                 io::ErrorKind::PermissionDenied,
                 format!(
@@ -86,6 +88,8 @@ mod tests {
         let full = tempfile::tempdir().unwrap();
         std::fs::write(full.path().join("server.key"), b"x").unwrap();
         std::fs::set_permissions(full.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(create_private_dir(full.path()).is_err());
+        // A second start refuses it too.
         assert!(create_private_dir(full.path()).is_err());
 
         let empty = tempfile::tempdir().unwrap();

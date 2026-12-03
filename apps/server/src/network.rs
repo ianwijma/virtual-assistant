@@ -22,7 +22,12 @@ pub fn mdns_host_name() -> String {
 /// Strip a trailing dot and then a trailing `.local` from a host name.
 fn normalize_host_name(raw: &str) -> String {
     let name = raw.strip_suffix('.').unwrap_or(raw);
-    name.strip_suffix(".local").unwrap_or(name).to_string()
+    // Host names do not tell upper from lower case.
+    let cut = name.len().saturating_sub(".local".len());
+    match name.get(cut..) {
+        Some(end) if end.eq_ignore_ascii_case(".local") => name[..cut].to_string(),
+        _ => name.to_string(),
+    }
 }
 
 /// Every address of the machine's network interfaces.
@@ -42,5 +47,6 @@ mod tests {
         assert_eq!(normalize_host_name("kitchen.local"), "kitchen");
         assert_eq!(normalize_host_name("kitchen.local."), "kitchen");
         assert_eq!(normalize_host_name("kitchen."), "kitchen");
+        assert_eq!(normalize_host_name("kitchen.LOCAL"), "kitchen");
     }
 }
