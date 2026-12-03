@@ -31,6 +31,8 @@ import { SetupPane } from "./Pane";
 
 const STEPS = 6;
 
+const PORT_PROBLEM = "The port must be between 1 and 65535.";
+
 // English is the only language at first, as in the device set-up.
 const LANGUAGES = [{ value: "en", label: "English" }];
 
@@ -212,6 +214,7 @@ function MailPane(props: {
   const [password, setPassword] = useState("");
   const [fromAddress, setFromAddress] = useState("");
   const action = useAction();
+  const portProblem = action.problem === PORT_PROBLEM;
 
   const submit = () =>
     action.run(async () => {
@@ -222,7 +225,7 @@ function MailPane(props: {
         portNumber < 1 ||
         portNumber > 65535
       ) {
-        throw new Error("The port must be between 1 and 65535.");
+        throw new Error(PORT_PROBLEM);
       }
       await saveMailAccount(props.bridge, {
         host,
@@ -253,6 +256,8 @@ function MailPane(props: {
           type="number"
           value={port}
           onValueChange={setPort}
+          error={portProblem}
+          message={portProblem ? action.problem : undefined}
         />
         <Select
           label="Security"
@@ -273,7 +278,7 @@ function MailPane(props: {
         type="email"
         value={fromAddress}
         onValueChange={setFromAddress}
-        message={action.problem || undefined}
+        message={portProblem ? undefined : action.problem || undefined}
       />
     </SetupPane>
   );

@@ -37,7 +37,7 @@ const DESTINATIONS = [
 ];
 
 const PHONE_QUERY = "(max-width: 599px)";
-const NARROW_QUERY = "(min-width: 600px) and (max-width: 999px)";
+const NARROW_QUERY = "(min-width: 600px) and (max-width: 1000px)";
 
 /** True while the media query matches. */
 function useMedia(queryText: string) {
@@ -160,7 +160,13 @@ export function Frame(props: { household: Household }) {
         className={`min-w-0 flex-col gap-4 p-6 ${showPage ? "flex" : "hidden"}`}
       >
         {phone ? (
-          <BackLink className="self-start" onClick={() => setLevel("list")}>
+          <BackLink
+            className="self-start"
+            onClick={() => {
+              setLevel("list");
+              setDeep(false);
+            }}
+          >
             Back
           </BackLink>
         ) : null}
