@@ -1,0 +1,150 @@
+import type { Pose } from "@heem/bridge";
+import init, { FigureHandle } from "#heem-figure-wasm";
+import { fakePose } from "./fake-pose";
+import { FigureView, type FigureViewOptions } from "./figure-view";
+
+/** The figure is drawn at most this often. */
+const MAX_FRAMES_PER_SECOND = 30;
+const MAX_FRAME_SECONDS = 0.1;
+
+export interface FigurePlayer {
+  readonly view: FigureView;
+  /** The states the package names, for example idle, listening, thinking. */
+  readonly stateNames: string[];
+  setState(name: string): void;
+  /** Play a sound; the mouth follows its loudness. A URL or encoded audio. */
+  speak(sound: string | ArrayBuffer): Promise<void>;
+  /** Drive the view with `fakePose` instead of the core. */
+  setFakePose(on: boolean): void;
+  dispose(): void;
+}
+
+/** Mix every channel of a decoded sound into one. */
+function mixToMono(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
+  const mono = new Float32Array(buffer.length);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let i = 0; i < samples.length; i++) mono[i] += samples[i];
+  }
+  if (buffer.numberOfChannels > 1) {
+    for (let i = 0; i < mono.length; i++) mono[i] /= buffer.numberOfChannels;
+  }
+  return mono;
+}
+
+/**
+ * Load the core and a figure package, and run the frame loop: the core's
+ * pose goes to the view, at most 30 times a second, paused while the page is
+ * hidden.
+ */
+export async function createFigurePlayer(
+  canvas: HTMLCanvasElement,
+  packageUrl: string,
+  options?: FigureViewOptions,
+): Promise<FigurePlayer> {
+  await init();
+  const response = await fetch(packageUrl);
+  if (!response.ok) {
+    throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
+  }
+  const packageBytes = new Uint8Array(await response.arrayBuffer());
+  const handle = new FigureHandle(
+    packageBytes,
+    Math.floor(Math.random() * 2 ** 32),
+  );
+  const view = new FigureView(canvas, options);
+  await view.load(handle.modelBytes());
+
+  let audioContext: AudioContext | null = null;
+  let source: AudioBufferSourceNode | null = null;
+  let speechStart = 0;
+  let speaking = false;
+  let fake = false;
+  let stopped = false;
+  let frameRequest = 0;
+  let lastFrameMs = -1;
+  let clockSeconds = 0;
+
+  const audioPosition = (): number => {
+    if (!speaking || !audioContext) return -1;
+    return (
+      audioContext.currentTime - speechStart - (audioContext.outputLatency || 0)
+    );
+  };
+
+  const frame = (nowMs: number) => {
+    if (stopped) return;
+    frameRequest = requestAnimationFrame(frame);
+    if (document.hidden) {
+      lastFrameMs = -1;
+      return;
+    }
+    if (
+      lastFrameMs >= 0 &&
+      nowMs - lastFrameMs < 1000 / MAX_FRAMES_PER_SECOND - 2
+    ) {
+      return;
+    }
+    const dt =
+      lastFrameMs < 0
+        ? 0
+        : Math.min(MAX_FRAME_SECONDS, (nowMs - lastFrameMs) / 1000);
+    lastFrameMs = nowMs;
+    clockSeconds += dt;
+    const pose: Pose = fake
+      ? fakePose(clockSeconds, view.restHipsPosition)
+      : JSON.parse(handle.step(dt, audioPosition()));
+    view.applyPose(pose);
+    view.update(dt);
+  };
+  frameRequest = requestAnimationFrame(frame);
+
+  const onResize = () => view.resize();
+  window.addEventListener("resize", onResize);
+
+  const endSpeech = () => {
+    speaking = false;
+    source = null;
+    handle.clearSpeech();
+  };
+
+  return {
+    view,
+    stateNames: handle.stateNames(),
+    setState: (name) => handle.setState(name),
+    setFakePose: (on) => {
+      fake = on;
+    },
+    async speak(sound) {
+      audioContext ??= new AudioContext();
+      const context = audioContext;
+      await context.resume();
+      const encoded =
+        typeof sound === "string"
+          ? await (await fetch(sound)).arrayBuffer()
+          : sound.slice(0);
+      const decoded = await context.decodeAudioData(encoded);
+      source?.stop();
+      handle.setSpeech(mixToMono(decoded), decoded.sampleRate);
+      const node = context.createBufferSource();
+      node.buffer = decoded;
+      node.connect(context.destination);
+      node.onended = () => {
+        if (source === node) endSpeech();
+      };
+      source = node;
+      speechStart = context.currentTime;
+      speaking = true;
+      node.start();
+    },
+    dispose() {
+      stopped = true;
+      cancelAnimationFrame(frameRequest);
+      window.removeEventListener("resize", onResize);
+      source?.stop();
+      void audioContext?.close();
+      view.dispose();
+      handle.free();
+    },
+  };
+}

@@ -115,6 +115,15 @@
     "packages/figure-view": {
       "name": "@heem/figure-view",
       "version": "0.0.0",
+      "dependencies": {
+        "@heem/bridge": "workspace:*",
+        "@pixiv/three-vrm": "catalog:",
+        "three": "catalog:",
+      },
+      "devDependencies": {
+        "@types/three": "catalog:",
+        "vite": "catalog:",
+      },
     },
     "packages/screens": {
       "name": "@heem/screens",

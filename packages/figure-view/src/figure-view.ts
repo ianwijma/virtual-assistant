@@ -1,0 +1,183 @@
+import type { Pose } from "@heem/bridge";
+import {
+  type VRM,
+  type VRMHumanBoneName,
+  VRMLoaderPlugin,
+  VRMUtils,
+} from "@pixiv/three-vrm";
+import {
+  Box3,
+  Color,
+  DirectionalLight,
+  HemisphereLight,
+  PerspectiveCamera,
+  Scene,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+const FOV = 28;
+/** Springs are stepped at a fixed rate, whatever the frame rate. */
+const SPRING_STEP_SECONDS = 1 / 60;
+/** Longest frame time that is simulated; a longer pause is cut short. */
+const MAX_FRAME_SECONDS = 0.1;
+
+export interface FigureViewOptions {
+  dark?: boolean;
+}
+
+/**
+ * Draws one VRM figure on a canvas: the scene (an even fill, a key light from
+ * above and in front, a camera framing the whole figure), the pose it is
+ * given, the springs and the look-at.
+ */
+export class FigureView {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.01, 100);
+  private readonly fill = new HemisphereLight(0xffffff, 0xd9dde6, 2.4);
+  private readonly key = new DirectionalLight(0xffffff, 1.7);
+  private readonly bounds = new Box3();
+  /** Where the hips stand in the model's rest pose, in metres. */
+  readonly restHipsPosition: [number, number, number] = [0, 0, 0];
+  private vrm: VRM | null = null;
+  private springTime = 0;
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    options: FigureViewOptions = {},
+  ) {
+    this.renderer = new WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+    });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.key.position.set(0.6, 1.6, 2.2);
+    this.scene.add(this.fill, this.key);
+    this.setDark(options.dark ?? false);
+    this.resize();
+  }
+
+  /** Lower and cooler light for the dark theme. */
+  setDark(dark: boolean) {
+    this.fill.color = new Color(dark ? 0x9fb0d6 : 0xffffff);
+    this.fill.groundColor = new Color(dark ? 0x5a6585 : 0xd9dde6);
+    this.fill.intensity = dark ? 1.5 : 2.4;
+    this.key.color = new Color(dark ? 0xc4d2ff : 0xffffff);
+    this.key.intensity = dark ? 1.1 : 1.7;
+  }
+
+  /** Load a .vrm file; a figure loaded before is removed. */
+  async load(modelBytes: Uint8Array): Promise<void> {
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+    const buffer = modelBytes.buffer.slice(
+      modelBytes.byteOffset,
+      modelBytes.byteOffset + modelBytes.byteLength,
+    ) as ArrayBuffer;
+    const gltf = await loader.parseAsync(buffer, "");
+    const vrm = gltf.userData.vrm as VRM | undefined;
+    if (!vrm) throw new Error("the model is not a VRM file");
+    this.removeFigure();
+    vrm.scene.traverse((node) => {
+      node.frustumCulled = false;
+    });
+    this.scene.add(vrm.scene);
+    this.vrm = vrm;
+    vrm.update(0);
+    vrm.humanoid
+      .getNormalizedBoneNode("hips")
+      ?.position.toArray(this.restHipsPosition);
+    vrm.scene.updateMatrixWorld(true);
+    this.bounds.setFromObject(vrm.scene, true);
+    this.resize();
+  }
+
+  /** Put the pose on the figure. Takes effect at the next `update`. */
+  applyPose(pose: Pose) {
+    const vrm = this.vrm;
+    if (!vrm) return;
+    for (const { bone, rotation } of pose.bones) {
+      const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
+      if (node) node.quaternion.fromArray(rotation);
+    }
+    const hips = vrm.humanoid.getNormalizedBoneNode("hips");
+    if (hips) hips.position.fromArray(pose.hips_position);
+    const expressions = vrm.expressionManager;
+    if (expressions) {
+      for (const { name, weight } of pose.expressions) {
+        expressions.setValue(name, weight);
+      }
+    }
+    if (vrm.lookAt) {
+      if (pose.look_at) {
+        vrm.lookAt.target = null;
+        vrm.lookAt.lookAt(new Vector3().fromArray(pose.look_at));
+      }
+    }
+  }
+
+  /** Step the figure's springs and constraints, then draw. */
+  update(dt: number) {
+    const vrm = this.vrm;
+    if (vrm) {
+      vrm.humanoid.update();
+      vrm.lookAt?.update(dt);
+      vrm.expressionManager?.update();
+      vrm.nodeConstraintManager?.update();
+      this.springTime += Math.min(dt, MAX_FRAME_SECONDS);
+      while (this.springTime >= SPRING_STEP_SECONDS) {
+        vrm.springBoneManager?.update(SPRING_STEP_SECONDS);
+        this.springTime -= SPRING_STEP_SECONDS;
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Match the canvas to its size on the page and frame the figure again. */
+  resize() {
+    const width = Math.max(1, this.canvas.clientWidth);
+    const height = Math.max(1, this.canvas.clientHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height, false);
+    this.frame(width / height);
+  }
+
+  dispose() {
+    this.removeFigure();
+    this.renderer.dispose();
+  }
+
+  /** Aim the camera so the whole figure fits an area of this aspect. */
+  private frame(aspect: number) {
+    this.camera.aspect = aspect;
+    if (!this.bounds.isEmpty()) {
+      const size = this.bounds.getSize(new Vector3());
+      const center = this.bounds.getCenter(new Vector3());
+      const tan = Math.tan((FOV / 2) * (Math.PI / 180));
+      const distance =
+        Math.max(size.y / 2 / tan, size.x / 2 / (tan * aspect)) * 1.12 +
+        size.z / 2;
+      this.camera.near = Math.max(0.01, distance - size.z * 2);
+      this.camera.far = distance + size.z * 4;
+      this.camera.position.set(
+        center.x,
+        center.y + size.y * 0.02,
+        center.z + distance,
+      );
+      this.camera.lookAt(center);
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  private removeFigure() {
+    if (!this.vrm) return;
+    this.scene.remove(this.vrm.scene);
+    VRMUtils.deepDispose(this.vrm.scene);
+    this.vrm = null;
+    this.bounds.makeEmpty();
+  }
+}
