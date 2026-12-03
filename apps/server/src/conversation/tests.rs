@@ -103,14 +103,13 @@ async fn a_persons_assistant_answers_only_that_person_unless_shared() {
         .await;
     assert!(ai.requests().is_empty());
     assert_eq!(
-        seen(&sink)
-            .into_iter()
-            .filter_map(|s| match s {
-                Seen::State(state) => Some(state),
-                Seen::Text(..) => None,
-            })
-            .collect::<Vec<_>>(),
-        vec![DeviceState::Refusing, DeviceState::Idle]
+        seen(&sink),
+        vec![
+            text(1, Speaker::Typed, "Hi", true),
+            Seen::State(DeviceState::Refusing),
+            text(2, Speaker::Assistant, NOT_SHARED_SENTENCE, true),
+            Seen::State(DeviceState::Idle),
+        ]
     );
 
     let sink = Arc::new(Collect::default());
@@ -211,4 +210,84 @@ async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
         .unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].text, "eggs");
+}
+
+/// Run one typed turn against a scripted provider, and return what the device saw.
+async fn run_scripted(script: Vec<Vec<AiEvent>>) -> Vec<Seen> {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let assistant = assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(
+            TurnOrigin {
+                actor: Actor {
+                    device: DeviceId("device-1".to_string()),
+                    person: Some(PersonId("person-1".to_string())),
+                    role: Some(Role::Admin),
+                },
+                capabilities: Capabilities::default(),
+            },
+            Typed {
+                assistant: assistant.id,
+                text: "Hi".to_string(),
+            },
+            sink.clone(),
+        )
+        .await;
+    seen(&sink)
+}
+
+#[tokio::test]
+async fn a_failure_after_part_of_the_answer_adds_the_sentence_to_that_line() {
+    let seen = run_scripted(vec![vec![
+        AiEvent::Text("Sure, I'll add".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Error("boom".to_string()),
+        },
+    ]])
+    .await;
+    assert_eq!(
+        seen,
+        vec![
+            text(1, Speaker::Typed, "Hi", true),
+            Seen::State(DeviceState::Thinking),
+            Seen::State(DeviceState::Speaking),
+            text(2, Speaker::Assistant, "Sure, I'll add", false),
+            text(2, Speaker::Assistant, " Sorry, something went wrong.", true),
+            Seen::State(DeviceState::Idle),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_answer_without_words_is_a_failure() {
+    let seen = run_scripted(vec![vec![AiEvent::Done {
+        stop: StopReason::Finished,
+    }]])
+    .await;
+    assert_eq!(
+        seen,
+        vec![
+            text(1, Speaker::Typed, "Hi", true),
+            Seen::State(DeviceState::Thinking),
+            Seen::State(DeviceState::Speaking),
+            text(2, Speaker::Assistant, FAILED_SENTENCE, true),
+            Seen::State(DeviceState::Idle),
+        ]
+    );
 }

@@ -16,6 +16,8 @@ pub(super) struct Output {
     speaking: bool,
     /// The newest piece, not sent yet.
     held: Option<String>,
+    /// All the words sent on the assistant's line so far.
+    said: String,
 }
 
 impl Output {
@@ -26,6 +28,7 @@ impl Output {
             assistant_line: 2,
             speaking: false,
             held: None,
+            said: String::new(),
         }
     }
 
@@ -77,6 +80,7 @@ impl Output {
             self.speaking = true;
             self.state(DeviceState::Speaking);
         }
+        self.said.push_str(&piece);
         if let Some(before) = self.held.replace(piece) {
             self.assistant_text(before, false);
         }
@@ -89,15 +93,28 @@ impl Output {
         }
     }
 
-    /// Something went wrong. Finish the open line, or when no line is open say the
-    /// sentence as the assistant's line.
-    pub(super) fn fail(&mut self, sentence: &str) {
-        if self.held.is_some() {
-            self.finish();
+    /// Whether the assistant has said any words this turn.
+    pub(super) fn has_said(&self) -> bool {
+        !self.said.is_empty()
+    }
+
+    /// Something went wrong. When words were already shown, the sentence is added
+    /// to the end of that line; otherwise it is the assistant's line. Returns what
+    /// the device was shown, to be saved.
+    pub(super) fn fail(&mut self, sentence: &str) -> String {
+        let shown = if self.has_said() {
+            format!("{} {sentence}", self.said)
         } else {
-            self.piece(sentence.to_string());
-            self.finish();
-        }
+            sentence.to_string()
+        };
+        let piece = if self.has_said() {
+            format!(" {sentence}")
+        } else {
+            sentence.to_string()
+        };
+        self.piece(piece);
+        self.finish();
+        shown
     }
 
     /// Refuse: the refusing state and one short line.

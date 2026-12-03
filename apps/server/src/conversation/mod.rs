@@ -36,11 +36,16 @@ pub const STEP_LIMIT: usize = 25;
 
 // The wording of the sentences below is an open question, see docs/open-questions.md
 
-/// Said when something goes wrong and no answer was spoken yet.
+/// Said when something goes wrong. When part of the answer was already shown, it
+/// is added to the end of that line.
 pub(crate) const FAILED_SENTENCE: &str = "Sorry, something went wrong.";
 
 /// Said to a guest when the assistant does not serve guests.
 pub(crate) const GUESTS_REFUSED_SENTENCE: &str = "Sorry, I only help people who live here.";
+
+/// Said to a person of the household who types to another person's assistant
+/// that is not shared.
+pub(crate) const NOT_SHARED_SENTENCE: &str = "Sorry, this assistant is not shared with you.";
 
 /// Where a turn's messages to the device go, as they happen.
 pub trait ReplySink: Send + Sync {

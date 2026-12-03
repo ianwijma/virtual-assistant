@@ -130,6 +130,11 @@ with four fields:
   an error. The real cause goes to the server's log. A guest who types
   to an assistant that does not serve guests gets the state "refusing",
   the line "Sorry, I only help people who live here.", and then idle.
+  Someone of the household who types to another person's assistant that
+  is not shared gets the same states and the line "Sorry, this assistant
+  is not shared with you." When part of the answer was already shown, the
+  failure sentence is added to the end of that line, after a space. A
+  turn that ends without any words counts as failed.
 - A streamed reply is one line that grows piece by piece. The typed line
   comes back the same way, so that every device shows it.
 - `voice.state` carries the state of the device with the flags muted,

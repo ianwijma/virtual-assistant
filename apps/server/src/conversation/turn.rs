@@ -14,8 +14,8 @@ use tokio::task::JoinHandle;
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
-    CONVERSATION_MEMORY, Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, ReplySink,
-    STEP_LIMIT, TurnOrigin,
+    CONVERSATION_MEMORY, Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE,
+    NOT_SHARED_SENTENCE, ReplySink, STEP_LIMIT, TurnOrigin,
 };
 use crate::assistants::Assistant;
 
@@ -78,9 +78,9 @@ impl Conversations {
             }
         };
         if failed {
-            out.fail(FAILED_SENTENCE);
+            let shown = out.fail(FAILED_SENTENCE);
             if let Some(conversation) = conversation {
-                self.save_said(from, &conversation, FAILED_SENTENCE);
+                self.save_said(from, &conversation, &shown);
             }
         }
         out.state(DeviceState::Idle);
@@ -132,7 +132,7 @@ impl Conversations {
             && !assistant.shared_with_household
         {
             out.typed_line(1, &typed.text);
-            out.refuse(GUESTS_REFUSED_SENTENCE);
+            out.refuse(NOT_SHARED_SENTENCE);
             return Ok(());
         }
 
@@ -231,6 +231,10 @@ impl Conversations {
             }
 
             if running.is_empty() {
+                // A turn that ends without any words has failed.
+                if !out.has_said() {
+                    return Err(PortError::other("the model ended without any words"));
+                }
                 if !reply.is_empty() {
                     self.store
                         .append(&conversation, entry(ChatRole::Assistant, reply))?;
@@ -247,13 +251,12 @@ impl Conversations {
                 tool_calls: calls.clone(),
                 tool_call_id: None,
             });
-            self.store.append(
-                &conversation,
-                NewEntry {
-                    tool_calls: calls,
-                    ..entry(ChatRole::Assistant, reply)
-                },
-            )?;
+            // Saved together once every result is in, so a failure in between
+            // never leaves calls without results.
+            let mut entries = vec![NewEntry {
+                tool_calls: calls,
+                ..entry(ChatRole::Assistant, reply)
+            }];
             for running_call in running {
                 let outcome =
                     running_call
@@ -269,18 +272,16 @@ impl Conversations {
                     tool_calls: Vec::new(),
                     tool_call_id: Some(running_call.call.id.clone()),
                 });
-                self.store.append(
-                    &conversation,
-                    NewEntry {
-                        tool_call_id: Some(running_call.call.id),
-                        ..entry(ChatRole::Tool, result)
-                    },
-                )?;
+                entries.push(NewEntry {
+                    tool_call_id: Some(running_call.call.id),
+                    ..entry(ChatRole::Tool, result)
+                });
             }
+            self.store.append_all(&conversation, entries)?;
             // A tool may have stored events, such as a new list item.
             out.events_changed();
         }
-        // Every request was a tool step and the last one asked for tools anyway.
+        // Not reached: the last request has no tools, so it ends the turn above.
         out.finish();
         Ok(())
     }

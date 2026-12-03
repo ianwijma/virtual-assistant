@@ -54,7 +54,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   assistant record (see [assistants](../voice/assistants.md)). A kitchen
   assistant that talks like a well-known chef gets that in its
   instructions. Until the harness package writes the real text, the
-  instructions are a short fixed one with the first three. The tools are
+  instructions are a short fixed one with the name, that it is a home
+  assistant that answers briefly, what the device can do, and the
+  personality text when the assistant has one. The tools are
   not written into the instructions: they reach the model as its list of
   tools with each request, which the gateway builds for each turn. See
   [tools](tools.md).
@@ -169,8 +171,4 @@ about half a second of speech.
 
 ## Open questions
 
-- Reading: an assistant's personality and purpose are a text on the
-  assistant record that is put into the model's instructions, such as a
-  kitchen assistant that talks like a well-known chef. The tools are
-  given to the model as its list of tools with each request, not written
-  into the instructions.
+None at the moment.

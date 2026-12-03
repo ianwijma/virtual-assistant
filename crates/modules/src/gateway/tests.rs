@@ -104,6 +104,22 @@ fn an_assistant_needs_the_module() {
 }
 
 #[test]
+#[should_panic(expected = "double underscore")]
+fn a_tool_name_with_a_double_underscore_is_refused() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "lists.add__item".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({}),
+            risk: Risk::Change,
+        },
+        Ok(json!({})),
+    ));
+    Gateway::new(Arc::new(FakePermissionCheck::allow_all())).register(tool);
+}
+
+#[test]
 fn a_denied_permission_stops_the_tool() {
     let tool = Arc::new(FakeTool::new(
         ToolSpec {

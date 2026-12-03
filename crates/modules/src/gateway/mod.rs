@@ -31,8 +31,19 @@ impl Gateway {
     }
 
     /// Add a tool, keyed by its name. A tool of the same name is replaced.
+    ///
+    /// # Panics
+    ///
+    /// When the name holds `__`: the AI provider writes `.` as `__` and back, so
+    /// such a name would not survive the round trip. It is a mistake in the
+    /// program, found at start-up.
     pub fn register(&mut self, tool: Arc<dyn Tool>) {
-        self.tools.insert(tool.spec().name, tool);
+        let name = tool.spec().name;
+        assert!(
+            !name.contains("__"),
+            "the tool name {name:?} holds a double underscore, which the AI provider uses for a dot"
+        );
+        self.tools.insert(name, tool);
     }
 
     /// The tools the model sees this turn: the ones that pass the checks, sorted by name.

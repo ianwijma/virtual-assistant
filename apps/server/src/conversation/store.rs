@@ -150,29 +150,37 @@ impl ConversationStore {
 
     /// Add an entry at the end, and mark the conversation as active now.
     pub fn append(&self, conversation: &str, entry: NewEntry) -> Result<(), PortError> {
+        self.append_all(conversation, vec![entry])
+    }
+
+    /// Add several entries at the end, in order, in one transaction: all or none.
+    pub fn append_all(&self, conversation: &str, entries: Vec<NewEntry>) -> Result<(), PortError> {
         let now = self.clock.now().0;
-        let calls = (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            transaction.execute(
-                "INSERT INTO conversation_entries
-                    (conversation_id, entry_number, role, entry_text, tool_calls_json,
-                     tool_call_id, device_id, was_typed, created_at)
-                 VALUES (?1,
-                    (SELECT COALESCE(MAX(entry_number), 0) + 1
-                     FROM conversation_entries WHERE conversation_id = ?1),
-                    ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    conversation,
-                    role_text(entry.role),
-                    entry.text,
-                    calls.map(|calls| calls.to_string()),
-                    entry.tool_call_id,
-                    entry.device.0,
-                    entry.was_typed,
-                    now,
-                ],
-            )?;
+            for entry in &entries {
+                let calls =
+                    (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
+                transaction.execute(
+                    "INSERT INTO conversation_entries
+                        (conversation_id, entry_number, role, entry_text, tool_calls_json,
+                         tool_call_id, device_id, was_typed, created_at)
+                     VALUES (?1,
+                        (SELECT COALESCE(MAX(entry_number), 0) + 1
+                         FROM conversation_entries WHERE conversation_id = ?1),
+                        ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        conversation,
+                        role_text(entry.role),
+                        entry.text,
+                        calls.map(|calls| calls.to_string()),
+                        entry.tool_call_id,
+                        entry.device.0,
+                        entry.was_typed,
+                        now,
+                    ],
+                )?;
+            }
             transaction.execute(
                 "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
                 params![conversation, now],
