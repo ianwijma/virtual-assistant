@@ -49,3 +49,9 @@ without sealed data.
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy. The earlier answers on this are decisions 122 to 139.
+- How does the AI provider's API key reach the server in the first
+  set-up? Today `setup.ai_provider` carries the assistant's name,
+  language, provider and model but no key, so the key must be put into
+  the vault file by hand.
+  Suggested answer: `setup.ai_provider` carries the key and the server
+  stores it in the vault.

@@ -411,3 +411,21 @@ are not gates.
 - Reading: "I want to support resizing in the future" means that the
   person can resize the set-up and chat window later. It is not built or
   tested in S4.
+- How does the server address a person types in the set-up pane reach
+  the core?
+  Suggested answer: a message from the UI to the core,
+  `session.connect { address, server_key_fingerprint? }`, which the core
+  handles itself and never sends to the server.
+- What does the desktop trust when a person types a server address and
+  there is no key fingerprint yet?
+  Suggested answer: trust on first use; the key seen at the first
+  connection is pinned and kept.
+- Who sends `session.hello` on the desktop?
+  Suggested answer: the core, with the stored credential, not the UI.
+- Where does the desktop keep the server address, the pinned key and its
+  credential?
+  Suggested answer: for now a private file `server.json` (mode 0600) in
+  the app's data folder; OS secure storage comes later.
+- How does the pinned key reach the desktop's network part?
+  Suggested answer: the core tells the host at connect time, and the host
+  sets the pin on the network.

@@ -296,3 +296,9 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
+- What does `assistants.assigned`, the message that tells a device which
+  assistants it has, carry and when is it sent?
+  Suggested answer: a list of `{ assistant, name }`, without a character
+  field for now; sent after `signin.granted`, after a household device is
+  approved, and after `session.welcome` for a hello with a valid
+  credential.
