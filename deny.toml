@@ -9,7 +9,16 @@ allow = ["MIT", "Apache-2.0", "BSD-3-Clause", "CDLA-Permissive-2.0", "ISC", "MPL
 private = { ignore = true }
 # Zlib is allowed for `foldhash` only (decision 903). It comes in through
 # `hashbrown`, which `rusqlite` uses.
-exceptions = [{ allow = ["Zlib"], crate = "foldhash" }]
+# The other four come in only as build tools of `sherpa-onnx-sys`, which
+# unpack its downloaded libraries; none of them ends up in the program. All
+# four are permissive and allow GPLv3 and sold hardware.
+exceptions = [
+    { allow = ["Zlib"], crate = "foldhash" },
+    { allow = ["Zlib"], crate = "zlib-rs" },
+    { allow = ["bzip2-1.0.6"], crate = "libbz2-rs-sys" },
+    { allow = ["MIT-0"], crate = "ppmd-rust" },
+    { allow = ["BSD-2-Clause"], crate = "zstd-sys" },
+]
 
 [advisories]
 # Defaults: known vulnerabilities fail the check.

@@ -31,3 +31,7 @@ sherpa-onnx.workspace = true
 [build-dependencies]
 cmake.workspace = true
 sha2.workspace = true
+
+# ort-sys is used only for its feature, which no code names.
+[package.metadata.cargo-shear]
+ignored = ["ort-sys"]
