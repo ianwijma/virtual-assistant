@@ -15,6 +15,9 @@ it is not set.
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx>
 - `piper/en_US-ljspeech-medium.onnx` and `.onnx.json`, from
   <https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/>
+- `kokoro-en-v0_19/` (`model.onnx`, `tokens.txt`, `voices.bin`), from
+  <https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-en-v0_19.tar.bz2>
+  (Apache-2.0)
 
 Run them with
 `HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all`.

@@ -16,6 +16,7 @@ use ort::value::{Tensor, TensorElementType};
 use serde::Deserialize;
 
 use super::espeak::{phonemize, phonemize_words};
+use super::kokoro::KokoroVoice;
 use super::timings::{ClauseTimings, TimingSource, align_words, estimate_timings};
 use super::voice_file::expose_inner_output;
 use crate::audio::{f32_to_i16, resample, to_frames};
@@ -75,7 +76,7 @@ fn one() -> u32 {
 
 /// The ONNX Runtime environment. A process may have only one, so every voice
 /// shares this one.
-fn environment() -> Result<&'static Environment, PortError> {
+pub(super) fn environment() -> Result<&'static Environment, PortError> {
     static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
     ENVIRONMENT
         .get_or_init(|| {
@@ -87,6 +88,67 @@ fn environment() -> Result<&'static Environment, PortError> {
         })
         .as_ref()
         .map_err(|error| PortError::unavailable(format!("voice: {error}")))
+}
+
+/// An ONNX Runtime session over a voice file held in memory.
+pub(super) fn session_from_bytes(bytes: &[u8]) -> Result<Session, PortError> {
+    let unavailable =
+        |error: &dyn std::fmt::Display| PortError::unavailable(format!("voice: {error}"));
+    Session::builder(environment()?)
+        .map_err(|error| unavailable(&error))?
+        .with_intra_threads(2)
+        .map_err(|error| unavailable(&error))?
+        .commit_from_memory(bytes)
+        .map_err(|error| unavailable(&error))
+}
+
+/// The whole numbers in a duration output, whether the voice gives them as
+/// integers or as floats.
+pub(super) fn read_duration_steps(value: &ort::value::DynValue) -> Result<Vec<u32>, PortError> {
+    let failed = |error: ort::Error| PortError::other(format!("the voice failed: {error}"));
+    match value.dtype().tensor_type() {
+        Some(TensorElementType::Int64) => Ok(value
+            .try_extract_tensor::<i64>()
+            .map_err(failed)?
+            .1
+            .iter()
+            .map(|&steps| steps.max(0) as u32)
+            .collect()),
+        Some(TensorElementType::Float32) => Ok(value
+            .try_extract_tensor::<f32>()
+            .map_err(failed)?
+            .1
+            .iter()
+            .map(|&steps| steps.max(0.0).round() as u32)
+            .collect()),
+        other => Err(PortError::other(format!(
+            "the voice's durations have an unexpected type: {other:?}"
+        ))),
+    }
+}
+
+/// Word start times from the length in audio samples of each id the voice was
+/// given. `id_positions` says, for each phoneme kept, where its first id is.
+pub(super) fn align_from_durations(
+    text: &str,
+    espeak_voice: &str,
+    id_positions: &[(char, usize)],
+    durations_samples: &[u32],
+    sample_rate: u32,
+) -> Option<ClauseTimings> {
+    let mut starts = Vec::with_capacity(durations_samples.len());
+    let mut elapsed = 0u32;
+    for duration in durations_samples {
+        starts.push(elapsed);
+        elapsed = elapsed.saturating_add(*duration);
+    }
+    let sentence: Vec<(char, u32)> = id_positions
+        .iter()
+        .filter(|(phoneme, _)| !phoneme.is_whitespace())
+        .filter_map(|(phoneme, position)| Some((*phoneme, *starts.get(*position)?)))
+        .collect();
+    let words = phonemize_words(text, espeak_voice).ok()?;
+    align_words(&words, &sentence, sample_rate)
 }
 
 /// A loaded Piper voice.
@@ -112,16 +174,8 @@ impl PiperVoice {
         })?;
         let changed_bytes = expose_inner_output(&voice_bytes, DURATIONS_VALUE)?;
 
-        let unavailable =
-            |error: &dyn std::fmt::Display| PortError::unavailable(format!("voice: {error}"));
-        let session = Session::builder(environment()?)
-            .map_err(|error| unavailable(&error))?
-            .with_intra_threads(2)
-            .map_err(|error| unavailable(&error))?
-            .commit_from_memory(&changed_bytes)
-            .map_err(|error| unavailable(&error))?;
         Ok(Self {
-            session: Mutex::new(session),
+            session: Mutex::new(session_from_bytes(&changed_bytes)?),
             config,
         })
     }
@@ -159,19 +213,13 @@ impl PiperVoice {
         id_positions: &[(char, usize)],
         spoken: &SpokenClause,
     ) -> Option<ClauseTimings> {
-        let mut starts = Vec::with_capacity(spoken.phoneme_durations_samples.len());
-        let mut elapsed = 0u32;
-        for duration in &spoken.phoneme_durations_samples {
-            starts.push(elapsed);
-            elapsed = elapsed.saturating_add(*duration);
-        }
-        let sentence: Vec<(char, u32)> = id_positions
-            .iter()
-            .filter(|(phoneme, _)| !phoneme.is_whitespace())
-            .filter_map(|(phoneme, position)| Some((*phoneme, *starts.get(*position)?)))
-            .collect();
-        let words = phonemize_words(text, &self.config.espeak.voice).ok()?;
-        align_words(&words, &sentence, spoken.sample_rate)
+        align_from_durations(
+            text,
+            &self.config.espeak.voice,
+            id_positions,
+            &spoken.phoneme_durations_samples,
+            spoken.sample_rate,
+        )
     }
 
     /// Piper's ids: `^`, each phoneme followed by `_`, and `$`. Phonemes the
@@ -248,28 +296,7 @@ impl PiperVoice {
         let (_, audio) = outputs[audio_name.as_str()]
             .try_extract_tensor::<f32>()
             .map_err(failed)?;
-        let durations_value = &outputs[DURATIONS_VALUE];
-        let steps: Vec<u32> = match durations_value.dtype().tensor_type() {
-            Some(TensorElementType::Int64) => durations_value
-                .try_extract_tensor::<i64>()
-                .map_err(failed)?
-                .1
-                .iter()
-                .map(|&steps| steps.max(0) as u32)
-                .collect(),
-            Some(TensorElementType::Float32) => durations_value
-                .try_extract_tensor::<f32>()
-                .map_err(failed)?
-                .1
-                .iter()
-                .map(|&steps| steps.max(0.0).round() as u32)
-                .collect(),
-            other => {
-                return Err(PortError::other(format!(
-                    "the voice's durations have an unexpected type: {other:?}"
-                )));
-            }
-        };
+        let steps = read_duration_steps(&outputs[DURATIONS_VALUE])?;
         Ok(SpokenClause {
             samples: audio.to_vec(),
             sample_rate: self.config.audio.sample_rate,
@@ -283,17 +310,39 @@ impl PiperVoice {
     }
 }
 
-/// Text to speech with one Piper voice.
+/// The engine behind `LocalTextToSpeech`.
+enum Engine {
+    Piper(PiperVoice),
+    Kokoro(KokoroVoice),
+}
+
+impl Engine {
+    fn speak(&self, text: &str) -> Result<SpokenClause, PortError> {
+        match self {
+            Self::Piper(voice) => voice.speak(text),
+            Self::Kokoro(voice) => voice.speak(text),
+        }
+    }
+}
+
+/// Text to speech with one Piper or Kokoro voice.
 pub struct LocalTextToSpeech {
-    voice: Arc<PiperVoice>,
+    voice: Arc<Engine>,
 }
 
 impl LocalTextToSpeech {
     /// Speak with the Piper voice in `onnx_path` (its `.json` next to it).
     pub fn new(onnx_path: &Path) -> Result<Self, PortError> {
         Ok(Self {
-            voice: Arc::new(PiperVoice::load(onnx_path)?),
+            voice: Arc::new(Engine::Piper(PiperVoice::load(onnx_path)?)),
         })
+    }
+
+    /// Speak with a Kokoro voice.
+    pub fn with_kokoro(voice: KokoroVoice) -> Self {
+        Self {
+            voice: Arc::new(Engine::Kokoro(voice)),
+        }
     }
 }
 
