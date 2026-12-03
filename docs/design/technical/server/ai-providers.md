@@ -50,6 +50,11 @@ for a tablet and plain words for a device that only speaks.
   replaceable step.
 - Ollama is the likely brain of a future hardware box, so the system must
   be fully usable with a local model only.
+- **The OpenRouter key is kept in the vault** under the name
+  `openrouter_api_key`. The name of the provider and of the model are
+  fields of the assistant record, set when the assistant is made (in the
+  set-up, and later on the admin page for assistants). There is no
+  default model in the code.
 
 ## Where a subscription runs
 
@@ -120,8 +125,4 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-- Where are the OpenRouter key and the model name kept? Suggested answer:
-  the key is in the vault under the name `openrouter_api_key`. The name
-  of the provider and of the model are fields of the assistant record,
-  set when the assistant is made (in the set-up, and later on the admin
-  page for assistants). There is no default model in the code.
+None at the moment.

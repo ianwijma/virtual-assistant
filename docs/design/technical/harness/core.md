@@ -44,8 +44,20 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   run one after another.
 - **Every tool call passes the gateway.** See [tools](tools.md).
 - **A turn has a step limit,** and a guard against the same call being
-  made again and again. At the limit the model must give its answer
-  without tools.
+  made again and again. A turn may ask the model at most 25 times. The
+  last request is sent without tools, so the model must answer in words.
+  The limit is there so that a model that gets stuck calling tools stops.
+  It is set high so that it is not in the way of normal use.
+- **The model's instructions (the system prompt)** hold the assistant's
+  name, that it is a home assistant that answers briefly, what the device
+  can do, and the assistant's personality and purpose, a text of the
+  assistant record (see [assistants](../voice/assistants.md)). A kitchen
+  assistant that talks like a well-known chef gets that in its
+  instructions. Until the harness package writes the real text, the
+  instructions are a short fixed one with the first three. The tools are
+  not written into the instructions: they reach the model as its list of
+  tools with each request, which the gateway builds for each turn. See
+  [tools](tools.md).
 - **A tool call from an answer that was cut off is not run** when the
   call was not complete. A complete call that the gateway let through
   has already run, and its result is kept.
@@ -157,12 +169,8 @@ about half a second of speech.
 
 ## Open questions
 
-- How many requests to the model may one turn make? The design says a
-  turn has a step limit but gives no number. Suggested answer: five
-  requests to the model in one turn, as the fake server of the tests
-  does. The fifth is sent without tools, so the model must answer in
-  words.
-- What instructions (the system prompt) does the model get? The design
-  does not give the text yet. Suggested answer: until the harness package
-  writes the real one, a short fixed text: the assistant's name, that it
-  is a home assistant that answers briefly, and what the device can do.
+- Reading: an assistant's personality and purpose are a text on the
+  assistant record that is put into the model's instructions, such as a
+  kitchen assistant that talks like a well-known chef. The tools are
+  given to the model as its list of tools with each request, not written
+  into the instructions.

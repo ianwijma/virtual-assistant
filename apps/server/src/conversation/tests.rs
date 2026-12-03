@@ -58,6 +58,75 @@ fn text(line: u32, from: Speaker, append: &str, done: bool) -> Seen {
 }
 
 #[tokio::test]
+async fn a_persons_assistant_answers_only_that_person_unless_shared() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = Database::open(folder.path().join("test.db")).unwrap();
+    let vault = Vault::open(folder.path().join("vault.json")).unwrap();
+    let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1)));
+    let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
+    let person = |name: &str| PersonId(name.to_string());
+    let own = |shared| NewAssistant {
+        owner: Some(person("person-1")),
+        shared_with_household: shared,
+        personality: Some("You are a cheerful chef.".to_string()),
+        ..NewAssistant::default_household("Chef", "scripted", "test-model")
+    };
+    let unshared = assistants.create(own(false)).unwrap();
+    let shared = assistants.create(own(true)).unwrap();
+    let ai = Arc::new(ScriptedAiProvider::new(vec![vec![
+        AiEvent::Text("Hello.".to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]]));
+    let providers = AiProviders::new(vault);
+    providers.insert("scripted", ai.clone());
+    let conversations =
+        Conversations::new(database, clock, assistants, providers, Arc::new(gateway));
+    let from_person_2 = || TurnOrigin {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: Some(person("person-2")),
+            role: Some(Role::Admin),
+        },
+        capabilities: Capabilities::default(),
+    };
+    let typed = |assistant| Typed {
+        assistant,
+        text: "Hi".to_string(),
+    };
+
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(from_person_2(), typed(unshared.id), sink.clone())
+        .await;
+    assert!(ai.requests().is_empty());
+    assert_eq!(
+        seen(&sink)
+            .into_iter()
+            .filter_map(|s| match s {
+                Seen::State(state) => Some(state),
+                Seen::Text(..) => None,
+            })
+            .collect::<Vec<_>>(),
+        vec![DeviceState::Refusing, DeviceState::Idle]
+    );
+
+    let sink = Arc::new(Collect::default());
+    conversations
+        .typed(from_person_2(), typed(shared.id), sink.clone())
+        .await;
+    let requests = ai.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0].messages[0]
+            .text
+            .contains("You are a cheerful chef.")
+    );
+}
+
+#[tokio::test]
 async fn a_typed_request_runs_a_tool_and_the_reply_streams() {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();

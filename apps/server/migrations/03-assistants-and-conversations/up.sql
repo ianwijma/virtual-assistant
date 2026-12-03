@@ -12,6 +12,11 @@ CREATE TABLE assistants (
     serves_guests INTEGER NOT NULL CHECK (serves_guests IN (0, 1)),
     -- The person the assistant belongs to. Null means the whole household.
     owner_person_id TEXT,
+    -- Whether the person's own assistant also answers the rest of the household.
+    -- Only used when `owner_person_id` is set.
+    shared_with_household INTEGER NOT NULL DEFAULT 0 CHECK (shared_with_household IN (0, 1)),
+    -- The assistant's personality and purpose, in words. Part of its instructions. Null means none.
+    personality_text TEXT,
     -- The AI provider the assistant uses, for example `openrouter`.
     provider_name TEXT NOT NULL,
     -- The model at that provider.

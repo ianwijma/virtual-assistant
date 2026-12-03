@@ -119,7 +119,17 @@ with four fields:
 - `voice.typed` carries the text and names the assistant.
 - The server sends the text of the conversation as `voice.text`: a
   numbered line, who it is from (heard, typed or the assistant), the next
-  piece of text to add, and a mark when the line is complete.
+  piece of text to add, and a mark when the line is complete. The
+  numbers count on within one conversation: the first typed line is 1,
+  the assistant's answer 2, the next turn 3 and 4. A new conversation
+  starts at 1 again.
+- **A typed turn that fails** shows as one fixed short sentence from the
+  assistant as its line, "Sorry, something went wrong.", and the device
+  goes back to idle. This holds when the assistant is unknown or not on
+  this device, when no provider is set up, and when the provider gives
+  an error. The real cause goes to the server's log. A guest who types
+  to an assistant that does not serve guests gets the state "refusing",
+  the line "Sorry, I only help people who live here.", and then idle.
 - A streamed reply is one line that grows piece by piece. The typed line
   comes back the same way, so that every device shows it.
 - `voice.state` carries the state of the device with the flags muted,
@@ -202,7 +212,8 @@ own.
   words under the figure from the assistant's words only.
 - **The assistants of a device.** The server tells a device which
   assistants are assigned to it, with their characters, so that a
-  tablet can show one figure at a time and change between them.
+  tablet can show one figure at a time and change between them. The
+  message is not built yet. The package "M1 The joined path" adds it.
 - **Approvals and questions from an assistant,** and the answer. See
   [approvals](approvals.md).
 - **A changed setting.** The device receives the settings that apply to
@@ -280,20 +291,3 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- What does a person see when a typed turn fails: the assistant is
-  unknown or not on this device, no provider is set up, or the provider
-  gives an error? The protocol has no message for it. Suggested answer:
-  the assistant says one fixed short sentence as its line, "Sorry,
-  something went wrong.", and the device goes back to idle. The real
-  cause goes to the server's log. A guest who types to an assistant that
-  does not serve guests gets the state "refusing", the line "Sorry, I
-  only help people who live here.", and then idle.
-- How are the lines of a conversation numbered? Suggested answer: the
-  numbers count on within one conversation. The first typed line is 1,
-  the assistant's answer 2, the next turn 3 and 4. A new conversation
-  starts at 1 again.
-- A device has no way yet to learn which assistants it has: the design
-  names "the assistants of a device", but no message exists, and a typed
-  text must name its assistant. Which package adds the message: a small
-  contract pull request from the S3 thread, or the package "M1 The joined
-  path"?

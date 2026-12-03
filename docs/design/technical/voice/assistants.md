@@ -31,6 +31,14 @@ device. A household can have several, each a distinct character.
   through the home.
 - **People can create their own assistants,** and configure them as they
   like.
+- **A person's own assistant answers only that person,** unless they
+  share it with the whole household. Then everyone in the household may
+  talk to it, each with their own permissions. Someone else who types to
+  an assistant that is not shared gets the short refusal.
+- **An assistant's personality and purpose are a text of its record,**
+  and part of the model's instructions. A kitchen assistant that talks
+  like a well-known chef has that in its text. See
+  [harness core](../harness/core.md).
 - **An assistant can act on another device,** such as "show it on my
   desktop" or "send this to my partner's phone". It may act on the
   speaker's own devices, on household devices and on other people's
@@ -170,9 +178,13 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
-- May a person talk to another person's own assistant, when it is on a
-  device they use? The assistant record holds whose it is, but the design
-  does not say whether only its owner may use it. The first build does
-  not check it.
+- Reading: a person's own assistant answers only that person, unless
+  they share it with the whole household. Then everyone in the household
+  may talk to it, each with their own permissions.
+- Reading: an assistant's personality and purpose are a text on the
+  assistant record that is put into the model's instructions, such as a
+  kitchen assistant that talks like a well-known chef. The tools are
+  given to the model as its list of tools with each request, not written
+  into the instructions.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).

@@ -30,9 +30,9 @@ use crate::db::Database;
 /// this comes with a later package.
 pub const CONVERSATION_MEMORY: Duration = Duration::from_secs(2 * 60);
 
-/// The most model requests one turn may make. The last one is sent without tools,
-/// so the model must answer in words.
-pub const STEP_LIMIT: usize = 5;
+/// The most model requests one turn may make (25). The last one is sent without
+/// tools, so the model must answer in words.
+pub const STEP_LIMIT: usize = 25;
 
 // The wording of the sentences below is an open question, see docs/open-questions.md
 

@@ -251,7 +251,11 @@ request, as for every contract.
   Unicode tables inside common crates carry. It also allows 0BSD, which
   asks for nothing and so fits GPLv3 and hardware that is sold; the
   message builder of `lettre` needs a crate under it
-  (`quoted_printable`). Any other licence fails
+  (`quoted_printable`). It also allows CDLA-Permissive-2.0, a permissive
+  licence for data: it allows use, change and sharing, also in a product
+  that is sold. `webpki-root-certs`, Mozilla's list of root
+  certificates, carries it and comes in through `genai`. Any other
+  licence fails
   the check until it is added by hand, after checking that it fits
   GPLv3 and hardware that is sold.
 

@@ -45,6 +45,10 @@ pub struct NewAssistant {
     pub serves_guests: bool,
     /// The person it belongs to. `None` means the whole household.
     pub owner: Option<PersonId>,
+    /// The person's own assistant also answers the rest of the household.
+    pub shared_with_household: bool,
+    /// The assistant's personality and purpose, part of its instructions.
+    pub personality: Option<String>,
     /// The AI provider, for example `openrouter`.
     pub provider_name: String,
     /// The model at that provider.
@@ -68,6 +72,8 @@ impl NewAssistant {
             language: "en".to_string(),
             serves_guests: true,
             owner: None,
+            shared_with_household: false,
+            personality: None,
             provider_name: provider_name.into(),
             model_name: model_name.into(),
             devices: AssistantDevices::Every,
@@ -89,6 +95,10 @@ pub struct Assistant {
     pub serves_guests: bool,
     /// The person it belongs to. `None` means the whole household.
     pub owner: Option<PersonId>,
+    /// The person's own assistant also answers the rest of the household.
+    pub shared_with_household: bool,
+    /// The assistant's personality and purpose, part of its instructions.
+    pub personality: Option<String>,
     /// The AI provider.
     pub provider_name: String,
     /// The model at that provider.
@@ -107,7 +117,8 @@ pub struct AssistantStore {
 
 /// The columns of an assistant, in the order `read_assistant` reads them.
 const ASSISTANT_COLUMNS: &str = "assistant_id, name, language, serves_guests, owner_person_id,
-     provider_name, model_name, on_every_device, has_every_module";
+     provider_name, model_name, on_every_device, has_every_module,
+     shared_with_household, personality_text";
 
 /// An assistant row, before its devices and modules are read.
 struct StoredAssistant {
@@ -124,6 +135,8 @@ fn read_assistant(row: &Row<'_>) -> rusqlite::Result<StoredAssistant> {
             language: row.get(2)?,
             serves_guests: row.get(3)?,
             owner: row.get::<_, Option<String>>(4)?.map(PersonId),
+            shared_with_household: row.get(9)?,
+            personality: row.get(10)?,
             provider_name: row.get(5)?,
             model_name: row.get(6)?,
             devices: AssistantDevices::Every,
@@ -179,8 +192,8 @@ impl AssistantStore {
             transaction.execute(
                 "INSERT INTO assistants (assistant_id, name, language, serves_guests,
                     owner_person_id, provider_name, model_name, on_every_device,
-                    has_every_module, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    has_every_module, created_at, shared_with_household, personality_text)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     id.0,
                     new.name,
@@ -192,6 +205,8 @@ impl AssistantStore {
                     matches!(new.devices, AssistantDevices::Every),
                     matches!(new.modules, AssistantModules::All),
                     created_at,
+                    new.shared_with_household,
+                    new.personality,
                 ],
             )?;
             if let AssistantDevices::Named(devices) = &new.devices {
@@ -218,6 +233,8 @@ impl AssistantStore {
             language: new.language,
             serves_guests: new.serves_guests,
             owner: new.owner,
+            shared_with_household: new.shared_with_household,
+            personality: new.personality,
             provider_name: new.provider_name,
             model_name: new.model_name,
             devices: new.devices,

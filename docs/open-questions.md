@@ -142,45 +142,16 @@ the owner.
     on this device or on another, as the design already said. [timers],
     [visual lists and timers]
 
-15. May the licence CDLA-Permissive-2.0 be allowed? `genai`, the crate
-    the design names for OpenRouter, brings in `webpki-root-certs`,
-    Mozilla's list of root certificates, through `reqwest` and
-    `rustls-platform-verifier`. The licence check does not allow it yet.
-    Suggested answer: yes, for the crate `webpki-root-certs` only, as an
-    exception in `deny.toml`, the way Zlib is allowed for `foldhash` only
-    (decision 903). CDLA-Permissive-2.0 is a permissive licence for data:
-    it allows use, change and sharing, also in a product that is sold, and
-    asks only that the licence text goes along when the data itself is
-    shared. (from 2. Next) [repository]
-16. How many requests to the model may one turn make? The harness design
-    says a turn has a step limit but gives no number. Suggested answer:
-    five requests to the model in one turn, as the fake server of the
-    tests does. The fifth is sent without tools, so the model must answer
-    in words. (from 2. Next) [harness core]
-17. What does a person see when a typed turn fails: the assistant is
-    unknown or not on this device, no provider is set up, or the provider
-    gives an error? The protocol has no message for it. Suggested answer:
-    the assistant says one fixed short sentence as its line, "Sorry,
-    something went wrong.", and the device goes back to idle. The real
-    cause goes to the server's log. A guest who types to an assistant that
-    does not serve guests gets the state "refusing", the line "Sorry, I
-    only help people who live here.", and then idle. (from 2. Next)
-    [protocol]
-18. How are the lines of a conversation numbered? Suggested answer: the
-    numbers count on within one conversation. The first typed line is 1,
-    the assistant's answer 2, the next turn 3 and 4. A new conversation
-    starts at 1 again. (from 2. Next) [protocol]
-19. What instructions (the system prompt) does the model get? The harness
-    design does not give the text yet. Suggested answer: until the
-    harness package writes the real one, a short fixed text: the
-    assistant's name, that it is a home assistant that answers briefly,
-    and what the device can do. (from 2. Next) [harness core]
-20. Where are the OpenRouter key and the model name kept? Suggested
-    answer: the key is in the vault under the name `openrouter_api_key`.
-    The name of the provider and of the model are fields of the assistant
-    record, set when the assistant is made (in the set-up, and later on
-    the admin page for assistants). There is no default model in the
-    code. (from 2. Next) [ai providers]
+15. Reading: a person's own assistant answers only that person, unless
+    they share it with the whole household. Then everyone in the
+    household may talk to it, each with their own permissions. Someone
+    else who types to an assistant that is not shared gets the short
+    refusal. [assistants]
+16. Reading: an assistant's personality and purpose are a text on the
+    assistant record that is put into the model's instructions, such as a
+    kitchen assistant that talks like a well-known chef. The tools are
+    given to the model as its list of tools with each request, not
+    written into the instructions. [harness core], [assistants]
 
 ## 1. Now
 
@@ -190,41 +161,31 @@ None at the moment.
 
 ### Described screens
 
-21. Which base components does the catalog hold at the first release, and
+17. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-22. How is what a person enters in a composed card checked and sent back to
+18. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-23. Where does the admin panel keep its credential? It is a device of the
+19. Where does the admin panel keep its credential? It is a device of the
    server, but it stores nothing in the browser. [web admin], [protocol]
-24. The advanced line of a conversation shows "Tools: ..." (decision 675),
+20. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
 
 ### Speech
 
-25. What does a binary audio message carry beside the samples: which
+21. What does a binary audio message carry beside the samples: which
    stream it is, and for speech the clause it belongs to? The Voice loop
    thread needs this. [protocol], [voice]
-26. How is a clause cut when it is longer than a local voice takes at a
+22. How is a clause cut when it is longer than a local voice takes at a
    time? Kokoro is reported to take at most 510 tokens. The Speech parts
    thread needs this. [text to speech]
 
 ### The server
-
-27. May a person talk to another person's own assistant, when it is on a
-   device they use? The assistant record holds whose it is, but the
-   design does not say whether only its owner may use it. The first build
-   does not check it. [assistants]
-28. A device has no way yet to learn which assistants it has: the
-   protocol design names "the assistants of a device", but no message
-   exists, and a typed text must name its assistant. Which package adds
-   the message: a small contract pull request from the S3 thread, or the
-   package "M1 The joined path"? [protocol]
 
 ### The harness
 
@@ -232,13 +193,13 @@ None at the moment.
 
 ### Data and settings
 
-29. Sealed data and a password manager, after the first release: data
+23. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-30. How often is a ping sent, and after how long without an answer does a
+24. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-31. Where does an archived conversation show, and how long after it is
+25. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -246,43 +207,43 @@ None at the moment.
 
 ### Voice and the character
 
-32. How strict is the speaker match by default? A stricter match lets
+26. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-33. Which sentences does a person read when enrolling, and in which
+27. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
 
 ### The harness and memory
 
-34. After the first release: may an assistant search a person's past
+28. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-35. After the first release: does "remember this for me" go to memory
+29. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-36. Is there a memory of the household, who may add to it, and may guests
+30. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-37. Does an assistant say when it uses something it remembered, such as
+31. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-38. After the first release: may a household install outside tool
+32. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-39. May a person have an answer remembered ("always allow this"), and for
+33. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-40. After the first release: may a household add skills, and who may: an
+34. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-41. Skills with scripts: are they wanted at all, given that they need a
+35. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-42. After the first release: is a fast model put in front of a slow one,
+36. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-43. Is there a limit to what one person, or one piece of background work,
+37. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -290,16 +251,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-44. Where the translations live, when a second language is added. English
+38. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-45. Which web address does the project use? heem.com, heem.app, heem.nl
+39. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-46. How does the core wait, for a time-out or the next ping, without a
+40. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -334,7 +295,7 @@ product, not a complete study.
 
 ### Data and settings
 
-47. Whether audio on the same connection is fast enough, or needs a
+41. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -347,7 +308,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-48. Which small model finds the wake word in a stream, after the first
+42. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -358,13 +319,13 @@ product, not a complete study.
 
 ### The harness
 
-49. How a local model on a small box fares with our own loop, and whether
+43. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-50. Which share of what a household says the fast path can handle. Home
+44. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-51. How fast a small box reads the kept memories at the start of a
+45. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
@@ -372,16 +333,16 @@ product, not a complete study.
 
 ### Described screens, tokens and the repository
 
-52. Can a model repair a screen well enough from one mistake per round,
+46. Can a model repair a screen well enough from one mistake per round,
     with no line number on a checking mistake? This is tried with a real
     model when the cards are built. [a2ui]
-53. Does `@a2ui/react` draw a surface whose components come from two
+47. Does `@a2ui/react` draw a surface whose components come from two
     catalogues, the basic one and ours? The crate marks each component
     with its catalogue. This is tried when the renderer is built. [a2ui]
-54. Do passkeys work with the server's own certificate? They need a secure
+48. Do passkeys work with the server's own certificate? They need a secure
    page and a domain name in the browser. The owner does not want this
    worked out now. [repository]
-55. What does the renderer cost in time against plain React? This is
+49. What does the renderer cost in time against plain React? This is
     measured when it is built. [a2ui]
 
 ## 6. Visual design
@@ -397,7 +358,7 @@ detail.
 
 ### The glass
 
-56. Can the launcher find out how bright the windows behind it are? This
+50. Can the launcher find out how bright the windows behind it are? This
     is to be looked into for after the first release. [glass]
 
 ### The colours
@@ -408,7 +369,7 @@ detail.
 
 ### Shape, spacing and icons
 
-57. Which icons are added to the set? Builders missed: a phone (a call),
+51. Which icons are added to the set? Builders missed: a phone (a call),
    code, an eye and a crossed eye (show and hide), a wrench (tools), an
    arrow pointing left (back), and a side bar (to show and hide it).
    [shape]
@@ -419,15 +380,15 @@ detail.
 
 ### Tokens and components
 
-58. Should the tablet's welcome step have the languages and the language
+52. Should the tablet's welcome step have the languages and the language
    chip? The admin panel design says the language is chosen on the
    welcome step, but the tablet mockup has none. Drawn on [the set-up
    pane page](design/visual/components/composed/setup-pane.html).
    [components], [visual tablet]
-59. Should a bar over text be more solid where glass cannot be blurred?
+53. Should a bar over text be more solid where glass cannot be blurred?
    Drawn: the usual flat glass, through which the settings under the bar
    show faintly. [components]
-60. Who gives the media player its items, and does a video ever have a
+54. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
 
 ### Assistant visuals
@@ -435,20 +396,20 @@ detail.
 
 ### The clients
 
-61. How does a person reach the settings of the voice page, which has no
+55. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-62. What fills the last place of the idle tablet's shelf? The glance bar
+56. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-63. What does the All chip open in the launcher? The launcher head page
+57. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-64. How does a person get from the idle screen of a household tablet to
+58. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-65. Which four areas does a household tablet have at first? The tablet
+59. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

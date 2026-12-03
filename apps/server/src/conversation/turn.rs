@@ -25,8 +25,13 @@ use crate::assistants::Assistant;
 fn system_prompt(assistant: &Assistant, from: &TurnOrigin) -> Result<String, PortError> {
     let capabilities = serde_json::to_string(&from.capabilities)
         .map_err(|error| PortError::other(format!("capabilities: {error}")))?;
+    let personality = assistant
+        .personality
+        .as_ref()
+        .map(|text| format!(" {text}"))
+        .unwrap_or_default();
     Ok(format!(
-        "You are {}, a home assistant. Answer briefly. Device capabilities: {capabilities}",
+        "You are {}, a home assistant. Answer briefly.{personality} Device capabilities: {capabilities}",
         assistant.name
     ))
 }
@@ -117,6 +122,15 @@ impl Conversations {
             return Err(PortError::refused("the assistant is not on this device"));
         }
         if from.actor.person.is_none() && !assistant.serves_guests {
+            out.typed_line(1, &typed.text);
+            out.refuse(GUESTS_REFUSED_SENTENCE);
+            return Ok(());
+        }
+        // A person's own assistant answers only its person, unless it is shared.
+        if let (Some(owner), Some(person)) = (&assistant.owner, &from.actor.person)
+            && owner != person
+            && !assistant.shared_with_household
+        {
             out.typed_line(1, &typed.text);
             out.refuse(GUESTS_REFUSED_SENTENCE);
             return Ok(());
