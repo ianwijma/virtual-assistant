@@ -10,15 +10,151 @@ use crate::error::FigureError;
 pub const KNOWN_FORMAT: u32 = 1;
 
 /// The settings of one clip.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct ClipSettings {
     /// Whether the clip repeats. A clip that does not loop holds its last frame.
     #[serde(default)]
     pub loops: bool,
+    /// The driver values the clip's part tracks amount to, by driver name.
+    #[serde(default)]
+    pub parts: BTreeMap<String, f64>,
+}
+
+/// What kind of motion a driver computes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DriverKind {
+    /// Turns each bone between two angles, set by a value from 0 to 1.
+    Between,
+    /// Swings each bone back and forth, scaled by the value.
+    Beat,
+}
+
+/// The axis a driver turns about, in the node's own local axes.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum DriverAxis {
+    /// `"x"`, `"y"` or `"z"`: one of the node's own axes.
+    Letter(String),
+    /// A vector `[x, y, z]` in the node's own axes.
+    Vector([f64; 3]),
+    /// A vector for each bone, by the bone's name.
+    ByBone(BTreeMap<String, [f64; 3]>),
+}
+
+/// An angle for each bone of a driver, or one for all.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum PerBone {
+    /// The same for every bone.
+    All(f64),
+    /// One for each bone, in the order of the driver's `bones`.
+    Each(Vec<f64>),
+}
+
+impl Default for PerBone {
+    fn default() -> Self {
+        Self::All(0.0)
+    }
+}
+
+/// Bones that trail a beat, such as a wing's tip.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct DriverFollow {
+    /// The bones that trail the beat.
+    pub bones: Vec<String>,
+    /// The axis they turn about.
+    pub axis: DriverAxis,
+    /// Degrees each way.
+    pub amplitude: f64,
+    /// How far behind the beat they are, as a fraction of a beat.
+    #[serde(default)]
+    pub lag: f64,
+}
+
+/// Further bones and axes that a between driver's value also moves.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct DriverAlso {
+    /// The bones it moves.
+    pub bones: Vec<String>,
+    /// The axis they turn about.
+    pub axis: DriverAxis,
+    /// The angle at value 0.
+    #[serde(default)]
+    pub from: f64,
+    /// The angle at value 0.5, when given.
+    pub middle: Option<f64>,
+    /// The angle at value 1.
+    #[serde(default)]
+    pub to: f64,
+}
+
+/// A computed motion of extra bones, set by a value.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Driver {
+    /// The driver's name, as clips and tags set it.
+    pub name: String,
+    /// What kind of motion it is.
+    pub kind: DriverKind,
+    /// The bones it moves (the glTF node names, both sides).
+    pub bones: Vec<String>,
+    /// The axis the bones turn about, for the `.L` side.
+    pub axis: DriverAxis,
+    /// Between: the angle at value 0.
+    #[serde(default)]
+    pub from: f64,
+    /// Between: the angle at value 0.5, when given.
+    pub middle: Option<f64>,
+    /// Between: the angle at value 1.
+    #[serde(default)]
+    pub to: f64,
+    /// Between: the value the figure rests at.
+    #[serde(default)]
+    pub rest: f64,
+    /// Between: further bones the same value moves.
+    #[serde(default)]
+    pub also: Vec<DriverAlso>,
+    /// Beat: degrees each way.
+    #[serde(default)]
+    pub amplitude: PerBone,
+    /// Beat: the angle the beat swings about.
+    #[serde(default)]
+    pub centre: f64,
+    /// Beat: beats a second.
+    #[serde(default)]
+    pub rate: f64,
+    /// Beat: the phase in radians between one bone and the next.
+    #[serde(default)]
+    pub lag: f64,
+    /// Beat: bones that trail the beat.
+    pub follow: Option<DriverFollow>,
+}
+
+/// One choice of an option.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct OptionChoice {
+    /// The choice's name, which stays stable across versions.
+    pub name: String,
+    /// The optional meshes this choice shows.
+    #[serde(default)]
+    pub show: Vec<String>,
+    /// Expressions held at a fixed weight while this choice is chosen.
+    #[serde(default)]
+    pub expressions: BTreeMap<String, f64>,
+}
+
+/// An option a person can choose.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct FigureOption {
+    /// The option's name.
+    pub name: String,
+    /// Its choices. The first is the default.
+    #[serde(default, rename = "choice")]
+    pub choices: Vec<OptionChoice>,
 }
 
 /// The manifest of a figure package.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Manifest {
     /// The manifest format.
     pub format: u32,
@@ -36,6 +172,15 @@ pub struct Manifest {
     /// Clip name (the file name without its extension) to its settings.
     #[serde(default)]
     pub clips: BTreeMap<String, ClipSettings>,
+    /// The drivers that move the extra bones.
+    #[serde(default, rename = "driver")]
+    pub drivers: Vec<Driver>,
+    /// Meshes hidden unless a chosen choice shows them.
+    #[serde(default)]
+    pub optional: Vec<String>,
+    /// The options a person can choose.
+    #[serde(default, rename = "option")]
+    pub options: Vec<FigureOption>,
 }
 
 impl Manifest {
@@ -57,12 +202,27 @@ impl Manifest {
         toml::from_str(text).map_err(|error| FigureError::Manifest(error.to_string()))
     }
 
-    /// Whether the clip at `clip_path` loops. The clip's name is its file stem.
-    pub fn clip_loops(&self, clip_path: &str) -> bool {
+    /// The settings of the clip at `clip_path`. The clip's name is its file stem:
+    /// `idle` for `clips/idle.vrma`.
+    pub fn clip_settings(&self, clip_path: &str) -> Option<&ClipSettings> {
         let file_name = clip_path.rsplit('/').next().unwrap_or(clip_path);
         let stem = file_name.split('.').next().unwrap_or(file_name);
-        // The manifest names a clip `idle` for `clips/idle.vrma`; `listen` for `listen.vrma`.
-        self.clips.get(stem).is_some_and(|settings| settings.loops)
+        self.clips.get(stem)
+    }
+
+    /// Whether the clip at `clip_path` loops.
+    pub fn clip_loops(&self, clip_path: &str) -> bool {
+        self.clip_settings(clip_path)
+            .is_some_and(|settings| settings.loops)
+    }
+
+    /// The choice each option uses: the first. No person's choice is kept yet; an unknown
+    /// or missing one falls back to the first choice too.
+    pub fn chosen_choices(&self) -> Vec<&OptionChoice> {
+        self.options
+            .iter()
+            .filter_map(|option| option.choices.first())
+            .collect()
     }
 }
 
@@ -81,6 +241,37 @@ mod tests {
         assert!(manifest.clips["idle"].loops);
         assert!(!manifest.clips["listen"].loops);
         assert!(manifest.clip_loops("clips/think.vrma"));
+    }
+
+    #[test]
+    fn every_figure_manifest_reads_with_its_drivers_and_options() {
+        let texts = [
+            include_str!("../../../figures/axolotl/figure.toml"),
+            include_str!("../../../figures/bee/figure.toml"),
+            include_str!("../../../figures/butterfly/figure.toml"),
+        ];
+        for text in texts {
+            let manifest = Manifest::parse(text).unwrap();
+            assert!(
+                !manifest.drivers.is_empty(),
+                "{} has no drivers",
+                manifest.id
+            );
+            assert!(
+                !manifest.options.is_empty(),
+                "{} has no options",
+                manifest.id
+            );
+        }
+        let butterfly = Manifest::parse(texts[2]).unwrap();
+        assert_eq!(butterfly.clips["fly"].parts["wing-beat"], 1.0);
+        let beat = butterfly
+            .drivers
+            .iter()
+            .find(|d| d.name == "wing-beat")
+            .unwrap();
+        assert_eq!(beat.kind, DriverKind::Beat);
+        assert_eq!(beat.follow.as_ref().unwrap().bones.len(), 4);
     }
 
     #[test]

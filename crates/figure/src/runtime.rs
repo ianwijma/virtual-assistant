@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 use heem_protocol::figure::{BonePose, ExpressionWeight, Pose};
 
 use crate::clip::{ClipSample, HumanoidClip};
+use crate::drivers::{Drivers, ease};
 use crate::error::FigureError;
 use crate::math::{QUAT_IDENTITY, Quat, quat_slerp, vec3_lerp};
 use crate::model::ModelRest;
@@ -64,15 +65,11 @@ struct Fade {
     elapsed: f64,
 }
 
-/// An ease in and out (smoothstep) of `amount` from 0 to 1.
-fn ease(amount: f64) -> f64 {
-    let amount = amount.clamp(0.0, 1.0);
-    amount * amount * (3.0 - 2.0 * amount)
-}
-
 struct StateClip {
     clip_path: String,
     loops: bool,
+    /// The driver values the clip's part tracks amount to.
+    parts: BTreeMap<String, f64>,
 }
 
 struct Speech {
@@ -97,6 +94,10 @@ pub struct FigureRuntime {
     blink_start: f64,
     speech: Option<Speech>,
     mouth: f64,
+    drivers: Drivers,
+    /// Expressions the chosen choices hold at a fixed weight.
+    held_expressions: BTreeMap<String, f64>,
+    hidden_parts: Vec<String>,
 }
 
 impl FigureRuntime {
@@ -120,11 +121,46 @@ impl FigureRuntime {
                     StateClip {
                         clip_path: clip_path.clone(),
                         loops: package.manifest.clip_loops(clip_path),
+                        parts: package
+                            .manifest
+                            .clip_settings(clip_path)
+                            .map(|settings| settings.parts.clone())
+                            .unwrap_or_default(),
                     },
                 )
             })
             .collect();
+        let start_parts = package
+            .manifest
+            .states
+            .get(START_STATE)
+            .and_then(|clip_path| package.manifest.clip_settings(clip_path))
+            .map(|settings| settings.parts.clone());
+        let drivers = Drivers::new(
+            package.manifest.drivers.clone(),
+            model.node_rotations.clone(),
+            FADE_SECONDS,
+            start_parts.as_ref(),
+        );
+        // Every option uses its first choice: it shows its meshes and holds its expressions.
+        let choices = package.manifest.chosen_choices();
+        let hidden_parts = package
+            .manifest
+            .optional
+            .iter()
+            .filter(|mesh| !choices.iter().any(|choice| choice.show.contains(mesh)))
+            .cloned()
+            .collect();
+        let mut held_expressions = BTreeMap::new();
+        for choice in choices {
+            for (name, weight) in &choice.expressions {
+                held_expressions.insert(name.clone(), *weight);
+            }
+        }
         let mut runtime = Self {
+            drivers,
+            held_expressions,
+            hidden_parts,
             state_clips,
             clips,
             hips_rest_position: model.hips_position,
@@ -154,6 +190,11 @@ impl FigureRuntime {
         self.state_clips.keys().cloned().collect()
     }
 
+    /// The optional meshes that the chosen choices do not show.
+    pub fn hidden_parts(&self) -> Vec<String> {
+        self.hidden_parts.clone()
+    }
+
     /// The state the figure is in.
     pub fn state(&self) -> &str {
         &self.state
@@ -178,6 +219,7 @@ impl FigureRuntime {
         });
         self.state = name.to_string();
         self.state_time = 0.0;
+        self.drivers.set_target(Some(&self.state_clips[name].parts));
         Ok(())
     }
 
@@ -301,21 +343,27 @@ impl FigureRuntime {
 
         // The authored expressions come first; the automatic blink and the mouth go on
         // top: a blink never opens an eye the clip closes, and the mouth adds to the clip's.
-        let mut expressions = base.expressions.clone();
+        let mut expressions = self.held_expressions.clone();
+        expressions.extend(base.expressions.clone());
         let authored_blink = expressions.get("blink").copied().unwrap_or(0.0);
         expressions.insert("blink".to_string(), authored_blink.max(blink));
         let authored_mouth = expressions.get("aa").copied().unwrap_or(0.0);
         expressions.insert("aa".to_string(), authored_mouth + self.mouth);
 
+        // Layer 6, the parts: the drivers' bones, added to the clip's humanoid bones.
+        self.drivers.step(dt);
+        let mut bones: Vec<BonePose> = base
+            .rotations
+            .iter()
+            .map(|(bone, rotation)| BonePose {
+                bone: bone.clone(),
+                rotation: rotation.map(|value| value as f32),
+            })
+            .collect();
+        bones.extend(self.drivers.poses(self.time));
+
         Pose {
-            bones: base
-                .rotations
-                .iter()
-                .map(|(bone, rotation)| BonePose {
-                    bone: bone.clone(),
-                    rotation: rotation.map(|value| value as f32),
-                })
-                .collect(),
+            bones,
             hips_position: base.hips_position.map(|value| value as f32),
             expressions: expressions
                 .into_iter()
@@ -452,6 +500,74 @@ mod tests {
             }
         }
         assert!(figure.set_state("nowhere").is_err());
+    }
+
+    fn committed_runtime(figure: &str) -> (FigureRuntime, Vec<u8>) {
+        let path = format!(
+            "{}/../../figures/{figure}/package/{figure}.zip",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let bytes = std::fs::read(path).unwrap();
+        let package = FigurePackage::from_zip(&bytes).unwrap();
+        let model = package.model.clone();
+        (FigureRuntime::new(package, 1).unwrap(), model)
+    }
+
+    fn bone<'a>(pose: &'a Pose, name: &str) -> &'a BonePose {
+        pose.bones.iter().find(|b| b.bone == name).unwrap()
+    }
+
+    /// The bone's turn from its rest rotation: `inverse(rest) * rotation`.
+    fn turn_from_rest(rest: Quat, bone: &BonePose) -> Quat {
+        let rotation = bone.rotation.map(f64::from);
+        crate::math::quat_multiply(crate::math::quat_invert(rest), rotation)
+    }
+
+    #[test]
+    fn the_butterfly_beats_its_wings_in_flight_and_the_twin_mirrors() {
+        let (mut figure, model) = committed_runtime("butterfly");
+        let rests = ModelRest::from_vrm("butterfly.vrm", &model)
+            .unwrap()
+            .node_rotations;
+        figure.set_state("flying").unwrap();
+        let mut earlier = figure.step(DT, None);
+        for _ in 0..30 {
+            earlier = figure.step(DT, None);
+        }
+        // Half a beat later (the wing beat is one beat a second).
+        let mut later = earlier.clone();
+        for _ in 0..15 {
+            later = figure.step(DT, None);
+        }
+        let left_turn =
+            |pose: &Pose| turn_from_rest(rests["wing-fore.L.1"], bone(pose, "wing-fore.L.1"));
+        let right_turn =
+            |pose: &Pose| turn_from_rest(rests["wing-fore.R.1"], bone(pose, "wing-fore.R.1"));
+        let swing = crate::math::quat_multiply(
+            crate::math::quat_invert(left_turn(&earlier)),
+            left_turn(&later),
+        );
+        let degrees = 2.0 * swing[3].abs().min(1.0).acos().to_degrees();
+        assert!(degrees > 20.0, "the wing swung only {degrees} degrees");
+        for pose in [&earlier, &later] {
+            let (left, right) = (left_turn(pose), right_turn(pose));
+            assert!((left[3] - right[3]).abs() < 1e-3);
+            for axis in 0..3 {
+                // The right twin turns about the axis with y and z negated.
+                let sign = if axis == 0 { 1.0 } else { -1.0 };
+                assert!((left[axis] - sign * right[axis]).abs() < 1e-3);
+            }
+        }
+    }
+
+    #[test]
+    fn the_bee_hides_the_parts_its_choices_do_not_show() {
+        let (figure, _) = committed_runtime("bee");
+        let hidden = figure.hidden_parts();
+        for name in ["acc-crown", "acc-flower", "wings-long"] {
+            assert!(hidden.iter().any(|part| part == name), "{name} is shown");
+        }
+        assert!(!hidden.iter().any(|part| part == "wings-clear"));
     }
 
     impl FigureRuntime {

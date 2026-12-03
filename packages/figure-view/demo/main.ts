@@ -70,6 +70,15 @@ async function start() {
     }, delaySeconds * 1000);
     window.addEventListener("pointerdown", () => void speak(), { once: true });
   }
+
+  // For a recording: `?state=flying&stateafter=<seconds>` changes the state
+  // that many seconds after the figure is live.
+  const params = new URLSearchParams(location.search);
+  const laterState = params.get("state");
+  if (laterState !== null && player.stateNames.includes(laterState)) {
+    const delaySeconds = Number(params.get("stateafter")) || 0;
+    setTimeout(() => setState(laterState), delaySeconds * 1000);
+  }
 }
 
 start().catch((error) => {

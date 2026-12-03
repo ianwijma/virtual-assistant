@@ -10,6 +10,7 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  type Object3D,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -44,6 +45,8 @@ export class FigureView {
   readonly restHipsPosition: [number, number, number] = [0, 0, 0];
   private vrm: VRM | null = null;
   private springTime = 0;
+  /** Every node of the loaded file by the name the file gives it. */
+  private readonly namedNodes = new Map<string, Object3D>();
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -87,6 +90,16 @@ export class FigureView {
     });
     this.scene.add(vrm.scene);
     this.vrm = vrm;
+    // three.js cleans node names (the dots go), so the nodes are found again by the
+    // names the file gives them: the ones the pose and the hidden parts use.
+    const fileNodes = (gltf.parser.json.nodes ?? []) as { name?: string }[];
+    for (const [object, association] of gltf.parser.associations) {
+      const index = (association as { nodes?: number }).nodes;
+      const name = index === undefined ? undefined : fileNodes[index]?.name;
+      if (name && (object as Object3D).isObject3D) {
+        this.namedNodes.set(name, object as Object3D);
+      }
+    }
     vrm.update(0);
     vrm.humanoid
       .getNormalizedBoneNode("hips")
@@ -94,6 +107,14 @@ export class FigureView {
     vrm.scene.updateMatrixWorld(true);
     this.bounds.setFromObject(vrm.scene, true);
     this.resize();
+  }
+
+  /** Hide the named meshes (optional parts the chosen options do not show). */
+  hideParts(names: string[]) {
+    for (const name of names) {
+      const node = this.namedNodes.get(name);
+      if (node) node.visible = false;
+    }
   }
 
   /** Put the pose on the figure. Takes effect at the next `update`. */
@@ -107,8 +128,11 @@ export class FigureView {
         ?.quaternion.identity();
     }
     for (const { bone, rotation } of pose.bones) {
+      // A humanoid bone goes to its normalised node; any other name is an extra bone,
+      // whose local rotation the core gives in full.
       const node = vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
       if (node) node.quaternion.fromArray(rotation);
+      else this.namedNodes.get(bone)?.quaternion.fromArray(rotation);
     }
     const hips = vrm.humanoid.getNormalizedBoneNode("hips");
     if (hips) hips.position.fromArray(pose.hips_position);
@@ -188,6 +212,7 @@ export class FigureView {
     this.scene.remove(this.vrm.scene);
     VRMUtils.deepDispose(this.vrm.scene);
     this.vrm = null;
+    this.namedNodes.clear();
     this.bounds.makeEmpty();
   }
 }

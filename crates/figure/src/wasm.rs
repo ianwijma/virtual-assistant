@@ -40,6 +40,12 @@ impl FigureHandle {
         self.runtime.state_names()
     }
 
+    /// The names of the optional meshes to hide: those the chosen choices do not show.
+    #[wasm_bindgen(js_name = hiddenParts)]
+    pub fn hidden_parts(&self) -> Vec<String> {
+        self.runtime.hidden_parts()
+    }
+
     /// Changes state. Throws on an unknown name.
     #[wasm_bindgen(js_name = setState)]
     pub fn set_state(&mut self, name: &str) -> Result<(), JsError> {

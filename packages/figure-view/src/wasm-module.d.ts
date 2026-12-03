@@ -8,6 +8,8 @@ declare module "#heem-figure-wasm" {
     constructor(packageBytes: Uint8Array, seed: number);
     modelBytes(): Uint8Array;
     stateNames(): string[];
+    /** The optional meshes to hide: those the chosen choices do not show. */
+    hiddenParts(): string[];
     setState(name: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
     clearSpeech(): void;
