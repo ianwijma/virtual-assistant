@@ -1,0 +1,394 @@
+//! Piper voices, run directly with ONNX Runtime, and `LocalTextToSpeech`.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use futures::StreamExt;
+use futures::channel::mpsc::unbounded;
+use heem_core::ports::PortError;
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{Stream, boxed};
+use heem_protocol::audio::SAMPLE_RATE;
+use ort::environment::Environment;
+use ort::session::Session;
+use ort::value::{Tensor, TensorElementType};
+use serde::Deserialize;
+
+use super::espeak::phonemize;
+use super::voice_file::expose_inner_output;
+use crate::audio::{f32_to_i16, resample, to_frames};
+
+/// The inner value of a Piper voice that holds how long each phoneme lasts.
+const DURATIONS_VALUE: &str = "/Ceil_output_0";
+/// The audio samples one duration step stands for.
+const SAMPLES_PER_DURATION_STEP: u32 = 256;
+
+/// A sentence spoken: its audio and how long each phoneme lasted.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpokenClause {
+    /// The audio, mono, at `sample_rate`.
+    pub samples: Vec<f32>,
+    /// The audio's sample rate.
+    pub sample_rate: u32,
+    /// The length in audio samples of each id the voice was given. The ids
+    /// run `^`, then each phoneme followed by a `_`, then `$`, so the first
+    /// phoneme is at index 1 and phoneme number `n` (from 0) at `1 + 2 * n`.
+    pub phoneme_durations_samples: Vec<u32>,
+}
+
+#[derive(Deserialize)]
+struct VoiceConfig {
+    audio: AudioConfig,
+    espeak: EspeakConfig,
+    inference: InferenceConfig,
+    #[serde(default = "one")]
+    num_speakers: u32,
+    phoneme_id_map: HashMap<String, Vec<i64>>,
+}
+
+#[derive(Deserialize)]
+struct AudioConfig {
+    sample_rate: u32,
+}
+
+#[derive(Deserialize)]
+struct EspeakConfig {
+    voice: String,
+}
+
+#[derive(Deserialize)]
+struct InferenceConfig {
+    noise_scale: f32,
+    length_scale: f32,
+    noise_w: f32,
+}
+
+fn one() -> u32 {
+    1
+}
+
+/// The ONNX Runtime environment. A process may have only one, so every voice
+/// shares this one.
+fn environment() -> Result<&'static Environment, PortError> {
+    static ENVIRONMENT: OnceLock<Result<Environment, String>> = OnceLock::new();
+    ENVIRONMENT
+        .get_or_init(|| {
+            ort::init()
+                .with_name("heem")
+                .with_telemetry(false)
+                .build()
+                .map_err(|error| error.to_string())
+        })
+        .as_ref()
+        .map_err(|error| PortError::unavailable(format!("voice: {error}")))
+}
+
+/// A loaded Piper voice.
+pub struct PiperVoice {
+    session: Mutex<Session>,
+    config: VoiceConfig,
+}
+
+impl PiperVoice {
+    /// Load a voice from its `.onnx` file. Its settings are in the `.json` file
+    /// next to it (the same name with `.json` added).
+    pub fn load(onnx_path: &Path) -> Result<Self, PortError> {
+        let mut config_path = onnx_path.as_os_str().to_owned();
+        config_path.push(".json");
+        let config_bytes = std::fs::read(&config_path).map_err(|error| {
+            PortError::not_found(format!("no voice settings at {config_path:?}: {error}"))
+        })?;
+        let config: VoiceConfig = serde_json::from_slice(&config_bytes)
+            .map_err(|error| PortError::other(format!("bad voice settings: {error}")))?;
+
+        let voice_bytes = std::fs::read(onnx_path).map_err(|error| {
+            PortError::not_found(format!("no voice file at {}: {error}", onnx_path.display()))
+        })?;
+        let changed_bytes = expose_inner_output(&voice_bytes, DURATIONS_VALUE)?;
+
+        let unavailable =
+            |error: &dyn std::fmt::Display| PortError::unavailable(format!("voice: {error}"));
+        let session = Session::builder(environment()?)
+            .map_err(|error| unavailable(&error))?
+            .with_intra_threads(2)
+            .map_err(|error| unavailable(&error))?
+            .commit_from_memory(&changed_bytes)
+            .map_err(|error| unavailable(&error))?;
+        Ok(Self {
+            session: Mutex::new(session),
+            config,
+        })
+    }
+
+    /// Speak a text.
+    pub fn speak(&self, text: &str) -> Result<SpokenClause, PortError> {
+        let phonemes = phonemize(text, &self.config.espeak.voice)?;
+        let ids = self.phoneme_ids(&phonemes);
+        if ids.len() <= 2 {
+            return Ok(SpokenClause {
+                samples: Vec::new(),
+                sample_rate: self.config.audio.sample_rate,
+                phoneme_durations_samples: Vec::new(),
+            });
+        }
+        self.run(ids)
+    }
+
+    /// Piper's ids: `^`, each phoneme followed by `_`, and `$`. Phonemes the
+    /// voice does not know are left out.
+    fn phoneme_ids(&self, phonemes: &str) -> Vec<i64> {
+        let map = &self.config.phoneme_id_map;
+        let symbol = |name: &str| map.get(name).cloned().unwrap_or_default();
+        let mut ids = symbol("^");
+        let pad = symbol("_");
+        for phoneme in phonemes.chars() {
+            if let Some(phoneme_ids) = map.get(phoneme.to_string().as_str()) {
+                ids.extend_from_slice(phoneme_ids);
+                ids.extend_from_slice(&pad);
+            }
+        }
+        ids.extend(symbol("$"));
+        ids
+    }
+
+    fn run(&self, ids: Vec<i64>) -> Result<SpokenClause, PortError> {
+        let failed = |error: ort::Error| PortError::other(format!("the voice failed: {error}"));
+        let length = ids.len();
+        let inference = &self.config.inference;
+        let mut inputs = vec![
+            (
+                "input",
+                Tensor::from_array(([1, length], ids))
+                    .map_err(failed)?
+                    .upcast(),
+            ),
+            (
+                "input_lengths",
+                Tensor::from_array(([1], vec![length as i64]))
+                    .map_err(failed)?
+                    .upcast(),
+            ),
+            (
+                "scales",
+                Tensor::from_array((
+                    [3],
+                    vec![
+                        inference.noise_scale,
+                        inference.length_scale,
+                        inference.noise_w,
+                    ],
+                ))
+                .map_err(failed)?
+                .upcast(),
+            ),
+        ];
+        if self.config.num_speakers > 1 {
+            inputs.push((
+                "sid",
+                Tensor::from_array(([1], vec![0_i64]))
+                    .map_err(failed)?
+                    .upcast(),
+            ));
+        }
+
+        let mut session = self
+            .session
+            .lock()
+            .map_err(|_| PortError::unavailable("the voice stopped working"))?;
+        let audio_name = session
+            .outputs()
+            .first()
+            .map(|output| output.name().to_string())
+            .ok_or_else(|| PortError::other("the voice has no output"))?;
+        let outputs = session.run(inputs).map_err(failed)?;
+
+        let (_, audio) = outputs[audio_name.as_str()]
+            .try_extract_tensor::<f32>()
+            .map_err(failed)?;
+        let durations_value = &outputs[DURATIONS_VALUE];
+        let steps: Vec<u32> = match durations_value.dtype().tensor_type() {
+            Some(TensorElementType::Int64) => durations_value
+                .try_extract_tensor::<i64>()
+                .map_err(failed)?
+                .1
+                .iter()
+                .map(|&steps| steps.max(0) as u32)
+                .collect(),
+            Some(TensorElementType::Float32) => durations_value
+                .try_extract_tensor::<f32>()
+                .map_err(failed)?
+                .1
+                .iter()
+                .map(|&steps| steps.max(0.0).round() as u32)
+                .collect(),
+            other => {
+                return Err(PortError::other(format!(
+                    "the voice's durations have an unexpected type: {other:?}"
+                )));
+            }
+        };
+        Ok(SpokenClause {
+            samples: audio.to_vec(),
+            sample_rate: self.config.audio.sample_rate,
+            phoneme_durations_samples: steps
+                .into_iter()
+                .map(|steps| steps * SAMPLES_PER_DURATION_STEP)
+                .collect(),
+        })
+    }
+}
+
+/// Text to speech with one Piper voice.
+pub struct LocalTextToSpeech {
+    voice: Arc<PiperVoice>,
+}
+
+impl LocalTextToSpeech {
+    /// Speak with the Piper voice in `onnx_path` (its `.json` next to it).
+    pub fn new(onnx_path: &Path) -> Result<Self, PortError> {
+        Ok(Self {
+            voice: Arc::new(PiperVoice::load(onnx_path)?),
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for LocalTextToSpeech {
+    /// Each clause is spoken on a thread of its own, one after the other. The
+    /// work stops when the returned stream is dropped, at the latest when the
+    /// clause that is being spoken is done. The voice is the one loaded, so the
+    /// `voice` argument is not used.
+    async fn speak(
+        &self,
+        _voice: Voice,
+        mut clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        let piper = Arc::clone(&self.voice);
+        let (chunks_tx, chunks_rx) = unbounded::<SpeechChunk>();
+        std::thread::spawn(move || {
+            futures::executor::block_on(async {
+                while let Some(clause) = clauses.next().await {
+                    if chunks_tx.is_closed() {
+                        return;
+                    }
+                    // A clause that fails to speak becomes an empty chunk, so
+                    // the listener still hears the next ones.
+                    let frames = piper
+                        .speak(&clause.text)
+                        .map(|spoken| {
+                            let samples =
+                                resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE);
+                            to_frames(&f32_to_i16(&samples))
+                        })
+                        .unwrap_or_default();
+                    let chunk = SpeechChunk {
+                        clause: clause.id,
+                        frames,
+                        last: true,
+                    };
+                    if chunks_tx.unbounded_send(chunk).is_err() {
+                        return;
+                    }
+                }
+            });
+        });
+        Ok(boxed(chunks_rx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use futures::executor::block_on;
+    use futures::stream;
+
+    use super::*;
+    use crate::audio::join_frames;
+    use crate::stt::LocalSpeechToText;
+    use crate::test_support::models_dir;
+    use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+    use heem_protocol::audio::AudioFrame;
+
+    fn voice_path() -> std::path::PathBuf {
+        models_dir().join("piper/en_US-ljspeech-medium.onnx")
+    }
+
+    fn speak_sentence(text: &str) -> Vec<AudioFrame> {
+        let speech = LocalTextToSpeech::new(&voice_path()).unwrap();
+        let voice = Voice {
+            id: "ljspeech".into(),
+            language: "en".into(),
+        };
+        let clauses = boxed(stream::iter([Clause {
+            id: 7,
+            text: text.into(),
+        }]));
+        let chunks: Vec<SpeechChunk> =
+            block_on(async { speech.speak(voice, clauses).await.unwrap().collect().await });
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(chunks[0].clause, 7);
+        assert!(chunks[0].last);
+        chunks[0].frames.clone()
+    }
+
+    #[test]
+    #[ignore = "needs models: see crates/voice/README.md"]
+    fn a_sentence_of_text_becomes_sound() {
+        let text = "The quick brown fox jumps over the lazy dog.";
+        let frames = speak_sentence(text);
+        let seconds = frames.len() as f32 * 0.02;
+        assert!((1.5..5.0).contains(&seconds), "{seconds} seconds");
+        let loudest = join_frames(&frames).iter().map(|s| s.unsigned_abs()).max();
+        assert!(loudest > Some(1000), "the sound is silent");
+
+        let spoken = PiperVoice::load(&voice_path())
+            .unwrap()
+            .speak(text)
+            .unwrap();
+        let from_durations: u32 = spoken.phoneme_durations_samples.iter().sum();
+        let difference = from_durations.abs_diff(spoken.samples.len() as u32);
+        assert!(
+            difference <= SAMPLES_PER_DURATION_STEP,
+            "off by {difference}"
+        );
+    }
+
+    #[test]
+    #[ignore = "needs models: see crates/voice/README.md"]
+    fn spoken_text_is_read_back() {
+        let models = models_dir();
+        let frames = {
+            let mut frames = speak_sentence("The quick brown fox jumps over the lazy dog.");
+            frames.extend(std::iter::repeat_n(AudioFrame::silence(), 50));
+            frames
+        };
+        let listener = LocalSpeechToText::new(
+            &models.join("sherpa-onnx-moonshine-tiny-en-int8"),
+            &models.join("silero_vad.onnx"),
+        )
+        .unwrap();
+        let settings = SttSettings {
+            language: "en".into(),
+            early_end_ms: 300,
+            end_ms: 600,
+        };
+        let events: Vec<SttEvent> = block_on(async {
+            listener
+                .transcribe(settings, boxed(stream::iter(frames)))
+                .await
+                .unwrap()
+                .collect()
+                .await
+        });
+        let text = events
+            .iter()
+            .find_map(|event| match event {
+                SttEvent::EndOfTurn { text } => Some(text.to_lowercase()),
+                _ => None,
+            })
+            .expect("an end of turn");
+        for word in ["quick", "fox", "dog"] {
+            assert!(text.contains(word), "got: {text}");
+        }
+    }
+}

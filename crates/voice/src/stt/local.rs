@@ -147,20 +147,13 @@ fn recognise(recogniser: &OfflineRecognizer, samples: &[f32]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use futures::executor::block_on;
     use futures::stream;
     use heem_protocol::audio::SAMPLE_RATE;
 
     use super::*;
     use crate::audio::{f32_to_i16, i16_to_f32, read_wav, resample, to_frames};
-
-    fn models_dir() -> PathBuf {
-        std::env::var_os("HEEM_VOICE_MODELS")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("/workspace/build-cache/ian/heem-voice-models"))
-    }
+    use crate::test_support::models_dir;
 
     #[test]
     #[ignore = "needs models: see crates/voice/README.md"]

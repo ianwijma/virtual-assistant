@@ -1,12 +1,13 @@
 # heem-voice
 
-Voice input and output: audio helpers, voice activity, speech to text.
+Voice input and output: audio helpers, voice activity, speech to text, text to
+speech.
 
 ## Models for the tests
 
-Tests marked `#[ignore]` need models. They are not in git. Put them in the
-directory named by `HEEM_VOICE_MODELS` (default
-`/workspace/build-cache/ian/heem-voice-models`):
+Tests marked `#[ignore]` need models. They are not in git. Put them in a
+directory and set `HEEM_VOICE_MODELS` to it. The tests stop with a message when
+it is not set.
 
 - `sherpa-onnx-moonshine-tiny-en-int8/`, from
   <https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2>
@@ -15,13 +16,28 @@ directory named by `HEEM_VOICE_MODELS` (default
 - `piper/en_US-ljspeech-medium.onnx` and `.onnx.json`, from
   <https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/ljspeech/medium/>
 
-Run them with `cargo nextest run -p heem-voice --run-ignored all`.
+Run them with
+`HEEM_VOICE_MODELS=<directory> cargo nextest run -p heem-voice --run-ignored all`.
 
 ## Build
 
 `sherpa-onnx` downloads its prebuilt static libraries on the first build (into
 `target/sherpa-onnx-prebuilt/`). Set `SHERPA_ONNX_LIB_DIR` to use a directory
 you already have.
+
+`build.rs` builds espeak-ng 1.52.0 (GPL-3.0-or-later) from source, with its
+language data. It needs `cmake`, a C and C++ compiler, `curl` and `tar`. It
+downloads the source archive once and checks its SHA-256; set
+`HEEM_ESPEAK_NG_ARCHIVE` to a copy of the archive to build offline. The build
+runs in a short directory under the temporary directory, because espeak-ng's
+data compiler cuts long paths. At run time the data is found at the path
+compiled in, or at `ESPEAK_DATA_PATH` (the directory that holds
+`espeak-ng-data`).
+
+Piper voices run with `ort`, which uses the ONNX Runtime that sherpa-onnx
+already links (one copy, nothing to download). No environment variable is
+needed: `ort-sys` is built with `disable-linking`, and its symbols are found
+in sherpa-onnx's static library.
 
 The `device-sound` feature adds the microphone and speaker (cpal). It needs the
 ALSA headers on Linux and is off by default.
