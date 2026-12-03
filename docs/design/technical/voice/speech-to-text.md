@@ -121,4 +121,5 @@ with defaults. See [assistants](assistants.md).
 
 ## Open questions
 
-None at the moment.
+- Which package builds the cloud client for Deepgram? S8 Speech parts
+  builds only the local path.

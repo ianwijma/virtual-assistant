@@ -175,5 +175,23 @@ Assumed, needing a build to confirm:
 ## Open questions
 
 - How is a clause cut when it is longer than a local voice takes at a
-  time? Kokoro is reported to take at most 510 tokens. The Speech parts
-  thread needs this.
+  time? Kokoro is reported to take at most 510 tokens.
+  Suggested answer: cut it at the last word boundary before the limit,
+  at a punctuation mark where there is one, and speak the parts one
+  after the other as the same clause; the word times of a later part
+  count on from the audio before it.
+- The text-to-speech interface in the core (`SpeechChunk`) has no field
+  for the voice's timings. How do they travel?
+  Suggested answer: the last chunk of a clause gets the word times (each
+  word's place in the clause text and its start in milliseconds from the
+  start of the clause's audio) and where they came from (the voice, or
+  the estimate), in a small pull request to the core; S8 fills them.
+- The built espeak-ng has its data folder at a path fixed when the
+  program is built. How does an installed server find it, and how do its
+  sources ship?
+  Suggested answer: the release puts the built `espeak-ng-data` next to
+  the server, which points espeak-ng at it on start (`ESPEAK_DATA_PATH`
+  already overrides the path); the espeak-ng 1.52.0 source archive ships
+  with each release, as GPLv3 asks.
+- Which package builds the cloud clients for ElevenLabs and Cartesia? S8
+  Speech parts only turns the timings they send into word times.
