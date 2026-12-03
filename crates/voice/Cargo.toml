@@ -8,3 +8,16 @@ license.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+# Microphone and speaker through cpal. Off by default: the server does not need
+# it, and CI has no ALSA headers.
+device-sound = ["dep:cpal"]
+
+[dependencies]
+async-trait.workspace = true
+cpal = { workspace = true, optional = true }
+futures.workspace = true
+heem-core.workspace = true
+heem-protocol.workspace = true
+hound.workspace = true
