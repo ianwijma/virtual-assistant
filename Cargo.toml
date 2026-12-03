@@ -14,9 +14,12 @@ async-trait = "0.1.92"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
 axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-no-provider"] }
 futures = { version = "0.3.34", default-features = false, features = ["alloc", "async-await", "executor", "std"] }
+genai = "0.7.6"
 getrandom = "0.4.3"
+heem-ai = { path = "crates/ai" }
 heem-bridge = { path = "crates/bridge" }
 heem-core = { path = "crates/core" }
+heem-modules = { path = "crates/modules" }
 heem-protocol = { path = "crates/protocol" }
 hostname = "0.4.2"
 if-addrs = "0.15.0"

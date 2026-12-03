@@ -1,0 +1,191 @@
+//! Saving conversations. A conversation is a list of entries that only grows.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use heem_core::ports::PortError;
+use heem_core::ports::ai::{ChatMessage, ChatRole, ToolCall};
+use heem_core::ports::clock::Clock;
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use rusqlite::{OptionalExtension, params};
+use serde_json::json;
+
+use crate::db::Database;
+use crate::identity::secrets::new_id;
+
+/// What is added to a conversation.
+pub struct NewEntry {
+    /// Who wrote it. Never the system role: the system prompt is not saved.
+    pub role: ChatRole,
+    /// The words, or for a tool the result as JSON text.
+    pub text: String,
+    /// The tool calls an assistant entry asks for.
+    pub tool_calls: Vec<ToolCall>,
+    /// For a tool entry: the call it answers.
+    pub tool_call_id: Option<String>,
+    /// The device the entry came from or went to.
+    pub device: DeviceId,
+    /// The words were typed, not said aloud.
+    pub was_typed: bool,
+}
+
+/// The saved conversations.
+pub struct ConversationStore {
+    db: Database,
+    clock: Arc<dyn Clock>,
+}
+
+fn role_text(role: ChatRole) -> &'static str {
+    match role {
+        ChatRole::System => "system",
+        ChatRole::User => "user",
+        ChatRole::Assistant => "assistant",
+        ChatRole::Tool => "tool",
+    }
+}
+
+fn role_from_text(text: &str) -> ChatRole {
+    match text {
+        "user" => ChatRole::User,
+        "tool" => ChatRole::Tool,
+        _ => ChatRole::Assistant,
+    }
+}
+
+fn calls_to_json(calls: &[ToolCall]) -> serde_json::Value {
+    calls
+        .iter()
+        .map(|call| json!({ "id": call.id, "name": call.name, "args": call.args }))
+        .collect()
+}
+
+fn calls_from_json(text: &str) -> Vec<ToolCall> {
+    let Ok(serde_json::Value::Array(calls)) = serde_json::from_str(text) else {
+        return Vec::new();
+    };
+    calls
+        .into_iter()
+        .map(|call| ToolCall {
+            id: call["id"].as_str().unwrap_or_default().to_string(),
+            name: call["name"].as_str().unwrap_or_default().to_string(),
+            args: call["args"].clone(),
+        })
+        .collect()
+}
+
+impl ConversationStore {
+    /// Conversations on top of the database. `clock` stamps what is saved.
+    pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
+        Self { db, clock }
+    }
+
+    /// The conversation to continue: the newest one of this person (or of the
+    /// guests, for `None`) with this assistant, when it was active within
+    /// `memory`. Otherwise a new conversation is started.
+    pub fn continue_or_start(
+        &self,
+        assistant: &AssistantId,
+        person: Option<&PersonId>,
+        memory: Duration,
+    ) -> Result<String, PortError> {
+        let now = self.clock.now().0;
+        let oldest = now.saturating_sub(i64::try_from(memory.as_millis()).unwrap_or(i64::MAX));
+        let person = person.map(|person| &person.0);
+        self.db.with(|connection| {
+            let recent: Option<String> = connection
+                .query_row(
+                    "SELECT conversation_id FROM conversations
+                     WHERE assistant_id = ?1 AND person_id IS ?2 AND last_active_at >= ?3
+                     ORDER BY last_active_at DESC, started_at DESC LIMIT 1",
+                    params![assistant.0, person, oldest],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(id) = recent {
+                return Ok(id);
+            }
+            let id = new_id();
+            connection.execute(
+                "INSERT INTO conversations
+                    (conversation_id, assistant_id, person_id, started_at, last_active_at)
+                 VALUES (?1, ?2, ?3, ?4, ?4)",
+                params![id, assistant.0, person, now],
+            )?;
+            Ok(id)
+        })
+    }
+
+    /// The saved entries of a conversation, as chat messages, oldest first.
+    pub fn messages(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT role, entry_text, tool_calls_json, tool_call_id
+                 FROM conversation_entries WHERE conversation_id = ?1 ORDER BY entry_number",
+            )?;
+            let rows = statement.query_map([conversation], |row| {
+                let calls: Option<String> = row.get(2)?;
+                Ok(ChatMessage {
+                    role: role_from_text(&row.get::<_, String>(0)?),
+                    text: row.get(1)?,
+                    tool_calls: calls.as_deref().map(calls_from_json).unwrap_or_default(),
+                    tool_call_id: row.get(3)?,
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    /// How many times the person spoke in a conversation. The device shows two
+    /// lines for each: the person's and the assistant's.
+    pub fn turns(&self, conversation: &str) -> Result<u32, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT count(*) FROM conversation_entries
+                 WHERE conversation_id = ?1 AND role = 'user'",
+                [conversation],
+                |row| row.get(0),
+            )
+        })
+    }
+
+    /// Add an entry at the end, and mark the conversation as active now.
+    pub fn append(&self, conversation: &str, entry: NewEntry) -> Result<(), PortError> {
+        self.append_all(conversation, vec![entry])
+    }
+
+    /// Add several entries at the end, in order, in one transaction: all or none.
+    pub fn append_all(&self, conversation: &str, entries: Vec<NewEntry>) -> Result<(), PortError> {
+        let now = self.clock.now().0;
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            for entry in &entries {
+                let calls =
+                    (!entry.tool_calls.is_empty()).then(|| calls_to_json(&entry.tool_calls));
+                transaction.execute(
+                    "INSERT INTO conversation_entries
+                        (conversation_id, entry_number, role, entry_text, tool_calls_json,
+                         tool_call_id, device_id, was_typed, created_at)
+                     VALUES (?1,
+                        (SELECT COALESCE(MAX(entry_number), 0) + 1
+                         FROM conversation_entries WHERE conversation_id = ?1),
+                        ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        conversation,
+                        role_text(entry.role),
+                        entry.text,
+                        calls.map(|calls| calls.to_string()),
+                        entry.tool_call_id,
+                        entry.device.0,
+                        entry.was_typed,
+                        now,
+                    ],
+                )?;
+            }
+            transaction.execute(
+                "UPDATE conversations SET last_active_at = ?2 WHERE conversation_id = ?1",
+                params![conversation, now],
+            )?;
+            transaction.commit()
+        })
+    }
+}

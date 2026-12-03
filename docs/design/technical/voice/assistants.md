@@ -31,6 +31,21 @@ device. A household can have several, each a distinct character.
   through the home.
 - **People can create their own assistants,** and configure them as they
   like.
+- **A person's own assistant answers only that person,** unless they
+  share it with the whole household. Then everyone in the household may
+  talk to it, each with their own permissions. Someone else who types to
+  an assistant that is not shared is told "Sorry, this assistant is not
+  shared with you."
+- **An own assistant is never a guest assistant,** whoever owns it, an
+  admin too. An admin's own assistant is a personal assistant like
+  anyone's: it answers only the admin unless they share it with the
+  household. Only a household assistant can be a guest assistant. A guest
+  who types to an own assistant is told "Sorry, I only help people who
+  live here."
+- **An assistant's personality and purpose are a text of its record,**
+  and part of the model's instructions. A kitchen assistant that talks
+  like a well-known chef has that in its text. See
+  [harness core](../harness/core.md).
 - **An assistant can act on another device,** such as "show it on my
   desktop" or "send this to my partner's phone". It may act on the
   speaker's own devices, on household devices and on other people's
@@ -96,7 +111,8 @@ device. A household can have several, each a distinct character.
   on. A guest assistant works at guest level for an unrecognised voice,
   and with the person's own permissions when it recognises them. Any
   other assistant refuses an unrecognised voice. There can be several
-  guest assistants. See
+  guest assistants. Only a household assistant can be one, never a
+  person's own assistant. See
   [identity and sharing](../server/identity-and-sharing.md).
 - **Each assistant has a language.** It selects the speech-to-text model,
   the voice and the wake words that fit. Only English exists in the first
@@ -167,6 +183,10 @@ is used.
 
 ## Open questions
 
+- Reading: an admin's own assistant is a personal assistant like any other.
+  It answers only the admin unless they share it with the household, and
+  it is never a guest assistant. Only a household assistant can be a guest
+  assistant.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

@@ -1,0 +1,164 @@
+use std::collections::BTreeSet;
+
+use futures::executor::block_on;
+use heem_core::fakes::{FakeClock, FakeLists, FakePermissionCheck, FakeTool, MemoryEventLog};
+use heem_core::ports::lists::Lists;
+use heem_core::ports::permission::{Action, Actor, Decision, PermissionCheck, Risk, Role};
+use heem_protocol::ids::{AssistantId, DeviceId, ListId, PersonId, Timestamp};
+use serde_json::json;
+
+use super::*;
+use crate::AddListItem;
+
+struct DenyAll;
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl PermissionCheck for DenyAll {
+    async fn check(&self, _actor: &Actor, _action: &Action) -> Decision {
+        Decision::Deny {
+            reason: "no way".to_string(),
+        }
+    }
+}
+
+fn caller(person: Option<&str>, modules: AssistantModules, guest_assistant: bool) -> Caller {
+    Caller {
+        actor: Actor {
+            device: DeviceId("device-1".to_string()),
+            person: person.map(|id| PersonId(id.to_string())),
+            role: person.map(|_| Role::Member),
+        },
+        assistant: AssistantId("assistant-1".to_string()),
+        assistant_modules: modules,
+        guest_assistant,
+        capabilities: Default::default(),
+    }
+}
+
+fn lists_module() -> AssistantModules {
+    AssistantModules::Named(BTreeSet::from(["lists".to_string()]))
+}
+
+fn add_call(list: &str) -> ToolCall {
+    ToolCall {
+        id: "call-1".to_string(),
+        name: "lists.add_item".to_string(),
+        args: json!({ "list": list, "text": "milk" }),
+    }
+}
+
+fn fake_lists() -> Arc<FakeLists> {
+    let clock = Arc::new(FakeClock::new(Timestamp(1)));
+    let log = Arc::new(MemoryEventLog::new(clock.clone()));
+    Arc::new(FakeLists::new(log, clock))
+}
+
+fn gateway(lists: Arc<FakeLists>, permissions: Arc<dyn PermissionCheck>) -> Gateway {
+    let mut gateway = Gateway::new(permissions);
+    gateway.register(Arc::new(AddListItem::new(lists)));
+    gateway
+}
+
+#[test]
+fn a_member_adds_an_item() {
+    let lists = fake_lists();
+    let gateway = gateway(lists.clone(), Arc::new(FakePermissionCheck::by_role()));
+    let member = caller(Some("person-1"), lists_module(), false);
+    let outcome = block_on(gateway.call(&member, &add_call("shopping")));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    let items = block_on(lists.items(&member.actor, &ListId("list-shopping".to_string()))).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].text, "milk");
+    assert_eq!(block_on(gateway.tools_for(&member)).len(), 1);
+}
+
+#[test]
+fn a_guest_needs_a_guest_assistant() {
+    let gateway = gateway(fake_lists(), Arc::new(FakePermissionCheck::allow_all()));
+    let guest = caller(None, AssistantModules::All, false);
+    assert!(block_on(gateway.tools_for(&guest)).is_empty());
+    let outcome = block_on(gateway.call(&guest, &add_call("shopping")));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+
+    let guest = caller(None, AssistantModules::All, true);
+    assert_eq!(block_on(gateway.tools_for(&guest)).len(), 1);
+    let outcome = block_on(gateway.call(&guest, &add_call("shopping")));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+}
+
+#[test]
+fn an_assistant_needs_the_module() {
+    let gateway = gateway(fake_lists(), Arc::new(FakePermissionCheck::allow_all()));
+    let other = AssistantModules::Named(BTreeSet::from(["music".to_string()]));
+    let member = caller(Some("person-1"), other, false);
+    assert!(block_on(gateway.tools_for(&member)).is_empty());
+    let outcome = block_on(gateway.call(&member, &add_call("shopping")));
+    assert!(
+        matches!(outcome, ToolOutcome::Refused { .. }),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "double underscore")]
+fn a_tool_name_with_a_double_underscore_is_refused() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "lists.add__item".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({}),
+            risk: Risk::Change,
+        },
+        Ok(json!({})),
+    ));
+    Gateway::new(Arc::new(FakePermissionCheck::allow_all())).register(tool);
+}
+
+#[test]
+fn a_denied_permission_stops_the_tool() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "lists.fake".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({}),
+            risk: Risk::Change,
+        },
+        Ok(json!({})),
+    ));
+    let mut gateway = Gateway::new(Arc::new(DenyAll));
+    gateway.register(tool.clone());
+    let member = caller(Some("person-1"), lists_module(), false);
+    let call = ToolCall {
+        name: "lists.fake".to_string(),
+        ..add_call("shopping")
+    };
+    let outcome = block_on(gateway.call(&member, &call));
+    assert_eq!(
+        outcome,
+        ToolOutcome::Refused {
+            reason: "no way".to_string()
+        }
+    );
+    assert!(tool.calls().is_empty());
+}
+
+#[test]
+fn unknown_tools_and_tool_errors_fail() {
+    let gateway = gateway(fake_lists(), Arc::new(FakePermissionCheck::allow_all()));
+    let member = caller(Some("person-1"), AssistantModules::All, false);
+    let unknown = ToolCall {
+        name: "nope".to_string(),
+        ..add_call("shopping")
+    };
+    let outcome = block_on(gateway.call(&member, &unknown));
+    assert!(matches!(outcome, ToolOutcome::Failed { .. }), "{outcome:?}");
+    let outcome = block_on(gateway.call(&member, &add_call("garden")));
+    assert!(matches!(outcome, ToolOutcome::Failed { .. }), "{outcome:?}");
+    assert!(outcome.for_model()["error"].is_string());
+}

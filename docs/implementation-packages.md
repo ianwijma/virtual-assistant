@@ -462,6 +462,7 @@ A building thread.
 - The real parts of S1 to S4 and S6 swapped in for the fakes.
 - One test that runs the whole path, from an empty database.
 - What does not fit is fixed, or filed as a GitHub issue.
+- The message that tells a device which assistants it has.
 
 Owns: `apps/server/tests/joined_path`.
 
