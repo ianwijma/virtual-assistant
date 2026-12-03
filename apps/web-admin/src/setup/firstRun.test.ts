@@ -4,9 +4,9 @@ import { createFakeAssistantInterface } from "./assistants";
 import { createFakeServerTransport } from "./fakeServer";
 import {
   confirmCode,
-  finishSetup,
   peopleOf,
   requestCode,
+  saveAiProvider,
   saveHousehold,
   saveMailAccount,
   waitForSetupNeeded,
@@ -31,7 +31,9 @@ test("the first run goes from the welcome to the people page", async () => {
   ).rejects.toThrow("wrong");
   await confirmCode(bridge, "ada@example.org", "123456");
   await saveHousehold(bridge, "Lovelace");
-  const household = await finishSetup(assistants, {
+  expect(assistants.made()).toEqual([]);
+  // The assistant is made when the AI provider is saved, before the speech step.
+  const household = await saveAiProvider(assistants, {
     householdName: "Lovelace",
     adminEmail: "ada@example.org",
     language: "en",

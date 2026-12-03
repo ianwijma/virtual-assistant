@@ -89,8 +89,11 @@ export type Household = {
   assistant: MadeAssistant;
 };
 
-/** The last step: make the default assistant through the assistant interface. */
-export async function finishSetup(
+/**
+ * Saves the AI provider. The server makes the default assistant when it saves
+ * it, so the mock makes it here, through the assistant interface.
+ */
+export async function saveAiProvider(
   assistants: AssistantInterface,
   learned: Omit<Household, "assistant"> & {
     providerName: string;

@@ -141,8 +141,9 @@ sets the mail account for sign-in codes, the AI provider and speech.
 The setup opens with a welcome, in which the figure of the default
 household assistant says "Hello": the real butterfly figure, playing its
 wave in a loop, on a canvas that holds only the butterfly. The welcome
-may grow taller for it. Until the figure package stands it shows a
-placeholder; see [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
+may grow taller for it. It is done after the figure package (S7),
+tracked in [issue #76](https://github.com/ianwijma/virtual-assistant/issues/76);
+until then it shows a placeholder. See [the visual design](../../visual/admin-panel.md). Around it the greeting is shown in a
 fixed handful of languages, for show, whatever languages the setup itself
 is offered in. The language is chosen on the welcome; it offers English
 only until translations exist. On the first-run

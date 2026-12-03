@@ -3,6 +3,7 @@ import {
   HandWaving,
   House,
   Lock,
+  Microphone,
   Sparkle,
 } from "@heem/assets/icons";
 import type { Bridge, MailSecurity } from "@heem/bridge";
@@ -19,16 +20,16 @@ import { useEffect, useState } from "react";
 import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
-  finishSetup,
   type Household,
   requestCode,
+  saveAiProvider,
   saveHousehold,
   saveMailAccount,
   waitForSetupNeeded,
 } from "./firstRun";
 import { SetupPane } from "./Pane";
 
-const STEPS = 5;
+const STEPS = 6;
 
 // English is the only language at first, as in the device set-up.
 const LANGUAGES = [{ value: "en", label: "English" }];
@@ -68,7 +69,7 @@ function useAction() {
   return { busy, problem, run, clear: () => setProblem("") };
 }
 
-/** The five steps of the first run, one after the other. */
+/** The six steps of the first run, one after the other. */
 export function SetupScreen(props: {
   bridge: Bridge;
   assistants: AssistantInterface;
@@ -80,6 +81,7 @@ export function SetupScreen(props: {
   const [language, setLanguage] = useState("en");
   const [adminEmail, setAdminEmail] = useState("");
   const [householdName, setHouseholdName] = useState("");
+  const [household, setHousehold] = useState<Household | undefined>();
 
   useEffect(() => {
     let current = true;
@@ -141,21 +143,34 @@ export function SetupScreen(props: {
       />
     );
   }
+  if (step === 4) {
+    return (
+      <ProviderPane
+        onBack={back}
+        onContinue={async (providerName, modelName) => {
+          // Stands in for the server making the default assistant when it
+          // saves the AI provider.
+          setHousehold(
+            await saveAiProvider(assistants, {
+              householdName: householdName || "Heem",
+              adminEmail,
+              language,
+              assistantName: DEFAULT_ASSISTANT_NAME,
+              providerName,
+              modelName,
+            }),
+          );
+          next();
+        }}
+      />
+    );
+  }
   return (
-    <ProviderPane
+    <SpeechPane
       onBack={back}
-      onContinue={async (providerName, modelName) =>
-        onDone(
-          await finishSetup(assistants, {
-            householdName: householdName || "Heem",
-            adminEmail,
-            language,
-            assistantName: DEFAULT_ASSISTANT_NAME,
-            providerName,
-            modelName,
-          }),
-        )
-      }
+      onContinue={() => {
+        if (household) onDone(household);
+      }}
     />
   );
 }
@@ -375,14 +390,13 @@ function ProviderPane(props: {
       step={4}
       steps={STEPS}
       symbol={Sparkle}
-      title="AI and speech"
+      title="AI provider"
       lead="Choose what the assistant thinks with."
       onBack={props.onBack}
       waiting={action.busy}
       onContinue={() =>
         action.run(() => props.onContinue(provider, model.trim()))
       }
-      quietLink={{ label: "Other options", onClick: () => {} }}
     >
       <RadioGroup value={provider} onValueChange={choose}>
         {PROVIDERS.map((one) => (
@@ -399,10 +413,24 @@ function ProviderPane(props: {
             : ""}
         </Banner>
       ) : null}
-      <p className="type-label text-center text-text-2">
-        Speech to text: Moonshine. Voice: Piper, ljspeech. Downloaded now.
-      </p>
       {action.problem ? <Banner kind="error">{action.problem}</Banner> : null}
+    </SetupPane>
+  );
+}
+
+function SpeechPane(props: { onBack: () => void; onContinue: () => void }) {
+  return (
+    <SetupPane
+      step={5}
+      steps={STEPS}
+      symbol={Microphone}
+      title="Speech"
+      lead="Speech to text: Moonshine. Voice: Piper, ljspeech. Downloaded now."
+      onBack={props.onBack}
+      onContinue={props.onContinue}
+      quietLink={{ label: "Other options", onClick: () => {} }}
+    >
+      {null}
     </SetupPane>
   );
 }
