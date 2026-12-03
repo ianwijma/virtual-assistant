@@ -24,27 +24,6 @@ export function Backdrop({ className, style, ...rest }: DivProps) {
   );
 }
 
-// A stand-in for a photo wallpaper, for stories only. The colours are the page's own.
-const wallpaperGround: CSSProperties = {
-  background: [
-    "radial-gradient(40% 50% at 20% 30%, #f6c98a 0, transparent 70%)",
-    "radial-gradient(45% 55% at 80% 20%, #7fb5d8 0, transparent 70%)",
-    "radial-gradient(60% 60% at 60% 95%, #4f7a5a 0, transparent 70%)",
-    "#c9b9a4",
-  ].join(", "),
-};
-
-/** A stand-in for a photo wallpaper, or for the desktop behind the launcher. */
-export function Wallpaper({ className, style, ...rest }: DivProps) {
-  return (
-    <div
-      className={className}
-      style={{ ...wallpaperGround, ...style }}
-      {...rest}
-    />
-  );
-}
-
 export type GlassProps = DivProps & {
   /** Thick glass: the launcher, sheets and menus. */
   thick?: boolean;

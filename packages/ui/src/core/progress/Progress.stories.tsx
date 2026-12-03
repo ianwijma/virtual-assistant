@@ -1,7 +1,7 @@
 import { Gear } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
-import { Cells, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass } from "../surface/Surface";
 import {
@@ -22,16 +22,6 @@ const row = "flex min-w-[0] items-center gap-[10px]";
 
 function Caption({ children }: { children: ReactNode }) {
   return <span className="type-caption text-text-2">{children}</span>;
-}
-
-/** A specimen with its name under it. */
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <figure className="m-[0] flex flex-col items-start gap-[6px]">
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
 }
 
 function TopBar() {

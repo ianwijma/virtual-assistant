@@ -125,6 +125,7 @@ export function Field({
   ...rest
 }: FieldProps) {
   const t = useMotionTokens();
+  const still = useIsReducedMotion();
   const autoId = useId();
   const inputId = id ?? autoId;
   const noteId = `${inputId}-note`;
@@ -196,7 +197,7 @@ export function Field({
           {changed ? (
             <motion.span
               // The dot pops in with the spring.
-              initial={{ scale: 0, opacity: 0 }}
+              initial={{ scale: still ? 1 : 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: t.base, ease: t.spring }}
               className="size-2 shrink-0 rounded-full bg-accent"
@@ -275,7 +276,7 @@ export function Field({
         ) : null}
       </AnimatePresence>
       {note ? (
-        <span id={noteId} className="type-caption text-text-2">
+        <span id={noteId} className="type-caption tracking-[0]! text-text-2">
           {note}
         </span>
       ) : null}
@@ -364,8 +365,9 @@ export function MessageField({
         }}
         className={join(
           "min-w-[0] flex-1 bg-transparent text-ellipsis outline-none placeholder:text-text-3",
-          "transition-[opacity,transform] duration-fast ease-standard",
-          leaving && "translate-x-2 opacity-[0]",
+          "transition-[opacity,translate] duration-fast ease-standard",
+          leaving &&
+            "translate-x-2 opacity-[0] motion-reduce:translate-x-[0px] in-[.reduced-motion]:translate-x-[0px]",
         )}
       />
       <button
@@ -377,6 +379,7 @@ export function MessageField({
           "grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
           // Pressed, it gives a little with the spring.
           "[transition:background-color_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] active:scale-[.94]",
+          "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
           "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
           "hover:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] active:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]",
           "disabled:pointer-events-none disabled:bg-control-hover disabled:text-text-3",

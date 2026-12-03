@@ -1,7 +1,7 @@
 import { Bell, ClipboardText, ListChecks, Timer } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
-import { Cell } from "../shared/stories";
+import { Cell } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Chip, ChipRow, ChoiceChip, PersonChip } from "./Chip";

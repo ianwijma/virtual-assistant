@@ -10,7 +10,7 @@ import { type ReactNode, useState } from "react";
 import { Button } from "../button/Button";
 import { Icon, IconBox } from "../icon/Icon";
 import { Label } from "../label/Label";
-import { Cell } from "../shared/stories";
+import { Cell } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Badged, Count, Dot } from "./Badge";

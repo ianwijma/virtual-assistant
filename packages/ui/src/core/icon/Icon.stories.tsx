@@ -84,7 +84,7 @@ import {
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Badged, Count } from "../badge/Badge";
-import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Icon, IconBox, IconSymbol } from "./Icon";
 

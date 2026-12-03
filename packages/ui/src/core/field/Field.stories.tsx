@@ -1,8 +1,8 @@
 import { Globe, Lock } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
-import { OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { Backdrop, Glass } from "../surface/Surface";
 import { Field, MessageField } from "./Field";
 
@@ -35,31 +35,6 @@ const stills = {
   },
 };
 
-function Cell({
-  width,
-  caption,
-  children,
-}: {
-  width: number;
-  caption: string;
-  children: ReactNode;
-}) {
-  return (
-    <figure className="m-[0] flex flex-col gap-[6px]" style={{ width }}>
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
-
-function Cells({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-[14px]">
-      {children}
-    </div>
-  );
-}
-
 const bins = "Bins go out on Thursday.\nSam has the spare key.";
 const fiveLines =
   "Bins go out on Thursday.\nSam has the spare key.\nJo is away until Monday.\nKit needs a lift at four.\nAsk Alex about the boiler.";
@@ -84,7 +59,7 @@ export const States: Story = {
     <div className="flex flex-col gap-4">
       <OnGlass>
         <div className="flex flex-col gap-[14px]">
-          <Cells>
+          <Cells align="top">
             <Cell width={140} caption="Rest">
               <Field label="Name" defaultValue="Alex" />
             </Cell>
@@ -98,7 +73,7 @@ export const States: Story = {
               <Field label="Name" defaultValue="Alexander" changed />
             </Cell>
           </Cells>
-          <Cells>
+          <Cells align="top">
             <Cell width={140} caption="Error">
               <Field
                 label="Wake word"
@@ -129,7 +104,7 @@ export const States: Story = {
         </div>
       </OnGlass>
       <OnPlain>
-        <Cells>
+        <Cells align="top">
           <Cell width={140} caption="Rest">
             <Field label="Name" defaultValue="Alex" />
           </Cell>
@@ -183,13 +158,13 @@ export const ReadOnlyValue: Story = {
     <div className="flex flex-col gap-4">
       <OnGlass>
         <div className="flex flex-col gap-[14px]">
-          <Cells>
+          <Cells align="top">
             <Address caption="No copy button" copyable={false} />
             <Address caption="With copy, at rest" />
             <Address caption="Copy, pointed at" state="copy-hover" />
             <Address caption="Copy, pressed" state="copy-active" />
           </Cells>
-          <Cells>
+          <Cells align="top">
             <Address caption="Copy, focus" state="copy-focus" />
             <Address caption="Copied: the icon is a tick for a moment" copied />
             <Cell width={215} caption="A code with copy">
@@ -208,7 +183,7 @@ export const ReadOnlyValue: Story = {
       </OnGlass>
       <div className="compact">
         <OnPlain>
-          <Cells>
+          <Cells align="top">
             <Address caption="No copy button" copyable={false} />
             <Address caption="With copy" />
             <Address caption="Copied" copied />
@@ -225,7 +200,7 @@ export const IconButtonUnit: Story = {
   render: () => (
     <OnGlass>
       <div className="flex flex-col gap-[14px]">
-        <Cells>
+        <Cells align="top">
           <Cell width={215} caption="Icon before">
             <Field label="Wi-Fi network" defaultValue="Home" icon={<Globe />} />
           </Cell>
@@ -251,7 +226,7 @@ export const IconButtonUnit: Story = {
             />
           </Cell>
         </Cells>
-        <Cells>
+        <Cells align="top">
           <Cell width={100} caption="Number with a unit">
             <Field label="Quiet after" defaultValue="5" unit="min" />
           </Cell>
@@ -311,7 +286,7 @@ export const MessageFieldOnGlass: Story = {
   parameters: stills,
   render: () => (
     <Backdrop className="rounded-xl p-6">
-      <Cells>
+      <Cells align="top">
         <Cell width={215} caption="Empty, send dimmed">
           <Bar>
             <MessageField placeholder="Type to Juno…" />
@@ -347,7 +322,7 @@ export const MessageFieldOnGlass: Story = {
 
 function SizeCells() {
   return (
-    <Cells>
+    <Cells align="top">
       <Cell width={215} caption="Regular">
         <Field label="Name" defaultValue="Alex" />
       </Cell>

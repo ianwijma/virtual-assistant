@@ -10,9 +10,9 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Avatar } from "../avatar/Avatar";
 import { LevelBars } from "../progress/Progress";
-import { Cell, Cells } from "../shared/stories";
+import { Cell, Cells, OnBackdrop, Wallpaper } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Wallpaper } from "../surface/Surface";
+import { Backdrop, Glass } from "../surface/Surface";
 import {
   RoundButton,
   type RoundButtonProps,
@@ -28,61 +28,41 @@ const meta: Meta<typeof RoundButton> = {
 export default meta;
 type Story = StoryObj<typeof RoundButton>;
 
-function Ground({ children }: { children: ReactNode }) {
-  return <Backdrop className="rounded-xl p-6">{children}</Backdrop>;
-}
-
 function Caption({ children }: { children: ReactNode }) {
   return <span className="type-label text-text-2">{children}</span>;
 }
 
-/** A specimen with its name centred under it, as the page's kinds are. */
-function CentredCell({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: ReactNode;
-}) {
-  return (
-    <figure className="m-[0] flex flex-col items-center gap-[6px]">
-      {children}
-      <figcaption className="type-label text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
-
 export const Kinds: Story = {
   render: () => (
-    <Ground>
-      <div className="flex flex-wrap items-start gap-4">
-        <CentredCell caption="Glass">
+    <OnBackdrop>
+      <Cells align="top" centred>
+        <Cell caption="Glass">
           <RoundButton icon={<Microphone />} caption="Mute" />
-        </CentredCell>
-        <CentredCell caption="On (accent)">
+        </Cell>
+        <Cell caption="On (accent)">
           <RoundButton icon={<ChatCircle />} caption="Chat" on />
-        </CentredCell>
-        <CentredCell caption="Muted">
+        </Cell>
+        <Cell caption="Muted">
           <RoundButton icon={<MicrophoneSlash />} caption="Muted" muted />
-        </CentredCell>
-        <CentredCell caption="End (danger)">
+        </Cell>
+        <Cell caption="End (danger)">
           <RoundButton icon={<PhoneDisconnect />} caption="End" kind="end" />
-        </CentredCell>
-        <CentredCell caption="Talk (the one wide form)">
+        </Cell>
+        <Cell caption="Talk (the one wide form)">
           <RoundButton icon={<Microphone />} kind="wide">
             Talk
           </RoundButton>
-        </CentredCell>
-        <CentredCell caption="Captions on, small">
+        </Cell>
+        <Cell caption="Captions on, small">
           <RoundButton
             icon={<ClosedCaptioning />}
             caption="Captions"
             size="small"
             on
           />
-        </CentredCell>
-      </div>
-    </Ground>
+        </Cell>
+      </Cells>
+    </OnBackdrop>
   ),
 };
 
@@ -121,7 +101,7 @@ export const States: Story = {
     },
   },
   render: () => (
-    <Ground>
+    <OnBackdrop>
       <div className="flex flex-col gap-4">
         {stateRows.map(([name, props]) => (
           <Cells key={name}>
@@ -141,7 +121,7 @@ export const States: Story = {
           </Cells>
         ))}
       </div>
-    </Ground>
+    </OnBackdrop>
   ),
 };
 
@@ -176,13 +156,13 @@ export const SizesAndDensity: Story = {
   name: "Sizes and density",
   render: () => (
     <div className="flex flex-col gap-4">
-      <Ground>
+      <OnBackdrop>
         <SizeCells />
-      </Ground>
+      </OnBackdrop>
       <div className="compact">
-        <Ground>
+        <OnBackdrop>
           <SizeCells />
-        </Ground>
+        </OnBackdrop>
       </div>
     </div>
   ),
@@ -218,7 +198,7 @@ export const TheThreeButtonsOfACall: Story = {
   name: "The three buttons of a call",
   render: () => (
     <div className="flex flex-col gap-4">
-      <Ground>
+      <OnBackdrop>
         <div className="flex flex-col gap-3">
           <CallRow />
           <Caption>Phone, regular</Caption>
@@ -227,7 +207,7 @@ export const TheThreeButtonsOfACall: Story = {
           <CallRow large />
           <Caption>Tablet, large</Caption>
         </div>
-      </Ground>
+      </OnBackdrop>
       {/* The page draws the wallpaper in light only. */}
       <Wallpaper className="light flex flex-col gap-6 rounded-xl p-6 text-text">
         <CallRow />
@@ -245,7 +225,7 @@ const bar = "flex items-center gap-2 rounded-xl px-3 py-2";
 export const InUse: Story = {
   name: "In use",
   render: () => (
-    <Ground>
+    <OnBackdrop>
       <div className="flex flex-col gap-3">
         <Glass className={bar}>
           <Avatar size={44} name="Juno">
@@ -313,7 +293,7 @@ export const InUse: Story = {
           The voice page: Talk, the one wide button, under the figure
         </Caption>
       </div>
-    </Ground>
+    </OnBackdrop>
   ),
 };
 

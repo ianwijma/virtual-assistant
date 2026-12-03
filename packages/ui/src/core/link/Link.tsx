@@ -4,10 +4,7 @@ import type {
   ButtonHTMLAttributes,
   ReactNode,
 } from "react";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
+import { cx as join } from "../shared/hooks";
 
 const focus =
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent rounded-xs";

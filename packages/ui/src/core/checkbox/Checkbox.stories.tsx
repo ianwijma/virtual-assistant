@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Cell, Cells, OnBoth, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnBoth, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Setting } from "../toggle/Setting";
 import { Toggle } from "../toggle/Toggle";

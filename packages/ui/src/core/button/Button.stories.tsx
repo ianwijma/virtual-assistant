@@ -7,7 +7,7 @@ import {
   X,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Cell, Cells, OnBoth, OnGlass } from "../shared/stories";
+import { Cell, Cells, OnBoth, OnGlass } from "../story/stories";
 import { Backdrop, Glass } from "../surface/Surface";
 import { StoryGrid, StoryRow } from "../story/StoryGrid";
 import { Button, type ButtonKind } from "./Button";

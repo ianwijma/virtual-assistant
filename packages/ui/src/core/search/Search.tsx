@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useMotionTokens } from "../../motion";
 import { Button } from "../button/Button";
-import { cx, useControlled } from "../shared/hooks";
+import { cx, useControlled, useIsReducedMotion } from "../shared/hooks";
 import { splitMatches } from "./search";
 
 export type SearchProps = Omit<
@@ -54,6 +54,7 @@ export function Search({
   const field = useRef<HTMLInputElement>(null);
   const [current, setCurrent] = useControlled(value, defaultValue ?? "");
   const t = useMotionTokens();
+  const reduced = useIsReducedMotion();
   // The typed words slide out before the field is emptied.
   const [leaving, setLeaving] = useState(false);
   const leaveTimer = useRef<number | undefined>(undefined);
@@ -67,7 +68,7 @@ export function Search({
   };
   const clear = () => {
     field.current?.focus();
-    if (t.fast === 0) return empty();
+    if (reduced) return empty();
     setLeaving(true);
     window.clearTimeout(leaveTimer.current);
     leaveTimer.current = window.setTimeout(empty, t.fast * 1000);
@@ -203,7 +204,7 @@ export function SearchResults({
   children?: ReactNode;
 }) {
   const t = useMotionTokens();
-  const reduced = t.fast === 0;
+  const reduced = useIsReducedMotion();
   return (
     <div
       className={cx(

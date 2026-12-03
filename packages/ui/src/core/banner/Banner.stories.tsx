@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Button } from "../button/Button";
-import { Cell } from "../shared/stories";
+import { Cell } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Banner, BannerSlot } from "./Banner";

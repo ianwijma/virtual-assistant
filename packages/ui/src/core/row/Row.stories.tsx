@@ -20,6 +20,7 @@ import { Chip } from "../chip/Chip";
 import { Icon, IconBox } from "../icon/Icon";
 import { Keys } from "../key/Key";
 import { StoryGrid } from "../story/StoryGrid";
+import { CellAbove as Cell, OnBackdrop } from "../story/stories";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Swatch } from "../swatch/Swatch";
 import { Toggle } from "../toggle/Toggle";
@@ -38,16 +39,6 @@ export default meta;
 type Story = StoryObj<typeof Row>;
 
 const touch = () => {};
-
-// The page puts the caption above the specimen.
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-[0] flex-col gap-1">
-      <span className="type-caption text-text-2">{caption}</span>
-      {children}
-    </div>
-  );
-}
 
 function Plain({ children }: { children: ReactNode }) {
   return (
@@ -157,11 +148,6 @@ function GlassRows() {
       />
     </List>
   );
-}
-
-// The page shows every specimen over the backdrop.
-function OnBackdrop({ children }: { children: ReactNode }) {
-  return <Backdrop className="rounded-xl p-6">{children}</Backdrop>;
 }
 
 export const Lists: Story = {

@@ -6,12 +6,9 @@ import type {
 } from "react";
 import { photoStandIn } from "../avatar/Avatar";
 import { Dot } from "../badge/Badge";
+import { cx as join } from "../shared/hooks";
 
 export type ChipKind = "label" | "accent" | "success" | "warning" | "danger";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
 
 // A coloured word never sits straight on glass: inside a Glass it sits on a solid ground.
 const kinds: Record<ChipKind, string> = {
@@ -91,7 +88,7 @@ export function ChoiceChip({
         // The press shrinks the chip on the spring; the colours fade on the
         // standard easing. CSS, so the pressed still can be shown in a story.
         "transition-[scale,background-color,outline-color] duration-fast ease-[var(--spring),var(--ease),var(--ease)]",
-        "active:scale-[0.96] disabled:scale-[1] motion-reduce:active:scale-[1]",
+        "active:scale-[0.96] disabled:scale-[1] motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
         "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
         "[&>svg]:size-icon-sm!",
         chosen

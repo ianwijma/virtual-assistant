@@ -1,4 +1,4 @@
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import type {
   ButtonHTMLAttributes,
   CSSProperties,
@@ -6,6 +6,7 @@ import type {
   ReactNode,
 } from "react";
 import { useMotionTokens } from "../../motion";
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 
 export type AvatarSize = 24 | 32 | 44 | 64;
 
@@ -13,10 +14,6 @@ export type AvatarSize = 24 | 32 | 44 | 64;
 export const photoStandIn =
   "radial-gradient(circle at 50% 36%, var(--text-3) 0 19%, transparent 20%), " +
   "radial-gradient(ellipse at 50% 102%, var(--text-2) 0 44%, transparent 45%), var(--control-hover)";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
 
 // Each size sets its diameter, its ring and the gap between ring and photo.
 // The ring and gap widths are fractions of s-1 (see the page's table).
@@ -173,7 +170,7 @@ export function AccountChoice({
         // The press gives a little on the spring; the ground fades on the
         // standard easing. CSS, so the pressed still can be shown in a story.
         "transition-[scale,background-color,outline-color] duration-fast ease-[var(--spring),var(--ease),var(--ease)]",
-        "active:scale-[0.97] disabled:scale-[1] motion-reduce:active:scale-[1]",
+        "active:scale-[0.97] disabled:scale-[1] motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
         "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
         chosen
           ? "bg-accent-soft hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)]"
@@ -186,8 +183,9 @@ export function AccountChoice({
       {/* The ring swells inside the padding, so nothing around it moves. */}
       <span
         className={join(
-          "flex transition-transform duration-base ease-spring motion-reduce:transition-none",
-          chosen && "scale-[1.06] motion-reduce:scale-100",
+          "flex transition-[scale] duration-base ease-spring motion-reduce:transition-none in-[.reduced-motion]:transition-none",
+          chosen &&
+            "scale-[1.06] motion-reduce:scale-100 in-[.reduced-motion]:scale-100",
         )}
       >
         {avatar}
@@ -217,7 +215,7 @@ export function Character({
   ...rest
 }: CharacterProps) {
   const t = useMotionTokens();
-  const still = useReducedMotion();
+  const still = useIsReducedMotion();
   const head = `${size}px`;
   return (
     <span

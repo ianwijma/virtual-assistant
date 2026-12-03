@@ -45,7 +45,7 @@ const segment =
   "h-[calc(var(--control-h)-8px)] rounded-[var(--seg-r)] border-0 type-label " +
   "[transition:background-color_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
-  "active:scale-[.97]";
+  "active:scale-[.97] motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]";
 
 function ground(
   chosen: boolean,

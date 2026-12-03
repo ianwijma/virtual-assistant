@@ -1,6 +1,6 @@
 import { Moon, SpeakerHigh, SpeakerSlash, Sun } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Setting } from "../toggle/Setting";
 import { Slider } from "./Slider";

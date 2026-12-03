@@ -22,6 +22,7 @@ const tick =
   "[transition:background-color_var(--t-fast)_var(--ease),border-color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus peer-focus-visible:outline-accent " +
   "group-hover/check:border-text-2 group-hover/check:bg-control group-active/check:scale-[.88] " +
+  "motion-reduce:group-active/check:scale-[1] in-[.reduced-motion]:group-active/check:scale-[1] " +
   "peer-checked:border-accent peer-checked:bg-accent " +
   "group-hover/check:peer-checked:border-accent group-hover/check:peer-checked:bg-[color-mix(in_srgb,var(--accent)_88%,var(--text))] " +
   "peer-disabled:border-line peer-disabled:bg-transparent " +

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
-import { Cell } from "../shared/stories";
+import { Cell, Cells } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import {
@@ -22,9 +22,6 @@ const people = [
   { name: "Jo", initial: "J", accent: "accent-aurora" },
   { name: "Kit", initial: "K", accent: "accent-moss" },
 ];
-
-const cells = "flex flex-wrap items-end gap-4";
-const cellsTop = "flex flex-wrap items-start gap-4";
 
 const pseudo = {
   pseudo: {
@@ -54,7 +51,7 @@ export const APerson: Story = {
   render: () => (
     <OnGlass>
       <div className="flex flex-col gap-3">
-        <div className={cells}>
+        <Cells>
           {people.map((p) => (
             <Cell key={p.name} caption={p.name}>
               <Avatar size={24} className={p.accent} name={p.name}>
@@ -62,11 +59,11 @@ export const APerson: Story = {
               </Avatar>
             </Cell>
           ))}
-        </div>
+        </Cells>
         <span className="type-label text-text-2">
           24, initial and photo below
         </span>
-        <div className={cells}>
+        <Cells>
           {people.map((p) => (
             <Cell key={p.name} caption={p.name}>
               <Avatar size={44} className={p.accent} name={p.name}>
@@ -79,7 +76,7 @@ export const APerson: Story = {
               <Avatar size={44} photo className={p.accent} name={p.name} />
             </Cell>
           ))}
-        </div>
+        </Cells>
       </div>
     </OnGlass>
   ),
@@ -89,7 +86,7 @@ export const AllFourSizes: Story = {
   name: "All four sizes",
   render: () => (
     <OnGlass>
-      <div className={cells}>
+      <Cells>
         {([24, 32, 44, 64] as AvatarSize[]).map((size) => (
           <Cell key={size} caption={String(size)}>
             <Avatar size={size} className="accent-tide">
@@ -102,7 +99,7 @@ export const AllFourSizes: Story = {
             <Avatar size={size} photo className="accent-ember" />
           </Cell>
         ))}
-      </div>
+      </Cells>
     </OnGlass>
   ),
 };
@@ -139,7 +136,7 @@ export const TheAccountSwitchOnGlass: Story = {
   parameters: pseudo,
   render: () => (
     <OnGlass>
-      <div className={cellsTop}>
+      <Cells align="top">
         <Cell caption="Rest">
           <Choice person={alex} />
         </Cell>
@@ -180,7 +177,7 @@ export const TheAccountSwitchOnGlass: Story = {
             avatar={<Avatar photo className="accent-ember" />}
           />
         </Cell>
-      </div>
+      </Cells>
     </OnGlass>
   ),
 };
@@ -189,7 +186,7 @@ export const TheAccountSwitchOnAPlainSurface: Story = {
   name: "The account switch, a stack and a line, on a plain surface",
   render: () => (
     <OnPlain>
-      <div className={cellsTop}>
+      <Cells align="top">
         <Cell caption="Rest">
           <Choice person={alex} />
         </Cell>
@@ -210,7 +207,7 @@ export const TheAccountSwitchOnAPlainSurface: Story = {
             avatar={<Avatar className="accent-tide">A</Avatar>}
           />
         </Cell>
-      </div>
+      </Cells>
     </OnPlain>
   ),
 };
@@ -219,7 +216,7 @@ export const TheCharacter: Story = {
   name: "The character (a placeholder)",
   render: () => (
     <OnGlass>
-      <div className={cells}>
+      <Cells>
         <Cell caption="Small, in a row">
           <Character size={20} />
         </Cell>
@@ -235,7 +232,7 @@ export const TheCharacter: Story = {
         <Cell caption="Large">
           <Character size={64} />
         </Cell>
-      </div>
+      </Cells>
     </OnGlass>
   ),
 };

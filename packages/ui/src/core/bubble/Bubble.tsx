@@ -69,10 +69,11 @@ export function Bubble({
   ...rest
 }: BubbleProps) {
   const t = useMotionTokens();
+  const still = useIsReducedMotion();
   return (
     <motion.div
       data-side={side}
-      initial={arriving ? { opacity: 0, scale: 0.6 } : false}
+      initial={arriving ? { opacity: 0, scale: still ? 1 : 0.6 } : false}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: t.base, ease: t.spring }}
       style={{ transformOrigin: side === "me" ? "100% 100%" : "0 100%" }}

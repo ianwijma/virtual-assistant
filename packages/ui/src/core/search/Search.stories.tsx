@@ -1,8 +1,15 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { Cell, Cells, FocusOnMount, OnGlass, OnPlain } from "../shared/stories";
+import {
+  Cell,
+  Cells,
+  FocusOnMount,
+  OnGlass,
+  OnPlain,
+  Wallpaper,
+} from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface, Wallpaper } from "../surface/Surface";
+import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Highlight, Search, SearchResults } from "./Search";
 
 const meta: Meta<typeof Search> = { title: "Core/Search", component: Search };

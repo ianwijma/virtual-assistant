@@ -38,6 +38,8 @@ const circle =
   "[box-shadow:inset_0_0_0_1px_var(--line)] " +
   "[transition:scale_var(--t-fast)_var(--spring)] " +
   "outline-hidden hover:scale-110 active:scale-[.92] " +
+  "motion-reduce:hover:scale-100 motion-reduce:active:scale-100 " +
+  "in-[.reduced-motion]:hover:scale-100 in-[.reduced-motion]:active:scale-100 " +
   // The focus ring stands at the usual gap, and runs behind the badge.
   "focus-visible:[box-shadow:inset_0_0_0_1px_var(--line),0_0_0_var(--focus-gap)_var(--sw-ground),0_0_0_calc(var(--focus-gap)+var(--focus-ring))_var(--accent)] " +
   "disabled:pointer-events-none disabled:opacity-40";

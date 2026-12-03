@@ -21,8 +21,8 @@ import {
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Button } from "../button/Button";
-import { Cell } from "../shared/stories";
 import { StoryGrid, StoryRow } from "../story/StoryGrid";
+import { Cell, OnBackdrop } from "../story/stories";
 import { Backdrop, Surface } from "../surface/Surface";
 import { Menu, MenuButton, MenuHeading, MenuItem, MenuSeparator } from "./Menu";
 
@@ -31,17 +31,6 @@ export default meta;
 type Story = StoryObj<typeof Menu>;
 
 const ground = "flex flex-col gap-6";
-
-// The cells line up at their tops, as on the page.
-function OnBackdrop({ children }: { children: React.ReactNode }) {
-  return (
-    <Backdrop className="rounded-xl p-6">
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-[14px]">
-        {children}
-      </div>
-    </Backdrop>
-  );
-}
 
 // The pointer and key states as stills. An item reached by key has the
 // focus, and its ground comes from :focus. The page draws it without the
@@ -92,7 +81,7 @@ function TrayItems({
 export const Parts: Story = {
   parameters: itemStates,
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <Cell caption="The tray menu of the desktop">
         <Menu label="Juno" className="w-[230px]">
           <TrayItems disabled selected />
@@ -139,7 +128,7 @@ function One({
 export const States: Story = {
   parameters: itemStates,
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <One caption="Rest">
         <MenuItem icon={<PencilSimple />}>Rename</MenuItem>
       </One>
@@ -184,7 +173,7 @@ export const States: Story = {
 
 export const Groups: Story = {
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <Cell caption="Dividers only, no headings: a clipboard item that is a link, with the actions every item has, then its own, then remove">
         <Menu label="Clipboard item" className="w-[260px]">
           <MenuItem icon={<Copy />}>Copy</MenuItem>
@@ -228,7 +217,7 @@ export const SizesAndDensity: Story = {
   name: "Sizes and density",
   render: () => (
     <div className={ground}>
-      <OnBackdrop>
+      <OnBackdrop align="top">
         <Cell caption="Roomy">
           <Menu label="Juno" className="w-[230px]">
             <TrayItems />
@@ -236,7 +225,7 @@ export const SizesAndDensity: Story = {
         </Cell>
       </OnBackdrop>
       <div className="compact">
-        <OnBackdrop>
+        <OnBackdrop align="top">
           <Cell caption="Compact">
             <Menu label="Juno" className="w-[230px]">
               <TrayItems />
@@ -286,7 +275,7 @@ export const InUse: Story = {
   name: "In use",
   render: () => (
     <div className="compact">
-      <Backdrop className="rounded-xl p-6">
+      <OnBackdrop>
         <Surface className="flex min-h-[260px] w-[300px] flex-col items-start gap-1 p-4">
           <span className="type-body-strong">Pasta timer</span>
           <span className="type-label mb-2 text-text-2">
@@ -294,7 +283,7 @@ export const InUse: Story = {
           </span>
           <MoreButton defaultOpen />
         </Surface>
-      </Backdrop>
+      </OnBackdrop>
     </div>
   ),
 };
@@ -302,7 +291,7 @@ export const InUse: Story = {
 export const OpensOutOfItsButton: Story = {
   name: "How it opens",
   render: () => (
-    <Backdrop className="rounded-xl p-6">
+    <OnBackdrop>
       <StoryRow>
         <div className="flex min-h-[300px] gap-10">
           <Cell caption="Unfolds out of the button">
@@ -348,7 +337,7 @@ export const OpensOutOfItsButton: Story = {
           </Cell>
         </div>
       </StoryRow>
-    </Backdrop>
+    </OnBackdrop>
   ),
 };
 

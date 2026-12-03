@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../button/Button";
-import { OnGlass, OnPlain } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
+import { Cell, OnGlass, OnPlain } from "../story/stories";
 import { Backdrop, Glass } from "../surface/Surface";
 import { Code } from "./Code";
 
@@ -17,15 +17,6 @@ const wrong = "That code is not right. Try again.";
 const stills = {
   pseudo: { focusWithin: ['div:has(> input[data-state="focus"])'] },
 };
-
-function Cell({ caption, children }: { caption: string; children: ReactNode }) {
-  return (
-    <figure className="m-[0] flex flex-col items-start gap-[6px]">
-      {children}
-      <figcaption className="type-caption text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
 
 function Stack({ children }: { children: ReactNode }) {
   return <div className="flex flex-col gap-[10px]">{children}</div>;

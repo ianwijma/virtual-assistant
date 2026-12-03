@@ -28,7 +28,7 @@ const base =
   // standard easing. CSS, so the pressed still can be shown in a story.
   "transition-[scale,color,background-color,border-color,outline-color] duration-fast " +
   "ease-[var(--spring),var(--ease),var(--ease),var(--ease),var(--ease)] " +
-  "active:scale-[0.97] disabled:scale-[1] " +
+  "active:scale-[0.97] disabled:scale-[1] motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus " +
   "focus-visible:outline-accent " +
   "disabled:pointer-events-none disabled:border-line disabled:bg-control disabled:text-text-3";

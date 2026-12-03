@@ -1,9 +1,6 @@
 import { CaretRight, Check } from "@heem/assets/icons";
 import type { HTMLAttributes, ReactNode } from "react";
-
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
+import { cx as join } from "../shared/hooks";
 
 const iconSize = "[&>svg]:size-icon-sm!";
 
@@ -70,9 +67,9 @@ export function Path({ parts, className, ...rest }: PathProps) {
       {parts.map((part, place) => {
         const last = place === parts.length - 1;
         return (
-          <span key={part} className="flex items-center gap-1">
+          <span key={`${place}-${part}`} className="flex items-center gap-1">
             {last ? (
-              <b aria-current="page" className="font-semibold text-text">
+              <b aria-current="page" className="[font-weight:600] text-text">
                 {part}
               </b>
             ) : (

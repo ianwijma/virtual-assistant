@@ -48,7 +48,9 @@ const track =
   "outline-solid outline-transparent outline-focus outline-offset-focus " +
   "group-has-[:focus-visible]/bar:outline-accent " +
   "group-hover/bar:h-[var(--track-hover)] " +
-  "group-active/bar:h-[var(--track-drag)] group-active/bar:[transition-timing-function:var(--spring)]";
+  "group-active/bar:h-[var(--track-drag)] group-active/bar:[transition-timing-function:var(--spring)] " +
+  "motion-reduce:group-hover/bar:h-[var(--track-rest)] motion-reduce:group-active/bar:h-[var(--track-rest)] " +
+  "in-[.reduced-motion]:group-hover/bar:h-[var(--track-rest)] in-[.reduced-motion]:group-active/bar:h-[var(--track-rest)]";
 
 const fill =
   "absolute inset-y-[0] left-[0] transition-colors duration-fast ease-standard";

@@ -2,7 +2,7 @@ import { ClipboardText, Timer } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Icon } from "../icon/Icon";
-import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { Backdrop, Glass } from "../surface/Surface";
 import { Hint, Hints, Key, Keys } from "./Key";

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactNode, useState } from "react";
-import { Cell, Cells, OnGlass, OnPlain } from "../shared/stories";
+import { useState } from "react";
+import { Cell, Cells, OnGlass, OnPlain } from "../story/stories";
 import { StoryGrid } from "../story/StoryGrid";
 import { ColourWell, Swatch, SwatchPairs, SwatchRow } from "./Swatch";
 
@@ -84,22 +84,6 @@ export const TheSwatch: Story = {
   ),
 };
 
-/** A specimen centred over its name, as the page's states are. */
-function Centred({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: ReactNode;
-}) {
-  return (
-    <figure className="m-[0] flex flex-col items-center gap-[6px]">
-      {children}
-      <figcaption className="type-label text-text-2">{caption}</figcaption>
-    </figure>
-  );
-}
-
 const stills = {
   pseudo: {
     hover: ['[data-state="hover"]'],
@@ -113,28 +97,28 @@ export const States: Story = {
   parameters: stills,
   render: () => (
     <OnGlass>
-      <Cells>
-        <Centred caption="Rest">
+      <Cells centred>
+        <Cell caption="Rest">
           <Swatch accent="ember" aria-label="Ember" />
-        </Centred>
-        <Centred caption="Pointed at">
+        </Cell>
+        <Cell caption="Pointed at">
           <Swatch accent="ember" aria-label="Ember" data-state="hover" />
-        </Centred>
-        <Centred caption="Pressed">
+        </Cell>
+        <Cell caption="Pressed">
           <Swatch accent="ember" aria-label="Ember" data-state="active" />
-        </Centred>
-        <Centred caption="Focus">
+        </Cell>
+        <Cell caption="Focus">
           <Swatch accent="ember" aria-label="Ember" data-state="focus" />
-        </Centred>
-        <Centred caption="Chosen">
+        </Cell>
+        <Cell caption="Chosen">
           <Swatch accent="ember" aria-label="Ember" chosen />
-        </Centred>
-        <Centred caption="Chosen, in focus">
+        </Cell>
+        <Cell caption="Chosen, in focus">
           <Swatch accent="ember" aria-label="Ember" chosen data-state="focus" />
-        </Centred>
-        <Centred caption="Disabled">
+        </Cell>
+        <Cell caption="Disabled">
           <Swatch accent="ember" aria-label="Ember" disabled />
-        </Centred>
+        </Cell>
       </Cells>
     </OnGlass>
   ),
@@ -236,7 +220,7 @@ export const OwnColourAndPairs: Story = {
 function Wells() {
   return (
     <div className="accent-aurora">
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      <Cells align="top">
         <Cell caption="Main">
           <div className="w-[170px]">
             <ColourWell aria-label="Main" value="#5B43E0" />
@@ -275,7 +259,7 @@ function Wells() {
             <ColourWell aria-label="Main, disabled" value="#5B43E0" disabled />
           </div>
         </Cell>
-      </div>
+      </Cells>
     </div>
   );
 }

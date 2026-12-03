@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { useMotionTokens } from "../../motion";
-import { cx as join } from "../shared/hooks";
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 
 export type RoundButtonKind = "glass" | "primary" | "end" | "wide";
 export type RoundButtonSize = "small" | "regular" | "large";
@@ -34,7 +34,7 @@ const base =
   // standard easing. CSS, so the pressed still can be shown in a story.
   "transition-[scale,background-color,color,box-shadow] duration-fast " +
   "ease-[var(--spring),var(--ease),var(--ease),var(--ease)] " +
-  "active:scale-[0.94] disabled:scale-[1] " +
+  "active:scale-[0.94] disabled:scale-[1] motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1] " +
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
   "disabled:pointer-events-none disabled:opacity-50";
 
@@ -96,6 +96,7 @@ export function RoundButton({
   ...rest
 }: RoundButtonProps) {
   const t = useMotionTokens();
+  const still = useIsReducedMotion();
   const seen = useRef(false);
   useEffect(() => {
     seen.current = true;
@@ -126,7 +127,7 @@ export function RoundButton({
       <motion.span
         key={isMuted ? "muted" : "live"}
         className="grid place-items-center"
-        initial={swap ? { opacity: 0, scale: 0.6 } : false}
+        initial={swap ? { opacity: 0, scale: still ? 1 : 0.6 } : false}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: t.base, ease: t.spring }}
       >

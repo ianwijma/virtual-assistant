@@ -11,7 +11,7 @@ import {
   useState,
 } from "react";
 import { useMotionTokens } from "../../motion";
-import { cx, useControlled } from "../shared/hooks";
+import { cx, useControlled, useIsReducedMotion } from "../shared/hooks";
 import {
   type MenuCloseReason,
   MenuItem,
@@ -78,6 +78,7 @@ export function Select({
   ...rest
 }: SelectProps) {
   const t = useMotionTokens();
+  const still = useIsReducedMotion();
   const autoId = useId();
   const fieldId = id ?? autoId;
   const listId = `${fieldId}-list`;
@@ -123,7 +124,7 @@ export function Select({
           {changed ? (
             <motion.span
               // The dot pops in with the spring.
-              initial={{ scale: 0, opacity: 0 }}
+              initial={{ scale: still ? 1 : 0, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: t.base, ease: t.spring }}
               className="size-2 shrink-0 rounded-full bg-accent"
@@ -217,7 +218,7 @@ export function Select({
         </MenuPopup>
       </div>
       {hint ? (
-        <span id={hintId} className="type-caption text-text-2">
+        <span id={hintId} className="type-caption tracking-[0]! text-text-2">
           {hint}
         </span>
       ) : null}

@@ -2,39 +2,16 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { Button } from "../button/Button";
 import { StoryGrid } from "../story/StoryGrid";
-import { Backdrop, Glass, Surface, Wallpaper } from "../surface/Surface";
+import { CellAbove as Cell, OnGlass, Wallpaper } from "../story/stories";
+import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Bubble, BubbleTime, Chat, LiveLine } from "./Bubble";
 
 const meta: Meta<typeof Bubble> = { title: "Core/Bubble", component: Bubble };
 export default meta;
 type Story = StoryObj<typeof Bubble>;
 
-// The page puts the caption above the specimen.
-function Cell({
-  caption,
-  children,
-}: {
-  caption: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex min-w-[0] flex-col gap-1">
-      <span className="type-caption text-text-2">{caption}</span>
-      {children}
-    </div>
-  );
-}
-
 const columns = "flex flex-wrap items-start gap-6";
 const column = "flex min-w-[240px] flex-1 flex-col gap-3";
-
-function OnGlass({ children }: { children: React.ReactNode }) {
-  return (
-    <Backdrop className="rounded-xl p-6">
-      <Glass className="p-4">{children}</Glass>
-    </Backdrop>
-  );
-}
 
 export const KindsOnGlass: Story = {
   name: "Kinds, on glass",

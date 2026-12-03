@@ -17,7 +17,7 @@ import {
   useState,
 } from "react";
 import { useMotionTokens } from "../../motion";
-import { cx, useControlled } from "../shared/hooks";
+import { cx, useControlled, useIsReducedMotion } from "../shared/hooks";
 import { matchTyped, type MenuMoveKey, nextMenuIndex } from "./menu";
 
 /** Why a menu asks to be closed. */
@@ -416,6 +416,8 @@ function MenuSheet({
   const t = useMotionTokens();
   const timings = useRef(t);
   timings.current = t;
+  const reducedNow = useRef(false);
+  reducedNow.current = useIsReducedMotion();
   const sheet = useRef<HTMLDivElement>(null);
   const leave = useRef<(() => Promise<unknown>) | null>(null);
   const [isPresent, safeToRemove] = usePresence();
@@ -459,7 +461,7 @@ function MenuSheet({
     const fits =
       typeof CSS !== "undefined" &&
       CSS.supports("clip-path", "inset(0 round 4px)");
-    const reduced = t.fast === 0;
+    const reduced = reducedNow.current;
 
     if (reduced) {
       run(animate(el, { opacity: [0, 1] }, { duration: t.base }));

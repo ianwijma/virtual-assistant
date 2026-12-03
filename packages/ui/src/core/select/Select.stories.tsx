@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
-import { Cell } from "../shared/stories";
 import { StoryGrid } from "../story/StoryGrid";
+import { Cell, OnBackdrop } from "../story/stories";
 import { Backdrop, Glass, Surface } from "../surface/Surface";
 import { Select, type SelectOption } from "./Select";
 
@@ -46,14 +46,6 @@ function Slot({
         {children}
       </div>
     </Cell>
-  );
-}
-
-function OnBackdrop({ children }: { children: ReactNode }) {
-  return (
-    <Backdrop className="rounded-xl p-6">
-      <div className="flex flex-wrap items-start gap-4">{children}</div>
-    </Backdrop>
   );
 }
 
@@ -125,7 +117,7 @@ export const States: Story = {
 export const Open: Story = {
   parameters: fieldStates,
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <Slot caption="Open, the first one chosen" height={220}>
         <Select
           label="Speech model"
@@ -152,7 +144,7 @@ export const ALongList: Story = {
   name: "A long list, and on a phone",
   parameters: { pseudo: { focusVisible: ['[data-state="focus"]'] } },
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <Slot
         caption="Eight languages: the list scrolls inside the menu"
         height={340}
@@ -253,7 +245,7 @@ export const InUse: Story = {
 export const OpeningTheFallback: Story = {
   name: "How it opens",
   render: () => (
-    <OnBackdrop>
+    <OnBackdrop align="top">
       <Slot caption="Unfolds out of the field" height={220}>
         <Select label="Speech model" options={models} defaultValue="small" />
       </Slot>

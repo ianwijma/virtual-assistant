@@ -2,14 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../button/Button";
 import { StoryGrid } from "../story/StoryGrid";
-import {
-  Backdrop,
-  Glass,
-  type GlassProps,
-  Scrim,
-  Surface,
-  Wallpaper,
-} from "./Surface";
+import { Wallpaper } from "../story/stories";
+import { Backdrop, Glass, type GlassProps, Scrim, Surface } from "./Surface";
 
 const meta: Meta<typeof Surface> = {
   title: "Core/Surface",

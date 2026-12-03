@@ -31,9 +31,11 @@ const ringBase =
   "disabled:checked:border-[color-mix(in_srgb,var(--accent)_30%,transparent)]";
 const ringAlone =
   `${focusRing} focus-visible:outline-accent ` +
-  "hover:border-text-2 checked:hover:border-accent active:scale-[.88]";
+  "hover:border-text-2 checked:hover:border-accent active:scale-[.88] " +
+  "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]";
 const ringInRow =
-  "group-hover/choice:border-text-2 group-hover/choice:checked:border-accent group-active/choice:scale-[.88]";
+  "group-hover/choice:border-text-2 group-hover/choice:checked:border-accent group-active/choice:scale-[.88] " +
+  "motion-reduce:group-active/choice:scale-[1] in-[.reduced-motion]:group-active/choice:scale-[1]";
 
 export type RadioProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
 

@@ -37,11 +37,15 @@ const knobBase =
   "[transition:translate_var(--t-base)_var(--spring),width_var(--t-fast)_var(--ease),background-color_var(--t-base)_var(--ease)]";
 
 const knobs = {
-  off: "bg-glass-solid shadow-control group-active/toggle:w-[calc(var(--toggle-knob)+var(--s-1))]",
+  off:
+    "bg-glass-solid shadow-control group-active/toggle:w-[calc(var(--toggle-knob)+var(--s-1))] " +
+    "motion-reduce:group-active/toggle:w-[var(--toggle-knob)] in-[.reduced-motion]:group-active/toggle:w-[var(--toggle-knob)]",
   on:
     "bg-on-accent shadow-control translate-x-[var(--toggle-travel)] " +
     "group-active/toggle:w-[calc(var(--toggle-knob)+var(--s-1))] " +
-    "group-active/toggle:translate-x-[calc(var(--toggle-travel)-var(--s-1))]",
+    "group-active/toggle:translate-x-[calc(var(--toggle-travel)-var(--s-1))] " +
+    "motion-reduce:group-active/toggle:w-[var(--toggle-knob)] in-[.reduced-motion]:group-active/toggle:w-[var(--toggle-knob)] " +
+    "motion-reduce:group-active/toggle:translate-x-[var(--toggle-travel)] in-[.reduced-motion]:group-active/toggle:translate-x-[var(--toggle-travel)]",
   offDisabled: "bg-text-3",
   onDisabled:
     "translate-x-[var(--toggle-travel)] bg-[color-mix(in_srgb,var(--on-accent)_70%,transparent)]",

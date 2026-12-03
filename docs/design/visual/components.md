@@ -1066,6 +1066,46 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+- Avatar: ring and gap. The measures table on [the avatar
+  page](components/core/avatar.html) gives ring and gap as 2 / 2 / 3 / 3
+  for the sizes 24 / 32 / 44 / 64. Its CSS, which is what the page draws,
+  gives a ring of 2 / 2 / 3 / 3 and a gap of 1 / 2 / 3 / 4. Built: as the
+  CSS draws. Suggested answer: keep what is drawn, and correct the table.
+- The settings line is drawn two ways. On [the row
+  page](components/core/row.html) the title is bold when there is a
+  second line, and the dot of a changed setting sits in the gutter before
+  the line. On [the toggle page](components/core/toggle.html)
+  (`.setting`) the title is always regular and the dot sits after the
+  title. Built: both, as `Row` and as `Setting`. Suggested answer: one
+  line, the form of the toggle page, with the dot after the title; the
+  row page is redrawn.
+- Code: the line under the six boxes. The CSS of [the code
+  page](components/core/code.html) always keeps the room for the line
+  under the boxes (the error or the waiting line), by the rule that a part
+  that grows moves nothing around it. Its "In use" drawing leaves that
+  room out. Built: the room is always kept. Suggested answer: keep the
+  room everywhere, and redraw "In use".
+- Search: when the Clear button shows. On [the search
+  page](components/core/search.html) the "Typed" cell has no Clear
+  button, while the page's description and the film "Fields and menus"
+  show it from the first letter. Built: Clear shows from the first
+  letter. Suggested answer: as built, and the cell is redrawn.
+- Menu: an item reached with the keyboard. [The menu
+  page](components/core/menu.html) draws it with the soft accent ground
+  only; `menu.css` also gives a focused item an inset focus ring. Built:
+  ground and ring. Suggested answer: ground and ring, since focus is
+  always shown as a ring in the accent.
+- Select: the field while its menu is open. [The select
+  page](components/core/select.html) draws the open field with its focus
+  ring. In use the focus moves into the list, so the field shows the
+  accent border without the ring. Built: no ring on the field while the
+  list has focus. Suggested answer: as built.
+- The wait before the wait line shows. [The progress
+  page](components/core/progress.html) says the thin wait line shows only
+  after about half a second, and that this delay needs a token. There is
+  none in [tokens](tokens.md) or [motion](motion.md). Built: a constant of
+  500 ms in the component. Suggested answer: a token `t-wait` of 500 ms,
+  with the other timings.
 
 ### Work for the components thread
 

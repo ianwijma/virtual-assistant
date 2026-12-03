@@ -2,7 +2,7 @@ import { CaretRight } from "@heem/assets/icons";
 import { motion } from "motion/react";
 import type { HTMLAttributes, KeyboardEvent, ReactNode } from "react";
 import { useMotionTokens } from "../../motion";
-import { cx } from "../shared/hooks";
+import { cx, useIsReducedMotion } from "../shared/hooks";
 import { Glass } from "../surface/Surface";
 
 export type ListKind = "plain" | "inset" | "float";
@@ -96,15 +96,29 @@ export function Row({
   className,
   onClick,
   onKeyDown,
+  onKeyUp,
   ...rest
 }: RowProps) {
   const t = useMotionTokens();
+  const still = useIsReducedMotion();
   const touchable = Boolean(onClick) && !disabled;
 
   const press = (event: KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
     if (!touchable || event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
+    // Like a button: Enter at key-down, Space at key-up (and no page scroll).
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.currentTarget.click();
+    } else if (event.key === " ") {
+      event.preventDefault();
+    }
+  };
+
+  const release = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyUp?.(event);
+    if (!touchable || event.target !== event.currentTarget) return;
+    if (event.key === " ") {
       event.preventDefault();
       event.currentTarget.click();
     }
@@ -199,6 +213,7 @@ export function Row({
     "aria-current": selected || undefined,
     onClick: disabled ? undefined : onClick,
     onKeyDown: press,
+    onKeyUp: release,
     ...rest,
   };
 
@@ -211,7 +226,7 @@ export function Row({
   }
   return (
     <motion.div
-      initial={entering ? { opacity: 0, scale: 0.9 } : false}
+      initial={entering ? { opacity: 0, scale: still ? 1 : 0.9 } : false}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: t.base, ease: t.spring }}
       style={{ transformOrigin: "50% 0" }}

@@ -1,6 +1,7 @@
-import { type HTMLMotionProps, motion, useReducedMotion } from "motion/react";
+import { type HTMLMotionProps, motion } from "motion/react";
 import { type HTMLAttributes, type ReactNode, useEffect, useRef } from "react";
 import { useMotionTokens } from "../../motion";
+import { cx as join, useIsReducedMotion } from "../shared/hooks";
 import { formatCount } from "./count";
 
 export type DotKind = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -13,14 +14,10 @@ const dotColours: Record<DotKind, string> = {
   danger: "text-danger",
 };
 
-function join(...parts: (string | false | undefined)[]) {
-  return parts.filter(Boolean).join(" ");
-}
-
 // The arrival of a mark: it pops on with the light overshoot, or just fades.
 function usePop(pop: boolean | undefined) {
   const t = useMotionTokens();
-  const still = useReducedMotion();
+  const still = useIsReducedMotion();
   return {
     initial: pop
       ? still
@@ -85,7 +82,7 @@ export function Count({
   ...rest
 }: CountProps) {
   const t = useMotionTokens();
-  const still = useReducedMotion();
+  const still = useIsReducedMotion();
   const seen = useRef(false);
   useEffect(() => {
     seen.current = true;
