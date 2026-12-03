@@ -230,9 +230,7 @@ fn server_params(host: &str, addresses: &[IpAddr]) -> Result<CertificateParams, 
     let mut names = vec!["localhost".to_string()];
     if is_plain_host_name(host) {
         names.push(host.to_string());
-        if !host.ends_with(".local") {
-            names.push(format!("{host}.local"));
-        }
+        names.push(format!("{host}.local"));
     }
     names.push("127.0.0.1".to_string());
     names.push("::1".to_string());

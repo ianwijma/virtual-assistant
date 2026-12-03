@@ -10,10 +10,14 @@ async fn test_page_is_served_over_ipv6_too() {
     let server = start_server(folder.path()).await;
     let port = server.http_addr.port();
     // A machine without an IPv6 loopback (or with IPv6 off) cannot run this check.
-    let Ok(mut stream) = tokio::net::TcpStream::connect(("::1", port)).await else {
+    if std::net::TcpListener::bind("[::1]:0").is_err() {
         eprintln!("no IPv6 loopback here, skipping");
+        server.shutdown().await;
         return;
-    };
+    }
+    let mut stream = tokio::net::TcpStream::connect(("::1", port))
+        .await
+        .expect("the server must be reachable over ::1");
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     stream
         .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")

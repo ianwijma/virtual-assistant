@@ -3,7 +3,7 @@
 use heem_protocol::session::PROTOCOL_VERSION;
 use mdns_sd::{ServiceDaemon, ServiceInfo};
 
-use crate::network::host_name;
+use crate::network::mdns_host_name;
 
 /// The service type devices look for.
 pub const SERVICE_TYPE: &str = "_heem._tcp.local.";
@@ -29,7 +29,7 @@ pub fn announce(
         ("fp", server_key_fingerprint),
         ("v", protocol_major.as_str()),
     ];
-    let host = format!("{}.local.", host_name());
+    let host = format!("{}.", mdns_host_name());
     let service = ServiceInfo::new(
         SERVICE_TYPE,
         household_name,

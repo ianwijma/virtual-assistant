@@ -28,19 +28,8 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
                 ),
             ));
         }
-        let permissions = std::fs::metadata(path)?.permissions();
-        // A folder that others could write to may already hold keys they made.
-        // An empty one holds nothing yet, so it is only made private below.
-        if permissions.mode() & 0o022 != 0 && std::fs::read_dir(path)?.next().is_some() {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                format!(
-                    "the data folder {} can be written by other users; use a new private folder, or restore one from a backup you trust",
-                    path.display()
-                ),
-            ));
-        }
-        if permissions.mode() & 0o077 != 0 {
+        let mode = std::fs::metadata(path)?.permissions().mode();
+        if mode & 0o077 != 0 {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(
                 |error| {
                     io::Error::new(
@@ -51,6 +40,17 @@ pub fn create_private_dir(path: &Path) -> io::Result<()> {
                     )
                 },
             )?;
+        }
+        // A folder that others could write to may already hold keys they made.
+        // It is made private first, so nobody can add a file after the check.
+        if mode & 0o022 != 0 && std::fs::read_dir(path)?.next().is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!(
+                    "the data folder {} can be written by other users; use a new private folder, or restore one from a backup you trust",
+                    path.display()
+                ),
+            ));
         }
         Ok(())
     }
@@ -74,4 +74,27 @@ pub fn write_private_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     file.as_file().sync_all()?;
     file.persist(path).map_err(|e| e.error)?;
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::create_private_dir;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn test_folder_open_to_others_is_refused_with_files_and_tightened_when_empty() {
+        let full = tempfile::tempdir().unwrap();
+        std::fs::write(full.path().join("server.key"), b"x").unwrap();
+        std::fs::set_permissions(full.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(create_private_dir(full.path()).is_err());
+
+        let empty = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(empty.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+        create_private_dir(empty.path()).unwrap();
+        let mode = std::fs::metadata(empty.path())
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+    }
 }
