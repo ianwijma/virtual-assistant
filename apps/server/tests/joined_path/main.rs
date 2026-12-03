@@ -12,8 +12,10 @@ use std::time::Duration;
 
 use common::client::code_sent_to;
 use common::{SmtpSink, https_get};
+use heem_bridge::native_network::PinnedNetwork;
 use heem_core::fakes::ScriptedAiProvider;
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
+use heem_core::ports::network::Network;
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::setup::{SetupNeeded, SetupSaved};
 use heem_protocol::signin::{CodeSent, Granted, SignInAccepted};
@@ -69,15 +71,27 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
 
     let port = server.https_addr.port();
     let address = format!("wss://localhost:{port}/connection");
-    let network = || -> Arc<TlsNetwork> {
-        Arc::new(TlsNetwork {
-            ca_pem: server.ca_certificate_pem.clone(),
-            port,
-        })
-    };
+    // The panel runs in a browser, which trusts the server's authority.
+    let panel_network = Arc::new(TlsNetwork {
+        ca_pem: server.ca_certificate_pem.clone(),
+        port,
+    });
+    // The desktop trusts only the server's key, whatever the authority.
+    let desktop_network = Arc::new(PinnedNetwork::new(Some(
+        server.server_key_fingerprint.clone(),
+    )));
+    let desktop_address = format!("wss://127.0.0.1:{port}/connection");
+
+    // A wrong pin is refused, although the server's certificate is valid.
+    assert!(
+        PinnedNetwork::new(Some("0".repeat(64)))
+            .connect(&desktop_address)
+            .await
+            .is_err()
+    );
 
     // 2. The panel: firstRun.ts, in its order.
-    let mut panel = Ui::start(network(), &address);
+    let mut panel = Ui::start(panel_network, &address);
     let (needed, _) = panel.expect::<SetupNeeded>().await;
     assert!(!needed.mail_account_set);
     let _: SetupSaved = panel
@@ -144,7 +158,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         .insert("openrouter", provider.clone());
 
     // 4. The desktop: pairing.ts, in its order.
-    let mut desktop = Ui::start(network(), &address);
+    let mut desktop = Ui::start(desktop_network.clone(), &desktop_address);
     let before = mails_to(&sink, email);
     let _: CodeSent = desktop.ask("signin.email", json!({ "email": email })).await;
     wait_for_mail(&sink, email, before).await;

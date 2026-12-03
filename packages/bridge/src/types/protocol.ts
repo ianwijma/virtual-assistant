@@ -172,6 +172,19 @@ export type CapabilitiesChanged = {
  */
 capabilities: Capabilities, };
 
+export type Connect = { 
+/**
+ * A host, or host and port. The core connects to `wss://<address>/connection`,
+ * on port 443 when there is no port.
+ */
+address: string, 
+/**
+ * The fingerprint of the server's key, when the UI knows it (an invite,
+ * a QR code or a found server). Absent: the core trusts the key of the
+ * first connection and keeps it.
+ */
+server_key_fingerprint?: string, };
+
 export type DeviceKind = "personal" | "household";
 
 export type SignInEmail = { 
@@ -665,6 +678,7 @@ export type Messages = {
   "session.welcome": Welcome,
   "session.update_needed": UpdateNeeded,
   "session.capabilities": CapabilitiesChanged,
+  "session.connect": Connect,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,

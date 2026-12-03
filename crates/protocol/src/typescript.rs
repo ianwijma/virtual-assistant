@@ -75,6 +75,7 @@ pub fn protocol_ts() -> String {
     o.plain::<session::Side>();
     o.message::<session::UpdateNeeded>();
     o.message::<session::CapabilitiesChanged>();
+    o.message::<session::Connect>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
     o.message::<signin::SignInEmail>();
