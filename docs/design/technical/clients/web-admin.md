@@ -201,7 +201,3 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
-- Reading: the mail account for sign-in codes uses encryption by
-  default. The mail account's settings have a switch with which an admin
-  turns encryption off, for any mail server, not only one on the same
-  machine.
