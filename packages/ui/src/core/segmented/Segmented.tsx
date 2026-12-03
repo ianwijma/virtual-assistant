@@ -10,7 +10,11 @@ import {
   useControlled,
   useIsReducedMotion,
 } from "../shared/hooks";
-import { radioKeyTarget, radioTabStop } from "../shared/radio-group";
+import {
+  chosenIndexOf,
+  radioKeyTarget,
+  radioTabStop,
+} from "../shared/radio-group";
 
 export type SegmentOption = {
   value: string;
@@ -89,13 +93,13 @@ export function Segmented({
   const reduced = useIsReducedMotion();
   const root = useRef<HTMLDivElement>(null);
   const offs = options.map((option) => disabled || !!option.disabled);
-  // One is always chosen: when nothing is, or the kept one is gone from the
-  // options, the first enabled one is. A controlled value is the owner's word.
-  const keptIndex = options.findIndex((option) => option.value === kept);
-  const chosenIndex =
-    value === undefined && keptIndex < 0 ? offs.indexOf(false) : keptIndex;
-  const chosen = options[chosenIndex]?.value;
-  const box = useChosenBox(root, '[aria-checked="true"]', chosen);
+  const chosenIndex = chosenIndexOf(
+    options.map((option) => option.value),
+    options.map((option) => !!option.disabled),
+    kept,
+    value !== undefined,
+  );
+  const box = useChosenBox(root, '[aria-checked="true"]');
   // One thumb slides from segment to segment. It is left out when the
   // chosen segment is disabled, and with reduced motion.
   const thumb = !reduced && box !== null && !offs[chosenIndex];

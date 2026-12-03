@@ -41,6 +41,24 @@ export function radioKeyTarget(
   return nextEnabledIndex(disabled, from, step);
 }
 
+/**
+ * The index of the chosen part. One is always chosen: when nothing is, or the
+ * kept value is gone from the parts, the first part that is not disabled is.
+ * `optionDisabled` is each part's own state, not the whole group's, so a
+ * disabled group keeps showing its choice. A controlled value is the owner's
+ * word and is never replaced.
+ */
+export function chosenIndexOf(
+  values: readonly string[],
+  optionDisabled: readonly boolean[],
+  kept: string | undefined,
+  controlled: boolean,
+): number {
+  const keptIndex = kept === undefined ? -1 : values.indexOf(kept);
+  if (keptIndex >= 0 || controlled) return keptIndex;
+  return optionDisabled.indexOf(false);
+}
+
 /** The one part that is a Tab stop: the chosen one, or the first enabled. */
 export function radioTabStop(
   disabled: readonly boolean[],

@@ -101,6 +101,10 @@ export function Button({
   className,
   children,
   onClick,
+  onKeyDown,
+  onKeyUp,
+  onPointerDown,
+  onMouseDown,
   ...rest
 }: ButtonProps) {
   return (
@@ -109,6 +113,12 @@ export function Button({
       disabled={disabled}
       aria-busy={waiting || undefined}
       aria-disabled={waiting || undefined}
+      // While waiting, the caller's activation handlers are not called either
+      // (a menu trigger would open on ArrowDown). Tab is not handled here.
+      onKeyDown={waiting ? undefined : onKeyDown}
+      onKeyUp={waiting ? undefined : onKeyUp}
+      onPointerDown={waiting ? undefined : onPointerDown}
+      onMouseDown={waiting ? undefined : onMouseDown}
       // A waiting button stays focusable but does nothing: no click, no form submit.
       onClick={(event) => {
         if (waiting) {

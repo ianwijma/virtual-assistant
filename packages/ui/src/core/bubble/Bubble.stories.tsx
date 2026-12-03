@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../button/Button";
 import { StoryGrid } from "../story/StoryGrid";
 import { CellAbove as Cell, OnGlass, Wallpaper } from "../story/stories";
@@ -165,33 +165,81 @@ export const InUse: Story = {
   ),
 };
 
+type Line = {
+  id: number;
+  side: "assistant" | "me";
+  text: string;
+  waiting?: boolean;
+};
+
+const opening: Line[] = [
+  {
+    id: 0,
+    side: "assistant",
+    text: "Good morning, Alex. Bin day is tomorrow.",
+  },
+];
+
 function Moving() {
-  const [lines, setLines] = useState<
-    { id: number; side: "assistant" | "me"; text: string }[]
-  >([{ id: 0, side: "assistant", text: "Good morning, Alex." }]);
-  const add = (side: "assistant" | "me") =>
-    setLines((now) => [
-      ...now,
-      {
-        id: now.length,
-        side,
-        text: side === "me" ? "Is the pasta on?" : "Yes.",
-      },
-    ]);
+  const [lines, setLines] = useState<Line[]>(opening);
+  const next = useRef(1);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const add = (line: Omit<Line, "id">) =>
+    setLines((now) => [...now, { ...line, id: next.current++ }]);
+  const after = (ms: number, run: () => void) => {
+    timers.current.push(setTimeout(run, ms));
+  };
+  // The film's order: a bubble from me, the dots, then the answer.
+  const replay = () => {
+    for (const timer of timers.current) clearTimeout(timer);
+    timers.current = [];
+    setLines(opening);
+    after(300, () =>
+      add({ side: "me", text: "Is the pasta timer still running?" }),
+    );
+    after(1300, () => add({ side: "assistant", text: "", waiting: true }));
+    after(3100, () =>
+      setLines((now) =>
+        now.map((line) =>
+          line.waiting
+            ? {
+                ...line,
+                waiting: false,
+                text: "Seven minutes left. I will tell you when it is done.",
+              }
+            : line,
+        ),
+      ),
+    );
+  };
   return (
     <Surface className="max-w-[420px] p-4">
-      <Chat>
+      <Chat className="h-[260px] justify-end overflow-hidden">
         {lines.map((line) => (
-          <Bubble key={line.id} side={line.side} arriving={line.id > 0}>
+          <Bubble
+            key={line.id}
+            side={line.side}
+            waiting={line.waiting}
+            arriving={line.id > 0}
+          >
             {line.text}
           </Bubble>
         ))}
       </Chat>
       <div className="mt-4 flex gap-2">
-        <Button size="small" onClick={() => add("me")}>
+        <Button size="small" onClick={replay}>
+          Replay
+        </Button>
+        <Button
+          size="small"
+          onClick={() => add({ side: "me", text: "Is the pasta on?" })}
+        >
           Say something
         </Button>
-        <Button size="small" onClick={() => add("assistant")}>
+        <Button
+          size="small"
+          onClick={() => add({ side: "assistant", text: "Yes." })}
+        >
           Answer
         </Button>
       </div>

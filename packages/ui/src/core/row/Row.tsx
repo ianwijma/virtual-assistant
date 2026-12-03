@@ -63,6 +63,36 @@ export type RowProps = Omit<
   entering?: boolean;
 };
 
+const actionKeys = [
+  "aria-expanded",
+  "aria-controls",
+  "aria-label",
+  "aria-haspopup",
+  "aria-pressed",
+  "aria-current",
+] as const;
+
+/** The ARIA attributes that describe what a touchable row does. */
+export type RowActionAttributes = Pick<
+  HTMLAttributes<HTMLElement>,
+  (typeof actionKeys)[number]
+>;
+
+/** Splits the action attributes (for the button) from the rest (for the root). */
+export function splitActionAttributes<T extends RowActionAttributes>(
+  attributes: T,
+): [RowActionAttributes, Omit<T, (typeof actionKeys)[number]>] {
+  const action: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = { ...attributes };
+  for (const key of actionKeys) {
+    if (key in rest) {
+      action[key] = rest[key];
+      delete rest[key];
+    }
+  }
+  return [action, rest as Omit<T, (typeof actionKeys)[number]>];
+}
+
 // The ring is drawn by the stretched button (see `RowMain`), so a list does not cut it off.
 export const rowBase =
   "relative flex min-h-row min-w-[0] items-center gap-3 text-left text-text type-body " +
@@ -87,6 +117,7 @@ export function RowMain({
   disabled,
   selected,
   onClick,
+  action,
   className,
   children,
 }: {
@@ -94,6 +125,8 @@ export function RowMain({
   disabled?: boolean;
   selected?: boolean;
   onClick?: MouseEventHandler<HTMLButtonElement>;
+  /** The ARIA attributes of the action, set on the button. */
+  action?: RowActionAttributes;
   className?: string;
   children?: ReactNode;
 }) {
@@ -107,6 +140,7 @@ export function RowMain({
       type="button"
       disabled={disabled}
       aria-current={selected || undefined}
+      {...action}
       onClick={onClick}
       className={cx(
         shared,
@@ -189,11 +223,15 @@ export function Row({
   entering,
   className,
   onClick,
-  ...rest
+  ...attributes
 }: RowProps) {
   const t = useMotionTokens();
   const still = useIsReducedMotion();
   const interactive = Boolean(onClick);
+  // A touchable row's action attributes belong on its button, which is what
+  // gets the focus. A row that cannot be touched keeps them on the root.
+  const [action, others] = splitActionAttributes(attributes);
+  const rest = interactive ? others : attributes;
   const touchable = interactive && !disabled;
 
   const classes = cx(
@@ -219,6 +257,7 @@ export function Row({
         disabled={disabled}
         selected={selected}
         onClick={onClick}
+        action={action}
       >
         {leading ? (
           <RowLeading

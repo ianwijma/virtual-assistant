@@ -5,8 +5,11 @@ import {
   type ReactNode,
   useContext,
   useId,
+  useLayoutEffect,
   useRef,
+  useState,
 } from "react";
+import { chosenIndexOf } from "../shared/radio-group";
 import {
   cx,
   useChosenBox,
@@ -95,7 +98,7 @@ export function RadioGroup({
   ...rest
 }: RadioGroupProps) {
   const own = useId();
-  const [chosen, choose] = useControlled<string | undefined>(
+  const [kept, choose] = useControlled<string | undefined>(
     value,
     defaultValue,
     onValueChange as ((next: string | undefined) => void) | undefined,
@@ -103,7 +106,30 @@ export function RadioGroup({
   const reduced = useIsReducedMotion();
   const sliding = slide && !reduced;
   const group = useRef<HTMLDivElement>(null);
-  const box = useChosenBox(group, "[data-choice][data-chosen]", chosen);
+  // One is always chosen. An uncontrolled group with no chosen value, or whose
+  // chosen value is gone, takes its first enabled choice. The choices are read
+  // from the page after each commit, as they are the group's children.
+  const [fallback, setFallback] = useState<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const inputs = Array.from(
+      group.current?.querySelectorAll<HTMLInputElement>(
+        "input[data-choice-input]",
+      ) ?? [],
+    );
+    const index = chosenIndexOf(
+      inputs.map((input) => input.value),
+      inputs.map((input) => input.hasAttribute("data-choice-off")),
+      kept,
+      value !== undefined,
+    );
+    const keptPresent =
+      kept !== undefined && inputs.some((i) => i.value === kept);
+    const next = keptPresent ? undefined : inputs[index]?.value;
+    setFallback((current) => (current === next ? current : next));
+  });
+  const chosen =
+    value === undefined && fallback !== undefined ? fallback : kept;
+  const box = useChosenBox(group, "[data-choice][data-chosen]");
   return (
     <GroupContext.Provider
       value={{
@@ -199,6 +225,8 @@ export function Choice({
         checked={chosen}
         disabled={off}
         onChange={() => group.choose(value)}
+        data-choice-input=""
+        data-choice-off={disabled ? "" : undefined}
         className={cx(ringBase, ringInRow, "focus-visible:outline-hidden")}
         {...rest}
       />
@@ -269,6 +297,8 @@ export function ChoiceCard({
         checked={chosen}
         disabled={off}
         onChange={() => group.choose(value)}
+        data-choice-input=""
+        data-choice-off={disabled ? "" : undefined}
         className="sr-only"
         {...rest}
       />

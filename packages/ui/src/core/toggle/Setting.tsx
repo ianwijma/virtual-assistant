@@ -1,6 +1,12 @@
 import type { HTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import { cx } from "../shared/hooks";
-import { RowEnd, RowLeading, RowMain, rowTouch } from "../row/Row";
+import {
+  RowEnd,
+  RowLeading,
+  RowMain,
+  rowTouch,
+  splitActionAttributes,
+} from "../row/Row";
 
 export type SettingProps = Omit<
   HTMLAttributes<HTMLDivElement>,
@@ -38,9 +44,12 @@ export function Setting({
   disabled,
   className,
   children,
-  ...rest
+  ...attributes
 }: SettingProps) {
   const touchable = Boolean(onClick) && !disabled;
+  // A touchable line's action attributes belong on its button.
+  const [action, others] = splitActionAttributes(attributes);
+  const rest = onClick ? others : attributes;
   return (
     <div
       className={cx(
@@ -55,6 +64,7 @@ export function Setting({
         touchable={Boolean(onClick)}
         disabled={disabled}
         onClick={onClick}
+        action={action}
       >
         {leading ? (
           <RowLeading tone={disabled ? "disabled" : "plain"}>

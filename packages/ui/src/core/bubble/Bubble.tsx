@@ -1,5 +1,12 @@
-import { type HTMLMotionProps, motion } from "motion/react";
-import type { HTMLAttributes, ReactNode } from "react";
+import { animate, type HTMLMotionProps, motion } from "motion/react";
+import {
+  type HTMLAttributes,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useMotionTokens } from "../../motion";
 import { cx, useIsReducedMotion } from "../shared/hooks";
 import { Glass } from "../surface/Surface";
@@ -57,7 +64,84 @@ const grounds = {
   error: "bg-glass-solid text-text border border-solid border-danger",
 };
 
-/** A chat bubble. */
+// The film shows one word every 210 ms, and the answer settles into one
+// colour 700 ms after the last word.
+const wordMs = 210;
+const settleMs = 700;
+
+function plainText(node: ReactNode): string | null {
+  if (node === undefined || node === null || node === false) return "";
+  return typeof node === "string" || typeof node === "number"
+    ? String(node)
+    : null;
+}
+
+/**
+ * The words of an answer, shown one by one as they are said. The two last
+ * words are in the main colour, the ones before in the second colour; then
+ * everything settles. Words already `said` stay in the second colour.
+ */
+function Words({
+  said,
+  text,
+  started,
+  onDone,
+}: {
+  said: string;
+  text: string;
+  started: boolean;
+  onDone: () => void;
+}) {
+  const words = [
+    ...said
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => ({ word, said: true })),
+    ...text
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => ({ word, said: false })),
+  ];
+  const [heard, setHeard] = useState(0);
+  const [settled, setSettled] = useState(false);
+  const done = useRef(onDone);
+  done.current = onDone;
+  const count = words.length;
+  useEffect(() => {
+    if (!started) return;
+    if (heard < count) {
+      const timer = setTimeout(() => setHeard(heard + 1), wordMs);
+      return () => clearTimeout(timer);
+    }
+    setSettled(true);
+    const timer = setTimeout(() => done.current(), settleMs);
+    return () => clearTimeout(timer);
+  }, [started, heard, count]);
+  return (
+    <>
+      {words.map((one, index) => (
+        <span key={`${index}-${one.word}`}>
+          <span
+            className={cx(
+              "transition-[opacity,color] duration-fast ease-standard",
+              index < heard ? "opacity-100" : "opacity-0",
+              one.said || (!settled && index <= heard - 3) ? "text-text-2" : "",
+            )}
+          >
+            {one.word}
+          </span>
+          {index < count - 1 ? " " : null}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * A chat bubble. When `waiting` turns off, the dots fade, the bubble grows to
+ * the size of the answer, and the words appear as they are said. Bubbles
+ * above slide to make room. Reduced motion only fades the answer in.
+ */
 export function Bubble({
   side = "assistant",
   waiting,
@@ -70,12 +154,84 @@ export function Bubble({
 }: BubbleProps) {
   const t = useMotionTokens();
   const still = useIsReducedMotion();
+  const element = useRef<HTMLDivElement>(null);
+  // "dots" until the answer has taken over; it takes over after the dots fade.
+  const [phase, setPhase] = useState<"dots" | "answer">(
+    waiting ? "dots" : "answer",
+  );
+  // The answer is showing its words one by one: waiting for the growth, then running.
+  const [revealing, setRevealing] = useState(false);
+  const [grown, setGrown] = useState(false);
+  // The dots have just turned into the answer: it fades in.
+  const [changed, setChanged] = useState(false);
+  const from = useRef<{ width: number; height: number } | null>(null);
+  const showDots = waiting || phase === "dots";
+  const dotsFading = !waiting && phase === "dots";
+
+  // Only a change of `waiting` starts the change.
+  useEffect(() => {
+    if (waiting) {
+      setPhase("dots");
+      setRevealing(false);
+      setChanged(false);
+      return;
+    }
+    if (phase === "answer") return;
+    const node = element.current;
+    const turn = () => {
+      if (node && !still) {
+        from.current = { width: node.offsetWidth, height: node.offsetHeight };
+      }
+      setGrown(still);
+      setChanged(true);
+      setRevealing(!still);
+      setPhase("answer");
+    };
+    const timer = setTimeout(turn, t.fast * 1000);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
+  // The bubble grows from the size of the dots to the size of the answer.
+  useLayoutEffect(() => {
+    const box = from.current;
+    from.current = null;
+    const node = element.current;
+    if (phase !== "answer" || !box || !node) return;
+    const width = node.offsetWidth;
+    const height = node.offsetHeight;
+    node.style.overflow = "hidden";
+    const run = animate(
+      node,
+      { width: [box.width, width], height: [box.height, height] },
+      { duration: t.base, ease: t.ease },
+    );
+    run.then(() => {
+      node.style.width = "";
+      node.style.height = "";
+      node.style.overflow = "";
+      setGrown(true);
+    });
+    return () => run.stop();
+  }, [phase]);
+
+  const answer = plainText(children);
+  const saidText = plainText(said);
+  const plain = answer !== null && saidText !== null;
+  const words = revealing && plain;
+  // Reduced motion, or an answer that is more than text, only fades in.
+  const fadeIn = changed && (still || !plain);
   return (
     <motion.div
+      ref={element}
       data-side={side}
       initial={arriving ? { opacity: 0, scale: still ? 1 : 0.6 } : false}
       animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: t.base, ease: t.spring }}
+      layout={still ? false : "position"}
+      transition={{
+        duration: t.base,
+        ease: t.spring,
+        layout: { duration: t.base, ease: t.ease },
+      }}
       style={{ transformOrigin: side === "me" ? "100% 100%" : "0 100%" }}
       role={waiting ? "status" : undefined}
       aria-label={waiting ? "Waiting for the assistant" : undefined}
@@ -84,22 +240,40 @@ export function Bubble({
         "[font:var(--bubble-font,var(--type-body))] [padding:var(--bubble-pad,var(--s-2)_var(--s-3))]",
         side === "me" ? "self-end" : "self-start",
         error ? grounds.error : side === "me" ? grounds.me : grounds.assistant,
-        waiting && "flex h-[calc(var(--s-4)+var(--s-3))] items-center gap-1",
+        showDots && "flex h-[calc(var(--s-4)+var(--s-3))] items-center gap-1",
         className,
       )}
       {...rest}
     >
-      {waiting ? (
-        <>
+      {showDots ? (
+        <motion.span
+          key="dots"
+          aria-hidden="true"
+          className="flex items-center gap-1"
+          animate={{ opacity: dotsFading ? 0 : 1 }}
+          transition={{ duration: t.fast, ease: t.ease }}
+        >
           <Dot place={0} />
           <Dot place={1} />
           <Dot place={2} />
-        </>
+        </motion.span>
+      ) : words ? (
+        <Words
+          said={saidText}
+          text={answer}
+          started={grown}
+          onDone={() => setRevealing(false)}
+        />
       ) : (
-        <>
+        <motion.span
+          key="answer"
+          initial={fadeIn ? { opacity: 0 } : false}
+          animate={{ opacity: 1 }}
+          transition={{ duration: still ? t.base : t.fast, ease: t.ease }}
+        >
           {said ? <span className="text-text-2">{said} </span> : null}
           {children}
-        </>
+        </motion.span>
       )}
     </motion.div>
   );

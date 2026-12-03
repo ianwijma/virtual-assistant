@@ -20,6 +20,12 @@ describe("normaliseValue", () => {
     expect(normaliseValue(0.3, 0, 1, 0.1)).toBe(0.3);
   });
 
+  it("is exact at a decimal end", () => {
+    expect(normaliseValue(0.3, 0, 0.3, 0.1)).toBe(0.3);
+    expect(normaliseValue(0.9, 0, 0.3, 0.1)).toBe(0.3);
+    expect(normaliseValue(0.7, 0.1, 0.7, 0.2)).toBe(0.7);
+  });
+
   it("is min for an empty range", () => {
     expect(normaliseValue(9, 4, 4, 1)).toBe(4);
   });

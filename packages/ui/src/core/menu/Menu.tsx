@@ -592,6 +592,8 @@ function MenuSheet({
       {...menuProps}
       // Only the sheet that is open owns the id the control points at.
       id={isPresent ? menuProps.id : undefined}
+      // A sheet that is going away takes no key and no press.
+      inert={!isPresent}
     />
   );
 }
