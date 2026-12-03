@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 const VERSION: &str = "1.52.0";
 const ARCHIVE_URL: &str = "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz";
 const ARCHIVE_SHA256: &str = "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23";
+const PATH_FLAG: &str = "-DN_PATH_HOME=1024";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
@@ -26,10 +27,13 @@ fn main() {
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let result_dir = out_dir.join("espeak-ng");
     let stamp = result_dir.join(".built");
-    if !stamp.exists() {
+    // The stamp names the version and the build flags, so a change of either
+    // rebuilds espeak-ng.
+    let stamp_text = format!("{VERSION} {PATH_FLAG}");
+    if fs::read_to_string(&stamp).ok().as_deref() != Some(stamp_text.as_str()) {
         let _ = fs::remove_dir_all(&result_dir);
         build_in_short_directory(&out_dir, &result_dir);
-        fs::write(&stamp, VERSION).expect("write the build stamp");
+        fs::write(&stamp, stamp_text).expect("write the build stamp");
     }
 
     println!(
@@ -73,6 +77,10 @@ fn build_in_short_directory(out_dir: &Path, result_dir: &Path) {
         .define("USE_MBROLA", "OFF")
         // espeak-ng 1.52 asks for an older CMake than CMake 4 accepts.
         .define("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
+        // espeak-ng keeps its data path in a 160 byte buffer (`N_PATH_HOME`,
+        // `#ifndef`-guarded in speech.h) and silently cuts longer paths.
+        .cflag(PATH_FLAG)
+        .cxxflag(PATH_FLAG)
         .build();
 
     let library_dir = result_dir.join("lib");

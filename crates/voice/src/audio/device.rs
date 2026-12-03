@@ -291,7 +291,12 @@ where
                     .store(delay.as_millis() as u32, Ordering::Relaxed);
                 let mut queue = shared.queue.lock().expect("sound queue lock");
                 let mut consumed = 0u64;
+                // Frames that really took samples, not the silence after a dry queue.
+                let mut played_frames = 0usize;
                 for group in out.chunks_mut(channels) {
+                    if !queue.is_empty() {
+                        played_frames += 1;
+                    }
                     let current = queue
                         .front()
                         .copied()
@@ -320,9 +325,7 @@ where
                     // takes as long to play as its frames at the device rate.
                     timeline.handed.push_back(Handed {
                         starts_at: now + delay,
-                        length: Duration::from_secs_f64(
-                            (out.len() / channels) as f64 / device_rate,
-                        ),
+                        length: Duration::from_secs_f64(played_frames as f64 / device_rate),
                         samples: consumed,
                     });
                 }

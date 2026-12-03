@@ -131,7 +131,7 @@ async fn listen(
             return;
         }
     }
-    if tracker.finish().is_some() {
+    if !events.is_closed() && tracker.finish().is_some() {
         send(SttEvent::EndOfTurn {
             text: recognise(&recogniser, &turn_audio),
         });
