@@ -17,10 +17,10 @@ fn hello_round_trips_through_the_envelope() {
     };
     let envelope = Envelope::new(MessageIds::new().next(), &hello).unwrap();
     let json = envelope.to_json().unwrap();
-    // The body is a `serde_json::Value`, so its keys come out sorted.
+    // The keys of the body come out in the order of the fields.
     assert_eq!(
         json,
-        r#"{"type":"session.hello","id":1,"body":{"app_version":"0.1.0","capabilities":{"always_on":false,"clipboard":false,"idle_screen":false,"media":false,"microphone":false,"notifications_actions":false,"notifications_source":false,"screen":false,"speaker":false,"start_applications":false,"text_input":false,"wake_word_on_device":false,"window_control":false},"version":{"major":1,"minor":0}}}"#
+        r#"{"type":"session.hello","id":1,"body":{"version":{"major":1,"minor":0},"app_version":"0.1.0","capabilities":{"screen":false,"text_input":false,"microphone":false,"speaker":false,"wake_word_on_device":false,"media":false,"notifications_source":false,"notifications_actions":false,"clipboard":false,"window_control":false,"start_applications":false,"always_on":false,"idle_screen":false}}}"#
     );
     let back = Envelope::from_json(&json).unwrap();
     assert_eq!(back.decode::<Hello>().unwrap().unwrap(), hello);
