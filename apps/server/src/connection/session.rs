@@ -174,11 +174,7 @@ impl Session {
                 }
                 Ok(())
             }
-            Command::Wake => match self.still_active() {
-                Ok(true) => self.send_new_events().await,
-                Ok(false) => Ok(()),
-                Err(error) => Err(error),
-            },
+            Command::Wake => self.send_new_events().await,
             Command::Close => {
                 self.closing = true;
                 Ok(())
@@ -286,6 +282,10 @@ impl Session {
             }
             ReadTo::TYPE => {
                 if let Some(Ok(read_to)) = envelope.decode::<ReadTo>() {
+                    // A revoked device must not move its position.
+                    let Some(_held) = self.lock_writes().await? else {
+                        return Ok(());
+                    };
                     match self.sync.as_mut() {
                         Some(sync) => sync.on_read_to(read_to).await?,
                         None => self.deny(re, NOT_SIGNED_IN),
@@ -928,11 +928,20 @@ impl Session {
     // Sync
 
     async fn on_follow(&mut self, re: MessageId, follow: Follow) -> Result<(), PortError> {
-        let Some(sync) = self.sync.as_mut() else {
-            self.deny(re, NOT_SIGNED_IN);
-            return Ok(());
+        // The events are read under the write lock, after a recheck that the
+        // device is active, so none stored after a revocation is read. They are
+        // sent after the lock is released.
+        let pages = {
+            let Some(_held) = self.lock_writes().await? else {
+                return Ok(());
+            };
+            let Some(sync) = self.sync.as_mut() else {
+                self.deny(re, NOT_SIGNED_IN);
+                return Ok(());
+            };
+            sync.on_follow(follow).await?
         };
-        for page in sync.on_follow(follow).await? {
+        for page in pages {
             self.send(&page);
         }
         Ok(())
@@ -985,10 +994,17 @@ impl Session {
 
     /// Send the events of the followed logs that this device has not got yet.
     async fn send_new_events(&mut self) -> Result<(), PortError> {
-        let Some(sync) = self.sync.as_mut() else {
-            return Ok(());
+        // Read under the write lock after a recheck (see `on_follow`), sent after.
+        let pages = {
+            let Some(_held) = self.lock_writes().await? else {
+                return Ok(());
+            };
+            let Some(sync) = self.sync.as_mut() else {
+                return Ok(());
+            };
+            sync.new_events().await?
         };
-        for page in sync.new_events().await? {
+        for page in pages {
             self.send(&page);
         }
         Ok(())

@@ -222,7 +222,7 @@ impl Identity {
         self.db
             .with(|c| {
                 c.execute(
-                    "UPDATE devices SET capabilities_json = ?2 WHERE device_id = ?1",
+                    "UPDATE devices SET capabilities_json = ?2 WHERE device_id = ?1 AND revoked_at IS NULL",
                     params![id.0, capabilities_json],
                 )
             })
