@@ -257,6 +257,13 @@ the owner.
     to ship) is kept in `packages/figure-view/demo`.
     (from S7 Figure) [figure framework]
 
+31. Along which curve does the 420 ms fade between two states run? The
+    design gives the length of the fade but no curve.
+    Suggested answer: smoothstep: it starts slowly, runs fastest in the
+    middle and ends slowly. The outgoing clip keeps playing during the
+    fade.
+    (from S7 Figure) [figure animation]
+
 ## 1. Now
 
 None at the moment.

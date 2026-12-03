@@ -363,3 +363,8 @@ Assumed:
 - What does a state clip that does not loop do at its end, such as the
   axolotl's `listen` (`loops = false`)?
   Suggested answer: it holds its last frame until the state changes.
+- Along which curve does the 420 ms fade between two states run? The
+  design gives the length of the fade but no curve.
+  Suggested answer: smoothstep: it starts slowly, runs fastest in the
+  middle and ends slowly. The outgoing clip keeps playing during the
+  fade.
