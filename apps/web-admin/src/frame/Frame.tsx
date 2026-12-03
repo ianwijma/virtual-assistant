@@ -16,6 +16,7 @@ import {
   Icon,
   List,
   Path,
+  RoundButton,
   Row,
   Search,
 } from "@heem/ui";
@@ -36,25 +37,28 @@ const DESTINATIONS = [
 ];
 
 const PHONE_QUERY = "(max-width: 599px)";
+const NARROW_QUERY = "(min-width: 600px) and (max-width: 999px)";
 
-/** True below 600 px, where the panel is one column. */
-function usePhone() {
-  const [phone, setPhone] = useState(
-    () => window.matchMedia(PHONE_QUERY).matches,
+/** True while the media query matches. */
+function useMedia(queryText: string) {
+  const [matches, setMatches] = useState(
+    () => window.matchMedia(queryText).matches,
   );
   useEffect(() => {
-    const query = window.matchMedia(PHONE_QUERY);
-    const update = () => setPhone(query.matches);
+    const query = window.matchMedia(queryText);
+    const update = () => setMatches(query.matches);
+    update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
-  }, []);
-  return phone;
+  }, [queryText]);
+  return matches;
 }
 
 /** The admin panel: three columns, "Three columns, calmer". Only People has content. */
 export function Frame(props: { household: Household }) {
   const people = peopleOf(props.household);
-  const phone = usePhone();
+  const phone = useMedia(PHONE_QUERY);
+  const narrow = useMedia(NARROW_QUERY);
   const [destination, setDestination] = useState("People");
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
@@ -62,15 +66,39 @@ export function Frame(props: { household: Household }) {
   const [level, setLevel] = useState<"destinations" | "list" | "page">("list");
   const person = people.find((one) => one.email === chosen);
   const shown = DESTINATIONS.find((one) => one.name === destination);
-  const showDestinations = !phone || level === "destinations";
-  const showList = !phone || level === "list";
-  const showPage = !phone || level === "page";
+  // With two columns the third level (a person) turns the side bar into a rail.
+  const [deep, setDeep] = useState(true);
+  const rail =
+    narrow && deep && destination === "People" && person !== undefined;
+  const showDestinations = phone ? level === "destinations" : true;
+  const showList = phone ? level === "list" : true;
+  const showPage = phone ? level === "page" : !narrow || rail;
+  let columns = "grid-cols-[15rem_18rem_1fr]";
+  if (phone) columns = "grid-cols-1";
+  else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
+  else if (narrow) columns = "grid-cols-[15rem_1fr]";
 
   return (
-    <Backdrop
-      className={`grid h-screen gap-3 p-3 ${phone ? "grid-cols-1" : "grid-cols-[15rem_18rem_1fr]"}`}
-    >
-      {showDestinations ? (
+    <Backdrop className={`grid h-screen gap-3 p-3 ${columns}`}>
+      {rail ? (
+        <Glass className="flex flex-col items-center gap-3 overflow-y-auto p-3">
+          {DESTINATIONS.map((one) => (
+            <RoundButton
+              key={one.name}
+              size="small"
+              aria-label={one.name}
+              title={one.name}
+              on={one.name === destination}
+              icon={<Icon icon={one.icon} />}
+              onClick={() => {
+                setDestination(one.name);
+                setLevel("list");
+                setDeep(false);
+              }}
+            />
+          ))}
+        </Glass>
+      ) : showDestinations ? (
         <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
           <Search aria-label="Search settings" placeholder="Search" />
           <List kind="inset" className="p-0">
@@ -83,6 +111,7 @@ export function Frame(props: { household: Household }) {
                 onClick={() => {
                   setDestination(one.name);
                   setLevel("list");
+                  setDeep(false);
                 }}
               />
             ))}
@@ -114,6 +143,7 @@ export function Frame(props: { household: Household }) {
                   onClick={() => {
                     setChosen(one.email);
                     setLevel("page");
+                    setDeep(true);
                   }}
                 />
               ))}

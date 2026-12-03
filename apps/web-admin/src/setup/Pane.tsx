@@ -27,7 +27,7 @@ export function SetupPane(props: {
     <Backdrop className="flex min-h-screen flex-col">
       <div className="grid min-h-control-sm grid-cols-[1fr_auto_1fr] items-center px-2 pt-3">
         <div className="justify-self-start">
-          {props.onBack ? (
+          {props.onBack && !props.waiting ? (
             <BackLink onClick={props.onBack}>Back</BackLink>
           ) : null}
         </div>

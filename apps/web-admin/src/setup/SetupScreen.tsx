@@ -82,6 +82,8 @@ export function SetupScreen(props: {
   const [adminEmail, setAdminEmail] = useState("");
   const [householdName, setHouseholdName] = useState("");
   const [household, setHousehold] = useState<Household | undefined>();
+  const [provider, setProvider] = useState("claude_code");
+  const [model, setModel] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -146,6 +148,10 @@ export function SetupScreen(props: {
   if (step === 4) {
     return (
       <ProviderPane
+        provider={provider}
+        model={model}
+        onProviderChange={setProvider}
+        onModelChange={setModel}
         onBack={back}
         onContinue={async (providerName, modelName) => {
           // Stands in for the server making the default assistant when it
@@ -209,9 +215,18 @@ function MailPane(props: {
 
   const submit = () =>
     action.run(async () => {
+      const portNumber = Number(port);
+      if (
+        port.trim() === "" ||
+        !Number.isInteger(portNumber) ||
+        portNumber < 1 ||
+        portNumber > 65535
+      ) {
+        throw new Error("The port must be between 1 and 65535.");
+      }
       await saveMailAccount(props.bridge, {
         host,
-        port: Number(port),
+        port: portNumber,
         security,
         username,
         password,
@@ -377,16 +392,17 @@ function HouseholdPane(props: {
 }
 
 function ProviderPane(props: {
+  provider: string;
+  model: string;
+  onProviderChange: (provider: string) => void;
+  onModelChange: (model: string) => void;
   onBack: () => void;
   onContinue: (providerName: string, modelName: string) => Promise<void>;
 }) {
-  const [provider, setProvider] = useState("claude_code");
-  const [model, setModel] = useState("");
+  const { provider, model } = props;
   const action = useAction();
 
-  const choose = (value: string) => {
-    setProvider(value);
-  };
+  const choose = props.onProviderChange;
   const subscription = provider === "claude_code" || provider === "codex";
 
   return (
@@ -407,7 +423,7 @@ function ProviderPane(props: {
           <Choice key={one.value} value={one.value} title={one.title} />
         ))}
       </RadioGroup>
-      <Field label="Model" value={model} onValueChange={setModel} />
+      <Field label="Model" value={model} onValueChange={props.onModelChange} />
       {subscription ? (
         <Banner kind="warning">
           Using one subscription for the whole household may get the account
