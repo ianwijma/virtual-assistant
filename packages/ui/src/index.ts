@@ -4,5 +4,5 @@ export {
   type ButtonKind,
   type ButtonProps,
   type ButtonSize,
-} from "./button/Button";
+} from "./core/button/Button";
 export { ReducedMotionProvider, useMotionTokens } from "./motion";

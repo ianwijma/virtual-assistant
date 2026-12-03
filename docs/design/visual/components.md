@@ -1016,6 +1016,20 @@ What is decided about each is drawn on its page in
   a gap between it and the ring.
 - **The text of the chat is 13, 15 or 17,** and 12, 13 or 15 when
   compact.
+- **The gap between an avatar's ring and its photo or initial is 1, 2, 3
+  and 4** for the sizes 24, 32, 44 and 64. The ring is 2, 2, 3 and 3.
+- **The settings line is one line, in the form of the toggle page.** Its
+  title is regular weight, also when it has a second line, and the dot of
+  a changed setting sits after the title.
+- **A code always keeps the room for the line under its six boxes,** the
+  error or the waiting line, so nothing moves when it shows.
+- **The Clear button of a search shows as soon as something is typed.**
+- **A menu item reached with the keyboard has the soft accent ground and
+  an inset focus ring.**
+- **While a select's menu is open, its field shows the accent border
+  without the focus ring.** The ring is on the item in the list.
+- **The wait before the thin wait line shows is the token `t-wait`,**
+  500 ms. See [motion](motion.md#the-timings).
 - **The mockups are drawn from the component library.** They were drawn
   again from it once the core components were approved, and again once
   the composed components were approved. The owner agreed to both
@@ -1066,7 +1080,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
@@ -1075,3 +1088,14 @@ and launcher result rows with an icon, the folded call with the animated
 face view, the character card and the colour wheel without a character's
 colours, and the admin, tablet, phone and desktop mockups. Where the
 interface used an assistant's colour, it uses the person's accent.
+
+Six more core pages disagree with what is decided above and are redrawn
+in the same thread:
+
+- the avatar page's table of measures, with a gap of 1 / 2 / 3 / 4;
+- the row page's settings line, with a regular title and the dot after
+  the title;
+- the code page's "In use" drawing, with the room under the boxes;
+- the search page's "Typed" cell, with the Clear button;
+- the menu page's "Selected by key", with the ring;
+- the select page's open field, without the ring.

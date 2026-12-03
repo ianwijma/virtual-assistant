@@ -109,6 +109,7 @@ added to its address. The owner has approved them.
 | Fast | 140 ms | A press, a hover, a small change of state |
 | Base | 240 ms | A toggle, a card, a menu |
 | Slow | 420 ms | A sheet, a change of screen, the backdrop changing accent |
+| Wait (`t-wait`) | 500 ms | The delay before the thin wait line shows |
 | Spring | A light overshoot that settles | Things that appear or are pressed |
 
 In reduced motion every timing is at most a 100 ms fade.
