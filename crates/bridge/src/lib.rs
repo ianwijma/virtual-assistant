@@ -8,6 +8,8 @@
 #[cfg(all(feature = "tauri", not(target_arch = "wasm32")))]
 pub mod tauri;
 
+pub mod relay;
+
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -118,6 +120,12 @@ impl Shared {
         }
     }
 
+    /// Queue ready-made JSON text. No id is taken from the counter.
+    fn push_text(&self, text: String) {
+        lock(&self.state).queue.push_back(text);
+        self.drain();
+    }
+
     fn push(
         &self,
         make: impl FnOnce(MessageId) -> Result<Envelope, serde_json::Error>,
@@ -151,6 +159,13 @@ impl Ui {
     /// Send a message to the UI that answers the UI's message `re`.
     pub fn reply<M: Message>(&self, re: MessageId, message: &M) -> Result<MessageId, BridgeError> {
         self.shared.push(|id| Envelope::reply(id, re, message))
+    }
+
+    /// Pass an envelope on to the UI as it is, with its own `id` and `re`.
+    pub fn forward(&self, envelope: &Envelope) -> Result<(), BridgeError> {
+        let text = envelope.to_json().map_err(BridgeError::Serialise)?;
+        self.shared.push_text(text);
+        Ok(())
     }
 }
 

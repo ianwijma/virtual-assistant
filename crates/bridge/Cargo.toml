@@ -12,15 +12,13 @@ tauri = ["dep:tauri"]
 
 [dependencies]
 async-trait.workspace = true
+futures.workspace = true
 heem-core.workspace = true
 heem-protocol.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tauri = { workspace = true, optional = true }
-
-[dev-dependencies]
-futures.workspace = true
 
 [lints]
 workspace = true
