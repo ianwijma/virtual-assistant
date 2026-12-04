@@ -13,7 +13,9 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId};
-use heem_protocol::people::{InvitePerson, PersonInvited, Role as WireRole};
+use heem_protocol::people::{
+    InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
+};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
@@ -348,6 +350,7 @@ impl Session {
                     self.on_invite_person(re, invite).await?;
                 }
             }
+            ListPeople::TYPE => self.on_list_people(re).await?,
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -495,12 +498,46 @@ impl Session {
                 .and_then(|principal| principal.person.clone()),
         };
         self.reply(re, &welcome);
-        if self.principal.is_none() && !self.state.identity.has_admin()? {
+        // Set-up is offered to a household without an admin, and again to a
+        // registered admin device while the first set-up is unfinished (no
+        // household assistant yet), so it resumes after a reload.
+        let offer_setup = if self.principal.is_none() {
+            !self.state.identity.has_admin()?
+        } else {
+            self.setup_unfinished_for_admin()?
+        };
+        if offer_setup {
             self.send(&SetupNeeded {
                 mail_account_set: self.mail_account().is_some(),
             });
         }
         self.send_assistants()
+    }
+
+    /// Whether this registered device belongs to an admin and the household has
+    /// no default household assistant yet (an assistant without an owner).
+    fn setup_unfinished_for_admin(&self) -> Result<bool, PortError> {
+        let Some(person) = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.as_ref())
+        else {
+            return Ok(false);
+        };
+        let is_admin = self
+            .state
+            .identity
+            .person_by_id(person)?
+            .is_some_and(|person| !person.removed && person.role == WireRole::Admin);
+        if !is_admin {
+            return Ok(false);
+        }
+        Ok(!self
+            .state
+            .assistants
+            .list()?
+            .iter()
+            .any(|assistant| assistant.owner.is_none()))
     }
 
     /// Tell a device its assistants. Nothing is sent to a connection that is
@@ -1053,6 +1090,25 @@ impl Session {
             .identity
             .invite_person(&invite.email, invite.role)?;
         self.reply(re, &PersonInvited { person: person.id });
+        Ok(())
+    }
+
+    async fn on_list_people(&mut self, re: MessageId) -> Result<(), PortError> {
+        let people = {
+            let Some(_held) = self.lock_allowed(re, "people", Owner::Household).await? else {
+                return Ok(());
+            };
+            self.state.identity.list_people()?
+        };
+        let people = people
+            .into_iter()
+            .map(|person| ListedPerson {
+                person: person.id,
+                email: person.email,
+                role: person.role,
+            })
+            .collect();
+        self.reply(re, &PeopleListed { people });
         Ok(())
     }
 

@@ -10,7 +10,7 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, LogId, Seq};
-use heem_protocol::people::Role;
+use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
 use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
@@ -101,6 +101,11 @@ async fn the_first_admin_sets_up_the_server() {
     assert_eq!(admin.id, person);
     assert_eq!(admin.role, Role::Admin);
 
+    // A reload before the AI provider is saved resumes set-up.
+    let mut early = TestClient::connect(&server).await;
+    early.hello(Some(&granted.credential)).await;
+    let _ = early.expect::<SetupNeeded>().await;
+
     // The admin was told its assistants right after being granted (none yet).
     // The AI provider save makes the default assistant. The model may be empty.
     let _: SetupSaved = client
@@ -180,6 +185,15 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     let (denied, envelope) = device.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    // An admin lists the people, oldest first; a member may not.
+    let listed: PeopleListed = admin.ask(&ListPeople {}).await;
+    let emails: Vec<_> = listed.people.iter().map(|p| p.email.as_str()).collect();
+    assert_eq!(emails, ["admin@example.org", "member@example.org"]);
+    assert_eq!(listed.people[0].role, Role::Admin);
+    let id = device.send(&ListPeople {}).await;
+    let (_, envelope) = device.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
 
     server.shutdown().await;
 }
