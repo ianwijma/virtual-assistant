@@ -1640,18 +1640,28 @@ dependencies = [
  "futures",
  "heem-core",
  "heem-protocol",
+ "rcgen",
+ "rustls",
  "serde_json",
+ "sha2",
  "tauri",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
 ]
 
 [[package]]
 name = "heem-bridge-wasm"
 version = "0.0.1-rc.3"
 dependencies = [
+ "async-trait",
+ "futures",
  "heem-bridge",
+ "heem-core",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
@@ -1707,6 +1717,7 @@ dependencies = [
  "futures",
  "getrandom 0.4.3",
  "heem-ai",
+ "heem-bridge",
  "heem-core",
  "heem-modules",
  "heem-protocol",
@@ -1727,6 +1738,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "tower-http",
  "tracing",
  "tracing-subscriber",
 ]
@@ -1837,6 +1849,12 @@ dependencies = [
  "http-body",
  "pin-project-lite",
 ]
+
+[[package]]
+name = "http-range-header"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9171a2ea8a68358193d15dd5d70c1c10a2afc3e7e4c5bc92bc9f025cebd7359c"
 
 [[package]]
 name = "httparse"
@@ -4775,6 +4793,11 @@ dependencies = [
  "http",
  "http-body",
  "http-body-util",
+ "http-range-header",
+ "httpdate",
+ "mime",
+ "mime_guess",
+ "percent-encoding",
  "pin-project-lite",
  "tokio",
  "tokio-util",

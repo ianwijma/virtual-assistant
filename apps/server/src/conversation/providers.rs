@@ -11,7 +11,7 @@ use crate::vault::Vault;
 pub const OPENROUTER_VAULT_SECRET_NAME: &str = "openrouter_api_key";
 
 /// The provider name of OpenRouter.
-const OPENROUTER: &str = "openrouter";
+pub const OPENROUTER: &str = "openrouter";
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.
@@ -33,6 +33,12 @@ impl AiProviders {
     /// the server runs.
     pub fn insert(&self, name: impl Into<String>, provider: Arc<dyn AiProvider>) {
         self.inserted.lock().unwrap().insert(name.into(), provider);
+    }
+
+    /// Whether a name is a provider this server can serve: OpenRouter, or one
+    /// put in with [`AiProviders::insert`].
+    pub fn is_supported(&self, name: &str) -> bool {
+        name == OPENROUTER || self.inserted.lock().unwrap().contains_key(name)
     }
 
     /// The provider for a name. `None` when there is none, or when OpenRouter has

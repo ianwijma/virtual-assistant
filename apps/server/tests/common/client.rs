@@ -11,7 +11,9 @@ use heem_protocol::ids::{Credential, PersonId};
 use heem_protocol::people::{InvitePerson, PersonInvited, Role};
 use heem_protocol::session::{Capabilities, Hello, PROTOCOL_VERSION, Welcome};
 use heem_protocol::setup::{MailSecurity, SetupMailAccount, SetupSaved};
-use heem_protocol::signin::{CodeSent, DeviceKind, Granted, Register, SignInCode, SignInEmail};
+use heem_protocol::signin::{
+    CodeSent, DeviceKind, Granted, Register, SignInAccepted, SignInCode, SignInEmail,
+};
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use heem_server::RunningServer;
 use rustls::pki_types::pem::PemObject;
@@ -189,12 +191,12 @@ impl TestClient {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         let code = code_sent_to(sink, email);
-        // A right code is not answered.
-        self.send(&SignInCode {
-            email: email.to_string(),
-            code,
-        })
-        .await;
+        let _: SignInAccepted = self
+            .ask(&SignInCode {
+                email: email.to_string(),
+                code,
+            })
+            .await;
         self.ask(&Register {
             kind: DeviceKind::Personal,
             name: format!("{email} laptop"),

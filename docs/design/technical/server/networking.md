@@ -31,8 +31,9 @@ address at pairing, and tries the home network first.
 
 A desktop client or a phone or tablet app that reaches the server by
 neither address works from its saved copy, keeps what can wait in its
-outbox and says that home is out of reach. The admin panel stores nothing
-in the browser and says that the server cannot be reached. See [data and sync](data-and-sync.md).
+outbox and says that home is out of reach. The admin panel stores no household data
+or system setting in the browser, only session-related things in the
+tab's temporary storage, and says that the server cannot be reached. See [data and sync](data-and-sync.md).
 
 ## Ports and addresses
 

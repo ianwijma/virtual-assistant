@@ -4,15 +4,16 @@ mod common;
 
 use common::client::{TestClient, code_sent_to};
 use common::{SmtpSink, start_server};
+use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, DeviceDone, ListWaitingDevices, RevokeDevice, WaitingDevices,
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{ChangeId, LogId, Seq};
-use heem_protocol::people::Role;
+use heem_protocol::people::{ListPeople, PeopleListed, Role};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{Capabilities, Welcome};
-use heem_protocol::setup::{SetupHousehold, SetupNeeded, SetupSaved};
+use heem_protocol::setup::{SetupAiProvider, SetupHousehold, SetupNeeded, SetupSaved};
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
     WaitingForApproval,
@@ -100,12 +101,34 @@ async fn the_first_admin_sets_up_the_server() {
     assert_eq!(admin.id, person);
     assert_eq!(admin.role, Role::Admin);
 
-    // The device comes back with its credential.
+    // A reload before the AI provider is saved resumes set-up.
+    let mut early = TestClient::connect(&server).await;
+    early.hello(Some(&granted.credential)).await;
+    let _ = early.expect::<SetupNeeded>().await;
+
+    // The admin was told its assistants right after being granted (none yet).
+    // The AI provider save makes the default assistant. The model may be empty.
+    let _: SetupSaved = client
+        .ask(&SetupAiProvider {
+            assistant_name: "Heem".to_string(),
+            language: "en".to_string(),
+            provider_name: "openrouter".to_string(),
+            model_name: String::new(),
+            api_key: "sk-test-key".to_string(),
+        })
+        .await;
+    assert!(client.has_seen::<AssistantsAssigned>());
+
+    // The device comes back with its credential and is told its assistants.
     let mut again = TestClient::connect(&server).await;
     let welcome: Welcome = again.hello(Some(&granted.credential)).await;
     assert_eq!(welcome.device, Some(granted.device.clone()));
     assert_eq!(welcome.person, Some(person));
     assert_eq!(welcome.household_name, "Casa Test");
+    let (assigned, envelope) = again.expect::<AssistantsAssigned>().await;
+    assert_eq!(envelope.re, None);
+    assert_eq!(assigned.assistants.len(), 1);
+    assert_eq!(assigned.assistants[0].name, "Heem");
     settle(&mut again).await;
     assert!(!again.has_seen::<SetupNeeded>());
 
@@ -162,6 +185,15 @@ async fn a_member_signs_in_and_may_not_approve_devices() {
     let (denied, envelope) = device.expect::<PermissionDenied>().await;
     assert_eq!(envelope.re, Some(id));
     assert!(!denied.reason.is_empty());
+
+    // An admin lists the people, oldest first; a member may not.
+    let listed: PeopleListed = admin.ask(&ListPeople {}).await;
+    let emails: Vec<_> = listed.people.iter().map(|p| p.email.as_str()).collect();
+    assert_eq!(emails, ["admin@example.org", "member@example.org"]);
+    assert_eq!(listed.people[0].role, Role::Admin);
+    let id = device.send(&ListPeople {}).await;
+    let (_, envelope) = device.expect::<PermissionDenied>().await;
+    assert_eq!(envelope.re, Some(id));
 
     server.shutdown().await;
 }

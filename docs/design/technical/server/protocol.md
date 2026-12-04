@@ -113,6 +113,19 @@ with four fields:
 - A change of capabilities during a connection is a message of its own,
   `session.capabilities`. The record is described under
   [the list of capabilities](#the-capability-record-on-the-wire).
+- `assistants.assigned` tells a device which assistants it has. It
+  carries a list of `{ assistant, name }`, with no character field for
+  now. The server sends it after `signin.granted`, after a household
+  device is approved, and after `session.welcome` for a hello with a valid
+  credential.
+
+- `session.page_location { location }`: the page tells its own core where
+  the page is, for example the step of the first set-up. It stays between
+  the page and its core and is not sent to the server.
+- `session.forget_sign_in`: the page tells its own core to clear the
+  stored sign-in. It stays between the page and its core.
+- `people.list` and `people.listed`: the admin panel asks for the people
+  of the household, and the server answers with them.
 
 ### Typed text and the reply
 
@@ -166,7 +179,9 @@ The first-run set-up of the server uses the one connection, with these
 messages:
 
 - `setup.needed`: while the server has no admin, the server sends it
-  after the welcome.
+  after the welcome. It also sends it to a returning admin while the
+  default household assistant does not exist yet, so a reload during the
+  first set-up returns to the set-up.
 - `setup.mail_account`: the set-up sends the mail account the server
   sends its codes from. Encryption is on unless the message turns it off.
 - `setup.household`: the set-up sends the household's name and the
@@ -285,8 +300,6 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- Where does the admin panel keep its credential? It is a device of the
-  server, but it stores nothing in the browser.
 - What does a binary audio message carry beside the samples: which
   stream it is, and for speech the clause it belongs to? The Voice loop
   thread needs this.

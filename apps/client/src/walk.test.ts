@@ -2,8 +2,11 @@ import { createBridge, referenceConversation } from "@heem/bridge";
 import { expect, test } from "vitest";
 import {
   applyVoiceText,
+  assignedAssistant,
   type ConversationLine,
+  connectServer,
   sendTyped,
+  watchAssignedAssistant,
 } from "./chat/conversation";
 import { createFakeCoreTransport } from "./fakeCore";
 import { pair, register, requestCode, sendCode } from "./setup/pairing";
@@ -64,6 +67,45 @@ test("a household device waits and is not granted", async () => {
     deviceName: "Hall",
   });
   expect(registered.state).toBe("waiting");
+});
+
+test("a server switch clears the assistant and takes the new one", async () => {
+  let push: (type: string, body: unknown) => void = () => {};
+  let id = 0;
+  const bridge = createBridge({
+    post() {},
+    start(receive) {
+      push = (type, body) => {
+        id += 1;
+        receive(JSON.stringify({ type, id, body }));
+      };
+    },
+    close() {},
+  });
+  watchAssignedAssistant(bridge);
+  const assign = (assistant: string) =>
+    push("assistants.assigned", { assistants: [{ assistant, name: "N" }] });
+  const welcome = {
+    version: { major: 1, minor: 0 },
+    server_version: "0.1.0",
+    household_name: "Home",
+  };
+
+  push("session.welcome", welcome);
+  assign("a");
+  await wait(5);
+  expect(assignedAssistant(bridge)).toBe("a");
+
+  connectServer(bridge, { address: "b.example" });
+  expect(assignedAssistant(bridge)).toBeUndefined();
+  assign("a-late"); // still the old server: ignored
+  await wait(5);
+  expect(assignedAssistant(bridge)).toBeUndefined();
+
+  push("session.welcome", welcome);
+  assign("b");
+  await wait(5);
+  expect(assignedAssistant(bridge)).toBe("b");
 });
 
 test("typed text is echoed as it was typed", async () => {

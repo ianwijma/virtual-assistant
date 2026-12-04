@@ -122,6 +122,18 @@ impl Identity {
         })
     }
 
+    /// The people who are not removed, oldest first.
+    pub fn list_people(&self) -> Result<Vec<Person>, PortError> {
+        self.db.with(|c| {
+            let mut statement = c.prepare(&format!(
+                "SELECT {COLUMNS} FROM people WHERE removed_at IS NULL ORDER BY invited_at, rowid"
+            ))?;
+            statement
+                .query_map([], person_from_row)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+    }
+
     /// The person with this id, removed or not.
     pub fn person_by_id(&self, id: &PersonId) -> Result<Option<Person>, PortError> {
         self.db.with(|c| {

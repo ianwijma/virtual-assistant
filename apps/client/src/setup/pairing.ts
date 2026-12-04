@@ -18,36 +18,21 @@ const REFUSED_LINES: Record<string, string> = {
   too_many_tries: "Too many wrong tries. Ask for a new code.",
 };
 
-// How long a refusal is waited for.
-const REFUSAL_WAIT_MS = 1000;
-
 /**
- * Hand the server the code that was mailed. Resolves when the code is
- * accepted, and rejects with one line about why it was refused.
- *
- * Stop-gap until the protocol answers: the server stays silent on a right
- * code, so the code counts as accepted when no `signin.refused` that answers
- * it arrives within a second.
+ * Hand the server the code that was mailed. Resolves on `signin.accepted`,
+ * and rejects with one line about why it was refused (`signin.refused`).
  */
-export function sendCode(
+export async function sendCode(
   bridge: Bridge,
   entry: { email: string; code: string },
 ): Promise<"accepted"> {
-  return new Promise((resolve, reject) => {
-    let id = -1;
-    // Listen before sending, so no answer is missed.
-    const stop = bridge.on("signin.refused", (body, envelope) => {
-      if (envelope.re !== id) return;
-      clearTimeout(timer);
-      stop();
-      reject(new Error(REFUSED_LINES[body.reason] ?? "That code was refused."));
-    });
-    const timer = setTimeout(() => {
-      stop();
-      resolve("accepted");
-    }, REFUSAL_WAIT_MS);
-    id = postCode(bridge, entry);
+  const answer = await bridge.request("signin.code", {
+    email: entry.email,
+    code: entry.code,
   });
+  if (answer.type === "signin.accepted") return "accepted";
+  const reason = (answer.body as { reason?: string }).reason ?? "";
+  throw new Error(REFUSED_LINES[reason] ?? "That code was refused.");
 }
 
 /** What the server says to a registration: a credential, or a wait for an admin. */

@@ -1,0 +1,1156 @@
+//! The device core that relays between the UI and the server.
+//!
+//! It opens the connection, sends `session.hello` itself, and passes
+//! envelopes both ways as JSON text. It has no runtime of its own: the
+//! host spawns [`RelayCore::run`].
+//!
+//! The relay numbers every message it sends on the wire itself, so its
+//! hello never collides with the ids the UI chose. It remembers which wire
+//! id belongs to which UI id, and puts the UI's id back in `re` on the way
+//! in. A frame whose `re` the relay did not send (such as the welcome that
+//! answers the hello) reaches the UI without `re`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures::future::{Either, select};
+use heem_core::ports::network::{Connection, Frame, Network};
+use heem_core::ports::storage::Storage;
+use heem_core::ports::{SendOutsideWasm, SyncOutsideWasm};
+use heem_protocol::ids::Credential;
+use heem_protocol::session::{
+    Capabilities, Connect, ConnectFailed, ForgetSignIn, Hello, PROTOCOL_VERSION, PageLocation,
+};
+use heem_protocol::signin::{Granted, WaitingForApproval};
+use heem_protocol::{Envelope, MessageId, MessageIds};
+
+use crate::{Core, Ui};
+
+/// Storage key of the kept sign-in: JSON `{address, pin, credential}`.
+const SIGN_IN_KEY: &str = "sign_in";
+/// Storage key of the kept page location: plain text.
+const PAGE_LOCATION_KEY: &str = "page_location";
+
+/// Told which server the UI asked for, before the relay connects.
+pub trait ConnectHook: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static> ConnectHook for T {}
+
+/// Told every credential the server grants.
+pub trait CredentialHook: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> CredentialHook for T {}
+
+/// Gives the verified key fingerprint of the connection the network made last.
+pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
+
+#[derive(Default)]
+struct State {
+    /// The open connection, once the hello is sent and the queue is flushed.
+    ready: Option<Arc<dyn Connection>>,
+    /// Envelopes from the UI that wait for the connection of the newest
+    /// attempt (`attempt`). They are kept only while a connection is being
+    /// made (`connecting`) and dropped when it fails. Each `session.connect`
+    /// starts a new attempt and empties this queue, so an older attempt that
+    /// is still dialing never gets what was meant for a newer one.
+    waiting: Vec<Envelope>,
+    /// The number of the newest connection attempt. An attempt with an
+    /// older number has been replaced and must not touch the queue.
+    attempt: u64,
+    /// True from a connect request until the connection fails or drops.
+    /// UI envelopes with no connection and no connect under way are dropped.
+    connecting: bool,
+    /// Counts the ids of messages on the wire.
+    wire_ids: MessageIds,
+    /// The UI's id for each wire id the relay sent.
+    ui_ids: HashMap<MessageId, MessageId>,
+    /// The credential of each server (by its `wss` URL) with the key
+    /// fingerprint it was granted under, for a later hello to that same
+    /// server. It is sent only when the connection's verified key is that one.
+    credentials: HashMap<String, (Option<String>, Credential)>,
+    /// The verified key of the connection just made. None: the host gives none.
+    connection_key: Option<Arc<dyn KeyHook>>,
+    on_connect: Option<Arc<dyn ConnectHook>>,
+    on_credential: Option<Arc<dyn CredentialHook>>,
+}
+
+fn lock<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
+    state.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The `wss` URL of a server address: a host, or host and port.
+/// The port is 443 when there is none.
+pub fn connection_url(address: &str) -> String {
+    format!("wss://{}/connection", address.trim().trim_end_matches('/'))
+}
+
+/// The real device core: it relays the UI's messages to the server and back.
+pub struct RelayCore {
+    network: Arc<dyn Network>,
+    /// The `wss` URL to connect to. None: wait for `session.connect`.
+    address: Option<String>,
+    state: Mutex<State>,
+    /// Where the sign-in and page location are kept, when the host gives one.
+    storage: Option<Arc<dyn Storage>>,
+    connect_requests: UnboundedSender<Request>,
+    connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
+}
+
+/// A `session.connect` of the UI: its id, the server, and its attempt number.
+type Request = (MessageId, Connect, u64);
+
+/// A server to connect to: its `wss` URL, the id of the UI's
+/// `session.connect` that asked for it (none for a start address), and the
+/// number of the attempt.
+type Target = (String, Option<MessageId>, u64);
+
+impl RelayCore {
+    /// A relay that will connect to `address` (a `wss` URL) over `network`.
+    pub fn new(network: Arc<dyn Network>, address: impl Into<String>) -> Self {
+        Self::build(network, Some(address.into()))
+    }
+
+    /// A relay that waits for the UI's `session.connect`, then connects.
+    pub fn waiting(network: Arc<dyn Network>) -> Self {
+        Self::build(network, None)
+    }
+
+    fn build(network: Arc<dyn Network>, address: Option<String>) -> Self {
+        let (connect_requests, inbox) = unbounded();
+        Self {
+            network,
+            address,
+            state: Mutex::new(State {
+                connecting: true,
+                ..State::default()
+            }),
+            storage: None,
+            connect_requests,
+            connect_inbox: Mutex::new(Some(inbox)),
+        }
+    }
+
+    /// Keep the sign-in and the UI's page location in `storage`. `run` loads
+    /// them at its start, and sends the page location to the UI first.
+    pub fn with_storage(mut self, storage: Arc<dyn Storage>) -> Self {
+        self.storage = Some(storage);
+        self
+    }
+
+    async fn store(&self, key: &str, value: Option<Vec<u8>>) {
+        if let Some(storage) = &self.storage {
+            let _ = storage.put(vec![(key.to_owned(), value)]).await;
+        }
+    }
+
+    /// Load the kept sign-in into the credentials, and give the kept page location.
+    async fn load_kept(&self) -> Option<String> {
+        let storage = self.storage.as_ref()?;
+        if let Ok(Some(bytes)) = storage.get(SIGN_IN_KEY).await
+            && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
+            && let (Some(address), Some(credential)) =
+                (value["address"].as_str(), value["credential"].as_str())
+        {
+            let pin = value["pin"].as_str().map(str::to_owned);
+            lock(&self.state)
+                .credentials
+                .insert(address.to_owned(), (pin, Credential(credential.to_owned())));
+        }
+        let bytes = storage.get(PAGE_LOCATION_KEY).await.ok()??;
+        String::from_utf8(bytes).ok()
+    }
+
+    /// Start with a credential the host kept for the server at `address` (a
+    /// `wss` URL) under the key fingerprint `pin`, so a hello to that server
+    /// carries it when its verified key is `pin`. A hello to any other server,
+    /// or to that address with another key, does not.
+    pub fn with_credential(
+        self,
+        address: impl Into<String>,
+        pin: Option<String>,
+        credential: Credential,
+    ) -> Self {
+        lock(&self.state)
+            .credentials
+            .insert(address.into(), (pin, credential));
+        self
+    }
+
+    /// Give the relay the verified key fingerprint of the connection the
+    /// network made last (for the pinned network: its `pinned()`). Without it
+    /// the key is taken as none.
+    pub fn with_connection_key(self, key: impl KeyHook) -> Self {
+        lock(&self.state).connection_key = Some(Arc::new(key));
+        self
+    }
+
+    /// The verified key of the connection just made.
+    fn verified_key(&self) -> Option<String> {
+        let hook = lock(&self.state).connection_key.clone();
+        hook.and_then(|hook| hook())
+    }
+
+    /// Call `hook` with the UI's `session.connect`, before the relay connects.
+    /// The host sets the pin of its network from it.
+    pub fn on_connect(&self, hook: impl ConnectHook) {
+        lock(&self.state).on_connect = Some(Arc::new(hook));
+    }
+
+    /// Call `hook` with the credential of every `signin.granted`, so the host can keep it.
+    pub fn on_credential(&self, hook: impl CredentialHook) {
+        lock(&self.state).on_credential = Some(Arc::new(hook));
+    }
+
+    /// Tell the host about a `session.connect` and give the server to use.
+    fn accept(&self, (id, connect, attempt): Request) -> Target {
+        let hook = lock(&self.state).on_connect.clone();
+        if let Some(hook) = hook {
+            hook(&connect);
+        }
+        (connection_url(&connect.address), Some(id), attempt)
+    }
+
+    /// Tell the UI that a connection could not be made or was lost. It answers
+    /// the `session.connect` of `connect_id`. Nothing waits for it any more.
+    /// An attempt that a newer `session.connect` replaced says nothing and
+    /// leaves the newer attempt's state alone.
+    fn connect_failed(&self, ui: &Ui, connect_id: Option<MessageId>, attempt: u64, reason: String) {
+        let id = {
+            let mut state = lock(&self.state);
+            if state.attempt != attempt {
+                return;
+            }
+            state.ready = None;
+            state.connecting = false;
+            state.waiting.clear();
+            state.ui_ids.clear();
+            state.wire_ids.next()
+        };
+        if let Ok(mut envelope) = Envelope::new(id, &ConnectFailed { reason }) {
+            envelope.re = connect_id;
+            let _ = ui.forward(&envelope);
+        }
+    }
+
+    /// Connect, send the hello, send what the UI queued, then pass every
+    /// server frame to `ui`. The host spawns it.
+    ///
+    /// Every `session.connect` of the UI switches to that server: the old
+    /// connection is closed. When a connection cannot be made, or drops, the
+    /// UI gets `session.connect_failed` and the relay waits for the next
+    /// `session.connect`. A relay made with [`new`](Self::new) first connects
+    /// to its start address, and ends when that connection ends, unless the UI
+    /// has already asked for another.
+    pub async fn run(&self, ui: Ui) {
+        let Some(mut inbox) = lock(&self.connect_inbox).take() else {
+            return;
+        };
+        if let Some(location) = self.load_kept().await {
+            let id = lock(&self.state).wire_ids.next();
+            if let Ok(envelope) = Envelope::new(id, &PageLocation { location }) {
+                let _ = ui.forward(&envelope);
+            }
+        }
+        let mut next: Option<Target> = self
+            .address
+            .clone()
+            .map(|address| (address, None, lock(&self.state).attempt));
+        loop {
+            let target = match next.take() {
+                Some(target) => target,
+                None => match inbox.next().await {
+                    Some(request) => self.accept(request),
+                    None => break,
+                },
+            };
+            let start = target.1.is_none();
+            next = self.session(target, &ui, &mut inbox).await;
+            if next.is_none() && start {
+                // The start address is done. Go on only if the UI has asked for another.
+                match inbox.try_recv() {
+                    Ok(request) => next = Some(self.accept(request)),
+                    Err(_) => break,
+                }
+            }
+        }
+        *lock(&self.connect_inbox) = Some(inbox);
+    }
+
+    /// One connection, from connect to close. Gives the next server when the
+    /// UI asked to switch, none when the connection failed or dropped.
+    async fn session(
+        &self,
+        (url, connect_id, attempt): Target,
+        ui: &Ui,
+        inbox: &mut UnboundedReceiver<Request>,
+    ) -> Option<Target> {
+        let url = url.as_str();
+        {
+            let mut state = lock(&self.state);
+            if state.attempt != attempt {
+                return None;
+            }
+            state.ui_ids.clear();
+        }
+        // A dial that stalls must not block the next `session.connect`: race
+        // it, and drop it when the UI asks for another server. (No timeout:
+        // the crate has no runtime clock for the browser build.)
+        let dialed = {
+            let dial = std::pin::pin!(self.network.connect(url));
+            match select(dial, inbox.next()).await {
+                Either::Left((dialed, _)) => dialed,
+                Either::Right((Some(request), _)) => return Some(self.accept(request)),
+                Either::Right((None, _)) => return None,
+            }
+        };
+        let connection = match dialed {
+            Ok(connection) => connection,
+            Err(error) => {
+                self.connect_failed(ui, connect_id, attempt, error.to_string());
+                return None;
+            }
+        };
+        let connection: Arc<dyn Connection> = Arc::from(connection);
+        let mut incoming = connection.incoming();
+        let key = self.verified_key();
+
+        let hello = {
+            let mut state = lock(&self.state);
+            if state.attempt == attempt {
+                let id = state.wire_ids.next();
+                Some(Envelope::new(
+                    id,
+                    &Hello {
+                        version: PROTOCOL_VERSION,
+                        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        // Only the credential of this very server and key.
+                        credential: state
+                            .credentials
+                            .get(url)
+                            .filter(|(pin, _)| *pin == key)
+                            .map(|(_, credential)| credential.clone()),
+                        capabilities: Capabilities {
+                            screen: true,
+                            text_input: true,
+                            ..Capabilities::default()
+                        },
+                    },
+                ))
+            } else {
+                None
+            }
+        };
+        let Some(hello) = hello else {
+            // A newer `session.connect` replaced this attempt while it dialed.
+            connection.close().await;
+            return None;
+        };
+        let Some(hello) = hello.ok().and_then(|e| e.to_json().ok()) else {
+            connection.close().await;
+            self.connect_failed(
+                ui,
+                connect_id,
+                attempt,
+                "could not make the hello".to_owned(),
+            );
+            return None;
+        };
+        if connection.send(Frame::Text(hello)).await.is_err() {
+            connection.close().await;
+            self.connect_failed(
+                ui,
+                connect_id,
+                attempt,
+                "could not send the hello".to_owned(),
+            );
+            return None;
+        }
+
+        // Flush what the UI queued. The connection becomes ready under the
+        // same lock that finds the queue empty, so no envelope is stranded.
+        // A replaced attempt leaves the queue to the newer one.
+        loop {
+            let next = {
+                let mut state = lock(&self.state);
+                if state.attempt != attempt {
+                    None
+                } else if state.waiting.is_empty() {
+                    state.ready = Some(Arc::clone(&connection));
+                    break;
+                } else {
+                    let envelope = state.waiting.remove(0);
+                    Some(self.number(&mut state, envelope))
+                }
+            };
+            let Some(next) = next else {
+                connection.close().await;
+                return None;
+            };
+            if let Some(text) = next
+                && connection.send(Frame::Text(text)).await.is_err()
+            {
+                break;
+            }
+        }
+
+        loop {
+            let frame = match select(incoming.next(), inbox.next()).await {
+                Either::Left((Some(frame), _)) => frame,
+                Either::Left((None, _)) => break,
+                Either::Right((Some(request), _)) => {
+                    // The UI asked for another server: leave this one.
+                    let target = self.accept(request);
+                    {
+                        let mut state = lock(&self.state);
+                        state.ready = None;
+                        state.ui_ids.clear();
+                    }
+                    connection.close().await;
+                    return Some(target);
+                }
+                Either::Right((None, _)) => break,
+            };
+            let Frame::Text(text) = frame else { continue };
+            let Ok(mut envelope) = Envelope::from_json(&text) else {
+                continue;
+            };
+            if let Some(Ok(granted)) = envelope.decode::<Granted>() {
+                let key = self.verified_key();
+                let hook = {
+                    let mut state = lock(&self.state);
+                    state
+                        .credentials
+                        .insert(url.to_owned(), (key.clone(), granted.credential.clone()));
+                    state.on_credential.clone()
+                };
+                if let Some(hook) = hook {
+                    hook(&granted.credential);
+                }
+                let kept = serde_json::json!({
+                    "address": url,
+                    "pin": key,
+                    "credential": granted.credential.0,
+                });
+                self.store(SIGN_IN_KEY, serde_json::to_vec(&kept).ok())
+                    .await;
+            }
+            if let Some(wire) = envelope.re {
+                // `signin.waiting` is not the last answer to a `signin.register`:
+                // the grant or refusal follows, so the mapping stays for it.
+                let mut state = lock(&self.state);
+                envelope.re = if envelope.is::<WaitingForApproval>() {
+                    state.ui_ids.get(&wire).copied()
+                } else {
+                    state.ui_ids.remove(&wire)
+                };
+            }
+            let _ = ui.forward(&envelope);
+        }
+        connection.close().await;
+        self.connect_failed(
+            ui,
+            connect_id,
+            attempt,
+            "the connection was lost".to_owned(),
+        );
+        None
+    }
+
+    /// Give a UI envelope its wire id and note the UI's id. Gives the JSON text.
+    fn number(&self, state: &mut State, mut envelope: Envelope) -> Option<String> {
+        let wire = state.wire_ids.next();
+        state.ui_ids.insert(wire, envelope.id);
+        envelope.id = wire;
+        // A UI reply to a server message keeps its `re`: it is a server id.
+        envelope.to_json().ok()
+    }
+}
+
+#[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
+#[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
+impl Core for RelayCore {
+    async fn handle(&self, envelope: Envelope, ui: &Ui) {
+        // These two are between the UI and its own core and never go to the server.
+        if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
+            self.store(PAGE_LOCATION_KEY, Some(page.location.into_bytes()))
+                .await;
+            return;
+        }
+        if envelope.is::<ForgetSignIn>() {
+            lock(&self.state).credentials.clear();
+            if let Some(storage) = &self.storage {
+                let _ = storage
+                    .put(vec![
+                        (SIGN_IN_KEY.to_owned(), None),
+                        (PAGE_LOCATION_KEY.to_owned(), None),
+                    ])
+                    .await;
+            }
+            // The UI waits for this answer: the storage is cleared by now.
+            let id = lock(&self.state).wire_ids.next();
+            if let Ok(answer) = Envelope::reply(id, envelope.id, &ForgetSignIn {}) {
+                let _ = ui.forward(&answer);
+            }
+            return;
+        }
+        // `session.connect` is for the relay itself and never goes to the server.
+        if envelope.is::<Connect>() {
+            if let Some(Ok(connect)) = envelope.decode::<Connect>() {
+                let attempt = {
+                    // A new attempt with its own empty queue: from now on UI
+                    // messages wait for the new connection, and the old
+                    // attempt is abandoned.
+                    let mut state = lock(&self.state);
+                    state.ready = None;
+                    state.connecting = true;
+                    state.attempt += 1;
+                    state.waiting.clear();
+                    state.attempt
+                };
+                let _ = self
+                    .connect_requests
+                    .unbounded_send((envelope.id, connect, attempt));
+            }
+            return;
+        }
+        let (connection, text) = {
+            let mut state = lock(&self.state);
+            match state.ready.clone() {
+                Some(connection) => (connection, self.number(&mut state, envelope)),
+                None => {
+                    // With no connection and none under way, answer nothing and drop it.
+                    if state.connecting {
+                        state.waiting.push(envelope);
+                    }
+                    return;
+                }
+            }
+        };
+        if let Some(text) = text {
+            let _ = connection.send(Frame::Text(text)).await;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use futures::executor::block_on;
+    use futures::join;
+    use heem_core::fakes::FakeNetwork;
+    use heem_protocol::Message;
+    use heem_protocol::health::Pong;
+    use heem_protocol::ids::DeviceId;
+
+    use super::*;
+    use crate::Bridge;
+
+    fn text(frame: Option<Frame>) -> Envelope {
+        match frame {
+            Some(Frame::Text(text)) => Envelope::from_json(&text).unwrap(),
+            other => panic!("expected a text frame, got {other:?}"),
+        }
+    }
+
+    /// Run the relay until the script is done. A relay that waits for the next
+    /// `session.connect` never ends by itself.
+    async fn run_until_done(relay: impl Future<Output = ()>, script: impl Future<Output = ()>) {
+        let relay = std::pin::pin!(relay);
+        let script = std::pin::pin!(script);
+        select(relay, script).await;
+    }
+
+    /// Let the other futures run until `done` holds.
+    async fn wait_until(done: impl Fn() -> bool) {
+        while !done() {
+            let mut yielded = false;
+            futures::future::poll_fn(|cx| {
+                if yielded {
+                    return std::task::Poll::Ready(());
+                }
+                yielded = true;
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            })
+            .await;
+        }
+    }
+
+    /// A network where no connection can be made.
+    struct DownNetwork;
+
+    #[async_trait::async_trait]
+    impl Network for DownNetwork {
+        async fn connect(
+            &self,
+            _address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            Err(heem_core::ports::PortError::unavailable("no route"))
+        }
+    }
+
+    fn collect(bridge: &Bridge) -> Arc<Mutex<Vec<Envelope>>> {
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&got);
+        bridge.subscribe(move |t| sink.lock().unwrap().push(Envelope::from_json(t).unwrap()));
+        got
+    }
+
+    #[test]
+    fn hello_first_then_the_ui_and_replies_keep_the_ui_ids() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            // Queued before the connection exists. The UI picks id 1, as the hello does.
+            let early = r#"{"type":"health.ping","id":1,"body":{}}"#;
+            bridge.send(early).await.unwrap();
+
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                let hello = text(server.recv().await);
+                assert_eq!(hello.kind, "session.hello");
+                assert!(
+                    hello
+                        .decode::<Hello>()
+                        .unwrap()
+                        .unwrap()
+                        .credential
+                        .is_none()
+                );
+
+                let queued = text(server.recv().await);
+                assert_eq!(queued.kind, "health.ping");
+                assert_ne!(queued.id, hello.id);
+
+                // A message sent once connected goes straight through.
+                let live = r#"{"type":"health.ping","id":5,"body":{}}"#;
+                bridge.send(live).await.unwrap();
+                let live = text(server.recv().await);
+
+                // Answers: the welcome (re = hello), then the two pongs.
+                let reply = |id, re, kind: &str| {
+                    Frame::Text(format!(
+                        r#"{{"type":"{kind}","id":{id},"re":{re},"body":{{}}}}"#
+                    ))
+                };
+                server
+                    .send(reply(1, hello.id.0, "session.welcome"))
+                    .unwrap();
+                server.send(reply(2, queued.id.0, Pong::TYPE)).unwrap();
+                server.send(reply(3, live.id.0, Pong::TYPE)).unwrap();
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got.len(), 4);
+        assert_eq!(got[3].kind, ConnectFailed::TYPE);
+        assert_eq!(got[3].re, None);
+        assert_eq!(got[0].kind, "session.welcome");
+        assert_eq!(got[0].re, None);
+        assert!(got[1].is::<Pong>());
+        assert_eq!(got[1].re, Some(MessageId(1)));
+        assert!(got[2].is::<Pong>());
+        assert_eq!(got[2].re, Some(MessageId(5)));
+    }
+
+    #[test]
+    fn a_waiting_relay_connects_on_session_connect_and_tells_the_host() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()).with_credential(
+            connection_url("heem.local:8443"),
+            None,
+            Credential("kept".into()),
+        ));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        relay.on_connect(move |c| sink.lock().unwrap().push(c.clone()));
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&kept);
+        relay.on_credential(move |c| sink.lock().unwrap().push(c.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let connect = r#"{"type":"session.connect","id":1,"body":{"address":"heem.local:8443","server_key_fingerprint":"ab"}}"#;
+            bridge.send(connect).await.unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                let hello = text(server.recv().await);
+                assert_eq!(hello.kind, "session.hello");
+                let credential = hello.decode::<Hello>().unwrap().unwrap().credential;
+                assert_eq!(credential, Some(Credential("kept".into())));
+                let granted = Granted {
+                    credential: Credential("new".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let envelope = Envelope::new(MessageId(1), &granted).unwrap();
+                server
+                    .send(Frame::Text(envelope.to_json().unwrap()))
+                    .unwrap();
+                wait_until(|| !kept.lock().unwrap().is_empty()).await;
+                network.cut();
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].address, "heem.local:8443");
+        assert_eq!(seen[0].server_key_fingerprint.as_deref(), Some("ab"));
+        assert_eq!(*kept.lock().unwrap(), [Credential("new".into())]);
+        assert_eq!(
+            connection_url("heem.local:8443"),
+            "wss://heem.local:8443/connection"
+        );
+    }
+
+    #[test]
+    fn a_granted_credential_goes_into_the_next_hello() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                let granted = Granted {
+                    credential: Credential("secret".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let envelope = Envelope::new(MessageId(1), &granted).unwrap();
+                server
+                    .send(Frame::Text(envelope.to_json().unwrap()))
+                    .unwrap();
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                let hello = text(server.recv().await)
+                    .decode::<Hello>()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(hello.credential, Some(Credential("secret".into())));
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+    }
+
+    fn connect_json(id: u64, address: &str) -> String {
+        format!(
+            r#"{{"type":"session.connect","id":{id},"body":{{"address":"{address}","server_key_fingerprint":"ab"}}}}"#
+        )
+    }
+
+    #[test]
+    fn a_second_connect_switches_servers() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&seen);
+        relay.on_connect(move |c| sink.lock().unwrap().push(c.address.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                let mut first = network.take_server_end().unwrap();
+                assert_eq!(text(first.recv().await).kind, "session.hello");
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                // The old connection is closed.
+                assert!(first.recv().await.is_none());
+                let mut second = network.take_server_end().unwrap();
+                assert_eq!(text(second.recv().await).kind, "session.hello");
+                // A UI message now goes to the new server.
+                bridge
+                    .send(r#"{"type":"health.ping","id":9,"body":{}}"#)
+                    .await
+                    .unwrap();
+                assert_eq!(text(second.recv().await).kind, "health.ping");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        assert_eq!(*seen.lock().unwrap(), ["one:1", "two:2"]);
+        // Switching is not a failure.
+        assert!(got.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_credential_is_sent_only_to_its_own_server() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::waiting(network.clone()).with_credential(
+            connection_url("one:1"),
+            None,
+            Credential("ka".into()),
+        ));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut credentials = Vec::new();
+                for (id, address) in [(1, "one:1"), (2, "two:2"), (3, "one:1")] {
+                    bridge.send(&connect_json(id, address)).await.unwrap();
+                    // FakeNetwork connects at once; give the relay time to dial.
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    let hello = text(server.recv().await);
+                    credentials.push(hello.decode::<Hello>().unwrap().unwrap().credential);
+                }
+                assert_eq!(
+                    credentials,
+                    [
+                        Some(Credential("ka".into())),
+                        None,
+                        Some(Credential("ka".into()))
+                    ]
+                );
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// The first dial waits until the test opens the gate. Later dials go through.
+    struct GatedNetwork {
+        inner: FakeNetwork,
+        dials: std::sync::atomic::AtomicUsize,
+        open: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for GatedNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            use std::sync::atomic::Ordering;
+            if self.dials.fetch_add(1, Ordering::SeqCst) == 0 {
+                wait_until(|| self.open.load(Ordering::SeqCst)).await;
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_message_after_a_newer_connect_goes_to_the_newer_server() {
+        use std::sync::atomic::Ordering;
+        let network = Arc::new(GatedNetwork {
+            inner: FakeNetwork::new(),
+            dials: 0.into(),
+            open: false.into(),
+        });
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                // The first server is still being dialed.
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 1).await;
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                bridge
+                    .send(r#"{"type":"health.ping","id":9,"body":{}}"#)
+                    .await
+                    .unwrap();
+                network.open.store(true, Ordering::SeqCst);
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 2).await;
+                // The first attempt was abandoned; the second one has the message.
+                let mut server = network.inner.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                assert_eq!(text(server.recv().await).kind, "health.ping");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+        assert!(got.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_credential_is_not_sent_when_the_key_differs_from_its_pin() {
+        let network = Arc::new(FakeNetwork::new());
+        let key = Arc::new(Mutex::new(Some("key-a".to_owned())));
+        let sink = Arc::clone(&key);
+        let relay = Arc::new(
+            RelayCore::waiting(network.clone())
+                .with_credential(
+                    connection_url("one:1"),
+                    Some("key-a".into()),
+                    Credential("ka".into()),
+                )
+                .with_connection_key(move || sink.lock().unwrap().clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut credentials = Vec::new();
+                for (id, current) in [(1, "key-a"), (2, "key-b")] {
+                    *key.lock().unwrap() = Some(current.to_owned());
+                    bridge.send(&connect_json(id, "one:1")).await.unwrap();
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    let hello = text(server.recv().await);
+                    credentials.push(hello.decode::<Hello>().unwrap().unwrap().credential);
+                }
+                assert_eq!(credentials, [Some(Credential("ka".into())), None]);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// Every dial waits for ever.
+    struct StalledNetwork {
+        inner: FakeNetwork,
+        dials: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for StalledNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            use std::sync::atomic::Ordering;
+            if self.dials.fetch_add(1, Ordering::SeqCst) == 0 {
+                futures::future::pending::<()>().await;
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_stalled_dial_is_dropped_when_a_newer_connect_arrives() {
+        use std::sync::atomic::Ordering;
+        let network = Arc::new(StalledNetwork {
+            inner: FakeNetwork::new(),
+            dials: 0.into(),
+        });
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 1).await;
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 2).await;
+                let mut server = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    let polled = std::cell::Cell::new(false);
+                    wait_until(|| polled.replace(true)).await;
+                };
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    #[test]
+    fn a_failed_connect_gets_connect_failed_and_the_next_connect_is_tried() {
+        let relay = Arc::new(RelayCore::waiting(Arc::new(DownNetwork)));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(4, "one:1")).await.unwrap();
+            let script = async {
+                wait_until(|| got.lock().unwrap().len() == 1).await;
+                // Messages with no connection are dropped, and a new connect is tried.
+                bridge
+                    .send(r#"{"type":"health.ping","id":5,"body":{}}"#)
+                    .await
+                    .unwrap();
+                bridge.send(&connect_json(6, "two:2")).await.unwrap();
+                wait_until(|| got.lock().unwrap().len() == 2).await;
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+
+        let got = got.lock().unwrap();
+        assert_eq!(got[0].kind, ConnectFailed::TYPE);
+        assert_eq!(got[0].re, Some(MessageId(4)));
+        assert_eq!(got[1].kind, ConnectFailed::TYPE);
+        assert_eq!(got[1].re, Some(MessageId(6)));
+        assert!(lock(&relay.state).waiting.is_empty());
+    }
+
+    #[test]
+    fn the_grant_after_waiting_keeps_its_re() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(RelayCore::new(network.clone(), "wss://example/connection"));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                text(server.recv().await);
+                bridge
+                    .send(r#"{"type":"health.ping","id":7,"body":{}}"#)
+                    .await
+                    .unwrap();
+                let request = text(server.recv().await);
+                let mut waiting = Envelope::new(MessageId(1), &WaitingForApproval {}).unwrap();
+                waiting.re = Some(request.id);
+                let granted = Granted {
+                    credential: Credential("new".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let mut granted = Envelope::new(MessageId(2), &granted).unwrap();
+                granted.re = Some(request.id);
+                server
+                    .send(Frame::Text(waiting.to_json().unwrap()))
+                    .unwrap();
+                server
+                    .send(Frame::Text(granted.to_json().unwrap()))
+                    .unwrap();
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+
+        let got = got.lock().unwrap();
+        assert!(got[0].is::<WaitingForApproval>());
+        assert_eq!(got[0].re, Some(MessageId(7)));
+        assert!(got[1].is::<Granted>());
+        assert_eq!(got[1].re, Some(MessageId(7)));
+    }
+
+    fn page_location_json(id: u64, location: &str) -> String {
+        format!(
+            r#"{{"type":"session.page_location","id":{id},"body":{{"location":"{location}"}}}}"#
+        )
+    }
+
+    #[test]
+    fn a_reload_keeps_the_sign_in_and_the_page_location() {
+        use heem_core::fakes::MemoryStorage;
+        let storage = Arc::new(MemoryStorage::new());
+        let network = Arc::new(FakeNetwork::new());
+
+        block_on(async {
+            let relay = Arc::new(
+                RelayCore::new(network.clone(), "wss://example/connection")
+                    .with_storage(storage.clone()),
+            );
+            let bridge = Bridge::new(relay.clone());
+            // The page location is kept and never goes to the server.
+            bridge
+                .send(&page_location_json(1, "setup/ai"))
+                .await
+                .unwrap();
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                let granted = Granted {
+                    credential: Credential("secret".into()),
+                    device: DeviceId("device-1".into()),
+                    person: None,
+                };
+                let envelope = Envelope::new(MessageId(1), &granted).unwrap();
+                server
+                    .send(Frame::Text(envelope.to_json().unwrap()))
+                    .unwrap();
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+
+        // A reload: a new relay with the same storage, no new sign-in.
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_storage(storage.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+        block_on(async {
+            let script = async {
+                let mut server = network.take_server_end().unwrap();
+                let hello = text(server.recv().await)
+                    .decode::<Hello>()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(hello.credential, Some(Credential("secret".into())));
+                network.cut();
+            };
+            join!(relay.run(bridge.ui()), script);
+        });
+        let got = got.lock().unwrap();
+        // The kept page location reaches the UI first, without `re`.
+        assert_eq!(got[0].kind, PageLocation::TYPE);
+        assert_eq!(got[0].re, None);
+        assert_eq!(
+            got[0].decode::<PageLocation>().unwrap().unwrap().location,
+            "setup/ai"
+        );
+    }
+
+    #[test]
+    fn forget_sign_in_clears_both_and_goes_nowhere() {
+        use heem_core::fakes::MemoryStorage;
+        let storage = Arc::new(MemoryStorage::new());
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::new(network.clone(), "wss://example/connection")
+                .with_storage(storage.clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            storage
+                .put(vec![(
+                    SIGN_IN_KEY.to_owned(),
+                    Some(br#"{"address":"a","pin":null,"credential":"c"}"#.to_vec()),
+                )])
+                .await
+                .unwrap();
+            bridge.send(&page_location_json(1, "home")).await.unwrap();
+            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_some());
+            bridge
+                .send(r#"{"type":"session.forget_sign_in","id":2,"body":{}}"#)
+                .await
+                .unwrap();
+            assert!(storage.get(SIGN_IN_KEY).await.unwrap().is_none());
+            assert!(storage.get(PAGE_LOCATION_KEY).await.unwrap().is_none());
+            assert!(lock(&relay.state).credentials.is_empty());
+            // Nothing was queued for the server.
+            assert!(lock(&relay.state).waiting.is_empty());
+            // The UI got its answer, after the storage was cleared.
+            let got = got.lock().unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].kind, ForgetSignIn::TYPE);
+            assert_eq!(got[0].re, Some(MessageId(2)));
+        });
+    }
+}

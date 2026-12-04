@@ -946,6 +946,36 @@ Done when: Against the mock, each page shows its data and saves a change with th
 
 Design: [web-admin](design/technical/clients/web-admin.md), [admin-panel](design/visual/admin-panel.md), [server](design/technical/server/README.md).
 
+### Admin pages: a member's own things
+
+A building thread.
+
+- A member who is not an admin signs in to the admin panel and manages
+  their own things: own profile, own devices, own assistant and own
+  settings, as the web-admin design states.
+- The existing admin pages are shown to a member with what they may not
+  see or do left out: pages, list entries, fields and actions. There is
+  no separate design for a member's pages.
+- The pages are filtered to the member's own things: the devices list,
+  for example, shows only their own devices. Some actions are not offered
+  to a member, among them creating and deleting certain things. Which
+  ones is decided when the package is built.
+- The purpose is that a member can set up their own things when needed,
+  for example create their own assistant, also a second one. The client
+  apps have no such pages (decision 69), which is why the panel offers
+  them.
+- The start-up routing sends a person who is not an admin to these pages.
+- The stand-in refusal of M1 ("Only an admin can sign in to the admin
+  panel.") is removed.
+
+Owns: `apps/web-admin/src/pages/member`.
+
+Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+
+Done when: Against the mock, a member who is not an admin signs in to the panel, sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
+
+Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
+
 ### M2 The joined voice path
 
 A building thread.

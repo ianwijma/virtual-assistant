@@ -303,6 +303,22 @@ core.
   checks whether it has a microphone and shows a warning or an error when
   it has none.
 
+### Connecting to a server
+
+- **The UI sends the address to the core** as `session.connect { address,
+  server_key_fingerprint? }`. The core handles this message itself and
+  never sends it to the server.
+- **Trust is on first use.** When a person types an address and there is
+  no key fingerprint yet, the key seen at the first connection is pinned
+  and kept.
+- **The core sends `session.hello`,** with the stored credential. The UI
+  does not.
+- **The desktop keeps the server address, the pinned key and its
+  credential** in a private file `server.json` (mode 0600) in the app's
+  data folder. The operating system's secure storage comes later.
+- **The core tells the host the pinned key at connect time,** and the host
+  sets the pin on the network.
+
 ## The first build task
 
 The first build task is a trial app, `apps/glass-trial`: the launcher

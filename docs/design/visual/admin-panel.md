@@ -14,7 +14,8 @@ Status: agreed.
   device,** which the server checks. See [protocol](../technical/server/protocol.md).
 - **The layout follows Apple's Settings, in three columns.** The first is
   a narrow glass side bar with the search field and the destinations,
-  each with an icon. The second is a plain list of what the chosen
+  each with an icon. At its foot, bottom left, sits a plain "Sign out"
+  button with an icon. The second is a plain list of what the chosen
   destination holds, such as the assistants, with a way to add one at
   its bottom. The third is the page of the chosen item, with its path
   above it. Every step stays in view. This is "Three columns, calmer" on
@@ -65,6 +66,17 @@ Status: agreed.
   mail account, the first admin's code, the household, the AI provider
   and speech. The AI provider and speech each have their own pane. A new
   device's setup keeps its five.
+- **The sign-in screen of a returning admin** is a "Sign in" card with the
+  email field, then the mail code. It is built from the set-up's own email
+  and code card, without the step dots. Every member can sign in to the
+  panel and manages their own settings and their own things there. The
+  pages for a member's own things are not built yet, so until they are,
+  the panel tells a person who is not an admin "Only an admin can sign in
+  to the admin panel." and removes the browser's device again. This is a
+  stand-in that goes before the first release (decisions 1090 and 1091).
+  A member who is not an admin uses the same admin pages, with what they
+  have no access to left out: pages, list entries, fields and actions.
+  There is no separate design for a member's pages (decision 1093).
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.

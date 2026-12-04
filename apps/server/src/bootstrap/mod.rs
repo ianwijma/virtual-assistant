@@ -33,16 +33,21 @@ pub struct ServerConfig {
     pub http_port: u16,
     /// Whether the server announces itself on the home network (mDNS).
     pub announce_on_mdns: bool,
+    /// The folder with the admin panel's build. When set, the HTTPS listener
+    /// serves it; otherwise it serves the test page.
+    pub admin_dir: Option<PathBuf>,
 }
 
 impl ServerConfig {
-    /// A configuration with the usual ports (443 and 80) and mDNS on.
+    /// A configuration with the usual ports (443 and 80), mDNS on and no admin
+    /// panel folder.
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
             data_dir: data_dir.into(),
             https_port: 443,
             http_port: 80,
             announce_on_mdns: true,
+            admin_dir: None,
         }
     }
 }

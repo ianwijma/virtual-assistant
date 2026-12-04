@@ -1,6 +1,7 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
-import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
+  Banner,
   ChoiceCard,
   Field,
   List,
@@ -9,7 +10,8 @@ import {
   Row,
   Select,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
@@ -38,6 +40,22 @@ export function SetupScreen(props: {
     walkVariant === "household" ? "household" : "personal",
   );
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
+  // Why the last `session.connect` failed. Shown on the server pane.
+  const [connectProblem, setConnectProblem] = useState("");
+  const connectId = useRef<MessageId | null>(null);
+
+  // A failed or dropped connection answers the `session.connect`: go back to
+  // the server pane, so a person can choose again.
+  useEffect(
+    () =>
+      bridge.on("session.connect_failed", (body, envelope) => {
+        if (connectId.current === null || envelope.re !== connectId.current)
+          return;
+        setConnectProblem(body.reason);
+        setPane("server");
+      }),
+    [bridge],
+  );
 
   if (pane === "welcome") {
     return (
@@ -55,8 +73,18 @@ export function SetupScreen(props: {
         walk={walk}
         address={serverAddress}
         onAddressChange={setServerAddress}
+        problem={connectProblem}
         onBack={() => setPane("welcome")}
-        onContinue={() => setPane("kind")}
+        onContinue={(fingerprint) => {
+          // Tell the core which server to join. No fingerprint: it trusts the
+          // key of the first connection.
+          setConnectProblem("");
+          connectId.current = connectServer(bridge, {
+            address: serverAddress.trim(),
+            ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
+          });
+          setPane("kind");
+        }}
       />
     );
   }
@@ -131,8 +159,10 @@ function ServerPane(props: {
   walk: boolean;
   address: string;
   onAddressChange: (address: string) => void;
+  /** Why the last try to connect failed. Empty: none. */
+  problem: string;
   onBack: () => void;
-  onContinue: () => void;
+  onContinue: (fingerprint?: string) => void;
 }) {
   const { walk, address, onAddressChange } = props;
   const [found, setFound] = useState<FoundServer[] | null>(null);
@@ -152,7 +182,12 @@ function ServerPane(props: {
   }, [walk, onAddressChange]);
 
   const typed = typing || (found !== null && found.length === 0);
-  useWalk(walk, address ? "chosen" : null, props.onContinue);
+  // The fingerprint of a found server; a typed address has none.
+  const fingerprint = found?.find(
+    (server) => server.address === address,
+  )?.fingerprint;
+  const confirm = () => props.onContinue(fingerprint);
+  useWalk(walk, address ? "chosen" : null, confirm);
 
   return (
     <SetupPane
@@ -163,7 +198,7 @@ function ServerPane(props: {
       lead="Choose the server this device joins."
       onBack={props.onBack}
       continueOff={address.trim() === ""}
-      onContinue={props.onContinue}
+      onContinue={confirm}
       quietLink={
         found === null
           ? undefined
@@ -195,6 +230,11 @@ function ServerPane(props: {
             />
           ))}
         </List>
+      )}
+      {props.problem && (
+        <Banner kind="error">
+          Could not connect to this server. {props.problem}
+        </Banner>
       )}
     </SetupPane>
   );

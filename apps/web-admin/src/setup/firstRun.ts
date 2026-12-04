@@ -72,11 +72,202 @@ const REFUSED_LINES: Record<string, string> = {
 /** Hands over the code. Rejects with one line about why it was refused. */
 export async function confirmCode(bridge: Bridge, email: string, code: string) {
   const answer = await bridge.request("signin.code", { email, code });
-  // The real server does not send `signin.accepted` yet (decision 1041); it is
-  // not in the protocol crate, so it is read as a plain type string.
   if (answer.type === "signin.accepted") return;
   const { reason } = (answer.body ?? {}) as { reason?: string };
   throw new Error(REFUSED_LINES[reason ?? ""] ?? "That code was refused.");
+}
+
+/** A simple name for this browser, from its user agent. */
+export function browserName(userAgent: string): string {
+  if (/Edg\//.test(userAgent)) return "Edge";
+  if (/Firefox\//.test(userAgent)) return "Firefox";
+  if (/Chrome\/|Chromium\//.test(userAgent)) return "Chrome";
+  if (/Safari\//.test(userAgent)) return "Safari";
+  return "Browser";
+}
+
+/**
+ * Registers this browser as the admin's personal device, after the code was
+ * accepted. Gives the id of the device. Rejects when it is not granted.
+ */
+export async function registerBrowser(
+  bridge: Bridge,
+  userAgent: string,
+): Promise<string> {
+  const answer = await bridge.request("signin.register", {
+    kind: "personal",
+    name: browserName(userAgent),
+    capabilities: { screen: true, text_input: true },
+  });
+  if (answer.type !== "signin.granted") {
+    throw new Error("This browser could not be signed in.");
+  }
+  return (answer.body as { device: string }).device;
+}
+
+/** The names of the set-up steps, in order, as the page location uses them. */
+export const SETUP_STEP_NAMES = [
+  "welcome",
+  "mail_account",
+  "email",
+  "household",
+  "ai_provider",
+  "speech",
+];
+
+/** The step a page location names, if it is a set-up step. */
+export function setupStepOf(location: string): number | undefined {
+  if (!location.startsWith("setup/")) return undefined;
+  const index = SETUP_STEP_NAMES.indexOf(location.slice("setup/".length));
+  return index < 0 ? undefined : index;
+}
+
+/** What the panel needs to open the frame. */
+export type Opened = {
+  householdName: string;
+  /** This browser's own device; absent on the mock. */
+  device?: string;
+  /** After a reload: the person whose page was open. */
+  personId?: string;
+  /** What the set-up learned; only right after the set-up. */
+  household?: Household;
+};
+
+/** Tells the core where the page is, so a reload can come back to it. */
+export function keepPageLocation(bridge: Bridge, location: string) {
+  bridge.send("session.page_location", { location });
+}
+
+export const SIGN_OUT_FAILED = "Sign-out did not work. Try again.";
+export const NOT_AN_ADMIN = "Only an admin can sign in to the admin panel.";
+
+const SIGN_OUT_WAIT_MS = 10_000;
+
+/**
+ * Signs this browser out: the server removes the device (`devices.done`), then
+ * the core forgets the sign-in and says so. Rejects with one line when the
+ * connection is lost or nothing answers in time; nothing is cleared then. The
+ * caller reloads the page afterwards.
+ */
+export async function signOut(
+  bridge: Bridge,
+  device: string,
+  waitMs = SIGN_OUT_WAIT_MS,
+): Promise<void> {
+  const failure = new Error(SIGN_OUT_FAILED);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop: (() => void) | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(failure), waitMs);
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) reject(failure);
+    });
+    armed = true;
+  });
+  lost.catch(() => {});
+  try {
+    const answer = await Promise.race([
+      bridge.request("devices.revoke", { device }),
+      lost,
+    ]);
+    if (answer.type !== "devices.done") throw failure;
+    // The server closes this connection once the device is gone: that is not
+    // a failure any more, only the time limit still counts.
+    stop?.();
+    await Promise.race([bridge.request("session.forget_sign_in", {}), lost]);
+  } catch {
+    throw failure;
+  } finally {
+    clearTimeout(timer);
+    stop?.();
+  }
+}
+
+/** The notice a page keeps over one reload, for the sign-in form to show. */
+const NOTICE_KEY = "heem-admin-notice";
+
+export function keepNotice(text: string) {
+  try {
+    sessionStorage.setItem(NOTICE_KEY, text);
+  } catch {
+    // Without storage the notice is lost; the sign-in still works.
+  }
+}
+
+export function takeNotice(): string | undefined {
+  try {
+    const text = sessionStorage.getItem(NOTICE_KEY) ?? undefined;
+    sessionStorage.removeItem(NOTICE_KEY);
+    return text;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The people of the household, from the server. Rejects with `NOT_AN_ADMIN`
+ * when the server denies the list: only an admin may see it.
+ */
+export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
+  const answer = await bridge.request("people.list", {});
+  if (answer.type !== "people.listed") throw new Error(NOT_AN_ADMIN);
+  const body = answer.body as {
+    people?: { person: string; email: string; role: string }[];
+  };
+  return (body.people ?? []).map((one) => ({
+    id: one.person,
+    name: one.email.split("@")[0] ?? one.email,
+    email: one.email,
+    role: one.role === "admin" ? "Admin" : "Member",
+  }));
+}
+
+/**
+ * Whether the server lets this connection list the people: only an admin.
+ * `unreachable` means no answer came (the connection was lost): the server
+ * has not refused anything.
+ */
+export async function checkAdmin(
+  bridge: Bridge,
+): Promise<"admin" | "denied" | "unreachable"> {
+  try {
+    await listPeopleOnServer(bridge);
+    return "admin";
+  } catch (error) {
+    return error instanceof Error && error.message === NOT_AN_ADMIN
+      ? "denied"
+      : "unreachable";
+  }
+}
+
+/**
+ * Listens for `assistants.assigned` from now on. Start it before a sign-in can
+ * begin, so the message is never missed. The server sends it right after
+ * `signin.granted`. None means the set-up has not made the default assistant.
+ */
+export function trackAssignedAssistants(bridge: Bridge) {
+  let count = 0;
+  const stop = bridge.on("assistants.assigned", (body) => {
+    count = body.assistants.length;
+  });
+  return { count: () => count, stop };
+}
+
+/**
+ * Takes a refused browser out again (revoke and forget), keeps the reason for
+ * the sign-in form and reloads. Rejects when the sign-out does not work; the
+ * page is going away otherwise, so the promise never settles.
+ */
+export async function refuseSignIn(
+  bridge: Bridge,
+  device: string,
+): Promise<never> {
+  await signOut(bridge, device);
+  keepNotice(NOT_AN_ADMIN);
+  window.location.reload();
+  return new Promise<never>(() => {});
 }
 
 /** Saves the household's name. */
@@ -123,12 +314,67 @@ export async function saveAiProvider(
   };
 }
 
+// One line for each reason the server refuses the AI provider.
+const PROVIDER_REFUSED_LINES: Record<string, string> = {
+  provider_not_supported:
+    "The server cannot use this provider yet. Choose OpenRouter.",
+  admin_not_signed_in: "Confirm your email first.",
+  api_key_missing: "Enter the API key.",
+  vault_failed: "The server could not save the key. Try again.",
+};
+
+/**
+ * Saves the AI provider on the real server with `setup.ai_provider`. The
+ * server makes the default assistant. Rejects with one line when it refuses.
+ */
+export async function saveAiProviderOnServer(
+  bridge: Bridge,
+  learned: Parameters<typeof saveAiProvider>[1],
+  apiKey: string,
+): Promise<Household> {
+  const answer = await bridge.request("setup.ai_provider", {
+    assistant_name: learned.assistantName,
+    language: learned.language,
+    provider_name: learned.providerName,
+    model_name: learned.modelName,
+    api_key: apiKey,
+  });
+  if (answer.type === "setup.refused") {
+    const { reason, detail } = answer.body as {
+      reason: string;
+      detail?: string;
+    };
+    throw new Error(
+      PROVIDER_REFUSED_LINES[reason] ??
+        `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,
+    );
+  }
+  return {
+    householdName: learned.householdName,
+    adminEmail: learned.adminEmail,
+    language: learned.language,
+    assistant: {
+      assistantName: learned.assistantName,
+      language: learned.language,
+      providerName: learned.providerName,
+      modelName: learned.modelName,
+      figure: "butterfly",
+      servesGuests: true,
+      everyModule: true,
+      everyDevice: true,
+    },
+  };
+}
+
 /** A person on the people page. */
 export type Person = {
+  /** The server's id of the person; absent on the mock. */
+  id?: string;
   name: string;
   email: string;
-  role: "Admin";
-  assistantName: string;
+  role: "Admin" | "Member";
+  /** Only known right after the set-up; the server does not list it. */
+  assistantName?: string;
 };
 
 /** The people of the household. After the set-up that is the first admin. */

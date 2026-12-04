@@ -99,6 +99,17 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
   const handle = (sent: Envelope) => {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
+      case "session.connect":
+        send(
+          "session.welcome",
+          {
+            version: { major: 1, minor: 0 },
+            server_version: "0.1.0",
+            household_name: "Home",
+          },
+          sent.id,
+        );
+        break;
       case "signin.email":
         // A new email attempt clears any earlier confirmation, as the real server does.
         attempts.clear();
@@ -117,8 +128,8 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
           body.code === REFERENCE_CODE &&
           attempt.wrongTries < MOST_WRONG_TRIES
         ) {
-          // The real server sends no answer to a right code.
           attempt.confirmed = true;
+          send("signin.accepted", {}, sent.id);
           break;
         }
         attempt.wrongTries += 1;
@@ -139,7 +150,13 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
         if (!confirmed) send("signin.refused", { reason: "wrong" }, sent.id);
         // The fake has no admin, so a household device stays waiting.
         else if (body.kind === "household") send("signin.waiting", {}, sent.id);
-        else send("signin.granted", credential, sent.id);
+        else {
+          send("signin.granted", credential, sent.id);
+          // The real server names the device's assistants right after the grant.
+          send("assistants.assigned", {
+            assistants: [{ assistant: "assistant-1", name: "Heem" }],
+          });
+        }
         break;
       }
       case "voice.typed":

@@ -20,7 +20,7 @@ use heem_protocol::ids::{AssistantId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 
-pub use providers::{AiProviders, OPENROUTER_VAULT_SECRET_NAME};
+pub use providers::{AiProviders, OPENROUTER, OPENROUTER_VAULT_SECRET_NAME};
 use store::ConversationStore;
 
 use crate::assistants::AssistantStore;

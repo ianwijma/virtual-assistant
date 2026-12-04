@@ -30,14 +30,66 @@ fulfils "a screen for every setting".
 
 ## What it keeps in the browser
 
-The admin panel keeps no data in the browser. Its Rust layer holds the
-protocol, the message interface and the state of the screen, and every
-visit loads from the server.
+The admin panel keeps no household data and no system setting in the
+browser. Its Rust layer holds the protocol, the message interface and the
+state of the screen, and every visit loads from the server.
 
 - **The browser keeps only preferences of the page itself,** such as the
   accent colour and light or dark. It may also keep the profile photo of
   the signed-in person.
-- **No setting of the system is stored in the browser.**
+- **Session-related things may be kept in temporary storage** (decision
+  748, widened). The core in the browser has temporary storage that lives
+  as long as the tab's session, the browser's session storage. The page
+  holds it for the core, which runs in a worker, and hands it to the core
+  through the storage port. It holds session-related things only: the
+  panel's credential, and where the page was, for example the step of the
+  first set-up. The server keeps nothing extra for this: no cookie and no
+  set-up progress.
+- **No household data and no setting of the system is stored in the
+  browser.**
+
+### Signing in and out
+
+- **A sign-in lasts until sign-out.** The credential does not expire on
+  the server. It ends at sign-out or when the device is removed. In the
+  browser it lives in the tab's temporary storage, so closing the tab also
+  loses it.
+- **The sign-in screen of a returning admin** is a "Sign in" card with the
+  email field, then the mail code, built from the set-up's own email and
+  code card without the step dots. Every member can sign in to the panel
+  and manages their own settings and their own things there. The pages
+  for a member's own things are not built yet, so until they are, the
+  panel tells a person who is not an admin "Only an admin can sign in to
+  the admin panel." and removes the browser's device again. This is a
+  stand-in that goes before the first release (decisions 1090 and 1091).
+  The package "Admin pages: a member's own things" (Stage 4) builds the
+  member's pages and removes the stand-in (decision 1092). A member who
+  is not an admin uses the same admin pages. What they have no access to
+  is left out: pages, list entries, fields and actions. There is no
+  separate design for a member's pages (decision 1093). The pages are
+  filtered to the member's own things: the devices list, for example,
+  shows only their own devices. Some actions are not offered to a member,
+  among them creating and deleting certain things. The purpose is that a
+  member can set up their own things when needed, for example create
+  their own assistant, also a second one. The client apps have no such
+  pages, because their settings are for the device only and a person's
+  own settings live in the admin panel at first (decisions 69, 1094 and
+  1095). The list of what a member may not create or delete is drawn up
+  when the package "Admin pages: a member's own things" is built.
+- **Each signed-in browser is a personal device** in the devices list,
+  named after the browser, so it can be removed.
+- **A sign-out in the panel** clears the stored sign-in and removes that
+  browser's device. Its place is a plain "Sign out" button with an icon
+  at the foot of the side bar, bottom left (decision 1089).
+- **How the page tells its core.** The UI tells its core where the page is
+  with `session.page_location { location }`, and clears the sign-in with
+  `session.forget_sign_in`. Both stay between the page and its core and
+  never go to the server.
+- **After a reload during the first set-up,** the server sends
+  `setup.needed` to the returning admin while the default household
+  assistant does not exist yet, so the page can return to its step.
+- **The People page** loads the people from the server with `people.list`
+  and `people.listed`.
 
 ## Who uses it
 
@@ -176,7 +228,12 @@ messages. They are listed in
 - The AI provider pane sends `setup.ai_provider`. Its save makes the
   default household assistant on the server. See
   [assistants](../voice/assistants.md). The message is added to the
-  protocol in a small pull request of its own.
+  protocol in a small pull request of its own. The pane lists all four
+  providers, in the order Claude Code, Codex, OpenRouter, Ollama, and
+  chooses OpenRouter by default until the others run. The server refuses a
+  provider it cannot run, and the pane shows "Choose OpenRouter". The "API
+  key" field is shown only for a provider that needs a key, which today
+  is OpenRouter. For the others the field is hidden and no key is sent.
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.
@@ -210,5 +267,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Where does the admin panel keep its credential? It is a device of the
-  server, but it stores nothing in the browser.
+None at the moment.

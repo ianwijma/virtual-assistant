@@ -23,6 +23,9 @@ export function createFakeServerTransport(): Transport {
   const handle = (sent: Envelope) => {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
+      case "health.ping":
+        send("health.pong", {}, sent.id);
+        break;
       case "setup.mail_account":
         if (String(body.host ?? "").trim() === "") {
           send("setup.refused", { reason: "mail_failed" }, sent.id);
@@ -34,6 +37,13 @@ export function createFakeServerTransport(): Transport {
       case "signin.code":
         if (body.code === RIGHT_CODE) send("signin.accepted", {}, sent.id);
         else send("signin.refused", { reason: "wrong" }, sent.id);
+        break;
+      case "signin.register":
+        send(
+          "signin.granted",
+          { credential: "mock-credential", device: "mock-device" },
+          sent.id,
+        );
         break;
       case "setup.household":
         send("setup.saved", {}, sent.id);

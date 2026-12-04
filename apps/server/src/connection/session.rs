@@ -6,24 +6,27 @@ use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Decision, Owner, Risk};
 use heem_core::sync::{Positions, SyncSession};
+use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId};
-use heem_protocol::people::{InvitePerson, PersonInvited, Role as WireRole};
+use heem_protocol::people::{
+    InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
+};
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::session::{
     Capabilities, CapabilitiesChanged, Hello, PROTOCOL_VERSION, Side, UpdateNeeded, Welcome,
 };
 use heem_protocol::setup::{
-    MailSecurity as WireMailSecurity, SetupHousehold, SetupMailAccount, SetupNeeded, SetupRefused,
-    SetupRefusedReason, SetupSaved,
+    MailSecurity as WireMailSecurity, SetupAiProvider, SetupHousehold, SetupMailAccount,
+    SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved,
 };
 use heem_protocol::signin::{
-    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInCode, SignInEmail,
-    SignInInvite, WaitingForApproval,
+    CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted, SignInCode,
+    SignInEmail, SignInInvite, WaitingForApproval,
 };
 use heem_protocol::sync::{Follow, Push, ReadTo};
 use heem_protocol::voice::Typed;
@@ -33,12 +36,13 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
-use crate::conversation::TurnOrigin;
+use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::pairing::WaitingRequest;
 use crate::pairing::codes::VALID_MS;
+use crate::setup::{DefaultAssistantChoice, make_default_assistant};
 
 /// How many wrong invite codes one connection may try.
 const MAX_INVITE_TRIES: u32 = 5;
@@ -240,7 +244,7 @@ impl Session {
                     match self.still_active() {
                         Ok(true) => {
                             self.reply(re, &message);
-                            Ok(())
+                            self.send_assistants()
                         }
                         // Revoked meanwhile: closing, and the grant is undone.
                         Ok(false) => Ok(()),
@@ -316,6 +320,11 @@ impl Session {
                     self.on_setup_household(re, household).await?;
                 }
             }
+            SetupAiProvider::TYPE => {
+                if let Some(Ok(provider)) = envelope.decode::<SetupAiProvider>() {
+                    self.on_setup_ai_provider(re, provider).await?;
+                }
+            }
             SignInEmail::TYPE => {
                 if let Some(Ok(email)) = envelope.decode::<SignInEmail>() {
                     self.on_sign_in_email(re, email).await?;
@@ -341,6 +350,7 @@ impl Session {
                     self.on_invite_person(re, invite).await?;
                 }
             }
+            ListPeople::TYPE => self.on_list_people(re).await?,
             ListWaitingDevices::TYPE => self.on_list_waiting(re).await?,
             ApproveDevice::TYPE => {
                 if let Some(Ok(approve)) = envelope.decode::<ApproveDevice>() {
@@ -488,11 +498,65 @@ impl Session {
                 .and_then(|principal| principal.person.clone()),
         };
         self.reply(re, &welcome);
-        if self.principal.is_none() && !self.state.identity.has_admin()? {
+        // Set-up is offered to a household without an admin, and again to a
+        // registered admin device while the first set-up is unfinished (no
+        // household assistant yet), so it resumes after a reload.
+        let offer_setup = if self.principal.is_none() {
+            !self.state.identity.has_admin()?
+        } else {
+            self.setup_unfinished_for_admin()?
+        };
+        if offer_setup {
             self.send(&SetupNeeded {
                 mail_account_set: self.mail_account().is_some(),
             });
         }
+        self.send_assistants()
+    }
+
+    /// Whether this registered device belongs to an admin and the household has
+    /// no default household assistant yet (an assistant without an owner).
+    fn setup_unfinished_for_admin(&self) -> Result<bool, PortError> {
+        let Some(person) = self
+            .principal
+            .as_ref()
+            .and_then(|principal| principal.person.as_ref())
+        else {
+            return Ok(false);
+        };
+        let is_admin = self
+            .state
+            .identity
+            .person_by_id(person)?
+            .is_some_and(|person| !person.removed && person.role == WireRole::Admin);
+        if !is_admin {
+            return Ok(false);
+        }
+        Ok(!self
+            .state
+            .assistants
+            .list()?
+            .iter()
+            .any(|assistant| assistant.owner.is_none()))
+    }
+
+    /// Tell a device its assistants. Nothing is sent to a connection that is
+    /// not a registered device.
+    fn send_assistants(&mut self) -> Result<(), PortError> {
+        let Some(principal) = &self.principal else {
+            return Ok(());
+        };
+        let assistants = self
+            .state
+            .assistants
+            .for_device(&principal.device)?
+            .into_iter()
+            .map(|assistant| AssignedAssistant {
+                assistant: assistant.id,
+                name: assistant.name,
+            })
+            .collect();
+        self.send(&AssistantsAssigned { assistants });
         Ok(())
     }
 
@@ -673,6 +737,90 @@ impl Session {
         Ok(())
     }
 
+    async fn on_setup_ai_provider(
+        &mut self,
+        re: MessageId,
+        provider: SetupAiProvider,
+    ) -> Result<(), PortError> {
+        let lock = self.state.write_lock.clone();
+        let _held = lock.lock().await;
+        // The first admin of this set-up must have confirmed a code on this
+        // connection first; after that only an admin may set up.
+        if !self.state.identity.has_admin()? {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::AdminNotSignedIn,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
+        if !self.setup_open().await? {
+            self.refuse_setup(re);
+            return Ok(());
+        }
+        if !self
+            .state
+            .conversations
+            .providers()
+            .is_supported(&provider.provider_name)
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::ProviderNotSupported,
+                    detail: Some(format!(
+                        "the provider {} is not supported",
+                        provider.provider_name
+                    )),
+                },
+            );
+            return Ok(());
+        }
+        // OpenRouter needs a key: from this message, or one the vault already holds.
+        if provider.provider_name == OPENROUTER
+            && provider.api_key.is_empty()
+            && self.state.vault.get(OPENROUTER_VAULT_SECRET_NAME).is_none()
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::ApiKeyMissing,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
+        // The key is stored before the reply. An empty key keeps the one in the vault.
+        if !provider.api_key.is_empty()
+            && let Err(error) = self
+                .state
+                .vault
+                .set(OPENROUTER_VAULT_SECRET_NAME, &provider.api_key)
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::VaultFailed,
+                    detail: Some(error.to_string()),
+                },
+            );
+            return Ok(());
+        }
+        make_default_assistant(
+            &self.state.assistants,
+            DefaultAssistantChoice {
+                assistant_name: provider.assistant_name,
+                language: provider.language,
+                provider_name: provider.provider_name,
+                model_name: provider.model_name,
+            },
+        )?;
+        self.reply(re, &SetupSaved {});
+        Ok(())
+    }
+
     // Signing in
 
     async fn on_sign_in_email(
@@ -827,6 +975,7 @@ impl Session {
             return Ok(());
         }
         self.confirmed_email = Some(email);
+        self.reply(re, &SignInAccepted {});
         Ok(())
     }
 
@@ -923,7 +1072,7 @@ impl Session {
                 person: Some(person.id),
             },
         );
-        Ok(())
+        self.send_assistants()
     }
 
     // What an admin does
@@ -941,6 +1090,25 @@ impl Session {
             .identity
             .invite_person(&invite.email, invite.role)?;
         self.reply(re, &PersonInvited { person: person.id });
+        Ok(())
+    }
+
+    async fn on_list_people(&mut self, re: MessageId) -> Result<(), PortError> {
+        let people = {
+            let Some(_held) = self.lock_allowed(re, "people", Owner::Household).await? else {
+                return Ok(());
+            };
+            self.state.identity.list_people()?
+        };
+        let people = people
+            .into_iter()
+            .map(|person| ListedPerson {
+                person: person.id,
+                email: person.email,
+                role: person.role,
+            })
+            .collect();
+        self.reply(re, &PeopleListed { people });
         Ok(())
     }
 

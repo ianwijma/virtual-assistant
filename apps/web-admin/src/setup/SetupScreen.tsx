@@ -21,11 +21,15 @@ import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
   type Household,
+  keepPageLocation,
+  type Opened,
+  registerBrowser,
   requestCode,
+  SETUP_STEP_NAMES,
   saveAiProvider,
+  saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
-  waitForSetupNeeded,
 } from "./firstRun";
 import { SetupPane } from "./Pane";
 
@@ -53,6 +57,12 @@ const PROVIDERS = [
   { value: "ollama", title: "Ollama" },
 ];
 
+// OpenRouter is chosen first until the other providers run on the server.
+const DEFAULT_PROVIDER = "openrouter";
+
+// The providers that need an API key; the key field is hidden for the rest.
+const PROVIDERS_WITH_KEY = ["openrouter"];
+
 /** Runs an async action with a busy flag and one line about what went wrong. */
 function useAction() {
   const [busy, setBusy] = useState(false);
@@ -75,28 +85,41 @@ function useAction() {
 export function SetupScreen(props: {
   bridge: Bridge;
   assistants: AssistantInterface;
-  onDone: (household: Household) => void;
+  onDone: (opened: Opened) => void;
+  /** Whether the server already has the mail account. */
+  mailAccountSet: boolean;
+  /**
+   * After a reload: the step to go on at, with what the server knows. The
+   * device is there once the browser is signed in.
+   */
+  resume?: { step: number; householdName: string; device?: string };
 }) {
-  const { bridge, assistants, onDone } = props;
-  const [step, setStep] = useState(0);
-  const [needed, setNeeded] = useState(false);
+  const { bridge, assistants, onDone, resume, mailAccountSet } = props;
+  const [step, setStep] = useState(resume?.step ?? 0);
   const [language, setLanguage] = useState("en");
   const [adminEmail, setAdminEmail] = useState("");
-  const [householdName, setHouseholdName] = useState("");
+  const [householdName, setHouseholdName] = useState(
+    resume?.householdName ?? "",
+  );
   const [household, setHousehold] = useState<Household | undefined>();
-  const [provider, setProvider] = useState("claude_code");
-  const [model, setModel] = useState("");
+  const [device, setDevice] = useState<string | undefined>(resume?.device);
 
   useEffect(() => {
-    let current = true;
-    waitForSetupNeeded(bridge).then(() => current && setNeeded(true));
-    return () => {
-      current = false;
-    };
-  }, [bridge]);
+    keepPageLocation(bridge, `setup/${SETUP_STEP_NAMES[step]}`);
+  }, [bridge, step]);
+  const [provider, setProvider] = useState(DEFAULT_PROVIDER);
+  const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
 
-  const next = () => setStep((now) => now + 1);
-  const back = () => setStep((now) => now - 1);
+  // A saved mail account is not asked again: the welcome goes on to the email.
+  const next = () =>
+    setStep((now) => (now === 0 && mailAccountSet ? 2 : now + 1));
+  // Once the browser is signed in, the earlier steps are done on the server:
+  // no way back to them (the sign-in cannot be repeated). Before that, Back
+  // goes on to the mail step, so a wrong mail account can be corrected.
+  const locked =
+    device !== undefined && (step <= 3 || (resume && step <= resume.step));
+  const back = locked ? undefined : () => setStep((now) => now - 1);
 
   if (step === 0) {
     return (
@@ -108,8 +131,6 @@ export function SetupScreen(props: {
         title="Hello"
         lead="I am your home's assistant. Let us begin."
         continueLabel="Get started"
-        waiting={!needed}
-        continueOff={!needed}
         onContinue={next}
       >
         <Select
@@ -129,8 +150,9 @@ export function SetupScreen(props: {
       <SignInPane
         bridge={bridge}
         onBack={back}
-        onContinue={(email) => {
+        onContinue={(email, ownDevice) => {
           setAdminEmail(email);
+          setDevice(ownDevice);
           next();
         }}
       />
@@ -152,21 +174,26 @@ export function SetupScreen(props: {
       <ProviderPane
         provider={provider}
         model={model}
+        apiKey={apiKey}
         onProviderChange={setProvider}
         onModelChange={setModel}
+        onApiKeyChange={setApiKey}
         onBack={back}
-        onContinue={async (providerName, modelName) => {
-          // Stands in for the server making the default assistant when it
-          // saves the AI provider.
+        onContinue={async (providerName, modelName, key) => {
+          const learned = {
+            householdName: householdName || "Heem",
+            adminEmail,
+            language,
+            assistantName: DEFAULT_ASSISTANT_NAME,
+            providerName,
+            modelName,
+          };
+          // The real server makes the default assistant when it saves the
+          // AI provider. The mock stands in for it with the fake interface.
           setHousehold(
-            await saveAiProvider(assistants, {
-              householdName: householdName || "Heem",
-              adminEmail,
-              language,
-              assistantName: DEFAULT_ASSISTANT_NAME,
-              providerName,
-              modelName,
-            }),
+            import.meta.env.VITE_HEEM_SERVER === "1"
+              ? await saveAiProviderOnServer(bridge, learned, key)
+              : await saveAiProvider(assistants, learned),
           );
           next();
         }}
@@ -177,7 +204,12 @@ export function SetupScreen(props: {
     <SpeechPane
       onBack={back}
       onContinue={() => {
-        if (household) onDone(household);
+        // After a reload the learned values are gone: the server has them.
+        onDone({
+          householdName: household?.householdName ?? (householdName || "Heem"),
+          device,
+          household,
+        });
       }}
     />
   );
@@ -204,7 +236,7 @@ function Figure() {
 
 function MailPane(props: {
   bridge: Bridge;
-  onBack: () => void;
+  onBack?: () => void;
   onContinue: () => void;
 }) {
   const [host, setHost] = useState("");
@@ -284,10 +316,18 @@ function MailPane(props: {
   );
 }
 
-function SignInPane(props: {
+/**
+ * The email step and the code step. In the set-up it is step 2 of the dots;
+ * with `plain` it is the sign-in form of a household that is set up: no dots,
+ * the title "Sign in", and `notice` shown until the first try.
+ */
+export function SignInPane(props: {
   bridge: Bridge;
-  onBack: () => void;
-  onContinue: (email: string) => void;
+  onBack?: () => void;
+  plain?: boolean;
+  notice?: string;
+  /** May throw: the line is shown under the field. */
+  onContinue: (email: string, device: string) => void | Promise<void>;
 }) {
   const [email, setEmail] = useState("");
   // The address the code was mailed to; the code step uses this, not the field.
@@ -305,19 +345,23 @@ function SignInPane(props: {
     action.run(async () => {
       if (sentTo === undefined) return;
       await confirmCode(props.bridge, sentTo, code);
-      props.onContinue(sentTo);
+      const device = await registerBrowser(props.bridge, navigator.userAgent);
+      await props.onContinue(sentTo, device);
     });
+  const problem = action.problem || props.notice || "";
 
   return (
     <SetupPane
       step={2}
-      steps={STEPS}
+      steps={props.plain ? 0 : STEPS}
       symbol={Lock}
-      title="Your email"
+      title={props.plain ? "Sign in" : "Your email"}
       lead={
         codeSent
           ? `Enter the code sent to ${sentTo}.`
-          : "You are the first admin. We mail you a code."
+          : props.plain
+            ? "We mail you a code."
+            : "You are the first admin. We mail you a code."
       }
       onBack={props.onBack}
       waiting={action.busy}
@@ -354,7 +398,7 @@ function SignInPane(props: {
           value={email}
           onValueChange={setEmail}
           disabled={action.busy}
-          message={action.problem || undefined}
+          message={problem || undefined}
         />
       )}
     </SetupPane>
@@ -365,7 +409,7 @@ function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
   onNameChange: (name: string) => void;
-  onBack: () => void;
+  onBack?: () => void;
   onContinue: () => void;
 }) {
   const action = useAction();
@@ -399,16 +443,23 @@ function HouseholdPane(props: {
 function ProviderPane(props: {
   provider: string;
   model: string;
+  apiKey: string;
   onProviderChange: (provider: string) => void;
   onModelChange: (model: string) => void;
-  onBack: () => void;
-  onContinue: (providerName: string, modelName: string) => Promise<void>;
+  onApiKeyChange: (apiKey: string) => void;
+  onBack?: () => void;
+  onContinue: (
+    providerName: string,
+    modelName: string,
+    apiKey: string,
+  ) => Promise<void>;
 }) {
-  const { provider, model } = props;
+  const { provider, model, apiKey } = props;
   const action = useAction();
 
   const choose = props.onProviderChange;
   const subscription = provider === "claude_code" || provider === "codex";
+  const needsKey = PROVIDERS_WITH_KEY.includes(provider);
 
   return (
     <SetupPane
@@ -420,7 +471,13 @@ function ProviderPane(props: {
       onBack={props.onBack}
       waiting={action.busy}
       onContinue={() =>
-        action.run(() => props.onContinue(provider, model.trim()))
+        action.run(() =>
+          props.onContinue(
+            provider,
+            model.trim(),
+            needsKey ? apiKey.trim() : "",
+          ),
+        )
       }
     >
       <RadioGroup value={provider} onValueChange={choose}>
@@ -429,6 +486,14 @@ function ProviderPane(props: {
         ))}
       </RadioGroup>
       <Field label="Model" value={model} onValueChange={props.onModelChange} />
+      {needsKey ? (
+        <Field
+          label="API key"
+          type="password"
+          value={apiKey}
+          onValueChange={props.onApiKeyChange}
+        />
+      ) : null}
       {subscription ? (
         <Banner kind="warning">
           Using one subscription for the whole household may get the account
@@ -443,7 +508,7 @@ function ProviderPane(props: {
   );
 }
 
-function SpeechPane(props: { onBack: () => void; onContinue: () => void }) {
+function SpeechPane(props: { onBack?: () => void; onContinue: () => void }) {
   return (
     <SetupPane
       step={5}
