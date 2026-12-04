@@ -66,6 +66,10 @@ Status: agreed.
   mail account, the first admin's code, the household, the AI provider
   and speech. The AI provider and speech each have their own pane. A new
   device's setup keeps its five.
+- **The sign-in screen of a returning admin** is a "Sign in" card with the
+  email field, then the mail code. It is built from the set-up's own email
+  and code card, without the step dots. Anyone who is not an admin is told
+  "Only an admin can sign in to the admin panel." (decision 1090).
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.

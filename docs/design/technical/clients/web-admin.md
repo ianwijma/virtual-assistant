@@ -54,6 +54,11 @@ state of the screen, and every visit loads from the server.
   the server. It ends at sign-out or when the device is removed. In the
   browser it lives in the tab's temporary storage, so closing the tab also
   loses it.
+- **The sign-in screen of a returning admin** is a "Sign in" card with the
+  email field, then the mail code, built from the set-up's own email and
+  code card without the step dots. Only an admin can sign in to the panel.
+  Anyone else is told "Only an admin can sign in to the admin panel."
+  (decision 1090).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
