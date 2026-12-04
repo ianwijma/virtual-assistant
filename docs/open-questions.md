@@ -163,12 +163,6 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
-19. Who designs the screens of a member's own pages in the admin panel,
-    and when?
-    Suggested answer: a design thread of its own before the building
-    thread starts, in the way the other screens were designed.
-    (from M1 The joined path) [web admin]
-
 ## 1. Now
 
 None at the moment.

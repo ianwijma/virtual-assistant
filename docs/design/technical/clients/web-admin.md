@@ -63,7 +63,10 @@ state of the screen, and every visit loads from the server.
   the admin panel." and removes the browser's device again. This is a
   stand-in that goes before the first release (decisions 1090 and 1091).
   The package "Admin pages: a member's own things" (Stage 4) builds the
-  member's pages and removes the stand-in (decision 1092).
+  member's pages and removes the stand-in (decision 1092). A member who
+  is not an admin uses the same admin pages. What they have no access to
+  is left out: pages, list entries, fields and actions. There is no
+  separate design for a member's pages (decision 1093).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -255,7 +258,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Who designs the screens of a member's own pages in the admin panel, and
-  when?
-  Suggested answer: a design thread of its own before the building thread
-  starts, in the way the other screens were designed.
+None at the moment.

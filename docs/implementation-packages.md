@@ -953,17 +953,18 @@ A building thread.
 - A member who is not an admin signs in to the admin panel and manages
   their own things: own profile, own devices, own assistant and own
   settings, as the web-admin design states.
+- The existing admin pages are shown to a member with what they may not
+  see or do left out: pages, list entries, fields and actions. There is
+  no separate design for a member's pages.
 - The start-up routing sends a person who is not an admin to these pages.
 - The stand-in refusal of M1 ("Only an admin can sign in to the admin
   panel.") is removed.
-- The screens are designed and approved by the owner before they are
-  built.
 
 Owns: `apps/web-admin/src/pages/member`.
 
 Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools.
 
-Done when: Against the mock, a member who is not an admin signs in to the panel, sees and changes their own things, and cannot see or change anything of another person.
+Done when: Against the mock, a member who is not an admin signs in to the panel, sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
 
 Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 
