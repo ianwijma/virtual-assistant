@@ -74,6 +74,20 @@ fn chosen_pin(stored: &StoredServer, address: &str, fingerprint: Option<String>)
     }
 }
 
+/// The credential a connection keeps: the stored one, when the address and the
+/// verified key are the ones it was stored with. Never for another key.
+fn credential_to_keep(
+    saved: &StoredServer,
+    address: &str,
+    verified_key: Option<&str>,
+) -> Option<String> {
+    if saved.address == address && saved.pin.is_some() && saved.pin.as_deref() == verified_key {
+        saved.credential.clone()
+    } else {
+        None
+    }
+}
+
 /// The bridge in front of the real relay core. With a `server.json`, it
 /// connects to that server at once, with its pin and credential. Without,
 /// it waits for the page's `session.connect`. It keeps the address and pin
@@ -86,7 +100,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let pinned = Arc::new(PinnedNetwork::new(
         stored.as_ref().and_then(|server| server.pin.clone()),
     ));
+    // The server the page chose last, and the last one written to disk. The
+    // stored one stays until another server has actually connected, so a failed
+    // connect to another address does not lose it.
     let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    let saved = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
     // The first successful connection has shown the server's key: keep the
     // address and the pin, before any credential is granted.
     let network = Arc::new(KeepingNetwork {
@@ -94,13 +112,18 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         on_connected: {
             let pinned = pinned.clone();
             let kept = kept.clone();
+            let saved = saved.clone();
             let file = file.clone();
             Box::new(move || {
                 let mut server = lock(&kept);
+                let mut saved = lock(&saved);
                 server.pin = pinned.pinned();
+                server.credential =
+                    credential_to_keep(&saved, &server.address, server.pin.as_deref());
                 if let Err(error) = stored_server::write(&file, &server) {
                     eprintln!("heem: could not keep server.json: {error}");
                 }
+                *saved = server.clone();
             })
         },
     });
@@ -128,10 +151,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     core.on_connect({
         let pinned = pinned.clone();
         let kept = kept.clone();
+        let saved = saved.clone();
         move |connect| {
             let mut server = lock(&kept);
             let pin = chosen_pin(
-                &server,
+                &lock(&saved),
                 &connect.address,
                 connect.server_key_fingerprint.clone(),
             );
@@ -148,6 +172,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     // The server granted a credential: keep it with the address and the pin.
     core.on_credential({
         let kept = kept.clone();
+        let saved = saved.clone();
         move |credential| {
             let mut server = lock(&kept);
             server.pin = pinned.pinned();
@@ -155,6 +180,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             if let Err(error) = stored_server::write(&file, &server) {
                 eprintln!("heem: could not keep server.json: {error}");
             }
+            *lock(&saved) = server.clone();
         }
     });
 
@@ -215,6 +241,25 @@ mod tests {
     #[test]
     fn a_new_address_without_fingerprint_starts_unpinned() {
         assert_eq!(chosen_pin(&stored(), "other.local:8443", None), None);
+    }
+
+    #[test]
+    fn a_failed_switch_and_back_keeps_the_stored_credential() {
+        let saved = StoredServer {
+            credential: Some("secret".to_owned()),
+            ..stored()
+        };
+        // A connect to B failed: `saved` is untouched. Back to A, no fingerprint.
+        let pin = chosen_pin(&saved, "home.local:8443", None);
+        assert_eq!(pin.as_deref(), Some("old-pin"));
+        let credential = credential_to_keep(&saved, "home.local:8443", pin.as_deref());
+        assert_eq!(credential.as_deref(), Some("secret"));
+        // A different verified key, or address, never gets it.
+        assert_eq!(
+            credential_to_keep(&saved, "home.local:8443", Some("x")),
+            None
+        );
+        assert_eq!(credential_to_keep(&saved, "other:1", Some("old-pin")), None);
     }
 
     #[test]
