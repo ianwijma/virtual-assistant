@@ -144,6 +144,61 @@ impl Message for UpdateNeeded {
     const TYPE: &'static str = "session.update_needed";
 }
 
+/// UI to its own core: connect to this server. The core keeps it and never
+/// sends it on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Connect {
+    /// A host, or host and port. The core connects to `wss://<address>/connection`,
+    /// on port 443 when there is no port.
+    pub address: String,
+    /// The fingerprint of the server's key, when the UI knows it (an invite,
+    /// a QR code or a found server). Absent: the core trusts the key of the
+    /// first connection and keeps it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub server_key_fingerprint: Option<String>,
+}
+
+impl Message for Connect {
+    const TYPE: &'static str = "session.connect";
+}
+
+/// Core to its own UI: the connection a `session.connect` asked for could not
+/// be made, or was lost. It answers that `session.connect`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ConnectFailed {
+    /// Why, in words for a log or a detail line.
+    pub reason: String,
+}
+
+impl Message for ConnectFailed {
+    const TYPE: &'static str = "session.connect_failed";
+}
+
+/// Between the UI and its own core, never sent to the server: where the page
+/// is, such as a step of the first set-up. The UI sends it when the place
+/// changes, and the core keeps it in the page's temporary storage. After a
+/// reload the core sends the kept one to the UI first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PageLocation {
+    /// The place, in the UI's own words, for example `setup/ai_provider`.
+    pub location: String,
+}
+
+impl Message for PageLocation {
+    const TYPE: &'static str = "session.page_location";
+}
+
+/// UI to its own core, never sent to the server: forget the sign-in. The core
+/// clears the page's temporary storage: the credential and the page location.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ForgetSignIn {}
+
+impl Message for ForgetSignIn {
+    const TYPE: &'static str = "session.forget_sign_in";
+}
+
 /// Device to server: what the device can do has changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct CapabilitiesChanged {

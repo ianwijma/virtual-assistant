@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    audio, devices, figure, health, ids, people, permission, reference, session, setup, signin,
-    sync, voice,
+    assistants, audio, devices, figure, health, ids, people, permission, reference, session, setup,
+    signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -75,11 +75,16 @@ pub fn protocol_ts() -> String {
     o.plain::<session::Side>();
     o.message::<session::UpdateNeeded>();
     o.message::<session::CapabilitiesChanged>();
+    o.message::<session::Connect>();
+    o.message::<session::ConnectFailed>();
+    o.message::<session::PageLocation>();
+    o.message::<session::ForgetSignIn>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
     o.message::<signin::SignInEmail>();
     o.message::<signin::CodeSent>();
     o.message::<signin::SignInCode>();
+    o.message::<signin::SignInAccepted>();
     o.message::<signin::SignInInvite>();
     o.message::<signin::Register>();
     o.message::<signin::WaitingForApproval>();
@@ -91,6 +96,7 @@ pub fn protocol_ts() -> String {
     o.message::<setup::SetupNeeded>();
     o.message::<setup::SetupMailAccount>();
     o.message::<setup::SetupHousehold>();
+    o.message::<setup::SetupAiProvider>();
     o.message::<setup::SetupSaved>();
     o.plain::<setup::SetupRefusedReason>();
     o.message::<setup::SetupRefused>();
@@ -98,6 +104,9 @@ pub fn protocol_ts() -> String {
     o.plain::<people::Role>();
     o.message::<people::InvitePerson>();
     o.message::<people::PersonInvited>();
+    o.message::<people::ListPeople>();
+    o.plain::<people::ListedPerson>();
+    o.message::<people::PeopleListed>();
     // Devices.
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();
@@ -108,6 +117,9 @@ pub fn protocol_ts() -> String {
     o.message::<devices::CreateDeviceInvite>();
     o.message::<devices::DeviceInviteCreated>();
     o.message::<devices::WithdrawDeviceInvite>();
+    // Assistants.
+    o.plain::<assistants::AssignedAssistant>();
+    o.message::<assistants::AssistantsAssigned>();
     // Permission.
     o.message::<permission::PermissionDenied>();
     // Sync.

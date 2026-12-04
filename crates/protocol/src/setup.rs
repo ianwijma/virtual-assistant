@@ -65,7 +65,29 @@ impl Message for SetupHousehold {
     const TYPE: &'static str = "setup.household";
 }
 
-/// Server to device: the mail account or the household name was saved.
+/// Device to server: the AI provider of the default household assistant.
+///
+/// The save makes that assistant: it serves guests, has every module and is
+/// on every device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupAiProvider {
+    /// The name of the assistant.
+    pub assistant_name: String,
+    /// The language it speaks, for example `en`.
+    pub language: String,
+    /// The AI provider, for example `openrouter`.
+    pub provider_name: String,
+    /// The model at that provider. Empty until the provider's default is set.
+    pub model_name: String,
+    /// The provider's API key. The server keeps it in the vault.
+    pub api_key: String,
+}
+
+impl Message for SetupAiProvider {
+    const TYPE: &'static str = "setup.ai_provider";
+}
+
+/// Server to device: the mail account, the household name or the AI provider was saved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(type = "Record<string, never>")]
 pub struct SetupSaved {}
@@ -82,6 +104,14 @@ pub enum SetupRefusedReason {
     AlreadySetUp,
     /// The mail account could not send a mail.
     MailFailed,
+    /// The first admin has not confirmed their email on this connection yet.
+    AdminNotSignedIn,
+    /// The server cannot run this AI provider.
+    ProviderNotSupported,
+    /// The provider needs an API key, and neither the message nor the vault has one.
+    ApiKeyMissing,
+    /// The vault could not be written.
+    VaultFailed,
 }
 
 /// Server to device: a set-up message was refused.

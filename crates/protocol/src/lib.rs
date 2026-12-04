@@ -1,5 +1,6 @@
 //! The message types every Rust binary imports.
 
+pub mod assistants;
 pub mod audio;
 pub mod devices;
 mod envelope;

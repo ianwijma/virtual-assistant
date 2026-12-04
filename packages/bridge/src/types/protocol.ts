@@ -172,6 +172,33 @@ export type CapabilitiesChanged = {
  */
 capabilities: Capabilities, };
 
+export type Connect = { 
+/**
+ * A host, or host and port. The core connects to `wss://<address>/connection`,
+ * on port 443 when there is no port.
+ */
+address: string, 
+/**
+ * The fingerprint of the server's key, when the UI knows it (an invite,
+ * a QR code or a found server). Absent: the core trusts the key of the
+ * first connection and keeps it.
+ */
+server_key_fingerprint?: string, };
+
+export type ConnectFailed = { 
+/**
+ * Why, in words for a log or a detail line.
+ */
+reason: string, };
+
+export type PageLocation = { 
+/**
+ * The place, in the UI's own words, for example `setup/ai_provider`.
+ */
+location: string, };
+
+export type ForgetSignIn = Record<string, never>;
+
 export type DeviceKind = "personal" | "household";
 
 export type SignInEmail = { 
@@ -191,6 +218,8 @@ email: string,
  * The code.
  */
 code: string, };
+
+export type SignInAccepted = Record<string, never>;
 
 export type SignInInvite = { 
 /**
@@ -280,9 +309,31 @@ export type SetupHousehold = {
  */
 household_name: string, };
 
+export type SetupAiProvider = { 
+/**
+ * The name of the assistant.
+ */
+assistant_name: string, 
+/**
+ * The language it speaks, for example `en`.
+ */
+language: string, 
+/**
+ * The AI provider, for example `openrouter`.
+ */
+provider_name: string, 
+/**
+ * The model at that provider. Empty until the provider's default is set.
+ */
+model_name: string, 
+/**
+ * The provider's API key. The server keeps it in the vault.
+ */
+api_key: string, };
+
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported" | "api_key_missing" | "vault_failed";
 
 export type SetupRefused = { 
 /**
@@ -311,6 +362,28 @@ export type PersonInvited = {
  * The id of the invited person.
  */
 person: PersonId, };
+
+export type ListPeople = Record<string, never>;
+
+export type ListedPerson = { 
+/**
+ * The id of the person.
+ */
+person: PersonId, 
+/**
+ * The email address of the person.
+ */
+email: string, 
+/**
+ * What the person may do.
+ */
+role: Role, };
+
+export type PeopleListed = { 
+/**
+ * The people, oldest first.
+ */
+people: Array<ListedPerson>, };
 
 export type ListWaitingDevices = Record<string, never>;
 
@@ -377,6 +450,23 @@ export type WithdrawDeviceInvite = {
  * The invite code to withdraw.
  */
 code: string, };
+
+export type AssignedAssistant = { 
+/**
+ * The assistant's id.
+ */
+assistant: AssistantId, 
+/**
+ * The name of the assistant.
+ */
+name: string, };
+
+export type AssistantsAssigned = { 
+/**
+ * The assistants on the device: the ones assigned to it and the ones on
+ * every device.
+ */
+assistants: Array<AssignedAssistant>, };
 
 export type PermissionDenied = { 
 /**
@@ -628,9 +718,14 @@ export type Messages = {
   "session.welcome": Welcome,
   "session.update_needed": UpdateNeeded,
   "session.capabilities": CapabilitiesChanged,
+  "session.connect": Connect,
+  "session.connect_failed": ConnectFailed,
+  "session.page_location": PageLocation,
+  "session.forget_sign_in": ForgetSignIn,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,
+  "signin.accepted": SignInAccepted,
   "signin.invite": SignInInvite,
   "signin.register": Register,
   "signin.waiting": WaitingForApproval,
@@ -639,10 +734,13 @@ export type Messages = {
   "setup.needed": SetupNeeded,
   "setup.mail_account": SetupMailAccount,
   "setup.household": SetupHousehold,
+  "setup.ai_provider": SetupAiProvider,
   "setup.saved": SetupSaved,
   "setup.refused": SetupRefused,
   "people.invite": InvitePerson,
   "people.invited": PersonInvited,
+  "people.list": ListPeople,
+  "people.listed": PeopleListed,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
   "devices.approve": ApproveDevice,
@@ -651,6 +749,7 @@ export type Messages = {
   "devices.invite_create": CreateDeviceInvite,
   "devices.invite_created": DeviceInviteCreated,
   "devices.invite_withdraw": WithdrawDeviceInvite,
+  "assistants.assigned": AssistantsAssigned,
   "permission.denied": PermissionDenied,
   "sync.push": Push,
   "sync.push_result": PushResult,
