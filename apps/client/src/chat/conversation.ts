@@ -27,7 +27,8 @@ export function applyVoiceText(
   );
 }
 
-// The assistant of the reference conversation, until the server names one.
+// The assistant of the reference conversation. The chat screen sends only once
+// the server has named one; this id is for tests that send without a server.
 const ASSISTANT = "assistant-1";
 
 // The first assistant each bridge was told about.
@@ -42,6 +43,11 @@ export function watchAssignedAssistant(bridge: Bridge): () => void {
     const first = body.assistants[0];
     if (first && !assigned.has(bridge)) assigned.set(bridge, first.assistant);
   });
+}
+
+/** The assistant the server named, or none yet. */
+export function assignedAssistant(bridge: Bridge): string | undefined {
+  return assigned.get(bridge);
 }
 
 /** Send what the person typed to the assistant. */

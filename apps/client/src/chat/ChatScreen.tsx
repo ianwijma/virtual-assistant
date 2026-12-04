@@ -4,9 +4,9 @@ import { Bubble, Chat, Field, RoundButton } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
 import {
   applyVoiceText,
+  assignedAssistant,
   type ConversationLine,
   sendTyped,
-  watchAssignedAssistant,
 } from "./conversation";
 
 const WALK_TEXT = "Add eggs to the shopping list";
@@ -17,6 +17,10 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
   const [lines, setLines] = useState<ConversationLine[]>([]);
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [typed, setTyped] = useState(walk ? WALK_TEXT : "");
+  // Typing waits until the server has named an assistant.
+  const [hasAssistant, setHasAssistant] = useState(
+    () => assignedAssistant(bridge) !== undefined,
+  );
 
   useEffect(() => {
     const stopText = bridge.on("voice.text", (body) =>
@@ -25,7 +29,10 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
     const stopState = bridge.on("voice.state", (body) =>
       setDeviceState(body.state),
     );
-    const stopAssigned = watchAssignedAssistant(bridge);
+    // The first assistant is stored by the app; this only shows it arrived.
+    const stopAssigned = bridge.on("assistants.assigned", () =>
+      setHasAssistant(true),
+    );
     return () => {
       stopText();
       stopState();
@@ -34,7 +41,7 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
   }, [bridge]);
 
   const send = (text: string) => {
-    if (text.trim() === "") return;
+    if (text.trim() === "" || !hasAssistant) return;
     sendTyped(bridge, text.trim());
     setTyped("");
   };
@@ -47,7 +54,6 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
     const timer = setTimeout(() => walkSend.current(WALK_TEXT), 2500);
     return () => clearTimeout(timer);
   }, [walk]);
-
   const lastLine = lines[lines.length - 1];
   const waiting =
     deviceState === "thinking" &&
@@ -70,7 +76,10 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
         <Field
           className="flex-1"
           aria-label="Message"
-          placeholder="Type a message"
+          placeholder={
+            hasAssistant ? "Type a message" : "Waiting for your assistant"
+          }
+          disabled={!hasAssistant}
           value={typed}
           onValueChange={setTyped}
           onKeyDown={(event) => {
@@ -80,6 +89,7 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
         <RoundButton
           kind="primary"
           aria-label="Send"
+          disabled={!hasAssistant}
           icon={<ArrowUp />}
           onClick={() => send(typed)}
         />

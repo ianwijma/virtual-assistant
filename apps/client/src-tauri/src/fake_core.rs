@@ -10,6 +10,8 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
 use heem_bridge::{Core, Ui};
+use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
+use heem_protocol::ids::AssistantId;
 use heem_protocol::reference::Step;
 use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, SignInAccepted, SignInCode, SignInEmail,
@@ -135,6 +137,16 @@ impl FakeCore {
             answer(ui, envelope, &WaitingForApproval {});
         } else {
             answer(ui, envelope, &self.granted);
+            // The real server names the device's assistants right after the grant.
+            send(
+                ui,
+                &AssistantsAssigned {
+                    assistants: vec![AssignedAssistant {
+                        assistant: AssistantId("assistant-1".to_owned()),
+                        name: "Heem".to_owned(),
+                    }],
+                },
+            );
         }
     }
 

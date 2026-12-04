@@ -1,6 +1,7 @@
 import { HandWaving, HardDrives, Users } from "@heem/assets/icons";
-import type { Bridge, DeviceKind, Granted } from "@heem/bridge";
+import type { Bridge, DeviceKind, Granted, MessageId } from "@heem/bridge";
 import {
+  Banner,
   ChoiceCard,
   Field,
   List,
@@ -9,7 +10,7 @@ import {
   Row,
   Select,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
@@ -38,6 +39,22 @@ export function SetupScreen(props: {
     walkVariant === "household" ? "household" : "personal",
   );
   const [email, setEmail] = useState(walk ? "alex@example.com" : "");
+  // Why the last `session.connect` failed. Shown on the server pane.
+  const [connectProblem, setConnectProblem] = useState("");
+  const connectId = useRef<MessageId | null>(null);
+
+  // A failed or dropped connection answers the `session.connect`: go back to
+  // the server pane, so a person can choose again.
+  useEffect(
+    () =>
+      bridge.on("session.connect_failed", (body, envelope) => {
+        if (connectId.current === null || envelope.re !== connectId.current)
+          return;
+        setConnectProblem(body.reason);
+        setPane("server");
+      }),
+    [bridge],
+  );
 
   if (pane === "welcome") {
     return (
@@ -55,11 +72,13 @@ export function SetupScreen(props: {
         walk={walk}
         address={serverAddress}
         onAddressChange={setServerAddress}
+        problem={connectProblem}
         onBack={() => setPane("welcome")}
         onContinue={(fingerprint) => {
           // Tell the core which server to join. No fingerprint: it trusts the
           // key of the first connection.
-          bridge.send("session.connect", {
+          setConnectProblem("");
+          connectId.current = bridge.send("session.connect", {
             address: serverAddress.trim(),
             ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
           });
@@ -139,6 +158,8 @@ function ServerPane(props: {
   walk: boolean;
   address: string;
   onAddressChange: (address: string) => void;
+  /** Why the last try to connect failed. Empty: none. */
+  problem: string;
   onBack: () => void;
   onContinue: (fingerprint?: string) => void;
 }) {
@@ -208,6 +229,11 @@ function ServerPane(props: {
             />
           ))}
         </List>
+      )}
+      {props.problem && (
+        <Banner kind="error">
+          Could not connect to this server. {props.problem}
+        </Banner>
       )}
     </SetupPane>
   );

@@ -14,6 +14,8 @@ use heem_bridge::Bridge;
 use heem_bridge::native_network::PinnedNetwork;
 use heem_bridge::relay::{RelayCore, connection_url};
 use heem_core::fakes::reference_conversation;
+use heem_core::ports::PortError;
+use heem_core::ports::network::{Connection, Network};
 use heem_protocol::ids::Credential;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -45,17 +47,51 @@ fn fake_bridge() -> Bridge {
     Bridge::new(Arc::new(FakeCore::new(run.steps)))
 }
 
+/// The pinned network, which tells the host after every connection it made.
+struct KeepingNetwork {
+    inner: Arc<PinnedNetwork>,
+    on_connected: Box<dyn Fn() + Send + Sync>,
+}
+
+#[async_trait::async_trait]
+impl Network for KeepingNetwork {
+    async fn connect(&self, address: &str) -> Result<Box<dyn Connection>, PortError> {
+        let connection = self.inner.connect(address).await?;
+        (self.on_connected)();
+        Ok(connection)
+    }
+}
+
 /// The bridge in front of the real relay core. With a `server.json`, it
 /// connects to that server at once, with its pin and credential. Without,
-/// it waits for the page's `session.connect`. It keeps the server in
-/// `server.json` when the server grants a credential.
+/// it waits for the page's `session.connect`. It keeps the address and pin
+/// in `server.json` after the first successful connection, and the
+/// credential when the server grants it.
 fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
     let file = stored_server::path(&app.path().app_data_dir()?);
     let stored = stored_server::read(&file);
 
-    let network = Arc::new(PinnedNetwork::new(
+    let pinned = Arc::new(PinnedNetwork::new(
         stored.as_ref().and_then(|server| server.pin.clone()),
     ));
+    let kept = Arc::new(Mutex::new(stored.clone().unwrap_or_default()));
+    // The first successful connection has shown the server's key: keep the
+    // address and the pin, before any credential is granted.
+    let network = Arc::new(KeepingNetwork {
+        inner: pinned.clone(),
+        on_connected: {
+            let pinned = pinned.clone();
+            let kept = kept.clone();
+            let file = file.clone();
+            Box::new(move || {
+                let mut server = lock(&kept);
+                server.pin = pinned.pinned();
+                if let Err(error) = stored_server::write(&file, &server) {
+                    eprintln!("heem: could not keep server.json: {error}");
+                }
+            })
+        },
+    });
     let core = match &stored {
         Some(server) => {
             let core = RelayCore::new(network.clone(), connection_url(&server.address));
@@ -66,27 +102,25 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         }
         None => RelayCore::waiting(network.clone()),
     };
-    let kept = Arc::new(Mutex::new(stored.unwrap_or_default()));
 
     // The page chose a server: pin its key (none: trust the first connection).
     core.on_connect({
-        let network = network.clone();
+        let pinned = pinned.clone();
         let kept = kept.clone();
         move |connect| {
-            network.set_pinned(connect.server_key_fingerprint.clone());
+            pinned.set_pinned(connect.server_key_fingerprint.clone());
             let mut server = lock(&kept);
             server.address = connect.address.clone();
             server.pin = connect.server_key_fingerprint.clone();
             server.credential = None;
         }
     });
-    // The server granted a credential: the first connection has shown its key,
-    // so keep the address, the pin and the credential.
+    // The server granted a credential: keep it with the address and the pin.
     core.on_credential({
         let kept = kept.clone();
         move |credential| {
             let mut server = lock(&kept);
-            server.pin = network.pinned();
+            server.pin = pinned.pinned();
             server.credential = Some(credential.0.clone());
             if let Err(error) = stored_server::write(&file, &server) {
                 eprintln!("heem: could not keep server.json: {error}");
