@@ -108,6 +108,10 @@ pub enum SetupRefusedReason {
     AdminNotSignedIn,
     /// The server cannot run this AI provider.
     ProviderNotSupported,
+    /// The provider needs an API key, and neither the message nor the vault has one.
+    ApiKeyMissing,
+    /// The vault could not be written.
+    VaultFailed,
 }
 
 /// Server to device: a set-up message was refused.
