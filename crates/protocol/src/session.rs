@@ -163,6 +163,18 @@ impl Message for Connect {
     const TYPE: &'static str = "session.connect";
 }
 
+/// Core to its own UI: the connection a `session.connect` asked for could not
+/// be made, or was lost. It answers that `session.connect`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ConnectFailed {
+    /// Why, in words for a log or a detail line.
+    pub reason: String,
+}
+
+impl Message for ConnectFailed {
+    const TYPE: &'static str = "session.connect_failed";
+}
+
 /// Device to server: what the device can do has changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct CapabilitiesChanged {

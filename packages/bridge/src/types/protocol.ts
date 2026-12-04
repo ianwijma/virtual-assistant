@@ -185,6 +185,12 @@ address: string,
  */
 server_key_fingerprint?: string, };
 
+export type ConnectFailed = { 
+/**
+ * Why, in words for a log or a detail line.
+ */
+reason: string, };
+
 export type DeviceKind = "personal" | "household";
 
 export type SignInEmail = { 
@@ -311,11 +317,15 @@ provider_name: string,
 /**
  * The model at that provider. Empty until the provider's default is set.
  */
-model_name: string, };
+model_name: string, 
+/**
+ * The provider's API key. The server keeps it in the vault.
+ */
+api_key: string, };
 
 export type SetupSaved = Record<string, never>;
 
-export type SetupRefusedReason = "already_set_up" | "mail_failed";
+export type SetupRefusedReason = "already_set_up" | "mail_failed" | "admin_not_signed_in" | "provider_not_supported";
 
 export type SetupRefused = { 
 /**
@@ -679,6 +689,7 @@ export type Messages = {
   "session.update_needed": UpdateNeeded,
   "session.capabilities": CapabilitiesChanged,
   "session.connect": Connect,
+  "session.connect_failed": ConnectFailed,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,

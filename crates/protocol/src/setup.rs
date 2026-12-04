@@ -79,6 +79,8 @@ pub struct SetupAiProvider {
     pub provider_name: String,
     /// The model at that provider. Empty until the provider's default is set.
     pub model_name: String,
+    /// The provider's API key. The server keeps it in the vault.
+    pub api_key: String,
 }
 
 impl Message for SetupAiProvider {
@@ -102,6 +104,10 @@ pub enum SetupRefusedReason {
     AlreadySetUp,
     /// The mail account could not send a mail.
     MailFailed,
+    /// The first admin has not confirmed their email on this connection yet.
+    AdminNotSignedIn,
+    /// The server cannot run this AI provider.
+    ProviderNotSupported,
 }
 
 /// Server to device: a set-up message was refused.
