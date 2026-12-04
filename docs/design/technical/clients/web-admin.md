@@ -176,7 +176,12 @@ messages. They are listed in
 - The AI provider pane sends `setup.ai_provider`. Its save makes the
   default household assistant on the server. See
   [assistants](../voice/assistants.md). The message is added to the
-  protocol in a small pull request of its own.
+  protocol in a small pull request of its own. The pane lists all four
+  providers, in the order Claude Code, Codex, OpenRouter, Ollama, and
+  chooses OpenRouter by default until the others run. The server refuses a
+  provider it cannot run, and the pane shows "Choose OpenRouter". The "API
+  key" field is shown only for a provider that needs a key, which today
+  is OpenRouter. For the others the field is hidden and no key is sent.
 - The mail account uses encryption by default. Its settings have a
   switch with which an admin turns encryption off, for any mail server,
   not only one on the same machine.

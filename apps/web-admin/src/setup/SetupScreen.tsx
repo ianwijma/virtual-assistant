@@ -54,6 +54,12 @@ const PROVIDERS = [
   { value: "ollama", title: "Ollama" },
 ];
 
+// OpenRouter is chosen first until the other providers run on the server.
+const DEFAULT_PROVIDER = "openrouter";
+
+// The providers that need an API key; the key field is hidden for the rest.
+const PROVIDERS_WITH_KEY = ["openrouter"];
+
 /** Runs an async action with a busy flag and one line about what went wrong. */
 function useAction() {
   const [busy, setBusy] = useState(false);
@@ -85,7 +91,7 @@ export function SetupScreen(props: {
   const [adminEmail, setAdminEmail] = useState("");
   const [householdName, setHouseholdName] = useState("");
   const [household, setHousehold] = useState<Household | undefined>();
-  const [provider, setProvider] = useState("claude_code");
+  const [provider, setProvider] = useState(DEFAULT_PROVIDER);
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
 
@@ -422,6 +428,7 @@ function ProviderPane(props: {
 
   const choose = props.onProviderChange;
   const subscription = provider === "claude_code" || provider === "codex";
+  const needsKey = PROVIDERS_WITH_KEY.includes(provider);
 
   return (
     <SetupPane
@@ -434,7 +441,11 @@ function ProviderPane(props: {
       waiting={action.busy}
       onContinue={() =>
         action.run(() =>
-          props.onContinue(provider, model.trim(), apiKey.trim()),
+          props.onContinue(
+            provider,
+            model.trim(),
+            needsKey ? apiKey.trim() : "",
+          ),
         )
       }
     >
@@ -444,12 +455,14 @@ function ProviderPane(props: {
         ))}
       </RadioGroup>
       <Field label="Model" value={model} onValueChange={props.onModelChange} />
-      <Field
-        label="API key"
-        type="password"
-        value={apiKey}
-        onValueChange={props.onApiKeyChange}
-      />
+      {needsKey ? (
+        <Field
+          label="API key"
+          type="password"
+          value={apiKey}
+          onValueChange={props.onApiKeyChange}
+        />
+      ) : null}
       {subscription ? (
         <Banner kind="warning">
           Using one subscription for the whole household may get the account
