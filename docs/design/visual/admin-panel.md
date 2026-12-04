@@ -68,8 +68,12 @@ Status: agreed.
   device's setup keeps its five.
 - **The sign-in screen of a returning admin** is a "Sign in" card with the
   email field, then the mail code. It is built from the set-up's own email
-  and code card, without the step dots. Anyone who is not an admin is told
-  "Only an admin can sign in to the admin panel." (decision 1090).
+  and code card, without the step dots. Every member can sign in to the
+  panel and manages their own settings and their own things there. The
+  pages for a member's own things are not built yet, so until they are,
+  the panel tells a person who is not an admin "Only an admin can sign in
+  to the admin panel." and removes the browser's device again. This is a
+  stand-in that goes before the first release (decisions 1090 and 1091).
 - **The setup of a new device is the same design.** A phone, a tablet or
   a desktop that joins the household is set up with the same panes, in
   the density of that device.
