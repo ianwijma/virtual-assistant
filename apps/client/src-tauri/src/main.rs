@@ -120,10 +120,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 server.pin = pinned.pinned();
                 server.credential =
                     credential_to_keep(&saved, &server.address, server.pin.as_deref());
-                if let Err(error) = stored_server::write(&file, &server) {
-                    eprintln!("heem: could not keep server.json: {error}");
+                match stored_server::write(&file, &server) {
+                    Ok(()) => *saved = server.clone(),
+                    Err(error) => eprintln!("heem: could not keep server.json: {error}"),
                 }
-                *saved = server.clone();
             })
         },
     });
@@ -177,10 +177,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             let mut server = lock(&kept);
             server.pin = pinned.pinned();
             server.credential = Some(credential.0.clone());
-            if let Err(error) = stored_server::write(&file, &server) {
-                eprintln!("heem: could not keep server.json: {error}");
+            match stored_server::write(&file, &server) {
+                Ok(()) => *lock(&saved) = server.clone(),
+                Err(error) => eprintln!("heem: could not keep server.json: {error}"),
             }
-            *lock(&saved) = server.clone();
         }
     });
 
