@@ -470,7 +470,7 @@ impl RelayCore {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl Core for RelayCore {
-    async fn handle(&self, envelope: Envelope, _ui: &Ui) {
+    async fn handle(&self, envelope: Envelope, ui: &Ui) {
         // These two are between the UI and its own core and never go to the server.
         if let Some(Ok(page)) = envelope.decode::<PageLocation>() {
             self.store(PAGE_LOCATION_KEY, Some(page.location.into_bytes()))
@@ -486,6 +486,11 @@ impl Core for RelayCore {
                         (PAGE_LOCATION_KEY.to_owned(), None),
                     ])
                     .await;
+            }
+            // The UI waits for this answer: the storage is cleared by now.
+            let id = lock(&self.state).wire_ids.next();
+            if let Ok(answer) = Envelope::reply(id, envelope.id, &ForgetSignIn {}) {
+                let _ = ui.forward(&answer);
             }
             return;
         }
@@ -1120,7 +1125,7 @@ mod tests {
                 .with_storage(storage.clone()),
         );
         let bridge = Bridge::new(relay.clone());
-        let _got = collect(&bridge);
+        let got = collect(&bridge);
 
         block_on(async {
             storage
@@ -1141,6 +1146,11 @@ mod tests {
             assert!(lock(&relay.state).credentials.is_empty());
             // Nothing was queued for the server.
             assert!(lock(&relay.state).waiting.is_empty());
+            // The UI got its answer, after the storage was cleared.
+            let got = got.lock().unwrap();
+            assert_eq!(got.len(), 1);
+            assert_eq!(got[0].kind, ForgetSignIn::TYPE);
+            assert_eq!(got[0].re, Some(MessageId(2)));
         });
     }
 }
