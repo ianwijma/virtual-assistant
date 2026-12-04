@@ -11,7 +11,7 @@ use crate::vault::Vault;
 pub const OPENROUTER_VAULT_SECRET_NAME: &str = "openrouter_api_key";
 
 /// The provider name of OpenRouter.
-const OPENROUTER: &str = "openrouter";
+pub const OPENROUTER: &str = "openrouter";
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.

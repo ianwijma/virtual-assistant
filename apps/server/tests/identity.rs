@@ -109,7 +109,7 @@ async fn the_first_admin_sets_up_the_server() {
             language: "en".to_string(),
             provider_name: "openrouter".to_string(),
             model_name: String::new(),
-            api_key: String::new(),
+            api_key: "sk-test-key".to_string(),
         })
         .await;
     assert!(client.has_seen::<AssistantsAssigned>());

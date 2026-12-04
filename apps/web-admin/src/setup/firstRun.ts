@@ -126,6 +126,8 @@ const PROVIDER_REFUSED_LINES: Record<string, string> = {
   provider_not_supported:
     "The server cannot use this provider yet. Choose OpenRouter.",
   admin_not_signed_in: "Confirm your email first.",
+  api_key_missing: "Enter the API key.",
+  vault_failed: "The server could not save the key. Try again.",
 };
 
 /**

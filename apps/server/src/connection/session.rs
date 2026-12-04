@@ -34,7 +34,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
-use crate::conversation::{OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
+use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -741,13 +741,35 @@ impl Session {
             );
             return Ok(());
         }
-        // The key is stored before the reply. An empty key stores nothing: the
-        // key can come later.
-        if !provider.api_key.is_empty() {
-            self.state
+        // OpenRouter needs a key: from this message, or one the vault already holds.
+        if provider.provider_name == OPENROUTER
+            && provider.api_key.is_empty()
+            && self.state.vault.get(OPENROUTER_VAULT_SECRET_NAME).is_none()
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::ApiKeyMissing,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
+        // The key is stored before the reply. An empty key keeps the one in the vault.
+        if !provider.api_key.is_empty()
+            && let Err(error) = self
+                .state
                 .vault
                 .set(OPENROUTER_VAULT_SECRET_NAME, &provider.api_key)
-                .map_err(|e| PortError::other(e.to_string()))?;
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::VaultFailed,
+                    detail: Some(error.to_string()),
+                },
+            );
+            return Ok(());
         }
         make_default_assistant(
             &self.state.assistants,

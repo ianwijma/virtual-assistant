@@ -150,6 +150,20 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         )
         .await;
     assert_eq!(refused.reason, SetupRefusedReason::ProviderNotSupported);
+    // OpenRouter without a key, and none in the vault, is refused.
+    let refused: SetupRefused = panel
+        .ask(
+            "setup.ai_provider",
+            json!({
+                "assistant_name": "Heem",
+                "language": "en",
+                "provider_name": "openrouter",
+                "model_name": "test-model",
+                "api_key": "",
+            }),
+        )
+        .await;
+    assert_eq!(refused.reason, SetupRefusedReason::ApiKeyMissing);
     let _: SetupSaved = panel
         .ask(
             "setup.ai_provider",
