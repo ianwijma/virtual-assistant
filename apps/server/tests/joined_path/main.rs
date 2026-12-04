@@ -13,10 +13,11 @@ use std::time::Duration;
 use common::client::code_sent_to;
 use common::{SmtpSink, https_get};
 use heem_bridge::native_network::PinnedNetwork;
-use heem_core::fakes::ScriptedAiProvider;
+use heem_core::fakes::{MemoryStorage, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_core::ports::network::Network;
 use heem_protocol::assistants::AssistantsAssigned;
+use heem_protocol::session::PageLocation;
 use heem_protocol::setup::{SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved};
 use heem_protocol::signin::{CodeSent, Granted, SignInAccepted};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
@@ -92,7 +93,9 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     );
 
     // 2. The panel: firstRun.ts, in its order.
-    let mut panel = Ui::start(panel_network, &address);
+    // The tab's temporary storage, which a reload of the page keeps.
+    let tab_storage = Arc::new(MemoryStorage::new());
+    let mut panel = Ui::start_with_storage(panel_network.clone(), &address, tab_storage.clone());
     let (needed, _) = panel.expect::<SetupNeeded>().await;
     assert!(!needed.mail_account_set);
     let _: SetupSaved = panel
@@ -136,6 +139,24 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             json!({ "household_name": "The Joneses" }),
         )
         .await;
+    // The panel registers this browser and tells its core where the page is.
+    let panel_granted: Granted = panel
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "name": "Browser",
+                "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await;
+    assert!(panel_granted.person.is_some());
+    panel
+        .send(
+            "session.page_location",
+            json!({ "location": "setup/ai_provider" }),
+        )
+        .await;
     // An unsupported provider is refused.
     let refused: SetupRefused = panel
         .ask(
@@ -164,6 +185,17 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
         )
         .await;
     assert_eq!(refused.reason, SetupRefusedReason::ApiKeyMissing);
+
+    // The page reloads: a new core over the same temporary storage. It signs in
+    // with the kept credential, with no new code, and the set-up goes on.
+    drop(panel);
+    let mails_before_reload = mails_to(&sink, email);
+    let mut panel = Ui::start_with_storage(panel_network, &address, tab_storage);
+    let (kept, _) = panel.expect::<PageLocation>().await;
+    assert_eq!(kept.location, "setup/ai_provider");
+    let (needed, _) = panel.expect::<SetupNeeded>().await;
+    assert!(needed.mail_account_set);
+    assert_eq!(mails_to(&sink, email), mails_before_reload);
     let _: SetupSaved = panel
         .ask(
             "setup.ai_provider",

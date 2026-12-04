@@ -7,6 +7,7 @@ use std::time::Duration;
 use heem_bridge::Bridge;
 use heem_bridge::relay::RelayCore;
 use heem_core::ports::network::Network;
+use heem_core::ports::storage::Storage;
 use heem_protocol::{Envelope, Message};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -23,7 +24,21 @@ pub struct Ui {
 impl Ui {
     /// A UI whose core connects to `address` over `network`.
     pub fn start(network: Arc<dyn Network>, address: &str) -> Self {
-        let relay = Arc::new(RelayCore::new(network, address));
+        Self::with_relay(RelayCore::new(network, address))
+    }
+
+    /// Like `start`, with the sign-in and the page location kept in `storage`,
+    /// as the browser keeps them in the tab's temporary storage.
+    pub fn start_with_storage(
+        network: Arc<dyn Network>,
+        address: &str,
+        storage: Arc<dyn Storage>,
+    ) -> Self {
+        Self::with_relay(RelayCore::new(network, address).with_storage(storage))
+    }
+
+    fn with_relay(relay: RelayCore) -> Self {
+        let relay = Arc::new(relay);
         let bridge = Bridge::new(relay.clone());
         let (sender, received) = mpsc::unbounded_channel();
         bridge.subscribe(move |text| {
