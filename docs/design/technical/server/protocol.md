@@ -292,6 +292,10 @@ components that its version knows.
   when the first devices exist.
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
+  Suggested answer: in a sign-in cookie that the server sets and the
+  page's script cannot read; after a reload the server recognises the
+  browser and tells a signed-in admin how far the first set-up got, so
+  every page survives a reload.
 - What does a binary audio message carry beside the samples: which
   stream it is, and for speech the clause it belongs to? The Voice loop
   thread needs this.

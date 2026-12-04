@@ -217,3 +217,20 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 - Where does the admin panel keep its credential? It is a device of the
   server, but it stores nothing in the browser.
+  Suggested answer: in a sign-in cookie that the server sets and the
+  page's script cannot read; after a reload the server recognises the
+  browser and tells a signed-in admin how far the first set-up got, so
+  every page survives a reload.
+- Does a sign-in cookie fit decision 748, "the admin panel keeps no data
+  in the browser"?
+  Suggested answer: yes; a credential the page's script cannot read is
+  not data or a setting of the system.
+- How long does a sign-in to the admin panel last?
+  Suggested answer: 30 days from the last visit; removing the device
+  ends it at once.
+- Is each signed-in browser a device in the devices list?
+  Suggested answer: yes, a personal device named after the browser, so
+  it can be removed.
+- Is there a sign-out in the admin panel?
+  Suggested answer: yes; it clears the cookie and removes that browser's
+  device.
