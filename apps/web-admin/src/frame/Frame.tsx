@@ -13,6 +13,7 @@ import {
   Avatar,
   Backdrop,
   BackLink,
+  Banner,
   Button,
   Glass,
   Icon,
@@ -71,43 +72,71 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     opened.household ? peopleOf(opened.household) : [],
   );
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutProblem, setSignOutProblem] = useState("");
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
   const [destination, setDestination] = useState("People");
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
+  // On a phone one level shows at a time. Arrival shows the People list, or
+  // the person page that was open before a reload.
+  const [level, setLevel] = useState<"destinations" | "list" | "page">(
+    opened.personId === undefined ? "list" : "page",
+  );
+  const person = people.find((one) => one.email === chosen);
 
+  // Kept for a reload, once the people are known: "people/<person id>" when the
+  // server gave ids. Before that the stored place is not overwritten.
+  const personId = person?.id;
+  const known = people.length > 0;
   useEffect(() => {
-    if (destination === "People") keepPageLocation(bridge, "people");
-  }, [bridge, destination]);
+    if (destination !== "People" || !known) return;
+    keepPageLocation(
+      bridge,
+      personId === undefined ? "people" : `people/${personId}`,
+    );
+  }, [bridge, destination, known, personId]);
 
   // The real server lists the people; the mock keeps what the set-up learned.
+  // A person of the stored page that is gone falls back to the first one.
   useEffect(() => {
     if (!onServer) return;
     let current = true;
-    listPeopleOnServer(bridge).then((listed) => {
-      if (!current) return;
-      setPeople(listed);
-      setChosen((now) => now ?? listed[0]?.email);
-    });
+    listPeopleOnServer(bridge)
+      .then((listed) => {
+        if (!current) return;
+        setPeople(listed);
+        setChosen(
+          (now) =>
+            now ??
+            listed.find((one) => one.id === opened.personId)?.email ??
+            listed[0]?.email,
+        );
+      })
+      .catch(() => {});
     return () => {
       current = false;
     };
-  }, [bridge, onServer]);
+  }, [bridge, onServer, opened.personId]);
 
   // Only a signed-in browser of the real server has a device to remove.
   const signOutControl =
     onServer && opened.device !== undefined
       ? () => {
           setSigningOut(true);
-          signOut(bridge, opened.device as string).then(() =>
-            window.location.reload(),
+          setSignOutProblem("");
+          signOut(bridge, opened.device as string).then(
+            () => window.location.reload(),
+            (error: Error) => {
+              setSigningOut(false);
+              setSignOutProblem(error.message);
+            },
           );
         }
       : undefined;
-  // On a phone one level shows at a time. Arrival shows the People list.
-  const [level, setLevel] = useState<"destinations" | "list" | "page">("list");
-  const person = people.find((one) => one.email === chosen);
+  const signOutBanner = signOutProblem ? (
+    <Banner kind="error">{signOutProblem}</Banner>
+  ) : null;
   const shown = DESTINATIONS.find((one) => one.name === destination);
   // With two columns the third level (a person) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
@@ -170,6 +199,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
               />
             ))}
           </List>
+          {signOutBanner}
           {signOutControl ? (
             <Button
               kind="quiet"
@@ -194,6 +224,7 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
             Back
           </BackLink>
         ) : null}
+        {rail ? signOutBanner : null}
         <h2 className="type-heading px-3">{destination}</h2>
         {destination === "People" ? (
           <>

@@ -3,7 +3,7 @@ import { Backdrop, BackLink, Button, Glass, Icon, Link, Steps } from "@heem/ui";
 import type { ReactNode } from "react";
 
 /**
- * One step of the set-up: the dots and a back link on top, then one thick
+ * One step of the set-up (`steps` 0: no dots, for the sign-in form): the dots and a back link on top, then one thick
  * glass pane 320 wide (the compact width of the 384 pane) with a round symbol (or `top`), a title, a sentence,
  * the body, a quiet link and Continue as the one primary button.
  */
@@ -31,7 +31,11 @@ export function SetupPane(props: {
             <BackLink onClick={props.onBack}>Back</BackLink>
           ) : null}
         </div>
-        <Steps count={props.steps} current={props.step} />
+        {props.steps > 0 ? (
+          <Steps count={props.steps} current={props.step} />
+        ) : (
+          <span />
+        )}
         <span />
       </div>
       <div className="flex flex-1 items-center justify-center p-6">

@@ -127,6 +127,8 @@ export type Opened = {
   householdName: string;
   /** This browser's own device; absent on the mock. */
   device?: string;
+  /** After a reload: the person whose page was open. */
+  personId?: string;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };
@@ -136,26 +138,86 @@ export function keepPageLocation(bridge: Bridge, location: string) {
   bridge.send("session.page_location", { location });
 }
 
+export const SIGN_OUT_FAILED = "Sign-out did not work. Try again.";
+export const NOT_AN_ADMIN = "Only an admin can sign in to the admin panel.";
+
+const SIGN_OUT_WAIT_MS = 10_000;
+
 /**
- * Signs this browser out: the server removes the device, then the core forgets
- * the sign-in. The caller reloads the page afterwards.
+ * Signs this browser out: the server removes the device (`devices.done`), then
+ * the core forgets the sign-in and says so. Rejects with one line when the
+ * connection is lost or nothing answers in time; nothing is cleared then. The
+ * caller reloads the page afterwards.
  */
-export async function signOut(bridge: Bridge, device: string) {
+export async function signOut(
+  bridge: Bridge,
+  device: string,
+  waitMs = SIGN_OUT_WAIT_MS,
+): Promise<void> {
+  const failure = new Error(SIGN_OUT_FAILED);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stop: (() => void) | undefined;
+  const lost = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(failure), waitMs);
+    // A message kept from before is handed over inside `on`: not a new loss.
+    let armed = false;
+    stop = bridge.on("session.connect_failed", () => {
+      if (armed) reject(failure);
+    });
+    armed = true;
+  });
+  lost.catch(() => {});
   try {
-    await bridge.request("devices.revoke", { device });
+    const answer = await Promise.race([
+      bridge.request("devices.revoke", { device }),
+      lost,
+    ]);
+    if (answer.type !== "devices.done") throw failure;
+    // The server closes this connection once the device is gone: that is not
+    // a failure any more, only the time limit still counts.
+    stop?.();
+    await Promise.race([bridge.request("session.forget_sign_in", {}), lost]);
   } catch {
-    // The connection ended: the server closed it after removing the device.
+    throw failure;
+  } finally {
+    clearTimeout(timer);
+    stop?.();
   }
-  bridge.send("session.forget_sign_in", {});
 }
 
-/** The people of the household, from the server. */
+/** The notice a page keeps over one reload, for the sign-in form to show. */
+const NOTICE_KEY = "heem-admin-notice";
+
+export function keepNotice(text: string) {
+  try {
+    sessionStorage.setItem(NOTICE_KEY, text);
+  } catch {
+    // Without storage the notice is lost; the sign-in still works.
+  }
+}
+
+export function takeNotice(): string | undefined {
+  try {
+    const text = sessionStorage.getItem(NOTICE_KEY) ?? undefined;
+    sessionStorage.removeItem(NOTICE_KEY);
+    return text;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The people of the household, from the server. Rejects with `NOT_AN_ADMIN`
+ * when the server denies the list: only an admin may see it.
+ */
 export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
   const answer = await bridge.request("people.list", {});
+  if (answer.type !== "people.listed") throw new Error(NOT_AN_ADMIN);
   const body = answer.body as {
     people?: { person: string; email: string; role: string }[];
   };
   return (body.people ?? []).map((one) => ({
+    id: one.person,
     name: one.email.split("@")[0] ?? one.email,
     email: one.email,
     role: one.role === "admin" ? "Admin" : "Member",
@@ -260,6 +322,8 @@ export async function saveAiProviderOnServer(
 
 /** A person on the people page. */
 export type Person = {
+  /** The server's id of the person; absent on the mock. */
+  id?: string;
   name: string;
   email: string;
   role: "Admin" | "Member";

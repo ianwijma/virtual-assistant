@@ -17,7 +17,9 @@ use heem_core::fakes::{MemoryStorage, ScriptedAiProvider};
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_core::ports::network::Network;
 use heem_protocol::assistants::AssistantsAssigned;
-use heem_protocol::session::PageLocation;
+use heem_protocol::health::Pong;
+use heem_protocol::people::PeopleListed;
+use heem_protocol::session::{PageLocation, Welcome};
 use heem_protocol::setup::{SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved};
 use heem_protocol::signin::{CodeSent, Granted, SignInAccepted};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
@@ -190,7 +192,7 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     // with the kept credential, with no new code, and the set-up goes on.
     drop(panel);
     let mails_before_reload = mails_to(&sink, email);
-    let mut panel = Ui::start_with_storage(panel_network, &address, tab_storage);
+    let mut panel = Ui::start_with_storage(panel_network.clone(), &address, tab_storage);
     let (kept, _) = panel.expect::<PageLocation>().await;
     assert_eq!(kept.location, "setup/ai_provider");
     let (needed, _) = panel.expect::<SetupNeeded>().await;
@@ -313,4 +315,33 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
     let last = requests[1].messages.last().unwrap();
     assert_eq!(last.role, ChatRole::Tool);
     assert!(last.text.contains("eggs"));
+
+    // 6. A returning admin in a new tab (empty storage), the server set up:
+    // the welcome has no device and no set-up is offered (the pong comes after
+    // anything the server sends first). The sign-in form signs in again.
+    let mut tab = Ui::start_with_storage(panel_network, &address, Arc::new(MemoryStorage::new()));
+    let (welcome, _) = tab.expect::<Welcome>().await;
+    assert_eq!(welcome.device, None);
+    let _: Pong = tab.ask("health.ping", json!({})).await;
+    let before = mails_to(&sink, email);
+    let _: CodeSent = tab.ask("signin.email", json!({ "email": email })).await;
+    wait_for_mail(&sink, email, before).await;
+    let code = code_sent_to(&sink, email);
+    let _: SignInAccepted = tab
+        .ask("signin.code", json!({ "email": email, "code": code }))
+        .await;
+    let signed_in: Granted = tab
+        .ask(
+            "signin.register",
+            json!({
+                "kind": "personal",
+                "name": "Browser",
+                "capabilities": { "screen": true, "text_input": true },
+            }),
+        )
+        .await;
+    assert!(signed_in.person.is_some());
+    let listed: PeopleListed = tab.ask("people.list", json!({})).await;
+    assert_eq!(listed.people.len(), 1);
+    assert_eq!(listed.people[0].email, email);
 }

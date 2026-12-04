@@ -23,6 +23,9 @@ export function createFakeServerTransport(): Transport {
   const handle = (sent: Envelope) => {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
+      case "health.ping":
+        send("health.pong", {}, sent.id);
+        break;
       case "setup.mail_account":
         if (String(body.host ?? "").trim() === "") {
           send("setup.refused", { reason: "mail_failed" }, sent.id);

@@ -30,7 +30,6 @@ import {
   saveAiProviderOnServer,
   saveHousehold,
   saveMailAccount,
-  waitForSetupNeeded,
 } from "./firstRun";
 import { SetupPane } from "./Pane";
 
@@ -87,12 +86,16 @@ export function SetupScreen(props: {
   bridge: Bridge;
   assistants: AssistantInterface;
   onDone: (opened: Opened) => void;
-  /** After a reload: the step to go on at, with what the server knows. */
-  resume?: { step: number; householdName: string; device: string };
+  /** Whether the server already has the mail account. */
+  mailAccountSet: boolean;
+  /**
+   * After a reload: the step to go on at, with what the server knows. The
+   * device is there once the browser is signed in.
+   */
+  resume?: { step: number; householdName: string; device?: string };
 }) {
-  const { bridge, assistants, onDone, resume } = props;
+  const { bridge, assistants, onDone, resume, mailAccountSet } = props;
   const [step, setStep] = useState(resume?.step ?? 0);
-  const [needed, setNeeded] = useState(false);
   const [language, setLanguage] = useState("en");
   const [adminEmail, setAdminEmail] = useState("");
   const [householdName, setHouseholdName] = useState(
@@ -108,18 +111,15 @@ export function SetupScreen(props: {
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
 
-  useEffect(() => {
-    let current = true;
-    waitForSetupNeeded(bridge).then(() => current && setNeeded(true));
-    return () => {
-      current = false;
-    };
-  }, [bridge]);
-
-  const next = () => setStep((now) => now + 1);
-  // After a reload the earlier steps are done on the server: no way back to them.
+  // A saved mail account is not asked again: the welcome goes on to the email.
+  const next = () =>
+    setStep((now) => (now === 0 && mailAccountSet ? 2 : now + 1));
+  // After a reload, and once the browser is signed in, the earlier steps are
+  // done on the server: no way back to them (the sign-in cannot be repeated).
   const back =
-    resume && step <= resume.step ? undefined : () => setStep((now) => now - 1);
+    (resume && step <= resume.step) || (device !== undefined && step <= 3)
+      ? undefined
+      : () => setStep((now) => (now === 2 && mailAccountSet ? 0 : now - 1));
 
   if (step === 0) {
     return (
@@ -131,8 +131,6 @@ export function SetupScreen(props: {
         title="Hello"
         lead="I am your home's assistant. Let us begin."
         continueLabel="Get started"
-        waiting={!needed}
-        continueOff={!needed}
         onContinue={next}
       >
         <Select
@@ -318,10 +316,18 @@ function MailPane(props: {
   );
 }
 
-function SignInPane(props: {
+/**
+ * The email step and the code step. In the set-up it is step 2 of the dots;
+ * with `plain` it is the sign-in form of a household that is set up: no dots,
+ * the title "Sign in", and `notice` shown until the first try.
+ */
+export function SignInPane(props: {
   bridge: Bridge;
   onBack?: () => void;
-  onContinue: (email: string, device: string) => void;
+  plain?: boolean;
+  notice?: string;
+  /** May throw: the line is shown under the field. */
+  onContinue: (email: string, device: string) => void | Promise<void>;
 }) {
   const [email, setEmail] = useState("");
   // The address the code was mailed to; the code step uses this, not the field.
@@ -340,19 +346,22 @@ function SignInPane(props: {
       if (sentTo === undefined) return;
       await confirmCode(props.bridge, sentTo, code);
       const device = await registerBrowser(props.bridge, navigator.userAgent);
-      props.onContinue(sentTo, device);
+      await props.onContinue(sentTo, device);
     });
+  const problem = action.problem || props.notice || "";
 
   return (
     <SetupPane
       step={2}
-      steps={STEPS}
+      steps={props.plain ? 0 : STEPS}
       symbol={Lock}
-      title="Your email"
+      title={props.plain ? "Sign in" : "Your email"}
       lead={
         codeSent
           ? `Enter the code sent to ${sentTo}.`
-          : "You are the first admin. We mail you a code."
+          : props.plain
+            ? "We mail you a code."
+            : "You are the first admin. We mail you a code."
       }
       onBack={props.onBack}
       waiting={action.busy}
@@ -389,7 +398,7 @@ function SignInPane(props: {
           value={email}
           onValueChange={setEmail}
           disabled={action.busy}
-          message={action.problem || undefined}
+          message={problem || undefined}
         />
       )}
     </SetupPane>
