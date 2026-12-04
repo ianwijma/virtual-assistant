@@ -59,6 +59,11 @@ const cases: [string, StartInput, Route][] = [
     { screen: "refused" },
   ],
   [
+    "signed in, no answer",
+    { ...signed, admin: "unreachable", location: "people" },
+    { screen: "offline" },
+  ],
+  [
     "returning admin, set-up unfinished, nothing stored",
     { ...signed, setupNeeded: true, defaultAssistantExists: false },
     { screen: "setup", step: 3 },

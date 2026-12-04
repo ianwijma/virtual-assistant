@@ -5,10 +5,10 @@ import { Frame } from "./frame/Frame";
 import { createFakeAssistantInterface } from "./setup/assistants";
 import {
   checkAdmin,
-  countAssignedAssistants,
   NOT_AN_ADMIN,
   type Opened,
   refuseSignIn,
+  trackAssignedAssistants,
 } from "./setup/firstRun";
 import { SetupScreen } from "./setup/SetupScreen";
 import { SignInScreen } from "./setup/SignInScreen";
@@ -36,17 +36,23 @@ export async function chooseStart(
   welcome: Pick<Welcome, "household_name" | "device">,
   location: string | undefined,
   needed: SetupNeeded | undefined,
+  assignedAssistants: () => number,
   afterSignIn = false,
 ): Promise<Start> {
   const device = welcome.device;
   const signedIn = device !== undefined;
   const admin = signedIn ? await checkAdmin(bridge) : "unchecked";
-  const defaultAssistantExists =
-    signedIn && admin === "admin"
-      ? afterSignIn
-        ? (await countAssignedAssistants(bridge)) > 0
-        : needed === undefined
-      : false;
+  let defaultAssistantExists = false;
+  if (signedIn && admin === "admin") {
+    if (afterSignIn) {
+      // A ping after the sign-in makes sure `assistants.assigned` has come;
+      // the listener was attached when the panel started.
+      await bridge.request("health.ping", {});
+      defaultAssistantExists = assignedAssistants() > 0;
+    } else {
+      defaultAssistantExists = needed === undefined;
+    }
+  }
   const route = startRoute({
     location,
     signedIn,
@@ -71,6 +77,9 @@ export function App(props: { bridge: Bridge }) {
   // The kept place of the start-up, for a sign-in that comes later.
   const [location, setLocation] = useState<string>();
   const assistants = useMemo(() => createFakeAssistantInterface(), []);
+  // Listens from the start, for as long as the connection lives, so
+  // `assistants.assigned` is never missed.
+  const assigned = useMemo(() => trackAssignedAssistants(bridge), [bridge]);
 
   // The kept location comes before the welcome, and `setup.needed` right after
   // it. A ping goes after both, and its answer comes after both: then it is
@@ -92,7 +101,7 @@ export function App(props: { bridge: Bridge }) {
       decided = true;
       bridge
         .request("health.ping", {})
-        .then(() => chooseStart(bridge, body, kept, needed))
+        .then(() => chooseStart(bridge, body, kept, needed, assigned.count))
         .then((chosen) => {
           setLocation(kept);
           setStart(chosen);
@@ -104,7 +113,7 @@ export function App(props: { bridge: Bridge }) {
       stopNeeded();
       stopWelcome();
     };
-  }, [bridge]);
+  }, [bridge, assigned]);
 
   if (opened) return <Frame bridge={bridge} opened={opened} />;
   if (!start) return null;
@@ -112,6 +121,14 @@ export function App(props: { bridge: Bridge }) {
   switch (route.screen) {
     case "check":
       return null;
+    case "offline":
+      return (
+        <div className="p-6">
+          <Banner kind="error">
+            Cannot reach the server. Reload to try again.
+          </Banner>
+        </div>
+      );
     case "refused":
       return <Refusing bridge={bridge} device={device} />;
     case "people":
@@ -137,6 +154,7 @@ export function App(props: { bridge: Bridge }) {
               { household_name: householdName, device: signedDevice },
               location,
               undefined,
+              assigned.count,
               true,
             );
             if (chosen.route.screen === "refused") {

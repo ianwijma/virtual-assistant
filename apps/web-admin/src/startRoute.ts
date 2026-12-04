@@ -8,7 +8,7 @@ const AI_PROVIDER_STEP = 4;
 const SPEECH_STEP = 5;
 
 /** The server's answer to `people.list`: only an admin may see the list. */
-export type AdminCheck = "admin" | "denied" | "unchecked";
+export type AdminCheck = "admin" | "denied" | "unreachable" | "unchecked";
 
 /** What decides the first screen: the same at start-up, after a sign-in and after a reload. */
 export type StartInput = {
@@ -34,6 +34,7 @@ export type Route =
   | { screen: "setup"; step: number }
   | { screen: "signin" }
   | { screen: "refused" }
+  | { screen: "offline" }
   | { screen: "check" }
   | { screen: "people" }
   | { screen: "person"; id: string };
@@ -67,6 +68,7 @@ export function startRoute(input: StartInput): Route {
   }
   if (input.admin === "unchecked") return { screen: "check" };
   if (input.admin === "denied") return { screen: "refused" };
+  if (input.admin === "unreachable") return { screen: "offline" };
   if (input.setupNeeded || !input.defaultAssistantExists) {
     const later = Math.max(HOUSEHOLD_STEP, step ?? HOUSEHOLD_STEP);
     return { screen: "setup", step: Math.min(later, AI_PROVIDER_STEP) };

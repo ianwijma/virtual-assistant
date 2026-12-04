@@ -224,32 +224,35 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
   }));
 }
 
-/** Whether the server lets this connection list the people: only an admin. */
-export async function checkAdmin(bridge: Bridge): Promise<"admin" | "denied"> {
+/**
+ * Whether the server lets this connection list the people: only an admin.
+ * `unreachable` means no answer came (the connection was lost): the server
+ * has not refused anything.
+ */
+export async function checkAdmin(
+  bridge: Bridge,
+): Promise<"admin" | "denied" | "unreachable"> {
   try {
     await listPeopleOnServer(bridge);
     return "admin";
-  } catch {
-    return "denied";
+  } catch (error) {
+    return error instanceof Error && error.message === NOT_AN_ADMIN
+      ? "denied"
+      : "unreachable";
   }
 }
 
 /**
- * How many assistants the server assigned to this device. The server sends
- * `assistants.assigned` right after `signin.granted`; a ping after it makes
- * sure it has arrived. None means the set-up has not made the default one.
+ * Listens for `assistants.assigned` from now on. Start it before a sign-in can
+ * begin, so the message is never missed. The server sends it right after
+ * `signin.granted`. None means the set-up has not made the default assistant.
  */
-export async function countAssignedAssistants(bridge: Bridge): Promise<number> {
+export function trackAssignedAssistants(bridge: Bridge) {
   let count = 0;
   const stop = bridge.on("assistants.assigned", (body) => {
     count = body.assistants.length;
   });
-  try {
-    await bridge.request("health.ping", {});
-  } finally {
-    stop();
-  }
-  return count;
+  return { count: () => count, stop };
 }
 
 /**
