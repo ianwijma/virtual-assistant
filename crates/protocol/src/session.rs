@@ -175,6 +175,30 @@ impl Message for ConnectFailed {
     const TYPE: &'static str = "session.connect_failed";
 }
 
+/// Between the UI and its own core, never sent to the server: where the page
+/// is, such as a step of the first set-up. The UI sends it when the place
+/// changes, and the core keeps it in the page's temporary storage. After a
+/// reload the core sends the kept one to the UI first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PageLocation {
+    /// The place, in the UI's own words, for example `setup/ai_provider`.
+    pub location: String,
+}
+
+impl Message for PageLocation {
+    const TYPE: &'static str = "session.page_location";
+}
+
+/// UI to its own core, never sent to the server: forget the sign-in. The core
+/// clears the page's temporary storage: the credential and the page location.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ForgetSignIn {}
+
+impl Message for ForgetSignIn {
+    const TYPE: &'static str = "session.forget_sign_in";
+}
+
 /// Device to server: what the device can do has changed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct CapabilitiesChanged {

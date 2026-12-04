@@ -39,3 +39,35 @@ pub struct PersonInvited {
 impl Message for PersonInvited {
     const TYPE: &'static str = "people.invited";
 }
+
+/// Device to server: the people of the household, for an admin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListPeople {}
+
+impl Message for ListPeople {
+    const TYPE: &'static str = "people.list";
+}
+
+/// One person of the household, as an admin sees them in the list.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ListedPerson {
+    /// The id of the person.
+    pub person: PersonId,
+    /// The email address of the person.
+    pub email: String,
+    /// What the person may do.
+    pub role: Role,
+}
+
+/// Server to device: the people of the household who are not removed. Answers
+/// `people.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PeopleListed {
+    /// The people, oldest first.
+    pub people: Vec<ListedPerson>,
+}
+
+impl Message for PeopleListed {
+    const TYPE: &'static str = "people.listed";
+}
