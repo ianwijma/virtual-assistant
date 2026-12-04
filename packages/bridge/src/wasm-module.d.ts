@@ -5,7 +5,11 @@
 declare module "#heem-bridge-wasm" {
   export default function init(): Promise<unknown>;
   export class WasmBridge {
-    constructor(onMessage: (text: string) => void);
+    constructor(
+      onMessage: (text: string) => void,
+      tabText: string | null,
+      saveTab: (text: string) => void,
+    );
     send(text: string): Promise<void>;
   }
 }
