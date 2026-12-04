@@ -57,8 +57,8 @@ state of the screen, and every visit loads from the server.
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
-  browser's device. Its place on the screen is shown to the owner before
-  it counts as approved.
+  browser's device. Its place is a plain "Sign out" button with an icon
+  at the foot of the side bar, bottom left (decision 1089).
 - **How the page tells its core.** The UI tells its core where the page is
   with `session.page_location { location }`, and clears the sign-in with
   `session.forget_sign_in`. Both stay between the page and its core and
@@ -245,10 +245,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Where does the sign-out sit on the admin panel's screens? To be shown
-  to the owner as a picture.
-
-### To confirm
-
-- Reading: where the credential is kept (the tab's temporary storage) and
-  how long a sign-in lasts (until sign-out), as written above.
+None at the moment.

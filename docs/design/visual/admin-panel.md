@@ -14,7 +14,8 @@ Status: agreed.
   device,** which the server checks. See [protocol](../technical/server/protocol.md).
 - **The layout follows Apple's Settings, in three columns.** The first is
   a narrow glass side bar with the search field and the destinations,
-  each with an icon. The second is a plain list of what the chosen
+  each with an icon. At its foot, bottom left, sits a plain "Sign out"
+  button with an icon. The second is a plain list of what the chosen
   destination holds, such as the assistants, with a way to add one at
   its bottom. The third is the page of the chosen item, with its path
   above it. Every step stays in view. This is "Three columns, calmer" on
