@@ -77,6 +77,91 @@ export async function confirmCode(bridge: Bridge, email: string, code: string) {
   throw new Error(REFUSED_LINES[reason ?? ""] ?? "That code was refused.");
 }
 
+/** A simple name for this browser, from its user agent. */
+export function browserName(userAgent: string): string {
+  if (/Edg\//.test(userAgent)) return "Edge";
+  if (/Firefox\//.test(userAgent)) return "Firefox";
+  if (/Chrome\/|Chromium\//.test(userAgent)) return "Chrome";
+  if (/Safari\//.test(userAgent)) return "Safari";
+  return "Browser";
+}
+
+/**
+ * Registers this browser as the admin's personal device, after the code was
+ * accepted. Gives the id of the device. Rejects when it is not granted.
+ */
+export async function registerBrowser(
+  bridge: Bridge,
+  userAgent: string,
+): Promise<string> {
+  const answer = await bridge.request("signin.register", {
+    kind: "personal",
+    name: browserName(userAgent),
+    capabilities: { screen: true, text_input: true },
+  });
+  if (answer.type !== "signin.granted") {
+    throw new Error("This browser could not be signed in.");
+  }
+  return (answer.body as { device: string }).device;
+}
+
+/** The names of the set-up steps, in order, as the page location uses them. */
+export const SETUP_STEP_NAMES = [
+  "welcome",
+  "mail_account",
+  "email",
+  "household",
+  "ai_provider",
+  "speech",
+];
+
+/** The step a page location names, if it is a set-up step. */
+export function setupStepOf(location: string): number | undefined {
+  if (!location.startsWith("setup/")) return undefined;
+  const index = SETUP_STEP_NAMES.indexOf(location.slice("setup/".length));
+  return index < 0 ? undefined : index;
+}
+
+/** What the panel needs to open the frame. */
+export type Opened = {
+  householdName: string;
+  /** This browser's own device; absent on the mock. */
+  device?: string;
+  /** What the set-up learned; only right after the set-up. */
+  household?: Household;
+};
+
+/** Tells the core where the page is, so a reload can come back to it. */
+export function keepPageLocation(bridge: Bridge, location: string) {
+  bridge.send("session.page_location", { location });
+}
+
+/**
+ * Signs this browser out: the server removes the device, then the core forgets
+ * the sign-in. The caller reloads the page afterwards.
+ */
+export async function signOut(bridge: Bridge, device: string) {
+  try {
+    await bridge.request("devices.revoke", { device });
+  } catch {
+    // The connection ended: the server closed it after removing the device.
+  }
+  bridge.send("session.forget_sign_in", {});
+}
+
+/** The people of the household, from the server. */
+export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
+  const answer = await bridge.request("people.list", {});
+  const body = answer.body as {
+    people?: { person: string; email: string; role: string }[];
+  };
+  return (body.people ?? []).map((one) => ({
+    name: one.email.split("@")[0] ?? one.email,
+    email: one.email,
+    role: one.role === "admin" ? "Admin" : "Member",
+  }));
+}
+
 /** Saves the household's name. */
 export async function saveHousehold(bridge: Bridge, householdName: string) {
   const answer = await bridge.request("setup.household", {
@@ -177,8 +262,9 @@ export async function saveAiProviderOnServer(
 export type Person = {
   name: string;
   email: string;
-  role: "Admin";
-  assistantName: string;
+  role: "Admin" | "Member";
+  /** Only known right after the set-up; the server does not list it. */
+  assistantName?: string;
 };
 
 /** The people of the household. After the set-up that is the first admin. */

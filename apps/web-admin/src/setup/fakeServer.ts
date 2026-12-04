@@ -35,6 +35,13 @@ export function createFakeServerTransport(): Transport {
         if (body.code === RIGHT_CODE) send("signin.accepted", {}, sent.id);
         else send("signin.refused", { reason: "wrong" }, sent.id);
         break;
+      case "signin.register":
+        send(
+          "signin.granted",
+          { credential: "mock-credential", device: "mock-device" },
+          sent.id,
+        );
+        break;
       case "setup.household":
         send("setup.saved", {}, sent.id);
         break;

@@ -21,7 +21,11 @@ import { type AssistantInterface, DEFAULT_ASSISTANT_NAME } from "./assistants";
 import {
   confirmCode,
   type Household,
+  keepPageLocation,
+  type Opened,
+  registerBrowser,
   requestCode,
+  SETUP_STEP_NAMES,
   saveAiProvider,
   saveAiProviderOnServer,
   saveHousehold,
@@ -82,15 +86,24 @@ function useAction() {
 export function SetupScreen(props: {
   bridge: Bridge;
   assistants: AssistantInterface;
-  onDone: (household: Household) => void;
+  onDone: (opened: Opened) => void;
+  /** After a reload: the step to go on at, with what the server knows. */
+  resume?: { step: number; householdName: string; device: string };
 }) {
-  const { bridge, assistants, onDone } = props;
-  const [step, setStep] = useState(0);
+  const { bridge, assistants, onDone, resume } = props;
+  const [step, setStep] = useState(resume?.step ?? 0);
   const [needed, setNeeded] = useState(false);
   const [language, setLanguage] = useState("en");
   const [adminEmail, setAdminEmail] = useState("");
-  const [householdName, setHouseholdName] = useState("");
+  const [householdName, setHouseholdName] = useState(
+    resume?.householdName ?? "",
+  );
   const [household, setHousehold] = useState<Household | undefined>();
+  const [device, setDevice] = useState<string | undefined>(resume?.device);
+
+  useEffect(() => {
+    keepPageLocation(bridge, `setup/${SETUP_STEP_NAMES[step]}`);
+  }, [bridge, step]);
   const [provider, setProvider] = useState(DEFAULT_PROVIDER);
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -104,7 +117,9 @@ export function SetupScreen(props: {
   }, [bridge]);
 
   const next = () => setStep((now) => now + 1);
-  const back = () => setStep((now) => now - 1);
+  // After a reload the earlier steps are done on the server: no way back to them.
+  const back =
+    resume && step <= resume.step ? undefined : () => setStep((now) => now - 1);
 
   if (step === 0) {
     return (
@@ -137,8 +152,9 @@ export function SetupScreen(props: {
       <SignInPane
         bridge={bridge}
         onBack={back}
-        onContinue={(email) => {
+        onContinue={(email, ownDevice) => {
           setAdminEmail(email);
+          setDevice(ownDevice);
           next();
         }}
       />
@@ -190,7 +206,12 @@ export function SetupScreen(props: {
     <SpeechPane
       onBack={back}
       onContinue={() => {
-        if (household) onDone(household);
+        // After a reload the learned values are gone: the server has them.
+        onDone({
+          householdName: household?.householdName ?? (householdName || "Heem"),
+          device,
+          household,
+        });
       }}
     />
   );
@@ -217,7 +238,7 @@ function Figure() {
 
 function MailPane(props: {
   bridge: Bridge;
-  onBack: () => void;
+  onBack?: () => void;
   onContinue: () => void;
 }) {
   const [host, setHost] = useState("");
@@ -299,8 +320,8 @@ function MailPane(props: {
 
 function SignInPane(props: {
   bridge: Bridge;
-  onBack: () => void;
-  onContinue: (email: string) => void;
+  onBack?: () => void;
+  onContinue: (email: string, device: string) => void;
 }) {
   const [email, setEmail] = useState("");
   // The address the code was mailed to; the code step uses this, not the field.
@@ -318,7 +339,8 @@ function SignInPane(props: {
     action.run(async () => {
       if (sentTo === undefined) return;
       await confirmCode(props.bridge, sentTo, code);
-      props.onContinue(sentTo);
+      const device = await registerBrowser(props.bridge, navigator.userAgent);
+      props.onContinue(sentTo, device);
     });
 
   return (
@@ -378,7 +400,7 @@ function HouseholdPane(props: {
   bridge: Bridge;
   name: string;
   onNameChange: (name: string) => void;
-  onBack: () => void;
+  onBack?: () => void;
   onContinue: () => void;
 }) {
   const action = useAction();
@@ -416,7 +438,7 @@ function ProviderPane(props: {
   onProviderChange: (provider: string) => void;
   onModelChange: (model: string) => void;
   onApiKeyChange: (apiKey: string) => void;
-  onBack: () => void;
+  onBack?: () => void;
   onContinue: (
     providerName: string,
     modelName: string,
@@ -477,7 +499,7 @@ function ProviderPane(props: {
   );
 }
 
-function SpeechPane(props: { onBack: () => void; onContinue: () => void }) {
+function SpeechPane(props: { onBack?: () => void; onContinue: () => void }) {
   return (
     <SetupPane
       step={5}

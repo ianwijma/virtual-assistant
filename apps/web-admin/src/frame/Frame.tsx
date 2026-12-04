@@ -5,8 +5,10 @@ import {
   Microphone,
   Plus,
   Robot,
+  SignOut as SignOutIcon,
   Users,
 } from "@heem/assets/icons";
+import type { Bridge } from "@heem/bridge";
 import {
   Avatar,
   Backdrop,
@@ -21,7 +23,14 @@ import {
   Search,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
-import { type Household, peopleOf } from "../setup/firstRun";
+import {
+  keepPageLocation,
+  listPeopleOnServer,
+  type Opened,
+  type Person,
+  peopleOf,
+  signOut,
+} from "../setup/firstRun";
 
 const DESTINATIONS = [
   { name: "People", icon: Users, summary: "The people of your household." },
@@ -55,13 +64,47 @@ function useMedia(queryText: string) {
 }
 
 /** The admin panel: three columns, "Three columns, calmer". Only People has content. */
-export function Frame(props: { household: Household }) {
-  const people = peopleOf(props.household);
+export function Frame(props: { bridge: Bridge; opened: Opened }) {
+  const { bridge, opened } = props;
+  const onServer = import.meta.env.VITE_HEEM_SERVER === "1";
+  const [people, setPeople] = useState<Person[]>(() =>
+    opened.household ? peopleOf(opened.household) : [],
+  );
+  const [signingOut, setSigningOut] = useState(false);
   const phone = useMedia(PHONE_QUERY);
   const narrow = useMedia(NARROW_QUERY);
   const [destination, setDestination] = useState("People");
   // The first admin is chosen on arrival.
   const [chosen, setChosen] = useState<string | undefined>(people[0]?.email);
+
+  useEffect(() => {
+    if (destination === "People") keepPageLocation(bridge, "people");
+  }, [bridge, destination]);
+
+  // The real server lists the people; the mock keeps what the set-up learned.
+  useEffect(() => {
+    if (!onServer) return;
+    let current = true;
+    listPeopleOnServer(bridge).then((listed) => {
+      if (!current) return;
+      setPeople(listed);
+      setChosen((now) => now ?? listed[0]?.email);
+    });
+    return () => {
+      current = false;
+    };
+  }, [bridge, onServer]);
+
+  // Only a signed-in browser of the real server has a device to remove.
+  const signOutControl =
+    onServer && opened.device !== undefined
+      ? () => {
+          setSigningOut(true);
+          signOut(bridge, opened.device as string).then(() =>
+            window.location.reload(),
+          );
+        }
+      : undefined;
   // On a phone one level shows at a time. Arrival shows the People list.
   const [level, setLevel] = useState<"destinations" | "list" | "page">("list");
   const person = people.find((one) => one.email === chosen);
@@ -97,6 +140,17 @@ export function Frame(props: { household: Household }) {
               }}
             />
           ))}
+          {signOutControl ? (
+            <RoundButton
+              size="small"
+              aria-label="Sign out"
+              title="Sign out"
+              className="mt-auto"
+              disabled={signingOut}
+              icon={<Icon icon={SignOutIcon} />}
+              onClick={signOutControl}
+            />
+          ) : null}
         </Glass>
       ) : showDestinations ? (
         <Glass className="flex flex-col gap-3 overflow-y-auto p-3">
@@ -116,6 +170,17 @@ export function Frame(props: { household: Household }) {
               />
             ))}
           </List>
+          {signOutControl ? (
+            <Button
+              kind="quiet"
+              icon={<SignOutIcon />}
+              className="mt-auto self-start"
+              disabled={signingOut}
+              onClick={signOutControl}
+            >
+              Sign out
+            </Button>
+          ) : null}
         </Glass>
       ) : null}
       <div
@@ -177,10 +242,12 @@ export function Frame(props: { household: Household }) {
             <List kind="inset">
               <Row title="Email" description={person.email} />
               <Row title="Role" description={person.role} />
-              <Row
-                title="Default assistant"
-                description={person.assistantName}
-              />
+              {person.assistantName ? (
+                <Row
+                  title="Default assistant"
+                  description={person.assistantName}
+                />
+              ) : null}
             </List>
           </>
         ) : (
