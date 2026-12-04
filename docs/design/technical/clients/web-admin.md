@@ -30,14 +30,44 @@ fulfils "a screen for every setting".
 
 ## What it keeps in the browser
 
-The admin panel keeps no data in the browser. Its Rust layer holds the
-protocol, the message interface and the state of the screen, and every
-visit loads from the server.
+The admin panel keeps no household data and no system setting in the
+browser. Its Rust layer holds the protocol, the message interface and the
+state of the screen, and every visit loads from the server.
 
 - **The browser keeps only preferences of the page itself,** such as the
   accent colour and light or dark. It may also keep the profile photo of
   the signed-in person.
-- **No setting of the system is stored in the browser.**
+- **Session-related things may be kept in temporary storage** (decision
+  748, widened). The core in the browser has temporary storage that lives
+  as long as the tab's session, the browser's session storage. The page
+  holds it for the core, which runs in a worker, and hands it to the core
+  through the storage port. It holds session-related things only: the
+  panel's credential, and where the page was, for example the step of the
+  first set-up. The server keeps nothing extra for this: no cookie and no
+  set-up progress.
+- **No household data and no setting of the system is stored in the
+  browser.**
+
+### Signing in and out
+
+- **A sign-in lasts until sign-out.** The credential does not expire on
+  the server. It ends at sign-out or when the device is removed. In the
+  browser it lives in the tab's temporary storage, so closing the tab also
+  loses it.
+- **Each signed-in browser is a personal device** in the devices list,
+  named after the browser, so it can be removed.
+- **A sign-out in the panel** clears the stored sign-in and removes that
+  browser's device. Its place on the screen is shown to the owner before
+  it counts as approved.
+- **How the page tells its core.** The UI tells its core where the page is
+  with `session.page_location { location }`, and clears the sign-in with
+  `session.forget_sign_in`. Both stay between the page and its core and
+  never go to the server.
+- **After a reload during the first set-up,** the server sends
+  `setup.needed` to the returning admin while the default household
+  assistant does not exist yet, so the page can return to its step.
+- **The People page** loads the people from the server with `people.list`
+  and `people.listed`.
 
 ## Who uses it
 
@@ -215,22 +245,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Where does the admin panel keep its credential? It is a device of the
-  server, but it stores nothing in the browser.
-  Suggested answer: in a sign-in cookie that the server sets and the
-  page's script cannot read; after a reload the server recognises the
-  browser and tells a signed-in admin how far the first set-up got, so
-  every page survives a reload.
-- Does a sign-in cookie fit decision 748, "the admin panel keeps no data
-  in the browser"?
-  Suggested answer: yes; a credential the page's script cannot read is
-  not data or a setting of the system.
-- How long does a sign-in to the admin panel last?
-  Suggested answer: 30 days from the last visit; removing the device
-  ends it at once.
-- Is each signed-in browser a device in the devices list?
-  Suggested answer: yes, a personal device named after the browser, so
-  it can be removed.
-- Is there a sign-out in the admin panel?
-  Suggested answer: yes; it clears the cookie and removes that browser's
-  device.
+- Where does the sign-out sit on the admin panel's screens? To be shown
+  to the owner as a picture.
+
+### To confirm
+
+- Reading: where the credential is kept (the tab's temporary storage) and
+  how long a sign-in lasts (until sign-out), as written above.

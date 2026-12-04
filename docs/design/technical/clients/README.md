@@ -218,7 +218,9 @@ what holds the UI.
   inside Tauri. In the admin panel it runs as WebAssembly in the page, so
   the browser build of the core is part of the first release. See
   [the Rust core in a browser](../../../reference/core-in-the-browser.md).
-  The admin panel keeps no data in the browser. Through it the first
+  The admin panel keeps no household data or system setting in the
+  browser, only session-related things in the tab's temporary storage.
+  Through it the first
   release proves that the core builds and runs in a browser.
 - **The lowest version of Android the app supports is 13.** Amazon Fire
   tablets are not supported.
