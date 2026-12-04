@@ -73,7 +73,9 @@ state of the screen, and every visit loads from the server.
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
-  own settings live in the admin panel at first (decisions 69 and 1094).
+  own settings live in the admin panel at first (decisions 69, 1094 and
+  1095). The list of what a member may not create or delete is drawn up
+  when the package "Admin pages: a member's own things" is built.
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -265,9 +267,4 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Reading: a member's pages are the admin pages, filtered to their own
-  things, with some actions not offered, mostly so that a member can
-  configure their own things, for example create their own assistant. The
-  dictated "agent" and the unclear word were read as "assistant" and "a
-  second assistant"; which things a member may not create or delete is
-  not listed yet and is decided when the package is built.
+None at the moment.
