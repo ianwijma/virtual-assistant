@@ -29,6 +29,9 @@ Status: draft. Only the outline is decided.
   the machine dies, and anyone with access to the server has access to
   everything else anyway. The file sits in the server's data folder, see
   [the server](README.md#where-it-keeps-its-files).
+- **An AI provider's API key reaches the vault in the first set-up.**
+  `setup.ai_provider` carries the key, and the server stores it in the
+  vault. This is built in M1, the joined path.
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.
@@ -49,9 +52,3 @@ without sealed data.
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy. The earlier answers on this are decisions 122 to 139.
-- How does the AI provider's API key reach the server in the first
-  set-up? Today `setup.ai_provider` carries the assistant's name,
-  language, provider and model but no key, so the key must be put into
-  the vault file by hand.
-  Suggested answer: `setup.ai_provider` carries the key and the server
-  stores it in the vault.
