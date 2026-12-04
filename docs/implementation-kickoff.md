@@ -614,6 +614,15 @@ and settings, Composed components: tools. Part of stage 4.
 Using $delegate, finish only the work package "Admin pages: features" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Admin pages: a member's own things
+
+Start when: these are merged: M1 The joined path, S6 Admin panel, Composed
+components: frames and settings, Composed components: tools. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Admin pages: a member's own things" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Wallpapers
 
 Start when: these are merged: Settings and audit log. Part of stage 5.

@@ -62,6 +62,8 @@ state of the screen, and every visit loads from the server.
   panel tells a person who is not an admin "Only an admin can sign in to
   the admin panel." and removes the browser's device again. This is a
   stand-in that goes before the first release (decisions 1090 and 1091).
+  The package "Admin pages: a member's own things" (Stage 4) builds the
+  member's pages and removes the stand-in (decision 1092).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -253,11 +255,7 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- No work package builds the pages where a member who is not an admin
-  manages their own things in the admin panel (own profile, own devices,
-  own assistant, own settings), though the design gives every member a
-  sign-in and the owner wants it before the first release. Which package
-  builds it?
-  Suggested answer: a new package in Stage 5, "Admin panel: a member's
-  own pages", which also removes the stand-in refusal of M1; its screens
-  are designed first.
+- Who designs the screens of a member's own pages in the admin panel, and
+  when?
+  Suggested answer: a design thread of its own before the building thread
+  starts, in the way the other screens were designed.

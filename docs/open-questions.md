@@ -163,14 +163,10 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
-19. No work package builds the pages where a member who is not an admin
-    manages their own things in the admin panel (own profile, own
-    devices, own assistant, own settings), though the design gives every
-    member a sign-in and the owner wants it before the first release.
-    Which package builds it?
-    Suggested answer: a new package in Stage 5, "Admin panel: a member's
-    own pages", which also removes the stand-in refusal of M1; its
-    screens are designed first.
+19. Who designs the screens of a member's own pages in the admin panel,
+    and when?
+    Suggested answer: a design thread of its own before the building
+    thread starts, in the way the other screens were designed.
     (from M1 The joined path) [web admin]
 
 ## 1. Now
