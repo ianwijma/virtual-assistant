@@ -47,6 +47,15 @@ jobs:
       - name: Fetch Rust dependencies (fails on a stale Cargo.lock)
         run: cargo fetch --locked
 
+      # sherpa-onnx-sys downloads its native libraries into
+      # target/sherpa-onnx-prebuilt. rust-cache drops the library files but
+      # keeps the directory and the build script's output, and the build script
+      # skips the download when the directory exists. Remove both.
+      - name: Forget the cached sherpa-onnx build
+        run: |
+          cargo clean -p sherpa-onnx-sys
+          rm -rf target/sherpa-onnx-prebuilt
+
       - name: Install TypeScript dependencies
         run: just install
 
