@@ -121,6 +121,13 @@ export async function saveAiProvider(
   };
 }
 
+// One line for each reason the server refuses the AI provider.
+const PROVIDER_REFUSED_LINES: Record<string, string> = {
+  provider_not_supported:
+    "The server cannot use this provider yet. Choose OpenRouter.",
+  admin_not_signed_in: "Confirm your email first.",
+};
+
 /**
  * Saves the AI provider on the real server with `setup.ai_provider`. The
  * server makes the default assistant. Rejects with one line when it refuses.
@@ -128,17 +135,23 @@ export async function saveAiProvider(
 export async function saveAiProviderOnServer(
   bridge: Bridge,
   learned: Parameters<typeof saveAiProvider>[1],
+  apiKey: string,
 ): Promise<Household> {
   const answer = await bridge.request("setup.ai_provider", {
     assistant_name: learned.assistantName,
     language: learned.language,
     provider_name: learned.providerName,
     model_name: learned.modelName,
+    api_key: apiKey,
   });
   if (answer.type === "setup.refused") {
-    const { detail } = answer.body as { reason: string; detail?: string };
+    const { reason, detail } = answer.body as {
+      reason: string;
+      detail?: string;
+    };
     throw new Error(
-      `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,
+      PROVIDER_REFUSED_LINES[reason] ??
+        `The AI provider was not accepted${detail ? `: ${detail}` : "."}`,
     );
   }
   return {

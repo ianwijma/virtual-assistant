@@ -87,6 +87,7 @@ export function SetupScreen(props: {
   const [household, setHousehold] = useState<Household | undefined>();
   const [provider, setProvider] = useState("claude_code");
   const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -153,10 +154,12 @@ export function SetupScreen(props: {
       <ProviderPane
         provider={provider}
         model={model}
+        apiKey={apiKey}
         onProviderChange={setProvider}
         onModelChange={setModel}
+        onApiKeyChange={setApiKey}
         onBack={back}
-        onContinue={async (providerName, modelName) => {
+        onContinue={async (providerName, modelName, key) => {
           const learned = {
             householdName: householdName || "Heem",
             adminEmail,
@@ -169,7 +172,7 @@ export function SetupScreen(props: {
           // AI provider. The mock stands in for it with the fake interface.
           setHousehold(
             import.meta.env.VITE_HEEM_SERVER === "1"
-              ? await saveAiProviderOnServer(bridge, learned)
+              ? await saveAiProviderOnServer(bridge, learned, key)
               : await saveAiProvider(assistants, learned),
           );
           next();
@@ -403,12 +406,18 @@ function HouseholdPane(props: {
 function ProviderPane(props: {
   provider: string;
   model: string;
+  apiKey: string;
   onProviderChange: (provider: string) => void;
   onModelChange: (model: string) => void;
+  onApiKeyChange: (apiKey: string) => void;
   onBack: () => void;
-  onContinue: (providerName: string, modelName: string) => Promise<void>;
+  onContinue: (
+    providerName: string,
+    modelName: string,
+    apiKey: string,
+  ) => Promise<void>;
 }) {
-  const { provider, model } = props;
+  const { provider, model, apiKey } = props;
   const action = useAction();
 
   const choose = props.onProviderChange;
@@ -424,7 +433,9 @@ function ProviderPane(props: {
       onBack={props.onBack}
       waiting={action.busy}
       onContinue={() =>
-        action.run(() => props.onContinue(provider, model.trim()))
+        action.run(() =>
+          props.onContinue(provider, model.trim(), apiKey.trim()),
+        )
       }
     >
       <RadioGroup value={provider} onValueChange={choose}>
@@ -433,6 +444,12 @@ function ProviderPane(props: {
         ))}
       </RadioGroup>
       <Field label="Model" value={model} onValueChange={props.onModelChange} />
+      <Field
+        label="API key"
+        type="password"
+        value={apiKey}
+        onValueChange={props.onApiKeyChange}
+      />
       {subscription ? (
         <Banner kind="warning">
           Using one subscription for the whole household may get the account
