@@ -35,6 +35,12 @@ impl AiProviders {
         self.inserted.lock().unwrap().insert(name.into(), provider);
     }
 
+    /// Whether a name is a provider this server can serve: OpenRouter, or one
+    /// put in with [`AiProviders::insert`].
+    pub fn is_supported(&self, name: &str) -> bool {
+        name == OPENROUTER || self.inserted.lock().unwrap().contains_key(name)
+    }
+
     /// The provider for a name. `None` when there is none, or when OpenRouter has
     /// no key in the vault yet.
     pub fn get(&self, name: &str) -> Option<Arc<dyn AiProvider>> {

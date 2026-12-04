@@ -17,9 +17,10 @@ use heem_core::fakes::ScriptedAiProvider;
 use heem_core::ports::ai::{AiEvent, ChatRole, StopReason, ToolCall};
 use heem_core::ports::network::Network;
 use heem_protocol::assistants::AssistantsAssigned;
-use heem_protocol::setup::{SetupNeeded, SetupSaved};
+use heem_protocol::setup::{SetupNeeded, SetupRefused, SetupRefusedReason, SetupSaved};
 use heem_protocol::signin::{CodeSent, Granted, SignInAccepted};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
+use heem_server::conversation::OPENROUTER_VAULT_SECRET_NAME;
 use heem_server::{ServerConfig, start};
 use network::TlsNetwork;
 use serde_json::json;
@@ -107,6 +108,21 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             }),
         )
         .await;
+    // Before the first admin confirmed a code, the AI provider is refused.
+    let early: SetupRefused = panel
+        .ask(
+            "setup.ai_provider",
+            json!({
+                "assistant_name": "Heem",
+                "language": "en",
+                "provider_name": "openrouter",
+                "model_name": "test-model",
+                "api_key": "sk-test-key",
+            }),
+        )
+        .await;
+    assert_eq!(early.reason, SetupRefusedReason::AdminNotSignedIn);
+    assert_eq!(server.state.vault.get(OPENROUTER_VAULT_SECRET_NAME), None);
     let email = "admin@example.org";
     let _: CodeSent = panel.ask("signin.email", json!({ "email": email })).await;
     wait_for_mail(&sink, email, 0).await;
@@ -120,6 +136,20 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
             json!({ "household_name": "The Joneses" }),
         )
         .await;
+    // An unsupported provider is refused.
+    let refused: SetupRefused = panel
+        .ask(
+            "setup.ai_provider",
+            json!({
+                "assistant_name": "Heem",
+                "language": "en",
+                "provider_name": "nowhere",
+                "model_name": "test-model",
+                "api_key": "sk-test-key",
+            }),
+        )
+        .await;
+    assert_eq!(refused.reason, SetupRefusedReason::ProviderNotSupported);
     let _: SetupSaved = panel
         .ask(
             "setup.ai_provider",
@@ -128,9 +158,18 @@ async fn the_panel_sets_the_server_up_and_the_desktop_chats() {
                 "language": "en",
                 "provider_name": "openrouter",
                 "model_name": "test-model",
+                "api_key": "sk-test-key",
             }),
         )
         .await;
+    assert_eq!(
+        server
+            .state
+            .vault
+            .get(OPENROUTER_VAULT_SECRET_NAME)
+            .as_deref(),
+        Some("sk-test-key")
+    );
 
     // 3. A scripted model stands in for OpenRouter.
     let provider = Arc::new(ScriptedAiProvider::new(vec![

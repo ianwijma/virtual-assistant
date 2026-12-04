@@ -34,7 +34,7 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::registry::{Command, ConnectionId, ConnectionSink};
 use crate::bootstrap::AppState;
-use crate::conversation::TurnOrigin;
+use crate::conversation::{OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
@@ -707,9 +707,47 @@ impl Session {
     ) -> Result<(), PortError> {
         let lock = self.state.write_lock.clone();
         let _held = lock.lock().await;
+        // The first admin of this set-up must have confirmed a code on this
+        // connection first; after that only an admin may set up.
+        if !self.state.identity.has_admin()? {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::AdminNotSignedIn,
+                    detail: None,
+                },
+            );
+            return Ok(());
+        }
         if !self.setup_open().await? {
             self.refuse_setup(re);
             return Ok(());
+        }
+        if !self
+            .state
+            .conversations
+            .providers()
+            .is_supported(&provider.provider_name)
+        {
+            self.reply(
+                re,
+                &SetupRefused {
+                    reason: SetupRefusedReason::ProviderNotSupported,
+                    detail: Some(format!(
+                        "the provider {} is not supported",
+                        provider.provider_name
+                    )),
+                },
+            );
+            return Ok(());
+        }
+        // The key is stored before the reply. An empty key stores nothing: the
+        // key can come later.
+        if !provider.api_key.is_empty() {
+            self.state
+                .vault
+                .set(OPENROUTER_VAULT_SECRET_NAME, &provider.api_key)
+                .map_err(|e| PortError::other(e.to_string()))?;
         }
         make_default_assistant(
             &self.state.assistants,
