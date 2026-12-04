@@ -110,6 +110,7 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
             match &server.credential {
                 Some(credential) => core.with_credential(
                     connection_url(&server.address),
+                    server.pin.clone(),
                     Credential(credential.clone()),
                 ),
                 None => core,
@@ -117,6 +118,11 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         }
         None => RelayCore::waiting(network.clone()),
     };
+    // A credential goes only with the key it was granted under.
+    let core = core.with_connection_key({
+        let pinned = pinned.clone();
+        move || pinned.pinned()
+    });
 
     // The page chose a server: pin its key (none: trust the first connection).
     core.on_connect({
@@ -130,9 +136,13 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
                 connect.server_key_fingerprint.clone(),
             );
             pinned.set_pinned(pin.clone());
+            // The one stored server is replaced by another address or key:
+            // its credential goes with it.
+            if server.address != connect.address || server.pin != pin {
+                server.credential = None;
+            }
             server.address = connect.address.clone();
             server.pin = pin;
-            server.credential = None;
         }
     });
     // The server granted a credential: keep it with the address and the pin.

@@ -33,6 +33,10 @@ impl<T: Fn(&Connect) + SendOutsideWasm + SyncOutsideWasm + 'static> ConnectHook 
 pub trait CredentialHook: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static {}
 impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> CredentialHook for T {}
 
+/// Gives the verified key fingerprint of the connection the network made last.
+pub trait KeyHook: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static {}
+impl<T: Fn() -> Option<String> + SendOutsideWasm + SyncOutsideWasm + 'static> KeyHook for T {}
+
 #[derive(Default)]
 struct State {
     /// The open connection, once the hello is sent and the queue is flushed.
@@ -53,10 +57,12 @@ struct State {
     wire_ids: MessageIds,
     /// The UI's id for each wire id the relay sent.
     ui_ids: HashMap<MessageId, MessageId>,
-    /// The credential of each server (by its `wss` URL), for a later hello to
-    /// that same server. The relay cannot see the server's key, so the
-    /// binding is to the address only; the host's pinned network checks the key.
-    credentials: HashMap<String, Credential>,
+    /// The credential of each server (by its `wss` URL) with the key
+    /// fingerprint it was granted under, for a later hello to that same
+    /// server. It is sent only when the connection's verified key is that one.
+    credentials: HashMap<String, (Option<String>, Credential)>,
+    /// The verified key of the connection just made. None: the host gives none.
+    connection_key: Option<Arc<dyn KeyHook>>,
     on_connect: Option<Arc<dyn ConnectHook>>,
     on_credential: Option<Arc<dyn CredentialHook>>,
 }
@@ -115,13 +121,33 @@ impl RelayCore {
     }
 
     /// Start with a credential the host kept for the server at `address` (a
-    /// `wss` URL), so a hello to that server carries it. A hello to any other
-    /// server does not.
-    pub fn with_credential(self, address: impl Into<String>, credential: Credential) -> Self {
+    /// `wss` URL) under the key fingerprint `pin`, so a hello to that server
+    /// carries it when its verified key is `pin`. A hello to any other server,
+    /// or to that address with another key, does not.
+    pub fn with_credential(
+        self,
+        address: impl Into<String>,
+        pin: Option<String>,
+        credential: Credential,
+    ) -> Self {
         lock(&self.state)
             .credentials
-            .insert(address.into(), credential);
+            .insert(address.into(), (pin, credential));
         self
+    }
+
+    /// Give the relay the verified key fingerprint of the connection the
+    /// network made last (for the pinned network: its `pinned()`). Without it
+    /// the key is taken as none.
+    pub fn with_connection_key(self, key: impl KeyHook) -> Self {
+        lock(&self.state).connection_key = Some(Arc::new(key));
+        self
+    }
+
+    /// The verified key of the connection just made.
+    fn verified_key(&self) -> Option<String> {
+        let hook = lock(&self.state).connection_key.clone();
+        hook.and_then(|hook| hook())
     }
 
     /// Call `hook` with the UI's `session.connect`, before the relay connects.
@@ -220,7 +246,18 @@ impl RelayCore {
             }
             state.ui_ids.clear();
         }
-        let connection = match self.network.connect(url).await {
+        // A dial that stalls must not block the next `session.connect`: race
+        // it, and drop it when the UI asks for another server. (No timeout:
+        // the crate has no runtime clock for the browser build.)
+        let dialed = {
+            let dial = std::pin::pin!(self.network.connect(url));
+            match select(dial, inbox.next()).await {
+                Either::Left((dialed, _)) => dialed,
+                Either::Right((Some(request), _)) => return Some(self.accept(request)),
+                Either::Right((None, _)) => return None,
+            }
+        };
+        let connection = match dialed {
             Ok(connection) => connection,
             Err(error) => {
                 self.connect_failed(ui, connect_id, attempt, error.to_string());
@@ -229,6 +266,7 @@ impl RelayCore {
         };
         let connection: Arc<dyn Connection> = Arc::from(connection);
         let mut incoming = connection.incoming();
+        let key = self.verified_key();
 
         let hello = {
             let mut state = lock(&self.state);
@@ -239,8 +277,12 @@ impl RelayCore {
                     &Hello {
                         version: PROTOCOL_VERSION,
                         app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                        // Only the credential of this very server.
-                        credential: state.credentials.get(url).cloned(),
+                        // Only the credential of this very server and key.
+                        credential: state
+                            .credentials
+                            .get(url)
+                            .filter(|(pin, _)| *pin == key)
+                            .map(|(_, credential)| credential.clone()),
                         capabilities: Capabilities {
                             screen: true,
                             text_input: true,
@@ -327,11 +369,12 @@ impl RelayCore {
                 continue;
             };
             if let Some(Ok(granted)) = envelope.decode::<Granted>() {
+                let key = self.verified_key();
                 let hook = {
                     let mut state = lock(&self.state);
                     state
                         .credentials
-                        .insert(url.to_owned(), granted.credential.clone());
+                        .insert(url.to_owned(), (key, granted.credential.clone()));
                     state.on_credential.clone()
                 };
                 if let Some(hook) = hook {
@@ -543,10 +586,11 @@ mod tests {
     #[test]
     fn a_waiting_relay_connects_on_session_connect_and_tells_the_host() {
         let network = Arc::new(FakeNetwork::new());
-        let relay = Arc::new(
-            RelayCore::waiting(network.clone())
-                .with_credential(connection_url("heem.local:8443"), Credential("kept".into())),
-        );
+        let relay = Arc::new(RelayCore::waiting(network.clone()).with_credential(
+            connection_url("heem.local:8443"),
+            None,
+            Credential("kept".into()),
+        ));
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&seen);
         relay.on_connect(move |c| sink.lock().unwrap().push(c.clone()));
@@ -672,10 +716,11 @@ mod tests {
     #[test]
     fn a_credential_is_sent_only_to_its_own_server() {
         let network = Arc::new(FakeNetwork::new());
-        let relay = Arc::new(
-            RelayCore::waiting(network.clone())
-                .with_credential(connection_url("one:1"), Credential("ka".into())),
-        );
+        let relay = Arc::new(RelayCore::waiting(network.clone()).with_credential(
+            connection_url("one:1"),
+            None,
+            Credential("ka".into()),
+        ));
         let bridge = Bridge::new(relay.clone());
         let _got = collect(&bridge);
 
@@ -761,6 +806,95 @@ mod tests {
             run_until_done(relay.run(bridge.ui()), script).await;
         });
         assert!(got.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_credential_is_not_sent_when_the_key_differs_from_its_pin() {
+        let network = Arc::new(FakeNetwork::new());
+        let key = Arc::new(Mutex::new(Some("key-a".to_owned())));
+        let sink = Arc::clone(&key);
+        let relay = Arc::new(
+            RelayCore::waiting(network.clone())
+                .with_credential(
+                    connection_url("one:1"),
+                    Some("key-a".into()),
+                    Credential("ka".into()),
+                )
+                .with_connection_key(move || sink.lock().unwrap().clone()),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut credentials = Vec::new();
+                for (id, current) in [(1, "key-a"), (2, "key-b")] {
+                    *key.lock().unwrap() = Some(current.to_owned());
+                    bridge.send(&connect_json(id, "one:1")).await.unwrap();
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    let hello = text(server.recv().await);
+                    credentials.push(hello.decode::<Hello>().unwrap().unwrap().credential);
+                }
+                assert_eq!(credentials, [Some(Credential("ka".into())), None]);
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// Every dial waits for ever.
+    struct StalledNetwork {
+        inner: FakeNetwork,
+        dials: std::sync::atomic::AtomicUsize,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for StalledNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            use std::sync::atomic::Ordering;
+            if self.dials.fetch_add(1, Ordering::SeqCst) == 0 {
+                futures::future::pending::<()>().await;
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_stalled_dial_is_dropped_when_a_newer_connect_arrives() {
+        use std::sync::atomic::Ordering;
+        let network = Arc::new(StalledNetwork {
+            inner: FakeNetwork::new(),
+            dials: 0.into(),
+        });
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 1).await;
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 2).await;
+                let mut server = loop {
+                    if let Some(server) = network.inner.take_server_end() {
+                        break server;
+                    }
+                    let polled = std::cell::Cell::new(false);
+                    wait_until(|| polled.replace(true)).await;
+                };
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
     }
 
     #[test]
