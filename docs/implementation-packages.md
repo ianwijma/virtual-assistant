@@ -956,6 +956,14 @@ A building thread.
 - The existing admin pages are shown to a member with what they may not
   see or do left out: pages, list entries, fields and actions. There is
   no separate design for a member's pages.
+- The pages are filtered to the member's own things: the devices list,
+  for example, shows only their own devices. Some actions are not offered
+  to a member, among them creating and deleting certain things. Which
+  ones is decided when the package is built.
+- The purpose is that a member can set up their own things when needed,
+  for example create their own assistant, also a second one. The client
+  apps have no such pages (decision 69), which is why the panel offers
+  them.
 - The start-up routing sends a person who is not an admin to these pages.
 - The stand-in refusal of M1 ("Only an admin can sign in to the admin
   panel.") is removed.

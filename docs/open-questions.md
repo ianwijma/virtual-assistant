@@ -163,6 +163,14 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
+19. Reading: a member's pages are the admin pages, filtered to their own
+    things, with some actions not offered, mostly so that a member can
+    configure their own things, for example create their own assistant.
+    The dictated "agent" and the unclear word were read as "assistant"
+    and "a second assistant"; which things a member may not create or
+    delete is not listed yet and is decided when the package is built.
+    (from M1 The joined path) [web admin]
+
 ## 1. Now
 
 None at the moment.

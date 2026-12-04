@@ -66,7 +66,14 @@ state of the screen, and every visit loads from the server.
   member's pages and removes the stand-in (decision 1092). A member who
   is not an admin uses the same admin pages. What they have no access to
   is left out: pages, list entries, fields and actions. There is no
-  separate design for a member's pages (decision 1093).
+  separate design for a member's pages (decision 1093). The pages are
+  filtered to the member's own things: the devices list, for example,
+  shows only their own devices. Some actions are not offered to a member,
+  among them creating and deleting certain things. The purpose is that a
+  member can set up their own things when needed, for example create
+  their own assistant, also a second one. The client apps have no such
+  pages, because their settings are for the device only and a person's
+  own settings live in the admin panel at first (decisions 69 and 1094).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -258,4 +265,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: a member's pages are the admin pages, filtered to their own
+  things, with some actions not offered, mostly so that a member can
+  configure their own things, for example create their own assistant. The
+  dictated "agent" and the unclear word were read as "assistant" and "a
+  second assistant"; which things a member may not create or delete is
+  not listed yet and is decided when the package is built.
