@@ -17,6 +17,7 @@ use heem_core::fakes::reference_conversation;
 use heem_core::ports::PortError;
 use heem_core::ports::network::{Connection, Network};
 use heem_protocol::ids::Credential;
+use stored_server::StoredServer;
 use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// The page, for `HEEM_CLIENT_WALK`: the page walks itself through the
@@ -62,6 +63,17 @@ impl Network for KeepingNetwork {
     }
 }
 
+/// The pin for a server the page chose. A fingerprint from the page wins. The
+/// stored address without one keeps its stored pin; a new address starts with
+/// none (trust on first use).
+fn chosen_pin(stored: &StoredServer, address: &str, fingerprint: Option<String>) -> Option<String> {
+    match fingerprint {
+        Some(fingerprint) => Some(fingerprint),
+        None if stored.address == address => stored.pin.clone(),
+        None => None,
+    }
+}
+
 /// The bridge in front of the real relay core. With a `server.json`, it
 /// connects to that server at once, with its pin and credential. Without,
 /// it waits for the page's `session.connect`. It keeps the address and pin
@@ -96,7 +108,10 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         Some(server) => {
             let core = RelayCore::new(network.clone(), connection_url(&server.address));
             match &server.credential {
-                Some(credential) => core.with_credential(Credential(credential.clone())),
+                Some(credential) => core.with_credential(
+                    connection_url(&server.address),
+                    Credential(credential.clone()),
+                ),
                 None => core,
             }
         }
@@ -108,10 +123,15 @@ fn relay_bridge(app: &App) -> Result<Bridge, Box<dyn Error>> {
         let pinned = pinned.clone();
         let kept = kept.clone();
         move |connect| {
-            pinned.set_pinned(connect.server_key_fingerprint.clone());
             let mut server = lock(&kept);
+            let pin = chosen_pin(
+                &server,
+                &connect.address,
+                connect.server_key_fingerprint.clone(),
+            );
+            pinned.set_pinned(pin.clone());
             server.address = connect.address.clone();
-            server.pin = connect.server_key_fingerprint.clone();
+            server.pin = pin;
             server.credential = None;
         }
     });
@@ -162,4 +182,34 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Heem");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored() -> StoredServer {
+        StoredServer {
+            address: "home.local:8443".to_owned(),
+            pin: Some("old-pin".to_owned()),
+            credential: None,
+        }
+    }
+
+    #[test]
+    fn a_known_address_without_fingerprint_keeps_its_pin() {
+        let pin = chosen_pin(&stored(), "home.local:8443", None);
+        assert_eq!(pin.as_deref(), Some("old-pin"));
+    }
+
+    #[test]
+    fn a_new_address_without_fingerprint_starts_unpinned() {
+        assert_eq!(chosen_pin(&stored(), "other.local:8443", None), None);
+    }
+
+    #[test]
+    fn a_given_fingerprint_wins() {
+        let pin = chosen_pin(&stored(), "home.local:8443", Some("new".to_owned()));
+        assert_eq!(pin.as_deref(), Some("new"));
+    }
 }

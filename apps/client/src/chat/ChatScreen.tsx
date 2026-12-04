@@ -6,6 +6,7 @@ import {
   applyVoiceText,
   assignedAssistant,
   type ConversationLine,
+  firstAssistant,
   sendTyped,
 } from "./conversation";
 
@@ -18,9 +19,8 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
   const [deviceState, setDeviceState] = useState<DeviceState>("idle");
   const [typed, setTyped] = useState(walk ? WALK_TEXT : "");
   // Typing waits until the server has named an assistant.
-  const [hasAssistant, setHasAssistant] = useState(
-    () => assignedAssistant(bridge) !== undefined,
-  );
+  const [assistant, setAssistant] = useState(() => assignedAssistant(bridge));
+  const hasAssistant = assistant !== undefined && assistant !== "";
 
   useEffect(() => {
     const stopText = bridge.on("voice.text", (body) =>
@@ -30,9 +30,13 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
       setDeviceState(body.state),
     );
     // The first assistant is stored by the app; this only shows it arrived.
-    const stopAssigned = bridge.on("assistants.assigned", () =>
-      setHasAssistant(true),
-    );
+    const stopAssigned = bridge.on("assistants.assigned", (body) => {
+      const id = firstAssistant(body);
+      if (id) setAssistant((before) => before ?? id);
+    });
+    // One may have arrived before this listener: check the stored value now.
+    const known = assignedAssistant(bridge);
+    if (known) setAssistant((before) => before ?? known);
     return () => {
       stopText();
       stopState();
@@ -41,8 +45,8 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
   }, [bridge]);
 
   const send = (text: string) => {
-    if (text.trim() === "" || !hasAssistant) return;
-    sendTyped(bridge, text.trim());
+    if (text.trim() === "" || !assistant) return;
+    sendTyped(bridge, text.trim(), assistant);
     setTyped("");
   };
 

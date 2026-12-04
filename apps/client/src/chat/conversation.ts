@@ -40,9 +40,17 @@ const assigned = new WeakMap<Bridge, string>();
  */
 export function watchAssignedAssistant(bridge: Bridge): () => void {
   return bridge.on("assistants.assigned", (body) => {
-    const first = body.assistants[0];
-    if (first && !assigned.has(bridge)) assigned.set(bridge, first.assistant);
+    const first = firstAssistant(body);
+    if (first && !assigned.has(bridge)) assigned.set(bridge, first);
   });
+}
+
+/** The first non-empty assistant id of an assignment, or none. */
+export function firstAssistant(body: {
+  assistants: { assistant: string }[];
+}): string | undefined {
+  const id = body.assistants[0]?.assistant;
+  return id === undefined || id === "" ? undefined : id;
 }
 
 /** The assistant the server named, or none yet. */
@@ -51,9 +59,10 @@ export function assignedAssistant(bridge: Bridge): string | undefined {
 }
 
 /** Send what the person typed to the assistant. */
-export function sendTyped(bridge: Bridge, text: string) {
-  return bridge.send("voice.typed", {
-    assistant: assigned.get(bridge) ?? ASSISTANT,
-    text,
-  });
+export function sendTyped(
+  bridge: Bridge,
+  text: string,
+  assistant: string = assigned.get(bridge) ?? ASSISTANT,
+) {
+  return bridge.send("voice.typed", { assistant, text });
 }

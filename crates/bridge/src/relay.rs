@@ -37,9 +37,15 @@ impl<T: Fn(&Credential) + SendOutsideWasm + SyncOutsideWasm + 'static> Credentia
 struct State {
     /// The open connection, once the hello is sent and the queue is flushed.
     ready: Option<Arc<dyn Connection>>,
-    /// Envelopes from the UI that wait for the connection. They are kept only
-    /// while a connection is being made (`connecting`) and dropped when it fails.
+    /// Envelopes from the UI that wait for the connection of the newest
+    /// attempt (`attempt`). They are kept only while a connection is being
+    /// made (`connecting`) and dropped when it fails. Each `session.connect`
+    /// starts a new attempt and empties this queue, so an older attempt that
+    /// is still dialing never gets what was meant for a newer one.
     waiting: Vec<Envelope>,
+    /// The number of the newest connection attempt. An attempt with an
+    /// older number has been replaced and must not touch the queue.
+    attempt: u64,
     /// True from a connect request until the connection fails or drops.
     /// UI envelopes with no connection and no connect under way are dropped.
     connecting: bool,
@@ -47,8 +53,10 @@ struct State {
     wire_ids: MessageIds,
     /// The UI's id for each wire id the relay sent.
     ui_ids: HashMap<MessageId, MessageId>,
-    /// The credential of the last `signin.granted`, for a later hello.
-    credential: Option<Credential>,
+    /// The credential of each server (by its `wss` URL), for a later hello to
+    /// that same server. The relay cannot see the server's key, so the
+    /// binding is to the address only; the host's pinned network checks the key.
+    credentials: HashMap<String, Credential>,
     on_connect: Option<Arc<dyn ConnectHook>>,
     on_credential: Option<Arc<dyn CredentialHook>>,
 }
@@ -69,13 +77,17 @@ pub struct RelayCore {
     /// The `wss` URL to connect to. None: wait for `session.connect`.
     address: Option<String>,
     state: Mutex<State>,
-    connect_requests: UnboundedSender<(MessageId, Connect)>,
-    connect_inbox: Mutex<Option<UnboundedReceiver<(MessageId, Connect)>>>,
+    connect_requests: UnboundedSender<Request>,
+    connect_inbox: Mutex<Option<UnboundedReceiver<Request>>>,
 }
 
-/// A server to connect to: its `wss` URL, and the id of the UI's
-/// `session.connect` that asked for it (none for a start address).
-type Target = (String, Option<MessageId>);
+/// A `session.connect` of the UI: its id, the server, and its attempt number.
+type Request = (MessageId, Connect, u64);
+
+/// A server to connect to: its `wss` URL, the id of the UI's
+/// `session.connect` that asked for it (none for a start address), and the
+/// number of the attempt.
+type Target = (String, Option<MessageId>, u64);
 
 impl RelayCore {
     /// A relay that will connect to `address` (a `wss` URL) over `network`.
@@ -102,9 +114,13 @@ impl RelayCore {
         }
     }
 
-    /// Start with a credential the host kept, so the first hello carries it.
-    pub fn with_credential(self, credential: Credential) -> Self {
-        lock(&self.state).credential = Some(credential);
+    /// Start with a credential the host kept for the server at `address` (a
+    /// `wss` URL), so a hello to that server carries it. A hello to any other
+    /// server does not.
+    pub fn with_credential(self, address: impl Into<String>, credential: Credential) -> Self {
+        lock(&self.state)
+            .credentials
+            .insert(address.into(), credential);
         self
     }
 
@@ -120,19 +136,24 @@ impl RelayCore {
     }
 
     /// Tell the host about a `session.connect` and give the server to use.
-    fn accept(&self, id: MessageId, connect: &Connect) -> Target {
+    fn accept(&self, (id, connect, attempt): Request) -> Target {
         let hook = lock(&self.state).on_connect.clone();
         if let Some(hook) = hook {
-            hook(connect);
+            hook(&connect);
         }
-        (connection_url(&connect.address), Some(id))
+        (connection_url(&connect.address), Some(id), attempt)
     }
 
     /// Tell the UI that a connection could not be made or was lost. It answers
     /// the `session.connect` of `connect_id`. Nothing waits for it any more.
-    fn connect_failed(&self, ui: &Ui, connect_id: Option<MessageId>, reason: String) {
+    /// An attempt that a newer `session.connect` replaced says nothing and
+    /// leaves the newer attempt's state alone.
+    fn connect_failed(&self, ui: &Ui, connect_id: Option<MessageId>, attempt: u64, reason: String) {
         let id = {
             let mut state = lock(&self.state);
+            if state.attempt != attempt {
+                return;
+            }
             state.ready = None;
             state.connecting = false;
             state.waiting.clear();
@@ -158,20 +179,24 @@ impl RelayCore {
         let Some(mut inbox) = lock(&self.connect_inbox).take() else {
             return;
         };
-        let mut next: Option<Target> = self.address.clone().map(|address| (address, None));
+        let mut next: Option<Target> = self
+            .address
+            .clone()
+            .map(|address| (address, None, lock(&self.state).attempt));
         loop {
-            let (url, connect_id) = match next.take() {
+            let target = match next.take() {
                 Some(target) => target,
                 None => match inbox.next().await {
-                    Some((id, connect)) => self.accept(id, &connect),
+                    Some(request) => self.accept(request),
                     None => break,
                 },
             };
-            next = self.session(&url, connect_id, &ui, &mut inbox).await;
-            if next.is_none() && connect_id.is_none() {
+            let start = target.1.is_none();
+            next = self.session(target, &ui, &mut inbox).await;
+            if next.is_none() && start {
                 // The start address is done. Go on only if the UI has asked for another.
                 match inbox.try_recv() {
-                    Ok((id, connect)) => next = Some(self.accept(id, &connect)),
+                    Ok(request) => next = Some(self.accept(request)),
                     Err(_) => break,
                 }
             }
@@ -183,16 +208,22 @@ impl RelayCore {
     /// UI asked to switch, none when the connection failed or dropped.
     async fn session(
         &self,
-        url: &str,
-        connect_id: Option<MessageId>,
+        (url, connect_id, attempt): Target,
         ui: &Ui,
-        inbox: &mut UnboundedReceiver<(MessageId, Connect)>,
+        inbox: &mut UnboundedReceiver<Request>,
     ) -> Option<Target> {
-        lock(&self.state).ui_ids.clear();
+        let url = url.as_str();
+        {
+            let mut state = lock(&self.state);
+            if state.attempt != attempt {
+                return None;
+            }
+            state.ui_ids.clear();
+        }
         let connection = match self.network.connect(url).await {
             Ok(connection) => connection,
             Err(error) => {
-                self.connect_failed(ui, connect_id, error.to_string());
+                self.connect_failed(ui, connect_id, attempt, error.to_string());
                 return None;
             }
         };
@@ -201,43 +232,71 @@ impl RelayCore {
 
         let hello = {
             let mut state = lock(&self.state);
-            let id = state.wire_ids.next();
-            Envelope::new(
-                id,
-                &Hello {
-                    version: PROTOCOL_VERSION,
-                    app_version: env!("CARGO_PKG_VERSION").to_owned(),
-                    credential: state.credential.clone(),
-                    capabilities: Capabilities {
-                        screen: true,
-                        text_input: true,
-                        ..Capabilities::default()
+            if state.attempt == attempt {
+                let id = state.wire_ids.next();
+                Some(Envelope::new(
+                    id,
+                    &Hello {
+                        version: PROTOCOL_VERSION,
+                        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+                        // Only the credential of this very server.
+                        credential: state.credentials.get(url).cloned(),
+                        capabilities: Capabilities {
+                            screen: true,
+                            text_input: true,
+                            ..Capabilities::default()
+                        },
                     },
-                },
-            )
+                ))
+            } else {
+                None
+            }
+        };
+        let Some(hello) = hello else {
+            // A newer `session.connect` replaced this attempt while it dialed.
+            connection.close().await;
+            return None;
         };
         let Some(hello) = hello.ok().and_then(|e| e.to_json().ok()) else {
             connection.close().await;
-            self.connect_failed(ui, connect_id, "could not make the hello".to_owned());
+            self.connect_failed(
+                ui,
+                connect_id,
+                attempt,
+                "could not make the hello".to_owned(),
+            );
             return None;
         };
         if connection.send(Frame::Text(hello)).await.is_err() {
             connection.close().await;
-            self.connect_failed(ui, connect_id, "could not send the hello".to_owned());
+            self.connect_failed(
+                ui,
+                connect_id,
+                attempt,
+                "could not send the hello".to_owned(),
+            );
             return None;
         }
 
         // Flush what the UI queued. The connection becomes ready under the
         // same lock that finds the queue empty, so no envelope is stranded.
+        // A replaced attempt leaves the queue to the newer one.
         loop {
             let next = {
                 let mut state = lock(&self.state);
-                if state.waiting.is_empty() {
+                if state.attempt != attempt {
+                    None
+                } else if state.waiting.is_empty() {
                     state.ready = Some(Arc::clone(&connection));
                     break;
+                } else {
+                    let envelope = state.waiting.remove(0);
+                    Some(self.number(&mut state, envelope))
                 }
-                let envelope = state.waiting.remove(0);
-                self.number(&mut state, envelope)
+            };
+            let Some(next) = next else {
+                connection.close().await;
+                return None;
             };
             if let Some(text) = next
                 && connection.send(Frame::Text(text)).await.is_err()
@@ -250,9 +309,9 @@ impl RelayCore {
             let frame = match select(incoming.next(), inbox.next()).await {
                 Either::Left((Some(frame), _)) => frame,
                 Either::Left((None, _)) => break,
-                Either::Right((Some((id, connect)), _)) => {
+                Either::Right((Some(request), _)) => {
                     // The UI asked for another server: leave this one.
-                    let target = self.accept(id, &connect);
+                    let target = self.accept(request);
                     {
                         let mut state = lock(&self.state);
                         state.ready = None;
@@ -270,7 +329,9 @@ impl RelayCore {
             if let Some(Ok(granted)) = envelope.decode::<Granted>() {
                 let hook = {
                     let mut state = lock(&self.state);
-                    state.credential = Some(granted.credential.clone());
+                    state
+                        .credentials
+                        .insert(url.to_owned(), granted.credential.clone());
                     state.on_credential.clone()
                 };
                 if let Some(hook) = hook {
@@ -290,7 +351,12 @@ impl RelayCore {
             let _ = ui.forward(&envelope);
         }
         connection.close().await;
-        self.connect_failed(ui, connect_id, "the connection was lost".to_owned());
+        self.connect_failed(
+            ui,
+            connect_id,
+            attempt,
+            "the connection was lost".to_owned(),
+        );
         None
     }
 
@@ -311,13 +377,20 @@ impl Core for RelayCore {
         // `session.connect` is for the relay itself and never goes to the server.
         if envelope.is::<Connect>() {
             if let Some(Ok(connect)) = envelope.decode::<Connect>() {
-                {
-                    // From now on UI messages wait for the new connection.
+                let attempt = {
+                    // A new attempt with its own empty queue: from now on UI
+                    // messages wait for the new connection, and the old
+                    // attempt is abandoned.
                     let mut state = lock(&self.state);
                     state.ready = None;
                     state.connecting = true;
-                }
-                let _ = self.connect_requests.unbounded_send((envelope.id, connect));
+                    state.attempt += 1;
+                    state.waiting.clear();
+                    state.attempt
+                };
+                let _ = self
+                    .connect_requests
+                    .unbounded_send((envelope.id, connect, attempt));
             }
             return;
         }
@@ -471,7 +544,8 @@ mod tests {
     fn a_waiting_relay_connects_on_session_connect_and_tells_the_host() {
         let network = Arc::new(FakeNetwork::new());
         let relay = Arc::new(
-            RelayCore::waiting(network.clone()).with_credential(Credential("kept".into())),
+            RelayCore::waiting(network.clone())
+                .with_credential(connection_url("heem.local:8443"), Credential("kept".into())),
         );
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = Arc::clone(&seen);
@@ -592,6 +666,100 @@ mod tests {
 
         assert_eq!(*seen.lock().unwrap(), ["one:1", "two:2"]);
         // Switching is not a failure.
+        assert!(got.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_credential_is_sent_only_to_its_own_server() {
+        let network = Arc::new(FakeNetwork::new());
+        let relay = Arc::new(
+            RelayCore::waiting(network.clone())
+                .with_credential(connection_url("one:1"), Credential("ka".into())),
+        );
+        let bridge = Bridge::new(relay.clone());
+        let _got = collect(&bridge);
+
+        block_on(async {
+            let script = async {
+                let mut credentials = Vec::new();
+                for (id, address) in [(1, "one:1"), (2, "two:2"), (3, "one:1")] {
+                    bridge.send(&connect_json(id, address)).await.unwrap();
+                    // FakeNetwork connects at once; give the relay time to dial.
+                    let mut server = loop {
+                        if let Some(server) = network.take_server_end() {
+                            break server;
+                        }
+                        let polled = std::cell::Cell::new(false);
+                        wait_until(|| polled.replace(true)).await;
+                    };
+                    let hello = text(server.recv().await);
+                    credentials.push(hello.decode::<Hello>().unwrap().unwrap().credential);
+                }
+                assert_eq!(
+                    credentials,
+                    [
+                        Some(Credential("ka".into())),
+                        None,
+                        Some(Credential("ka".into()))
+                    ]
+                );
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
+    }
+
+    /// The first dial waits until the test opens the gate. Later dials go through.
+    struct GatedNetwork {
+        inner: FakeNetwork,
+        dials: std::sync::atomic::AtomicUsize,
+        open: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait::async_trait]
+    impl Network for GatedNetwork {
+        async fn connect(
+            &self,
+            address: &str,
+        ) -> Result<Box<dyn Connection>, heem_core::ports::PortError> {
+            use std::sync::atomic::Ordering;
+            if self.dials.fetch_add(1, Ordering::SeqCst) == 0 {
+                wait_until(|| self.open.load(Ordering::SeqCst)).await;
+            }
+            self.inner.connect(address).await
+        }
+    }
+
+    #[test]
+    fn a_message_after_a_newer_connect_goes_to_the_newer_server() {
+        use std::sync::atomic::Ordering;
+        let network = Arc::new(GatedNetwork {
+            inner: FakeNetwork::new(),
+            dials: 0.into(),
+            open: false.into(),
+        });
+        let relay = Arc::new(RelayCore::waiting(network.clone()));
+        let bridge = Bridge::new(relay.clone());
+        let got = collect(&bridge);
+
+        block_on(async {
+            bridge.send(&connect_json(1, "one:1")).await.unwrap();
+            let script = async {
+                // The first server is still being dialed.
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 1).await;
+                bridge.send(&connect_json(2, "two:2")).await.unwrap();
+                bridge
+                    .send(r#"{"type":"health.ping","id":9,"body":{}}"#)
+                    .await
+                    .unwrap();
+                network.open.store(true, Ordering::SeqCst);
+                wait_until(|| network.dials.load(Ordering::SeqCst) == 2).await;
+                // The first attempt was abandoned; the second one has the message.
+                let mut server = network.inner.take_server_end().unwrap();
+                assert_eq!(text(server.recv().await).kind, "session.hello");
+                assert_eq!(text(server.recv().await).kind, "health.ping");
+            };
+            run_until_done(relay.run(bridge.ui()), script).await;
+        });
         assert!(got.lock().unwrap().is_empty());
     }
 
