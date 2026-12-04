@@ -77,6 +77,8 @@ pub fn protocol_ts() -> String {
     o.message::<session::CapabilitiesChanged>();
     o.message::<session::Connect>();
     o.message::<session::ConnectFailed>();
+    o.message::<session::PageLocation>();
+    o.message::<session::ForgetSignIn>();
     // Sign-in.
     o.plain::<signin::DeviceKind>();
     o.message::<signin::SignInEmail>();
@@ -102,6 +104,9 @@ pub fn protocol_ts() -> String {
     o.plain::<people::Role>();
     o.message::<people::InvitePerson>();
     o.message::<people::PersonInvited>();
+    o.message::<people::ListPeople>();
+    o.plain::<people::ListedPerson>();
+    o.message::<people::PeopleListed>();
     // Devices.
     o.message::<devices::ListWaitingDevices>();
     o.plain::<devices::WaitingDevice>();

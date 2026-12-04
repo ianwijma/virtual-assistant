@@ -191,6 +191,14 @@ export type ConnectFailed = {
  */
 reason: string, };
 
+export type PageLocation = { 
+/**
+ * The place, in the UI's own words, for example `setup/ai_provider`.
+ */
+location: string, };
+
+export type ForgetSignIn = Record<string, never>;
+
 export type DeviceKind = "personal" | "household";
 
 export type SignInEmail = { 
@@ -354,6 +362,28 @@ export type PersonInvited = {
  * The id of the invited person.
  */
 person: PersonId, };
+
+export type ListPeople = Record<string, never>;
+
+export type ListedPerson = { 
+/**
+ * The id of the person.
+ */
+person: PersonId, 
+/**
+ * The email address of the person.
+ */
+email: string, 
+/**
+ * What the person may do.
+ */
+role: Role, };
+
+export type PeopleListed = { 
+/**
+ * The people, oldest first.
+ */
+people: Array<ListedPerson>, };
 
 export type ListWaitingDevices = Record<string, never>;
 
@@ -690,6 +720,8 @@ export type Messages = {
   "session.capabilities": CapabilitiesChanged,
   "session.connect": Connect,
   "session.connect_failed": ConnectFailed,
+  "session.page_location": PageLocation,
+  "session.forget_sign_in": ForgetSignIn,
   "signin.email": SignInEmail,
   "signin.code_sent": CodeSent,
   "signin.code": SignInCode,
@@ -707,6 +739,8 @@ export type Messages = {
   "setup.refused": SetupRefused,
   "people.invite": InvitePerson,
   "people.invited": PersonInvited,
+  "people.list": ListPeople,
+  "people.listed": PeopleListed,
   "devices.list_waiting": ListWaitingDevices,
   "devices.waiting_list": WaitingDevices,
   "devices.approve": ApproveDevice,
