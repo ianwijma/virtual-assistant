@@ -224,6 +224,49 @@ export async function listPeopleOnServer(bridge: Bridge): Promise<Person[]> {
   }));
 }
 
+/** Whether the server lets this connection list the people: only an admin. */
+export async function checkAdmin(bridge: Bridge): Promise<"admin" | "denied"> {
+  try {
+    await listPeopleOnServer(bridge);
+    return "admin";
+  } catch {
+    return "denied";
+  }
+}
+
+/**
+ * How many assistants the server assigned to this device. The server sends
+ * `assistants.assigned` right after `signin.granted`; a ping after it makes
+ * sure it has arrived. None means the set-up has not made the default one.
+ */
+export async function countAssignedAssistants(bridge: Bridge): Promise<number> {
+  let count = 0;
+  const stop = bridge.on("assistants.assigned", (body) => {
+    count = body.assistants.length;
+  });
+  try {
+    await bridge.request("health.ping", {});
+  } finally {
+    stop();
+  }
+  return count;
+}
+
+/**
+ * Takes a refused browser out again (revoke and forget), keeps the reason for
+ * the sign-in form and reloads. Rejects when the sign-out does not work; the
+ * page is going away otherwise, so the promise never settles.
+ */
+export async function refuseSignIn(
+  bridge: Bridge,
+  device: string,
+): Promise<never> {
+  await signOut(bridge, device);
+  keepNotice(NOT_AN_ADMIN);
+  window.location.reload();
+  return new Promise<never>(() => {});
+}
+
 /** Saves the household's name. */
 export async function saveHousehold(bridge: Bridge, householdName: string) {
   const answer = await bridge.request("setup.household", {

@@ -85,17 +85,22 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
   );
   const person = people.find((one) => one.email === chosen);
 
-  // Kept for a reload, once the people are known: "people/<person id>" when the
-  // server gave ids. Before that the stored place is not overwritten.
+  // Kept for a reload, once the people are known: "people/<person id>" while
+  // the person's page is visible and the server gave ids, else "people". On a
+  // phone the page is visible only at the page level. Before the people are
+  // known the stored place is not overwritten.
   const personId = person?.id;
   const known = people.length > 0;
+  const detailVisible = !phone || level === "page";
   useEffect(() => {
     if (destination !== "People" || !known) return;
     keepPageLocation(
       bridge,
-      personId === undefined ? "people" : `people/${personId}`,
+      personId === undefined || !detailVisible
+        ? "people"
+        : `people/${personId}`,
     );
-  }, [bridge, destination, known, personId]);
+  }, [bridge, destination, known, personId, detailVisible]);
 
   // The real server lists the people; the mock keeps what the set-up learned.
   // A person of the stored page that is gone falls back to the first one.

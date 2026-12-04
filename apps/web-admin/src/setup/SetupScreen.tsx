@@ -114,12 +114,12 @@ export function SetupScreen(props: {
   // A saved mail account is not asked again: the welcome goes on to the email.
   const next = () =>
     setStep((now) => (now === 0 && mailAccountSet ? 2 : now + 1));
-  // After a reload, and once the browser is signed in, the earlier steps are
-  // done on the server: no way back to them (the sign-in cannot be repeated).
-  const back =
-    (resume && step <= resume.step) || (device !== undefined && step <= 3)
-      ? undefined
-      : () => setStep((now) => (now === 2 && mailAccountSet ? 0 : now - 1));
+  // Once the browser is signed in, the earlier steps are done on the server:
+  // no way back to them (the sign-in cannot be repeated). Before that, Back
+  // goes on to the mail step, so a wrong mail account can be corrected.
+  const locked =
+    device !== undefined && (step <= 3 || (resume && step <= resume.step));
+  const back = locked ? undefined : () => setStep((now) => now - 1);
 
   if (step === 0) {
     return (
