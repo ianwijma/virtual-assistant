@@ -99,6 +99,17 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
   const handle = (sent: Envelope) => {
     const body = sent.body as Record<string, unknown>;
     switch (sent.type) {
+      case "session.connect":
+        send(
+          "session.welcome",
+          {
+            version: { major: 1, minor: 0 },
+            server_version: "0.1.0",
+            household_name: "Home",
+          },
+          sent.id,
+        );
+        break;
       case "signin.email":
         // A new email attempt clears any earlier confirmation, as the real server does.
         attempts.clear();

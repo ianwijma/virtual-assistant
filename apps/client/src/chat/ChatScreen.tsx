@@ -6,7 +6,6 @@ import {
   applyVoiceText,
   assignedAssistant,
   type ConversationLine,
-  firstAssistant,
   sendTyped,
 } from "./conversation";
 
@@ -29,18 +28,17 @@ export function ChatScreen(props: { bridge: Bridge; walk: boolean }) {
     const stopState = bridge.on("voice.state", (body) =>
       setDeviceState(body.state),
     );
-    // The first assistant is stored by the app; this only shows it arrived.
-    const stopAssigned = bridge.on("assistants.assigned", (body) => {
-      const id = firstAssistant(body);
-      if (id) setAssistant((before) => before ?? id);
-    });
+    // The app stores the assistant (and clears it on a new session): follow it.
+    const follow = () => setAssistant(assignedAssistant(bridge));
+    const stopAssigned = bridge.on("assistants.assigned", follow);
+    const stopWelcome = bridge.on("session.welcome", follow);
     // One may have arrived before this listener: check the stored value now.
-    const known = assignedAssistant(bridge);
-    if (known) setAssistant((before) => before ?? known);
+    follow();
     return () => {
       stopText();
       stopState();
       stopAssigned();
+      stopWelcome();
     };
   }, [bridge]);
 

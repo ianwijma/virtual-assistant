@@ -11,6 +11,7 @@ import {
   Select,
 } from "@heem/ui";
 import { useEffect, useRef, useState } from "react";
+import { connectServer } from "../chat/conversation";
 import { DevicePane } from "./DevicePane";
 import { PairingScreen } from "./PairingScreen";
 import { SetupPane } from "./Pane";
@@ -78,7 +79,7 @@ export function SetupScreen(props: {
           // Tell the core which server to join. No fingerprint: it trusts the
           // key of the first connection.
           setConnectProblem("");
-          connectId.current = bridge.send("session.connect", {
+          connectId.current = connectServer(bridge, {
             address: serverAddress.trim(),
             ...(fingerprint ? { server_key_fingerprint: fingerprint } : {}),
           });
