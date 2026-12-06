@@ -11,7 +11,7 @@ use futures::executor::block_on;
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::sound::PlaybackPosition;
 use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
-use heem_core::ports::text_to_speech::Voice;
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
@@ -100,14 +100,36 @@ fn played(samples_played: u64) -> LoopInput {
     })
 }
 
+/// Small numbers, so the tests stay short: 500 ms of speech pauses, a gap of
+/// 200 ms resets, 1000 ms of silence after a pause means a false alarm.
+const QUICK: InterruptionSettings = InterruptionSettings {
+    interrupt_speech_ms: 500,
+    speech_gap_ms: 200,
+    false_interruption_silence_ms: 1000,
+};
+
 fn run(stt: Arc<dyn SpeechToText>, inputs: Vec<LoopInput>) -> Run {
+    run_with(
+        stt,
+        Arc::new(FakeTextToSpeech::new()),
+        vec!["One two. ", "Three four."],
+        inputs,
+    )
+}
+
+fn run_with(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    pieces: Vec<&'static str>,
+    inputs: Vec<LoopInput>,
+) -> Run {
     let assistant = Arc::new(ScriptedAssistant {
-        pieces: vec!["One two. ", "Three four."],
+        pieces,
         outcomes: Mutex::new(Vec::new()),
     });
     let voice_loop = VoiceLoop::new(
         stt,
-        Arc::new(FakeTextToSpeech::new()),
+        tts,
         Voice {
             id: "test".into(),
             language: "en".into(),
@@ -120,6 +142,7 @@ fn run(stt: Arc<dyn SpeechToText>, inputs: Vec<LoopInput>) -> Run {
         assistant.clone(),
         Box::new(LoudnessGate),
         Arc::new(FakeClock::new(Timestamp(0))),
+        QUICK,
     );
     let (mut input_tx, input_rx) = mpsc::channel(512);
     for input in inputs {
@@ -207,6 +230,83 @@ fn words_over_the_answer_cut_it_at_the_clause_that_was_heard() {
 }
 
 #[test]
+fn words_over_the_answer_cut_it_at_the_last_word_played() {
+    let mut inputs = repeat(3, loud);
+    // The fake voice speaks a word per frame. Clause 1 ("Three four.")
+    // starts at frame 2, and "four." at frame 3: with 3 frames played the
+    // person heard "Three" and has not reached "four.".
+    inputs.push(played(3 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(
+        run.outcomes.first(),
+        Some(&AnswerOutcome::Interrupted {
+            heard_text: "One two. Three".into()
+        })
+    );
+}
+
+/// A voice without word times: one clause of 12 frames, a silent frame at
+/// each end and sound in between.
+struct VoiceWithoutTimings;
+
+#[async_trait::async_trait]
+impl TextToSpeech for VoiceWithoutTimings {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(clauses.map(|clause| {
+            let mut frames = vec![AudioFrame::silence()];
+            frames.extend(vec![
+                AudioFrame {
+                    samples: vec![1000; FRAME_SAMPLES]
+                };
+                10
+            ]);
+            frames.push(AudioFrame::silence());
+            SpeechChunk {
+                clause: clause.id,
+                frames,
+                last: true,
+                timings: None,
+            }
+        })))
+    }
+}
+
+#[test]
+fn without_word_times_the_cut_is_estimated_from_the_text() {
+    // "aa bb": "bb" starts at 3/5 of the text. The sound is 10 frames after
+    // 1 silent frame, so "bb" starts at 320 + 0.6 * 3200 = 2240 samples.
+    let heard = |samples_played: u64| {
+        let mut inputs = repeat(3, loud);
+        inputs.push(played(samples_played));
+        inputs.extend(repeat(30, loud));
+        inputs.push(LoopInput::Closed);
+        run_with(
+            Arc::new(FakeSpeechToText::new("hello", 3)),
+            Arc::new(VoiceWithoutTimings),
+            vec!["aa bb"],
+            inputs,
+        )
+        .outcomes
+        .first()
+        .cloned()
+    };
+    let interrupted = |heard_text: &str| {
+        Some(AnswerOutcome::Interrupted {
+            heard_text: heard_text.into(),
+        })
+    };
+    assert_eq!(heard(2300), interrupted("aa"));
+    assert_eq!(heard(2200), interrupted(""));
+}
+
+#[test]
 fn a_pause_without_words_goes_on_from_where_it_was_played() {
     let stt = QuietAfterFirstRequest {
         first: FakeSpeechToText::new("hello", 3),
@@ -232,8 +332,11 @@ fn a_pause_without_words_goes_on_from_where_it_was_played() {
     );
 }
 
-fn speech_frames_until_event(frames: &[bool]) -> Option<InterruptionEvent> {
-    let mut tracker = InterruptionTracker::new();
+fn speech_frames_until_event(
+    settings: InterruptionSettings,
+    frames: &[bool],
+) -> Option<InterruptionEvent> {
+    let mut tracker = InterruptionTracker::new(settings);
     frames
         .iter()
         .find_map(|is_speech| tracker.push_frame(*is_speech))
@@ -241,9 +344,11 @@ fn speech_frames_until_event(frames: &[bool]) -> Option<InterruptionEvent> {
 
 #[test]
 fn short_speech_does_not_pause_and_long_speech_does() {
-    assert_eq!(speech_frames_until_event(&[true; 15]), None);
+    let settings = InterruptionSettings::default();
+    // 2000 ms is 100 frames.
+    assert_eq!(speech_frames_until_event(settings, &[true; 99]), None);
     assert_eq!(
-        speech_frames_until_event(&[true; 25]),
+        speech_frames_until_event(settings, &[true; 100]),
         Some(InterruptionEvent::Pause)
     );
 }
@@ -251,32 +356,43 @@ fn short_speech_does_not_pause_and_long_speech_does() {
 #[test]
 fn a_long_gap_resets_the_speech_count_and_a_short_one_does_not() {
     let with_gap = |gap_frames: usize| {
-        let mut frames = vec![true; 15];
+        let mut frames = vec![true; 60];
         frames.extend(vec![false; gap_frames]);
-        frames.extend(vec![true; 15]);
-        speech_frames_until_event(&frames)
+        frames.extend(vec![true; 60]);
+        speech_frames_until_event(InterruptionSettings::default(), &frames)
     };
-    // 220 ms of silence: two "mm-hm" do not add up.
-    assert_eq!(with_gap(11), None);
-    // 200 ms of silence is still one stretch of speech.
-    assert_eq!(with_gap(10), Some(InterruptionEvent::Pause));
+    // 520 ms of silence: two stretches do not add up.
+    assert_eq!(with_gap(26), None);
+    // 500 ms of silence is still one stretch of speech.
+    assert_eq!(with_gap(25), Some(InterruptionEvent::Pause));
 }
 
 #[test]
 fn a_pause_resumes_after_silence_and_is_confirmed_by_words() {
-    let mut tracker = InterruptionTracker::new();
-    assert!((0..25).any(|_| tracker.push_frame(true) == Some(InterruptionEvent::Pause)));
+    let settings = InterruptionSettings::default();
+    let mut tracker = InterruptionTracker::new(settings);
+    assert!((0..100).any(|_| tracker.push_frame(true) == Some(InterruptionEvent::Pause)));
     assert!(tracker.is_paused());
     assert_eq!(tracker.push_frame(false), None);
     assert_eq!(tracker.confirm(), Some(InterruptionEvent::Confirmed));
 
-    let mut tracker = InterruptionTracker::new();
-    for _ in 0..25 {
+    let mut tracker = InterruptionTracker::new(settings);
+    for _ in 0..100 {
         tracker.push_frame(true);
     }
-    let resumed = (0..60).find_map(|_| tracker.push_frame(false));
-    assert_eq!(resumed, Some(InterruptionEvent::Resume));
+    // 4000 ms is 200 frames.
+    let resumed_after = (1..=200).find(|_| tracker.push_frame(false).is_some());
+    assert_eq!(resumed_after, Some(200));
     assert!(!tracker.is_paused());
+}
+
+#[test]
+fn custom_settings_take_effect() {
+    assert_eq!(
+        speech_frames_until_event(QUICK, &[true; 25]),
+        Some(InterruptionEvent::Pause)
+    );
+    assert_eq!(speech_frames_until_event(QUICK, &[true; 24]), None);
 }
 
 #[test]

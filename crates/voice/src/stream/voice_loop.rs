@@ -11,8 +11,9 @@ use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 
 use super::assistant::{AnswerOutcome, VoiceAssistant};
 use super::clauses::ClauseSplitter;
+use super::cut::{SpokenClause, heard_text};
 use super::gate::SpeechGate;
-use super::interruption::{InterruptionEvent, InterruptionTracker};
+use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
 use super::timeline::{RequestTimeline, TimelineStep};
 
 /// What the loop is fed.
@@ -74,10 +75,12 @@ pub struct VoiceLoop {
     assistant: Arc<dyn VoiceAssistant>,
     gate: Box<dyn SpeechGate>,
     clock: Arc<dyn Clock>,
+    interruption: InterruptionSettings,
 }
 
 impl VoiceLoop {
     /// A loop made of these parts.
+    #[allow(clippy::too_many_arguments)] // one argument per part of the loop
     pub fn new(
         stt: Arc<dyn SpeechToText>,
         tts: Arc<dyn TextToSpeech>,
@@ -86,6 +89,7 @@ impl VoiceLoop {
         assistant: Arc<dyn VoiceAssistant>,
         gate: Box<dyn SpeechGate>,
         clock: Arc<dyn Clock>,
+        interruption: InterruptionSettings,
     ) -> Self {
         Self {
             stt,
@@ -95,6 +99,7 @@ impl VoiceLoop {
             assistant,
             gate,
             clock,
+            interruption,
         }
     }
 
@@ -117,8 +122,8 @@ struct Answer {
     splitter: ClauseSplitter,
     answer_text: String,
     clause_texts: Vec<String>,
-    /// Where each finished clause ends, in samples from the start of the answer.
-    clause_ends: Vec<usize>,
+    /// Where each finished clause sits in the audio.
+    spoken: Vec<SpokenClause>,
     frames: Vec<AudioFrame>,
     /// How many of `frames` are sent.
     sent: usize,
@@ -127,14 +132,12 @@ struct Answer {
 
 impl Answer {
     fn heard_text(&self) -> String {
-        let heard: Vec<&str> = self
-            .clause_texts
-            .iter()
-            .zip(&self.clause_ends)
-            .take_while(|(_, end)| (**end as u64) <= self.samples_played)
-            .map(|(text, _)| text.as_str())
-            .collect();
-        heard.join(" ")
+        heard_text(
+            &self.clause_texts,
+            &self.spoken,
+            &self.frames,
+            self.samples_played,
+        )
     }
 }
 
@@ -171,10 +174,10 @@ async fn next_of<T>(slot: &mut Option<Stream<'static, T>>) -> Option<T> {
 impl Runner {
     fn new(config: VoiceLoop, outputs: mpsc::Sender<LoopOutput>) -> Self {
         Self {
-            config,
             outputs,
             phase: LoopState::Listening,
-            tracker: InterruptionTracker::new(),
+            tracker: InterruptionTracker::new(config.interruption),
+            config,
             buffer: Vec::new(),
             stt_audio: None,
             stt_events: None,
@@ -392,14 +395,14 @@ impl Runner {
         };
         self.pieces = Some(pieces);
         self.chunks = Some(chunks);
-        self.tracker = InterruptionTracker::new();
+        self.tracker = InterruptionTracker::new(self.config.interruption);
         self.buffer.clear();
         self.answer = Some(Answer {
             clauses: Some(clauses_tx),
             splitter: ClauseSplitter::new(),
             answer_text: String::new(),
             clause_texts: Vec::new(),
-            clause_ends: Vec::new(),
+            spoken: Vec::new(),
             frames: Vec::new(),
             sent: 0,
             samples_played: 0,
@@ -465,7 +468,12 @@ impl Runner {
         let has_audio = !chunk.frames.is_empty();
         answer.frames.extend(chunk.frames);
         if chunk.last {
-            answer.clause_ends.push(answer.frames.len() * FRAME_SAMPLES);
+            let end = answer.frames.len() * FRAME_SAMPLES;
+            answer.spoken.push(SpokenClause {
+                start: answer.spoken.last().map_or(0, |clause| clause.end),
+                end,
+                timings: chunk.timings,
+            });
         }
         if has_audio {
             self.mark_once(TimelineStep::VoiceFirstAudio);
@@ -510,7 +518,7 @@ impl Runner {
         self.answer = None;
         self.pieces = None;
         self.chunks = None;
-        self.tracker = InterruptionTracker::new();
+        self.tracker = InterruptionTracker::new(self.config.interruption);
         self.buffer.clear();
         let timeline = std::mem::take(&mut self.timeline);
         self.emit(LoopOutput::RequestFinished(timeline)).await?;

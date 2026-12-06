@@ -1,12 +1,28 @@
 use heem_protocol::audio::FRAME_MS;
+use serde::{Deserialize, Serialize};
 
-/// Speech while the assistant speaks pauses it after this much speech.
-pub const INTERRUPT_SPEECH_MS: u32 = 500;
-/// A silence longer than this resets the speech count, so "mm-hm" never adds up.
-pub const SPEECH_GAP_MS: u32 = 200;
-/// After a pause, this much silence with no words heard means a false
-/// interruption: the answer goes on.
-pub const FALSE_INTERRUPTION_SILENCE_MS: u32 = 1000;
+/// The numbers that decide when speech over the answer is an interruption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InterruptionSettings {
+    /// Speech while the assistant speaks pauses it after this much speech.
+    pub interrupt_speech_ms: u32,
+    /// A silence longer than this resets the speech count, so "mm-hm" never
+    /// adds up.
+    pub speech_gap_ms: u32,
+    /// Once paused, this much silence with no words heard means a false
+    /// interruption: the answer goes on.
+    pub false_interruption_silence_ms: u32,
+}
+
+impl Default for InterruptionSettings {
+    fn default() -> Self {
+        Self {
+            interrupt_speech_ms: 2000,
+            speech_gap_ms: 500,
+            false_interruption_silence_ms: 4000,
+        }
+    }
+}
 
 /// What the tracker decides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,8 +37,9 @@ pub enum InterruptionEvent {
 
 /// Counts microphone frames while the assistant speaks. No sound, no clock:
 /// one call is one 20 ms frame.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct InterruptionTracker {
+    settings: InterruptionSettings,
     speech_frames: u32,
     gap_frames: u32,
     paused: bool,
@@ -31,8 +48,18 @@ pub struct InterruptionTracker {
 
 impl InterruptionTracker {
     /// A tracker for a new answer.
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(settings: InterruptionSettings) -> Self {
+        Self {
+            settings,
+            speech_frames: 0,
+            gap_frames: 0,
+            paused: false,
+            silence_frames: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        *self = Self::new(self.settings);
     }
 
     /// The next frame. Gives `Pause` or `Resume` when the count says so.
@@ -43,7 +70,7 @@ impl InterruptionTracker {
         if is_speech {
             self.speech_frames += 1;
             self.gap_frames = 0;
-            if self.speech_frames * FRAME_MS >= INTERRUPT_SPEECH_MS {
+            if self.speech_frames * FRAME_MS >= self.settings.interrupt_speech_ms {
                 self.paused = true;
                 self.speech_frames = 0;
                 self.silence_frames = 0;
@@ -51,7 +78,7 @@ impl InterruptionTracker {
             }
         } else {
             self.gap_frames += 1;
-            if self.gap_frames * FRAME_MS > SPEECH_GAP_MS {
+            if self.gap_frames * FRAME_MS > self.settings.speech_gap_ms {
                 self.speech_frames = 0;
             }
         }
@@ -64,8 +91,8 @@ impl InterruptionTracker {
             return None;
         }
         self.silence_frames += 1;
-        if self.silence_frames * FRAME_MS >= FALSE_INTERRUPTION_SILENCE_MS {
-            *self = Self::default();
+        if self.silence_frames * FRAME_MS >= self.settings.false_interruption_silence_ms {
+            self.reset();
             return Some(InterruptionEvent::Resume);
         }
         None
@@ -76,7 +103,7 @@ impl InterruptionTracker {
         if !self.paused {
             return None;
         }
-        *self = Self::default();
+        self.reset();
         Some(InterruptionEvent::Confirmed)
     }
 

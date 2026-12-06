@@ -12,7 +12,8 @@ use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
-    LoopInput, LoopOutput, LoopState, RequestTimeline, SpeechGate, VoiceAssistant, VoiceLoop,
+    InterruptionSettings, LoopInput, LoopOutput, LoopState, RequestTimeline, SpeechGate,
+    VoiceAssistant, VoiceLoop,
 };
 
 use super::frames::{decode_microphone, encode_speech};
@@ -47,6 +48,8 @@ pub struct VoiceParts {
     pub gate: Box<dyn SpeechGate>,
     /// Times the request.
     pub clock: Arc<dyn Clock>,
+    /// When speech over the answer counts as an interruption.
+    pub interruption: InterruptionSettings,
 }
 
 /// One device connection's voice loop, running on tokio.
@@ -68,6 +71,7 @@ impl VoiceSession {
             parts.assistant,
             parts.gate,
             parts.clock,
+            parts.interruption,
         );
         tokio::spawn(voice_loop.run(input_rx, output_tx));
 

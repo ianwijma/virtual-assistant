@@ -14,7 +14,7 @@ use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
-use heem_voice::stream::{AnswerOutcome, LoudnessGate, VoiceAssistant};
+use heem_voice::stream::{AnswerOutcome, InterruptionSettings, LoudnessGate, VoiceAssistant};
 use tokio::sync::mpsc;
 
 use super::*;
@@ -81,6 +81,12 @@ fn device() -> Device {
             assistant: Arc::new(ScriptedAssistant(outcome_tx)),
             gate: Box::new(LoudnessGate),
             clock: Arc::new(FakeClock::new(Timestamp(0))),
+            // Small numbers, so the test stays short.
+            interruption: InterruptionSettings {
+                interrupt_speech_ms: 500,
+                speech_gap_ms: 200,
+                false_interruption_silence_ms: 1000,
+            },
         },
         Arc::new(CollectingSink(sent_tx)),
     );
@@ -235,6 +241,25 @@ async fn words_over_the_answer_stop_it_and_keep_what_was_heard() {
         device.outcome().await,
         AnswerOutcome::Interrupted {
             heard_text: "One two.".into()
+        }
+    );
+}
+
+#[tokio::test]
+async fn words_over_the_answer_cut_it_at_the_last_word_played() {
+    let mut device = device();
+    device.say(3);
+    device.wait_until(|seen| binaries(seen) == 4).await;
+    // The fake voice speaks a word per frame: three frames played means
+    // "One two." and "Three" were heard, and "four." was not.
+    device.play(3 * FRAME_SAMPLES as u64);
+    device.say(30);
+    device.wait_until(listening_after_speaking).await;
+
+    assert_eq!(
+        device.outcome().await,
+        AnswerOutcome::Interrupted {
+            heard_text: "One two. Three".into()
         }
     );
 }
