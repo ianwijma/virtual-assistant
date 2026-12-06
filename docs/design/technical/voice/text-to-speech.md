@@ -58,6 +58,17 @@ assistant, where this part works. It is to be confirmed in Rust.
   reports `samples_played` as the samples heard, with its output delay
   already counted, and reports `output_delay_ms` as 0. A consumer does not
   take the delay off again.
+- **The device reports it in `voice.played`,** with `samples_played` and
+  `output_delay_ms` and `playback_stopped`, counted from the start of
+  each answer, about every 100 ms while it plays (`playback_stopped`
+  false) and once when it has stopped (`playback_stopped` true). The
+  server cuts an interrupted answer only at the report with
+  `playback_stopped` true, or when the connection closes. A periodic
+  report never triggers the cut, and a position from an earlier answer
+  never counts toward the next answer. The server stops speech by
+  sending `voice.state` with a state other than `speaking`, and the device
+  then drops the speech it holds. See
+  [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
 
 ## Local voices
 
@@ -114,7 +125,13 @@ still writing, and each clause is sent to the voice at once. Speech starts
 before the answer is complete.
 
 **Interruption.** When the person talks over the assistant, speech stops.
-The conversation history keeps only the clauses the person actually heard.
+The conversation history keeps the clauses that were played to the end,
+and the cut clause up to the last word that was played. The words are
+found with word timings: a voice's own, or the estimate described above
+when a voice gives none. A clause the voice is still making when the
+person interrupts has no word timings yet, since a voice gives them with
+the clause's last piece. The history keeps nothing of that clause for
+now. Keeping its already-played words can follow later.
 
 **Providers.**
 
