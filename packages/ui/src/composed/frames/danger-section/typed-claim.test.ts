@@ -20,6 +20,19 @@ describe("shownTyped", () => {
     expect(shownTyped({ key: profile, text: "D" }, profile, "D")).toBe("D");
   });
 
+  it("needs fresh typing once the action has been done", () => {
+    const idle = confirmationKey({ id: "backup", word: "Reset" });
+    const done = confirmationKey({
+      id: "backup",
+      word: "Reset",
+      status: "done",
+    });
+    expect(done).toBeNull();
+    // idle -> working -> done -> idle: the claim restarts empty at done.
+    const claim = { key: done, text: "" };
+    expect(shownTyped(claim, idle, "Reset")).toBe("");
+  });
+
   it("needs fresh typing when the word changes or nothing is open", () => {
     const reset = confirmationKey({ id: "backup", word: "Reset" });
     expect(shownTyped({ key: backup, text: "Delete" }, reset, "Delete")).toBe(

@@ -6,12 +6,16 @@ export type TypedClaim = { key: string | null; text: string };
 
 /**
  * What an open confirmation answers to: the action and its word. Another
- * action, or a new word for the same action, needs fresh typing.
+ * action, or a new word for the same action, needs fresh typing. Once the
+ * action is done there is no confirmation, so the words typed for it are
+ * gone when it can be used again.
  */
 export function confirmationKey(
-  action: { id: string; word: string } | undefined,
+  action: { id: string; word: string; status?: string } | undefined,
 ): string | null {
-  return action ? JSON.stringify([action.id, action.word]) : null;
+  return action && action.status !== "done"
+    ? JSON.stringify([action.id, action.word])
+    : null;
 }
 
 /**
