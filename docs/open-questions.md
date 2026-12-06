@@ -173,8 +173,16 @@ the owner.
     not the word, is wrong; anything shorter is still being typed.
     Drawn on [the danger section
     page](design/visual/components/composed/danger-section.html).
-    Suggested answer: The action becomes available only when the typed
-    text is exactly the word.
+    Two points are open: (a) when does the field say "That is not the
+    word": at the first letter that cannot lead to the word, or only
+    once as many letters are typed as the word has ("Re" is not red,
+    "Rese" is not red, "Resat" is); (b) do spaces round the word count,
+    so that " Reset " works (a phone keyboard often adds one).
+    Suggested answer: (a) the field says it is wrong only when as many
+    letters are typed as the word has, or more, and it is not the word,
+    so "Re" shows nothing; (b) spaces at the start and end are left out,
+    so " Reset " works, and so does "reset". The button works only for
+    the whole word and nothing else.
     (from 6. Visual design, Tokens and components) [components]
 
 ## 1. Now
