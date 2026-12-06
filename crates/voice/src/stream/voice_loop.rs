@@ -1,0 +1,761 @@
+use std::sync::Arc;
+
+use futures::channel::mpsc;
+use futures::{FutureExt, SinkExt, StreamExt, select_biased};
+use heem_core::ports::clock::Clock;
+use heem_core::ports::sound::PlaybackPosition;
+use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{Stream, boxed};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+
+use super::assistant::{AnswerOutcome, VoiceAssistant};
+use super::clauses::ClauseSplitter;
+use super::cut::{SpokenClause, heard_text};
+use super::gate::SpeechGate;
+use super::interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
+use super::timeline::{RequestTimeline, TimelineStep};
+
+/// What the loop is fed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoopInput {
+    /// The next microphone frame.
+    Microphone(AudioFrame),
+    /// How far the device has played the current answer, in samples from the
+    /// start of the answer.
+    Played {
+        /// Where the device is.
+        position: PlaybackPosition,
+        /// The device has stopped playing: this is its one last report, and
+        /// the final truth about what was played.
+        playback_stopped: bool,
+    },
+    /// The connection is closed. The loop ends.
+    Closed,
+}
+
+/// What the loop says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoopOutput {
+    /// What the person said.
+    Heard {
+        /// The text.
+        text: String,
+        /// This is the whole text.
+        done: bool,
+    },
+    /// A piece of the answer text.
+    AnswerText {
+        /// The text to add.
+        append: String,
+        /// The answer is complete.
+        done: bool,
+    },
+    /// The loop changed state.
+    State(LoopState),
+    /// A frame of speech to play.
+    Speech(AudioFrame),
+    /// Stop playing at once.
+    StopSpeech,
+    /// A request is over. Its timings.
+    RequestFinished(RequestTimeline),
+}
+
+/// What the loop is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopState {
+    /// Waiting for the person to speak.
+    Listening,
+    /// The person's turn is over; the answer has not started to sound.
+    Thinking,
+    /// The answer is being spoken.
+    Speaking,
+}
+
+/// The conversation loop of one connection.
+pub struct VoiceLoop {
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    voice: Voice,
+    stt_settings: SttSettings,
+    assistant: Arc<dyn VoiceAssistant>,
+    gate: Box<dyn SpeechGate>,
+    clock: Arc<dyn Clock>,
+    interruption: InterruptionSettings,
+}
+
+impl VoiceLoop {
+    /// A loop made of these parts.
+    #[allow(clippy::too_many_arguments)] // one argument per part of the loop
+    pub fn new(
+        stt: Arc<dyn SpeechToText>,
+        tts: Arc<dyn TextToSpeech>,
+        voice: Voice,
+        stt_settings: SttSettings,
+        assistant: Arc<dyn VoiceAssistant>,
+        gate: Box<dyn SpeechGate>,
+        clock: Arc<dyn Clock>,
+        interruption: InterruptionSettings,
+    ) -> Self {
+        Self {
+            stt,
+            tts,
+            voice,
+            stt_settings,
+            assistant,
+            gate,
+            clock,
+            interruption,
+        }
+    }
+
+    /// Run until `Closed` arrives, the inputs end or the outputs are dropped.
+    ///
+    /// `reports` is a way in that sound cannot crowd out: the device's
+    /// positions and `Closed` go there, and are handled before the next
+    /// microphone frame. `inputs` is the (bounded) way for the microphone.
+    pub async fn run(
+        self,
+        inputs: mpsc::Receiver<LoopInput>,
+        reports: mpsc::UnboundedReceiver<LoopInput>,
+        outputs: mpsc::Sender<LoopOutput>,
+    ) {
+        let mut runner = Runner::new(self, outputs);
+        // Only fails when the outputs are gone, which is also a reason to stop.
+        let _ = runner.drive(inputs, reports).await;
+    }
+}
+
+/// The outputs are gone.
+struct OutputsGone;
+
+type Flow = Result<(), OutputsGone>;
+
+/// One answer on its way out.
+struct Answer {
+    clauses: Option<mpsc::UnboundedSender<Clause>>,
+    splitter: ClauseSplitter,
+    answer_text: String,
+    clause_texts: Vec<String>,
+    /// Where each finished clause sits in the audio.
+    spoken: Vec<SpokenClause>,
+    frames: Vec<AudioFrame>,
+    /// How many of `frames` are sent.
+    sent: usize,
+    samples_played: u64,
+}
+
+impl Answer {
+    /// All of the answer is made, sent and played.
+    fn is_played_out(&self, all_generated: bool) -> bool {
+        let total_samples = (self.frames.len() * FRAME_SAMPLES) as u64;
+        all_generated && self.sent == self.frames.len() && self.samples_played >= total_samples
+    }
+
+    /// The text of a completed answer: all of it, unless a clause got no
+    /// audio (or no final chunk), which was never heard.
+    fn completed_text(&self) -> String {
+        if self.spoken.len() == self.clause_texts.len()
+            && self.spoken.iter().all(|clause| clause.start != clause.end)
+        {
+            return self.answer_text.clone();
+        }
+        heard_text(
+            &self.clause_texts,
+            &self.spoken,
+            &self.frames,
+            (self.frames.len() * FRAME_SAMPLES) as u64,
+        )
+    }
+
+    fn heard_text(&self) -> String {
+        heard_text(
+            &self.clause_texts,
+            &self.spoken,
+            &self.frames,
+            self.samples_played,
+        )
+    }
+}
+
+enum Event {
+    Chunk(Option<SpeechChunk>),
+    Piece(Option<String>),
+    Stt(Option<SttEvent>),
+    Report(Option<LoopInput>),
+    Input(Option<LoopInput>),
+}
+
+struct Runner {
+    config: VoiceLoop,
+    outputs: mpsc::Sender<LoopOutput>,
+    phase: LoopState,
+    tracker: InterruptionTracker,
+    /// Microphone frames since speech started, kept for a pause.
+    buffer: Vec<AudioFrame>,
+    stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
+    stt_events: Option<Stream<'static, SttEvent>>,
+    pieces: Option<Stream<'static, String>>,
+    chunks: Option<Stream<'static, SpeechChunk>>,
+    answer: Option<Answer>,
+    /// The rule of the loop: every `StopSpeech` is paired with exactly one
+    /// stop report from the device. While one is owed the loop takes no
+    /// playback step: no resume, no cut finished, no next answer, no new
+    /// `StopSpeech`. Never more than one is owed, as nothing new is spoken.
+    stop_report_owed: bool,
+    /// A false pause ended while the stop report was owed: the answer goes on
+    /// once the report arrives.
+    held_resume: bool,
+    /// A cut answer that waits for the device's stop report.
+    cut_pending: Option<Answer>,
+    /// The interrupting request's text, ended before the cut was finished.
+    held_request: Option<String>,
+    timeline: RequestTimeline,
+    /// When the interrupting request's speech started, heard while the voice
+    /// was paused: it belongs to the next request's timeline.
+    paused_speech_started_ms: Option<u64>,
+}
+
+/// The next item of a stream that may not be there. Never ready without one.
+async fn next_of<T>(slot: &mut Option<Stream<'static, T>>) -> Option<T> {
+    match slot {
+        Some(stream) => stream.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The next report, if the reports are still open. Never ready without one.
+async fn next_report(
+    reports: &mut Option<mpsc::UnboundedReceiver<LoopInput>>,
+) -> Option<LoopInput> {
+    match reports {
+        Some(reports) => reports.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+impl Runner {
+    fn new(config: VoiceLoop, outputs: mpsc::Sender<LoopOutput>) -> Self {
+        Self {
+            outputs,
+            phase: LoopState::Listening,
+            tracker: InterruptionTracker::new(config.interruption),
+            config,
+            buffer: Vec::new(),
+            stt_audio: None,
+            stt_events: None,
+            pieces: None,
+            chunks: None,
+            answer: None,
+            stop_report_owed: false,
+            held_resume: false,
+            cut_pending: None,
+            held_request: None,
+            timeline: RequestTimeline::new(),
+            paused_speech_started_ms: None,
+        }
+    }
+
+    async fn drive(
+        &mut self,
+        mut inputs: mpsc::Receiver<LoopInput>,
+        reports: mpsc::UnboundedReceiver<LoopInput>,
+    ) -> Flow {
+        let mut reports = Some(reports);
+        self.emit(LoopOutput::State(LoopState::Listening)).await?;
+        self.open_stt().await;
+        loop {
+            // The answer's own streams come before the inputs, so what is
+            // ready is handled before the next frame. The reports come
+            // before the microphone.
+            let event = select_biased! {
+                chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
+                piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
+                stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
+                report = next_report(&mut reports).fuse() => Event::Report(report),
+                input = inputs.next() => Event::Input(input),
+            };
+            match event {
+                Event::Chunk(chunk) => self.on_chunk(chunk).await?,
+                Event::Piece(piece) => self.on_piece(piece).await?,
+                Event::Stt(stt) => self.on_stt(stt).await?,
+                Event::Report(Some(input)) | Event::Input(Some(input)) => {
+                    if self.on_input(input).await? {
+                        return self.on_closed().await;
+                    }
+                }
+                // No more reports will come; the microphone goes on.
+                Event::Report(None) => reports = None,
+                Event::Input(None) => return self.on_closed().await,
+            }
+            self.finish_if_played().await?;
+        }
+    }
+
+    /// Handle one input. Gives true when it was `Closed`.
+    async fn on_input(&mut self, input: LoopInput) -> Result<bool, OutputsGone> {
+        match input {
+            LoopInput::Microphone(frame) => self.on_microphone(frame).await?,
+            LoopInput::Played {
+                position,
+                playback_stopped,
+            } => self.on_played(position, playback_stopped).await?,
+            LoopInput::Closed => return Ok(true),
+        }
+        Ok(false)
+    }
+
+    async fn emit(&mut self, output: LoopOutput) -> Flow {
+        self.outputs.send(output).await.map_err(|_| OutputsGone)
+    }
+
+    fn mark(&mut self, step: TimelineStep) {
+        self.timeline.push(step, self.config.clock.monotonic_ms());
+    }
+
+    fn mark_once(&mut self, step: TimelineStep) {
+        if !self.timeline.contains(step) {
+            self.mark(step);
+        }
+    }
+
+    async fn set_phase(&mut self, phase: LoopState) -> Flow {
+        if self.phase != phase {
+            self.phase = phase;
+            self.emit(LoopOutput::State(phase)).await?;
+        }
+        Ok(())
+    }
+
+    /// A fresh speech recogniser stream. Whatever was open is dropped.
+    async fn open_stt(&mut self) {
+        let (audio_tx, audio_rx) = mpsc::unbounded();
+        let settings = self.config.stt_settings.clone();
+        self.stt_events = self
+            .config
+            .stt
+            .transcribe(settings, boxed(audio_rx))
+            .await
+            .ok();
+        self.stt_audio = Some(audio_tx);
+    }
+
+    fn send_to_stt(&self, frame: AudioFrame) {
+        if let Some(audio) = &self.stt_audio {
+            // A closed recogniser has nothing more to hear.
+            let _ = audio.unbounded_send(frame);
+        }
+    }
+
+    async fn on_microphone(&mut self, frame: AudioFrame) -> Flow {
+        match self.phase {
+            LoopState::Listening => self.send_to_stt(frame),
+            LoopState::Thinking => {}
+            LoopState::Speaking => {
+                let was_paused = self.tracker.is_paused();
+                let is_speech = self.config.gate.is_speech(&frame.samples);
+                // The frame is kept first: the one that triggers the pause
+                // belongs to the speech the new recogniser must hear.
+                if was_paused {
+                    self.send_to_stt(frame);
+                } else {
+                    self.buffer.push(frame);
+                }
+                let event = self.tracker.push_frame(is_speech);
+                if !was_paused && event.is_none() && !self.tracker.is_counting() {
+                    self.buffer.clear();
+                }
+                match event {
+                    Some(InterruptionEvent::Pause) => self.pause().await?,
+                    Some(InterruptionEvent::Resume) => self.resume().await?,
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn on_played(&mut self, position: PlaybackPosition, playback_stopped: bool) -> Flow {
+        // Only one answer is playing or was playing: a cut one waits, and no
+        // answer starts while it does.
+        if playback_stopped {
+            return self.on_stop_report(position).await;
+        }
+        if let Some(answer) = &mut self.cut_pending {
+            answer.samples_played = answer.samples_played.max(position.samples_played);
+            return Ok(());
+        }
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        answer.samples_played = answer.samples_played.max(position.samples_played);
+        if position.samples_played > 0 {
+            self.mark_once(TimelineStep::FirstSoundPlayed);
+        }
+        Ok(())
+    }
+
+    /// The device's one report after it stopped: the final truth about what
+    /// was played. A report nobody is owed is the end of an answer that
+    /// played on its own: it counts for the playing answer only.
+    async fn on_stop_report(&mut self, position: PlaybackPosition) -> Flow {
+        if !self.stop_report_owed {
+            return self.on_unasked_stop_report(position).await;
+        }
+        self.stop_report_owed = false;
+        if let Some(mut answer) = self.cut_pending.take() {
+            answer.samples_played = position.samples_played;
+            self.finish_cut(answer).await;
+            return match self.held_request.take() {
+                Some(request_text) => self.begin_answer(request_text).await,
+                None => Ok(()),
+            };
+        }
+        if let Some(answer) = &mut self.answer {
+            answer.samples_played = position.samples_played;
+        }
+        if self.held_resume {
+            self.held_resume = false;
+            return self.carry_out_resume().await;
+        }
+        Ok(())
+    }
+
+    /// The device reported a stop that was not asked for. It only updates the
+    /// played place of the answer that is playing; the answer completes through
+    /// the usual check. With no answer playing (or one that has sent nothing
+    /// yet) the report is late and is ignored.
+    async fn on_unasked_stop_report(&mut self, position: PlaybackPosition) -> Flow {
+        // A pause leaves the voice stopped on purpose.
+        if self.tracker.is_paused() {
+            return Ok(());
+        }
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        if answer.sent == 0 {
+            return Ok(());
+        }
+        answer.samples_played = answer.samples_played.max(position.samples_played);
+        Ok(())
+    }
+
+    async fn pause(&mut self) -> Flow {
+        // A pause that comes while the stop report is owed (a held resume was
+        // overtaken) stops nothing new: the voice is already stopped.
+        if !self.stop_report_owed {
+            self.emit(LoopOutput::StopSpeech).await?;
+            self.stop_report_owed = true;
+        }
+        self.held_resume = false;
+        self.mark(TimelineStep::Paused);
+        // A new recogniser hears the speech from its first frame.
+        self.open_stt().await;
+        for frame in std::mem::take(&mut self.buffer) {
+            self.send_to_stt(frame);
+        }
+        Ok(())
+    }
+
+    async fn resume(&mut self) -> Flow {
+        self.stt_audio = None;
+        self.stt_events = None;
+        self.paused_speech_started_ms = None;
+        self.mark(TimelineStep::Resumed);
+        if self.stop_report_owed {
+            // The answer goes on from where the stop report says.
+            self.held_resume = true;
+            return Ok(());
+        }
+        self.carry_out_resume().await
+    }
+
+    /// Speak on from the played place, now that it is final.
+    async fn carry_out_resume(&mut self) -> Flow {
+        if let Some(answer) = &mut self.answer {
+            let played_frames = (answer.samples_played as usize) / FRAME_SAMPLES;
+            answer.sent = played_frames.min(answer.frames.len());
+        }
+        self.emit(LoopOutput::State(LoopState::Speaking)).await?;
+        self.send_speech().await
+    }
+
+    /// Send the frames that are ready, unless the voice is paused.
+    async fn send_speech(&mut self) -> Flow {
+        if self.tracker.is_paused() || self.stop_report_owed {
+            return Ok(());
+        }
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let ready: Vec<AudioFrame> = answer.frames[answer.sent..].to_vec();
+        answer.sent += ready.len();
+        if ready.is_empty() {
+            return Ok(());
+        }
+        self.set_phase(LoopState::Speaking).await?;
+        self.mark_once(TimelineStep::FirstSoundSent);
+        for frame in ready {
+            self.emit(LoopOutput::Speech(frame)).await?;
+        }
+        Ok(())
+    }
+
+    async fn on_stt(&mut self, event: Option<SttEvent>) -> Flow {
+        let Some(event) = event else {
+            self.stt_events = None;
+            return Ok(());
+        };
+        let words = match &event {
+            SttEvent::Interim { text }
+            | SttEvent::EarlyEndOfTurn { text }
+            | SttEvent::EndOfTurn { text } => !text.trim().is_empty(),
+            _ => false,
+        };
+        if words && self.tracker.confirm().is_some() {
+            self.interrupt().await?;
+        }
+        match event {
+            SttEvent::SpeechStarted if self.tracker.is_paused() => {
+                let now = self.config.clock.monotonic_ms();
+                self.paused_speech_started_ms.get_or_insert(now);
+            }
+            SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
+            SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
+                self.start_answer(text.trim().to_owned()).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The person's words cut the answer. The recogniser goes on as the next request.
+    async fn interrupt(&mut self) -> Flow {
+        self.mark(TimelineStep::Interrupted);
+        self.held_resume = false;
+        match self.cancel_answer() {
+            // The device has not sent its stop report yet: wait for it.
+            Some(answer) if self.stop_report_owed => self.cut_pending = Some(answer),
+            Some(answer) => self.finish_cut(answer).await,
+            None => {
+                self.config
+                    .assistant
+                    .finish(AnswerOutcome::Interrupted {
+                        heard_text: String::new(),
+                    })
+                    .await;
+            }
+        }
+        let speech_started_ms = self.paused_speech_started_ms.take();
+        self.end_request(false).await?;
+        // The old timeline is out: the interrupting request starts its own.
+        if let Some(at_ms) = speech_started_ms {
+            self.timeline.push(TimelineStep::SpeechStarted, at_ms);
+        }
+        Ok(())
+    }
+
+    /// Stop the answer at once: its streams are dropped, which cancels it.
+    fn cancel_answer(&mut self) -> Option<Answer> {
+        self.pieces = None;
+        self.chunks = None;
+        let mut answer = self.answer.take()?;
+        answer.clauses = None;
+        Some(answer)
+    }
+
+    /// Tell the assistant what was heard of a cut answer.
+    async fn finish_cut(&mut self, answer: Answer) {
+        let heard_text = answer.heard_text();
+        drop(answer);
+        self.config
+            .assistant
+            .finish(AnswerOutcome::Interrupted { heard_text })
+            .await;
+    }
+
+    /// End a cut answer that waited for the device's last position, with the
+    /// last position known. Only on close: otherwise the stop report ends it.
+    async fn flush_cut_pending(&mut self) {
+        if let Some(answer) = self.cut_pending.take() {
+            self.finish_cut(answer).await;
+        }
+    }
+
+    async fn start_answer(&mut self, request_text: String) -> Flow {
+        self.mark(TimelineStep::SpeechStopped);
+        self.emit(LoopOutput::Heard {
+            text: request_text.clone(),
+            done: true,
+        })
+        .await?;
+        self.set_phase(LoopState::Thinking).await?;
+        self.stt_audio = None;
+        self.stt_events = None;
+        // A cut answer is finished first: the next answer waits for it.
+        if self.cut_pending.is_some() {
+            self.held_request = Some(request_text);
+            return Ok(());
+        }
+        self.begin_answer(request_text).await
+    }
+
+    async fn begin_answer(&mut self, request_text: String) -> Flow {
+        self.mark(TimelineStep::AssistantAsked);
+        let Ok(pieces) = self.config.assistant.answer(request_text).await else {
+            return self.end_request(true).await;
+        };
+        let (clauses_tx, clauses_rx) = mpsc::unbounded();
+        let voice = self.config.voice.clone();
+        let Ok(chunks) = self.config.tts.speak(voice, boxed(clauses_rx)).await else {
+            return self.end_request(true).await;
+        };
+        self.pieces = Some(pieces);
+        self.chunks = Some(chunks);
+        self.tracker = InterruptionTracker::new(self.config.interruption);
+        self.buffer.clear();
+        self.answer = Some(Answer {
+            clauses: Some(clauses_tx),
+            splitter: ClauseSplitter::new(),
+            answer_text: String::new(),
+            clause_texts: Vec::new(),
+            spoken: Vec::new(),
+            frames: Vec::new(),
+            sent: 0,
+            samples_played: 0,
+        });
+        Ok(())
+    }
+
+    async fn on_piece(&mut self, piece: Option<String>) -> Flow {
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let Some(piece) = piece else {
+            self.pieces = None;
+            let rest = answer.splitter.finish();
+            self.send_clauses(rest.into_iter().collect());
+            // No more clauses: the voice ends once it has spoken these.
+            if let Some(answer) = &mut self.answer {
+                answer.clauses = None;
+            }
+            return self
+                .emit(LoopOutput::AnswerText {
+                    append: String::new(),
+                    done: true,
+                })
+                .await;
+        };
+        answer.answer_text.push_str(&piece);
+        let clauses = answer.splitter.push(&piece);
+        self.mark_once(TimelineStep::AssistantFirstText);
+        self.send_clauses(clauses);
+        self.emit(LoopOutput::AnswerText {
+            append: piece,
+            done: false,
+        })
+        .await
+    }
+
+    fn send_clauses(&mut self, clauses: Vec<Clause>) {
+        if clauses.is_empty() {
+            return;
+        }
+        self.mark_once(TimelineStep::VoiceAsked);
+        let Some(answer) = &mut self.answer else {
+            return;
+        };
+        for clause in clauses {
+            answer.clause_texts.push(clause.text.clone());
+            if let Some(sender) = &answer.clauses {
+                // A closed voice stream has nothing more to speak.
+                let _ = sender.unbounded_send(clause);
+            }
+        }
+    }
+
+    async fn on_chunk(&mut self, chunk: Option<SpeechChunk>) -> Flow {
+        let Some(chunk) = chunk else {
+            self.chunks = None;
+            return Ok(());
+        };
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let has_audio = !chunk.frames.is_empty();
+        answer.frames.extend(chunk.frames);
+        if chunk.last {
+            let end = answer.frames.len() * FRAME_SAMPLES;
+            answer.spoken.push(SpokenClause {
+                start: answer.spoken.last().map_or(0, |clause| clause.end),
+                end,
+                timings: chunk.timings,
+            });
+        }
+        if has_audio {
+            self.mark_once(TimelineStep::VoiceFirstAudio);
+        }
+        self.send_speech().await
+    }
+
+    /// The answer is done and all of it has been played.
+    async fn finish_if_played(&mut self) -> Flow {
+        let Some(answer) = &self.answer else {
+            return Ok(());
+        };
+        let generated = self.pieces.is_none() && self.chunks.is_none();
+        if self.tracker.is_paused() || self.stop_report_owed || !answer.is_played_out(generated) {
+            return Ok(());
+        }
+        self.complete().await
+    }
+
+    async fn complete(&mut self) -> Flow {
+        // The answer's streams are dropped before the assistant hears of it.
+        let answer_text = self
+            .cancel_answer()
+            .map(|answer| answer.completed_text())
+            .unwrap_or_default();
+        self.mark(TimelineStep::Finished);
+        self.config
+            .assistant
+            .finish(AnswerOutcome::Completed { answer_text })
+            .await;
+        self.end_request(true).await
+    }
+
+    /// Hand out the timeline and go back to listening.
+    async fn end_request(&mut self, open_new_stt: bool) -> Flow {
+        self.answer = None;
+        self.pieces = None;
+        self.chunks = None;
+        self.tracker = InterruptionTracker::new(self.config.interruption);
+        self.buffer.clear();
+        let timeline = std::mem::take(&mut self.timeline);
+        self.emit(LoopOutput::RequestFinished(timeline)).await?;
+        self.set_phase(LoopState::Listening).await?;
+        if open_new_stt {
+            self.open_stt().await;
+        }
+        Ok(())
+    }
+
+    async fn on_closed(&mut self) -> Flow {
+        // A held request never starts.
+        self.held_request = None;
+        self.flush_cut_pending().await;
+        let Some(answer) = &self.answer else {
+            return Ok(());
+        };
+        let generated = self.pieces.is_none() && self.chunks.is_none();
+        if answer.is_played_out(generated) {
+            return self.complete().await;
+        }
+        // Closed before the end: only what was heard counts.
+        self.mark(TimelineStep::Interrupted);
+        if let Some(answer) = self.cancel_answer() {
+            self.finish_cut(answer).await;
+        }
+        self.end_request(false).await
+    }
+}

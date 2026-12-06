@@ -184,10 +184,13 @@ export function IdleShelf({
       fallback={fallback}
       className={cx(
         "flex min-h-[calc(var(--row-h)+var(--s-3)*2)] items-center gap-3 rounded-xl! p-3",
-        "transition-opacity duration-slow ease-standard",
+        // Visibility is part of the transition: it flips to hidden only at its end.
+        "transition-[opacity,visibility] duration-slow ease-standard",
         roomSteps[room],
         className,
       )}
+      // Gone for touch, focus and screen readers at once; the fade is only to see.
+      inert={room === "dark"}
       {...rest}
     >
       {stand ? (

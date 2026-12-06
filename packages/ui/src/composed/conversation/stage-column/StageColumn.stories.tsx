@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { Character } from "../../../core/avatar/Avatar";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop } from "../../../core/surface/Surface";
@@ -134,22 +135,71 @@ export const HomeCannotBeReached: Story = {
   ),
 };
 
+/** A stage of the given size, the column docked at its right if shown. */
+function Stage({
+  width,
+  height,
+  zoom,
+  figure = 150,
+  showColumn = true,
+  children,
+}: {
+  width: number;
+  height: number;
+  zoom?: number;
+  /** The size of the stand-in figure, in pixels. */
+  figure?: number;
+  showColumn?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Backdrop
+      className="relative overflow-hidden rounded-lg border border-solid border-line"
+      style={{ width, height, zoom }}
+    >
+      <div
+        className="absolute flex items-center justify-center"
+        style={{
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: showColumn ? "clamp(344px, calc(30% + 24px), 424px)" : 0,
+        }}
+      >
+        <Character size={figure} />
+      </div>
+      {showColumn ? (
+        <StageColumn conversation={{ entries: said }} docked>
+          {children}
+        </StageColumn>
+      ) : null}
+    </Backdrop>
+  );
+}
+
+export const AGuestAndARecognisedPerson: Story = {
+  name: "A guest, and a recognised person",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cell caption="A recognised person or a guest: the same column">
+        <Stage width={960} height={600} zoom={0.5}>
+          <StandInRow plain ask />
+          <StandInRow plain />
+        </Stage>
+      </Cell>
+    </Backdrop>
+  ),
+};
+
 export const OnTheTablet: Story = {
   name: "On the tablet",
   render: () => (
     <Backdrop className="rounded-xl p-6">
-      <Cell caption="The stage is 1280 by 800: the column floats at the right, 12 from the edges, 384 wide">
-        <div className="relative h-[800px] w-[1280px] overflow-hidden rounded-lg border border-solid border-line bg-bg">
-          <div
-            className="absolute inset-y-0 left-0 grid place-items-center text-text-2 type-caption"
-            style={{ right: 408 }}
-          >
-            The figure stands here
-          </div>
-          <StageColumn conversation={{ entries: said }} docked>
-            <StandInRow plain />
-          </StageColumn>
-        </div>
+      <Cell caption="A slice of the 1280 by 800 stage, shown at 80%: the column floats at the right, 12 from the edges, 384 wide">
+        <Stage width={1280} height={800} zoom={0.8} figure={200}>
+          <StandInRow plain ask />
+          <StandInRow plain />
+        </Stage>
       </Cell>
     </Backdrop>
   ),
@@ -160,12 +210,44 @@ export const InADesktopWindow: Story = {
   render: () => (
     <Backdrop className="compact rounded-xl p-6">
       <Cell caption="A window 960 by 600: the column is 320, its least, and the text is 12">
-        <div className="relative h-[600px] w-[960px] overflow-hidden rounded-lg border border-solid border-line bg-bg">
-          <StageColumn conversation={{ entries: said }} docked>
-            <StandInRow plain />
-          </StageColumn>
-        </div>
+        <Stage width={960} height={600} figure={130}>
+          <StandInRow plain ask />
+          <StandInRow plain />
+        </Stage>
       </Cell>
+    </Backdrop>
+  ),
+};
+
+export const HiddenByTheChatButton: Story = {
+  name: "Hidden by the Chat button",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Shown at first">
+          <Stage width={960} height={600} zoom={0.5}>
+            <StandInRow plain />
+          </Stage>
+        </Cell>
+        <Cell caption="Hidden: the whole stage for the figure">
+          <Stage
+            width={960}
+            height={600}
+            zoom={0.5}
+            figure={260}
+            showColumn={false}
+          />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const AHeadingOnTheColumn: Story = {
+  name: "A heading on the column",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Column caption="No heading" entries={[]} />
     </Backdrop>
   ),
 };
@@ -175,23 +257,27 @@ export const TheWidthOfTheColumn: Story = {
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
-        {[
-          { caption: "960 wide: 320", stage: 960 },
-          { caption: "1280 wide: 384", stage: 1280 },
-          { caption: "A larger screen: 400", stage: 1600 },
-        ].map((one) => (
-          <Cell key={one.caption} caption={one.caption}>
-            <div
-              className="relative h-[380px] overflow-hidden rounded-lg border border-solid border-line bg-bg"
-              style={{ width: one.stage, zoom: 320 / 960 + 0.1 }}
-            >
-              <StageColumn conversation={{ entries: said }} docked>
-                <StandInRow plain />
-              </StageColumn>
-            </div>
-          </Cell>
-        ))}
+        <Column caption="960 wide: 320" width={320} height={380}>
+          <StandInRow plain />
+        </Column>
+        <Column caption="1280 wide: 384" width={384} height={380}>
+          <StandInRow plain />
+        </Column>
+        <Column caption="1920 wide: 400, the most" width={400} height={380}>
+          <StandInRow plain />
+        </Column>
       </Cells>
+    </Backdrop>
+  ),
+};
+
+export const TheTextSizeOnTheTablet: Story = {
+  name: "The text size on the tablet",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Column caption="Small" width={384} height={420}>
+        <StandInRow plain />
+      </Column>
     </Backdrop>
   ),
 };

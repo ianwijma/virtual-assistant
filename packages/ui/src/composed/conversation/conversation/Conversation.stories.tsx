@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { Avatar } from "../../../core/avatar/Avatar";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { CellAbove as Cell } from "../../../core/story/stories";
 import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
@@ -9,7 +10,7 @@ import {
   type ConversationEntry,
   type ConversationProps,
 } from "./Conversation";
-import { StandInLarge, StandInRow } from "./StandInCard";
+import { StandInLarge, StandInRow, StandInTabBar } from "./StandInCard";
 
 const meta: Meta<typeof Conversation> = {
   title: "Composed/Conversation",
@@ -209,6 +210,64 @@ export const ThreeTextSizes: Story = {
         ))}
       </div>
     </Backdrop>
+  ),
+};
+
+export const OnANarrowScreen: Story = {
+  name: "On a narrow screen",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <div className="relative h-[580px] w-[340px] overflow-hidden rounded-lg border border-solid border-line bg-bg">
+        <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-3 pt-[calc(var(--s-3)+var(--s-12)+var(--s-3))] pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]">
+          <Conversation
+            entries={[
+              ...timerAsk,
+              { kind: "card", id: "c", card: <StandInRow /> },
+              {
+                kind: "message",
+                id: "3",
+                side: "me",
+                text: "Add milk to the list",
+              },
+              {
+                kind: "message",
+                id: "4",
+                side: "assistant",
+                text: "Milk is on the shopping list. It has 5 items now.",
+              },
+            ]}
+          />
+        </div>
+        <Glass className="absolute top-3 right-3 left-3 z-[4] flex h-[var(--s-12)] items-center gap-3 rounded-full! px-4">
+          <span className="type-heading flex-1">Juno</span>
+          <Avatar size={32} className="accent-tide" photo name="Alex" />
+        </Glass>
+        <StandInTabBar />
+        <div className="absolute right-3 bottom-[calc(74px+var(--s-2))] left-3 z-[4]">
+          <ChatBar />
+        </div>
+      </div>
+    </Backdrop>
+  ),
+};
+
+export const Compact: Story = {
+  render: () => (
+    <div className="compact">
+      <Backdrop className="rounded-xl p-6">
+        <div className={wrap}>
+          {(["small", "medium", "large"] as const).map((size) => (
+            <OnPlain
+              key={size}
+              caption={size[0]?.toUpperCase() + size.slice(1)}
+              width={300}
+              textSize={size}
+              entries={sizeLines}
+            />
+          ))}
+        </div>
+      </Backdrop>
+    </div>
   ),
 };
 

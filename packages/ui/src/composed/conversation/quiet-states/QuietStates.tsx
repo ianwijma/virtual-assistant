@@ -30,14 +30,32 @@ export function WaitingToSendMark({
 export type WaitingCountProps = HTMLAttributes<HTMLSpanElement> & {
   /** How many changes wait to be sent. */
   count: number;
+  /**
+   * `short`: "1 waiting", in the bar. `number`: the number alone, in a bar
+   * that has little room. `wide`: "2 changes waiting", beside a page title.
+   */
+  form?: "short" | "number" | "wide";
 };
 
 /** The chip in the bar that counts the changes that wait. */
-export function WaitingCount({ count, ...rest }: WaitingCountProps) {
+export function WaitingCount({
+  count,
+  form = "short",
+  className,
+  ...rest
+}: WaitingCountProps) {
   return (
-    <Chip kind="accent" {...rest}>
+    <Chip
+      kind="accent"
+      className={cx("tracking-[0]! normal-case!", className)}
+      {...rest}
+    >
       <Icon icon={CloudSlash} small />
-      {count} waiting
+      {form === "number"
+        ? count
+        : form === "wide"
+          ? `${count} changes waiting`
+          : `${count} waiting`}
     </Chip>
   );
 }

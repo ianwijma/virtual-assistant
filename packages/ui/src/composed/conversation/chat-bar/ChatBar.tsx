@@ -66,12 +66,14 @@ export function ChatBar({
       Number.parseFloat(getComputedStyle(node).paddingTop) +
       Number.parseFloat(getComputedStyle(node).paddingBottom);
     setGrown(node.scrollHeight - padding > lineHeight * 1.5);
-  }, [current]);
+    // Also when the bar goes offline: the placeholder and the state change what fits.
+  }, [current, unreachable]);
 
-  const ready = current.trim() !== "" && !unreachable;
+  // Without a handler nothing can be sent, so the words are kept.
+  const ready = current.trim() !== "" && !unreachable && onSend !== undefined;
   const send = () => {
-    if (!ready) return;
-    onSend?.(current);
+    if (!ready || !onSend) return;
+    onSend(current);
     setCurrent("");
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -117,7 +119,8 @@ export function ChatBar({
         <textarea
           ref={area}
           rows={1}
-          value={current}
+          // Unreachable: the draft stays inside, the offline words show.
+          value={unreachable ? "" : current}
           disabled={unreachable}
           placeholder={unreachable ? unreachablePlaceholder : placeholder}
           aria-label={unreachable ? unreachablePlaceholder : placeholder}

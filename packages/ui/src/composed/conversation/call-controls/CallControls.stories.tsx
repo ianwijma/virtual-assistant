@@ -16,6 +16,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, OnBackdrop } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
 import { CallHeader, type CallPerson } from "../call-header/CallHeader";
+import { StandInCallSheet } from "../conversation/StandInCard";
 import {
   CallCaptionsButton,
   CallCaptionsLine,
@@ -140,15 +141,11 @@ export const OnAPhone: Story = {
           <Cell caption="Captions off">
             <PhoneCall />
           </Cell>
-          <Cell caption="Captions on: the line of words above the buttons">
-            <PhoneCall captionsOn />
+          <Cell caption="Captions on, speaking">
+            <PhoneCall captionsOn state="speaking" />
           </Cell>
-          <Cell caption="Muted, Chat shown">
-            <PhoneCall
-              state="muted"
-              captionsOn
-              controls={{ muted: true, chatShown: true }}
-            />
+          <Cell caption="Muted, captions on">
+            <PhoneCall state="muted" captionsOn controls={{ muted: true }} />
           </Cell>
         </Cells>
       </div>
@@ -157,8 +154,47 @@ export const OnAPhone: Story = {
           <Cell caption="Captions off">
             <PhoneCall />
           </Cell>
-          <Cell caption="Captions on">
+          <Cell caption="Captions on, speaking">
             <PhoneCall captionsOn state="speaking" />
+          </Cell>
+          <Cell caption="Muted, captions on">
+            <PhoneCall state="muted" captionsOn controls={{ muted: true }} />
+          </Cell>
+        </Cells>
+      </div>
+    </div>
+  ),
+};
+
+export const UnderASheet: Story = {
+  name: "Under a sheet",
+  render: () => (
+    <div className="flex flex-col gap-4">
+      <div className="light">
+        <Cells align="top">
+          <Cell caption="Phone: the sheet above the buttons">
+            <PhoneCall>
+              <StandInCallSheet />
+            </PhoneCall>
+          </Cell>
+          <Cell caption="Muted, captions on">
+            <PhoneCall state="muted" captionsOn controls={{ muted: true }}>
+              <StandInCallSheet />
+            </PhoneCall>
+          </Cell>
+        </Cells>
+      </div>
+      <div className="dark rounded-xl bg-bg p-6 text-text">
+        <Cells align="top">
+          <Cell caption="Phone: the sheet above the buttons">
+            <PhoneCall>
+              <StandInCallSheet />
+            </PhoneCall>
+          </Cell>
+          <Cell caption="Muted, captions on">
+            <PhoneCall state="muted" captionsOn controls={{ muted: true }}>
+              <StandInCallSheet />
+            </PhoneCall>
           </Cell>
         </Cells>
       </div>

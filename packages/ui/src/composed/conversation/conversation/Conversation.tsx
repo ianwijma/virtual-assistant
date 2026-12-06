@@ -2,6 +2,7 @@ import { CloudSlash, Ear, Sparkle } from "@heem/assets/icons";
 import {
   type HTMLAttributes,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +17,7 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Divider } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
+import { atFoot } from "./follow";
 
 /** A small word between two days: Today, Yesterday or the date. */
 export type DayEntry = { kind: "day"; id: string; label: string };
@@ -58,8 +60,6 @@ export type ConversationProps = Omit<
   listening?: boolean;
   /** Home cannot be reached: one line in the danger colour after the last bubble. */
   unreachable?: boolean;
-  /** The assistant's name, for the line of an unreachable home. */
-  assistantName?: string;
   /** The older words fade out at the top while the thread scrolls. */
   fade?: boolean;
   /** Called with the id of the bubble whose Try again was pressed. */
@@ -67,6 +67,10 @@ export type ConversationProps = Omit<
 };
 
 const line = "flex items-center gap-2 px-1 py-1 type-label text-text-2";
+
+// Not built from `line`: its grey colour would win over the danger colour.
+const dangerLine =
+  "flex items-center gap-2 self-start rounded-xs bg-glass-solid px-2 py-1 type-label text-danger [font-weight:600]!";
 
 /** The sentence of a thread with nothing said yet. */
 function EmptySentence() {
@@ -107,7 +111,7 @@ function Entry({
       {entry.notSent ? (
         <>
           <BubbleTime side={entry.side} error>
-            Not sent
+            Not sent. Try again
           </BubbleTime>
           <div className="self-end">
             <Button size="small" onClick={() => onTryAgain?.(entry.id)}>
@@ -141,7 +145,6 @@ export function Conversation({
   textSize = "medium",
   listening,
   unreachable,
-  assistantName = "Juno",
   fade = true,
   onTryAgain,
   className,
@@ -152,13 +155,28 @@ export function Conversation({
   const [cut, setCut] = useState(false);
   const empty = entries.length === 0 && !listening && !unreachable;
 
-  // Newest at the foot: after a change the thread scrolls to its end.
+  // Whether the reader sits at the foot: only then do new words pull the thread down.
+  const following = useRef(true);
+
+  // Newest at the foot: after a change the thread follows, unless the reader scrolled up.
   useLayoutEffect(() => {
     const node = scroller.current;
     if (!node) return;
-    node.scrollTop = node.scrollHeight;
+    if (following.current) node.scrollTop = node.scrollHeight;
     setCut(node.scrollTop > 0);
   }, [entries, listening, unreachable]);
+
+  // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div
@@ -167,7 +185,10 @@ export function Conversation({
     >
       <div
         ref={scroller}
-        onScroll={(event) => setCut(event.currentTarget.scrollTop > 0)}
+        onScroll={(event) => {
+          following.current = atFoot(event.currentTarget);
+          setCut(event.currentTarget.scrollTop > 0);
+        }}
         className={cx(
           "flex min-h-[0] flex-1 flex-col overflow-y-auto [scrollbar-width:thin]",
           fade &&
@@ -187,14 +208,9 @@ export function Conversation({
             </div>
           ) : null}
           {unreachable ? (
-            <div
-              className={cx(
-                line,
-                "self-start rounded-xs bg-glass-solid px-2 text-danger [font-weight:600]",
-              )}
-            >
+            <div className={dangerLine}>
               <Icon icon={CloudSlash} small />
-              {assistantName} cannot reach home right now.
+              Cannot reach home right now
             </div>
           ) : null}
         </Chat>
