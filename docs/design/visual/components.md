@@ -1084,6 +1084,14 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+- What does a touch on the Guest chip of the call header open? The page
+  draws the Guest chip with a caret, but its menu has no item for a
+  guest. The build gives the Guest chip its caret and opens nothing.
+- Is the chat bar's microphone button off too while home cannot be
+  reached? The page draws the off chat bar without it.
+  Suggested answer: yes, it is off, since a call needs home; the build
+  does this.
+
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character

@@ -358,7 +358,7 @@ export const RoomyAndCompact: Story = {
     <StoryGrid>
       <Wallpaper
         className="relative overflow-hidden rounded-lg"
-        style={{ height: 110 }}
+        style={{ width: 1280, height: 110, zoom: 0.38 }}
       >
         <Docked assistants={dots(3)} bars={allBars} />
       </Wallpaper>
