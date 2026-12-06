@@ -16,6 +16,7 @@ heem-ai = { workspace = true }
 heem-core = { workspace = true }
 heem-modules = { workspace = true }
 heem-protocol = { workspace = true }
+heem-voice = { workspace = true }
 hostname = { workspace = true }
 if-addrs = { workspace = true }
 include_dir = { workspace = true }
