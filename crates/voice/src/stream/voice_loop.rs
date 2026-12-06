@@ -1,0 +1,539 @@
+use std::sync::Arc;
+
+use futures::channel::mpsc;
+use futures::{FutureExt, SinkExt, StreamExt, select_biased};
+use heem_core::ports::clock::Clock;
+use heem_core::ports::sound::PlaybackPosition;
+use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{Stream, boxed};
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
+
+use super::assistant::{AnswerOutcome, VoiceAssistant};
+use super::clauses::ClauseSplitter;
+use super::gate::SpeechGate;
+use super::interruption::{InterruptionEvent, InterruptionTracker};
+use super::timeline::{RequestTimeline, TimelineStep};
+
+/// What the loop is fed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoopInput {
+    /// The next microphone frame.
+    Microphone(AudioFrame),
+    /// How far the device has played the current answer, in samples from the
+    /// start of the answer.
+    Played(PlaybackPosition),
+    /// The connection is closed. The loop ends.
+    Closed,
+}
+
+/// What the loop says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoopOutput {
+    /// What the person said.
+    Heard {
+        /// The text.
+        text: String,
+        /// This is the whole text.
+        done: bool,
+    },
+    /// A piece of the answer text.
+    AnswerText {
+        /// The text to add.
+        append: String,
+        /// The answer is complete.
+        done: bool,
+    },
+    /// The loop changed state.
+    State(LoopState),
+    /// A frame of speech to play.
+    Speech(AudioFrame),
+    /// Stop playing at once.
+    StopSpeech,
+    /// A request is over. Its timings.
+    RequestFinished(RequestTimeline),
+}
+
+/// What the loop is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoopState {
+    /// Waiting for the person to speak.
+    Listening,
+    /// The person's turn is over; the answer has not started to sound.
+    Thinking,
+    /// The answer is being spoken.
+    Speaking,
+}
+
+/// The conversation loop of one connection.
+pub struct VoiceLoop {
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    voice: Voice,
+    stt_settings: SttSettings,
+    assistant: Arc<dyn VoiceAssistant>,
+    gate: Box<dyn SpeechGate>,
+    clock: Arc<dyn Clock>,
+}
+
+impl VoiceLoop {
+    /// A loop made of these parts.
+    pub fn new(
+        stt: Arc<dyn SpeechToText>,
+        tts: Arc<dyn TextToSpeech>,
+        voice: Voice,
+        stt_settings: SttSettings,
+        assistant: Arc<dyn VoiceAssistant>,
+        gate: Box<dyn SpeechGate>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            stt,
+            tts,
+            voice,
+            stt_settings,
+            assistant,
+            gate,
+            clock,
+        }
+    }
+
+    /// Run until `Closed` arrives, the inputs end or the outputs are dropped.
+    pub async fn run(self, inputs: mpsc::Receiver<LoopInput>, outputs: mpsc::Sender<LoopOutput>) {
+        let mut runner = Runner::new(self, outputs);
+        // Only fails when the outputs are gone, which is also a reason to stop.
+        let _ = runner.drive(inputs).await;
+    }
+}
+
+/// The outputs are gone.
+struct OutputsGone;
+
+type Flow = Result<(), OutputsGone>;
+
+/// One answer on its way out.
+struct Answer {
+    clauses: Option<mpsc::UnboundedSender<Clause>>,
+    splitter: ClauseSplitter,
+    answer_text: String,
+    clause_texts: Vec<String>,
+    /// Where each finished clause ends, in samples from the start of the answer.
+    clause_ends: Vec<usize>,
+    frames: Vec<AudioFrame>,
+    /// How many of `frames` are sent.
+    sent: usize,
+    samples_played: u64,
+}
+
+impl Answer {
+    fn heard_text(&self) -> String {
+        let heard: Vec<&str> = self
+            .clause_texts
+            .iter()
+            .zip(&self.clause_ends)
+            .take_while(|(_, end)| (**end as u64) <= self.samples_played)
+            .map(|(text, _)| text.as_str())
+            .collect();
+        heard.join(" ")
+    }
+}
+
+enum Event {
+    Chunk(Option<SpeechChunk>),
+    Piece(Option<String>),
+    Stt(Option<SttEvent>),
+    Input(Option<LoopInput>),
+}
+
+struct Runner {
+    config: VoiceLoop,
+    outputs: mpsc::Sender<LoopOutput>,
+    phase: LoopState,
+    tracker: InterruptionTracker,
+    /// Microphone frames since speech started, kept for a pause.
+    buffer: Vec<AudioFrame>,
+    stt_audio: Option<mpsc::UnboundedSender<AudioFrame>>,
+    stt_events: Option<Stream<'static, SttEvent>>,
+    pieces: Option<Stream<'static, String>>,
+    chunks: Option<Stream<'static, SpeechChunk>>,
+    answer: Option<Answer>,
+    timeline: RequestTimeline,
+}
+
+/// The next item of a stream that may not be there. Never ready without one.
+async fn next_of<T>(slot: &mut Option<Stream<'static, T>>) -> Option<T> {
+    match slot {
+        Some(stream) => stream.next().await,
+        None => std::future::pending().await,
+    }
+}
+
+impl Runner {
+    fn new(config: VoiceLoop, outputs: mpsc::Sender<LoopOutput>) -> Self {
+        Self {
+            config,
+            outputs,
+            phase: LoopState::Listening,
+            tracker: InterruptionTracker::new(),
+            buffer: Vec::new(),
+            stt_audio: None,
+            stt_events: None,
+            pieces: None,
+            chunks: None,
+            answer: None,
+            timeline: RequestTimeline::new(),
+        }
+    }
+
+    async fn drive(&mut self, mut inputs: mpsc::Receiver<LoopInput>) -> Flow {
+        self.emit(LoopOutput::State(LoopState::Listening)).await?;
+        self.open_stt().await;
+        loop {
+            // The answer's own streams come before the inputs, so what is
+            // ready is handled before the next frame.
+            let event = select_biased! {
+                chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
+                piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
+                stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
+                input = inputs.next() => Event::Input(input),
+            };
+            match event {
+                Event::Chunk(chunk) => self.on_chunk(chunk).await?,
+                Event::Piece(piece) => self.on_piece(piece).await?,
+                Event::Stt(stt) => self.on_stt(stt).await?,
+                Event::Input(Some(LoopInput::Microphone(frame))) => {
+                    self.on_microphone(frame).await?;
+                }
+                Event::Input(Some(LoopInput::Played(position))) => self.on_played(position),
+                Event::Input(Some(LoopInput::Closed) | None) => return self.on_closed().await,
+            }
+            self.finish_if_played().await?;
+        }
+    }
+
+    async fn emit(&mut self, output: LoopOutput) -> Flow {
+        self.outputs.send(output).await.map_err(|_| OutputsGone)
+    }
+
+    fn mark(&mut self, step: TimelineStep) {
+        self.timeline.push(step, self.config.clock.monotonic_ms());
+    }
+
+    fn mark_once(&mut self, step: TimelineStep) {
+        if !self.timeline.contains(step) {
+            self.mark(step);
+        }
+    }
+
+    async fn set_phase(&mut self, phase: LoopState) -> Flow {
+        if self.phase != phase {
+            self.phase = phase;
+            self.emit(LoopOutput::State(phase)).await?;
+        }
+        Ok(())
+    }
+
+    /// A fresh speech recogniser stream. Whatever was open is dropped.
+    async fn open_stt(&mut self) {
+        let (audio_tx, audio_rx) = mpsc::unbounded();
+        let settings = self.config.stt_settings.clone();
+        self.stt_events = self
+            .config
+            .stt
+            .transcribe(settings, boxed(audio_rx))
+            .await
+            .ok();
+        self.stt_audio = Some(audio_tx);
+    }
+
+    fn send_to_stt(&self, frame: AudioFrame) {
+        if let Some(audio) = &self.stt_audio {
+            // A closed recogniser has nothing more to hear.
+            let _ = audio.unbounded_send(frame);
+        }
+    }
+
+    async fn on_microphone(&mut self, frame: AudioFrame) -> Flow {
+        match self.phase {
+            LoopState::Listening => self.send_to_stt(frame),
+            LoopState::Thinking => {}
+            LoopState::Speaking => {
+                let was_paused = self.tracker.is_paused();
+                let is_speech = self.config.gate.is_speech(&frame.samples);
+                let event = self.tracker.push_frame(is_speech);
+                if was_paused {
+                    self.send_to_stt(frame);
+                } else if self.tracker.is_counting() {
+                    self.buffer.push(frame);
+                } else {
+                    self.buffer.clear();
+                }
+                match event {
+                    Some(InterruptionEvent::Pause) => self.pause().await?,
+                    Some(InterruptionEvent::Resume) => self.resume().await?,
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn on_played(&mut self, position: PlaybackPosition) {
+        let Some(answer) = &mut self.answer else {
+            return;
+        };
+        answer.samples_played = answer.samples_played.max(position.samples_played);
+        if position.samples_played > 0 {
+            self.mark_once(TimelineStep::FirstSoundPlayed);
+        }
+    }
+
+    async fn pause(&mut self) -> Flow {
+        self.emit(LoopOutput::StopSpeech).await?;
+        self.mark(TimelineStep::Paused);
+        // A new recogniser hears the speech from its first frame.
+        self.open_stt().await;
+        for frame in std::mem::take(&mut self.buffer) {
+            self.send_to_stt(frame);
+        }
+        Ok(())
+    }
+
+    async fn resume(&mut self) -> Flow {
+        self.stt_audio = None;
+        self.stt_events = None;
+        self.mark(TimelineStep::Resumed);
+        if let Some(answer) = &mut self.answer {
+            let played_frames = (answer.samples_played as usize) / FRAME_SAMPLES;
+            answer.sent = played_frames.min(answer.frames.len());
+        }
+        self.emit(LoopOutput::State(LoopState::Speaking)).await?;
+        self.send_speech().await
+    }
+
+    /// Send the frames that are ready, unless the voice is paused.
+    async fn send_speech(&mut self) -> Flow {
+        if self.tracker.is_paused() {
+            return Ok(());
+        }
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let ready: Vec<AudioFrame> = answer.frames[answer.sent..].to_vec();
+        answer.sent += ready.len();
+        if ready.is_empty() {
+            return Ok(());
+        }
+        self.set_phase(LoopState::Speaking).await?;
+        self.mark_once(TimelineStep::FirstSoundSent);
+        for frame in ready {
+            self.emit(LoopOutput::Speech(frame)).await?;
+        }
+        Ok(())
+    }
+
+    async fn on_stt(&mut self, event: Option<SttEvent>) -> Flow {
+        let Some(event) = event else {
+            self.stt_events = None;
+            return Ok(());
+        };
+        let words = match &event {
+            SttEvent::Interim { text }
+            | SttEvent::EarlyEndOfTurn { text }
+            | SttEvent::EndOfTurn { text } => !text.trim().is_empty(),
+            _ => false,
+        };
+        if words && self.tracker.confirm().is_some() {
+            self.interrupt().await?;
+        }
+        match event {
+            SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
+            SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
+                self.start_answer(text.trim().to_owned()).await?;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The person's words cut the answer. The recogniser goes on as the next request.
+    async fn interrupt(&mut self) -> Flow {
+        let heard_text = self
+            .answer
+            .as_ref()
+            .map(Answer::heard_text)
+            .unwrap_or_default();
+        self.mark(TimelineStep::Interrupted);
+        self.config
+            .assistant
+            .finish(AnswerOutcome::Interrupted { heard_text })
+            .await;
+        self.end_request(false).await
+    }
+
+    async fn start_answer(&mut self, request_text: String) -> Flow {
+        self.mark(TimelineStep::SpeechStopped);
+        self.emit(LoopOutput::Heard {
+            text: request_text.clone(),
+            done: true,
+        })
+        .await?;
+        self.set_phase(LoopState::Thinking).await?;
+        self.stt_audio = None;
+        self.stt_events = None;
+        self.mark(TimelineStep::AssistantAsked);
+        let Ok(pieces) = self.config.assistant.answer(request_text).await else {
+            return self.end_request(true).await;
+        };
+        let (clauses_tx, clauses_rx) = mpsc::unbounded();
+        let voice = self.config.voice.clone();
+        let Ok(chunks) = self.config.tts.speak(voice, boxed(clauses_rx)).await else {
+            return self.end_request(true).await;
+        };
+        self.pieces = Some(pieces);
+        self.chunks = Some(chunks);
+        self.tracker = InterruptionTracker::new();
+        self.buffer.clear();
+        self.answer = Some(Answer {
+            clauses: Some(clauses_tx),
+            splitter: ClauseSplitter::new(),
+            answer_text: String::new(),
+            clause_texts: Vec::new(),
+            clause_ends: Vec::new(),
+            frames: Vec::new(),
+            sent: 0,
+            samples_played: 0,
+        });
+        Ok(())
+    }
+
+    async fn on_piece(&mut self, piece: Option<String>) -> Flow {
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let Some(piece) = piece else {
+            self.pieces = None;
+            let rest = answer.splitter.finish();
+            self.send_clauses(rest.into_iter().collect());
+            // No more clauses: the voice ends once it has spoken these.
+            if let Some(answer) = &mut self.answer {
+                answer.clauses = None;
+            }
+            return self
+                .emit(LoopOutput::AnswerText {
+                    append: String::new(),
+                    done: true,
+                })
+                .await;
+        };
+        answer.answer_text.push_str(&piece);
+        let clauses = answer.splitter.push(&piece);
+        self.mark_once(TimelineStep::AssistantFirstText);
+        self.send_clauses(clauses);
+        self.emit(LoopOutput::AnswerText {
+            append: piece,
+            done: false,
+        })
+        .await
+    }
+
+    fn send_clauses(&mut self, clauses: Vec<Clause>) {
+        if clauses.is_empty() {
+            return;
+        }
+        self.mark_once(TimelineStep::VoiceAsked);
+        let Some(answer) = &mut self.answer else {
+            return;
+        };
+        for clause in clauses {
+            answer.clause_texts.push(clause.text.clone());
+            if let Some(sender) = &answer.clauses {
+                // A closed voice stream has nothing more to speak.
+                let _ = sender.unbounded_send(clause);
+            }
+        }
+    }
+
+    async fn on_chunk(&mut self, chunk: Option<SpeechChunk>) -> Flow {
+        let Some(chunk) = chunk else {
+            self.chunks = None;
+            return Ok(());
+        };
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        let has_audio = !chunk.frames.is_empty();
+        answer.frames.extend(chunk.frames);
+        if chunk.last {
+            answer.clause_ends.push(answer.frames.len() * FRAME_SAMPLES);
+        }
+        if has_audio {
+            self.mark_once(TimelineStep::VoiceFirstAudio);
+        }
+        self.send_speech().await
+    }
+
+    /// The answer is done and all of it has been played.
+    async fn finish_if_played(&mut self) -> Flow {
+        let Some(answer) = &self.answer else {
+            return Ok(());
+        };
+        let total_samples = (answer.frames.len() * FRAME_SAMPLES) as u64;
+        let all_sent = answer.sent == answer.frames.len();
+        let generated = self.pieces.is_none() && self.chunks.is_none();
+        if !generated
+            || !all_sent
+            || self.tracker.is_paused()
+            || answer.samples_played < total_samples
+        {
+            return Ok(());
+        }
+        self.complete().await
+    }
+
+    async fn complete(&mut self) -> Flow {
+        let answer_text = self
+            .answer
+            .as_ref()
+            .map(|a| a.answer_text.clone())
+            .unwrap_or_default();
+        self.mark(TimelineStep::Finished);
+        self.config
+            .assistant
+            .finish(AnswerOutcome::Completed { answer_text })
+            .await;
+        self.end_request(true).await
+    }
+
+    /// Hand out the timeline and go back to listening.
+    async fn end_request(&mut self, open_new_stt: bool) -> Flow {
+        self.answer = None;
+        self.pieces = None;
+        self.chunks = None;
+        self.tracker = InterruptionTracker::new();
+        self.buffer.clear();
+        let timeline = std::mem::take(&mut self.timeline);
+        self.emit(LoopOutput::RequestFinished(timeline)).await?;
+        self.set_phase(LoopState::Listening).await?;
+        if open_new_stt {
+            self.open_stt().await;
+        }
+        Ok(())
+    }
+
+    async fn on_closed(&mut self) -> Flow {
+        let Some(answer) = &self.answer else {
+            return Ok(());
+        };
+        if self.pieces.is_none() && self.chunks.is_none() {
+            return self.complete().await;
+        }
+        let heard_text = answer.heard_text();
+        self.mark(TimelineStep::Interrupted);
+        self.config
+            .assistant
+            .finish(AnswerOutcome::Interrupted { heard_text })
+            .await;
+        self.end_request(false).await
+    }
+}
