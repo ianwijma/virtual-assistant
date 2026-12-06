@@ -83,7 +83,12 @@ function NowRow({
   return (
     <div
       ref={nowRef}
-      className={cx(columns, "pt-1", card ? "items-start pb-2" : "pb-3")}
+      className={cx(
+        columns,
+        // Now lands below the floating top bar: its gap, its height, and a gap.
+        "scroll-mt-[calc(var(--s-3)*2+var(--control-h-sm)+var(--s-4)+2px)] pt-1",
+        card ? "items-start pb-2" : "pb-3",
+      )}
     >
       <span
         className={cx(
@@ -151,7 +156,7 @@ export type TimelineProps = {
   showEmptyLine?: boolean;
   /**
    * Open scrolled to the Now mark: when the timeline sits in a scrolling
-   * box, the box is scrolled so that Now is at its top. On by default.
+   * box, the box is scrolled so that Now is at its top, below the floating top bar. On by default.
    */
   openAtNow?: boolean;
   className?: string;
@@ -190,8 +195,11 @@ export function Timeline({
     if (!openAtNow || !now) return;
     const box = scrollingParent(now);
     if (!box) return;
+    const margin = Number.parseFloat(getComputedStyle(now).scrollMarginTop);
     box.scrollTop +=
-      now.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      now.getBoundingClientRect().top -
+      box.getBoundingClientRect().top -
+      (Number.isNaN(margin) ? 0 : margin);
   }, []);
   const empty = showEmptyLine ? emptyDayLine(rows) : null;
   const firstItemAt = rows.findIndex((row) => row.type !== "day");

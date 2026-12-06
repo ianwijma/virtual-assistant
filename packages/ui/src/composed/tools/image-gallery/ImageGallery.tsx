@@ -116,9 +116,10 @@ export function GalleryPicture({
     if (onRemove && event.key === "Delete") onRemove();
   };
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the tile holds the remove button, so it cannot be a button itself.
+    // biome-ignore lint/a11y/noStaticElementInteractions: the role is a button only when a press is wired, else a labelled group that Delete reaches.
+    // biome-ignore lint/a11y/useAriaPropsSupportedByRole: the label is on a group or a button, both of which take it.
     <div
-      role="button"
+      role={onPress ? "button" : "group"}
       aria-label={name}
       tabIndex={0}
       className={cx(

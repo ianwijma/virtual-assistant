@@ -21,6 +21,7 @@ import {
   flatten,
   moveHighlight,
   type PanelEntry,
+  searchKeepsKey,
   showsSearchLine,
 } from "./action-panel";
 
@@ -234,7 +235,9 @@ export function ActionPanel({
       onClose?.();
     } else if (event.key === "Tab") {
       onClose?.();
-    } else onKeyDown(event);
+    } else if (!searchKeepsKey(event, event.currentTarget.value)) {
+      onKeyDown(event);
+    }
   };
 
   const rowOf = (action: PanelAction) => {

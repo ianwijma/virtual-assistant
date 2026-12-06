@@ -6,6 +6,7 @@ import {
   flatten,
   moveHighlight,
   type PanelEntry,
+  searchKeepsKey,
   showsSearchLine,
 } from "./action-panel";
 
@@ -71,5 +72,13 @@ describe("action panel", () => {
     expect(actionOfKey(all, press("t"))).toBeUndefined();
     expect(actionOfKey(all, press("C", true))?.id).toBe("plain");
     expect(actionOfKey(all, press("Backspace"))?.id).toBe("delete");
+  });
+
+  it("lets the search line keep Ctrl+Backspace and Ctrl+A while it has text", () => {
+    const ctrl = (key: string) => ({ key, ctrlKey: true, shiftKey: false });
+    expect(searchKeepsKey(ctrl("Backspace"), "co")).toBe(true);
+    expect(searchKeepsKey(ctrl("a"), "co")).toBe(true);
+    expect(searchKeepsKey(ctrl("Backspace"), "")).toBe(false);
+    expect(searchKeepsKey(ctrl("s"), "co")).toBe(false);
   });
 });

@@ -107,6 +107,16 @@ export function matchesHint(hint: string, press: KeyPress): boolean {
   return press.key.toLowerCase() === key.toLowerCase();
 }
 
+/**
+ * True when the search line keeps the key for editing its own text: Ctrl+Backspace
+ * (delete a word) and Ctrl+A (select all), while there is text in the line.
+ */
+export function searchKeepsKey(press: KeyPress, text: string): boolean {
+  if (text === "" || !press.ctrlKey) return false;
+  const key = press.key.toLowerCase();
+  return key === "backspace" || key === "a";
+}
+
 /** The action whose Ctrl key was pressed. A dimmed action never answers. */
 export function actionOfKey<Entry extends PanelEntry>(
   entries: readonly Entry[],

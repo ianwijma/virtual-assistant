@@ -1,5 +1,5 @@
 import { type Icon as PhosphorIcon, PushPin } from "@heem/assets/icons";
-import { Fragment } from "react";
+import { Fragment, useEffect, useId } from "react";
 import { Icon } from "../../../core/icon/Icon";
 import { Key, Keys } from "../../../core/key/Key";
 import { EmptyLine, Label } from "../../../core/label/Label";
@@ -98,6 +98,7 @@ function ResultRow({
       selected={highlighted}
       disabled={row.disabled}
       data-state={row.state}
+      data-highlighted={highlighted || undefined}
       onClick={() => onChoose?.(row.id)}
       leading={<Icon icon={row.icon} />}
       title={<Highlight text={row.title} query={query} />}
@@ -128,10 +129,19 @@ export function LauncherResults({
   className,
 }: LauncherResultsProps) {
   const drawn = groups.filter((group) => group.rows.length > 0);
+  const listId = useId();
+  // The highlighted row stays on show when the highlight moves.
+  useEffect(() => {
+    if (highlightedId === undefined) return;
+    document
+      .querySelector(`[data-list-id="${listId}"] [data-highlighted]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlightedId, listId]);
   return (
     <List
       kind="inset"
       data-launcher-results=""
+      data-list-id={listId}
       className={cx(
         "min-h-[0] flex-1 overflow-y-auto [scrollbar-width:thin]",
         className,
