@@ -107,7 +107,9 @@ does not have. Each is one operation.
   [text to speech](../voice/text-to-speech.md) when a voice gives none).
   A word counts as played when the audio has reached the start of the
   next word, or the end of the clause's audio for the last word. A word
-  still sounding at the interruption is not kept.
+  still sounding at the interruption is not kept. A clause the voice is
+  still making has no word timings yet, so nothing of it is kept for
+  now. Keeping its already-played words can follow later.
 - **Throw away a prepared turn** without a trace.
 - **Replace the early words by the final words** of what the person
   said.
@@ -187,11 +189,4 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-- When the person interrupts while the voice is still making a clause's
-  audio, the clause has no word timings yet (a voice gives them with the
-  clause's last piece), so the played words of that clause cannot be
-  placed. What does the history keep of it?
-  Suggested answer: nothing of that clause, for now. It only happens
-  when a clause's audio comes in several pieces and the person
-  interrupts before the last piece is made; the clauses before it are
-  kept as decided.
+None at the moment.

@@ -123,7 +123,10 @@ before the answer is complete.
 The conversation history keeps the clauses that were played to the end,
 and the cut clause up to the last word that was played. The words are
 found with word timings: a voice's own, or the estimate described above
-when a voice gives none.
+when a voice gives none. A clause the voice is still making when the
+person interrupts has no word timings yet, since a voice gives them with
+the clause's last piece. The history keeps nothing of that clause for
+now. Keeping its already-played words can follow later.
 
 **Providers.**
 
@@ -207,11 +210,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- When the person interrupts while the voice is still making a clause's
-  audio, the clause has no word timings yet (a voice gives them with the
-  clause's last piece), so the played words of that clause cannot be
-  placed. What does the history keep of it?
-  Suggested answer: nothing of that clause, for now. It only happens
-  when a clause's audio comes in several pieces and the person
-  interrupts before the last piece is made; the clauses before it are
-  kept as decided.
+None at the moment.
