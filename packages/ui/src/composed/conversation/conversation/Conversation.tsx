@@ -58,8 +58,6 @@ export type ConversationProps = Omit<
   listening?: boolean;
   /** Home cannot be reached: one line in the danger colour after the last bubble. */
   unreachable?: boolean;
-  /** The assistant's name, for the line of an unreachable home. */
-  assistantName?: string;
   /** The older words fade out at the top while the thread scrolls. */
   fade?: boolean;
   /** Called with the id of the bubble whose Try again was pressed. */
@@ -67,6 +65,10 @@ export type ConversationProps = Omit<
 };
 
 const line = "flex items-center gap-2 px-1 py-1 type-label text-text-2";
+
+// Not built from `line`: its grey colour would win over the danger colour.
+const dangerLine =
+  "flex items-center gap-2 self-start rounded-xs bg-glass-solid px-2 py-1 type-label text-danger [font-weight:600]!";
 
 /** The sentence of a thread with nothing said yet. */
 function EmptySentence() {
@@ -141,7 +143,6 @@ export function Conversation({
   textSize = "medium",
   listening,
   unreachable,
-  assistantName = "Juno",
   fade = true,
   onTryAgain,
   className,
@@ -187,14 +188,9 @@ export function Conversation({
             </div>
           ) : null}
           {unreachable ? (
-            <div
-              className={cx(
-                line,
-                "self-start rounded-xs bg-glass-solid px-2 text-danger [font-weight:600]",
-              )}
-            >
+            <div className={dangerLine}>
               <Icon icon={CloudSlash} small />
-              {assistantName} cannot reach home right now.
+              Cannot reach home right now
             </div>
           ) : null}
         </Chat>

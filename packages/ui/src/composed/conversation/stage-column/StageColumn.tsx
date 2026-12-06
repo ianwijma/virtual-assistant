@@ -16,7 +16,6 @@ export type StageColumnProps = {
   children?: ReactNode;
   /** Home cannot be reached: the line after the thread, and the bar off. */
   unreachable?: boolean;
-  assistantName?: string;
   /** Floats at the right of a positioned stage, 12 from its edges. */
   docked?: boolean;
   className?: string;
@@ -31,7 +30,6 @@ export function StageColumn({
   chatBar,
   children,
   unreachable,
-  assistantName,
   docked,
   className,
 }: StageColumnProps) {
@@ -50,7 +48,6 @@ export function StageColumn({
         {...conversation}
         textSize="small"
         unreachable={unreachable ?? conversation.unreachable}
-        assistantName={assistantName ?? conversation.assistantName}
         className={cx("flex-1", conversation.className)}
       />
       {children ? (

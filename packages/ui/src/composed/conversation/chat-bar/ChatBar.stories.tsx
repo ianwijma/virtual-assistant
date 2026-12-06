@@ -3,6 +3,7 @@ import { Bubble, Chat } from "../../../core/bubble/Bubble";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { StandInTabBar } from "../conversation/StandInCard";
 import { ChatBar } from "./ChatBar";
 
 const meta: Meta<typeof ChatBar> = {
@@ -26,15 +27,30 @@ const tenLines = [
   "Oh, and lemons.",
 ].join("\n");
 
-function Thread() {
+// The page draws the field as focused (the accent ring) and as pressed (the
+// send button pressed) with a class; the story does the same from outside.
+const focused = "[&_div:has(>textarea)]:outline-accent";
+const pressed =
+  "[&_button]:scale-[.94] [&_button]:bg-[color-mix(in_srgb,var(--accent)_78%,var(--text))]";
+
+/** The thread behind a bar: it keeps room at its foot for one line of the bar. */
+function Thread({ tabs }: { tabs?: boolean }) {
   return (
-    <Chat className="p-4">
-      <Bubble>Do you need anything else from the shop?</Bubble>
-      <Bubble side="me">Add eggs and bread to the list.</Bubble>
-      <Bubble>Done. Eggs and bread are on the list.</Bubble>
-      <Bubble side="me">Thanks. Remind me at five.</Bubble>
-      <Bubble>I will remind you at five.</Bubble>
-    </Chat>
+    <div
+      className={
+        tabs
+          ? "flex h-full flex-col justify-end pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]"
+          : "flex h-full flex-col justify-end pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3))]"
+      }
+    >
+      <Chat className="px-4 pt-4">
+        <Bubble>Do you need anything else from the shop?</Bubble>
+        <Bubble side="me">Add eggs and bread to the list.</Bubble>
+        <Bubble>Done. Eggs and bread are on the list.</Bubble>
+        <Bubble side="me">Thanks. Remind me at five.</Bubble>
+        <Bubble>I will remind you at five.</Bubble>
+      </Chat>
+    </div>
   );
 }
 
@@ -46,8 +62,20 @@ export const EmptyFocusTyping: Story = {
         <Cell caption="Empty: send is off" width={300}>
           <ChatBar />
         </Cell>
+        <Cell caption="Focus, nothing typed yet" width={300}>
+          <div className={`w-full ${focused}`}>
+            <ChatBar />
+          </div>
+        </Cell>
         <Cell caption="Typing: send is on" width={300}>
-          <ChatBar defaultValue="Add milk to the list" />
+          <div className={`w-full ${focused}`}>
+            <ChatBar defaultValue="Add milk to the list" />
+          </div>
+        </Cell>
+        <Cell caption="Send pressed" width={300}>
+          <div className={`w-full ${pressed}`}>
+            <ChatBar defaultValue="Add milk to the list" />
+          </div>
         </Cell>
       </Cells>
     </Backdrop>
@@ -67,7 +95,9 @@ export const ItGrowsWithTheWords: Story = {
           },
         ].map((one) => (
           <Cell key={one.caption} caption={one.caption} width={300}>
-            <div className="relative flex h-[400px] w-full flex-col justify-end overflow-hidden rounded-lg border border-solid border-line bg-bg">
+            <div
+              className={`relative h-[400px] w-full overflow-hidden rounded-lg border border-solid border-line bg-bg ${focused}`}
+            >
               <Thread />
               <div className="absolute right-3 bottom-3 left-3">
                 <ChatBar defaultValue={one.text} />
@@ -139,14 +169,18 @@ export const InTheDesktopLauncher: Story = {
   name: "In the desktop launcher",
   render: () => (
     <Backdrop className="compact rounded-xl p-6">
-      <Cells align="top">
-        <Cell caption="Compact, typing" width={300}>
-          <ChatBar defaultValue="What is on my list?" />
-        </Cell>
-        <Cell caption="Compact, empty" width={300}>
-          <ChatBar />
-        </Cell>
-      </Cells>
+      <Glass thick className="rounded-xl p-6">
+        <div className="flex flex-col gap-4">
+          <Cell caption="Compact, typing" width={300}>
+            <div className={`w-full ${focused}`}>
+              <ChatBar defaultValue="What is on my list?" />
+            </div>
+          </Cell>
+          <Cell caption="Compact, empty" width={300}>
+            <ChatBar />
+          </Cell>
+        </div>
+      </Glass>
     </Backdrop>
   ),
 };
@@ -157,10 +191,12 @@ export const WhereGlassCannotBlur: Story = {
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
         <Cell caption="No blur" width={300}>
-          <ChatBar
-            defaultValue="Add milk to the list"
-            className="backdrop-filter-none! bg-glass-flat!"
-          />
+          <div className={`w-full ${focused}`}>
+            <ChatBar
+              defaultValue="Add milk to the list"
+              className="backdrop-filter-none! bg-glass-flat!"
+            />
+          </div>
         </Cell>
         <Cell caption="No blur, empty" width={300}>
           <ChatBar className="backdrop-filter-none! bg-glass-flat!" />
@@ -174,12 +210,17 @@ export const InUse: Story = {
   name: "In use",
   render: () => (
     <Backdrop className="rounded-xl p-6">
-      <div className="relative flex h-[420px] w-[320px] flex-col justify-end overflow-hidden rounded-lg border border-solid border-line bg-bg">
-        <Thread />
-        <div className="absolute right-3 bottom-3 left-3">
-          <ChatBar onCall={() => {}} defaultValue="Add lemons too" />
+      <Cell caption="One line, typing">
+        <div
+          className={`relative h-[520px] w-[320px] overflow-hidden rounded-lg border border-solid border-line bg-bg ${focused}`}
+        >
+          <Thread tabs />
+          <StandInTabBar />
+          <div className="absolute right-3 bottom-[calc(74px+var(--s-2))] left-3 z-[4]">
+            <ChatBar defaultValue="Add lemons too" />
+          </div>
         </div>
-      </div>
+      </Cell>
     </Backdrop>
   ),
 };
