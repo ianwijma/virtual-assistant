@@ -15,7 +15,13 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, Scrim } from "../../../core/surface/Surface";
-import { sheetAwayTransform, sheetPhase } from "./sheet-motion";
+import { type FocusLayer, removeFocusLayer } from "./layer-stack";
+import {
+  type SheetLook,
+  sheetAwayTransform,
+  sheetFrames,
+  sheetPhase,
+} from "./sheet-motion";
 
 // What the layer tells the sheet in it. `shared`: controls outside the sheet
 // (marked `data-sheet-interactive`) are part of the task, so the sheet is not
@@ -173,7 +179,22 @@ export function Sheet({
 }
 
 // The layers that are open, the newest last. Only the newest answers Esc and Tab.
-const openLayers: object[] = [];
+const openLayers: FocusLayer<Element>[] = [];
+
+// Whether a motion that was started on `target` still sets its look.
+function movedBy(animation: Animation | undefined, target: Element) {
+  if (!animation || animation.playState === "idle") return false;
+  return (
+    animation.effect instanceof KeyframeEffect &&
+    animation.effect.target === target
+  );
+}
+
+// The sheet's transform and opacity as they are on screen now.
+function lookOf(element: Element): SheetLook {
+  const style = getComputedStyle(element);
+  return { transform: style.transform, opacity: Number(style.opacity) };
+}
 
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -225,116 +246,83 @@ export function SheetLayer({
   if (open && finished) setFinished(false);
   const phase = sheetPhase(open, finished);
   const active = phase === "open" && !still;
+  const closing = phase === "closing";
   const [shared, setShared] = useState(false);
 
-  // The sheet appears: grown out of what was touched, risen from below, or
-  // only faded with reduced motion.
-  useLayoutEffect(() => {
-    const element = layer.current;
-    const dialog = element?.querySelector<HTMLElement>('[role="dialog"]');
-    if (phase !== "open" || still) return;
-    if (!element || !dialog || typeof dialog.animate !== "function") return;
-    const now = motion.current;
-    const options = {
-      duration: now.tokens.slow * 1000,
-      easing: `cubic-bezier(${now.tokens.spring.join(",")})`,
-    };
-    const dim = element.firstElementChild;
-    const running: Animation[] = [];
-    if (dim instanceof HTMLElement) {
-      running.push(
-        dim.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: now.tokens.base * 1000,
-          easing: "linear",
-        }),
-      );
-    }
-    if (now.reduced) {
-      running.push(
-        dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: now.tokens.base * 1000,
-          easing: "linear",
-        }),
-      );
-    } else {
-      const from = sheetAwayTransform({
-        lower: now.lower,
-        origin: now.origin?.getBoundingClientRect(),
-        end: dialog.getBoundingClientRect(),
-      });
-      running.push(
-        dialog.animate(
-          [
-            { transform: from, opacity: now.origin ? 1 : 0 },
-            { transform: "none", opacity: 1 },
-          ],
-          options,
-        ),
-      );
-    }
-    return () => {
-      for (const animation of running) animation.cancel();
-    };
-  }, [phase, still]);
+  // The motion now on the dimmed layer and on the sheet, if any.
+  const running = useRef<{ dim?: Animation; dialog?: Animation }>({});
 
-  // The sheet goes: shrunk back into what was touched, or only faded with
-  // reduced motion. Then the layer is finished and takes itself away.
+  // The sheet appears (grown out of what was touched, risen from below, or
+  // only faded with reduced motion) and goes the same way back; then the layer
+  // is finished and takes itself away. A motion is not stopped when its phase
+  // ends: the next one reads the look on screen first, stops it and starts
+  // from there, so opening again half way through closing does not jump.
   useLayoutEffect(() => {
-    if (phase !== "closing") return;
+    const before = running.current;
+    running.current = {};
+    if (phase === "gone") return;
+    const opening = phase === "open";
     const element = layer.current;
     const dialog = element?.querySelector<HTMLElement>('[role="dialog"]');
-    if (still || !element || !dialog || typeof dialog.animate !== "function") {
-      setFinished(true);
+    const dim = element?.firstElementChild;
+    if (
+      still ||
+      !dialog ||
+      !(dim instanceof HTMLElement) ||
+      typeof dialog.animate !== "function"
+    ) {
+      before.dim?.cancel();
+      before.dialog?.cancel();
+      if (!opening) setFinished(true);
       return;
     }
-    element.inert = true;
+    const shown = movedBy(before.dialog, dialog) ? lookOf(dialog) : undefined;
+    const shownDim = movedBy(before.dim, dim)
+      ? Number(getComputedStyle(dim).opacity)
+      : undefined;
+    before.dim?.cancel();
+    before.dialog?.cancel();
     const now = motion.current;
-    const dim = element.firstElementChild;
-    const running: Animation[] = [];
+    const origin = now.origin?.isConnected
+      ? now.origin.getBoundingClientRect()
+      : undefined;
     const away = {
-      duration: now.tokens.base * 1000,
-      fill: "forwards",
-    } as const;
-    if (dim instanceof HTMLElement) {
-      running.push(
-        dim.animate([{ opacity: 1 }, { opacity: 0 }], {
-          ...away,
-          easing: "linear",
-        }),
-      );
-    }
-    let main: Animation;
-    if (now.reduced) {
-      main = dialog.animate([{ opacity: 1 }, { opacity: 0 }], {
-        ...away,
-        easing: "linear",
-      });
-    } else {
-      const to = sheetAwayTransform({
+      transform: sheetAwayTransform({
         lower: now.lower,
-        origin: now.origin?.isConnected
-          ? now.origin.getBoundingClientRect()
-          : undefined,
+        origin,
         end: dialog.getBoundingClientRect(),
-      });
-      main = dialog.animate(
-        [
-          { transform: "none", opacity: 1 },
-          { transform: to, opacity: now.origin?.isConnected ? 1 : 0 },
-        ],
-        {
-          duration: now.tokens.slow * 1000,
-          easing: `cubic-bezier(${now.tokens.ease.join(",")})`,
-          fill: "forwards",
-        },
-      );
-    }
-    running.push(main);
-    main.onfinish = () => setFinished(true);
-    return () => {
-      element.inert = false;
-      for (const animation of running) animation.cancel();
+      }),
+      opacity: origin ? 1 : 0,
     };
+    const fill = opening ? "none" : "forwards";
+    const fadeTiming = {
+      duration: now.tokens.base * 1000,
+      easing: "linear",
+      fill,
+    } as const;
+    const dimMotion = dim.animate(
+      [
+        { opacity: shownDim ?? (opening ? 0 : 1) },
+        { opacity: opening ? 1 : 0 },
+      ],
+      fadeTiming,
+    );
+    const dialogMotion = dialog.animate(
+      sheetFrames({ opening, reduced: now.reduced, away, shown }),
+      now.reduced
+        ? fadeTiming
+        : {
+            duration: now.tokens.slow * 1000,
+            easing: `cubic-bezier(${(opening ? now.tokens.spring : now.tokens.ease).join(",")})`,
+            fill,
+          },
+    );
+    running.current = { dim: dimMotion, dialog: dialogMotion };
+    if (!opening) {
+      dialogMotion.onfinish = () => {
+        if (running.current.dialog === dialogMotion) setFinished(true);
+      };
+    }
   }, [phase, still]);
 
   // Controls outside the sheet that belong to its task (the numbered slots of
@@ -367,9 +355,16 @@ export function SheetLayer({
   useEffect(() => {
     const element = layer.current;
     if (!active || !element) return;
-    const self = {};
+    // Focus goes back to what was touched when it can take focus: a click
+    // does not focus a button in every browser.
+    const origin = motion.current.origin;
+    const self: FocusLayer<Element> = {
+      opener:
+        origin?.isConnected && origin.matches(focusable)
+          ? origin
+          : document.activeElement,
+    };
     openLayers.push(self);
-    const opener = document.activeElement;
     const dialog = element.querySelector<HTMLElement>('[role="dialog"]');
     const inScope = () => {
       const scope = element.parentElement ?? element;
@@ -413,9 +408,13 @@ export function SheetLayer({
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      openLayers.splice(openLayers.indexOf(self), 1);
-      if (opener instanceof HTMLElement && opener.isConnected) {
-        opener.focus({ preventScroll: true });
+      // Only the newest layer gives focus back; a lower one that goes while
+      // another is open above it leaves focus where it is.
+      const back = removeFocusLayer(openLayers, self, (target) =>
+        element.contains(target),
+      );
+      if (back instanceof HTMLElement && back.isConnected) {
+        back.focus({ preventScroll: true });
       }
     };
   }, [active]);
@@ -438,7 +437,7 @@ export function SheetLayer({
     const start = touchStart.current;
     const touch = event.changedTouches[0];
     touchStart.current = null;
-    if (!start || !touch) return;
+    if (!start || !touch || phase !== "open") return;
     const down = touch.clientY - start.y;
     if (down >= swipeDistance && Math.abs(touch.clientX - start.x) < down) {
       dismiss.current?.();
@@ -460,10 +459,16 @@ export function SheetLayer({
       >
         <Scrim
           aria-hidden="true"
+          inert={closing}
           onClick={onDismiss}
           className="absolute inset-[0px] [backdrop-filter:blur(calc(var(--s-1)*.75))]"
         />
-        {children}
+        {/* While it closes the dimmed layer and the sheet take no touch or
+            focus, and the layer itself stays a target that does nothing, so
+            a tap on the departing sheet never reaches the page under it. */}
+        <div className="contents" inert={closing}>
+          {children}
+        </div>
       </div>
     </SheetScope.Provider>
   );

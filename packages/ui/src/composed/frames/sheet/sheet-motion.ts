@@ -14,6 +14,32 @@ export function sheetPhase(open: boolean, finished: boolean): SheetPhase {
   return finished ? "gone" : "closing";
 }
 
+/** How the sheet looks at one moment: its transform and its opacity. */
+export type SheetLook = { transform: string; opacity: number };
+
+/**
+ * The first and last keyframe of the sheet's motion. `opening` goes from away
+ * to in place, else back. `shown` is the look on screen when a motion that is
+ * still running is replaced: the new one starts there, so nothing jumps. With
+ * reduced motion only the opacity moves.
+ */
+export function sheetFrames(options: {
+  opening: boolean;
+  reduced: boolean;
+  /** The transform and opacity of the sheet away, from `sheetAwayTransform`. */
+  away: SheetLook;
+  shown?: SheetLook | null;
+}): [Keyframe, Keyframe] {
+  const { opening, reduced, away, shown } = options;
+  if (reduced) {
+    const from = shown ? shown.opacity : opening ? 0 : 1;
+    return [{ opacity: from }, { opacity: opening ? 1 : 0 }];
+  }
+  const inPlace = { transform: "none", opacity: 1 };
+  const from = shown ?? (opening ? away : inPlace);
+  return [{ ...from }, { ...(opening ? inPlace : away) }];
+}
+
 /**
  * Where the sheet is when it is not yet there or no longer there: out of the
  * opener it grows from and shrinks to, from below when lower, else a little

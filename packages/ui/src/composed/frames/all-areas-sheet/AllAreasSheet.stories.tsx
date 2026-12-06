@@ -122,7 +122,7 @@ const settings: [string, boolean][] = [
 ];
 
 const noBlur =
-  "[&>[aria-hidden]]:backdrop-filter-none! [&>[role=dialog]]:bg-glass-solid! [&>[role=dialog]]:backdrop-filter-none!";
+  "[&>[aria-hidden]]:backdrop-filter-none! [&_[role=dialog]]:bg-glass-solid! [&_[role=dialog]]:backdrop-filter-none!";
 
 // The screen: a settings page, the bar at its foot and the sheet over both.
 // In edit mode the bar stays above the dimmed layer.
