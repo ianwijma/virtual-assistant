@@ -125,7 +125,7 @@ export const TheWelcome: Story = {
       </Cell>
       <Cell caption="Phone width">
         <Slice width={380} height={640}>
-          <Welcome figureSize={120} withGreetings />
+          <Welcome figureSize={96} withGreetings />
         </Slice>
       </Cell>
     </OnBackdrop>

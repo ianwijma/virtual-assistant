@@ -308,7 +308,63 @@ function FootStandIn({ hints }: { hints: [string | string[], string][] }) {
 
 const enter = <Key>↵</Key>;
 
+function TypedWindow({ width }: { width?: number }) {
+  return (
+    <Window width={width}>
+      <LauncherHead
+        areas={areas}
+        placeholder={defaultPlaceholder}
+        defaultValue="tim"
+      />
+      <ResultsStandIn>
+        <Label>Actions</Label>
+        <Row
+          inline
+          selected
+          leading={<Timer />}
+          title="Set a timer"
+          description="Start a countdown"
+          end={enter}
+        />
+        <Row inline leading={<ChatCircle />} title="Talk to Juno with “tim”" />
+        <Label>Views</Label>
+        <Row
+          inline
+          leading={<Timer />}
+          title="Timers"
+          description="1 running"
+        />
+        <Row inline leading={<ClockCounterClockwise />} title="Timeline" />
+      </ResultsStandIn>
+      <FootStandIn
+        hints={[
+          ["↵", "Run"],
+          [["Ctrl", "K"], "More"],
+          ["Esc", "Clear"],
+        ]}
+      />
+    </Window>
+  );
+}
+
 function Together() {
+  return (
+    <div>
+      <div className="flex w-fit flex-col gap-4">
+        <TogetherCompact />
+        <Wallpaper className="rounded-xl p-6">
+          <Cells align="top">
+            <Cell caption="Roomy, for reference, 540 wide">
+              <TypedWindow width={540} />
+            </Cell>
+          </Cells>
+        </Wallpaper>
+      </div>
+    </div>
+  );
+}
+
+function TogetherCompact() {
   return (
     <OnDesktop>
       <Cell caption="Before typing, 440 wide">
@@ -375,44 +431,7 @@ function Together() {
         </Window>
       </Cell>
       <Cell caption="Typed results, 440 wide">
-        <Window>
-          <LauncherHead
-            areas={areas}
-            placeholder={defaultPlaceholder}
-            defaultValue="tim"
-          />
-          <ResultsStandIn>
-            <Label>Actions</Label>
-            <Row
-              inline
-              selected
-              leading={<Timer />}
-              title="Set a timer"
-              description="Start a countdown"
-              end={enter}
-            />
-            <Row
-              inline
-              leading={<ChatCircle />}
-              title="Talk to Juno with “tim”"
-            />
-            <Label>Views</Label>
-            <Row
-              inline
-              leading={<Timer />}
-              title="Timers"
-              description="1 running"
-            />
-            <Row inline leading={<ClockCounterClockwise />} title="Timeline" />
-          </ResultsStandIn>
-          <FootStandIn
-            hints={[
-              ["↵", "Run"],
-              [["Ctrl", "K"], "More"],
-              ["Esc", "Clear"],
-            ]}
-          />
-        </Window>
+        <TypedWindow />
       </Cell>
       <Cell caption="The clipboard area, 540 wide, with a stand-in preview">
         <Window width={540} height={330}>

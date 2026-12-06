@@ -369,7 +369,7 @@ export function ColourWheel({
         // A warning only: the colours can be kept. The word and the mark carry it.
         <p
           role="status"
-          className="m-[0] flex items-start gap-2 self-start type-label text-text [font-weight:600]"
+          className="m-[0] flex items-start gap-2 self-start type-label text-text [font-weight:600]!"
         >
           <Warning className="mt-[1px] size-icon-sm flex-none text-warning" />
           <span>

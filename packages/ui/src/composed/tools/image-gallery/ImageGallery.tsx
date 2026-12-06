@@ -308,7 +308,8 @@ function HeldMenu({
   const sheet = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = sheet.current;
-    const box = anchor.current?.getBoundingClientRect();
+    // On the first render the grid's ref is not set yet; its box is the menu's parent.
+    const box = (anchor.current ?? el?.parentElement)?.getBoundingClientRect();
     if (!el || !box) return;
     const edge = 8;
     const left = Math.min(

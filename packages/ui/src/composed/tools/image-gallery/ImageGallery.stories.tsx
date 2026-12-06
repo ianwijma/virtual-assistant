@@ -1,10 +1,11 @@
-import { Images, Plus, Trash } from "@heem/assets/icons";
+import { CaretDown, Images, Plus, Trash } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
+import { Icon } from "../../../core/icon/Icon";
 import { Label, Path } from "../../../core/label/Label";
-import { List, Row, RowChevron } from "../../../core/row/Row";
+import { List, Row } from "../../../core/row/Row";
 import { Select } from "../../../core/select/Select";
 import { Cell, Cells, OnBackdrop } from "../../../core/story/stories";
 import { Surface } from "../../../core/surface/Surface";
@@ -105,7 +106,9 @@ function Group({
         </Label>
         {note ? <p className="type-label m-[0] text-text-2">{note}</p> : null}
       </div>
-      <Surface className="flex flex-col">{children}</Surface>
+      <Surface className="flex flex-col divide-y divide-line">
+        {children}
+      </Surface>
     </section>
   );
 }
@@ -421,7 +424,11 @@ export const OnTheAdminPage: Story = {
                 leading={<Trash />}
                 title="Remove this gallery"
                 description="Deletes the gallery. The photos stay where they are."
-                end={<RowChevron />}
+                end={
+                  <span aria-hidden="true" className="flex text-text-3">
+                    <Icon icon={CaretDown} small />
+                  </span>
+                }
                 onClick={() => {}}
               />
             </Group>

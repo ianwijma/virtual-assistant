@@ -264,7 +264,7 @@ const composedSteps = pastaSteps.map((step) =>
           </>
         ),
       }
-    : { ...step, note: undefined, noteIcon: undefined },
+    : step,
 );
 
 const failedSteps: RequestPageStep[] = [
@@ -338,7 +338,7 @@ function SideBar() {
     ["Logs", ["Summoning", "Requests", "Admin access", "Audit"]],
   ];
   return (
-    <Glass className="flex w-[240px] flex-none flex-col gap-2 p-2">
+    <Glass className="flex w-[calc(var(--s-16)*4-var(--s-4))] flex-none flex-col gap-2 p-2 in-[.compact]:w-[calc(var(--s-16)*3+var(--s-6))]">
       {groups.map(([group, names]) => (
         <div key={group} className="flex flex-col">
           <Label>{group}</Label>
@@ -369,7 +369,7 @@ function Wide({ height, children }: { height: number; children: ReactNode }) {
 
 function FullList() {
   return (
-    <ListColumn width={272} className="h-full">
+    <ListColumn className="h-full w-[calc(var(--s-16)*4+var(--s-4))] in-[.compact]:w-[calc(var(--s-16)*4-var(--s-2))]">
       <Group day="Today">
         <Request row={running} />
         <Request row={pasta} selected />
