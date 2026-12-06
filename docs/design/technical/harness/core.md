@@ -106,7 +106,8 @@ does not have. Each is one operation.
   found with word timings (a voice's own, or the estimate in
   [text to speech](../voice/text-to-speech.md) when a voice gives none).
   A word counts as played when the audio has reached the start of the
-  next word, or the end of the clause's audio for the last word.
+  next word, or the end of the clause's audio for the last word. A word
+  still sounding at the interruption is not kept.
 - **Throw away a prepared turn** without a trace.
 - **Replace the early words by the final words** of what the person
   said.
@@ -161,11 +162,13 @@ silence follows a false interruption the answer goes on. The numbers
 - The speech pauses after 2000 ms of speech from the person while the
   assistant speaks.
 - A silence longer than 500 ms resets that count.
-- Once paused, words heard confirm the interruption. Reading: once
-  paused, 4000 ms of silence with no words makes the answer go on from
-  what was heard.
-- The numbers are configurable without a code change. Where they are set
-  is an open question.
+- Once paused, words heard confirm the interruption. 4000 ms of silence
+  with no words makes the answer go on from what was heard.
+- The numbers are configurable without a code change. They are a
+  household setting on the Speech page of the admin panel, changed by an
+  admin only, like wake word sensitivity. The server reads it when a
+  voice session starts. The code that reads it follows in a small pull
+  request of its own.
 
 ### Saving
 
@@ -184,11 +187,4 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-- Reading: once paused, 4000 ms of silence with no words makes the
-  answer go on; configurable.
-- Where are the interruption numbers set: as a household setting on the
-  Speech page of the admin panel, or in the server's start-up
-  configuration?
-  Suggested answer: a household setting on the Speech page, changed by an
-  admin only, like wake word sensitivity; the server reads it when a voice
-  session starts.
+None at the moment.

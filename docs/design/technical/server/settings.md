@@ -82,6 +82,7 @@ stored, at which scope and what it starts as.
 | The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
+| Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | On the Speech page of the admin panel, changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
 | Interface language | Household, device | English | Chosen on the welcome of the setup. The first-run setup sets the household's, which is the start for every device, and also the default assistant's language. A later device's setup sets that device's only |
 
 The Speech page of the admin panel sets the provider and the household's
@@ -188,9 +189,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Where are the interruption numbers set: as a household setting on the
-  Speech page of the admin panel, or in the server's start-up
-  configuration? See [the core](../harness/core.md#interrupting).
-  Suggested answer: a household setting on the Speech page, changed by an
-  admin only, like wake word sensitivity; the server reads it when a voice
-  session starts.
+None at the moment.

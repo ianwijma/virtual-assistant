@@ -207,5 +207,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Reading: a word counts as played when the audio has reached the start
-  of the next word, or the end of the clause's audio for the last word.
+None at the moment.
