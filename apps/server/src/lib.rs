@@ -11,6 +11,7 @@ pub mod pairing;
 pub mod setup;
 pub mod tls;
 pub mod vault;
+pub mod voice;
 
 mod calendar;
 mod files;

@@ -1721,6 +1721,7 @@ dependencies = [
  "heem-core",
  "heem-modules",
  "heem-protocol",
+ "heem-voice",
  "hostname",
  "if-addrs",
  "include_dir",
