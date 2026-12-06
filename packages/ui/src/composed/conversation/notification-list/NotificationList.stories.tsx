@@ -16,6 +16,7 @@ import { RowTime } from "../../../core/row/Row";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
+import { inLightAndDark } from "../LightAndDark";
 import { WaitingToSendMark } from "../quiet-states/QuietStates";
 import {
   NotificationDay,
@@ -236,6 +237,8 @@ const sections = (plain?: boolean, askTitle?: string) => (
 );
 
 export const TheThreeSectionsWide: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The three sections, wide",
   render: () => (
     <div className="compact">
@@ -258,11 +261,15 @@ export const TheThreeSectionsWide: Story = {
 };
 
 export const TheThreeSectionsNarrow: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The three sections, narrow: the Overview",
   render: () => <Page width={320}>{sections(false, "Add milk?")}</Page>,
 };
 
 export const EachKindOfItem: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Each kind of item",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -280,6 +287,8 @@ export const EachKindOfItem: Story = {
 };
 
 export const Snoozed: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -338,6 +347,8 @@ export const Snoozed: Story = {
 };
 
 export const WaitingToSend: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Waiting to send",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -359,6 +370,8 @@ export const WaitingToSend: Story = {
 };
 
 export const SettledADayLabel: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Settled, a label for each day",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -375,6 +388,8 @@ export const SettledADayLabel: Story = {
 };
 
 export const AnEmptySectionAndAllEmpty: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "An empty section, and all empty",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -460,7 +475,8 @@ export const RowStates: Story = {
 };
 
 export const Keyboard: Story = {
-  parameters: pseudo,
+  decorators: [inLightAndDark],
+  parameters: { ...pseudo, ownScheme: true },
   render: () => (
     <div className="compact">
       <Backdrop className="rounded-xl p-6">
@@ -579,6 +595,8 @@ export const TheMenuAndKeysAtWork: Story = {
 };
 
 export const ARefusedChange: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A refused change",
   render: () => (
     <Backdrop className="rounded-xl p-6">

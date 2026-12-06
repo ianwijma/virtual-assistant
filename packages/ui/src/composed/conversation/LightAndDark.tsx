@@ -9,8 +9,8 @@ import type { ReactNode } from "react";
 export function LightAndDark({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-bg p-6 text-text">{children}</div>
-      <div className="dark rounded-xl bg-bg p-6 text-text">{children}</div>
+      <div className="rounded-xl bg-bg p-3 text-text">{children}</div>
+      <div className="dark rounded-xl bg-bg p-3 text-text">{children}</div>
     </div>
   );
 }

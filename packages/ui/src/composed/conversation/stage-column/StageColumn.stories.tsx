@@ -6,6 +6,7 @@ import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop } from "../../../core/surface/Surface";
 import type { ConversationEntry } from "../conversation/Conversation";
 import { StandInLarge, StandInRow } from "../conversation/StandInCard";
+import { inLightAndDark } from "../LightAndDark";
 import { StageColumn } from "./StageColumn";
 
 const meta: Meta<typeof StageColumn> = {
@@ -95,6 +96,8 @@ const saidShort: ConversationEntry[] = [
 ];
 
 export const EmptyAndTalking: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Empty, and talking",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -109,6 +112,8 @@ export const EmptyAndTalking: Story = {
 };
 
 export const AnAnswerWithALargeCard: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "An answer with a large card",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -133,6 +138,8 @@ export const AnAnswerWithALargeCard: Story = {
 };
 
 export const SeveralRowsAndScrolling: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Several rows, and scrolling when full",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -149,6 +156,8 @@ export const SeveralRowsAndScrolling: Story = {
 };
 
 export const HomeCannotBeReached: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Home cannot be reached",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -204,6 +213,8 @@ function Stage({
 }
 
 export const AGuestAndARecognisedPerson: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A guest, and a recognised person",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -218,6 +229,8 @@ export const AGuestAndARecognisedPerson: Story = {
 };
 
 export const OnTheTablet: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "On the tablet",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -232,6 +245,8 @@ export const OnTheTablet: Story = {
 };
 
 export const InADesktopWindow: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "In a desktop or browser window",
   render: () => (
     <Backdrop className="compact rounded-xl p-6">
@@ -246,6 +261,8 @@ export const InADesktopWindow: Story = {
 };
 
 export const HiddenByTheChatButton: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Hidden by the Chat button",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -270,6 +287,8 @@ export const HiddenByTheChatButton: Story = {
 };
 
 export const AHeadingOnTheColumn: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A heading on the column",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -279,6 +298,8 @@ export const AHeadingOnTheColumn: Story = {
 };
 
 export const TheWidthOfTheColumn: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The width of the column",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -298,6 +319,8 @@ export const TheWidthOfTheColumn: Story = {
 };
 
 export const TheTextSizeOnTheTablet: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The text size on the tablet",
   render: () => (
     <Backdrop className="rounded-xl p-6">

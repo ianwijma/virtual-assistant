@@ -141,6 +141,8 @@ export const WhoItIsTalkingTo: Story = {
 
 export const TheMenuUnderTheChip: Story = {
   name: "The menu under the chip",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <Cell caption="A report only">

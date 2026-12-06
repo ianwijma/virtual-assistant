@@ -17,6 +17,7 @@ import { List, Row, RowTime } from "../../../core/row/Row";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, OnBackdrop, Wallpaper } from "../../../core/story/stories";
 import { Backdrop, Surface } from "../../../core/surface/Surface";
+import { inLightAndDark } from "../LightAndDark";
 import {
   NotificationCard,
   type NotificationCardProps,
@@ -127,6 +128,8 @@ const entries: NotificationEntry[] = [
 const column = "flex w-[340px] max-w-full flex-col gap-2";
 
 export const OneCard: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "One card",
   render: () => (
     <OnBackdrop>
@@ -136,6 +139,8 @@ export const OneCard: Story = {
 };
 
 export const Kinds: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <div className={column}>
@@ -150,6 +155,8 @@ export const Kinds: Story = {
 };
 
 export const LongWords: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Long words",
   render: () => (
     <OnBackdrop>
@@ -164,6 +171,8 @@ export const LongWords: Story = {
 };
 
 export const TheStackOfThree: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The stack of three",
   render: () => (
     <OnBackdrop>
@@ -173,6 +182,8 @@ export const TheStackOfThree: Story = {
 };
 
 export const TheDeckBehindTheThird: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "The deck behind the third",
   render: () => (
     <OnBackdrop align="top">
@@ -228,6 +239,8 @@ export const ShowLessPill: Story = {
 };
 
 export const NeedsAnAnswerAndExpired: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A card that needs an answer, and an expired one",
   render: () => (
     <OnBackdrop align="top">
@@ -252,6 +265,8 @@ export const NeedsAnAnswerAndExpired: Story = {
 };
 
 export const NarrowForm: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Narrow form: a row in the Overview",
   render: () => (
     <OnBackdrop>
@@ -299,6 +314,8 @@ export const NarrowForm: Story = {
 };
 
 export const OnAWallpaperAndOnTheBackdrop: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "On a wallpaper and on the backdrop",
   render: () => (
     <div className="flex flex-col gap-4">
@@ -323,6 +340,8 @@ export const OnAWallpaperAndOnTheBackdrop: Story = {
 };
 
 export const WithoutBlur: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Without blur",
   render: () => (
     <OnBackdrop align="top">
