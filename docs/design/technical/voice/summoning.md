@@ -116,7 +116,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   speaker is known, and an unrecognised voice that may not carry on as a
   guest is refused, also from Thinking. If no result comes within 2
   seconds, the voice counts as unrecognised. The time is a setting for
-  the whole home, and a device can have its own value that overrides it.
+  the whole home, 2 seconds by default, and a device can have its own
+  value that overrides the home's.
 - **Typing** enters at Thinking. In a signed-in personal session the
   owner is known; a guest who types stays a guest.
 - **The steps are separate parts.** Each can be changed, replaced or
@@ -204,9 +205,6 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Reading: "make it a setting home wide and per device" means that the
-  time an answer waits for the speaker match is set for the whole home,
-  and a device can have its own value that overrides the home's.
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". For now the server takes the
   time as a setting with no default.

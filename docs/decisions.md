@@ -1222,3 +1222,4 @@ points through the question input.
 | 1111 | When a person talks over the assistant, the next turn keeps the permissions of the person who started, as in a follow-up. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1112 | An answer waits at most 2 seconds for the speaker match; then the voice counts as unrecognised. The time is a setting. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1113 | A conversation on a personal device closes the same way as on a household device: 30 seconds after the last speech, with the same winding down. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
+| 1114 | The speaker wait of decision 1112 is a setting for the whole home, 2 seconds by default, and a device can have its own value that overrides the home's. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
