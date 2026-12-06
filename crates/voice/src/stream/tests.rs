@@ -328,6 +328,36 @@ fn a_final_report_at_the_natural_end_completes_the_answer() {
 }
 
 #[test]
+fn a_short_stop_report_waits_for_the_rest() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    let short = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs.clone());
+
+    // The short report ends nothing and changes no state: the only outcome
+    // is the disconnect that closes the input, which keeps what was heard.
+    assert_eq!(
+        short.outcomes,
+        [AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        }]
+    );
+    // Same outputs as the run without the report: it emitted nothing.
+    let without_report = run(Arc::new(FakeSpeechToText::new("hello", 3)), repeat(3, loud));
+    assert!(short.outputs == without_report.outputs);
+
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    let full = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(
+        full.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
+    assert_eq!(full.count(&LoopOutput::State(LoopState::Listening)), 2);
+}
+
+#[test]
 fn a_late_stop_report_with_no_answer_playing_is_ignored() {
     let mut inputs = repeat(3, loud);
     inputs.push(played(4 * FRAME_SAMPLES as u64));

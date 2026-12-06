@@ -421,14 +421,15 @@ impl Runner {
         Ok(())
     }
 
-    /// The device stopped without being told to. With no answer playing (or
-    /// one that has sent nothing yet) the report is late and is ignored.
+    /// The device reported a stop that was not asked for. It only updates the
+    /// played place of the answer that is playing; the answer completes through
+    /// the usual check. With no answer playing (or one that has sent nothing
+    /// yet) the report is late and is ignored.
     async fn on_unasked_stop_report(&mut self, position: PlaybackPosition) -> Flow {
-        // A pause leaves the voice stopped on purpose: nothing ends here.
+        // A pause leaves the voice stopped on purpose.
         if self.tracker.is_paused() {
             return Ok(());
         }
-        let generated = self.pieces.is_none() && self.chunks.is_none();
         let Some(answer) = &mut self.answer else {
             return Ok(());
         };
@@ -436,16 +437,7 @@ impl Runner {
             return Ok(());
         }
         answer.samples_played = answer.samples_played.max(position.samples_played);
-        let all_sent = generated && answer.sent == answer.frames.len();
-        if !all_sent || answer.is_played_out(generated) {
-            // Still more to come, or all played: the usual check completes it.
-            return Ok(());
-        }
-        // The device stopped on its own before the end: only what was heard counts.
-        if let Some(answer) = self.cancel_answer() {
-            self.finish_cut(answer).await;
-        }
-        self.end_request(true).await
+        Ok(())
     }
 
     async fn pause(&mut self) -> Flow {
