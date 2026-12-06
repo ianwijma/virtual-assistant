@@ -55,7 +55,9 @@ export function WaitingCount({
 }
 
 const avatarButton =
-  "inline-flex flex-none cursor-pointer rounded-full border-0 bg-transparent p-[0px] " +
+  "relative inline-flex flex-none cursor-pointer rounded-full border-0 bg-transparent p-[0px] " +
+  // The touch area reaches the edge of the bar around the avatar.
+  "after:absolute after:-inset-2 after:content-[''] " +
   "transition-[opacity,background-color] duration-fast ease-standard " +
   "hover:bg-control-hover active:opacity-70 " +
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent";
@@ -78,7 +80,8 @@ export function TopBar({
   ...rest
 }: TopBarProps) {
   const drilled = backLabel !== undefined;
-  const waiting = waitingCount !== undefined;
+  // The chip is for changes waiting to send: none waiting, no chip.
+  const waiting = waitingCount !== undefined && waitingCount > 0;
   return (
     <Glass
       fallback={fallback}
@@ -93,11 +96,12 @@ export function TopBar({
     >
       {drilled ? (
         <>
-          <span className="flex min-w-[0] flex-[1_1_0] items-center">
+          <span className="relative flex min-w-[0] flex-[1_1_0] items-center self-stretch">
             <BackLink
               onClick={onBack}
               data-top-back=""
-              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2"
+              // The link's touch area is the whole start of the bar, not only its words.
+              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2 after:absolute after:inset-[0px] after:content-['']"
             >
               <span className="min-w-[0] truncate">{backLabel}</span>
             </BackLink>
@@ -196,7 +200,7 @@ export function TopWide({
       {banner}
       <div className="flex min-w-[0] items-center gap-3 px-pad pt-4 pb-2">
         <h2 className="type-title m-[0] min-w-[0] truncate">{title}</h2>
-        {waitingCount === undefined ? null : (
+        {waitingCount === undefined || waitingCount <= 0 ? null : (
           <WaitingCount className="mt-[2px]">
             {waitingCount} changes waiting
           </WaitingCount>

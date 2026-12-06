@@ -104,7 +104,7 @@ export function ListColumn({
                 {group.items.map((item) => (
                   <ListColumnRow
                     key={item.id}
-                    item={item}
+                    entry={item}
                     selected={item.id === selectedId}
                     onSelect={onSelect}
                   />
@@ -126,19 +126,19 @@ export function ListColumn({
 }
 
 function ListColumnRow({
-  item,
+  entry,
   selected,
   onSelect,
 }: {
-  item: ListColumnItem;
+  entry: ListColumnItem;
   selected: boolean;
   onSelect?: (itemId: string) => void;
 }) {
   const end =
-    item.end || item.locked ? (
+    entry.end || entry.locked ? (
       <>
-        {item.end}
-        {item.locked ? (
+        {entry.end}
+        {entry.locked ? (
           <Icon icon={Lock} small label="Only an admin may change it" />
         ) : null}
       </>
@@ -146,11 +146,11 @@ function ListColumnRow({
   return (
     <Row
       selected={selected}
-      onClick={() => onSelect?.(item.id)}
-      data-state={item.state}
-      leading={item.lead}
-      title={item.title}
-      description={item.description}
+      onClick={() => onSelect?.(entry.id)}
+      data-state={entry.state}
+      leading={entry.lead}
+      title={entry.title}
+      description={entry.description}
       end={end}
       className={cx(selected && chosenHover)}
     />
