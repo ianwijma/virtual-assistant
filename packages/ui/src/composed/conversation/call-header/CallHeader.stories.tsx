@@ -9,6 +9,7 @@ import {
   Wallpaper,
 } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { inLightAndDark } from "../LightAndDark";
 import {
   CallHeader,
   type CallPerson,
@@ -42,6 +43,8 @@ const pseudo = {
 
 export const TheStateLine: Story = {
   name: "The state line",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => {
     const states: [CallState, string][] = [
       ["listening", "Listening"],
@@ -72,7 +75,8 @@ export const TheStateLine: Story = {
 
 export const WhoItIsTalkingTo: Story = {
   name: "Who it is talking to",
-  parameters: pseudo,
+  decorators: [inLightAndDark],
+  parameters: { ...pseudo, ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>
@@ -112,37 +116,21 @@ export const WhoItIsTalkingTo: Story = {
       <OnBackdrop>
         <Cells align="top">
           <Cell caption="Rest">
-            <CallPersonChip person={alexPhoto} className="accent-ember" />
+            <CallPersonChip person={alexPhoto} />
           </Cell>
           <Cell caption="Pointed at">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="hover"
-            />
+            <CallPersonChip person={alexPhoto} data-state="hover" />
           </Cell>
           <Cell caption="Pressed">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="active"
-            />
+            <CallPersonChip person={alexPhoto} data-state="active" />
           </Cell>
           <Cell caption="Focus">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="focus"
-            />
+            <CallPersonChip person={alexPhoto} data-state="focus" />
           </Cell>
           <Cell caption="Touched">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              touched
-            />
+            <CallPersonChip person={alexPhoto} touched />
           </Cell>
-          <Cell caption="Guest, no caret">
+          <Cell caption="Guest, a label">
             <CallPersonChip guest />
           </Cell>
         </Cells>
@@ -153,6 +141,8 @@ export const WhoItIsTalkingTo: Story = {
 
 export const TheMenuUnderTheChip: Story = {
   name: "The menu under the chip",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <Cell caption="A report only">
@@ -326,6 +316,8 @@ export const OverAPhoto: Story = {
 
 export const ReadAcrossARoomAndCompact: Story = {
   name: "Read across a room, and compact",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>

@@ -100,7 +100,11 @@ function NoteChip({
   children: ReactNode;
 }) {
   return (
-    <Chip kind={kind} dot className="-my-1 h-[var(--s-5)] flex-none gap-1 px-2">
+    <Chip
+      kind={kind}
+      dot
+      className="-my-1 h-[var(--s-5)]! flex-none gap-1! px-2!"
+    >
       {children}
     </Chip>
   );

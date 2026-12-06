@@ -5,6 +5,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, OnBackdrop } from "../../../core/story/stories";
 import { Backdrop } from "../../../core/surface/Surface";
 import { ChatBar } from "../chat-bar/ChatBar";
+import { inLightAndDark, LightAndDark } from "../LightAndDark";
 import { FoldedCall, type FoldedCallProps } from "./FoldedCall";
 
 const meta: Meta<typeof FoldedCall> = {
@@ -90,6 +91,8 @@ export const TheFoldedCall: Story = {
 
 export const TheFoldsHeightAndSizes: Story = {
   name: "The fold's height and sizes",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>
@@ -114,32 +117,40 @@ export const TheFoldsHeightAndSizes: Story = {
 
 export const PressedFocusNoBlur: Story = {
   name: "The fold: pressed, focus, no blur",
-  parameters: pseudo,
+  parameters: { ...pseudo, ownScheme: true },
   render: () => (
-    <OnBackdrop>
-      <Cells align="top">
-        <Cell caption="Pointed at">
-          <div className="w-[300px]">
-            <Fold data-state="hover" />
-          </div>
-        </Cell>
-        <Cell caption="Pressed">
-          <div className="w-[300px]">
-            <Fold data-state="active" className="scale-[0.99]" />
-          </div>
-        </Cell>
-        <Cell caption="Focus">
-          <div className="w-[300px]">
-            <Fold data-state="focus" className="outline-accent" />
-          </div>
-        </Cell>
-        <Cell caption="No blur">
-          <div className="w-[300px]">
-            <Fold state="speaking" fallback="no-blur" />
-          </div>
-        </Cell>
-      </Cells>
-    </OnBackdrop>
+    <div className="flex flex-col gap-4">
+      <LightAndDark>
+        <OnBackdrop>
+          <Cells align="top">
+            <Cell caption="Pointed at">
+              <div className="w-[300px]">
+                <Fold data-state="hover" />
+              </div>
+            </Cell>
+            <Cell caption="Pressed">
+              <div className="w-[300px]">
+                <Fold data-state="active" className="scale-[0.99]" />
+              </div>
+            </Cell>
+            <Cell caption="Focus">
+              <div className="w-[300px]">
+                <Fold data-state="focus" className="outline-accent!" />
+              </div>
+            </Cell>
+          </Cells>
+        </OnBackdrop>
+      </LightAndDark>
+      <div className="rounded-xl bg-bg p-6 text-text">
+        <OnBackdrop>
+          <Cell caption="No blur">
+            <div className="w-[300px]">
+              <Fold state="speaking" fallback="no-blur" />
+            </div>
+          </Cell>
+        </OnBackdrop>
+      </div>
+    </div>
   ),
 };
 

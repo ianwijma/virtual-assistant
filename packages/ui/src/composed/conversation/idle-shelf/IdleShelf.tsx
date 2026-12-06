@@ -36,7 +36,7 @@ export type GlanceBarProps = Omit<
   kind?: GlanceBarKind;
   /** The change is kept on the tablet because home cannot be reached. */
   waiting?: boolean;
-  /** The card of this bar is open as a sheet: the bar keeps an outline. */
+  /** The card of this bar is open as a sheet: the bar is an empty outline. */
   lifted?: boolean;
   /** A touch on the bar, which opens its card. */
   onOpen?: MouseEventHandler<HTMLButtonElement>;
@@ -76,8 +76,9 @@ export function GlanceBar({
         accented
           ? accentGround
           : "border-line bg-control hover:bg-control-hover active:bg-control-hover",
+        // Its card is open as a sheet: only the outline is left, the content is drawn there.
         lifted &&
-          "outline-solid outline-focus outline-accent outline-offset-[var(--s-1)]",
+          "[background:transparent]! border-line! shadow-none [&>*]:invisible",
         className,
       )}
       {...rest}
@@ -88,7 +89,7 @@ export function GlanceBar({
         className={cx(
           "flex min-w-[0] flex-1 cursor-pointer items-center gap-2 text-left text-text outline-none",
           // The stretched cover carries the pointer and the focus ring of the whole bar.
-          "after:absolute after:inset-[0px] after:rounded-[inherit] after:outline-solid after:outline-transparent after:outline-focus after:outline-offset-[calc(var(--focus-ring)*-1)] focus-visible:after:outline-accent",
+          "after:absolute after:inset-[0px] after:rounded-md after:outline-solid after:outline-transparent after:outline-focus after:outline-offset-[calc(var(--focus-ring)*-1)] focus-visible:after:outline-accent",
         )}
       >
         <span

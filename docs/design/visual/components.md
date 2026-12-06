@@ -505,8 +505,8 @@ rules above hold for all of them. Each is drawn on its page in
   has one item, "This is not Alex", with the person's name. The assistant
   then carries on by its rules for a voice it does not recognise. The
   menu lists no other people. It applies only when someone was
-  recognised as a person. The Guest chip names no person, so it has no
-  menu: no caret, and a touch opens nothing.
+  recognised as a person. The Guest chip names no person, so a touch on
+  it opens nothing, and it has no caret.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -581,6 +581,8 @@ rules above hold for all of them. Each is drawn on its page in
   type at its foot. It has no heading. It does not name the
   person: the recognised person shows only in the call header, in a chip
   beside the assistant's name at the top left.
+- **When the thread does not fit, it is cut at the head.** The newest
+  words stay at the foot.
 - **The cards take at most 45 percent of the height of the column,** then
   they scroll.
 
@@ -1090,13 +1092,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- What does a touch on the Guest chip of the call header open? The page
-  draws the Guest chip with a caret, but its menu has no item for a
-  guest.
-  Reading: The menu of the call header's person chip lets a person say
-  they are not the person the assistant took them for. It applies only
-  when someone was recognised as a person. The Guest chip names no
-  person, so it has no menu: no caret, and a touch opens nothing.
 
 ### Work for the components thread
 
@@ -1116,4 +1111,7 @@ in the same thread:
 - the code page's "In use" drawing, with the room under the boxes;
 - the search page's "Typed" cell, with the Clear button;
 - the menu page's "Selected by key", with the ring;
-- the select page's open field, without the ring.
+- the select page's open field, without the ring;
+- the call header page, with a Guest chip without its caret;
+- the stage column page's "Three rows fit" drawing, with the thread cut
+  at the head.

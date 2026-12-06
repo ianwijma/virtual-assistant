@@ -5,6 +5,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { CellAbove as Cell } from "../../../core/story/stories";
 import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
 import { ChatBar } from "../chat-bar/ChatBar";
+import { inLightAndDark } from "../LightAndDark";
 import {
   Conversation,
   type ConversationEntry,
@@ -86,6 +87,8 @@ function OnPlain({
 }
 
 export const AShortThread: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A short thread",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -97,6 +100,8 @@ export const AShortThread: Story = {
 };
 
 export const WithACardInLine: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "With a card in line",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -133,6 +138,8 @@ export const WithACardInLine: Story = {
 };
 
 export const ListeningWaitingNotSentEmpty: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Listening, waiting, not sent, empty",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -195,6 +202,8 @@ export const ListeningWaitingNotSentEmpty: Story = {
 };
 
 export const ThreeTextSizes: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Three text sizes",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -214,11 +223,13 @@ export const ThreeTextSizes: Story = {
 };
 
 export const OnANarrowScreen: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "On a narrow screen",
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <div className="relative h-[580px] w-[340px] overflow-hidden rounded-lg border border-solid border-line bg-bg">
-        <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-3 pt-[calc(var(--s-3)+var(--s-12)+var(--s-3))] pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]">
+        <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-4 pt-[calc(var(--s-3)+var(--s-12)+var(--s-3))] pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]">
           <Conversation
             entries={[
               ...timerAsk,
@@ -252,6 +263,8 @@ export const OnANarrowScreen: Story = {
 };
 
 export const Compact: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <div className="compact">
       <Backdrop className="rounded-xl p-6">
@@ -272,6 +285,8 @@ export const Compact: Story = {
 };
 
 export const InsideTheGlassColumn: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Inside the glass column",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -303,6 +318,8 @@ const plumber: ConversationEntry[] = [
 ];
 
 export const ALongMessage: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "A long message",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -321,6 +338,8 @@ export const ALongMessage: Story = {
 };
 
 export const Days: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <OnPlain
@@ -360,6 +379,8 @@ export const Days: Story = {
 };
 
 export const AdvancedMode: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Advanced mode: what was composed",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -399,6 +420,8 @@ export const AdvancedMode: Story = {
 };
 
 export const HomeCannotBeReached: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   name: "Home cannot be reached",
   render: () => (
     <Backdrop className="rounded-xl p-6">
@@ -407,7 +430,7 @@ export const HomeCannotBeReached: Story = {
           <Glass thick className="flex h-[300px] w-full flex-col gap-3 p-3">
             <Conversation
               textSize="small"
-              className="flex-1"
+              className="mb-auto"
               unreachable
               entries={[
                 ...timerAsk,
@@ -428,7 +451,13 @@ export const HomeCannotBeReached: Story = {
 };
 
 const older: ConversationEntry[] = [
-  ...short,
+  ...short.slice(0, 3),
+  {
+    kind: "message",
+    id: "4",
+    side: "assistant",
+    text: "Milk is on the shopping list.",
+  },
   {
     kind: "message",
     id: "5",
@@ -445,6 +474,8 @@ const older: ConversationEntry[] = [
 ];
 
 export const Scrolling: Story = {
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <div className={wrap}>

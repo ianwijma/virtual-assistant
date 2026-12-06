@@ -1,4 +1,4 @@
-import { CaretDown, User } from "@heem/assets/icons";
+import { CaretDown, UserCircle } from "@heem/assets/icons";
 import type {
   ButtonHTMLAttributes,
   CSSProperties,
@@ -76,19 +76,20 @@ const chipBase =
   "active:scale-[0.96] active:bg-[color-mix(in_srgb,var(--glass-solid)_85%,var(--text))] " +
   "aria-expanded:bg-[color-mix(in_srgb,var(--glass-solid)_85%,var(--text))] " +
   "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1] " +
-  "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
+  "outline-solid outline-focus outline-offset-focus focus-visible:outline-accent " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
-// The Guest chip is not touched or pointed at: the same look at rest, nothing else.
-const guestChipBase =
+// The Guest chip is a label: the same shape, but not pressable.
+const guestChip =
   "inline-flex h-[calc(var(--control-h-sm)+var(--s-1))] select-none items-center gap-2 whitespace-nowrap " +
   "rounded-full border-0 bg-glass-solid pr-3 pl-1 text-text type-label [font-weight:600]! normal-case " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
-// A guest has no accent of their own: a neutral ring.
-const touchedRing =
-  "outline-solid outline-accent outline-focus outline-offset-focus";
+// The ring colour is chosen here, not in chipBase, so one class sets it.
+const restRing = "outline-transparent";
+const touchedRing = "outline-accent";
 
+// A guest has no accent of their own: a neutral ring.
 const guestAccent = "[--accent:var(--text-2)] [--accent-soft:var(--control)]";
 
 function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
@@ -114,7 +115,7 @@ function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
       )}
       style={ground}
     >
-      {guest ? <User /> : photo ? null : person?.initial}
+      {guest ? <UserCircle /> : photo ? null : person?.initial}
     </span>
   );
 }
@@ -131,6 +132,8 @@ export type CallPersonChipProps = Omit<
   touched?: boolean;
   /** The menu is open at first. */
   menuOpen?: boolean;
+  /** Where the menu sits under the chip: centred on it (the narrow form), or at its left edge (the wide form). */
+  menuAt?: "centre" | "start";
   /** "This is not <name>": reports the match as wrong. */
   onNotPerson?: () => void;
 };
@@ -138,28 +141,24 @@ export type CallPersonChipProps = Omit<
 /**
  * The person the assistant talks to: their ring, their name and a caret. A
  * touch opens a menu with one item that reports a wrong match. A guest
- * names no person, so its chip has no caret and no menu.
+ * names no person: its chip is a plain label without a caret, and a touch
+ * opens nothing.
  */
 export function CallPersonChip({
   person,
   guest,
   touched,
   menuOpen,
+  menuAt = "centre",
   onNotPerson,
   className,
   ...rest
 }: CallPersonChipProps) {
   if (guest) {
-    // The Guest chip names no person: no caret, no menu, and a touch opens nothing.
+    // The Guest chip names no person: a plain label with no caret, and a
+    // touch opens nothing.
     return (
-      <span
-        className={join(
-          guestChipBase,
-          guestAccent,
-          touched && touchedRing,
-          className,
-        )}
-      >
+      <span className={join(guestChip, guestAccent, className)}>
         <Ring guest />
         Guest
       </span>
@@ -170,10 +169,20 @@ export function CallPersonChip({
     <MenuButton
       label={`${person.name}, the match of the voice`}
       defaultOpen={menuOpen}
+      // The menu is the sibling after the chip: centred on it, as on the page.
+      className={
+        menuAt === "centre"
+          ? "[&>*:not(button)]:left-1/2! [&>*:not(button)]:min-w-[220px] [&>*:not(button)]:-translate-x-1/2"
+          : "[&>*:not(button)]:min-w-[220px]"
+      }
       trigger={(trigger) => (
         <button
           type="button"
-          className={join(chipBase, touched && touchedRing, className)}
+          className={join(
+            chipBase,
+            touched ? touchedRing : restRing,
+            className,
+          )}
           {...rest}
           {...trigger}
         >
@@ -215,6 +224,8 @@ export type CallHeaderProps = Omit<
   onPhoto?: boolean;
   /** Where blur is not possible: the ground over a photo is flat glass. */
   fallback?: "no-blur";
+  /** A class for the chip alone, such as the person's accent, when the dot keeps the device's accent. */
+  chipClassName?: string;
 };
 
 /** The top of a call and of the stage: the name, a state line and the chip of the person it talks to. */
@@ -231,6 +242,7 @@ export function CallHeader({
   far,
   onPhoto,
   fallback,
+  chipClassName,
   className,
   ...rest
 }: CallHeaderProps) {
@@ -275,6 +287,8 @@ export function CallHeader({
         guest={guest}
         touched={touched}
         menuOpen={menuOpen}
+        menuAt={wide ? "start" : "centre"}
+        className={chipClassName}
         onNotPerson={onNotPerson}
       />
     </div>

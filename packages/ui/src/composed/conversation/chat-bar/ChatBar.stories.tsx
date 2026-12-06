@@ -4,6 +4,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
 import { StandInTabBar } from "../conversation/StandInCard";
+import { inLightAndDark } from "../LightAndDark";
 import { ChatBar } from "./ChatBar";
 
 const meta: Meta<typeof ChatBar> = {
@@ -59,6 +60,8 @@ function Thread({ tabs }: { tabs?: boolean }) {
 
 export const EmptyFocusTyping: Story = {
   name: "Empty, focus, typing",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -87,6 +90,8 @@ export const EmptyFocusTyping: Story = {
 
 export const ItGrowsWithTheWords: Story = {
   name: "It grows with the words",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -115,32 +120,45 @@ export const ItGrowsWithTheWords: Story = {
 
 export const WhenHomeCannotBeReached: Story = {
   name: "When home cannot be reached",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
         <Cell caption="Out of reach: field and send are off" width={300}>
           <ChatBar unreachable />
         </Cell>
-        <Cell caption="A draft is kept inside, the words stay" width={300}>
-          <ChatBar
-            unreachable
-            onSend={send}
-            defaultValue="Add milk to the list"
-          />
-        </Cell>
       </Cells>
+    </Backdrop>
+  ),
+};
+
+/** Not drawn on the page: a draft typed before the connection dropped stays inside. */
+export const ADraftIsKept: Story = {
+  name: "A draft is kept",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cell caption="A draft is kept inside, the words stay" width={300}>
+        <ChatBar
+          unreachable
+          onSend={send}
+          defaultValue="Add milk to the list"
+        />
+      </Cell>
     </Backdrop>
   ),
 };
 
 export const InAGlassColumn: Story = {
   name: "In a glass column",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
         {[
-          { caption: "In a column", text: "And bread" },
-          { caption: "Empty", text: "" },
+          { caption: "In a column", text: "And bread", ring: focused },
+          { caption: "Empty", text: "", ring: "" },
         ].map((one) => (
           <Cell key={one.caption} caption={one.caption}>
             <Glass
@@ -152,7 +170,9 @@ export const InAGlassColumn: Story = {
                 <Bubble side="me">Milk and eggs.</Bubble>
                 <Bubble>Milk and eggs are on the list.</Bubble>
               </Chat>
-              <ChatBar inColumn onSend={send} defaultValue={one.text} />
+              <div className={`w-full ${one.ring}`}>
+                <ChatBar inColumn onSend={send} defaultValue={one.text} />
+              </div>
             </Glass>
           </Cell>
         ))}
@@ -163,6 +183,8 @@ export const InAGlassColumn: Story = {
 
 export const AMicrophoneToStartACall: Story = {
   name: "A microphone to start a call",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -170,11 +192,30 @@ export const AMicrophoneToStartACall: Story = {
           <ChatBar onCall={() => {}} />
         </Cell>
         <Cell caption="Typing" width={300}>
-          <ChatBar
-            onCall={() => {}}
-            onSend={send}
-            defaultValue="Add milk to the list"
-          />
+          <div className={`w-full ${focused}`}>
+            <ChatBar
+              onCall={() => {}}
+              onSend={send}
+              defaultValue="Add milk to the list"
+            />
+          </div>
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const TheSendIcon: Story = {
+  name: "The send icon",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Arrow with a stem" width={300}>
+          <div className={`w-full ${focused}`}>
+            <ChatBar onSend={send} defaultValue="Add milk" />
+          </div>
         </Cell>
       </Cells>
     </Backdrop>
@@ -183,6 +224,8 @@ export const AMicrophoneToStartACall: Story = {
 
 export const InTheDesktopLauncher: Story = {
   name: "In the desktop launcher",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="compact rounded-xl p-6">
       <Glass thick className="rounded-xl p-6">
@@ -203,6 +246,8 @@ export const InTheDesktopLauncher: Story = {
 
 export const WhereGlassCannotBlur: Story = {
   name: "Where glass cannot blur",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -225,6 +270,8 @@ export const WhereGlassCannotBlur: Story = {
 
 export const InUse: Story = {
   name: "In use",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cell caption="One line, typing">

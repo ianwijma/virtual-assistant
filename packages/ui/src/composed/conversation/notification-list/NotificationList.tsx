@@ -1,4 +1,4 @@
-import { Alarm, ArrowRight, Check } from "@heem/assets/icons";
+import { Alarm, ArrowRight, Check, ClockCountdown } from "@heem/assets/icons";
 import {
   Children,
   type HTMLAttributes,
@@ -199,6 +199,8 @@ export type NotificationItemMenu = "closed" | "item" | "move";
 export type NotificationItemProps = Omit<RowProps, "float" | "fresh"> & {
   /** A new notification: the soft accent and the chip "New" at the end. */
   fresh?: boolean;
+  /** With `fresh`: false keeps the soft accent and leaves out the chip. */
+  chip?: boolean;
   /** From 600 up the items are plain cards on a plain page; on a narrow screen glass. */
   plain?: boolean;
   /** Snooze until later: the menu item and Ctrl L (until tomorrow morning). */
@@ -361,7 +363,10 @@ export function NotificationItem({
         style={{ right: "var(--s-6)" }}
       >
         {onSnooze ? (
-          <MenuItem icon={<Icon icon={Alarm} small />} onSelect={onSnooze}>
+          <MenuItem
+            icon={<Icon icon={ClockCountdown} small />}
+            onSelect={onSnooze}
+          >
             Snooze until later
           </MenuItem>
         ) : null}
@@ -372,6 +377,7 @@ export function NotificationItem({
         ) : null}
         {onMoveTo ? (
           <MenuItem
+            className={open === "move" ? "bg-accent-soft!" : undefined}
             icon={<Icon icon={ArrowRight} small />}
             onSelect={() => {
               moving.current = true;
@@ -396,6 +402,8 @@ export function NotificationItem({
         className="w-[200px] bg-glass-solid!"
         style={{
           right: beside ? "calc(var(--s-16) * -3 - var(--s-4))" : "var(--s-6)",
+          // Beside the first menu it sits a little lower, as the page draws it.
+          marginTop: beside ? "var(--s-6)" : undefined,
         }}
       >
         <MenuHeading>Move to</MenuHeading>
@@ -416,6 +424,7 @@ export function NotificationItem({
 
 function ItemRow({
   fresh,
+  chip = true,
   plain,
   end,
   className,
@@ -430,14 +439,15 @@ function ItemRow({
   | "defaultMenu"
   | "onMenuChange"
 >) {
-  const ends = fresh ? (
-    <>
-      {end}
-      <Chip kind="accent">New</Chip>
-    </>
-  ) : (
-    end
-  );
+  const ends =
+    fresh && chip ? (
+      <>
+        {end}
+        <Chip kind="accent">New</Chip>
+      </>
+    ) : (
+      end
+    );
   if (!plain) {
     return (
       <Row float fresh={fresh} end={ends} className={className} {...rest} />
@@ -528,10 +538,12 @@ export function RefusedChange({
         <Value word="Stands">{stands}</Value>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button kind="primary" onClick={onKeep}>
+        <Button kind="primary" onClick={onKeep} className="flex-1">
           Keep {person}’s
         </Button>
-        <Button onClick={onUseMine}>Use mine</Button>
+        <Button onClick={onUseMine} className="flex-1">
+          Use mine
+        </Button>
       </div>
     </>
   );
@@ -559,7 +571,7 @@ export function RefusedChange({
 
 function Value({ word, children }: { word: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-[0] flex-col gap-[2px] rounded-md bg-control px-3 py-2 in-[[data-glass]]:bg-glass-solid">
+    <div className="flex min-w-[0] flex-col gap-[2px] rounded-md bg-control px-3 py-2">
       <span className="type-caption tracking-[.04em] text-text-2 uppercase">
         {word}
       </span>

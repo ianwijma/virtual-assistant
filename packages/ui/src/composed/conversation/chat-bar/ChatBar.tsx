@@ -108,7 +108,7 @@ export function ChatBar({
       <div
         className={cx(
           "flex min-w-[0] flex-1 items-end gap-2 border border-solid border-line type-body text-text caret-accent",
-          "min-h-[var(--control-h)] pr-[calc((var(--control-h)-var(--control-h-sm))/2)] pl-4",
+          "min-h-[var(--control-h)] py-[calc((var(--control-h)-1lh-2px)/2)] pr-[calc((var(--control-h)-var(--control-h-sm))/2)] pl-4",
           "outline-solid outline-transparent outline-focus outline-offset-focus focus-within:outline-accent",
           "transition-colors duration-fast ease-standard",
           inColumn ? "bg-glass-solid" : "bg-control hover:bg-control-hover",
@@ -129,7 +129,7 @@ export function ChatBar({
           onKeyDown={onKeyDown}
           className={cx(
             "field-sizing-content min-w-[0] flex-1 resize-none overflow-y-auto bg-transparent outline-none [scrollbar-width:thin]",
-            "max-h-[calc(8lh+var(--control-h)-1lh-2px)] py-[calc((var(--control-h)-1lh-2px)/2)] placeholder:text-text-3",
+            "max-h-[8lh] placeholder:text-text-3",
             "whitespace-pre-wrap [overflow-wrap:anywhere]",
           )}
         />
@@ -139,7 +139,7 @@ export function ChatBar({
           disabled={!ready}
           onClick={send}
           className={cx(
-            "mb-[calc((var(--control-h)-2px-var(--control-h-sm))/2)] grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
+            "my-[calc((1lh-var(--control-h-sm))/2)] grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
             "[transition:background-color_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] active:scale-[.94]",
             "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
             "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
