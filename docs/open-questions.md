@@ -168,6 +168,16 @@ the owner.
     Suggested answer: yes, it is off, since a call needs home.
     (from 6. Visual design) [components]
 
+20. Does a new notification's row in the Overview carry the "New" chip?
+    The components design says it does, but the Overview drawn on [the
+    notification list
+    page](design/visual/components/composed/notification-list.html) has
+    no row with the chip.
+    Suggested answer: yes, as the components design says; the page only
+    draws no new notification. The build shows the chip on a row that
+    is marked new, and has a story of its own for it.
+    (from 6. Visual design) [components]
+
 ## 1. Now
 
 None at the moment.

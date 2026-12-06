@@ -1091,6 +1091,13 @@ dark, built from [components.css](examples/components.css).
   reached? The page draws the off chat bar without it.
   Suggested answer: yes, it is off, since a call needs home; the build
   does this.
+- Does a new notification's row in the Overview carry the "New" chip?
+  This file says it does, but the Overview drawn on [the notification
+  list page](components/composed/notification-list.html) has no row
+  with the chip.
+  Suggested answer: yes, as this file says; the page only draws no new
+  notification. The build shows the chip on a row that is marked new,
+  and has a story of its own for it.
 
 ### Work for the components thread
 
