@@ -1099,6 +1099,14 @@ dark, built from [components.css](examples/components.css).
   when someone was recognised as a person. The Guest chip names no
   person, so a touch on it opens nothing. It is drawn as on the approved
   page, with its caret; whether the caret stays is not answered.
+- Where is the stage column's thread cut when it does not fit: at the
+  head or at the foot? The page's drawing "Three rows fit" cuts the
+  thread at the foot, so the last bubble is clipped, but the page's own
+  text and this file say the newest words stay at the foot. Drawn on
+  [the stage column page](components/composed/stage-column.html).
+  Suggested answer: at the head; the newest words stay at the foot, as
+  the text says. The drawing is cut at the foot only because it is a
+  still picture. The build does this.
 
 ### Work for the components thread
 
