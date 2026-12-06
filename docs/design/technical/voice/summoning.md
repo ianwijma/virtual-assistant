@@ -49,8 +49,8 @@ A follow-up without the wake word is possible only when the assistant's
 reply asked for it, or just after a household device has spoken a
 notification. See [reply tags](reply-tags.md).
 
-Every decision to wake or to ignore is logged with its reason and shown in
-the [admin panel](../clients/web-admin.md).
+Every decision to wake or to ignore is logged with its reason, stored in a
+table in the server's database, and shown in the [admin panel](../clients/web-admin.md).
 
 Any client can be typed to. In a signed-in personal session, typing
 skips steps 1 and 2, because the owner is known. A guest who types on a
@@ -126,6 +126,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake.
 - **A device that is not picked** logs "another device answered".
+- **Talking over the assistant** stops the answer and starts a new turn.
+  That turn keeps the permissions of the person who started, as in a
+  follow-up.
 
 ## How a conversation on a household device closes
 
@@ -196,27 +199,15 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- Reading: "the one that heard it loudest and clearest" means the device
-  with the highest wake word score. The wake word interface gives only a
-  score, from 0 to 1, for how well the word was heard. On a tie, the
-  device that heard it first answers.
-- Reading: the speaker match may finish after the person stops talking.
-  The request then goes on to Thinking at once, so identifying does not
-  delay it. An answer that is ready waits until the speaker is known. An
-  unrecognised voice that may not carry on as a guest is refused, also
-  when the request is already in Thinking.
-- Reading: the time before a conversation on a household device closes
-  counts from the last speech, of the person or the assistant. Typing
-  counts as speech here. The time runs only while the device is idle or
-  in follow-up, not while a turn is under way.
-- How is the summoning log stored, so that the admin panel can show it?
-  The design says every decision is logged and shown in the admin panel,
-  but no work package stores it. For now the server keeps the newest
-  entries in memory only.
-- When a person talks over the assistant, whose permissions does the next
-  turn run with? The design says talking over stops the answer, but not
-  who the new speaker is. For now the turn keeps the permissions of the
-  person who started, as in a follow-up.
+- How long does an answer wait for the speaker match before the voice
+  counts as unrecognised? The speaker match interface gives no limit, so
+  without one a device could stay in Thinking. For now it is a setting
+  with no default; a missing result counts as unrecognised, as for a
+  voice not matched with enough certainty.
+  Suggested answer: 2 seconds.
+- How does a conversation on a personal device close? The design says
+  only how one closes on a household device. For now the server keeps no
+  conversation timer on a personal device.
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". For now the server takes the
   time as a setting with no default.
