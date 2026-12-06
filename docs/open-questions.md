@@ -177,7 +177,10 @@ the owner.
 20. When does a wrong word typed to confirm a dangerous action show as
     wrong? Built for now: only once as many letters are typed as the word
     has, or more, and it is not the word; a shorter start such as "Re"
-    shows nothing. The check uses the typed text as it is.
+    shows nothing. The check uses the typed text as it is. The approved
+    page says the error line appears only once a whole wrong word is
+    typed, and draws "Reboot" with the error line; it does not say what
+    counts as whole.
     Suggested answer: Only once as many letters are typed as the word has,
     or more; a shorter start such as 'Re' shows nothing.
     (from 6. Visual design, Tokens and components) [components]
@@ -423,26 +426,32 @@ detail.
    [components]
 56. Who gives the media player its items, and does a video ever have a
    next one? [components], [a2ui]
+57. Do spaces at the start or end of the typed word count? The approved
+   danger section page decides capitals (they do not count) but draws no
+   spaces. Built for now: the typed text is used as it is, so " Reset"
+   does not make the button work. Drawn on [the danger section
+   page](design/visual/components/composed/danger-section.html).
+   [components]
 
 ### Assistant visuals
 
 
 ### The clients
 
-57. How does a person reach the settings of the voice page, which has no
+58. How does a person reach the settings of the voice page, which has no
     menu? [visual voice page]
-58. What fills the last place of the idle tablet's shelf? The glance bar
+59. What fills the last place of the idle tablet's shelf? The glance bar
    board shows three ways. Drawn on [the idle shelf
    page](design/visual/components/composed/idle-shelf.html). [visual
    tablet]
-59. What does the All chip open in the launcher? The launcher head page
+60. What does the All chip open in the launcher? The launcher head page
    asks whether it is every area, as in the all-areas sheet. Drawn on
    [the launcher head
    page](design/visual/components/composed/launcher-head.html). [visual
    desktop] [components]
-60. How does a person get from the idle screen of a household tablet to
+61. How does a person get from the idle screen of a household tablet to
    its areas, such as the Overview? [visual tablet]
-61. Which four areas does a household tablet have at first? The tablet
+62. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
 

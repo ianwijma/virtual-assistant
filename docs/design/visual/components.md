@@ -393,9 +393,11 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Danger section
 
-- **The danger button works only when the typed text is exactly the
-  word:** capitals and spaces count, so "reset" and " Reset " do not work
-  for the word "Reset".
+- **A capital does not matter in the typed word.** "reset" and "RESET"
+  both make the danger button work for the word "Reset". The label always
+  shows the word with its capital. The error line appears only once a
+  whole wrong word is typed, so nothing is red while typing. Drawn on
+  [the danger section page](components/composed/danger-section.html).
 - **The danger button is filled in the danger colour when it works,** and
   grey while it does not work yet. The core danger button is coloured
   words only.
@@ -1106,9 +1108,17 @@ dark, built from [components.css](examples/components.css).
 - When does a wrong word typed to confirm a dangerous action show as
   wrong? Built for now: only once as many letters are typed as the word
   has, or more, and it is not the word; a shorter start such as "Re"
-  shows nothing. The check uses the typed text as it is.
+  shows nothing. The check uses the typed text as it is. The page says
+  the error line appears only once a whole wrong word is typed, and
+  draws "Reboot" with the error line; it does not say what counts as
+  whole.
   Suggested answer: Only once as many letters are typed as the word has,
   or more; a shorter start such as 'Re' shows nothing.
+- Do spaces at the start or end of the typed word count? The approved
+  danger section page decides capitals (they do not count) but draws no
+  spaces. Built for now: the typed text is used as it is, so " Reset"
+  does not make the button work. Drawn on [the danger section
+  page](components/composed/danger-section.html).
   (from 6. Visual design, Tokens and components)
 
 ### Work for the components thread
