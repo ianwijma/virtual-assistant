@@ -14,7 +14,7 @@ pub use listen::identify_speaker;
 pub use log::{MemorySummoningLog, SummoningLog, SummoningLogEntry, SummoningReason};
 pub use machine::{Summoner, SummoningSettings};
 pub use picker::{DevicePicker, HeardBest, WakeCandidate};
-pub use state::{FollowUpReason, GuestPolicy, Speaker, SummoningState};
+pub use state::{DeviceKind, FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
 
 #[cfg(test)]
 mod tests;

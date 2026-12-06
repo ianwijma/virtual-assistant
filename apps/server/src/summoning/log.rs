@@ -1,10 +1,11 @@
 //! The log of every decision to wake or to ignore.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 
-use super::state::{FollowUpReason, SummoningState};
+use super::state::{FollowUpReason, RingKind, SummoningState};
 
 /// Why a device changed state, or why an event was ignored.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,11 +49,27 @@ pub enum SummoningReason {
     /// The person talked over the answer.
     TalkedOver,
     /// A timer or an alarm started to ring.
-    RingStarted,
+    RingStarted(RingKind),
     /// "Snooze" was said.
     Snoozed,
     /// A word was said outside its situation.
     WordIgnored,
+    /// The answer is ready but the speaker is not known yet.
+    AnswerWaitsForSpeaker,
+    /// A typed request came while the device was busy.
+    TypedIgnoredBusy,
+    /// A speaker result came when it was not needed.
+    SpeakerResultIgnored,
+    /// Speech came in the follow-up state after its window.
+    FollowUpSpeechTooLate,
+    /// Speech came on an idle device, without the wake word.
+    SpeechWithoutWakeWord,
+    /// An event came in a state it does not belong to.
+    EventIgnored { event: &'static str },
+    /// The conversation is about to close.
+    WindingDown,
+    /// The conversation closed after a time without speech.
+    ConversationClosed,
 }
 
 impl SummoningReason {
@@ -85,9 +102,18 @@ impl SummoningReason {
             Self::FollowUpTimedOut => "follow-up timed out".to_string(),
             Self::StopWord => "stop word".to_string(),
             Self::TalkedOver => "talked over the answer".to_string(),
-            Self::RingStarted => "ringing".to_string(),
+            Self::RingStarted(RingKind::Timer) => "timer ringing".to_string(),
+            Self::RingStarted(RingKind::Alarm) => "alarm ringing".to_string(),
             Self::Snoozed => "snoozed".to_string(),
             Self::WordIgnored => "word ignored, not its situation".to_string(),
+            Self::AnswerWaitsForSpeaker => "answer ready, waits for the speaker".to_string(),
+            Self::TypedIgnoredBusy => "typed request ignored, device busy".to_string(),
+            Self::SpeakerResultIgnored => "speaker result ignored".to_string(),
+            Self::FollowUpSpeechTooLate => "speech ignored, follow-up window over".to_string(),
+            Self::SpeechWithoutWakeWord => "speech ignored, no wake word".to_string(),
+            Self::EventIgnored { event } => format!("{event} ignored, not its state"),
+            Self::WindingDown => "conversation winding down".to_string(),
+            Self::ConversationClosed => "conversation closed after silence".to_string(),
         }
     }
 }
@@ -117,21 +143,24 @@ pub trait SummoningLog: Send + Sync {
     fn record(&self, entry: SummoningLogEntry);
 }
 
-/// A log kept in memory.
-#[derive(Default)]
+/// A log kept in memory. When full, the oldest entry is dropped.
 pub struct MemorySummoningLog {
-    entries: Mutex<Vec<SummoningLogEntry>>,
+    capacity: usize,
+    entries: Mutex<VecDeque<SummoningLogEntry>>,
 }
 
 impl MemorySummoningLog {
-    /// An empty log.
-    pub fn new() -> Self {
-        Self::default()
+    /// An empty log that keeps at most `capacity` entries.
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            capacity,
+            entries: Mutex::new(VecDeque::new()),
+        }
     }
 
-    /// Everything recorded so far.
+    /// Everything still kept, oldest first.
     pub fn entries(&self) -> Vec<SummoningLogEntry> {
-        self.entries.lock().unwrap().clone()
+        self.entries.lock().unwrap().iter().cloned().collect()
     }
 }
 
@@ -144,6 +173,12 @@ impl SummoningLog for MemorySummoningLog {
             reason = %entry.reason.describe(),
             "summoning"
         );
-        self.entries.lock().unwrap().push(entry);
+        let mut entries = self.entries.lock().unwrap();
+        if entries.len() >= self.capacity {
+            entries.pop_front();
+        }
+        if self.capacity > 0 {
+            entries.push_back(entry);
+        }
     }
 }

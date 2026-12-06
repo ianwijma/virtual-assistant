@@ -41,6 +41,24 @@ pub enum FollowUpReason {
     NotificationSpoken,
 }
 
+/// What is ringing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingKind {
+    /// A timer. It can be stopped, not snoozed.
+    Timer,
+    /// An alarm. It can be stopped or snoozed.
+    Alarm,
+}
+
+/// The kind of a device. Only household devices close a conversation after silence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceKind {
+    /// A shared device, managed by admins.
+    Household,
+    /// A personal device.
+    Personal,
+}
+
 /// The switches that decide whether an unrecognised voice may carry on as a guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GuestPolicy {
