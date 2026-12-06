@@ -74,7 +74,7 @@ export const TheFoldedCall: Story = {
           </Cell>
         </Cells>
       </div>
-      <div className="dark">
+      <div className="dark rounded-xl bg-bg p-6 text-text">
         <Cells align="top">
           <Cell caption="Speaking">
             <Screen state="speaking" />

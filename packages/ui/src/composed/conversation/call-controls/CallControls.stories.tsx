@@ -152,7 +152,7 @@ export const OnAPhone: Story = {
           </Cell>
         </Cells>
       </div>
-      <div className="dark">
+      <div className="dark rounded-xl bg-bg p-6 text-text">
         <Cells align="top">
           <Cell caption="Captions off">
             <PhoneCall />
@@ -230,20 +230,23 @@ export const OnTheTabletStage: Story = {
     <div className="flex flex-col gap-4">
       <div className="light">
         <Cells align="top">
-          <Cell caption="Column shown (the first state): Chat is on">
+          <Cell
+            caption="Column shown (the first state): Chat is on"
+            width={860}
+          >
             <TabletStage columnShown />
           </Cell>
-          <Cell caption="Column hidden, captions on">
+          <Cell caption="Column hidden, captions on" width={860}>
             <TabletStage captionsOn />
           </Cell>
         </Cells>
       </div>
-      <div className="dark">
+      <div className="dark rounded-xl bg-bg p-6 text-text">
         <Cells align="top">
-          <Cell caption="Column shown, muted">
+          <Cell caption="Column shown, muted" width={860}>
             <TabletStage columnShown muted />
           </Cell>
-          <Cell caption="Column hidden">
+          <Cell caption="Column hidden" width={860}>
             <TabletStage />
           </Cell>
         </Cells>

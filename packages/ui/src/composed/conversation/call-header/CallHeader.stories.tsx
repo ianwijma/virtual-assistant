@@ -244,7 +244,7 @@ export const NarrowAndWide: Story = {
               }
             />
           </Cell>
-          <Cell caption="Wide: top left of the stage">
+          <Cell caption="Wide: top left of the stage" width={760}>
             <WideScreen
               said={["How long is left on the pasta?", "Seven minutes."]}
               head={
@@ -260,14 +260,14 @@ export const NarrowAndWide: Story = {
           </Cell>
         </Cells>
       </div>
-      <div className="dark">
+      <div className="dark rounded-xl bg-bg p-6 text-text">
         <Cells align="top">
           <Cell caption="Narrow, Sam speaking">
             <NarrowScreen
               head={<CallHeader name="Juno" state="speaking" person={sam} />}
             />
           </Cell>
-          <Cell caption="Wide, a guest">
+          <Cell caption="Wide, a guest" width={760}>
             <WideScreen
               said={["What is on my list?", "Milk and eggs."]}
               head={<CallHeader wide name="Juno" state="speaking" guest />}
