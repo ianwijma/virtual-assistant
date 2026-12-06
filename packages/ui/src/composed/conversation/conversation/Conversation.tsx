@@ -109,7 +109,7 @@ function Entry({
       {entry.notSent ? (
         <>
           <BubbleTime side={entry.side} error>
-            Not sent
+            Not sent. Try again
           </BubbleTime>
           <div className="self-end">
             <Button size="small" onClick={() => onTryAgain?.(entry.id)}>

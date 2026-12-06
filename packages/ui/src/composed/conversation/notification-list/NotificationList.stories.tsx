@@ -452,7 +452,7 @@ export const Keyboard: Story = {
             <NotificationItem
               plain
               fresh
-              data-state="focus"
+              className="outline-solid outline-accent outline-focus outline-offset-[-2px]"
               onClick={open}
               leading={<Icon icon={Sparkle} />}
               title="Add milk to the shopping list?"
@@ -519,7 +519,7 @@ export const MovingAnItemByHand: Story = {
         <div className="absolute top-[100px] left-[426px] z-[2]">
           <Menu label="Move to" className="w-[180px]">
             <MenuHeading>Move to</MenuHeading>
-            <MenuItem className="[font-weight:600]">Needs attention</MenuItem>
+            <MenuItem className="[font-weight:600]!">Needs attention</MenuItem>
             <MenuItem>Being worked on</MenuItem>
             <MenuItem>Settled</MenuItem>
           </Menu>
