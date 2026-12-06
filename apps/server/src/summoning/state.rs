@@ -23,6 +23,22 @@ pub enum SummoningState {
     Ringing,
 }
 
+impl SummoningState {
+    /// The name stored in the log, in snake case.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Idle => "idle",
+            Self::ChoosingDevice => "choosing_device",
+            Self::Listening => "listening",
+            Self::Refusing => "refusing",
+            Self::Thinking => "thinking",
+            Self::Speaking => "speaking",
+            Self::FollowUp => "follow_up",
+            Self::Ringing => "ringing",
+        }
+    }
+}
+
 /// Whose permissions a turn runs with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Speaker {

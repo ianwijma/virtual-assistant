@@ -1,8 +1,5 @@
 //! The log of every decision to wake or to ignore.
 
-use std::collections::VecDeque;
-use std::sync::Mutex;
-
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 
 use super::state::{FollowUpReason, RingKind, SummoningState};
@@ -70,9 +67,48 @@ pub enum SummoningReason {
     WindingDown,
     /// The conversation closed after a time without speech.
     ConversationClosed,
+    /// The speaker match took too long, so the voice counts as unrecognised.
+    SpeakerMatchTimedOut,
 }
 
 impl SummoningReason {
+    /// A short code in snake case, stored in the log for filtering.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::WakeWordHeard { .. } => "wake_word_heard",
+            Self::PickedHeardBest { .. } => "picked_heard_best",
+            Self::AnotherDeviceAnswered { .. } => "another_device_answered",
+            Self::WakeIgnoredBusy => "wake_ignored_busy",
+            Self::SpeakerRecognised => "speaker_recognised",
+            Self::UnrecognisedAsGuest => "unrecognised_as_guest",
+            Self::UnrecognisedRefused => "unrecognised_refused",
+            Self::RefusalSpoken => "refusal_spoken",
+            Self::RequestHeard => "request_heard",
+            Self::FalseWake => "false_wake",
+            Self::Typed => "typed",
+            Self::AnswerReady => "answer_ready",
+            Self::AnswerFailed => "answer_failed",
+            Self::SpeakingDone => "speaking_done",
+            Self::FollowUpOpened(_) => "follow_up_opened",
+            Self::FollowUpSpoken => "follow_up_spoken",
+            Self::FollowUpTimedOut => "follow_up_timed_out",
+            Self::StopWord => "stop_word",
+            Self::TalkedOver => "talked_over",
+            Self::RingStarted(_) => "ring_started",
+            Self::Snoozed => "snoozed",
+            Self::WordIgnored => "word_ignored",
+            Self::AnswerWaitsForSpeaker => "answer_waits_for_speaker",
+            Self::TypedIgnoredBusy => "typed_ignored_busy",
+            Self::SpeakerResultIgnored => "speaker_result_ignored",
+            Self::FollowUpSpeechTooLate => "follow_up_speech_too_late",
+            Self::SpeechWithoutWakeWord => "speech_without_wake_word",
+            Self::EventIgnored { .. } => "event_ignored",
+            Self::WindingDown => "winding_down",
+            Self::ConversationClosed => "conversation_closed",
+            Self::SpeakerMatchTimedOut => "speaker_match_timed_out",
+        }
+    }
+
     /// A short English text for the admin panel.
     pub fn describe(&self) -> String {
         match self {
@@ -114,6 +150,9 @@ impl SummoningReason {
             Self::EventIgnored { event } => format!("{event} ignored, not its state"),
             Self::WindingDown => "conversation winding down".to_string(),
             Self::ConversationClosed => "conversation closed after silence".to_string(),
+            Self::SpeakerMatchTimedOut => {
+                "speaker match took too long, counts as unrecognised".to_string()
+            }
         }
     }
 }
@@ -141,44 +180,4 @@ pub struct SummoningLogEntry {
 pub trait SummoningLog: Send + Sync {
     /// Write one entry.
     fn record(&self, entry: SummoningLogEntry);
-}
-
-/// A log kept in memory. When full, the oldest entry is dropped.
-pub struct MemorySummoningLog {
-    capacity: usize,
-    entries: Mutex<VecDeque<SummoningLogEntry>>,
-}
-
-impl MemorySummoningLog {
-    /// An empty log that keeps at most `capacity` entries.
-    pub fn new(capacity: usize) -> Self {
-        Self {
-            capacity,
-            entries: Mutex::new(VecDeque::new()),
-        }
-    }
-
-    /// Everything still kept, oldest first.
-    pub fn entries(&self) -> Vec<SummoningLogEntry> {
-        self.entries.lock().unwrap().iter().cloned().collect()
-    }
-}
-
-impl SummoningLog for MemorySummoningLog {
-    fn record(&self, entry: SummoningLogEntry) {
-        tracing::info!(
-            device = %entry.device.0,
-            from = ?entry.from_state,
-            to = ?entry.to_state,
-            reason = %entry.reason.describe(),
-            "summoning"
-        );
-        let mut entries = self.entries.lock().unwrap();
-        if entries.len() >= self.capacity {
-            entries.pop_front();
-        }
-        if self.capacity > 0 {
-            entries.push_back(entry);
-        }
-    }
 }

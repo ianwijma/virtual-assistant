@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
 use heem_core::fakes::{FakeClock, FakeSpeakerMatcher, FakeWakeWord};
@@ -9,6 +9,7 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 
 use super::*;
+use crate::db::Database;
 
 fn device(name: &str) -> DeviceId {
     DeviceId(name.to_string())
@@ -18,11 +19,34 @@ fn person() -> PersonId {
     PersonId("alex".to_string())
 }
 
-fn setup() -> (Summoner, Arc<FakeClock>, Arc<MemorySummoningLog>) {
+/// A log that keeps every entry, for the tests.
+struct RecordingLog {
+    entries: Mutex<Vec<SummoningLogEntry>>,
+}
+
+impl RecordingLog {
+    fn new() -> Self {
+        Self {
+            entries: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn entries(&self) -> Vec<SummoningLogEntry> {
+        self.entries.lock().unwrap().clone()
+    }
+}
+
+impl SummoningLog for RecordingLog {
+    fn record(&self, entry: SummoningLogEntry) {
+        self.entries.lock().unwrap().push(entry);
+    }
+}
+
+fn setup() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
     let clock = Arc::new(FakeClock::new(Timestamp(0)));
-    let log = Arc::new(MemorySummoningLog::new(1_000));
+    let log = Arc::new(RecordingLog::new());
     let summoner = Summoner::new(
-        SummoningSettings::new(5_000),
+        SummoningSettings::new(5_000, 3_000),
         clock.clone(),
         log.clone(),
         Box::new(HeardBest),
@@ -75,6 +99,8 @@ fn guests() -> GuestPolicy {
 async fn two_devices_hear_one_request_one_answers_and_it_is_logged() {
     let (mut summoner, clock, log) = setup();
     let (kitchen, hall) = (device("kitchen"), device("hall"));
+    summoner.add_device(&kitchen, DeviceKind::Household);
+    summoner.add_device(&hall, DeviceKind::Household);
     summoner.on_wake(&kitchen, hear_wake(0.9).await);
     summoner.on_wake(&hall, hear_wake(0.6).await);
     assert_eq!(summoner.state(&kitchen), SummoningState::ChoosingDevice);
@@ -96,7 +122,19 @@ async fn two_devices_hear_one_request_one_answers_and_it_is_logged() {
     summoner.on_request_end(&kitchen, true);
     assert_eq!(summoner.state(&kitchen), SummoningState::Thinking);
 
+    // The hall did not hear a request, so no conversation opens there.
+    for _ in 0..4 {
+        clock.advance(10_000);
+        summoner.tick();
+    }
+    assert!(!summoner.conversation_open(&hall));
+
     let entries = log.entries();
+    assert!(!entries.iter().any(|e| e.device == hall
+        && matches!(
+            e.reason,
+            SummoningReason::WindingDown | SummoningReason::ConversationClosed
+        )));
     assert!(entries.iter().any(|e| e.device == hall
         && e.from_state == SummoningState::ChoosingDevice
         && e.to_state == SummoningState::Idle
@@ -137,7 +175,7 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
     let kitchen = device("kitchen");
 
     summoner.on_typed(&kitchen, heem(), Speaker::Person(person()));
-    summoner.on_answer_ready(&kitchen);
+    summoner.on_answer_ready(&kitchen, &no_guests());
     summoner.on_speaking_done(&kitchen, true);
     assert_eq!(summoner.state(&kitchen), SummoningState::FollowUp);
     clock.advance(8_000);
@@ -150,7 +188,7 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
     );
 
     summoner.on_typed(&kitchen, heem(), Speaker::Person(person()));
-    summoner.on_answer_ready(&kitchen);
+    summoner.on_answer_ready(&kitchen, &no_guests());
     summoner.on_speaking_done(&kitchen, true);
     clock.advance(1_000);
     summoner.on_speech(&kitchen);
@@ -197,7 +235,7 @@ async fn answer_waits_for_a_late_speaker() {
     clock.advance(200);
     summoner.tick();
     summoner.on_request_end(&kitchen, true);
-    summoner.on_answer_ready(&kitchen);
+    summoner.on_answer_ready(&kitchen, &no_guests());
     assert_eq!(summoner.state(&kitchen), SummoningState::Thinking);
     assert!(
         log.entries()
@@ -209,21 +247,70 @@ async fn answer_waits_for_a_late_speaker() {
 }
 
 #[test]
-fn memory_log_drops_the_oldest_when_full() {
-    let log = MemorySummoningLog::new(2);
-    for n in 0..3 {
-        log.record(SummoningLogEntry {
-            at: Timestamp(n),
-            device: device("kitchen"),
-            assistant: None,
+fn sqlite_log_stores_a_decision_and_reads_it_back() {
+    let log = SqliteSummoningLog::new(Database::open_in_memory().unwrap());
+    log.record(SummoningLogEntry {
+        at: Timestamp(42),
+        device: device("hall"),
+        assistant: Some(heem()),
+        person: None,
+        from_state: SummoningState::ChoosingDevice,
+        to_state: SummoningState::Idle,
+        reason: SummoningReason::AnotherDeviceAnswered {
+            answering_device: device("kitchen"),
+        },
+    });
+    let stored = log.recent_for_device(&device("hall"), 10).unwrap();
+    assert_eq!(
+        stored,
+        vec![StoredDecision {
+            decided_at: Timestamp(42),
+            device: device("hall"),
+            assistant: Some(heem()),
             person: None,
-            from_state: SummoningState::Idle,
-            to_state: SummoningState::Idle,
-            reason: SummoningReason::WordIgnored,
-        });
-    }
-    let at: Vec<Timestamp> = log.entries().iter().map(|e| e.at).collect();
-    assert_eq!(at, vec![Timestamp(1), Timestamp(2)]);
+            from_state: "choosing_device".to_string(),
+            to_state: "idle".to_string(),
+            reason_code: "another_device_answered".to_string(),
+            reason_text: "another device answered".to_string(),
+        }]
+    );
+    assert!(
+        log.recent_for_device(&device("kitchen"), 10)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn answer_that_waits_too_long_for_the_speaker_refuses_the_voice() {
+    let (mut summoner, clock, log) = setup();
+    let kitchen = device("kitchen");
+    summoner.on_wake(&kitchen, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&kitchen, true);
+    summoner.on_answer_ready(&kitchen, &no_guests());
+    clock.advance(2_999);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::Thinking);
+    clock.advance(1);
+    summoner.tick();
+    assert_eq!(summoner.state(&kitchen), SummoningState::Refusing);
+    let reasons: Vec<SummoningReason> = log.entries().into_iter().map(|e| e.reason).collect();
+    assert!(reasons.contains(&SummoningReason::SpeakerMatchTimedOut));
+    assert!(reasons.contains(&SummoningReason::UnrecognisedRefused));
+}
+
+#[test]
+fn false_wake_on_a_household_device_opens_no_conversation() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.add_device(&hall, DeviceKind::Household);
+    summoner.on_wake(&hall, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&hall, false);
+    assert!(!summoner.conversation_open(&hall));
 }
 
 /// One full turn that ends Idle, then silence until the conversation closes.
@@ -237,7 +324,7 @@ fn silent_conversation(kind: DeviceKind) -> (Vec<SummoningReason>, Summoner) {
     summoner.tick();
     summoner.on_speaker(&hall, SpeakerMatch::Person(person()), &no_guests());
     summoner.on_request_end(&hall, true);
-    summoner.on_answer_ready(&hall);
+    summoner.on_answer_ready(&hall, &no_guests());
     summoner.on_speaking_done(&hall, false);
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
     assert!(summoner.conversation_open(&hall) || kind == DeviceKind::Personal);

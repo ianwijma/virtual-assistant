@@ -23,20 +23,29 @@ pub struct SummoningSettings {
     pub close_after_silence_ms: u64,
     /// How long before the close the device shows the character winding down.
     pub winding_down_before_ms: u64,
+    /// How long a ready answer waits for the speaker match before the voice
+    /// counts as unrecognised.
+    pub speaker_wait_ms: u64,
 }
 
 impl SummoningSettings {
-    /// The decided values, with the winding-down lead time given by the caller.
-    pub fn new(winding_down_before_ms: u64) -> Self {
+    /// The decided values, with the two times the design leaves open given by
+    /// the caller.
+    ///
+    /// `speaker_wait_ms` has no default: not decided yet; see the open
+    /// question in summoning.md.
+    pub fn new(winding_down_before_ms: u64, speaker_wait_ms: u64) -> Self {
         Self {
             // summoning.md: the choosing round waits 200 ms.
             choosing_window_ms: 200,
-            // summoning.md: the follow-up window is 8 seconds.
+            // The 8 s follow-up comes from docs/design/technical/voice/assistants.md
+            // ("Settings of an assistant"), not summoning.md.
             follow_up_ms: 8_000,
             // summoning.md, "How a conversation on a household device closes": 30 seconds.
             close_after_silence_ms: 30_000,
             // Not decided by the design: the caller chooses it.
             winding_down_before_ms,
+            speaker_wait_ms,
         }
     }
 }
@@ -50,6 +59,10 @@ struct DeviceSlot {
     follow_up_until_ms: u64,
     /// The answer came before the speaker was identified.
     answer_waiting: bool,
+    /// When the answer started waiting.
+    answer_waiting_since_ms: u64,
+    /// The guest policy given with the answer, for the speaker time-out.
+    answer_policy: Option<GuestPolicy>,
     /// What rings, while the device rings.
     ring_kind: Option<RingKind>,
     kind: DeviceKind,
@@ -69,6 +82,8 @@ impl DeviceSlot {
             keep_speaker: false,
             follow_up_until_ms: 0,
             answer_waiting: false,
+            answer_waiting_since_ms: 0,
+            answer_policy: None,
             ring_kind: None,
             kind: DeviceKind::Personal,
             conversation_open: false,
@@ -158,7 +173,7 @@ impl Summoner {
         let assistant = detection.assistant.clone();
         let score = detection.score;
         self.slot(device).assistant = Some(assistant.clone());
-        self.touch(device);
+        self.refresh_conversation(device);
         self.rounds
             .entry(assistant)
             .or_insert_with(|| Round {
@@ -243,7 +258,29 @@ impl Summoner {
             );
         }
 
+        self.tick_speaker_waits(now);
         self.tick_conversations(now);
+    }
+
+    /// An answer that waited too long for the speaker match: the voice counts
+    /// as unrecognised (summoning.md).
+    fn tick_speaker_waits(&mut self, now: u64) {
+        let wait = self.settings.speaker_wait_ms;
+        let mut waiting: Vec<(DeviceId, GuestPolicy)> = self
+            .slots
+            .iter()
+            .filter(|(_, slot)| {
+                slot.state == SummoningState::Thinking
+                    && slot.answer_waiting
+                    && now >= slot.answer_waiting_since_ms.saturating_add(wait)
+            })
+            .filter_map(|(device, slot)| Some((device.clone(), slot.answer_policy?)))
+            .collect();
+        waiting.sort_by(|a, b| a.0.cmp(&b.0));
+        for (device, policy) in waiting {
+            self.stay(&device, SummoningReason::SpeakerMatchTimedOut);
+            self.on_speaker(&device, SpeakerMatch::Unrecognised, &policy);
+        }
     }
 
     /// Wind down and close the conversations on household devices.
@@ -342,7 +379,7 @@ impl Summoner {
             return;
         }
         if said_something {
-            self.touch(device);
+            self.open_conversation(device);
             self.change(
                 device,
                 SummoningState::Thinking,
@@ -379,12 +416,13 @@ impl Summoner {
         let slot = self.slot(device);
         slot.assistant = Some(assistant);
         slot.speaker = Some(speaker);
-        self.touch(device);
+        self.open_conversation(device);
         self.change(device, SummoningState::Thinking, SummoningReason::Typed);
     }
 
-    /// The answer is ready. Without a speaker yet it waits for one.
-    pub fn on_answer_ready(&mut self, device: &DeviceId) {
+    /// The answer is ready. Without a speaker yet it waits for one. The policy
+    /// is kept for the time-out of the speaker match.
+    pub fn on_answer_ready(&mut self, device: &DeviceId, policy: &GuestPolicy) {
         if self.state(device) != SummoningState::Thinking {
             self.ignore(
                 device,
@@ -394,9 +432,12 @@ impl Summoner {
             );
             return;
         }
+        let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
         if slot.speaker.is_none() {
             slot.answer_waiting = true;
+            slot.answer_waiting_since_ms = now;
+            slot.answer_policy = Some(*policy);
             self.stay(device, SummoningReason::AnswerWaitsForSpeaker);
         } else {
             self.change(
@@ -432,7 +473,7 @@ impl Summoner {
             );
             return;
         }
-        self.touch(device);
+        self.refresh_conversation(device);
         if keep_listening {
             self.open_follow_up(device, FollowUpReason::KeepListening);
         } else {
@@ -444,7 +485,7 @@ impl Summoner {
     pub fn on_notification_spoken(&mut self, device: &DeviceId, assistant: AssistantId) {
         if self.state(device) == SummoningState::Idle {
             self.slot(device).assistant = Some(assistant);
-            self.touch(device);
+            self.open_conversation(device);
             self.open_follow_up(device, FollowUpReason::NotificationSpoken);
         } else {
             self.ignore(
@@ -474,7 +515,7 @@ impl Summoner {
             return;
         }
         slot.keep_speaker = true;
-        self.touch(device);
+        self.refresh_conversation(device);
         self.change(
             device,
             SummoningState::Listening,
@@ -495,12 +536,12 @@ impl Summoner {
     }
 
     /// The person talked over the answer.
-    // Open question: the design does not state whose permissions hold after an
-    // interruption. For now the starter's permissions are kept.
+    // Decided: the next turn keeps the permissions of the person who started,
+    // as in a follow-up (summoning.md).
     pub fn on_talked_over(&mut self, device: &DeviceId) {
         if self.state(device) == SummoningState::Speaking {
             self.slot(device).keep_speaker = true;
-            self.touch(device);
+            self.refresh_conversation(device);
             self.change(
                 device,
                 SummoningState::Listening,
@@ -543,11 +584,25 @@ impl Summoner {
             .or_insert_with(DeviceSlot::new)
     }
 
-    /// Speech or typing keeps the conversation alive.
-    fn touch(&mut self, device: &DeviceId) {
+    /// A request was heard: the conversation opens (household devices only).
+    fn open_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
+        if slot.kind != DeviceKind::Household {
+            return;
+        }
         slot.conversation_open = true;
+        slot.last_speech_ms = now;
+        slot.winding_down = false;
+    }
+
+    /// Speech on an open conversation keeps it alive. It never opens one.
+    fn refresh_conversation(&mut self, device: &DeviceId) {
+        let now = self.clock.monotonic_ms();
+        let slot = self.slot(device);
+        if slot.kind != DeviceKind::Household || !slot.conversation_open {
+            return;
+        }
         slot.last_speech_ms = now;
         slot.winding_down = false;
     }
