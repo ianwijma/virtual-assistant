@@ -141,13 +141,19 @@ impl Summoner {
             let Some(round) = self.rounds.remove(&assistant) else {
                 continue;
             };
-            if round.candidates.is_empty() {
+            // A device that left the round meanwhile, for example to ring, is not picked.
+            let candidates: Vec<WakeCandidate> = round
+                .candidates
+                .into_iter()
+                .filter(|candidate| self.state(&candidate.device) == SummoningState::ChoosingDevice)
+                .collect();
+            if candidates.is_empty() {
                 continue;
             }
-            let winner = self.picker.pick(&round.candidates);
+            let winner = self.picker.pick(&candidates);
             let winner_device = winner.device.clone();
             let winner_score = winner.detection.score;
-            for candidate in &round.candidates {
+            for candidate in &candidates {
                 if candidate.device == winner_device {
                     self.change(
                         &candidate.device,

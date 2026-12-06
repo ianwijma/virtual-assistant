@@ -15,7 +15,7 @@ fn device(name: &str) -> DeviceId {
 }
 
 fn person() -> PersonId {
-    PersonId("ian".to_string())
+    PersonId("alex".to_string())
 }
 
 fn setup() -> (Summoner, Arc<FakeClock>, Arc<MemorySummoningLog>) {
