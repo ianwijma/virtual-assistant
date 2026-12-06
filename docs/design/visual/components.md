@@ -506,8 +506,7 @@ rules above hold for all of them. Each is drawn on its page in
   then carries on by its rules for a voice it does not recognise. The
   menu lists no other people. It applies only when someone was
   recognised as a person. The Guest chip names no person, so a touch on
-  it opens nothing. It is drawn as on the approved page, with its caret;
-  whether the caret stays is not answered.
+  it opens nothing, and it has no caret.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -582,6 +581,8 @@ rules above hold for all of them. Each is drawn on its page in
   type at its foot. It has no heading. It does not name the
   person: the recognised person shows only in the call header, in a chip
   beside the assistant's name at the top left.
+- **When the thread does not fit, it is cut at the head.** The newest
+  words stay at the foot.
 - **The cards take at most 45 percent of the height of the column,** then
   they scroll.
 
@@ -1091,22 +1092,6 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
-- What does a touch on the Guest chip of the call header open? The page
-  draws the Guest chip with a caret, but its menu has no item for a
-  guest.
-  Reading: The menu of the call header's person chip lets a person say
-  they are not the person the assistant took them for. It applies only
-  when someone was recognised as a person. The Guest chip names no
-  person, so a touch on it opens nothing. It is drawn as on the approved
-  page, with its caret; whether the caret stays is not answered.
-- Where is the stage column's thread cut when it does not fit: at the
-  head or at the foot? The page's drawing "Three rows fit" cuts the
-  thread at the foot, so the last bubble is clipped, but the page's own
-  text and this file say the newest words stay at the foot. Drawn on
-  [the stage column page](components/composed/stage-column.html).
-  Suggested answer: at the head; the newest words stay at the foot, as
-  the text says. The drawing is cut at the foot only because it is a
-  still picture. The build does this.
 
 ### Work for the components thread
 
@@ -1126,4 +1111,7 @@ in the same thread:
 - the code page's "In use" drawing, with the room under the boxes;
 - the search page's "Typed" cell, with the Clear button;
 - the menu page's "Selected by key", with the ring;
-- the select page's open field, without the ring.
+- the select page's open field, without the ring;
+- the call header page, with a Guest chip without its caret;
+- the stage column page's "Three rows fit" drawing, with the thread cut
+  at the head.
