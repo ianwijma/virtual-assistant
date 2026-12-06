@@ -39,7 +39,7 @@ export type DangerAction = {
 };
 
 export type DangerSectionProps = {
-  /** Default "Dangerous actions". */
+  /** Default "Dangerous actions". `null` leaves the heading out. */
   heading?: ReactNode;
   /** One sentence under the heading, such as "These cannot be undone.". */
   sentence?: ReactNode;
@@ -257,7 +257,9 @@ export function DangerSection({
       ref={rootRef}
       className={cx("@container flex w-full min-w-[0] flex-col", className)}
     >
-      <SettingsGroupHeading heading={heading} sentence={sentence} />
+      {heading === null ? null : (
+        <SettingsGroupHeading heading={heading} sentence={sentence} />
+      )}
       <div className="flex min-w-[0] flex-col gap-2">
         {blocks.map((block) => {
           if ("rows" in block) {

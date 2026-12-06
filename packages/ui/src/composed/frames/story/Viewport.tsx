@@ -34,6 +34,32 @@ export function Viewport({
 }
 
 /**
+ * The ground of a demo on the approved pages (`.demo`, "Light · on the
+ * backdrop"): the backdrop with a 20 corner and 20 padding (16 on top).
+ * Pass `bare` for a section the page draws with `data-ground="bare"`.
+ */
+export function Stage({
+  bare,
+  className,
+  children,
+}: {
+  bare?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  if (bare) {
+    return <div className={className}>{children}</div>;
+  }
+  return (
+    <Backdrop
+      className={cx("rounded-[20px] px-[20px] pt-4 pb-[20px]", className)}
+    >
+      {children}
+    </Backdrop>
+  );
+}
+
+/**
  * A captioned viewport, as `.stack` with `.cap-under` on the approved
  * pages: the caption (500 11/14, text-2) sits above, 10 apart.
  */

@@ -105,7 +105,7 @@ export function Sheet({
           iconOnly
           aria-label={closeLabel}
           onClick={onClose}
-          className="absolute top-2 right-2 z-[1]"
+          className="absolute! top-2 right-2 z-[1]"
         >
           <Icon icon={X} small />
         </Button>
@@ -113,7 +113,8 @@ export function Sheet({
       {title ? (
         <div
           className={cx(
-            "flex min-w-[0] flex-none items-center gap-2 pr-[calc(var(--control-h-sm)+var(--s-2))] [&>svg]:text-text-2",
+            "flex min-w-[0] flex-none items-center gap-2 [&>svg]:text-text-2",
+            onClose && "pr-[calc(var(--control-h-sm)+var(--s-2))]",
             kind === "form" ? "type-heading" : "type-body-strong",
           )}
         >

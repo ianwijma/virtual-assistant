@@ -5,7 +5,9 @@ import {
   Sparkle,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { type ReactNode, useState } from "react";
+import { type CSSProperties, type ReactNode, useState } from "react";
+import { cx } from "../../../core/shared/hooks";
+import { SaveBar, SaveDock, saveRoom } from "../save-bar/SaveBar";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Cell } from "../../../core/story/stories";
@@ -100,7 +102,7 @@ function Screen({
 
 function Bars({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-full max-w-[340px] flex-col gap-[14px]">
+    <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full">
       {children}
     </div>
   );
@@ -186,6 +188,34 @@ function NarrowScreen() {
         </Screen>
       </Captioned>
     </div>
+  );
+}
+
+function WithTheSaveBar() {
+  return (
+    <Captioned caption="Settings with two changes, both bars">
+      <Viewport
+        width={320}
+        height={420}
+        style={{ "--save-tabs": "74px" } as CSSProperties}
+      >
+        <div className={cx("mt-[-30px] px-3 pt-3", saveRoom)}>
+          <Surface>
+            {settings.map(([title, on, changed]) => (
+              <Setting key={title} title={title} changed={changed}>
+                <Toggle checked={on} />
+              </Setting>
+            ))}
+          </Surface>
+        </div>
+        <div className="absolute inset-x-2 bottom-3 z-[3]">
+          <TabBar areas={four} openKey="overview" />
+        </div>
+        <SaveDock aboveTabs tabsHeight={74}>
+          <SaveBar changeCount={2} className="w-full" />
+        </SaveDock>
+      </Viewport>
+    </Captioned>
   );
 }
 
@@ -328,6 +358,7 @@ function NoBlur() {
 const sections: [string, ReactNode][] = [
   ["Kinds", <Kinds key="kinds" />],
   ["On a narrow screen", <NarrowScreen key="narrow" />],
+  ["With the save bar above it", <WithTheSaveBar key="save" />],
   ["Changing the bar", <ChangingTheBar key="change" />],
   ["Dimmed under a sheet", <DimmedUnderASheet key="dim" />],
   ["Right to left", <RightToLeft key="rtl" />],
@@ -364,6 +395,11 @@ export const KindsOfTheBar: Story = {
 export const OnANarrowScreen: Story = {
   name: "On a narrow screen",
   render: () => <NarrowScreen />,
+};
+
+export const WithTheSaveBarStory: Story = {
+  name: "With the save bar above it",
+  render: () => <WithTheSaveBar />,
 };
 
 export const ChangingTheBarStory: Story = {

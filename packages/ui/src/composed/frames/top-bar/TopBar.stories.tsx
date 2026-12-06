@@ -91,7 +91,7 @@ function Screen({
 
 function Bars({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-full max-w-[340px] flex-col gap-[14px]">
+    <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
       {children}
     </div>
   );
@@ -321,7 +321,7 @@ function PressedAndFocused() {
 function RoomyAndCompact() {
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div className="flex w-full max-w-[340px] flex-col gap-[14px]">
+      <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
         <Cell caption="Roomy">
           <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
         </Cell>
@@ -329,7 +329,7 @@ function RoomyAndCompact() {
           <TopBar title="Overview" avatar={person} waitingCount={2} />
         </Cell>
       </div>
-      <div className="compact flex w-full max-w-[340px] flex-col gap-[14px]">
+      <div className="compact flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
         <Cell caption="Compact">
           <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
         </Cell>

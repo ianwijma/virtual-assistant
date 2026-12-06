@@ -165,22 +165,20 @@ function Slice({ narrow, short, lines, shift = 0, tabs, bar }: SliceProps) {
 }
 
 function Bars({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex w-full max-w-[420px] flex-col gap-4">{children}</div>
-  );
+  return <div className="flex flex-col items-start gap-4">{children}</div>;
 }
 
 function Kinds() {
   return (
     <Bars>
       <Cell caption="One change">
-        <SaveBar changeCount={1} className="w-full" />
+        <SaveBar changeCount={1} />
       </Cell>
       <Cell caption="Several">
-        <SaveBar changeCount={3} className="w-full" />
+        <SaveBar changeCount={3} />
       </Cell>
       <Cell caption="Many: the count only grows in width">
-        <SaveBar changeCount={12} className="w-full" />
+        <SaveBar changeCount={12} />
       </Cell>
     </Bars>
   );
@@ -226,7 +224,7 @@ function Saving() {
     <div className="flex flex-col gap-6">
       <Bars>
         <Cell caption="Saving">
-          <SaveBar changeCount={2} saving className="w-full" />
+          <SaveBar changeCount={2} saving />
         </Cell>
       </Bars>
       <Captioned caption="Saving on a narrow page with no tab bar">
@@ -255,7 +253,7 @@ function PressedAndFocused() {
     <Bars>
       {pressedAndFocused.map(([caption, state]) => (
         <Cell key={state} caption={caption}>
-          <div data-state={state} className="w-full">
+          <div data-state={state}>
             <SaveBar changeCount={2} />
           </div>
         </Cell>
@@ -269,7 +267,7 @@ function WhileHomeCannotBeReached() {
     <div className="flex flex-col gap-6">
       <Bars>
         <Cell caption="Before Save, the bar says where the changes will be kept">
-          <SaveBar changeCount={2} offline className="w-full" />
+          <SaveBar changeCount={2} offline />
         </Cell>
       </Bars>
       <Captioned caption="After Save, home still out of reach. The bar has gone. The dot is replaced by the mark until the change is sent">

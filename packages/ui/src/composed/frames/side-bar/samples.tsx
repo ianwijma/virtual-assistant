@@ -18,10 +18,12 @@ import {
 } from "@heem/assets/icons";
 import type { ReactNode } from "react";
 import { Icon, IconBox, IconSymbol } from "../../../core/icon/Icon";
-import { EmptyLine, Label, Path } from "../../../core/label/Label";
+import { EmptyLine } from "../../../core/label/Label";
+import { Backdrop, Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
-import { Backdrop, Surface } from "../../../core/surface/Surface";
+import { PageHead } from "../page-head/PageHead";
+import { SettingsGroup } from "../settings-group/SettingsGroup";
 import { Viewport } from "../story/Viewport";
 import type { SideBarEntry, SideBarGroup, SideBarPerson } from "./SideBar";
 
@@ -60,7 +62,7 @@ export function Section({
 /** The page-wide column the whole page is drawn on. */
 export function PageColumn({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-[880px] max-w-full flex-col gap-[28px]">
+    <div className="flex w-[960px] max-w-full flex-col gap-[28px]">
       {children}
     </div>
   );
@@ -198,32 +200,27 @@ export const appPerson: SideBarPerson = {
 export function DevicePage() {
   return (
     <Surface className="flex min-w-[0] flex-1 flex-col gap-3 overflow-hidden p-4">
-      <div className="flex items-center gap-3">
-        <IconBox large>
-          <Icon icon={DeviceTablet} />
-        </IconBox>
-        <div className="flex min-w-[0] flex-col gap-1">
-          <Path parts={["Devices", "Kitchen tablet"]} />
-          <h2 className="type-title m-[0]">Kitchen tablet</h2>
-          <p className="type-label m-[0] text-text-2">
-            How this tablet listens and what it shows when idle.
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-col">
-        <Label>Listening</Label>
-        <Surface level={2}>
-          <Setting
-            title="Listen for the wake word"
-            description="Juno answers to “Hey Juno”."
-          >
-            <Toggle aria-label="Listen for the wake word" defaultChecked />
-          </Setting>
-          <Setting title="Dim the screen at night">
-            <Toggle aria-label="Dim the screen at night" />
-          </Setting>
-        </Surface>
-      </div>
+      <PageHead
+        path={["Devices", "Kitchen tablet"]}
+        title="Kitchen tablet"
+        sentence="How this tablet listens and what it shows when idle."
+        leading={
+          <IconBox large>
+            <Icon icon={DeviceTablet} />
+          </IconBox>
+        }
+      />
+      <SettingsGroup heading="Listening">
+        <Setting
+          title="Listen for the wake word"
+          description="Juno answers to “Hey Juno”."
+        >
+          <Toggle aria-label="Listen for the wake word" defaultChecked />
+        </Setting>
+        <Setting title="Dim the screen at night">
+          <Toggle aria-label="Dim the screen at night" />
+        </Setting>
+      </SettingsGroup>
     </Surface>
   );
 }

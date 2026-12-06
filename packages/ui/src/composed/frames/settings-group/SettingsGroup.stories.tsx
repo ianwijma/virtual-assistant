@@ -5,6 +5,7 @@ import { Field } from "../../../core/field/Field";
 import { Icon, IconBox } from "../../../core/icon/Icon";
 import { RowChevron, RowValue } from "../../../core/row/Row";
 import { Segmented } from "../../../core/segmented/Segmented";
+import { cx } from "../../../core/shared/hooks";
 import { Select } from "../../../core/select/Select";
 import { Slider } from "../../../core/slider/Slider";
 import { Cell } from "../../../core/story/stories";
@@ -49,6 +50,27 @@ const clock = [
   { value: "24", label: "24-hour" },
 ];
 
+// The name stays on one line; a tag after it drops under it when there is no room.
+// A drill row with a second line carries its name in strong weight.
+function Title({
+  strong,
+  children,
+}: {
+  strong?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cx(
+        "flex min-w-[0] flex-wrap items-center gap-x-2 whitespace-nowrap",
+        strong && "type-body-strong",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 // One line of each kind. The props say what the page changes in it.
 function Switch({
   title,
@@ -65,7 +87,7 @@ function Switch({
 }) {
   return (
     <Setting
-      title={title}
+      title={<Title>{title}</Title>}
       description={description}
       changed={changed}
       disabled={disabled}
@@ -94,7 +116,7 @@ function Drill({
 }) {
   return (
     <Setting
-      title={title}
+      title={<Title strong={Boolean(description)}>{title}</Title>}
       description={description}
       changed={changed}
       disabled={disabled}
@@ -208,7 +230,7 @@ function Stack({
   gap?: string;
   children: ReactNode;
 }) {
-  return <div className={`flex w-full flex-col ${gap}`}>{children}</div>;
+  return <div className={cx("flex w-full flex-col", gap)}>{children}</div>;
 }
 
 function Kinds() {
@@ -302,6 +324,7 @@ function IdleGroup() {
           </>
         }
         description="From the household album."
+        on={false}
         disabled
       />
     </SettingsGroup>
@@ -372,6 +395,7 @@ function States() {
               </>
             }
             description="From the household album."
+            on={false}
             disabled
           />
           <Drill

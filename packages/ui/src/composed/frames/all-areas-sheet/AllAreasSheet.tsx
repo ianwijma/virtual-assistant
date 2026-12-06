@@ -126,14 +126,7 @@ export function AllAreasSheet({
         onClose={editing ? undefined : onClose}
         className="gap-2! p-3!"
         title={
-          // The header takes the room the sheet keeps for the X; in edit mode
-          // there is no X, so it gives that room back.
-          <span
-            className={cx(
-              "flex min-w-[0] flex-1 items-center gap-2",
-              editing && "-me-[calc(var(--control-h-sm)+var(--s-2))]",
-            )}
-          >
+          <span className="flex min-w-[0] flex-1 items-center gap-2">
             <span className="type-heading min-w-[0] flex-1 truncate">
               {heading}
             </span>

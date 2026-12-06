@@ -3,7 +3,7 @@ import {
   MagnifyingGlass,
   PencilSimple,
 } from "@heem/assets/icons";
-import { Avatar, AvatarLine } from "../../../core/avatar/Avatar";
+import { Avatar } from "../../../core/avatar/Avatar";
 import { Badged, Count } from "../../../core/badge/Badge";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
@@ -152,7 +152,9 @@ function SideBarItem({
         }
         end={rail ? undefined : count}
         className={cx(
-          "min-h-control! py-[0px]!",
+          "min-h-control! rounded-md! py-[0px]!",
+          "data-[state=hover]:bg-control-hover data-[state=pressed]:bg-[color-mix(in_srgb,var(--text)_16%,transparent)]",
+          "data-[state=focus]:[&>button]:after:rounded-md data-[state=focus]:[&>button]:after:outline-accent",
           rail
             ? "w-control! px-[0px]! [&>button>span:last-child]:hidden [&>button]:justify-center"
             : "px-3!",
@@ -219,12 +221,19 @@ function SideBarPersonButton({
         {rail ? (
           avatar
         ) : (
-          <AvatarLine
-            className="flex-1"
-            avatar={avatar}
-            name={person.name}
-            detail={person.role}
-          />
+          <span className="flex min-w-[0] flex-1 items-center gap-3">
+            {avatar}
+            <span className="flex min-w-[0] flex-col overflow-hidden">
+              <span className="type-label overflow-hidden text-ellipsis whitespace-nowrap [font-weight:600]">
+                {person.name}
+              </span>
+              {person.role ? (
+                <span className="type-caption text-text-2 [font-weight:500]">
+                  {person.role}
+                </span>
+              ) : null}
+            </span>
+          </span>
         )}
       </button>
     </div>

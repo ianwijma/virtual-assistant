@@ -144,7 +144,7 @@ export function TopDock({
   return (
     <div
       className={cx(
-        "absolute inset-x-0 top-0 z-[4] flex flex-col gap-2 pt-3",
+        "absolute inset-x-[0px] top-[0px] z-[4] flex flex-col gap-2 pt-3",
         "[&>[data-top-bar]]:mx-3",
         "[&>[role=progressbar]]:mx-5 [&>[role=progressbar]]:w-auto",
         className,

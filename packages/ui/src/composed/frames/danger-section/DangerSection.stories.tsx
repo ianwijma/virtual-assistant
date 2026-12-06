@@ -10,6 +10,7 @@ import {
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Icon } from "../../../core/icon/Icon";
+import { cx } from "../../../core/shared/hooks";
 import { Cell } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
@@ -96,7 +97,7 @@ function Stack({
   gap?: string;
   children: ReactNode;
 }) {
-  return <div className={`flex w-full flex-col ${gap}`}>{children}</div>;
+  return <div className={cx("flex w-full flex-col", gap)}>{children}</div>;
 }
 
 // A small screen with no glass: the page's own `.slice`.
@@ -247,24 +248,34 @@ function KeyboardFocus() {
   const only = [reset];
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <div data-focus="row">
+      <div data-focus="row" className="w-[300px]">
         <Fig caption="Row: open with Enter" width={300}>
-          <Danger actions={only} />
+          <Danger heading={null} actions={only} />
         </Fig>
       </div>
-      <div data-focus="field">
+      <div data-focus="field" className="w-[300px]">
         <Fig caption="Field, when it opens" width={300}>
-          <Danger actions={only} defaultOpenId="reset" />
+          <Danger heading={null} actions={only} defaultOpenId="reset" />
         </Fig>
       </div>
-      <div data-focus="keep">
+      <div data-focus="keep" className="w-[300px]">
         <Fig caption="Then Keep" width={300}>
-          <Danger actions={only} defaultOpenId="reset" defaultTyped="Reset" />
+          <Danger
+            heading={null}
+            actions={only}
+            defaultOpenId="reset"
+            defaultTyped="Reset"
+          />
         </Fig>
       </div>
-      <div data-focus="danger">
+      <div data-focus="danger" className="w-[300px]">
         <Fig caption="Then the danger button" width={300}>
-          <Danger actions={only} defaultOpenId="reset" defaultTyped="Reset" />
+          <Danger
+            heading={null}
+            actions={only}
+            defaultOpenId="reset"
+            defaultTyped="Reset"
+          />
         </Fig>
       </div>
     </div>
