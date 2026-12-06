@@ -348,7 +348,8 @@ export function NotificationItem({
     >
       <ItemRow {...row} selected={row.selected || open !== "closed"} />
       <MenuPopup
-        open={open !== "closed"}
+        // On a phone the move menu takes its place, so none of it shows through.
+        open={beside ? open !== "closed" : open === "item"}
         anchorRef={holder}
         onClose={close}
         align="end"

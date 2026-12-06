@@ -200,7 +200,9 @@ export function NotificationStack({
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        focusNext.current = "trigger";
+        if (root.current?.contains(document.activeElement)) {
+          focusNext.current = "trigger";
+        }
         setOpen(false);
       }
     };
