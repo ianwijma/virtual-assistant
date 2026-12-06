@@ -76,7 +76,7 @@ const chipBase =
   "active:scale-[0.96] active:bg-[color-mix(in_srgb,var(--glass-solid)_85%,var(--text))] " +
   "aria-expanded:bg-[color-mix(in_srgb,var(--glass-solid)_85%,var(--text))] " +
   "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1] " +
-  "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
+  "outline-solid outline-focus outline-offset-focus focus-visible:outline-accent " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
 // The Guest chip is a label: the same shape, but not pressable.
@@ -85,8 +85,9 @@ const guestChip =
   "rounded-full border-0 bg-glass-solid pr-3 pl-1 text-text type-label [font-weight:600]! normal-case " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
-const touchedRing =
-  "outline-solid outline-accent outline-focus outline-offset-focus";
+// The ring colour is chosen here, not in chipBase, so one class sets it.
+const restRing = "outline-transparent";
+const touchedRing = "outline-accent";
 
 // A guest has no accent of their own: a neutral ring.
 const guestAccent = "[--accent:var(--text-2)] [--accent-soft:var(--control)]";
@@ -177,7 +178,11 @@ export function CallPersonChip({
       trigger={(trigger) => (
         <button
           type="button"
-          className={join(chipBase, touched && touchedRing, className)}
+          className={join(
+            chipBase,
+            touched ? touchedRing : restRing,
+            className,
+          )}
           {...rest}
           {...trigger}
         >
