@@ -1098,6 +1098,16 @@ dark, built from [components.css](examples/components.css).
   Suggested answer: yes, as this file says; the page only draws no new
   notification. The build shows the chip on a row that is marked new,
   and has a story of its own for it.
+- Is a menu's ground solid where it opens inside a glass column? The
+  notification list page says the menu is thick glass, but inside a
+  glass column the menu's glass blurs nothing and the rows under it show
+  through.
+  Suggested answer: yes, solid there, so the menu can be read; the build
+  does this for the menus of the notification list.
+- Does "Snooze until later" in a notification's menu do the same as
+  Ctrl+L, which snoozes until tomorrow morning?
+  Suggested answer: yes, both are the one snooze action; the build calls
+  the same action for both.
 
 ### Work for the components thread
 
