@@ -1,0 +1,312 @@
+import { CaretDown, Check, Clock } from "@heem/assets/icons";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+} from "react";
+import { Button } from "../../../core/button/Button";
+import { Field } from "../../../core/field/Field";
+import { Icon } from "../../../core/icon/Icon";
+import { List, Row } from "../../../core/row/Row";
+import { cx, useControlled } from "../../../core/shared/hooks";
+import { Surface } from "../../../core/surface/Surface";
+import { SettingsGroupHeading } from "../settings-group/SettingsGroup";
+import { checkDangerWord } from "./word";
+
+export type DangerActionStatus = "working" | "done";
+
+export type DangerAction = {
+  /** Names the action, for the keys and for what is open. */
+  id: string;
+  /** The icon before the title, such as `<Icon icon={ArrowCounterClockwise} />`. */
+  icon: ReactNode;
+  /** The name of the action. It is also the word on the danger button. */
+  title: string;
+  /** One sentence under the title at rest: what it does. */
+  summary: string;
+  /** What will happen, in plain words, in the open section. */
+  consequence: string;
+  /** The word to type to confirm, such as "Reset". */
+  word: string;
+  /** The line under the buttons while it works. */
+  workingLine?: ReactNode;
+  /** What followed, in words, once it has acted. It takes the place of the open section. */
+  doneNote?: ReactNode;
+  /** `working`: the loader shows and nothing can be changed. `done`: the note shows. */
+  status?: DangerActionStatus;
+};
+
+export type DangerSectionProps = {
+  /** Default "Dangerous actions". */
+  heading?: ReactNode;
+  /** One sentence under the heading, such as "These cannot be undone.". */
+  sentence?: ReactNode;
+  /** The actions of this page, in order. */
+  actions: readonly DangerAction[];
+  /** The id of the open action, or `null` for none. Left out, the section keeps it. */
+  openId?: string | null;
+  /** The action that is open to begin with, when the section keeps it. */
+  defaultOpenId?: string | null;
+  onOpenChange?: (openId: string | null) => void;
+  /** The words typed in the open section. Left out, the section keeps them. */
+  typed?: string;
+  /** The words typed to begin with, when the section keeps them. */
+  defaultTyped?: string;
+  onTypedChange?: (typed: string) => void;
+  /** The danger button was pressed with the right word. It acts at once. */
+  onConfirm?: (id: string) => void;
+  className?: string;
+};
+
+type Block =
+  | { key: string; rows: DangerAction[] }
+  | { key: string; action: DangerAction; kind: "open" | "done" };
+
+const liveButton =
+  "bg-danger! text-on-accent! border-transparent! " +
+  "hover:bg-[color-mix(in_srgb,var(--danger)_88%,var(--text))]! " +
+  "active:bg-[color-mix(in_srgb,var(--danger)_78%,var(--text))]! " +
+  "[&>span:last-child]:[border-color:color-mix(in_srgb,var(--on-accent)_35%,transparent)] " +
+  "[&>span:last-child]:[border-top-color:var(--on-accent)]";
+
+// The chevron points down: the row grows downwards when it is touched.
+function DownChevron() {
+  return (
+    <span aria-hidden="true" className="flex text-text-3 [&>svg]:size-icon-sm!">
+      <CaretDown />
+    </span>
+  );
+}
+
+// A long action name wraps rather than being cut.
+const wrapWords =
+  "[&_.type-body-strong]:overflow-visible [&_.type-body-strong]:whitespace-normal " +
+  "[&_.type-label]:overflow-visible [&_.type-label]:whitespace-normal";
+
+function OpenSection({
+  action,
+  typed,
+  onTypedChange,
+  onKeep,
+  onConfirm,
+}: {
+  action: DangerAction;
+  typed: string;
+  onTypedChange: (typed: string) => void;
+  onKeep: () => void;
+  onConfirm: () => void;
+}) {
+  const fieldId = useId();
+  const working = action.status === "working";
+  const check = checkDangerWord(typed, action.word);
+  const live = check === "right";
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape" && !working) {
+      event.stopPropagation();
+      onKeep();
+    }
+  };
+
+  return (
+    <Surface
+      role="group"
+      aria-label={action.title}
+      onKeyDown={onKeyDown}
+      className={cx(
+        "flex min-w-[0] flex-col gap-3 px-pad pt-4 pb-pad",
+        "border-[color-mix(in_srgb,var(--danger)_40%,var(--line))]!",
+        "in-[[data-glass]]:[background:var(--glass-solid)]",
+      )}
+    >
+      <div className="flex items-center gap-3 text-danger">
+        <span className="flex flex-none text-danger">{action.icon}</span>
+        <span className="type-body-strong min-w-[0] [overflow-wrap:anywhere]">
+          {action.title}
+        </span>
+      </div>
+      <p className="m-[0] max-w-[56ch] type-body text-text">
+        {action.consequence}
+      </p>
+      <div
+        data-danger-field=""
+        className="flex max-w-[360px] flex-col gap-1 @max-[420px]:max-w-none"
+      >
+        <label htmlFor={fieldId} className="type-label block text-text-2">
+          Type <b className="[font-weight:600] text-text">{action.word}</b> to
+          confirm
+        </label>
+        <Field
+          id={fieldId}
+          value={typed}
+          onValueChange={onTypedChange}
+          disabled={working}
+          placeholder="Type it here"
+          autoComplete="off"
+          spellCheck={false}
+          message={
+            check === "wrong"
+              ? `That is not the word. Type ${action.word}.`
+              : undefined
+          }
+        />
+      </div>
+      <div className="flex justify-end gap-2 @max-[420px]:flex-wrap @max-[420px]:[&>*]:flex-1">
+        <Button disabled={working} onClick={onKeep}>
+          Keep
+        </Button>
+        <Button
+          kind="danger"
+          disabled={!live && !working}
+          waiting={working}
+          className={live || working ? liveButton : undefined}
+          onClick={onConfirm}
+        >
+          {action.title}
+        </Button>
+      </div>
+      {working && action.workingLine ? (
+        <p className="m-[0] flex items-center gap-2 type-label text-text-2">
+          <Icon icon={Clock} small />
+          {action.workingLine}
+        </p>
+      ) : null}
+    </Surface>
+  );
+}
+
+/**
+ * The end of a settings page, "Dangerous actions". At rest it is a quiet
+ * group of rows with danger-coloured titles and icons. A touch grows a row,
+ * in place, into a section that says what will happen and asks for the word
+ * to be typed before the danger button works. Only one is open at a time.
+ * It acts at once and never goes through the save bar.
+ */
+export function DangerSection({
+  heading = "Dangerous actions",
+  sentence,
+  actions,
+  openId,
+  defaultOpenId = null,
+  onOpenChange,
+  typed,
+  defaultTyped = "",
+  onTypedChange,
+  onConfirm,
+  className,
+}: DangerSectionProps) {
+  const rootRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useControlled<string | null>(
+    openId,
+    defaultOpenId,
+    onOpenChange,
+  );
+  const [words, setWords] = useControlled<string>(
+    typed,
+    defaultTyped,
+    onTypedChange,
+  );
+  // Where focus goes after the next change: into the field, or back to the row.
+  const focusTarget = useRef<{ field: true } | { row: string } | null>(null);
+
+  // It runs when the open action changes.
+  useEffect(() => {
+    const target = focusTarget.current;
+    focusTarget.current = null;
+    const root = rootRef.current;
+    if (!target || !root) return;
+    const place =
+      "row" in target
+        ? `[data-danger-row="${CSS.escape(target.row)}"] button`
+        : "[data-danger-field] input";
+    root.querySelector<HTMLElement>(place)?.focus();
+  }, [open]);
+
+  const openAction = (id: string) => {
+    setWords("");
+    focusTarget.current = { field: true };
+    setOpen(id);
+  };
+  const keep = (id: string) => {
+    setWords("");
+    focusTarget.current = { row: id };
+    setOpen(null);
+  };
+
+  const blocks: Block[] = [];
+  for (const action of actions) {
+    const kind =
+      action.status === "done"
+        ? "done"
+        : action.status === "working" || action.id === open
+          ? "open"
+          : "row";
+    if (kind === "row") {
+      const last = blocks.at(-1);
+      if (last && "rows" in last) last.rows.push(action);
+      else blocks.push({ key: action.id, rows: [action] });
+    } else {
+      blocks.push({ key: action.id, action, kind });
+    }
+  }
+
+  return (
+    <section
+      ref={rootRef}
+      className={cx("@container flex w-full min-w-[0] flex-col", className)}
+    >
+      <SettingsGroupHeading heading={heading} sentence={sentence} />
+      <div className="flex min-w-[0] flex-col gap-2">
+        {blocks.map((block) => {
+          if ("rows" in block) {
+            return (
+              <Surface key={block.key} className="w-full overflow-hidden">
+                <List>
+                  {block.rows.map((action) => (
+                    <Row
+                      key={action.id}
+                      data-danger-row={action.id}
+                      danger
+                      leading={action.icon}
+                      title={action.title}
+                      description={action.summary}
+                      end={<DownChevron />}
+                      aria-expanded={false}
+                      className={wrapWords}
+                      onClick={() => openAction(action.id)}
+                    />
+                  ))}
+                </List>
+              </Surface>
+            );
+          }
+          if (block.kind === "done") {
+            return (
+              <Surface
+                key={block.key}
+                className="flex items-start gap-3 px-pad py-3 type-body text-text in-[[data-glass]]:[background:var(--glass-solid)]"
+              >
+                <Icon icon={Check} tone="success" className="mt-[2px]" />
+                <p className="m-[0] min-w-[0] flex-1">
+                  {block.action.doneNote}
+                </p>
+              </Surface>
+            );
+          }
+          return (
+            <OpenSection
+              key={block.key}
+              action={block.action}
+              typed={words}
+              onTypedChange={setWords}
+              onKeep={() => keep(block.action.id)}
+              onConfirm={() => onConfirm?.(block.action.id)}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
