@@ -107,6 +107,10 @@ const nineCounted = [
   devices,
 ];
 const nineCalm = [...barAreas, ...rest];
+// The fallback and density frames show the Timeline count of 3.
+const nineWithCount = nineCalm.map((area) =>
+  area.key === "timeline" ? { ...area, count: 3 } : area,
+);
 const fourteen = [...nine, ...more];
 
 const settings: [string, boolean][] = [
@@ -360,12 +364,12 @@ function NoBlur() {
     <div className="flex flex-col gap-6">
       <Stage ground="bare">
         <Captioned caption="No blur">
-          <Browsing areas={nineCalm} fallback />
+          <Browsing areas={nineWithCount} fallback />
         </Captioned>
       </Stage>
       <Stage ground="bare">
         <Captioned caption="Solid">
-          <Browsing areas={nineCalm} />
+          <Browsing areas={nineWithCount} />
         </Captioned>
       </Stage>
     </div>
@@ -376,7 +380,7 @@ function Compact() {
   return (
     <Stage ground="bare">
       <Captioned caption="Compact">
-        <Browsing areas={nineCalm} height={420} compact />
+        <Browsing areas={nineWithCount} height={420} compact />
       </Captioned>
     </Stage>
   );

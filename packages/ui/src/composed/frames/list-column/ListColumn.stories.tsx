@@ -1,9 +1,10 @@
 import {
   Bell,
-  DeviceMobile,
+  Desktop,
   DeviceTablet,
   Devices,
   Microphone,
+  Sparkle,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { stillStates } from "../story/stillStates";
@@ -89,7 +90,7 @@ function KindsOfItem() {
                 id: "office",
                 title: "Office desktop",
                 description: "Desktop",
-                lead: iconLead(Devices),
+                lead: iconLead(Desktop),
               },
             ])}
           />
@@ -347,13 +348,13 @@ const wakeResults = [
   },
   {
     id: "word",
-    icon: DeviceMobile,
+    icon: Sparkle,
     title: "Wake word",
     path: ["Assistants", "Juno"],
   },
   {
     id: "sensitivity",
-    icon: DeviceMobile,
+    icon: Sparkle,
     title: "Sensitivity of the wake word",
     path: ["Assistants", "Juno", "Listening"],
   },
