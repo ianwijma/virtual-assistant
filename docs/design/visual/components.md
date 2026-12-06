@@ -1083,7 +1083,22 @@ dark, built from [components.css](examples/components.css).
   page](components/composed/setup-pane.html).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
-  show faintly.
+  show faintly. Note: the tab bar page says without blur the bar is
+  "flat, almost solid glass", but its style sets a solid ground. Built
+  for now: the solid ground, as drawn. Which holds? Drawn on [the tab bar
+  page](components/composed/tab-bar.html).
+- When does the word typed to confirm a dangerous action count as typed
+  whole, so that the danger button works? The page says the button works
+  only when the typed word is exactly the word, in any capitals, and that
+  nothing is red until a whole wrong word is typed. It does not say when
+  the word is whole. Built for now: a typed word is right when it is the
+  word in any capitals, with spaces at the ends left out; a typed word
+  that is as long as the word or longer, and not the word, is wrong;
+  anything shorter is still being typed. Drawn on [the danger section
+  page](components/composed/danger-section.html).
+  Suggested answer: The action becomes available only when the typed
+  text is exactly the word.
+
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
