@@ -1,5 +1,6 @@
 import { CloudSlash, House } from "@heem/assets/icons";
 import type { HTMLAttributes, ReactNode } from "react";
+import { Dot } from "../../../core/badge/Badge";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { Label } from "../../../core/label/Label";
@@ -38,8 +39,9 @@ export type SettingsGroupProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
   onGlass?: boolean;
 };
 
+// No clipping: a select's list opens past the box. The first and last line round with it.
 const boxClass =
-  "overflow-hidden [&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-line";
+  "[&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-line [&>:first-child]:rounded-t-[inherit] [&>:last-child]:rounded-b-[inherit]";
 
 /**
  * A section of setting lines: a heading, an optional sentence and a plain
@@ -145,7 +147,7 @@ export function SettingsLine({
 
 /**
  * The fields side by side. Two columns only while the group is wider than
- * 520; narrower it is one column. Toggles, rows and sliders never go in it.
+ * 520 or more; narrower it is one column. Toggles, rows and sliders never go in it.
  */
 export function SettingsGrid({
   className,
@@ -154,7 +156,7 @@ export function SettingsGrid({
   return (
     <div
       className={cx(
-        "grid min-w-[0] grid-cols-1 gap-x-4 gap-y-3 px-pad py-3 @min-[521px]:grid-cols-2",
+        "grid min-w-[0] grid-cols-1 gap-x-4 gap-y-3 px-pad py-3 @min-[520px]:grid-cols-2",
         className,
       )}
       {...rest}
@@ -190,13 +192,7 @@ export function SettingsField({
     >
       <span className="flex flex-wrap items-center gap-2 type-label text-text-2">
         {label}
-        {changed ? (
-          <span
-            role="img"
-            aria-label="Changed"
-            className="size-2 flex-none rounded-full bg-accent"
-          />
-        ) : null}
+        {changed ? <Dot kind="accent" label="Changed" /> : null}
         {tag}
       </span>
       {children}
