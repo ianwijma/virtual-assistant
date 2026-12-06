@@ -245,7 +245,7 @@ function DuringACall() {
         <span className="type-body-strong">Juno</span>
         <span className="type-label text-text-2">Listening · 02:14</span>
       </div>
-      <div className="absolute inset-x-[0] top-[70px] flex justify-center accent-aurora">
+      <div className="absolute inset-x-[0] top-[70px] z-[0] flex justify-center accent-aurora">
         <Character size={104} />
       </div>
       <div className="absolute inset-x-[0] bottom-5 flex justify-center gap-5">

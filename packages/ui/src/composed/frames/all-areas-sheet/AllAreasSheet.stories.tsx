@@ -388,7 +388,9 @@ function Compact() {
 
 // The sheet as the person uses it: Edit, a tile, Done; the X closes.
 function Live() {
-  const [open, setOpen] = useState(true);
+  // Closed at rest: an open sheet takes focus, and nothing should be ringed
+  // before the person touches All.
+  const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [slots, setSlots] = useState<TabArea[]>(barAreas);
   const [slot, setSlot] = useState(1);
@@ -530,12 +532,13 @@ export const WholePage: Story = {
 
 export const KindsStory: Story = {
   name: "Kinds",
-  render: () => (
-    <div className="flex flex-col gap-6">
-      <Kinds />
-      <Live />
-    </div>
-  ),
+  render: () => <Kinds />,
+};
+
+// Not on the approved page: the sheet to touch, for trying it by hand.
+export const LiveSheet: Story = {
+  name: "Live",
+  render: () => <Live />,
 };
 
 export const ChangingTheBarStory: Story = {

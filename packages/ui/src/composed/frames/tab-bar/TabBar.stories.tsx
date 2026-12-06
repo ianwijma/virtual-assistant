@@ -516,12 +516,13 @@ export const WholePage: Story = {
 
 export const KindsOfTheBar: Story = {
   name: "Kinds",
-  render: () => (
-    <div className="flex flex-col gap-6">
-      <Kinds />
-      <Live />
-    </div>
-  ),
+  render: () => <Kinds />,
+};
+
+// Not on the approved page: the bar to touch, for trying it by hand.
+export const LiveBar: Story = {
+  name: "Live",
+  render: () => <Live />,
 };
 
 export const OnANarrowScreen: Story = {

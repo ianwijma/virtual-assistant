@@ -108,7 +108,7 @@ function SmallPoints() {
     <Stage>
       <Opts>
         <Cell caption="Accent word">
-          <AdminBar />
+          <AdminBar height={540} />
         </Cell>
       </Opts>
     </Stage>

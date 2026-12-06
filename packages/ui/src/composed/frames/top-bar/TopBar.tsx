@@ -101,7 +101,7 @@ export function TopBar({
               onClick={onBack}
               data-top-back=""
               // The link's touch area is the whole start of the bar, not only its words.
-              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2 after:absolute after:inset-[0px] after:content-['']"
+              className="-ms-1 h-(--control-h-sm) max-w-full min-w-[0] ps-1 pe-2 [&_svg]:shrink-0 after:absolute after:inset-[0px] after:content-['']"
             >
               <span className="min-w-[0] truncate">{backLabel}</span>
             </BackLink>
