@@ -125,12 +125,12 @@ export const PressedFocusNoBlur: Story = {
         </Cell>
         <Cell caption="Pressed">
           <div className="w-[300px]">
-            <Fold data-state="active" />
+            <Fold data-state="active" className="scale-[0.99]" />
           </div>
         </Cell>
         <Cell caption="Focus">
           <div className="w-[300px]">
-            <Fold data-state="focus" />
+            <Fold data-state="focus" className="outline-accent" />
           </div>
         </Cell>
         <Cell caption="No blur">

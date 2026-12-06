@@ -3,12 +3,7 @@ import {
   MicrophoneSlash,
   PhoneDisconnect,
 } from "@heem/assets/icons";
-import type {
-  HTMLAttributes,
-  KeyboardEvent,
-  MouseEvent,
-  ReactNode,
-} from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { LevelBars } from "../../../core/progress/Progress";
 import { RoundButton } from "../../../core/round-button/RoundButton";
 import { cx as join } from "../../../core/shared/hooks";
@@ -56,36 +51,27 @@ export function FoldedCall({
   ...rest
 }: FoldedCallProps) {
   const muted = state === "muted";
-  const keep = (action?: () => void) => (event: MouseEvent) => {
-    event.stopPropagation();
-    action?.();
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Only the header itself: Enter on Mute or End is theirs.
-    if (event.target !== event.currentTarget) return;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      onUnfold?.();
-    }
-  };
   return (
     <Glass
-      role="button"
-      tabIndex={0}
-      aria-label={`${name}, unfold the call`}
       fallback={fallback}
-      onClick={() => onUnfold?.()}
-      onKeyDown={onKeyDown}
       className={join(
-        "flex cursor-pointer select-none items-center gap-3 px-3 py-2 rounded-xl!",
+        "relative flex select-none items-center gap-3 px-3 py-2 rounded-xl!",
         "transition-[scale,background-color] duration-fast ease-[var(--spring),var(--ease)]",
-        "hover:bg-glass-thick active:scale-[0.99] active:bg-glass-thick",
-        "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
-        "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
+        // The unfold button covers the header: its touch is the header's touch.
+        "hover:bg-glass-thick active:bg-glass-thick has-[[data-unfold]:active]:scale-[0.99]",
+        "motion-reduce:has-[[data-unfold]:active]:scale-[1] in-[.reduced-motion]:has-[[data-unfold]:active]:scale-[1]",
+        "outline-solid outline-transparent outline-focus outline-offset-focus has-[[data-unfold]:focus-visible]:outline-accent",
         className,
       )}
       {...rest}
     >
+      <button
+        type="button"
+        data-unfold=""
+        aria-label={`${name}, unfold the call`}
+        onClick={() => onUnfold?.()}
+        className="absolute inset-[0px] cursor-pointer rounded-[inherit] border-0 bg-transparent outline-none"
+      />
       <span
         aria-hidden="true"
         className="flex h-[calc(var(--s-10)+var(--s-1))] flex-none items-center"
@@ -109,7 +95,8 @@ export function FoldedCall({
         muted={muted}
         aria-label={muted ? "Muted" : "Mute"}
         title={muted ? "Muted" : "Mute"}
-        onClick={keep(onMute)}
+        className="relative z-[1]"
+        onClick={() => onMute?.()}
       />
       <RoundButton
         size="small"
@@ -117,7 +104,8 @@ export function FoldedCall({
         icon={<PhoneDisconnect />}
         aria-label="End"
         title="End"
-        onClick={keep(onEnd)}
+        className="relative z-[1]"
+        onClick={() => onEnd?.()}
       />
     </Glass>
   );
