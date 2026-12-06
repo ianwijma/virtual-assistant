@@ -216,7 +216,7 @@ function Hidden() {
   return (
     <div className="flex flex-col gap-4">
       <Captioned caption="Wide, no changes: no bar, no room kept for it">
-        <Slice full lines={wideLines} />
+        <Slice lines={wideLines} />
       </Captioned>
       <Captioned caption="Narrow, no changes: the tab bar alone">
         <Slice narrow lines={narrowLines} shift={-30} tabs />
