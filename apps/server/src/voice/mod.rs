@@ -1,0 +1,10 @@
+//! Sound on the device's connection: binary messages in and out of the voice loop.
+
+mod frames;
+mod session;
+
+#[cfg(test)]
+mod tests;
+
+pub use frames::{FRAME_BYTES, FrameError, decode_microphone, encode_speech};
+pub use session::{VoiceParts, VoiceSession, VoiceSink};
