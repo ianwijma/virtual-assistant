@@ -39,8 +39,10 @@ export function StageColumn({
     <Glass
       thick
       className={cx(
-        "box-border flex min-h-[0] w-full flex-col gap-2 p-3",
-        docked && "absolute top-3 right-3 bottom-3 w-[clamp(320px,30%,400px)]",
+        "box-border flex min-h-[0] flex-col gap-2 p-3",
+        docked
+          ? "absolute top-3 right-3 bottom-3 w-[clamp(320px,30%,400px)]"
+          : "w-full",
         className,
       )}
     >
