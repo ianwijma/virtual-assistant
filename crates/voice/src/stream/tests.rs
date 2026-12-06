@@ -73,6 +73,8 @@ struct RecordingStt {
     first: FakeSpeechToText,
     later_events: Vec<SttEvent>,
     later_after: usize,
+    /// How many of the streams after the first hear nothing.
+    quiet_streams: usize,
     received: Arc<Mutex<Vec<Vec<AudioFrame>>>>,
 }
 
@@ -83,6 +85,7 @@ impl RecordingStt {
             first: FakeSpeechToText::new("hello", 3),
             later_events,
             later_after: 1,
+            quiet_streams: 0,
             received: received.clone(),
         };
         (stt, received)
@@ -109,7 +112,11 @@ impl SpeechToText for RecordingStt {
             return self.first.transcribe(settings, audio).await;
         }
         let after = self.later_after;
-        let waiting: VecDeque<SttEvent> = self.later_events.iter().cloned().collect();
+        let waiting: VecDeque<SttEvent> = if stream_index <= self.quiet_streams {
+            VecDeque::new()
+        } else {
+            self.later_events.iter().cloned().collect()
+        };
         // The stream keeps reading the audio, so every frame is recorded.
         Ok(boxed(futures::stream::unfold(
             (audio, 0usize, waiting),
@@ -233,7 +240,9 @@ fn run_with(
     }
     drop(input_tx);
     let (output_tx, output_rx) = mpsc::channel(1024);
-    block_on(voice_loop.run(input_rx, output_tx));
+    // The tests send every input the same way; no reports come on their own.
+    let (_report_tx, report_rx) = mpsc::unbounded();
+    block_on(voice_loop.run(input_rx, report_rx, output_tx));
     let outputs = block_on(output_rx.collect());
     let outcomes = assistant.outcomes.lock().unwrap().clone();
     let stream_dropped_at_finish = assistant.stream_dropped_at_finish.lock().unwrap().clone();
@@ -404,6 +413,8 @@ fn a_pause_without_words_goes_on_from_where_it_was_played() {
     // 600 ms of speech, then 1200 ms of silence.
     inputs.extend(repeat(30, loud));
     inputs.extend(repeat(60, quiet));
+    // The device's stop report: the answer goes on from there.
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
     // The device plays the whole answer, so it completes by playback.
     inputs.push(played(4 * FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
@@ -562,6 +573,51 @@ fn a_second_answer_never_starts_before_the_first_is_cut() {
             },
             AnswerOutcome::Interrupted {
                 heard_text: "One two.".into()
+            },
+        ]
+    );
+}
+
+#[test]
+fn every_stop_is_paired_with_one_stop_report_before_anything_else_happens() {
+    // The first pause hears nothing; the second hears words.
+    let (mut stt, _received) = RecordingStt::new(vec![
+        SttEvent::Interim {
+            text: "wait".into(),
+        },
+        SttEvent::EndOfTurn {
+            text: "wait".into(),
+        },
+    ]);
+    stt.quiet_streams = 1;
+    let frames = |count: u64| count * FRAME_SAMPLES as u64;
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(frames(2)));
+    // Pause A, then enough silence for a resume: the stop report is late.
+    inputs.extend(repeat(25, loud));
+    inputs.extend(repeat(50, quiet));
+    // The late report: A resumes from its position, "Three" was heard.
+    inputs.push(stopped(frames(3)));
+    // A second pause; words confirm a cut. The follow-up request is held.
+    inputs.extend(repeat(25, loud));
+    // A's second stop report finalizes it; only then does B start.
+    inputs.push(stopped(frames(4)));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 2);
+    // A's four frames, one frame again from the late report, B's four frames.
+    assert_eq!(run.speech_frames(), 9);
+    assert_eq!(run.calls, ["answer", "finish", "answer", "finish"]);
+    assert_eq!(
+        run.outcomes,
+        [
+            AnswerOutcome::Interrupted {
+                heard_text: "One two. Three four.".into()
+            },
+            // B played nothing; A's reports never reached it.
+            AnswerOutcome::Interrupted {
+                heard_text: String::new()
             },
         ]
     );

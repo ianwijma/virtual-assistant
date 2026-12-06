@@ -466,6 +466,41 @@ async fn words_over_the_answer_stop_it_and_keep_what_was_heard() {
 }
 
 #[tokio::test]
+async fn a_stop_report_is_not_lost_when_sound_fills_the_queue() {
+    let mut device = device();
+    device.say(3);
+    device.wait_until(|seen| binaries(seen) == 4).await;
+    device.play(2 * FRAME_SAMPLES as u64);
+    device.say(30);
+    // The follow-up request is heard once the answer is cut, which now waits
+    // for the stop report.
+    device
+        .wait_until(|seen| {
+            seen.iter()
+                .filter_map(|sent| match sent {
+                    Sent::Message(envelope) => envelope.decode::<VoiceText>()?.ok(),
+                    Sent::Binary(_) => None,
+                })
+                .filter(|text| text.from == Speaker::Heard && text.done)
+                .count()
+                == 2
+        })
+        .await;
+
+    // The loop cannot run during this burst: far more frames than the queue
+    // holds (500), so most are dropped. The report must still arrive.
+    device.say(1000);
+    device.report_stopped(3 * FRAME_SAMPLES as u64);
+
+    assert_eq!(
+        device.outcome().await,
+        AnswerOutcome::Interrupted {
+            heard_text: "One two. Three".into()
+        }
+    );
+}
+
+#[tokio::test]
 async fn words_over_the_answer_cut_it_at_the_last_word_played() {
     let mut device = device();
     device.say(3);

@@ -52,13 +52,17 @@ pub struct VoiceParts {
 
 /// One device connection's voice loop, running on tokio.
 pub struct VoiceSession {
+    /// The microphone: bounded, and a frame may be dropped.
     inputs: Mutex<mpsc::Sender<LoopInput>>,
+    /// The device's reports: sound cannot crowd them out.
+    reports: mpsc::UnboundedSender<LoopInput>,
 }
 
 impl VoiceSession {
     /// Start the loop. Needs a tokio runtime.
     pub fn start(parts: VoiceParts, sink: Arc<dyn VoiceSink>) -> Self {
         let (input_tx, input_rx) = mpsc::channel(WAITING_FRAMES);
+        let (report_tx, report_rx) = mpsc::unbounded();
         let (output_tx, mut output_rx) = mpsc::channel(WAITING_FRAMES);
         let voice_loop = VoiceLoop::new(
             parts.stt,
@@ -70,7 +74,7 @@ impl VoiceSession {
             parts.clock,
             parts.interruption,
         );
-        tokio::spawn(voice_loop.run(input_rx, output_tx));
+        tokio::spawn(voice_loop.run(input_rx, report_rx, output_tx));
 
         let timelines = parts.timelines;
         tokio::spawn(async move {
@@ -85,6 +89,7 @@ impl VoiceSession {
         });
         Self {
             inputs: Mutex::new(input_tx),
+            reports: report_tx,
         }
     }
 
@@ -103,7 +108,8 @@ impl VoiceSession {
     /// The device says how far it has played the current answer.
     /// `playback_stopped` marks the one report it sends once it has stopped.
     pub fn on_played(&self, position: PlaybackPosition, playback_stopped: bool) {
-        let _ = self.inputs.lock().unwrap().try_send(LoopInput::Played {
+        // Never dropped: only a closed loop has no use for it.
+        let _ = self.reports.unbounded_send(LoopInput::Played {
             position,
             playback_stopped,
         });
@@ -112,6 +118,7 @@ impl VoiceSession {
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();
+        self.reports.close_channel();
     }
 }
 

@@ -110,10 +110,19 @@ impl VoiceLoop {
     }
 
     /// Run until `Closed` arrives, the inputs end or the outputs are dropped.
-    pub async fn run(self, inputs: mpsc::Receiver<LoopInput>, outputs: mpsc::Sender<LoopOutput>) {
+    ///
+    /// `reports` is a way in that sound cannot crowd out: the device's
+    /// positions and `Closed` go there, and are handled before the next
+    /// microphone frame. `inputs` is the (bounded) way for the microphone.
+    pub async fn run(
+        self,
+        inputs: mpsc::Receiver<LoopInput>,
+        reports: mpsc::UnboundedReceiver<LoopInput>,
+        outputs: mpsc::Sender<LoopOutput>,
+    ) {
         let mut runner = Runner::new(self, outputs);
         // Only fails when the outputs are gone, which is also a reason to stop.
-        let _ = runner.drive(inputs).await;
+        let _ = runner.drive(inputs, reports).await;
     }
 }
 
@@ -134,9 +143,6 @@ struct Answer {
     /// How many of `frames` are sent.
     sent: usize,
     samples_played: u64,
-    /// The voice was stopped and the device has not yet sent its last
-    /// position.
-    final_position_due: bool,
 }
 
 impl Answer {
@@ -176,6 +182,7 @@ enum Event {
     Chunk(Option<SpeechChunk>),
     Piece(Option<String>),
     Stt(Option<SttEvent>),
+    Report(Option<LoopInput>),
     Input(Option<LoopInput>),
 }
 
@@ -191,7 +198,15 @@ struct Runner {
     pieces: Option<Stream<'static, String>>,
     chunks: Option<Stream<'static, SpeechChunk>>,
     answer: Option<Answer>,
-    /// A cut answer that waits for the device's last position.
+    /// The rule of the loop: every `StopSpeech` is paired with exactly one
+    /// stop report from the device. While one is owed the loop takes no
+    /// playback step: no resume, no cut finished, no next answer, no new
+    /// `StopSpeech`. Never more than one is owed, as nothing new is spoken.
+    stop_report_owed: bool,
+    /// A false pause ended while the stop report was owed: the answer goes on
+    /// once the report arrives.
+    held_resume: bool,
+    /// A cut answer that waits for the device's stop report.
     cut_pending: Option<Answer>,
     /// The interrupting request's text, ended before the cut was finished.
     held_request: Option<String>,
@@ -209,6 +224,16 @@ async fn next_of<T>(slot: &mut Option<Stream<'static, T>>) -> Option<T> {
     }
 }
 
+/// The next report, if the reports are still open. Never ready without one.
+async fn next_report(
+    reports: &mut Option<mpsc::UnboundedReceiver<LoopInput>>,
+) -> Option<LoopInput> {
+    match reports {
+        Some(reports) => reports.next().await,
+        None => std::future::pending().await,
+    }
+}
+
 impl Runner {
     fn new(config: VoiceLoop, outputs: mpsc::Sender<LoopOutput>) -> Self {
         Self {
@@ -222,6 +247,8 @@ impl Runner {
             pieces: None,
             chunks: None,
             answer: None,
+            stop_report_owed: false,
+            held_resume: false,
             cut_pending: None,
             held_request: None,
             timeline: RequestTimeline::new(),
@@ -229,35 +256,53 @@ impl Runner {
         }
     }
 
-    async fn drive(&mut self, mut inputs: mpsc::Receiver<LoopInput>) -> Flow {
+    async fn drive(
+        &mut self,
+        mut inputs: mpsc::Receiver<LoopInput>,
+        reports: mpsc::UnboundedReceiver<LoopInput>,
+    ) -> Flow {
+        let mut reports = Some(reports);
         self.emit(LoopOutput::State(LoopState::Listening)).await?;
         self.open_stt().await;
         loop {
             // The answer's own streams come before the inputs, so what is
-            // ready is handled before the next frame.
+            // ready is handled before the next frame. The reports come
+            // before the microphone.
             let event = select_biased! {
                 chunk = next_of(&mut self.chunks).fuse() => Event::Chunk(chunk),
                 piece = next_of(&mut self.pieces).fuse() => Event::Piece(piece),
                 stt = next_of(&mut self.stt_events).fuse() => Event::Stt(stt),
+                report = next_report(&mut reports).fuse() => Event::Report(report),
                 input = inputs.next() => Event::Input(input),
             };
             match event {
                 Event::Chunk(chunk) => self.on_chunk(chunk).await?,
                 Event::Piece(piece) => self.on_piece(piece).await?,
                 Event::Stt(stt) => self.on_stt(stt).await?,
-                Event::Input(Some(LoopInput::Microphone(frame))) => {
-                    self.on_microphone(frame).await?;
+                Event::Report(Some(input)) | Event::Input(Some(input)) => {
+                    if self.on_input(input).await? {
+                        return self.on_closed().await;
+                    }
                 }
-                Event::Input(Some(LoopInput::Played {
-                    position,
-                    playback_stopped,
-                })) => {
-                    self.on_played(position, playback_stopped).await?;
-                }
-                Event::Input(Some(LoopInput::Closed) | None) => return self.on_closed().await,
+                // No more reports will come; the microphone goes on.
+                Event::Report(None) => reports = None,
+                Event::Input(None) => return self.on_closed().await,
             }
             self.finish_if_played().await?;
         }
+    }
+
+    /// Handle one input. Gives true when it was `Closed`.
+    async fn on_input(&mut self, input: LoopInput) -> Result<bool, OutputsGone> {
+        match input {
+            LoopInput::Microphone(frame) => self.on_microphone(frame).await?,
+            LoopInput::Played {
+                position,
+                playback_stopped,
+            } => self.on_played(position, playback_stopped).await?,
+            LoopInput::Closed => return Ok(true),
+        }
+        Ok(false)
     }
 
     async fn emit(&mut self, output: LoopOutput) -> Flow {
@@ -331,42 +376,58 @@ impl Runner {
     }
 
     async fn on_played(&mut self, position: PlaybackPosition, playback_stopped: bool) -> Flow {
-        // No answer starts while a cut waits, so these reports belong to it.
+        // Only one answer is playing or was playing: a cut one waits, and no
+        // answer starts while it does.
+        if playback_stopped {
+            return self.on_stop_report(position).await;
+        }
         if let Some(answer) = &mut self.cut_pending {
-            if !playback_stopped {
-                answer.samples_played = answer.samples_played.max(position.samples_played);
-                return Ok(());
-            }
-            if let Some(mut answer) = self.cut_pending.take() {
-                // The stop report is the final truth.
-                answer.samples_played = position.samples_played;
-                self.finish_cut(answer).await;
-            }
-            if let Some(request_text) = self.held_request.take() {
-                self.begin_answer(request_text).await?;
-            }
+            answer.samples_played = answer.samples_played.max(position.samples_played);
             return Ok(());
         }
         let Some(answer) = &mut self.answer else {
             return Ok(());
         };
-        if playback_stopped {
-            answer.samples_played = position.samples_played;
-            answer.final_position_due = false;
-        } else {
-            answer.samples_played = answer.samples_played.max(position.samples_played);
-        }
+        answer.samples_played = answer.samples_played.max(position.samples_played);
         if position.samples_played > 0 {
             self.mark_once(TimelineStep::FirstSoundPlayed);
         }
         Ok(())
     }
 
-    async fn pause(&mut self) -> Flow {
-        self.emit(LoopOutput::StopSpeech).await?;
-        if let Some(answer) = &mut self.answer {
-            answer.final_position_due = true;
+    /// The device's one report after it stopped: the final truth about what
+    /// was played. A report nobody is owed is ignored.
+    async fn on_stop_report(&mut self, position: PlaybackPosition) -> Flow {
+        if !self.stop_report_owed {
+            return Ok(());
         }
+        self.stop_report_owed = false;
+        if let Some(mut answer) = self.cut_pending.take() {
+            answer.samples_played = position.samples_played;
+            self.finish_cut(answer).await;
+            return match self.held_request.take() {
+                Some(request_text) => self.begin_answer(request_text).await,
+                None => Ok(()),
+            };
+        }
+        if let Some(answer) = &mut self.answer {
+            answer.samples_played = position.samples_played;
+        }
+        if self.held_resume {
+            self.held_resume = false;
+            return self.carry_out_resume().await;
+        }
+        Ok(())
+    }
+
+    async fn pause(&mut self) -> Flow {
+        // A pause that comes while the stop report is owed (a held resume was
+        // overtaken) stops nothing new: the voice is already stopped.
+        if !self.stop_report_owed {
+            self.emit(LoopOutput::StopSpeech).await?;
+            self.stop_report_owed = true;
+        }
+        self.held_resume = false;
         self.mark(TimelineStep::Paused);
         // A new recogniser hears the speech from its first frame.
         self.open_stt().await;
@@ -381,8 +442,17 @@ impl Runner {
         self.stt_events = None;
         self.paused_speech_started_ms = None;
         self.mark(TimelineStep::Resumed);
+        if self.stop_report_owed {
+            // The answer goes on from where the stop report says.
+            self.held_resume = true;
+            return Ok(());
+        }
+        self.carry_out_resume().await
+    }
+
+    /// Speak on from the played place, now that it is final.
+    async fn carry_out_resume(&mut self) -> Flow {
         if let Some(answer) = &mut self.answer {
-            answer.final_position_due = false;
             let played_frames = (answer.samples_played as usize) / FRAME_SAMPLES;
             answer.sent = played_frames.min(answer.frames.len());
         }
@@ -392,7 +462,7 @@ impl Runner {
 
     /// Send the frames that are ready, unless the voice is paused.
     async fn send_speech(&mut self) -> Flow {
-        if self.tracker.is_paused() {
+        if self.tracker.is_paused() || self.stop_report_owed {
             return Ok(());
         }
         let Some(answer) = &mut self.answer else {
@@ -442,9 +512,10 @@ impl Runner {
     /// The person's words cut the answer. The recogniser goes on as the next request.
     async fn interrupt(&mut self) -> Flow {
         self.mark(TimelineStep::Interrupted);
+        self.held_resume = false;
         match self.cancel_answer() {
-            // The device has not sent its last position yet: wait for it.
-            Some(answer) if answer.final_position_due => self.cut_pending = Some(answer),
+            // The device has not sent its stop report yet: wait for it.
+            Some(answer) if self.stop_report_owed => self.cut_pending = Some(answer),
             Some(answer) => self.finish_cut(answer).await,
             None => {
                 self.config
@@ -532,7 +603,6 @@ impl Runner {
             frames: Vec::new(),
             sent: 0,
             samples_played: 0,
-            final_position_due: false,
         });
         Ok(())
     }
@@ -614,7 +684,7 @@ impl Runner {
             return Ok(());
         };
         let generated = self.pieces.is_none() && self.chunks.is_none();
-        if self.tracker.is_paused() || !answer.is_played_out(generated) {
+        if self.tracker.is_paused() || self.stop_report_owed || !answer.is_played_out(generated) {
             return Ok(());
         }
         self.complete().await
