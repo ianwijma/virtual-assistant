@@ -101,7 +101,15 @@ does not have. Each is one operation.
 
 - **Cut an answer to what was spoken.** When a person interrupts, the
   history keeps the words that were played, not the words the model
-  wrote, and marks the answer as interrupted.
+  wrote, and marks the answer as interrupted. That is the clauses played
+  to the end, and the cut clause up to the last word that was played,
+  found with word timings (a voice's own, or the estimate in
+  [text to speech](../voice/text-to-speech.md) when a voice gives none).
+  A word counts as played when the audio has reached the start of the
+  next word, or the end of the clause's audio for the last word. A word
+  still sounding at the interruption is not kept. A clause the voice is
+  still making has no word timings yet, so nothing of it is kept for
+  now. Keeping its already-played words can follow later.
 - **Throw away a prepared turn** without a trace.
 - **Replace the early words by the final words** of what the person
   said.
@@ -149,10 +157,20 @@ further than both. In the code a tool states this as its risk,
 - The answer is cut to what was spoken, and the model is told.
 
 A home has a television. A short sound such as "mm-hm" does not
-interrupt, an interruption needs about half a second of speech, and if
-silence follows a false interruption the answer goes on. The numbers are
-settled while building, in the package "Voice loop", starting from
-about half a second of speech.
+interrupt, an interruption needs about two seconds of speech, and if
+silence follows a false interruption the answer goes on. The numbers
+(decision 979 leaves them to the package "Voice loop"):
+
+- The speech pauses after 2000 ms of speech from the person while the
+  assistant speaks.
+- A silence longer than 500 ms resets that count.
+- Once paused, words heard confirm the interruption. 4000 ms of silence
+  with no words makes the answer go on from what was heard.
+- The numbers are configurable without a code change. They are a
+  household setting on the Speech page of the admin panel, changed by an
+  admin only, like wake word sensitivity. The server reads it when a
+  voice session starts. The code that reads it follows in a small pull
+  request of its own.
 
 ### Saving
 
