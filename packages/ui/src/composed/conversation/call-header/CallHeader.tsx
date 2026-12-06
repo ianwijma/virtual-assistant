@@ -79,12 +79,6 @@ const chipBase =
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
-// The Guest chip is not touched or pointed at: the same look at rest, nothing else.
-const guestChipBase =
-  "inline-flex h-[calc(var(--control-h-sm)+var(--s-1))] select-none items-center gap-2 whitespace-nowrap " +
-  "rounded-full border-0 bg-glass-solid pr-3 pl-1 text-text type-label [font-weight:600]! normal-case " +
-  "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
-
 // A guest has no accent of their own: a neutral ring.
 const touchedRing =
   "outline-solid outline-accent outline-focus outline-offset-focus";
@@ -138,7 +132,7 @@ export type CallPersonChipProps = Omit<
 /**
  * The person the assistant talks to: their ring, their name and a caret. A
  * touch opens a menu with one item that reports a wrong match. A guest
- * names no person, so its chip has no caret and no menu.
+ * names no person: its chip is drawn with its caret, and a touch opens nothing.
  */
 export function CallPersonChip({
   person,
@@ -150,19 +144,23 @@ export function CallPersonChip({
   ...rest
 }: CallPersonChipProps) {
   if (guest) {
-    // The Guest chip names no person: no caret, no menu, and a touch opens nothing.
+    // The Guest chip names no person: it is drawn with its caret as on the
+    // approved page, and a touch opens nothing.
     return (
-      <span
+      <button
+        type="button"
         className={join(
-          guestChipBase,
+          chipBase,
           guestAccent,
           touched && touchedRing,
           className,
         )}
+        {...rest}
       >
         <Ring guest />
         Guest
-      </span>
+        <CaretDown />
+      </button>
     );
   }
   if (!person) return null;
