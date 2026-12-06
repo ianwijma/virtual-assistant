@@ -13,6 +13,9 @@ const meta: Meta<typeof ChatBar> = {
 export default meta;
 type Story = StoryObj<typeof ChatBar>;
 
+// A bar without a handler cannot send, so the stories give it one.
+const send = () => {};
+
 const threeLines = "Milk, eggs and bread.\nAnd remind me at five.\nThanks!";
 const tenLines = [
   "I need to pick up a few things on the way home.",
@@ -69,12 +72,12 @@ export const EmptyFocusTyping: Story = {
         </Cell>
         <Cell caption="Typing: send is on" width={300}>
           <div className={`w-full ${focused}`}>
-            <ChatBar defaultValue="Add milk to the list" />
+            <ChatBar onSend={send} defaultValue="Add milk to the list" />
           </div>
         </Cell>
         <Cell caption="Send pressed" width={300}>
           <div className={`w-full ${pressed}`}>
-            <ChatBar defaultValue="Add milk to the list" />
+            <ChatBar onSend={send} defaultValue="Add milk to the list" />
           </div>
         </Cell>
       </Cells>
@@ -100,7 +103,7 @@ export const ItGrowsWithTheWords: Story = {
             >
               <Thread />
               <div className="absolute right-3 bottom-3 left-3">
-                <ChatBar defaultValue={one.text} />
+                <ChatBar onSend={send} defaultValue={one.text} />
               </div>
             </div>
           </Cell>
@@ -114,9 +117,18 @@ export const WhenHomeCannotBeReached: Story = {
   name: "When home cannot be reached",
   render: () => (
     <Backdrop className="rounded-xl p-6">
-      <Cell caption="Out of reach: field and send are off" width={300}>
-        <ChatBar unreachable />
-      </Cell>
+      <Cells align="top">
+        <Cell caption="Out of reach: field and send are off" width={300}>
+          <ChatBar unreachable />
+        </Cell>
+        <Cell caption="A draft is kept inside, the words stay" width={300}>
+          <ChatBar
+            unreachable
+            onSend={send}
+            defaultValue="Add milk to the list"
+          />
+        </Cell>
+      </Cells>
     </Backdrop>
   ),
 };
@@ -140,7 +152,7 @@ export const InAGlassColumn: Story = {
                 <Bubble side="me">Milk and eggs.</Bubble>
                 <Bubble>Milk and eggs are on the list.</Bubble>
               </Chat>
-              <ChatBar inColumn defaultValue={one.text} />
+              <ChatBar inColumn onSend={send} defaultValue={one.text} />
             </Glass>
           </Cell>
         ))}
@@ -158,7 +170,11 @@ export const AMicrophoneToStartACall: Story = {
           <ChatBar onCall={() => {}} />
         </Cell>
         <Cell caption="Typing" width={300}>
-          <ChatBar onCall={() => {}} defaultValue="Add milk to the list" />
+          <ChatBar
+            onCall={() => {}}
+            onSend={send}
+            defaultValue="Add milk to the list"
+          />
         </Cell>
       </Cells>
     </Backdrop>
@@ -173,7 +189,7 @@ export const InTheDesktopLauncher: Story = {
         <div className="flex flex-col gap-4">
           <Cell caption="Compact, typing" width={300}>
             <div className={`w-full ${focused}`}>
-              <ChatBar defaultValue="What is on my list?" />
+              <ChatBar onSend={send} defaultValue="What is on my list?" />
             </div>
           </Cell>
           <Cell caption="Compact, empty" width={300}>
@@ -193,6 +209,7 @@ export const WhereGlassCannotBlur: Story = {
         <Cell caption="No blur" width={300}>
           <div className={`w-full ${focused}`}>
             <ChatBar
+              onSend={send}
               defaultValue="Add milk to the list"
               className="backdrop-filter-none! bg-glass-flat!"
             />
@@ -217,7 +234,7 @@ export const InUse: Story = {
           <Thread tabs />
           <StandInTabBar />
           <div className="absolute right-3 bottom-[calc(74px+var(--s-2))] left-3 z-[4]">
-            <ChatBar defaultValue="Add lemons too" />
+            <ChatBar onSend={send} defaultValue="Add lemons too" />
           </div>
         </div>
       </Cell>
@@ -231,8 +248,8 @@ export const Overview: Story = {
     <StoryGrid>
       <Backdrop className="flex flex-col gap-3 rounded-lg p-3">
         <ChatBar onCall={() => {}} />
-        <ChatBar defaultValue="Add milk to the list" />
-        <ChatBar defaultValue={threeLines} />
+        <ChatBar onSend={send} defaultValue="Add milk to the list" />
+        <ChatBar onSend={send} defaultValue={threeLines} />
         <ChatBar unreachable />
       </Backdrop>
     </StoryGrid>
