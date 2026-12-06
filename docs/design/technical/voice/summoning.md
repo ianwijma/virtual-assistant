@@ -29,7 +29,9 @@ Summoning is one explicit state machine on the server:
    one responds: the one that heard it loudest and clearest, which is
    usually the one the person is nearest to. The choice is one replaceable
    step, so that a weighting per device can be added later, for a device
-   that hears well from a corner.
+   that hears well from a corner. The wake word gives only a score for how
+   well it was heard, so the device with the highest score answers; on a
+   tie, the one that heard it first.
 
 A voice that is not matched with enough certainty counts as unrecognised.
 There is no in-between level and no fallback such as a PIN. If this goes
@@ -109,6 +111,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 - **Follow-up** is entered after a reply with the "keep listening" tag,
   and after a household device has spoken a notification.
+- **The speaker may be known only after the request ends.** The request
+  goes on to Thinking at once. An answer that is ready waits until the
+  speaker is known, and an unrecognised voice that may not carry on as a
+  guest is refused, also from Thinking.
 - **Typing** enters at Thinking. In a signed-in personal session the
   owner is known; a guest who types stays a guest.
 - **The steps are separate parts.** Each can be changed, replaced or
@@ -125,7 +131,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 - **It closes after a time without speech.** The time is 30 seconds at
   first. It is set once for the server, and a device can have its own.
-  An admin sets it, since household devices are managed by admins.
+  An admin sets it, since household devices are managed by admins. The
+  time counts from the last speech, of the person or the assistant, and
+  typing counts too. It runs only while the device is idle or in
+  follow-up.
 - **The server holds the timer,** as it holds every state.
 - **The character winds down first.** Shortly before the time runs out
   the server sends a winding-down state, and the device shows the
@@ -187,3 +196,27 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Reading: "the one that heard it loudest and clearest" means the device
+  with the highest wake word score. The wake word interface gives only a
+  score, from 0 to 1, for how well the word was heard. On a tie, the
+  device that heard it first answers.
+- Reading: the speaker match may finish after the person stops talking.
+  The request then goes on to Thinking at once, so identifying does not
+  delay it. An answer that is ready waits until the speaker is known. An
+  unrecognised voice that may not carry on as a guest is refused, also
+  when the request is already in Thinking.
+- Reading: the time before a conversation on a household device closes
+  counts from the last speech, of the person or the assistant. Typing
+  counts as speech here. The time runs only while the device is idle or
+  in follow-up, not while a turn is under way.
+- How is the summoning log stored, so that the admin panel can show it?
+  The design says every decision is logged and shown in the admin panel,
+  but no work package stores it. For now the server keeps the newest
+  entries in memory only.
+- When a person talks over the assistant, whose permissions does the next
+  turn run with? The design says talking over stops the answer, but not
+  who the new speaker is. For now the turn keeps the permissions of the
+  person who started, as in a follow-up.
+- How long before a conversation closes does the character start winding
+  down? The design says "shortly before". For now the server takes the
+  time as a setting with no default.
