@@ -40,7 +40,7 @@ function Screens({
       <Captioned caption={wide.length > 1 ? "Wide, two changes" : "Wide"}>
         <Viewport width="100%" height={340}>
           <Behind />
-          <LeaveSheetLayer changes={wide} />
+          <LeaveSheetLayer still changes={wide} />
         </Viewport>
       </Captioned>
       <Captioned
@@ -48,7 +48,7 @@ function Screens({
       >
         <Viewport width={300} height={360}>
           <Behind />
-          <LeaveSheetLayer changes={narrow} />
+          <LeaveSheetLayer still changes={narrow} />
         </Viewport>
       </Captioned>
     </div>

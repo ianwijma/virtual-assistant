@@ -1,7 +1,9 @@
 import { X } from "@heem/assets/icons";
 import {
+  createContext,
   type ReactNode,
   type TouchEvent,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,6 +15,12 @@ import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Glass, Scrim } from "../../../core/surface/Surface";
+import { sheetAwayTransform, sheetPhase } from "./sheet-motion";
+
+// What the layer tells the sheet in it. `shared`: controls outside the sheet
+// (marked `data-sheet-interactive`) are part of the task, so the sheet is not
+// the only thing a screen reader may reach.
+const SheetScope = createContext({ shared: false });
 
 /** The widest a sheet gets: a card 384, a form 448, the leave sheet 320. */
 export type SheetKind = "card" | "form" | "leave";
@@ -103,11 +111,12 @@ export function Sheet({
 }: SheetProps) {
   const leave = kind === "leave";
   const titleId = useId();
+  const { shared } = useContext(SheetScope);
   return (
     <Glass
       thick
       role="dialog"
-      aria-modal="true"
+      aria-modal={shared ? "false" : "true"}
       aria-label={label}
       aria-labelledby={!label && title ? titleId : undefined}
       tabIndex={-1}
@@ -180,14 +189,23 @@ const swipeDistance = 56;
  * `data-sheet-interactive` in the parent, such as the numbered slots of the
  * tab bar) and returns to where it was when the layer goes. A sheet opens
  * growing out of `origin`, the card or button that was touched, when given.
+ *
+ * The layer owns its presence. While `open` is false it stays until the
+ * closing motion has ended (the sheet shrinks back into `origin`, or with
+ * reduced motion only fades), then it unmounts itself. A `still` layer is
+ * only drawn: no motion, no focus, no Esc, for examples that stay open.
  */
 export function SheetLayer({
+  open = true,
+  still,
   onDismiss,
   lower,
   origin,
   className,
   children,
 }: {
+  open?: boolean;
+  still?: boolean;
   onDismiss?: () => void;
   lower?: boolean;
   origin?: HTMLElement | null;
@@ -199,59 +217,156 @@ export function SheetLayer({
   dismiss.current = onDismiss;
   const tokens = useMotionTokens();
   const reduced = tokens.fast === 0;
-  const opening = useRef({ reduced, tokens, origin, lower });
-  opening.current = { reduced, tokens, origin, lower };
+  const motion = useRef({ reduced, tokens, origin, lower });
+  motion.current = { reduced, tokens, origin, lower };
+
+  // Whether the closing motion has ended; a layer that is open again is not finished.
+  const [finished, setFinished] = useState(!open);
+  if (open && finished) setFinished(false);
+  const phase = sheetPhase(open, finished);
+  const active = phase === "open" && !still;
+  const [shared, setShared] = useState(false);
 
   // The sheet appears: grown out of what was touched, risen from below, or
   // only faded with reduced motion.
   useLayoutEffect(() => {
     const element = layer.current;
     const dialog = element?.querySelector<HTMLElement>('[role="dialog"]');
+    if (phase !== "open" || still) return;
     if (!element || !dialog || typeof dialog.animate !== "function") return;
-    const now = opening.current;
+    const now = motion.current;
     const options = {
       duration: now.tokens.slow * 1000,
       easing: `cubic-bezier(${now.tokens.spring.join(",")})`,
     };
     const dim = element.firstElementChild;
+    const running: Animation[] = [];
     if (dim instanceof HTMLElement) {
-      dim.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: now.tokens.base * 1000,
-        easing: "linear",
-      });
+      running.push(
+        dim.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: now.tokens.base * 1000,
+          easing: "linear",
+        }),
+      );
     }
     if (now.reduced) {
-      dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: now.tokens.base * 1000,
-        easing: "linear",
+      running.push(
+        dialog.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: now.tokens.base * 1000,
+          easing: "linear",
+        }),
+      );
+    } else {
+      const from = sheetAwayTransform({
+        lower: now.lower,
+        origin: now.origin?.getBoundingClientRect(),
+        end: dialog.getBoundingClientRect(),
       });
+      running.push(
+        dialog.animate(
+          [
+            { transform: from, opacity: now.origin ? 1 : 0 },
+            { transform: "none", opacity: 1 },
+          ],
+          options,
+        ),
+      );
+    }
+    return () => {
+      for (const animation of running) animation.cancel();
+    };
+  }, [phase, still]);
+
+  // The sheet goes: shrunk back into what was touched, or only faded with
+  // reduced motion. Then the layer is finished and takes itself away.
+  useLayoutEffect(() => {
+    if (phase !== "closing") return;
+    const element = layer.current;
+    const dialog = element?.querySelector<HTMLElement>('[role="dialog"]');
+    if (still || !element || !dialog || typeof dialog.animate !== "function") {
+      setFinished(true);
       return;
     }
-    let from = now.lower
-      ? "translateY(100%)"
-      : "translateY(var(--s-3)) scale(.94)";
-    if (now.origin) {
-      const start = now.origin.getBoundingClientRect();
-      const end = dialog.getBoundingClientRect();
-      if (end.width > 0 && end.height > 0) {
-        const x = start.left + start.width / 2 - (end.left + end.width / 2);
-        const y = start.top + start.height / 2 - (end.top + end.height / 2);
-        from = `translate(${x}px, ${y}px) scale(${start.width / end.width}, ${start.height / end.height})`;
-      }
+    element.inert = true;
+    const now = motion.current;
+    const dim = element.firstElementChild;
+    const running: Animation[] = [];
+    const away = {
+      duration: now.tokens.base * 1000,
+      fill: "forwards",
+    } as const;
+    if (dim instanceof HTMLElement) {
+      running.push(
+        dim.animate([{ opacity: 1 }, { opacity: 0 }], {
+          ...away,
+          easing: "linear",
+        }),
+      );
     }
-    dialog.animate(
-      [
-        { transform: from, opacity: now.origin ? 1 : 0 },
-        { transform: "none", opacity: 1 },
-      ],
-      options,
-    );
-  }, []);
+    let main: Animation;
+    if (now.reduced) {
+      main = dialog.animate([{ opacity: 1 }, { opacity: 0 }], {
+        ...away,
+        easing: "linear",
+      });
+    } else {
+      const to = sheetAwayTransform({
+        lower: now.lower,
+        origin: now.origin?.isConnected
+          ? now.origin.getBoundingClientRect()
+          : undefined,
+        end: dialog.getBoundingClientRect(),
+      });
+      main = dialog.animate(
+        [
+          { transform: "none", opacity: 1 },
+          { transform: to, opacity: now.origin?.isConnected ? 1 : 0 },
+        ],
+        {
+          duration: now.tokens.slow * 1000,
+          easing: `cubic-bezier(${now.tokens.ease.join(",")})`,
+          fill: "forwards",
+        },
+      );
+    }
+    running.push(main);
+    main.onfinish = () => setFinished(true);
+    return () => {
+      element.inert = false;
+      for (const animation of running) animation.cancel();
+    };
+  }, [phase, still]);
+
+  // Controls outside the sheet that belong to its task (the numbered slots of
+  // the tab bar while editing): the sheet then does not claim to be the only
+  // thing a screen reader may reach, and the rest of the screen is hidden from
+  // it instead.
+  useLayoutEffect(() => {
+    const element = layer.current;
+    const scope = element?.parentElement;
+    if (!active || !element || !scope) return;
+    const outside = Array.from(
+      scope.querySelectorAll<HTMLElement>("[data-sheet-interactive]"),
+    ).filter((found) => !element.contains(found));
+    setShared(outside.length > 0);
+    if (outside.length === 0) return;
+    const hidden: Element[] = [];
+    for (const sibling of Array.from(scope.children)) {
+      if (sibling === element) continue;
+      if (outside.some((found) => sibling.contains(found))) continue;
+      if (sibling.hasAttribute("aria-hidden")) continue;
+      sibling.setAttribute("aria-hidden", "true");
+      hidden.push(sibling);
+    }
+    return () => {
+      for (const sibling of hidden) sibling.removeAttribute("aria-hidden");
+    };
+  });
 
   // Esc and Tab belong to the newest layer only; focus goes in and comes back.
   useEffect(() => {
     const element = layer.current;
-    if (!element) return;
+    if (!active || !element) return;
     const self = {};
     openLayers.push(self);
     const opener = document.activeElement;
@@ -292,7 +407,8 @@ export function SheetLayer({
           ? 0
           : at + 1;
       event.preventDefault();
-      stops[next]?.focus({ preventScroll: true });
+      // No preventScroll here: a control that is cut off scrolls into view.
+      stops[next]?.focus();
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -302,7 +418,7 @@ export function SheetLayer({
         opener.focus({ preventScroll: true });
       }
     };
-  }, []);
+  }, [active]);
 
   // A swipe down on a touch screen. Content that is scrolled down keeps its own swipe.
   const touchStart = useRef<{ x: number; y: number } | null>(null);
@@ -329,23 +445,26 @@ export function SheetLayer({
     }
   };
 
+  if (phase === "gone") return null;
   return (
-    <div
-      ref={layer}
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-      className={cx(
-        "absolute inset-[0px] z-[5] flex justify-center",
-        lower ? "items-end p-[0px]" : "items-center p-3",
-        className,
-      )}
-    >
-      <Scrim
-        aria-hidden="true"
-        onClick={onDismiss}
-        className="absolute inset-[0px] [backdrop-filter:blur(calc(var(--s-1)*.75))]"
-      />
-      {children}
-    </div>
+    <SheetScope.Provider value={{ shared: active && shared }}>
+      <div
+        ref={layer}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        className={cx(
+          "absolute inset-[0px] z-[5] flex justify-center",
+          lower ? "items-end p-[0px]" : "items-center p-3",
+          className,
+        )}
+      >
+        <Scrim
+          aria-hidden="true"
+          onClick={onDismiss}
+          className="absolute inset-[0px] [backdrop-filter:blur(calc(var(--s-1)*.75))]"
+        />
+        {children}
+      </div>
+    </SheetScope.Provider>
   );
 }

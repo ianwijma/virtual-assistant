@@ -155,12 +155,12 @@ function CardSheetMiddle() {
     <WideAndNarrow
       lifted
       wide={
-        <SheetLayer>
+        <SheetLayer still>
           <CardSheet />
         </SheetLayer>
       }
       narrow={
-        <SheetLayer>
+        <SheetLayer still>
           <CardSheet />
         </SheetLayer>
       }
@@ -173,7 +173,7 @@ function TimerRinging() {
     <Captioned caption="Ringing">
       <Viewport width={300} height={460}>
         <Behind lifted />
-        <SheetLayer>
+        <SheetLayer still>
           <CardSheet ringing />
         </SheetLayer>
       </Viewport>
@@ -185,12 +185,12 @@ function FormSheets() {
   return (
     <WideAndNarrow
       wide={
-        <SheetLayer>
+        <SheetLayer still>
           <FormSheet />
         </SheetLayer>
       }
       narrow={
-        <SheetLayer>
+        <SheetLayer still>
           <FormSheet />
         </SheetLayer>
       }
@@ -202,7 +202,7 @@ function LowerSheet() {
   return (
     <Viewport width={300} height={460}>
       <Behind />
-      <SheetLayer lower>
+      <SheetLayer still lower>
         <Sheet lower title="All areas" onClose={touch}>
           <List kind="inset">
             <Row
@@ -252,7 +252,10 @@ function DuringACall() {
           caption="End"
         />
       </div>
-      <SheetLayer className="items-end! pb-[calc(var(--s-16)+var(--s-12))]!">
+      <SheetLayer
+        still
+        className="items-end! pb-[calc(var(--s-16)+var(--s-12))]!"
+      >
         <CardSheet />
       </SheetLayer>
     </Viewport>
@@ -276,7 +279,7 @@ function Scrolling() {
   return (
     <Viewport width={300} height={460}>
       <Behind lifted />
-      <SheetLayer>
+      <SheetLayer still>
         <Sheet
           onClose={touch}
           title={
@@ -312,12 +315,12 @@ function WithoutBlur() {
     <WideAndNarrow
       lifted
       wide={
-        <SheetLayer className={noBlurLayer}>
+        <SheetLayer still className={noBlurLayer}>
           <CardSheet className={noBlurSheet} />
         </SheetLayer>
       }
       narrow={
-        <SheetLayer className={noBlurLayer}>
+        <SheetLayer still className={noBlurLayer}>
           <CardSheet className={noBlurSheet} />
         </SheetLayer>
       }
@@ -328,12 +331,14 @@ function WithoutBlur() {
 const leaveLayer = "z-[6]!";
 
 function AsksBeforeItCloses() {
-  const asking = <LeaveSheetLayer changes={["Name"]} className={leaveLayer} />;
+  const asking = (
+    <LeaveSheetLayer still changes={["Name"]} className={leaveLayer} />
+  );
   return (
     <WideAndNarrow
       wide={
         <>
-          <SheetLayer>
+          <SheetLayer still>
             <FormSheet changed />
           </SheetLayer>
           {asking}
@@ -341,7 +346,7 @@ function AsksBeforeItCloses() {
       }
       narrow={
         <>
-          <SheetLayer>
+          <SheetLayer still>
             <FormSheet changed />
           </SheetLayer>
           {asking}

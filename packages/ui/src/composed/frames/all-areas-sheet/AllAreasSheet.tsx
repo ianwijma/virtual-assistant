@@ -89,6 +89,15 @@ export type AllAreasSheetProps = {
   onDone?: () => void;
   /** A touch on a tile: browsing opens the area, changing puts it in the slot. */
   onChoose?: (area: TabArea) => void;
+  /**
+   * False while the sheet closes: it stays until the closing motion has
+   * ended, then takes itself away. Left out, it is open.
+   */
+  open?: boolean;
+  /** Only drawn: no motion, no focus, no Esc. For examples that stay open. */
+  still?: boolean;
+  /** The button that was touched: the sheet grows out of it and shrinks back. */
+  origin?: HTMLElement | null;
   className?: string;
 };
 
@@ -111,12 +120,18 @@ export function AllAreasSheet({
   onEdit,
   onDone,
   onChoose,
+  open,
+  still,
+  origin,
   className,
 }: AllAreasSheetProps) {
   const heading =
     editing && chosenSlot !== undefined ? slotTitle(chosenSlot) : title;
   return (
     <SheetLayer
+      open={open}
+      still={still}
+      origin={origin}
       // The sheet floats 82 above the foot: the bar's 62, 12 below it and 8.
       className={cx("items-end! pb-[82px]!", className)}
       onDismiss={editing ? undefined : onClose}

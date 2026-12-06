@@ -59,7 +59,8 @@ export function stretchFrames(options: StretchOptions): LineFrame[] {
     let right: number;
     if (toRight) {
       left = from + (to - from) * tail;
-      right = startRight + (to + width + pass - startRight) * head - pass * tail;
+      right =
+        startRight + (to + width + pass - startRight) * head - pass * tail;
     } else {
       right = startRight + (to + width - startRight) * tail;
       left = from + (to - pass - from) * head + pass * tail;

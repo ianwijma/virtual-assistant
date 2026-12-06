@@ -142,11 +142,25 @@ function Screen({
   children: (layerClass: string | undefined) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  // The sheet's scroll region scrolls only once it has measured that it
+  // overflows (it then gains `overflow-y-auto`); it is moved to the end then.
   useEffect(() => {
     if (!scrolledToEnd) return;
-    const scroller =
-      box.current?.querySelector<HTMLElement>(".overflow-y-auto");
-    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    const scroller = box.current?.querySelector<HTMLElement>(
+      "[data-sheet-scroll]",
+    );
+    if (!scroller) return;
+    const toEnd = () => {
+      if (!scroller.classList.contains("overflow-y-auto")) return false;
+      scroller.scrollTop = scroller.scrollHeight;
+      return true;
+    };
+    if (toEnd()) return;
+    const watch = new MutationObserver(() => {
+      if (toEnd()) watch.disconnect();
+    });
+    watch.observe(scroller, { attributes: true, attributeFilter: ["class"] });
+    return () => watch.disconnect();
   }, [scrolledToEnd]);
   return (
     <Viewport width={320} height={height} className={compact ? "compact" : ""}>
@@ -200,6 +214,7 @@ function Browsing({
     >
       {(layerClass) => (
         <AllAreasSheet
+          still
           areas={areas}
           barKeys={barKeys}
           onClose={() => undefined}
@@ -230,6 +245,7 @@ function Changing({
     >
       {() => (
         <AllAreasSheet
+          still
           areas={areas}
           barKeys={barKeys}
           editing
@@ -420,6 +436,13 @@ function LiveScreen({
   setSlots: (value: TabArea[]) => void;
   setSlot: (value: number) => void;
 }) {
+  // The All button is what the sheet grows out of and shrinks back into.
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    setOpener(
+      document.querySelector<HTMLElement>('[data-live-bar] [data-tab="all"]'),
+    );
+  }, []);
   return (
     <Captioned caption="Touch All, Edit, a slot and a tile">
       <Screen
@@ -427,6 +450,7 @@ function LiveScreen({
         editing={editing}
         bar={
           <TabBar
+            data-live-bar=""
             areas={slots}
             allOpen={open}
             openKey={openKey}
@@ -437,30 +461,30 @@ function LiveScreen({
           />
         }
       >
-        {() =>
-          open ? (
-            <AllAreasSheet
-              areas={all}
-              barKeys={keys}
-              editing={editing}
-              chosenSlot={slot}
-              chosenKey={slots[slot - 1].key}
-              onClose={() => setOpen(false)}
-              onEdit={() => setEditing(true)}
-              onDone={() => setEditing(false)}
-              onChoose={(area) => {
-                if (!editing) {
-                  // Browsing: the tile opens its area and the sheet goes.
-                  setOpenKey(area.key);
-                  setOpen(false);
-                  return;
-                }
-                if (keys.includes(area.key)) return;
-                setSlots(slots.map((s, i) => (i === slot - 1 ? area : s)));
-              }}
-            />
-          ) : null
-        }
+        {() => (
+          <AllAreasSheet
+            open={open}
+            origin={opener}
+            areas={all}
+            barKeys={keys}
+            editing={editing}
+            chosenSlot={slot}
+            chosenKey={slots[slot - 1].key}
+            onClose={() => setOpen(false)}
+            onEdit={() => setEditing(true)}
+            onDone={() => setEditing(false)}
+            onChoose={(area) => {
+              if (!editing) {
+                // Browsing: the tile opens its area and the sheet goes.
+                setOpenKey(area.key);
+                setOpen(false);
+                return;
+              }
+              if (keys.includes(area.key)) return;
+              setSlots(slots.map((s, i) => (i === slot - 1 ? area : s)));
+            }}
+          />
+        )}
       </Screen>
     </Captioned>
   );

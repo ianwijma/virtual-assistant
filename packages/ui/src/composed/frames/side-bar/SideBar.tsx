@@ -165,22 +165,22 @@ function SideBarItem({
     );
   const tipShown = entry.state === "hover" || entry.state === "focus";
   return (
-    <div
-      className="group relative"
-      onMouseEnter={onTip ? (event) => showTip(event.currentTarget) : undefined}
-      onMouseLeave={onTip ? () => onTip(null) : undefined}
-      onFocus={
-        onTip
-          ? (event) => {
-              if (event.target.matches(":focus-visible")) {
-                showTip(event.currentTarget);
-              }
-            }
-          : undefined
-      }
-      onBlur={onTip ? () => onTip(null) : undefined}
-    >
+    <div className="group relative">
       <Row
+        onMouseEnter={
+          onTip ? (event) => showTip(event.currentTarget) : undefined
+        }
+        onMouseLeave={onTip ? () => onTip(null) : undefined}
+        onFocus={
+          onTip
+            ? (event) => {
+                if ((event.target as Element).matches(":focus-visible")) {
+                  showTip(event.currentTarget);
+                }
+              }
+            : undefined
+        }
+        onBlur={onTip ? () => onTip(null) : undefined}
         selected={selected}
         onClick={() => onSelect?.(entry.id)}
         aria-label={

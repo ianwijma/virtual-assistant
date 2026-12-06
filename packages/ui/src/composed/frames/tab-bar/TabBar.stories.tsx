@@ -283,6 +283,7 @@ function ChangingTheBar() {
             above
             sheet={
               <AllAreasSheet
+                still
                 areas={nine}
                 barKeys={fourKeys}
                 editing
@@ -301,6 +302,7 @@ function ChangingTheBar() {
             above
             sheet={
               <AllAreasSheet
+                still
                 areas={nine}
                 barKeys={fourKeys}
                 editing
@@ -325,7 +327,7 @@ function DimmedUnderASheet() {
           <Screen
             height={470}
             dim
-            sheet={<AllAreasSheet areas={nine} barKeys={fourKeys} />}
+            sheet={<AllAreasSheet still areas={nine} barKeys={fourKeys} />}
           >
             <TabBar areas={four} allOpen />
           </Screen>
@@ -335,7 +337,7 @@ function DimmedUnderASheet() {
             height={470}
             dim
             sheet={
-              <SheetLayer>
+              <SheetLayer still>
                 <Sheet
                   title={
                     <>

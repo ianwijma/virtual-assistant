@@ -46,14 +46,30 @@ export function LeaveSheet({
 
 /**
  * The leave sheet over a dimmed screen. A touch outside it and Esc mean
- * Stay, and so does a swipe down. It fills its positioned parent.
+ * Stay, and so does a swipe down. It fills its positioned parent. With
+ * `open` false it stays until its closing motion has ended; `still` only
+ * draws it, for examples that stay open.
  */
 export function LeaveSheetLayer({
   className,
+  open,
+  still,
+  origin,
   ...props
-}: LeaveSheetProps & { className?: string }) {
+}: LeaveSheetProps & {
+  className?: string;
+  open?: boolean;
+  still?: boolean;
+  origin?: HTMLElement | null;
+}) {
   return (
-    <SheetLayer onDismiss={props.onStay} className={className}>
+    <SheetLayer
+      open={open}
+      still={still}
+      origin={origin}
+      onDismiss={props.onStay}
+      className={className}
+    >
       <LeaveSheet {...props} />
     </SheetLayer>
   );
