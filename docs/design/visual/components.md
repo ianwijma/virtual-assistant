@@ -505,8 +505,9 @@ rules above hold for all of them. Each is drawn on its page in
   has one item, "This is not Alex", with the person's name. The assistant
   then carries on by its rules for a voice it does not recognise. The
   menu lists no other people. It applies only when someone was
-  recognised as a person. The Guest chip names no person, so it has no
-  menu: no caret, and a touch opens nothing.
+  recognised as a person. The Guest chip names no person, so a touch on
+  it opens nothing. It is drawn as on the approved page, with its caret;
+  whether the caret stays is not answered.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -1096,7 +1097,8 @@ dark, built from [components.css](examples/components.css).
   Reading: The menu of the call header's person chip lets a person say
   they are not the person the assistant took them for. It applies only
   when someone was recognised as a person. The Guest chip names no
-  person, so it has no menu: no caret, and a touch opens nothing.
+  person, so a touch on it opens nothing. It is drawn as on the approved
+  page, with its caret; whether the caret stays is not answered.
 
 ### Work for the components thread
 

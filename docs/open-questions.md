@@ -170,7 +170,9 @@ the owner.
     Reading: The menu of the call header's person chip lets a person say
     they are not the person the assistant took them for. It applies only
     when someone was recognised as a person. The Guest chip names no
-    person, so it has no menu: no caret, and a touch opens nothing.
+    person, so a touch on it opens nothing. It is drawn as on the
+    approved page, with its caret; whether the caret stays is not
+    answered.
     (from 6. Visual design) [components]
 
 ## 1. Now
