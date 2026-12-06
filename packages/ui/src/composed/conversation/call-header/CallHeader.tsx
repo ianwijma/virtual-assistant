@@ -1,4 +1,4 @@
-import { CaretDown, User } from "@heem/assets/icons";
+import { CaretDown, UserCircle } from "@heem/assets/icons";
 import type {
   ButtonHTMLAttributes,
   CSSProperties,
@@ -108,7 +108,7 @@ function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
       )}
       style={ground}
     >
-      {guest ? <User /> : photo ? null : person?.initial}
+      {guest ? <UserCircle weight="fill" /> : photo ? null : person?.initial}
     </span>
   );
 }
@@ -125,6 +125,8 @@ export type CallPersonChipProps = Omit<
   touched?: boolean;
   /** The menu is open at first. */
   menuOpen?: boolean;
+  /** Where the menu sits under the chip: centred on it (the narrow form), or at its left edge (the wide form). */
+  menuAt?: "centre" | "start";
   /** "This is not <name>": reports the match as wrong. */
   onNotPerson?: () => void;
 };
@@ -139,6 +141,7 @@ export function CallPersonChip({
   guest,
   touched,
   menuOpen,
+  menuAt = "centre",
   onNotPerson,
   className,
   ...rest
@@ -168,6 +171,12 @@ export function CallPersonChip({
     <MenuButton
       label={`${person.name}, the match of the voice`}
       defaultOpen={menuOpen}
+      // The menu is the sibling after the chip: centred on it, as on the page.
+      className={
+        menuAt === "centre"
+          ? "[&>*:not(button)]:left-1/2! [&>*:not(button)]:-translate-x-1/2"
+          : undefined
+      }
       trigger={(trigger) => (
         <button
           type="button"
@@ -213,6 +222,8 @@ export type CallHeaderProps = Omit<
   onPhoto?: boolean;
   /** Where blur is not possible: the ground over a photo is flat glass. */
   fallback?: "no-blur";
+  /** A class for the chip alone, such as the person's accent, when the dot keeps the device's accent. */
+  chipClassName?: string;
 };
 
 /** The top of a call and of the stage: the name, a state line and the chip of the person it talks to. */
@@ -229,6 +240,7 @@ export function CallHeader({
   far,
   onPhoto,
   fallback,
+  chipClassName,
   className,
   ...rest
 }: CallHeaderProps) {
@@ -273,6 +285,8 @@ export function CallHeader({
         guest={guest}
         touched={touched}
         menuOpen={menuOpen}
+        menuAt={wide ? "start" : "centre"}
+        className={chipClassName}
         onNotPerson={onNotPerson}
       />
     </div>

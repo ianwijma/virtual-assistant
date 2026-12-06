@@ -31,7 +31,8 @@ const meta: Meta<typeof CallControls> = {
 export default meta;
 type Story = StoryObj<typeof CallControls>;
 
-const alex: CallPerson = { name: "Alex", photo: true, accent: "accent-ember" };
+// The page gives the ember to the chip alone: the state dot keeps the default accent.
+const alex: CallPerson = { name: "Alex", photo: true };
 const pasta = { said: "Your pasta timer has", now: "seven minutes left." };
 
 const pseudo = {
@@ -224,6 +225,7 @@ function TabletStage({
             state={muted ? "muted" : "listening"}
             time={muted ? undefined : "02:14"}
             person={alex}
+            chipClassName="accent-ember"
           />
         </div>
         <Character

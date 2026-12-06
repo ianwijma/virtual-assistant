@@ -112,35 +112,19 @@ export const WhoItIsTalkingTo: Story = {
       <OnBackdrop>
         <Cells align="top">
           <Cell caption="Rest">
-            <CallPersonChip person={alexPhoto} className="accent-ember" />
+            <CallPersonChip person={alexPhoto} />
           </Cell>
           <Cell caption="Pointed at">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="hover"
-            />
+            <CallPersonChip person={alexPhoto} data-state="hover" />
           </Cell>
           <Cell caption="Pressed">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="active"
-            />
+            <CallPersonChip person={alexPhoto} data-state="active" />
           </Cell>
           <Cell caption="Focus">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              data-state="focus"
-            />
+            <CallPersonChip person={alexPhoto} data-state="focus" />
           </Cell>
           <Cell caption="Touched">
-            <CallPersonChip
-              person={alexPhoto}
-              className="accent-ember"
-              touched
-            />
+            <CallPersonChip person={alexPhoto} touched />
           </Cell>
           <Cell caption="Guest, focus">
             <CallPersonChip guest data-state="focus" />

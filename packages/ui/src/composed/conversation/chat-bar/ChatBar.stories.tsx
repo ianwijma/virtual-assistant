@@ -121,14 +121,23 @@ export const WhenHomeCannotBeReached: Story = {
         <Cell caption="Out of reach: field and send are off" width={300}>
           <ChatBar unreachable />
         </Cell>
-        <Cell caption="A draft is kept inside, the words stay" width={300}>
-          <ChatBar
-            unreachable
-            onSend={send}
-            defaultValue="Add milk to the list"
-          />
-        </Cell>
       </Cells>
+    </Backdrop>
+  ),
+};
+
+/** Not drawn on the page: a draft typed before the connection dropped stays inside. */
+export const ADraftIsKept: Story = {
+  name: "A draft is kept",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cell caption="A draft is kept inside, the words stay" width={300}>
+        <ChatBar
+          unreachable
+          onSend={send}
+          defaultValue="Add milk to the list"
+        />
+      </Cell>
     </Backdrop>
   ),
 };
@@ -139,8 +148,8 @@ export const InAGlassColumn: Story = {
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
         {[
-          { caption: "In a column", text: "And bread" },
-          { caption: "Empty", text: "" },
+          { caption: "In a column", text: "And bread", ring: focused },
+          { caption: "Empty", text: "", ring: "" },
         ].map((one) => (
           <Cell key={one.caption} caption={one.caption}>
             <Glass
@@ -152,7 +161,9 @@ export const InAGlassColumn: Story = {
                 <Bubble side="me">Milk and eggs.</Bubble>
                 <Bubble>Milk and eggs are on the list.</Bubble>
               </Chat>
-              <ChatBar inColumn onSend={send} defaultValue={one.text} />
+              <div className={`w-full ${one.ring}`}>
+                <ChatBar inColumn onSend={send} defaultValue={one.text} />
+              </div>
             </Glass>
           </Cell>
         ))}
@@ -175,6 +186,21 @@ export const AMicrophoneToStartACall: Story = {
             onSend={send}
             defaultValue="Add milk to the list"
           />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const TheSendIcon: Story = {
+  name: "The send icon",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Arrow with a stem" width={300}>
+          <div className={`w-full ${focused}`}>
+            <ChatBar onSend={send} defaultValue="Add milk" />
+          </div>
         </Cell>
       </Cells>
     </Backdrop>
