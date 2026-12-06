@@ -1,12 +1,25 @@
-import { Alarm } from "@heem/assets/icons";
-import { Children, type HTMLAttributes, type ReactNode } from "react";
+import { Alarm, ArrowRight, Check } from "@heem/assets/icons";
+import {
+  Children,
+  type HTMLAttributes,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Dot } from "../../../core/badge/Badge";
 import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon, IconBox } from "../../../core/icon/Icon";
 import { EmptyLine, Label } from "../../../core/label/Label";
+import {
+  MenuHeading,
+  MenuItem,
+  MenuPopup,
+  type MenuCloseReason,
+} from "../../../core/menu/Menu";
 import { List, Row, type RowProps, RowTime } from "../../../core/row/Row";
-import { cx } from "../../../core/shared/hooks";
+import { cx, useControlled } from "../../../core/shared/hooks";
 import { Glass } from "../../../core/surface/Surface";
 import { needYouLabel } from "./count";
 
@@ -170,24 +183,231 @@ export function NotificationListQuiet({
   );
 }
 
+/** The three sections an item can be moved between. */
+export type NotificationSectionName = "attention" | "working" | "settled";
+
+const sectionNames: [NotificationSectionName, string][] = [
+  ["attention", "Needs attention"],
+  ["working", "Being worked on"],
+  ["settled", "Settled"],
+];
+
+/** Which menu of an item is open: none, its own, or its own and Move to. */
+export type NotificationItemMenu = "closed" | "item" | "move";
+
 export type NotificationItemProps = Omit<RowProps, "float" | "fresh"> & {
   /** A new notification: the soft accent and the chip "New" at the end. */
   fresh?: boolean;
   /** From 600 up the items are plain cards on a plain page; on a narrow screen glass. */
   plain?: boolean;
+  /** Snooze until later: the menu item and Ctrl L (until tomorrow morning). */
+  onSnooze?: () => void;
+  /** Mark as settled: the menu item and Ctrl D. */
+  onSettle?: () => void;
+  /** Move to one of the three sections, from the menu. */
+  onMoveTo?: (section: NotificationSectionName) => void;
+  /** The section the item is in: it is in bold in the Move to menu. */
+  section?: NotificationSectionName;
+  /** The menu that is open. Held by a touch, right-clicked, or Shift F10 opens it. */
+  menu?: NotificationItemMenu;
+  defaultMenu?: NotificationItemMenu;
+  onMenuChange?: (menu: NotificationItemMenu) => void;
 };
+
+/** How long a touch is held before the menu opens, in milliseconds. */
+const holdTime = 500;
+/** How far a held touch may drift, in pixels. */
+const holdDrift = 10;
 
 /**
  * One item of the list: the core card row. A snoozed or settled item is
  * `dimmed`. Its end is a time, a Stop or Pause button or the answer buttons.
+ * With `onSnooze`, `onSettle` or `onMoveTo` it also has the menu for moving it
+ * by hand (a held touch or a right-click) and the keys Ctrl D and Ctrl L.
  */
 export function NotificationItem({
+  onSnooze,
+  onSettle,
+  onMoveTo,
+  section,
+  menu,
+  defaultMenu,
+  onMenuChange,
+  ...row
+}: NotificationItemProps) {
+  const [open, setOpen] = useControlled(
+    menu,
+    defaultMenu ?? "closed",
+    onMenuChange,
+  );
+  const holder = useRef<HTMLDivElement>(null);
+  const hold = useRef({ timer: 0, x: 0, y: 0, fired: false });
+  const [byKeyboard, setByKeyboard] = useState(false);
+  // Choosing Move to closes the menu it is in; the second menu must stay.
+  const moving = useRef(false);
+  const acts = Boolean(onSnooze || onSettle || onMoveTo);
+
+  useEffect(() => () => window.clearTimeout(hold.current.timer), []);
+
+  if (!acts) return <ItemRow {...row} />;
+
+  const close = (reason: MenuCloseReason) => {
+    if (reason === "select" && moving.current) {
+      moving.current = false;
+      return;
+    }
+    setOpen("closed");
+    if (reason !== "outside") {
+      holder.current?.querySelector<HTMLElement>("button")?.focus();
+    }
+  };
+  const inMenu = (target: EventTarget) =>
+    (target as HTMLElement).closest("[data-item-menu]") !== null;
+  const show = (keyboard: boolean) => {
+    setByKeyboard(keyboard);
+    setOpen("item");
+  };
+  const stopHold = () => window.clearTimeout(hold.current.timer);
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the row inside holds the real button; this takes its right-click, hold and keys
+    <div
+      ref={holder}
+      className="relative"
+      onContextMenu={(event) => {
+        if (inMenu(event.target)) return;
+        event.preventDefault();
+        show(false);
+      }}
+      onPointerDown={(event) => {
+        if (event.pointerType !== "touch" || inMenu(event.target)) return;
+        hold.current.x = event.clientX;
+        hold.current.y = event.clientY;
+        stopHold();
+        hold.current.timer = window.setTimeout(() => {
+          hold.current.fired = true;
+          show(false);
+        }, holdTime);
+      }}
+      onPointerMove={(event) => {
+        if (
+          Math.hypot(
+            event.clientX - hold.current.x,
+            event.clientY - hold.current.y,
+          ) > holdDrift
+        ) {
+          stopHold();
+        }
+      }}
+      onPointerUp={stopHold}
+      onPointerCancel={stopHold}
+      onClickCapture={(event) => {
+        if (inMenu(event.target)) return;
+        // The touch that held the row, or a press while a menu is open, is not a tap.
+        if (hold.current.fired || open !== "closed") {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!hold.current.fired) setOpen("closed");
+          hold.current.fired = false;
+        }
+      }}
+      onKeyDown={(event) => {
+        if (inMenu(event.target)) return;
+        if (
+          event.key === "ContextMenu" ||
+          (event.shiftKey && event.key === "F10")
+        ) {
+          event.preventDefault();
+          show(true);
+        } else if (event.ctrlKey && !event.altKey && !event.metaKey) {
+          const key = event.key.toLowerCase();
+          if (key === "d" && onSettle) {
+            event.preventDefault();
+            onSettle();
+          } else if (key === "l" && onSnooze) {
+            event.preventDefault();
+            onSnooze();
+          }
+        }
+      }}
+    >
+      <ItemRow {...row} selected={row.selected || open !== "closed"} />
+      <MenuPopup
+        open={open !== "closed"}
+        anchorRef={holder}
+        onClose={close}
+        align="end"
+        label="Item"
+        autoFocus={byKeyboard ? "item" : "list"}
+        data-item-menu=""
+        className="w-[220px]"
+        style={{ right: "var(--s-6)" }}
+      >
+        {onSnooze ? (
+          <MenuItem icon={<Icon icon={Alarm} small />} onSelect={onSnooze}>
+            Snooze until later
+          </MenuItem>
+        ) : null}
+        {onSettle ? (
+          <MenuItem icon={<Icon icon={Check} small />} onSelect={onSettle}>
+            Mark as settled
+          </MenuItem>
+        ) : null}
+        {onMoveTo ? (
+          <MenuItem
+            icon={<Icon icon={ArrowRight} small />}
+            onSelect={() => {
+              moving.current = true;
+              setOpen("move");
+            }}
+          >
+            Move to…
+          </MenuItem>
+        ) : null}
+      </MenuPopup>
+      <MenuPopup
+        open={open === "move" && Boolean(onMoveTo)}
+        anchorRef={holder}
+        onClose={close}
+        align="end"
+        label="Move to"
+        autoFocus={byKeyboard ? "item" : "list"}
+        data-item-menu=""
+        className="w-[200px]"
+        style={{ right: "calc(var(--s-16) * -3 - var(--s-4))" }}
+      >
+        <MenuHeading>Move to</MenuHeading>
+        {sectionNames.map(([name, label]) => (
+          <MenuItem
+            key={name}
+            aria-current={section === name || undefined}
+            className={section === name ? "[font-weight:600]!" : undefined}
+            onSelect={() => onMoveTo?.(name)}
+          >
+            {label}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </div>
+  );
+}
+
+function ItemRow({
   fresh,
   plain,
   end,
   className,
   ...rest
-}: NotificationItemProps) {
+}: Omit<
+  NotificationItemProps,
+  | "onSnooze"
+  | "onSettle"
+  | "onMoveTo"
+  | "section"
+  | "menu"
+  | "defaultMenu"
+  | "onMenuChange"
+>) {
   const ends = fresh ? (
     <>
       {end}
@@ -240,8 +460,8 @@ export type RefusedChangeProps = Omit<
 > & {
   /** The kind of the change, as an icon. */
   icon: ReactNode;
-  /** What was not changed, such as "Milk". */
-  thing: string;
+  /** The name of the record that was not changed, such as "Milk". */
+  recordName: string;
   /** Who changed it first, such as "Sam". */
   person: string;
   time?: ReactNode;
@@ -258,7 +478,7 @@ export type RefusedChangeProps = Omit<
 /** A refused change: a large card in Needs attention that shows both values and two buttons. */
 export function RefusedChange({
   icon,
-  thing,
+  recordName,
   person,
   time,
   yours,
@@ -274,7 +494,7 @@ export function RefusedChange({
       <div className="flex min-w-[0] items-center gap-2">
         <span className="flex flex-none text-text-2">{icon}</span>
         <span className="type-body-strong min-w-[0] flex-1 truncate">
-          {thing} was not changed
+          {recordName} was not changed
         </span>
         {time ? <RowTime className="flex-none">{time}</RowTime> : null}
       </div>
