@@ -13,10 +13,10 @@ import { Chip } from "../../../core/chip/Chip";
 import { Icon, IconBox } from "../../../core/icon/Icon";
 import { EmptyLine, Label } from "../../../core/label/Label";
 import {
+  type MenuCloseReason,
   MenuHeading,
   MenuItem,
   MenuPopup,
-  type MenuCloseReason,
 } from "../../../core/menu/Menu";
 import { List, Row, type RowProps, RowTime } from "../../../core/row/Row";
 import { cx, useControlled } from "../../../core/shared/hooks";
