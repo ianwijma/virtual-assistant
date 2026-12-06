@@ -14,6 +14,7 @@ import { List, Row } from "../../../core/row/Row";
 import { cx, useControlled } from "../../../core/shared/hooks";
 import { Surface } from "../../../core/surface/Surface";
 import { SettingsGroupHeading } from "../settings-group/SettingsGroup";
+import { confirmationKey, shownTyped, type TypedClaim } from "./typed-claim";
 import { checkDangerWord } from "./word";
 
 export type DangerActionStatus = "working" | "done";
@@ -226,12 +227,10 @@ export function DangerSection({
   }, [open]);
 
   const openAction = (id: string) => {
-    setWords("");
     focusTarget.current = { field: true };
     setOpen(id);
   };
   const keep = (id: string) => {
-    setWords("");
     focusTarget.current = { row: id };
     setOpen(null);
   };
@@ -240,15 +239,28 @@ export function DangerSection({
   // While one works the others stay at rest and cannot be opened.
   const working = actions.find((action) => action.status === "working");
   const activeId = working ? working.id : open;
+  const activeKey = confirmationKey(
+    actions.find((action) => action.id === activeId),
+  );
 
-  // The words belong to the action they were typed for. When the open action
-  // is changed from outside, fresh input is needed: nothing typed carries over.
-  const [wordsOwner, setWordsOwner] = useState<string | null>(activeId);
-  const wordsAreStale = wordsOwner !== activeId;
-  const shownWords = wordsAreStale ? "" : words;
+  // The words count only for the confirmation they were typed for, here.
+  // Whenever it changes (another action, closed, a new word) the claim starts
+  // empty, so words left over, or a parent that is late to catch up, never
+  // make the danger button work. With `typed` given, a parent that changes
+  // what is typed (such as capitals) leaves the field empty.
+  const [claim, setClaim] = useState<TypedClaim>(() => ({
+    key: activeKey,
+    text: words,
+  }));
+  if (claim.key !== activeKey) setClaim({ key: activeKey, text: "" });
+  const shownWords = shownTyped(claim, activeKey, words);
+  // The owner of the words hears that nothing carries over.
+  const lastKey = useRef(activeKey);
   useEffect(() => {
-    if (wordsAreStale && words !== "") setWords("");
-  }, [wordsAreStale, words, setWords]);
+    if (lastKey.current === activeKey) return;
+    lastKey.current = activeKey;
+    if (words !== "") setWords("");
+  }, [activeKey, words, setWords]);
 
   const blocks: Block[] = [];
   for (const action of actions) {
@@ -321,7 +333,7 @@ export function DangerSection({
               action={block.action}
               typed={shownWords}
               onTypedChange={(next) => {
-                setWordsOwner(activeId);
+                setClaim({ key: activeKey, text: next });
                 setWords(next);
               }}
               onKeep={() => keep(block.action.id)}
