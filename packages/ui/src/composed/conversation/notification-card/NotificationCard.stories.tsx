@@ -10,6 +10,7 @@ import {
   Timer,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { List, Row, RowTime } from "../../../core/row/Row";
@@ -274,7 +275,7 @@ export const NarrowForm: Story = {
             leading={<Icon icon={Timer} />}
             title="Pasta"
             description="Ends at 18:40"
-            end={<RowTime>18:40</RowTime>}
+            end={<Button size="small">Pause</Button>}
           />
           <Row
             float

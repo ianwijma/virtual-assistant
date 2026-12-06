@@ -44,7 +44,6 @@ const pseudo = {
 };
 
 const open = () => {};
-
 // A plain page (wide) holds plain cards; a narrow screen floats glass cards over the backdrop.
 function Page({
   wide,
@@ -66,13 +65,31 @@ function Page({
   );
 }
 
-const asks = (plain?: boolean, fresh?: boolean) => (
+// A glass column on the backdrop, as the page draws it: the cards inside are plain or glass.
+function Column({ width, children }: { width: number; children: ReactNode }) {
+  return (
+    <Glass
+      className="flex flex-col gap-2 rounded-xl p-3"
+      style={{ width, maxWidth: "100%" }}
+    >
+      {children}
+    </Glass>
+  );
+}
+
+// The soft accent of a new item is always there; the chip "New" only when `chip` is set.
+const asks = (
+  plain?: boolean,
+  chip?: boolean,
+  title = "Add milk to the shopping list?",
+) => (
   <NotificationItem
     plain={plain}
-    fresh={fresh}
+    fresh
+    chip={chip === true}
     onClick={open}
     leading={<Icon icon={Sparkle} />}
-    title="Add milk to the shopping list?"
+    title={title}
     description="Juno asks"
     end={
       <>
@@ -129,7 +146,7 @@ const shopping = (plain?: boolean) => (
   />
 );
 
-const settled = (plain?: boolean) => (
+const settled = (plain?: boolean, short?: boolean) => (
   <NotificationSection title="Settled" byDay>
     <NotificationDay label="Today">
       <NotificationItem
@@ -171,24 +188,26 @@ const settled = (plain?: boolean) => (
         end={<RowTime>13:05</RowTime>}
       />
     </NotificationDay>
-    <NotificationDay label="Friday 27 November">
-      <NotificationItem
-        plain={plain}
-        dimmed
-        onClick={open}
-        leading={<Icon icon={Bell} />}
-        title="Water the plants"
-        description="Reminder, 17:00"
-        end={<RowTime>17:01</RowTime>}
-      />
-    </NotificationDay>
+    {short ? null : (
+      <NotificationDay label="Friday 27 November">
+        <NotificationItem
+          plain={plain}
+          dimmed
+          onClick={open}
+          leading={<Icon icon={Bell} />}
+          title="Water the plants"
+          description="Reminder, 17:00"
+          end={<RowTime>17:01</RowTime>}
+        />
+      </NotificationDay>
+    )}
   </NotificationSection>
 );
 
-const sections = (plain?: boolean) => (
+const sections = (plain?: boolean, askTitle?: string) => (
   <NotificationList wide={plain}>
     <NotificationSection title="Needs attention" attention>
-      {asks(plain)}
+      {asks(plain, false, askTitle)}
       {bin(plain)}
       {email(plain)}
     </NotificationSection>
@@ -220,42 +239,34 @@ export const TheThreeSectionsWide: Story = {
   name: "The three sections, wide",
   render: () => (
     <div className="compact">
-      <Page wide width={560}>
-        <NotificationListHead
-          icon={<Icon icon={House} />}
-          title="Overview"
-          count={3}
-          sentence="Questions, reminders and what is running."
-        />
-        {sections(true)}
-      </Page>
+      <Backdrop className="rounded-xl p-4">
+        <Surface
+          className="overflow-hidden p-4"
+          style={{ width: 600, height: 830 }}
+        >
+          <NotificationListHead
+            icon={<Icon icon={House} />}
+            title="Overview"
+            count={3}
+            sentence="Questions, reminders and what is running."
+          />
+          {sections(true)}
+        </Surface>
+      </Backdrop>
     </div>
   ),
 };
 
 export const TheThreeSectionsNarrow: Story = {
   name: "The three sections, narrow: the Overview",
-  render: () => (
-    <Page width={320}>
-      <NotificationList>
-        <NotificationSection title="Needs attention" attention>
-          {asks()}
-          {bin()}
-        </NotificationSection>
-        <NotificationSection title="Being worked on">
-          {pasta()}
-        </NotificationSection>
-        {settled()}
-      </NotificationList>
-    </Page>
-  ),
+  render: () => <Page width={320}>{sections(false, "Add milk?")}</Page>,
 };
 
 export const EachKindOfItem: Story = {
   name: "Each kind of item",
   render: () => (
     <Backdrop className="rounded-xl p-6">
-      <Glass className="rounded-xl p-3" style={{ width: 440 }}>
+      <Column width={440}>
         <NotificationList>
           {asks(true)}
           {pasta(true)}
@@ -263,117 +274,128 @@ export const EachKindOfItem: Story = {
           {email(true)}
           {shopping(true)}
         </NotificationList>
-      </Glass>
+      </Column>
     </Backdrop>
   ),
 };
 
 export const Snoozed: Story = {
   render: () => (
-    <Cells align="top">
-      <Cell caption="While snoozed: dimmed, in Being worked on">
-        <Page wide width={400}>
-          <NotificationList>
-            <NotificationItem
-              plain
-              dimmed
-              onClick={open}
-              leading={<Icon icon={Bell} />}
-              title="Call the dentist"
-              description={<SnoozedLine kind="Reminder" until="8:00" />}
-              end={<RowTime>8:00</RowTime>}
-            />
-            <NotificationItem
-              plain
-              dimmed
-              onClick={open}
-              leading={<Icon icon={Envelope} />}
-              title="Tickets for Friday"
-              description={<SnoozedLine kind="Email" until="8:00" />}
-              end={<RowTime>8:00</RowTime>}
-            />
-            <NotificationItem
-              plain
-              dimmed
-              onClick={open}
-              leading={<Icon icon={Sparkle} />}
-              title="Move the dentist to Monday?"
-              description={<SnoozedLine kind="Question" until="8:00" />}
-              end={<RowTime>8:00</RowTime>}
-            />
-          </NotificationList>
-        </Page>
-      </Cell>
-      <Cell caption="Back at 8:00: in Needs attention">
-        <Page wide width={400}>
-          <NotificationItem
-            plain
-            onClick={open}
-            leading={<Icon icon={Bell} />}
-            title="Call the dentist"
-            description="Reminder, 08:00"
-            end={<RowTime>now</RowTime>}
-          />
-        </Page>
-      </Cell>
-    </Cells>
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="While snoozed: dimmed, in Being worked on">
+          <Column width={400}>
+            <NotificationList>
+              <NotificationItem
+                plain
+                dimmed
+                onClick={open}
+                leading={<Icon icon={Bell} />}
+                title="Call the dentist"
+                description={<SnoozedLine kind="Reminder" until="8:00" />}
+                end={<RowTime>8:00</RowTime>}
+              />
+              <NotificationItem
+                plain
+                dimmed
+                onClick={open}
+                leading={<Icon icon={Envelope} />}
+                title="Tickets for Friday"
+                description={<SnoozedLine kind="Email" until="8:00" />}
+                end={<RowTime>8:00</RowTime>}
+              />
+              <NotificationItem
+                plain
+                dimmed
+                onClick={open}
+                leading={<Icon icon={Sparkle} />}
+                title="Move the dentist to Monday?"
+                description={<SnoozedLine kind="Question" until="8:00" />}
+                end={<RowTime>8:00</RowTime>}
+              />
+            </NotificationList>
+          </Column>
+        </Cell>
+        <Cell caption="Back at 8:00: in Needs attention">
+          <Column width={400}>
+            <NotificationList>
+              <NotificationItem
+                plain
+                fresh
+                chip={false}
+                onClick={open}
+                leading={<Icon icon={Bell} />}
+                title="Call the dentist"
+                description="Reminder, 08:00"
+                end={<RowTime>now</RowTime>}
+              />
+            </NotificationList>
+          </Column>
+        </Cell>
+      </Cells>
+    </Backdrop>
   ),
 };
 
 export const WaitingToSend: Story = {
   name: "Waiting to send",
   render: () => (
-    <Page wide width={400}>
-      <NotificationSection title="Being worked on">
-        <NotificationItem
-          plain
-          onClick={open}
-          leading={<Icon icon={ListChecks} />}
-          title="Milk"
-          description={<WaitingToSendMark />}
-          end={<RowTime>now</RowTime>}
-        />
-      </NotificationSection>
-    </Page>
+    <Backdrop className="rounded-xl p-6">
+      <Column width={400}>
+        <NotificationList>
+          <NotificationItem
+            plain
+            onClick={open}
+            leading={<Icon icon={ListChecks} />}
+            title="Shopping list"
+            description={<WaitingToSendMark />}
+            end={<RowTime>now</RowTime>}
+          />
+          {pasta(true)}
+        </NotificationList>
+      </Column>
+    </Backdrop>
   ),
 };
 
 export const SettledADayLabel: Story = {
   name: "Settled, a label for each day",
   render: () => (
-    <Cells align="top">
-      <Cell caption="Wide, plain cards">
-        <Page wide width={440}>
-          {settled(true)}
-        </Page>
-      </Cell>
-      <Cell caption="Narrow, glass cards">
-        <Page width={300}>{settled()}</Page>
-      </Cell>
-    </Cells>
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Wide, plain cards">
+          <Column width={440}>{settled(true)}</Column>
+        </Cell>
+        <Cell caption="Narrow, glass cards">
+          <Column width={300}>{settled(false, true)}</Column>
+        </Cell>
+      </Cells>
+    </Backdrop>
   ),
 };
 
 export const AnEmptySectionAndAllEmpty: Story = {
   name: "An empty section, and all empty",
   render: () => (
-    <Cells align="top">
-      <Cell caption="One section empty">
-        <Page wide width={440}>
-          <NotificationList>
-            <NotificationSection title="Needs attention" attention />
-            <NotificationSection title="Being worked on">
-              {pasta(true)}
-            </NotificationSection>
-          </NotificationList>
-        </Page>
-      </Cell>
-      <Cell caption="All empty">
-        <Surface className="flex h-[240px] w-[360px] max-w-full flex-col">
-          <NotificationListQuiet />
-        </Surface>
-      </Cell>
-    </Cells>
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="One section empty">
+          <Column width={440}>
+            <NotificationList>
+              <NotificationSection title="Needs attention" attention />
+              <NotificationSection title="Being worked on">
+                {pasta(true)}
+              </NotificationSection>
+            </NotificationList>
+          </Column>
+        </Cell>
+        <Cell caption="All empty">
+          <Glass className="flex h-[200px] w-[440px] max-w-full flex-col rounded-xl p-3">
+            <NotificationListQuiet />
+          </Glass>
+        </Cell>
+      </Cells>
+    </Backdrop>
   ),
 };
 
@@ -446,6 +468,8 @@ export const Keyboard: Story = {
           <NotificationList>
             <NotificationItem
               plain
+              fresh
+              chip={false}
               className="outline-solid outline-accent outline-focus outline-offset-[-2px]"
               onSettle={open}
               onSnooze={open}
@@ -467,8 +491,8 @@ export const Keyboard: Story = {
           </NotificationList>
           <Hints className="px-[0]">
             <Hint keys="Enter">opens</Hint>
-            <Hint keys={["Ctrl", "D"]}>settles</Hint>
-            <Hint keys={["Ctrl", "L"]}>later</Hint>
+            <Hint keys="Ctrl D">settles</Hint>
+            <Hint keys="Ctrl L">later</Hint>
           </Hints>
         </Glass>
       </Backdrop>
@@ -541,8 +565,8 @@ function AtWork() {
         {doing(`Last: ${last}`)}
         <Hints className="px-[0]">
           <Hint keys="Enter">opens</Hint>
-          <Hint keys={["Ctrl", "D"]}>settles</Hint>
-          <Hint keys={["Ctrl", "L"]}>later</Hint>
+          <Hint keys="Ctrl D">settles</Hint>
+          <Hint keys="Ctrl L">later</Hint>
         </Hints>
       </div>
     </Backdrop>
@@ -557,98 +581,109 @@ export const TheMenuAndKeysAtWork: Story = {
 export const ARefusedChange: Story = {
   name: "A refused change",
   render: () => (
-    <Cells align="top">
-      <Cell caption="Wide, plain">
-        <Page wide width={400}>
-          <NotificationSection title="Needs attention" attention>
-            <RefusedChange
-              plain
-              icon={<Icon icon={ListChecks} />}
-              recordName="Milk"
-              person="Sam"
-              time="2 m"
-              yours="2 litres"
-              stands="1 litre"
-            />
-            {asks(true)}
-          </NotificationSection>
-        </Page>
-      </Cell>
-      <Cell caption="Narrow, glass">
-        <Page width={320}>
-          <NotificationSection title="Needs attention" attention>
-            <RefusedChange
-              icon={<Icon icon={ListChecks} />}
-              recordName="Milk"
-              person="Sam"
-              time="2 m"
-              yours="2 litres"
-              stands="1 litre"
-            />
-          </NotificationSection>
-        </Page>
-      </Cell>
-    </Cells>
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Wide, plain">
+          <Column width={400}>
+            <NotificationSection title="Needs attention" attention>
+              <RefusedChange
+                plain
+                icon={<Icon icon={ListChecks} />}
+                recordName="Milk"
+                person="Sam"
+                time="2 m"
+                yours="2 litres"
+                stands="1 litre"
+              />
+              {asks(true)}
+            </NotificationSection>
+          </Column>
+        </Cell>
+        <Cell caption="Narrow, glass">
+          <div style={{ width: 300 }}>
+            <NotificationSection title="Needs attention" attention>
+              <RefusedChange
+                icon={<Icon icon={ListChecks} />}
+                recordName="Milk"
+                person="Sam"
+                time="2 m"
+                yours="2 litres"
+                stands="1 litre"
+              />
+            </NotificationSection>
+          </div>
+        </Cell>
+      </Cells>
+    </Backdrop>
   ),
 };
 
 export const TheHeadOfTheList: Story = {
   name: "The head of the list on a wide screen",
   render: () => (
-    <Cells align="top">
-      <Cell caption="Three need you">
-        <div className="compact">
-          <Surface className="w-[560px] max-w-full p-4">
-            <NotificationListHead
-              icon={<Icon icon={House} />}
-              title="Overview"
-              count={3}
-              sentence="Questions, reminders and what is running."
-            />
-          </Surface>
-        </div>
-      </Cell>
-      <Cell caption="Nothing needs you: no chip">
-        <div className="compact">
-          <Surface className="w-[560px] max-w-full p-4">
-            <NotificationListHead
-              icon={<Icon icon={House} />}
-              title="Overview"
-              sentence="Questions, reminders and what is running."
-            />
-          </Surface>
-        </div>
-      </Cell>
-    </Cells>
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Three need you">
+          <div className="compact">
+            <Surface className="w-[560px] max-w-full p-4">
+              <NotificationListHead
+                icon={<Icon icon={House} />}
+                title="Overview"
+                count={3}
+                sentence="Questions, reminders and what is running."
+              />
+            </Surface>
+          </div>
+        </Cell>
+        <Cell caption="Nothing needs you: no chip">
+          <div className="compact">
+            <Surface className="w-[560px] max-w-full p-4">
+              <NotificationListHead
+                icon={<Icon icon={House} />}
+                title="Overview"
+                sentence="Questions, reminders and what is running."
+              />
+            </Surface>
+          </div>
+        </Cell>
+      </Cells>
+    </Backdrop>
   ),
 };
 
 export const RoomyAndCompact: Story = {
   name: "Roomy and compact",
-  render: () => (
-    <Cells align="top">
-      <Cell caption="Roomy">
-        <Page wide width={420}>
-          <NotificationList>
-            {asks(true)}
-            {pasta(true)}
-            {bin(true)}
-          </NotificationList>
-        </Page>
-      </Cell>
-      <Cell caption="Compact">
-        <div className="compact">
-          <Page wide width={420}>
-            <NotificationList>
-              {asks(true)}
-              {pasta(true)}
-              {bin(true)}
-            </NotificationList>
-          </Page>
-        </div>
-      </Cell>
-    </Cells>
-  ),
+  render: () => {
+    const rows = (
+      <NotificationList>
+        {asks(true)}
+        {pasta(true)}
+        <NotificationItem
+          plain
+          dimmed
+          onClick={open}
+          leading={<Icon icon={Bell} />}
+          title="Call the dentist"
+          description={<SnoozedLine kind="Reminder" until="8:00" />}
+          end={<RowTime>8:00</RowTime>}
+        />
+      </NotificationList>
+    );
+    return (
+      <Backdrop className="rounded-xl p-6">
+        <Cells align="top">
+          <Cell caption="Roomy">
+            <Column width={480}>{rows}</Column>
+          </Cell>
+          <Cell caption="Compact">
+            <div className="compact">
+              <Column width={480}>{rows}</Column>
+            </div>
+          </Cell>
+        </Cells>
+      </Backdrop>
+    );
+  },
 };
 
 export const InUse: Story = {
@@ -697,7 +732,9 @@ export const Overview: Story = {
             {asks(true)}
           </NotificationSection>
           <NotificationSection title="Being worked on" />
-          <NotificationDay label="Today">{bin(true)}</NotificationDay>
+          <NotificationSection title="Settled" byDay>
+            <NotificationDay label="Today">{bin(true)}</NotificationDay>
+          </NotificationSection>
         </NotificationList>
       </Glass>
     </StoryGrid>
