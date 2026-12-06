@@ -55,9 +55,23 @@ export function StandInTabBar() {
  * Stories only: a stand-in for the sheet of a call, low on the screen above
  * the buttons. It fills its positioned screen: the dim layer, then the sheet.
  */
-export function StandInCallSheet() {
+export function StandInCallSheet({
+  centered,
+  time = "04:32",
+}: {
+  /** In the middle of the screen, as over the idle screen; else low, above the call buttons. */
+  centered?: boolean;
+  time?: string;
+}) {
   return (
-    <div className="absolute top-[0] right-[0] bottom-[0] left-[0] z-[20] flex items-end justify-center p-3 pb-[calc(var(--s-16)+var(--s-12))]">
+    <div
+      className={cx(
+        "absolute top-[0] right-[0] bottom-[0] left-[0] z-[20] flex justify-center p-3",
+        centered
+          ? "items-center"
+          : "items-end pb-[calc(var(--s-16)+var(--s-12))]",
+      )}
+    >
       <div className="absolute top-[0] right-[0] bottom-[0] left-[0] bg-[color-mix(in_srgb,var(--bg)_55%,transparent)] backdrop-blur-[calc(var(--s-1)*.75)]" />
       <Glass
         thick
@@ -77,7 +91,7 @@ export function StandInCallSheet() {
           <span className="type-body-strong">Pasta</span>
         </div>
         <div className="type-display [font-variant-numeric:tabular-nums]">
-          04:32
+          {time}
         </div>
         <div className="flex gap-2 [&>button]:min-w-[0] [&>button]:px-2!">
           <Button>Pause</Button>

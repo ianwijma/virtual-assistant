@@ -7,9 +7,11 @@ import {
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { Character } from "../../../core/avatar/Avatar";
 import { Icon } from "../../../core/icon/Icon";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, Wallpaper } from "../../../core/story/stories";
+import { StandInCallSheet } from "../conversation/StandInCard";
 import {
   type GlanceBarProps,
   IdleShelf,
@@ -264,10 +266,13 @@ function IdleScreen({
   room,
   zoom,
   figure,
+  sheet,
 }: {
   room: RoomLight;
   zoom: number;
   figure?: boolean;
+  /** A bar was touched: its sheet is open over the dimmed screen. */
+  sheet?: boolean;
 }) {
   const night = room === "night" || room === "dark";
   return (
@@ -301,23 +306,24 @@ function IdleScreen({
       </div>
       {figure ? (
         <div
-          className="rounded-full bg-accent"
           style={{
             position: "absolute",
-            bottom: 160,
+            bottom: 96,
             left: "var(--s-6)",
-            width: 192,
-            height: 192,
-            opacity: 0.8,
           }}
-        />
+        >
+          <Character size={192} />
+        </div>
       ) : null}
       <Docked
         room={room}
         assistants={dots(3)}
         activeAssistant={0}
-        bars={allBars}
+        bars={
+          sheet ? [{ ...pasta, lifted: true }, approval, shopping] : allBars
+        }
       />
+      {sheet ? <StandInCallSheet centered time="12:40" /> : null}
     </Wallpaper>
   );
 }
@@ -347,6 +353,30 @@ export const InTheIdleScreen: Story = {
   render: () => (
     <Cell caption="Stand-in clock and figure">
       <IdleScreen room="day" zoom={0.8} figure />
+    </Cell>
+  ),
+};
+
+export const ATouchOpensTheSheet: Story = {
+  name: "A touch opens the sheet",
+  render: () => (
+    <Cell caption="Stand-in clock and figure">
+      <IdleScreen room="day" zoom={0.8} figure sheet />
+    </Cell>
+  ),
+};
+
+export const TheShapeOfAGlanceBar: Story = {
+  name: "The shape of a glance bar",
+  render: () => (
+    <Cell caption="The card, compact and flat">
+      <Wallpaper className="rounded-lg p-4">
+        <IdleShelf
+          className="w-[560px]"
+          stand={false}
+          bars={[pasta, shopping]}
+        />
+      </Wallpaper>
     </Cell>
   ),
 };
