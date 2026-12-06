@@ -34,16 +34,22 @@ export type SettingsGroupProps = Omit<HTMLAttributes<HTMLElement>, "title"> & {
    * hairline between them. A group has no primary button: Save is in the save bar.
    */
   children?: ReactNode;
+  /** Set when the group sits inside glass: the box takes the control ground and its controls the glass grounds. */
+  onGlass?: boolean;
 };
+
+const boxClass =
+  "overflow-hidden [&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-line";
 
 /**
  * A section of setting lines: a heading, an optional sentence and a plain
- * surface that holds the lines. Inside glass the box has no ground of its own
- * and takes the control ground.
+ * surface that holds the lines. Inside glass (`onGlass`) the box has no
+ * surface mark and takes the control ground.
  */
 export function SettingsGroup({
   heading,
   sentence,
+  onGlass,
   className,
   children,
   ...rest
@@ -54,14 +60,23 @@ export function SettingsGroup({
       {...rest}
     >
       <SettingsGroupHeading heading={heading} sentence={sentence} />
-      <Surface
-        className={cx(
-          "overflow-hidden [&>*+*]:border-t [&>*+*]:border-solid [&>*+*]:border-line",
-          "in-[[data-glass]]:[background:var(--control)]",
-        )}
-      >
-        {children}
-      </Surface>
+      {onGlass ? (
+        // No data-surface here, so the controls take their glass grounds from the outer glass.
+        <div
+          className={cx(
+            boxClass,
+            "rounded-lg border border-solid border-line [background:var(--control)]",
+            // The core select and field have no glass ground of their own: the fields take the solid glass one.
+            "[&_button[aria-haspopup=listbox]]:bg-glass-solid!",
+            "[&_div:has(>input:not([readonly]):not([type=range]))]:bg-glass-solid!",
+            "[&_[role=radiogroup]]:bg-control-hover!",
+          )}
+        >
+          {children}
+        </div>
+      ) : (
+        <Surface className={boxClass}>{children}</Surface>
+      )}
     </section>
   );
 }

@@ -16,8 +16,26 @@ import { List, Row, RowChevron, RowValue } from "../../../core/row/Row";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Cell } from "../../../core/story/stories";
-import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Glass, Surface } from "../../../core/surface/Surface";
+import { Stage, Viewport } from "../story/Viewport";
+
+// This page puts the caption under the drawing (`.cap-under` after it).
+function Captioned({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-[0px] flex-col gap-[10px]">
+      {children}
+      <span className="text-[11px] leading-[14px] [font-weight:500] text-text-2">
+        {caption}
+      </span>
+    </div>
+  );
+}
 import { SaveBar, SaveDock, saveRoom } from "./SaveBar";
 
 const meta: Meta<typeof SaveBar> = {
@@ -26,9 +44,6 @@ const meta: Meta<typeof SaveBar> = {
 };
 export default meta;
 type Story = StoryObj<typeof SaveBar>;
-
-// The padding of a stage on the approved page.
-const stage = "rounded-[20px] px-[20px] pt-4 pb-[20px]";
 
 type SettingLine = {
   title: string;
@@ -127,6 +142,8 @@ function TabStandIn() {
 
 type SliceProps = {
   narrow?: boolean;
+  /** The whole width of the page, the column still 520 wide. */
+  full?: boolean;
   /** The shorter narrow slice of the saving page. */
   short?: boolean;
   lines: SettingLine[];
@@ -137,17 +154,28 @@ type SliceProps = {
 };
 
 // A slice of a screen: settings that scroll under the bar.
-function Slice({ narrow, short, lines, shift = 0, tabs, bar }: SliceProps) {
+function Slice({
+  narrow,
+  full,
+  short,
+  lines,
+  shift = 0,
+  tabs,
+  bar,
+}: SliceProps) {
   const style = {
     marginTop: shift,
     ...(tabs ? { "--save-tabs": "72px" } : {}),
   } as CSSProperties;
   return (
     <Viewport
-      width={narrow ? 300 : 520}
-      height={narrow ? (short ? 270 : 420) : 250}
+      width={narrow ? 300 : full ? "100%" : 520}
+      height={narrow ? (short ? 270 : 420) : full ? 300 : 250}
     >
-      <div className={cx("px-3 pt-3", bar && saveRoom)} style={style}>
+      <div
+        className={cx("px-3 pt-3", full && "max-w-[520px]", bar && saveRoom)}
+        style={style}
+      >
         <Settings lines={lines} />
       </div>
       {tabs ? <TabStandIn /> : null}
@@ -188,7 +216,7 @@ function Hidden() {
   return (
     <div className="flex flex-col gap-4">
       <Captioned caption="Wide, no changes: no bar, no room kept for it">
-        <Slice lines={wideLines} />
+        <Slice full lines={wideLines} />
       </Captioned>
       <Captioned caption="Narrow, no changes: the tab bar alone">
         <Slice narrow lines={narrowLines} shift={-30} tabs />
@@ -222,20 +250,24 @@ function OnANarrowScreen() {
 function Saving() {
   return (
     <div className="flex flex-col gap-6">
-      <Bars>
-        <Cell caption="Saving">
-          <SaveBar changeCount={2} saving />
-        </Cell>
-      </Bars>
-      <Captioned caption="Saving on a narrow page with no tab bar">
-        <Slice
-          narrow
-          short
-          lines={narrowLines}
-          shift={-20}
-          bar={{ changeCount: 2, saving: true }}
-        />
-      </Captioned>
+      <Stage ground="bare">
+        <Bars>
+          <Cell caption="Saving">
+            <SaveBar changeCount={2} saving />
+          </Cell>
+        </Bars>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Saving on a narrow page with no tab bar">
+          <Slice
+            narrow
+            short
+            lines={narrowLines}
+            shift={-20}
+            bar={{ changeCount: 2, saving: true }}
+          />
+        </Captioned>
+      </Stage>
     </div>
   );
 }
@@ -265,35 +297,36 @@ function PressedAndFocused() {
 function WhileHomeCannotBeReached() {
   return (
     <div className="flex flex-col gap-6">
-      <Bars>
-        <Cell caption="Before Save, the bar says where the changes will be kept">
-          <SaveBar changeCount={2} offline />
-        </Cell>
-      </Bars>
-      <Captioned caption="After Save, home still out of reach. The bar has gone. The dot is replaced by the mark until the change is sent">
-        <Surface>
-          <Setting
-            title="Listen for the wake word"
-            description="Juno answers to “Hey Juno”."
-          >
-            <Toggle aria-label="Listen for the wake word" defaultChecked />
-          </Setting>
-          <Setting
-            title="Show timers on the idle screen"
-            description={
-              <span className="flex items-center gap-1">
-                <Icon icon={CloudSlash} small />
-                Waiting to send
-              </span>
-            }
-          >
-            <Toggle
-              aria-label="Show timers on the idle screen"
-              defaultChecked
-            />
-          </Setting>
-        </Surface>
-      </Captioned>
+      <Stage ground="bare">
+        <Bars>
+          <Cell caption="Before Save, the bar says where the changes will be kept">
+            <SaveBar changeCount={2} offline />
+          </Cell>
+        </Bars>
+      </Stage>
+      <Stage ground="plain">
+        <Setting
+          title="Listen for the wake word"
+          description="Juno answers to “Hey Juno”."
+        >
+          <Toggle aria-label="Listen for the wake word" defaultChecked />
+        </Setting>
+        <Setting
+          title="Show timers on the idle screen"
+          description={
+            <span className="flex items-center gap-1">
+              <Icon icon={CloudSlash} small />
+              Waiting to send
+            </span>
+          }
+        >
+          <Toggle aria-label="Show timers on the idle screen" defaultChecked />
+        </Setting>
+        <span className="type-label px-pad text-text-2">
+          The bar has gone. The dot is replaced by the mark until the change is
+          sent
+        </span>
+      </Stage>
     </div>
   );
 }
@@ -306,7 +339,7 @@ function WhereTheDotSits() {
     </span>
   );
   return (
-    <div className="flex flex-col gap-2">
+    <Stage ground="plain" className="gap-2">
       <Label>Display</Label>
       <List>
         <Row
@@ -329,7 +362,7 @@ function WhereTheDotSits() {
         The heading has no dot; the changed row has it after its title, and so
         does the row that leads to a page with a change inside
       </span>
-    </div>
+    </Stage>
   );
 }
 
@@ -339,12 +372,12 @@ function Density() {
   );
   return (
     <div className="flex flex-col gap-6">
-      <Backdrop className={stage}>
+      <Stage ground="bare">
         <Captioned caption="Roomy">{slice}</Captioned>
-      </Backdrop>
-      <Backdrop className={`compact ${stage}`}>
+      </Stage>
+      <Stage ground="bare" className="compact">
         <Captioned caption="Compact">{slice}</Captioned>
-      </Backdrop>
+      </Stage>
     </div>
   );
 }
@@ -352,26 +385,30 @@ function Density() {
 function WithoutBlur() {
   return (
     <div className="flex flex-col gap-6">
-      <Captioned caption="No blur">
-        <Slice
-          lines={wideLines}
-          shift={-30}
-          bar={{
-            changeCount: 2,
-            className: "backdrop-filter-none! bg-glass-flat!",
-          }}
-        />
-      </Captioned>
-      <Captioned caption="Solid, with a hairline">
-        <Slice
-          lines={wideLines}
-          shift={-30}
-          bar={{
-            changeCount: 2,
-            className: "backdrop-filter-none! border-line! bg-glass-solid!",
-          }}
-        />
-      </Captioned>
+      <Stage ground="bare">
+        <Captioned caption="No blur">
+          <Slice
+            lines={wideLines}
+            shift={-30}
+            bar={{
+              changeCount: 2,
+              className: "backdrop-filter-none! bg-glass-flat!",
+            }}
+          />
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Solid, with a hairline">
+          <Slice
+            lines={wideLines}
+            shift={-30}
+            bar={{
+              changeCount: 2,
+              className: "backdrop-filter-none! border-line! bg-glass-solid!",
+            }}
+          />
+        </Captioned>
+      </Stage>
     </div>
   );
 }
@@ -393,15 +430,24 @@ const sections: { name: string; body: ReactNode; own?: boolean }[] = [
   { name: "Hidden", body: <Hidden /> },
   { name: "On a wide settings page", body: <OnAWidePage /> },
   { name: "On a narrow screen", body: <OnANarrowScreen /> },
-  { name: "Saving", body: <Saving /> },
+  { name: "Saving", body: <Saving />, own: true },
   { name: "Pressed and focused", body: <PressedAndFocused /> },
-  { name: "While home cannot be reached", body: <WhileHomeCannotBeReached /> },
+  {
+    name: "While home cannot be reached",
+    body: <WhileHomeCannotBeReached />,
+    own: true,
+  },
   {
     name: "Where the dot sits on a row with a value and on a heading",
     body: <WhereTheDotSits />,
+    own: true,
   },
   { name: "Roomy and compact", body: <Density />, own: true },
-  { name: "Where glass cannot be blurred", body: <WithoutBlur /> },
+  {
+    name: "Where glass cannot be blurred",
+    body: <WithoutBlur />,
+    own: true,
+  },
 ];
 
 function story(name: string): Story {
@@ -414,7 +460,7 @@ function story(name: string): Story {
       section.own ? (
         <div>{section.body}</div>
       ) : (
-        <Backdrop className={stage}>{section.body}</Backdrop>
+        <Stage ground="bare">{section.body}</Stage>
       ),
   };
 }
@@ -430,7 +476,7 @@ export const WholePage: Story = {
           {section.own ? (
             section.body
           ) : (
-            <Backdrop className={stage}>{section.body}</Backdrop>
+            <Stage ground="bare">{section.body}</Stage>
           )}
         </section>
       ))}

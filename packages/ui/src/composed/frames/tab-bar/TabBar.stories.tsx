@@ -1,18 +1,44 @@
 import {
+  Bell,
   ChatCircle,
+  ClipboardText,
   ClockCounterClockwise,
+  DeviceMobile,
   House,
+  ListChecks,
   Sparkle,
+  Timer,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type CSSProperties, type ReactNode, useState } from "react";
+import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
+import { AllAreasSheet } from "../all-areas-sheet/AllAreasSheet";
+import { Sheet, SheetLayer } from "../sheet/Sheet";
 import { SaveBar, SaveDock, saveRoom } from "../save-bar/SaveBar";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Cell } from "../../../core/story/stories";
 import { Scrim, Surface } from "../../../core/surface/Surface";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Stage, Viewport } from "../story/Viewport";
+
+// This page puts the caption under the drawing (`.cap-under` after it).
+function Captioned({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-[0px] flex-col gap-[10px]">
+      {children}
+      <span className="text-[11px] leading-[14px] [font-weight:500] text-text-2">
+        {caption}
+      </span>
+    </div>
+  );
+}
 import { TabBar, type TabArea } from "./TabBar";
 
 const meta: Meta<typeof TabBar> = {
@@ -31,6 +57,15 @@ const timeline: TabArea = {
 };
 const chat: TabArea = { key: "chat", label: "Chat", icon: ChatCircle };
 const four = [overview, juno, timeline, chat];
+const nine: TabArea[] = [
+  ...four,
+  { key: "lists", label: "Lists", icon: ListChecks },
+  { key: "clipboard", label: "Clipboard", icon: ClipboardText },
+  { key: "timers", label: "Timers", icon: Timer },
+  { key: "alerts", label: "Alerts", icon: Bell },
+  { key: "devices", label: "Devices", icon: DeviceMobile },
+];
+const fourKeys = four.map((area) => area.key);
 
 const arabic = [
   { ...overview, label: "الرئيسية" },
@@ -70,11 +105,14 @@ const settings: [string, boolean, boolean][] = [
 function Screen({
   height,
   dim,
+  sheet,
   above,
   children,
 }: {
   height: number;
   dim?: boolean;
+  /** The sheet that dims the screen: its own layer replaces the plain dim. */
+  sheet?: ReactNode;
   /** The bar stays above the dim layer, as in edit mode. */
   above?: boolean;
   children: ReactNode;
@@ -90,21 +128,26 @@ function Screen({
           ))}
         </Surface>
       </div>
-      {dim ? <Scrim className="absolute inset-[0] z-[5]" /> : null}
+      {sheet ? null : dim ? (
+        <Scrim className="absolute inset-[0] z-[5]" />
+      ) : null}
       <div
         className={`absolute inset-x-2 bottom-3 ${above ? "z-[6]" : "z-[3]"}`}
       >
         {children}
       </div>
+      {sheet}
     </Viewport>
   );
 }
 
 function Bars({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full">
-      {children}
-    </div>
+    <Stage ground="bare">
+      <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full">
+        {children}
+      </div>
+    </Stage>
   );
 }
 
@@ -173,25 +216,35 @@ function Live() {
 
 function NarrowScreen() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Over scrolling content">
-        <Screen height={400}>
-          <TabBar areas={four} openKey="overview" />
-        </Screen>
-      </Captioned>
-      <Captioned caption="With the dot on the Overview">
-        <Screen height={400}>
-          <TabBar
-            areas={[{ ...overview, dot: true }, juno, timeline, chat]}
-            openKey="chat"
-          />
-        </Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="Over scrolling content">
+          <Screen height={400}>
+            <TabBar areas={four} openKey="overview" />
+          </Screen>
+        </Captioned>
+        <Captioned caption="With the dot on the Overview">
+          <Screen height={400}>
+            <TabBar
+              areas={[{ ...overview, dot: true }, juno, timeline, chat]}
+              openKey="chat"
+            />
+          </Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function WithTheSaveBar() {
+  return (
+    <Stage ground="bare">
+      <WithTheSaveBarScreen />
+    </Stage>
+  );
+}
+
+function WithTheSaveBarScreen() {
   return (
     <Captioned caption="Settings with two changes, both bars">
       <Viewport
@@ -221,39 +274,100 @@ function WithTheSaveBar() {
 
 function ChangingTheBar() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Slot 3 chosen">
-        <Screen height={470} dim above>
-          <TabBar areas={four} editing chosenSlot={3} />
-        </Screen>
-      </Captioned>
-      <Captioned caption="Slot 1 chosen">
-        <Screen height={470} dim above>
-          <TabBar areas={four} editing chosenSlot={1} />
-        </Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="Slot 3 chosen">
+          <Screen
+            height={470}
+            dim
+            above
+            sheet={
+              <AllAreasSheet
+                areas={nine}
+                barKeys={fourKeys}
+                editing
+                chosenSlot={3}
+                chosenKey="timeline"
+              />
+            }
+          >
+            <TabBar areas={four} editing chosenSlot={3} />
+          </Screen>
+        </Captioned>
+        <Captioned caption="Slot 1 chosen">
+          <Screen
+            height={470}
+            dim
+            above
+            sheet={
+              <AllAreasSheet
+                areas={nine}
+                barKeys={fourKeys}
+                editing
+                chosenSlot={1}
+                chosenKey="overview"
+              />
+            }
+          >
+            <TabBar areas={four} editing chosenSlot={1} />
+          </Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function DimmedUnderASheet() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="The all-areas sheet is open: All is chosen">
-        <Screen height={470} dim>
-          <TabBar areas={four} allOpen />
-        </Screen>
-      </Captioned>
-      <Captioned caption="Another sheet is open: the Overview is still on">
-        <Screen height={470} dim>
-          <TabBar areas={four} openKey="overview" />
-        </Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="The all-areas sheet is open: All is chosen">
+          <Screen
+            height={470}
+            dim
+            sheet={<AllAreasSheet areas={nine} barKeys={fourKeys} />}
+          >
+            <TabBar areas={four} allOpen />
+          </Screen>
+        </Captioned>
+        <Captioned caption="Another sheet is open: the Overview is still on">
+          <Screen
+            height={470}
+            dim
+            sheet={
+              <SheetLayer>
+                <Sheet
+                  title={
+                    <>
+                      <Icon icon={Timer} />
+                      <span>Pasta</span>
+                    </>
+                  }
+                >
+                  <div className="type-display tracking-[-.02em] tabular-nums">
+                    04:32
+                  </div>
+                </Sheet>
+              </SheetLayer>
+            }
+          >
+            <TabBar areas={four} openKey="overview" />
+          </Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function RightToLeft() {
+  return (
+    <Stage ground="bare">
+      <RightToLeftBars />
+    </Stage>
+  );
+}
+
+function RightToLeftBars() {
   return (
     <div dir="rtl" className="w-full max-w-[340px]">
       <div className="flex flex-col gap-[14px]">
@@ -262,6 +376,7 @@ function RightToLeft() {
             areas={[{ ...arabic[0], dot: true }, ...arabic.slice(1)]}
             openKey="overview"
             dir="rtl"
+            allLabel="الكل"
           />
         </Cell>
         <Cell caption="A count">
@@ -274,13 +389,20 @@ function RightToLeft() {
             ]}
             openKey="overview"
             dir="rtl"
+            allLabel="الكل"
           />
         </Cell>
         <Cell caption="Edit, slot 2 chosen">
-          <TabBar areas={arabic} editing chosenSlot={2} dir="rtl" />
+          <TabBar
+            areas={arabic}
+            editing
+            chosenSlot={2}
+            dir="rtl"
+            allLabel="الكل"
+          />
         </Cell>
         <Cell caption="All chosen">
-          <TabBar areas={arabic} allOpen dir="rtl" />
+          <TabBar areas={arabic} allOpen dir="rtl" allLabel="الكل" />
         </Cell>
       </div>
     </div>
@@ -327,30 +449,36 @@ function RoomyAndCompact() {
     />
   );
   return (
-    <div className="flex flex-wrap gap-4">
+    <div className="flex flex-col gap-6">
       <Bars>
         <Cell caption="Roomy">{bar}</Cell>
       </Bars>
-      <div className="compact w-full max-w-[340px]">
-        <Cell caption="Compact">{bar}</Cell>
-      </div>
+      <Stage ground="bare" className="compact">
+        <div className="w-full max-w-[340px]">
+          <Cell caption="Compact">{bar}</Cell>
+        </div>
+      </Stage>
     </div>
   );
 }
 
 function NoBlur() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="No blur">
-        <Screen height={300}>
-          <TabBar areas={four} openKey="overview" fallback="no-blur" />
-        </Screen>
-      </Captioned>
-      <Captioned caption="Solid">
-        <Screen height={300}>
-          <TabBar areas={four} openKey="overview" fallback="solid" />
-        </Screen>
-      </Captioned>
+    <div className="flex flex-col gap-6">
+      <Stage ground="bare">
+        <Captioned caption="No blur">
+          <Screen height={300}>
+            <TabBar areas={four} openKey="overview" fallback="no-blur" />
+          </Screen>
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Solid">
+          <Screen height={300}>
+            <TabBar areas={four} openKey="overview" fallback="solid" />
+          </Screen>
+        </Captioned>
+      </Stage>
     </div>
   );
 }

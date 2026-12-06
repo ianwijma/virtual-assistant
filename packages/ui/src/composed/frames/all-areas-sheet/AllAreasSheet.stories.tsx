@@ -21,7 +21,25 @@ import { Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { TabBar, type TabArea } from "../tab-bar/TabBar";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Stage, Viewport } from "../story/Viewport";
+
+// This page puts the caption under the drawing (`.cap-under` after it).
+function Captioned({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-[0px] flex-col gap-[10px]">
+      {children}
+      <span className="text-[11px] leading-[14px] [font-weight:500] text-text-2">
+        {caption}
+      </span>
+    </div>
+  );
+}
 import { AllAreasSheet, AllAreasTile } from "./AllAreasSheet";
 
 const meta: Meta<typeof AllAreasSheet> = {
@@ -195,15 +213,17 @@ function Browsing({
 function Changing({
   areas,
   slot,
+  height = 470,
   scrolledToEnd,
 }: {
   areas: TabArea[];
   slot: number;
+  height?: number;
   scrolledToEnd?: boolean;
 }) {
   return (
     <Screen
-      height={470}
+      height={height}
       editing
       scrolledToEnd={scrolledToEnd}
       bar={<TabBar areas={barAreas} editing chosenSlot={slot} />}
@@ -223,47 +243,61 @@ function Changing({
 
 function Kinds() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Nine areas, a count on the Timeline and the Timers">
-        <Browsing areas={nine} />
-      </Captioned>
-      <Captioned caption="Counts grow to the side; a count of 12 pushes nothing">
-        <Browsing areas={nineCounted} />
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="Nine areas, a count on the Timeline and the Timers">
+          <Browsing areas={nine} />
+        </Captioned>
+        <Captioned caption="Counts grow to the side; a count of 12 pushes nothing">
+          <Browsing areas={nineCounted} />
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function ChangingTheBar() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Slot 3 chosen: the Timeline has the ring">
-        <Changing areas={nineCalm} slot={3} />
-      </Captioned>
-      <Captioned caption="Slot 1 chosen: the Overview has the ring">
-        <Changing areas={nineCalm} slot={1} />
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="Slot 3 chosen: the Timeline has the ring">
+          <Changing areas={nineCalm} slot={3} />
+        </Captioned>
+        <Captioned caption="Slot 1 chosen: the Overview has the ring">
+          <Changing areas={nineCalm} slot={1} />
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function ManyAreas() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Fourteen areas: the lower row fades">
-        <Browsing areas={fourteen} />
-      </Captioned>
-      <Captioned caption="Scrolled to the end: no fade, the last row in full">
-        <Browsing areas={fourteen} scrolledToEnd />
-      </Captioned>
-      <Captioned caption="Edit mode scrolls too">
-        <Changing areas={fourteen} slot={4} />
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="Fourteen areas: the lower row fades">
+          <Browsing areas={fourteen} />
+        </Captioned>
+        <Captioned caption="Scrolled to the end: no fade, the last row in full">
+          <Browsing areas={fourteen} scrolledToEnd />
+        </Captioned>
+        <Captioned caption="Edit mode scrolls too">
+          <Changing areas={fourteen} slot={4} height={380} />
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
 function ATile() {
+  return (
+    <Stage ground="thick">
+      <TileRow />
+    </Stage>
+  );
+}
+
+function TileRow() {
   return (
     <Cells align="top" centred>
       <Cell caption="Not on the bar">
@@ -305,22 +339,28 @@ function ATile() {
 
 function NoBlur() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="No blur">
-        <Browsing areas={nineCalm} fallback />
-      </Captioned>
-      <Captioned caption="Solid">
-        <Browsing areas={nineCalm} />
-      </Captioned>
+    <div className="flex flex-col gap-6">
+      <Stage ground="bare">
+        <Captioned caption="No blur">
+          <Browsing areas={nineCalm} fallback />
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Solid">
+          <Browsing areas={nineCalm} />
+        </Captioned>
+      </Stage>
     </div>
   );
 }
 
 function Compact() {
   return (
-    <Captioned caption="Compact">
-      <Browsing areas={nineCalm} height={420} compact />
-    </Captioned>
+    <Stage ground="bare">
+      <Captioned caption="Compact">
+        <Browsing areas={nineCalm} height={420} compact />
+      </Captioned>
+    </Stage>
   );
 }
 
@@ -332,6 +372,47 @@ function Live() {
   const [slot, setSlot] = useState(1);
   const all = [...barAreas, ...rest];
   const keys = slots.map((area) => area.key);
+  return (
+    <Stage ground="bare">
+      <LiveScreen
+        open={open}
+        editing={editing}
+        slots={slots}
+        slot={slot}
+        all={all}
+        keys={keys}
+        setOpen={setOpen}
+        setEditing={setEditing}
+        setSlots={setSlots}
+        setSlot={setSlot}
+      />
+    </Stage>
+  );
+}
+
+function LiveScreen({
+  open,
+  editing,
+  slots,
+  slot,
+  all,
+  keys,
+  setOpen,
+  setEditing,
+  setSlots,
+  setSlot,
+}: {
+  open: boolean;
+  editing: boolean;
+  slots: TabArea[];
+  slot: number;
+  all: TabArea[];
+  keys: string[];
+  setOpen: (value: boolean) => void;
+  setEditing: (value: boolean) => void;
+  setSlots: (value: TabArea[]) => void;
+  setSlot: (value: number) => void;
+}) {
   return (
     <Captioned caption="Touch All, Edit, a slot and a tile">
       <Screen

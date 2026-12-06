@@ -12,11 +12,12 @@ import type { ReactNode } from "react";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
 import { Cell } from "../../../core/story/stories";
-import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { Glass } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { SaveBar } from "../save-bar/SaveBar";
 import { SettingsGroup } from "../settings-group/SettingsGroup";
+import { Stage } from "../story/Viewport";
 import { TabBar } from "../tab-bar/TabBar";
 import {
   type DangerAction,
@@ -75,14 +76,21 @@ function Danger(props: Partial<DangerSectionProps>) {
 function Fig({
   caption,
   width = 440,
+  typing,
   children,
 }: {
   caption: string;
   width?: number;
+  /** The field of the open section has the focus, as it does when the section opens. */
+  typing?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="w-full" style={{ maxWidth: width }}>
+    <div
+      className="w-full"
+      style={{ maxWidth: width }}
+      data-focus={typing ? "typing" : undefined}
+    >
       <Cell caption={caption}>
         <div className="w-full">{children}</div>
       </Cell>
@@ -120,47 +128,61 @@ function Slice({
   );
 }
 
+// The page's `.demo` on a plain surface, holding a stack of figures.
+function PlainStage({ gap, children }: { gap?: string; children: ReactNode }) {
+  return (
+    <Stage ground="plain">
+      <Stack gap={gap}>{children}</Stack>
+    </Stage>
+  );
+}
+
 function AtRest() {
   return (
-    <Fig caption="Three actions, at rest">
-      <Danger sentence={notTouched} />
-    </Fig>
+    <PlainStage>
+      <Fig caption="Three actions, at rest">
+        <Danger sentence={notTouched} />
+      </Fig>
+    </PlainStage>
   );
 }
 
 function Grows() {
   return (
-    <Stack gap="gap-5">
+    <PlainStage gap="gap-5">
       <Fig caption="1. At rest">
         <Danger sentence={notTouched} />
       </Fig>
       <Fig caption="2. After a touch on Reset this device: its row has grown; the field is empty, the button is off">
         <Danger sentence={notTouched} defaultOpenId="reset" />
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Typing() {
   const only = [reset];
   return (
-    <Stack>
-      <Fig caption="Open, the cursor in the empty field">
+    <PlainStage>
+      <Fig typing caption="Open, the cursor in the empty field">
         <Danger actions={only} defaultOpenId="reset" />
       </Fig>
-      <Fig caption="Typed wrong: error outline and one line, the button still off">
+      <Fig
+        typing
+        caption="Typed wrong: error outline and one line, the button still off"
+      >
         <Danger actions={only} defaultOpenId="reset" defaultTyped="Reboot" />
       </Fig>
-      <Fig caption="Typed right: the button is live, in the danger fill">
+      <Fig typing caption="Typed right: the button is live, in the danger fill">
         <Danger actions={only} defaultOpenId="reset" defaultTyped="Reset" />
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Working() {
   return (
-    <Stack>
+    <PlainStage>
       <Fig caption="Working">
         <Danger
           actions={[{ ...reset, status: "working" }]}
@@ -171,28 +193,30 @@ function Working() {
       <Fig caption="Done: what followed, in words">
         <Danger actions={[{ ...reset, status: "done" }, remove]} />
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function OnlyOne() {
   return (
-    <Fig caption="The second action open; the first and the third in place">
-      <Danger sentence={notTouched} defaultOpenId="remove" />
-    </Fig>
+    <PlainStage>
+      <Fig caption="The second action open; the first and the third in place">
+        <Danger sentence={notTouched} defaultOpenId="remove" />
+      </Fig>
+    </PlainStage>
   );
 }
 
 function NarrowAndWide() {
   return (
-    <Stack>
-      <Fig caption="Wide: 640" width={640}>
+    <PlainStage>
+      <Fig typing caption="Wide: 640" width={640}>
         <Danger defaultOpenId="reset" defaultTyped="Reset" />
       </Fig>
-      <Fig caption="Narrow: 300" width={300}>
+      <Fig typing caption="Narrow: 300" width={300}>
         <Danger defaultOpenId="reset" defaultTyped="Reset" />
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
@@ -205,30 +229,38 @@ const areas = [
 
 function WithUnsaved() {
   return (
-    <Slice width={340} height={700}>
-      <div className="flex flex-col px-4 pt-3 pb-[calc(var(--control-h-sm)+var(--s-4)+2px+var(--s-6)+var(--s-3)+74px)]">
-        <SettingsGroup heading="Wake word">
-          <Setting
-            title="Listen for the wake word"
-            description="Juno answers to Hey Juno."
-            changed
-          >
-            <Toggle aria-label="Listen for the wake word" defaultChecked />
-          </Setting>
-          <Setting title="Show timers" description="Under the clock." changed>
-            <Toggle aria-label="Show timers" defaultChecked />
-          </Setting>
-        </SettingsGroup>
-        <div className="h-4" />
-        <Danger actions={[reset]} defaultOpenId="reset" defaultTyped="Reset" />
-      </div>
-      <TabBar
-        areas={areas}
-        openKey="overview"
-        className="absolute inset-x-2 bottom-3"
-      />
-      <SaveBar changeCount={2} className="absolute inset-x-3 bottom-[82px]" />
-    </Slice>
+    <Stage ground="bare">
+      <Slice width={340} height={700}>
+        <div className="flex flex-col px-4 pt-3 pb-[calc(var(--control-h-sm)+var(--s-4)+2px+var(--s-6)+var(--s-3)+74px)]">
+          <SettingsGroup heading="Wake word">
+            <Setting
+              title="Listen for the wake word"
+              description="Juno answers to Hey Juno."
+              changed
+            >
+              <Toggle aria-label="Listen for the wake word" defaultChecked />
+            </Setting>
+            <Setting title="Show timers" description="Under the clock." changed>
+              <Toggle aria-label="Show timers" defaultChecked />
+            </Setting>
+          </SettingsGroup>
+          <div className="h-4" />
+          <div data-focus="typing">
+            <Danger
+              actions={[reset]}
+              defaultOpenId="reset"
+              defaultTyped="Reset"
+            />
+          </div>
+        </div>
+        <TabBar
+          areas={areas}
+          openKey="overview"
+          className="absolute inset-x-2 bottom-3"
+        />
+        <SaveBar changeCount={2} className="absolute inset-x-3 bottom-[82px]" />
+      </Slice>
+    </Stage>
   );
 }
 
@@ -240,96 +272,109 @@ const focusParameters = {
       '[data-focus="keep"] [role="group"] button:nth-of-type(1)',
       '[data-focus="danger"] [role="group"] button:nth-of-type(2)',
     ],
-    focusWithin: ['[data-focus="field"] [data-danger-field] > div > div'],
+    focusWithin: [
+      '[data-focus="field"] [data-danger-field] > div > div',
+      '[data-focus="typing"] [data-danger-field] > div > div',
+    ],
   },
 };
 
 function KeyboardFocus() {
   const only = [reset];
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <div data-focus="row" className="w-[300px]">
-        <Fig caption="Row: open with Enter" width={300}>
-          <Danger heading={null} actions={only} />
-        </Fig>
+    <Stage ground="plain">
+      <div className="flex flex-wrap items-start gap-4">
+        <div data-focus="row" className="w-[300px]">
+          <Fig caption="Row: open with Enter" width={300}>
+            <Danger heading={null} actions={only} />
+          </Fig>
+        </div>
+        <div data-focus="field" className="w-[300px]">
+          <Fig caption="Field, when it opens" width={300}>
+            <Danger heading={null} actions={only} defaultOpenId="reset" />
+          </Fig>
+        </div>
+        <div data-focus="keep" className="w-[300px]">
+          <Fig caption="Then Keep" width={300}>
+            <Danger
+              heading={null}
+              actions={only}
+              defaultOpenId="reset"
+              defaultTyped="Reset"
+            />
+          </Fig>
+        </div>
+        <div data-focus="danger" className="w-[300px]">
+          <Fig caption="Then the danger button" width={300}>
+            <Danger
+              heading={null}
+              actions={only}
+              defaultOpenId="reset"
+              defaultTyped="Reset"
+            />
+          </Fig>
+        </div>
       </div>
-      <div data-focus="field" className="w-[300px]">
-        <Fig caption="Field, when it opens" width={300}>
-          <Danger heading={null} actions={only} defaultOpenId="reset" />
-        </Fig>
-      </div>
-      <div data-focus="keep" className="w-[300px]">
-        <Fig caption="Then Keep" width={300}>
-          <Danger
-            heading={null}
-            actions={only}
-            defaultOpenId="reset"
-            defaultTyped="Reset"
-          />
-        </Fig>
-      </div>
-      <div data-focus="danger" className="w-[300px]">
-        <Fig caption="Then the danger button" width={300}>
-          <Danger
-            heading={null}
-            actions={only}
-            defaultOpenId="reset"
-            defaultTyped="Reset"
-          />
-        </Fig>
-      </div>
-    </div>
+    </Stage>
   );
 }
 
 function Density() {
   return (
-    <Stack>
-      <Fig caption="Roomy">
-        <Danger defaultOpenId="reset" defaultTyped="Reset" />
-      </Fig>
-      <div className="compact w-full">
-        <Fig caption="Compact">
+    <>
+      <PlainStage>
+        <Fig typing caption="Roomy">
           <Danger defaultOpenId="reset" defaultTyped="Reset" />
         </Fig>
+      </PlainStage>
+      <div className="compact w-full">
+        <PlainStage>
+          <Fig typing caption="Compact">
+            <Danger defaultOpenId="reset" defaultTyped="Reset" />
+          </Fig>
+        </PlainStage>
       </div>
-    </Stack>
+    </>
   );
 }
 
 function TabletAndVoice() {
   const two = [reset, remove];
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Slice width={360} height={470}>
-        <div className="px-4 pt-3">
-          <Danger actions={two} defaultOpenId="reset" />
-        </div>
-      </Slice>
-      <Backdrop className="rounded-xl p-6">
-        <Cell caption="The voice page's settings, in a glass column">
-          <Glass thick className="flex w-[360px] max-w-full flex-col gap-3 p-3">
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Slice width={360} height={470}>
+          <div className="px-4 pt-3">
+            <Danger actions={two} defaultOpenId="reset" />
+          </div>
+        </Slice>
+        <Glass thick className="flex w-[360px] max-w-full flex-col gap-3 p-3">
+          <div data-focus="typing">
             <Danger actions={two} defaultOpenId="reset" defaultTyped="Reset" />
-          </Glass>
-        </Cell>
-      </Backdrop>
-    </div>
+          </div>
+        </Glass>
+      </div>
+    </Stage>
   );
 }
 
 function Quiet() {
   return (
-    <Fig caption="Quiet rows">
-      <Danger sentence={notTouched} />
-    </Fig>
+    <PlainStage>
+      <Fig caption="Quiet rows">
+        <Danger sentence={notTouched} />
+      </Fig>
+    </PlainStage>
   );
 }
 
 function Matched() {
   return (
-    <Fig caption='Typed "reset" in small letters: the button is live'>
-      <Danger actions={[reset]} defaultOpenId="reset" defaultTyped="reset" />
-    </Fig>
+    <PlainStage>
+      <Fig typing caption='Typed "reset" in small letters: the button is live'>
+        <Danger actions={[reset]} defaultOpenId="reset" defaultTyped="reset" />
+      </Fig>
+    </PlainStage>
   );
 }
 
@@ -368,7 +413,11 @@ export const ATouchGrowsTheRow: Story = {
   name: "A touch grows the row into a section",
   render: Grows,
 };
-export const TypingTheWord: Story = { name: "Typing the word", render: Typing };
+export const TypingTheWord: Story = {
+  name: "Typing the word",
+  parameters: focusParameters,
+  render: Typing,
+};
 export const WorkingAndWhatFollows: Story = {
   name: "Working, and what follows",
   render: Working,
@@ -379,10 +428,12 @@ export const OnlyOneOpen: Story = {
 };
 export const NarrowAndWideStory: Story = {
   name: "Narrow and wide",
+  parameters: focusParameters,
   render: NarrowAndWide,
 };
 export const WithUnsavedChanges: Story = {
   name: "With unsaved changes on the page",
+  parameters: focusParameters,
   render: WithUnsaved,
 };
 export const KeyboardFocusOrder: Story = {
@@ -392,14 +443,17 @@ export const KeyboardFocusOrder: Story = {
 };
 export const RoomyAndCompact: Story = {
   name: "Roomy and compact",
+  parameters: focusParameters,
   render: Density,
 };
 export const VoicePageAndTablet: Story = {
   name: "On the voice page's settings and on the tablet",
+  parameters: focusParameters,
   render: TabletAndVoice,
 };
 export const QuietRows: Story = { name: "Quiet rows", render: Quiet };
 export const HowTheWordIsMatched: Story = {
   name: "How exactly the word is matched",
+  parameters: focusParameters,
   render: Matched,
 };

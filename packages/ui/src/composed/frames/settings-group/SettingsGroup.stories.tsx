@@ -9,11 +9,12 @@ import { cx } from "../../../core/shared/hooks";
 import { Select } from "../../../core/select/Select";
 import { Slider } from "../../../core/slider/Slider";
 import { Cell } from "../../../core/story/stories";
-import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { Glass } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { PageHead } from "../page-head/PageHead";
 import { SaveBar } from "../save-bar/SaveBar";
+import { Stage } from "../story/Viewport";
 import {
   HouseholdTag,
   LaterTag,
@@ -87,7 +88,7 @@ function Switch({
 }) {
   return (
     <Setting
-      title={<Title>{title}</Title>}
+      title={typeof title === "string" ? title : <Title>{title}</Title>}
       description={description}
       changed={changed}
       disabled={disabled}
@@ -233,9 +234,18 @@ function Stack({
   return <div className={cx("flex w-full flex-col", gap)}>{children}</div>;
 }
 
+// The page's `.demo` on a plain surface, holding a stack of figures.
+function PlainStage({ gap, children }: { gap?: string; children: ReactNode }) {
+  return (
+    <Stage ground="plain">
+      <Stack gap={gap}>{children}</Stack>
+    </Stage>
+  );
+}
+
 function Kinds() {
   return (
-    <Stack>
+    <PlainStage>
       <Fig caption="Toggle: on and off">
         <SettingsGroup heading="Toggle">
           <Switch title="Listen for the wake word" description={quote} />
@@ -287,15 +297,16 @@ function Kinds() {
           <AddressLine />
         </SettingsGroup>
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
-function WakeWordGroup() {
+function WakeWordGroup({ onGlass }: { onGlass?: boolean }) {
   return (
     <SettingsGroup
       heading="Wake word"
       sentence="How Juno knows you are talking to it."
+      onGlass={onGlass}
     >
       <Switch title="Listen for the wake word" description={quote} changed />
       <Phrase />
@@ -333,16 +344,16 @@ function IdleGroup() {
 
 function AsUsed() {
   return (
-    <Stack>
+    <PlainStage gap="gap-4">
       <WakeWordGroup />
       <IdleGroup />
-    </Stack>
+    </PlainStage>
   );
 }
 
 function States() {
   return (
-    <Stack>
+    <PlainStage>
       <Fig caption="Changed, on each kind">
         <SettingsGroup heading="Changed">
           <Switch
@@ -431,27 +442,29 @@ function States() {
           </SettingsLine>
         </SettingsGroup>
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Waiting() {
   return (
-    <Fig caption="The second line takes the place of the setting's own second line">
-      <SettingsGroup heading="Waiting to send">
-        <Switch title="Listen for the wake word" description={quote} />
-        <Switch
-          title="Show timers on the idle screen"
-          description={<WaitingToSend />}
-        />
-        <Drill
-          title="Dim at night"
-          description={<WaitingToSend />}
-          value="22:00 to 07:00"
-        />
-        <Phrase waiting />
-      </SettingsGroup>
-    </Fig>
+    <PlainStage>
+      <Fig caption="The second line takes the place of the setting's own second line">
+        <SettingsGroup heading="Waiting to send">
+          <Switch title="Listen for the wake word" description={quote} />
+          <Switch
+            title="Show timers on the idle screen"
+            description={<WaitingToSend />}
+          />
+          <Drill
+            title="Dim at night"
+            description={<WaitingToSend />}
+            value="22:00 to 07:00"
+          />
+          <Phrase waiting />
+        </SettingsGroup>
+      </Fig>
+    </PlainStage>
   );
 }
 
@@ -487,7 +500,7 @@ function NetworkGroup({
 
 function Columns() {
   return (
-    <Stack>
+    <PlainStage>
       <Fig caption="Two columns, 600 wide" width={600}>
         <NetworkGroup
           heading="Network, two columns"
@@ -500,21 +513,23 @@ function Columns() {
           sentence="Narrow: the same fields, one under another."
         />
       </Fig>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function GlassAndPlain() {
   return (
-    <Stack>
-      <Fig caption="On the plain page" width={420}>
-        <WakeWordGroup />
-      </Fig>
-      <Backdrop className="rounded-xl p-6">
-        <Cell caption="Inside a glass sheet">
+    <>
+      <PlainStage>
+        <Fig caption="On the plain page" width={420}>
+          <WakeWordGroup />
+        </Fig>
+      </PlainStage>
+      <Stage>
+        <Stack>
           <Glass thick className="flex w-[420px] max-w-full flex-col gap-3 p-3">
-            <WakeWordGroup />
-            <SettingsGroup heading="Idle screen">
+            <WakeWordGroup onGlass />
+            <SettingsGroup heading="Idle screen" onGlass>
               <Switch
                 title={
                   <>
@@ -527,53 +542,59 @@ function GlassAndPlain() {
               <AddressLine />
             </SettingsGroup>
           </Glass>
-        </Cell>
-      </Backdrop>
-    </Stack>
+        </Stack>
+      </Stage>
+    </>
   );
 }
 
 function OnSettingsPage() {
   return (
-    <div className="relative h-[700px] w-[680px] max-w-full flex-none overflow-hidden rounded-lg border border-solid border-line bg-bg">
-      <div className="flex flex-col px-4 pt-3 pb-[calc(var(--control-h-sm)+var(--s-4)+2px+var(--s-6)+var(--s-3))]">
-        <PageHead
-          path={["Devices", "Kitchen tablet"]}
-          title="Kitchen tablet"
-          sentence="How this tablet listens and what it shows when idle."
-          leading={
-            <IconBox large>
-              <Icon icon={DeviceTablet} />
-            </IconBox>
-          }
-          waitingCount={2}
-        />
-        <div className="flex flex-col gap-4">
-          <WakeWordGroup />
-          <IdleGroup />
-          <SettingsGroup heading="This device">
-            <AddressLine />
-            <Drill title="Remove this device" value="" />
-          </SettingsGroup>
+    <Stage ground="bare">
+      <div className="relative h-[700px] w-[680px] max-w-full flex-none overflow-hidden rounded-lg border border-solid border-line bg-bg">
+        <div className="flex flex-col px-4 pt-3 pb-[calc(var(--control-h-sm)+var(--s-4)+2px+var(--s-6)+var(--s-3))]">
+          <PageHead
+            path={["Devices", "Kitchen tablet"]}
+            title="Kitchen tablet"
+            sentence="How this tablet listens and what it shows when idle."
+            leading={
+              <IconBox large>
+                <Icon icon={DeviceTablet} />
+              </IconBox>
+            }
+            waitingCount={2}
+          />
+          <div className="flex flex-col gap-4">
+            <WakeWordGroup />
+            <IdleGroup />
+            <SettingsGroup heading="This device">
+              <AddressLine />
+              <Drill title="Remove this device" value="" />
+            </SettingsGroup>
+          </div>
         </div>
+        <SaveBar changeCount={2} className="absolute inset-x-3 bottom-3" />
       </div>
-      <SaveBar changeCount={2} className="absolute inset-x-3 bottom-3" />
-    </div>
+    </Stage>
   );
 }
 
 function Density() {
   return (
-    <Stack>
-      <Fig caption="Roomy" width={420}>
-        <WakeWordGroup />
-      </Fig>
-      <div className="compact w-full">
-        <Fig caption="Compact" width={420}>
+    <>
+      <PlainStage>
+        <Fig caption="Roomy" width={420}>
           <WakeWordGroup />
         </Fig>
+      </PlainStage>
+      <div className="compact w-full">
+        <PlainStage>
+          <Fig caption="Compact" width={420}>
+            <WakeWordGroup />
+          </Fig>
+        </PlainStage>
       </div>
-    </Stack>
+    </>
   );
 }
 

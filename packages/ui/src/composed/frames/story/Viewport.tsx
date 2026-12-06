@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "../../../core/shared/hooks";
-import { Backdrop } from "../../../core/surface/Surface";
+import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
 
 /**
  * A small screen for the stories, as the `.vp` frames of the approved
@@ -33,28 +33,45 @@ export function Viewport({
   );
 }
 
+export type StageGround = "glass" | "thick" | "plain" | "bare";
+
+const stageInner = "flex min-w-[0px] flex-col gap-[16px] [&>*]:min-w-[0px]";
+
 /**
- * The ground of a demo on the approved pages (`.demo`, "Light · on the
- * backdrop"): the backdrop with a 20 corner and 20 padding (16 on top).
- * Pass `bare` for a section the page draws with `data-ground="bare"`.
+ * The stage of a demo on the approved pages, as `lib/page.js` builds it
+ * from `<div class="demo" data-ground=...>`: the backdrop with a hairline,
+ * a 20 corner, padding 16 20 20 and a 10 gap; inside it the ground the
+ * page names (glass by default, thick glass, a plain surface, or bare on
+ * the backdrop) with padding `pad`. Pass the section's `data-ground`.
+ * The "LIGHT · ON ..." caption of the page is page chrome and left out.
  */
 export function Stage({
-  bare,
+  ground = "glass",
   className,
   children,
 }: {
-  bare?: boolean;
+  ground?: StageGround;
   className?: string;
   children: ReactNode;
 }) {
-  if (bare) {
-    return <div className={className}>{children}</div>;
-  }
+  const inner =
+    ground === "bare" ? (
+      <div className={stageInner}>{children}</div>
+    ) : ground === "plain" ? (
+      <Surface className={cx(stageInner, "p-pad")}>{children}</Surface>
+    ) : (
+      <Glass thick={ground === "thick"} className={cx(stageInner, "p-pad")}>
+        {children}
+      </Glass>
+    );
   return (
     <Backdrop
-      className={cx("rounded-[20px] px-[20px] pt-4 pb-[20px]", className)}
+      className={cx(
+        "flex min-w-[0px] flex-col gap-[10px] overflow-hidden rounded-[20px] border border-solid border-line px-[20px] pt-4 pb-[20px]",
+        className,
+      )}
     >
-      {children}
+      {inner}
     </Backdrop>
   );
 }

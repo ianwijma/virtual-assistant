@@ -19,23 +19,19 @@ import {
 import type { ReactNode } from "react";
 import { Icon, IconBox, IconSymbol } from "../../../core/icon/Icon";
 import { EmptyLine } from "../../../core/label/Label";
-import { Backdrop, Surface } from "../../../core/surface/Surface";
+import { Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { PageHead } from "../page-head/PageHead";
 import { SettingsGroup } from "../settings-group/SettingsGroup";
-import { Viewport } from "../story/Viewport";
+import { Stage as SharedStage, Viewport } from "../story/Viewport";
 import type { SideBarEntry, SideBarGroup, SideBarPerson } from "./SideBar";
 
 // Story-only parts for the side bar and list column pages. Not part of the library.
 
-/** A stage as the approved pages draw it: the backdrop, padded. */
+/** The page's `.demo` on the bare backdrop, as every side bar and list column demo is. */
 export function Stage({ children }: { children: ReactNode }) {
-  return (
-    <Backdrop className="rounded-[20px] px-[20px] pt-4 pb-[20px]">
-      {children}
-    </Backdrop>
-  );
+  return <SharedStage ground="bare">{children}</SharedStage>;
 }
 
 /** Specimens side by side, as `.opts`. */

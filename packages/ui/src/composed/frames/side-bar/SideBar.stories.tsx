@@ -101,6 +101,18 @@ function AdminDestinations() {
   );
 }
 
+function SmallPoints() {
+  return (
+    <Stage>
+      <Opts>
+        <Cell caption="Accent word">
+          <AdminBar />
+        </Cell>
+      </Opts>
+    </Stage>
+  );
+}
+
 function AppAreas() {
   return (
     <Stage>
@@ -424,6 +436,9 @@ export const WholePage: Story = {
       <Section title="In two columns with a rail">
         <TwoColumnsWithRail width={760} />
       </Section>
+      <Section title="Small points">
+        <SmallPoints />
+      </Section>
     </PageColumn>
   ),
 };
@@ -481,4 +496,9 @@ export const InAThreeColumnPage: Story = {
 export const InTwoColumnsWithARail: Story = {
   name: "In two columns with a rail",
   render: () => <TwoColumnsWithRail width={760} />,
+};
+
+export const SmallPointsStory: Story = {
+  name: "Small points",
+  render: () => <SmallPoints />,
 };

@@ -17,7 +17,7 @@ import { Cell } from "../../../core/story/stories";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Surface } from "../../../core/surface/Surface";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Stage, Viewport } from "../story/Viewport";
 import { TopBar, TopDock, TopRoom, TopWide } from "./TopBar";
 
 const meta: Meta<typeof TopBar> = {
@@ -26,6 +26,24 @@ const meta: Meta<typeof TopBar> = {
 };
 export default meta;
 type Story = StoryObj<typeof TopBar>;
+
+// This page puts the caption under the drawing (`.cap-under` after it).
+function Captioned({
+  caption,
+  children,
+}: {
+  caption: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-[0px] flex-col gap-[10px]">
+      {children}
+      <span className="text-[11px] leading-[14px] [font-weight:500] text-text-2">
+        {caption}
+      </span>
+    </div>
+  );
+}
 
 const person = <Avatar photo className="accent-tide" />;
 
@@ -91,9 +109,11 @@ function Screen({
 
 function Bars({ children }: { children: ReactNode }) {
   return (
-    <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
-      {children}
-    </div>
+    <Stage ground="bare">
+      <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
+        {children}
+      </div>
+    </Stage>
   );
 }
 
@@ -136,14 +156,16 @@ function Kinds() {
 
 function OnANarrowScreen() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="At the root">
-        <Screen height={290}>{root}</Screen>
-      </Captioned>
-      <Captioned caption="Drilled in">
-        <Screen height={290}>{drilled}</Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="At the root">
+          <Screen height={290}>{root}</Screen>
+        </Captioned>
+        <Captioned caption="Drilled in">
+          <Screen height={290}>{drilled}</Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
@@ -172,20 +194,22 @@ const lineRoom = "calc(var(--s-2) + var(--s-1) - 1px)";
 
 function WaitingForTheServer() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="At the root">
-        <Screen height={290} extra={lineRoom}>
-          {root}
-          <WaitLine still />
-        </Screen>
-      </Captioned>
-      <Captioned caption="Drilled in">
-        <Screen height={290} extra={lineRoom}>
-          {drilled}
-          <WaitLine still />
-        </Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="At the root">
+          <Screen height={290} extra={lineRoom}>
+            {root}
+            <WaitLine still />
+          </Screen>
+        </Captioned>
+        <Captioned caption="Drilled in">
+          <Screen height={290} extra={lineRoom}>
+            {drilled}
+            <WaitLine still />
+          </Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
@@ -197,20 +221,22 @@ const unreachable = (
 
 function OutOfReach() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="At the root">
-        <Screen height={330} extra="72px">
-          <TopBar title="Overview" avatar={person} waitingCount={2} />
-          {unreachable}
-        </Screen>
-      </Captioned>
-      <Captioned caption="Drilled in">
-        <Screen height={330} extra="72px">
-          <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
-          {unreachable}
-        </Screen>
-      </Captioned>
-    </div>
+    <Stage ground="bare">
+      <div className="flex flex-wrap items-start gap-4">
+        <Captioned caption="At the root">
+          <Screen height={330} extra="72px">
+            <TopBar title="Overview" avatar={person} waitingCount={2} />
+            {unreachable}
+          </Screen>
+        </Captioned>
+        <Captioned caption="Drilled in">
+          <Screen height={330} extra="72px">
+            <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
+            {unreachable}
+          </Screen>
+        </Captioned>
+      </div>
+    </Stage>
   );
 }
 
@@ -267,33 +293,39 @@ function WideScreen({ children }: { children: ReactNode }) {
 
 function OnAMediumOrWideScreen() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="Home reachable: nothing extra at the top of the page">
-        <WideScreen>
-          <TopWide title="Voice" />
-        </WideScreen>
-      </Captioned>
-      <Captioned caption="Waiting for the server">
-        <WideScreen>
-          <TopWide title="Voice" waitLine={<WaitLine still />} />
-        </WideScreen>
-      </Captioned>
-      <Captioned caption="Out of reach, two changes waiting">
-        <WideScreen>
-          <TopWide
-            title="Voice"
-            waitingCount={2}
-            banner={
-              <Banner
-                kind="warning"
-                action={<Button size="small">Try again</Button>}
-              >
-                Home cannot be reached. Saved copy from 14:02.
-              </Banner>
-            }
-          />
-        </WideScreen>
-      </Captioned>
+    <div className="flex flex-col gap-6">
+      <Stage ground="bare">
+        <Captioned caption="Home reachable: nothing extra at the top of the page">
+          <WideScreen>
+            <TopWide title="Voice" />
+          </WideScreen>
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Waiting for the server">
+          <WideScreen>
+            <TopWide title="Voice" waitLine={<WaitLine still />} />
+          </WideScreen>
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Out of reach, two changes waiting">
+          <WideScreen>
+            <TopWide
+              title="Voice"
+              waitingCount={2}
+              banner={
+                <Banner
+                  kind="warning"
+                  action={<Button size="small">Try again</Button>}
+                >
+                  Home cannot be reached. Saved copy from 14:02.
+                </Banner>
+              }
+            />
+          </WideScreen>
+        </Captioned>
+      </Stage>
     </div>
   );
 }
@@ -320,23 +352,27 @@ function PressedAndFocused() {
 
 function RoomyAndCompact() {
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
-        <Cell caption="Roomy">
-          <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
-        </Cell>
-        <Cell caption="Roomy, root">
-          <TopBar title="Overview" avatar={person} waitingCount={2} />
-        </Cell>
-      </div>
-      <div className="compact flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
-        <Cell caption="Compact">
-          <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
-        </Cell>
-        <Cell caption="Compact, root">
-          <TopBar title="Overview" avatar={person} waitingCount={2} />
-        </Cell>
-      </div>
+    <div className="flex flex-col gap-6">
+      <Stage ground="bare">
+        <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
+          <Cell caption="Roomy">
+            <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
+          </Cell>
+          <Cell caption="Roomy, root">
+            <TopBar title="Overview" avatar={person} waitingCount={2} />
+          </Cell>
+        </div>
+      </Stage>
+      <Stage ground="bare" className="compact">
+        <div className="flex w-full max-w-[340px] flex-col gap-[14px] [&_figure]:w-full [&_figure>[data-top-bar]]:w-full">
+          <Cell caption="Compact">
+            <TopBar title="Wake word" backLabel="Settings" waitingCount={2} />
+          </Cell>
+          <Cell caption="Compact, root">
+            <TopBar title="Overview" avatar={person} waitingCount={2} />
+          </Cell>
+        </div>
+      </Stage>
     </div>
   );
 }
@@ -351,13 +387,17 @@ function NoBlur() {
     />
   );
   return (
-    <div className="flex flex-wrap items-start gap-4">
-      <Captioned caption="No blur">
-        <Screen height={290}>{bar("no-blur")}</Screen>
-      </Captioned>
-      <Captioned caption="Solid">
-        <Screen height={290}>{bar("solid")}</Screen>
-      </Captioned>
+    <div className="flex flex-col gap-6">
+      <Stage ground="bare">
+        <Captioned caption="No blur">
+          <Screen height={290}>{bar("no-blur")}</Screen>
+        </Captioned>
+      </Stage>
+      <Stage ground="bare">
+        <Captioned caption="Solid">
+          <Screen height={290}>{bar("solid")}</Screen>
+        </Captioned>
+      </Stage>
     </div>
   );
 }

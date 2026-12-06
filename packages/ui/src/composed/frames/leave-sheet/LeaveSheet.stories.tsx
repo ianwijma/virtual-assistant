@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Label } from "../../../core/label/Label";
 import { List, Row, RowValue } from "../../../core/row/Row";
-import { Backdrop, Surface } from "../../../core/surface/Surface";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Surface } from "../../../core/surface/Surface";
+import { Captioned, Stage, Viewport } from "../story/Viewport";
 import { LeaveSheet, LeaveSheetLayer } from "./LeaveSheet";
 
 const meta: Meta<typeof LeaveSheet> = {
@@ -12,9 +12,6 @@ const meta: Meta<typeof LeaveSheet> = {
 };
 export default meta;
 type Story = StoryObj<typeof LeaveSheet>;
-
-// The padding of a stage on the approved page.
-const stage = "rounded-[20px] px-[20px] pt-4 pb-[20px]";
 
 // The page behind the sheet: a label and two settings.
 function Behind() {
@@ -70,12 +67,12 @@ const sections: { name: string; body: ReactNode; own?: boolean }[] = [
     own: true,
     body: (
       <div className="flex flex-col gap-6">
-        <Backdrop className={stage}>
+        <Stage ground="bare">
           <LeaveSheet changes={two} />
-        </Backdrop>
-        <Backdrop className={`compact ${stage}`}>
+        </Stage>
+        <Stage ground="bare" className="compact">
           <LeaveSheet changes={two} />
-        </Backdrop>
+        </Stage>
       </div>
     ),
   },
@@ -90,7 +87,7 @@ function story(name: string): Story {
       section.own ? (
         <div>{section.body}</div>
       ) : (
-        <Backdrop className={stage}>{section.body}</Backdrop>
+        <Stage ground="bare">{section.body}</Stage>
       ),
   };
 }
@@ -105,7 +102,7 @@ export const WholePage: Story = {
           {section.own ? (
             section.body
           ) : (
-            <Backdrop className={stage}>{section.body}</Backdrop>
+            <Stage ground="bare">{section.body}</Stage>
           )}
         </section>
       ))}

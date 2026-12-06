@@ -6,16 +6,13 @@ import { Button } from "../../../core/button/Button";
 import { Checkbox } from "../../../core/checkbox/Checkbox";
 import { Icon, IconBox } from "../../../core/icon/Icon";
 import { List, RowTime } from "../../../core/row/Row";
-import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
-import { Captioned } from "../story/Viewport";
+import { Glass, Surface } from "../../../core/surface/Surface";
+import { Captioned, Stage } from "../story/Viewport";
 import { Card, type CardProps, LargeCard } from "./Card";
 
 const meta: Meta<typeof Card> = { title: "Composed/Card", component: Card };
 export default meta;
 type Story = StoryObj<typeof Card>;
-
-// The padding of a stage on the approved page.
-const stage = "rounded-[20px] px-[20px] pt-4 pb-[20px]";
 
 const touch = () => undefined;
 
@@ -316,12 +313,12 @@ function Density() {
   );
   return (
     <div className="flex flex-col gap-6">
-      <Backdrop className={stage}>
+      <Stage ground="bare">
         <Captioned caption="Roomy">{cards}</Captioned>
-      </Backdrop>
-      <Backdrop className={`compact ${stage}`}>
+      </Stage>
+      <Stage ground="bare" className="compact">
         <Captioned caption="Compact">{cards}</Captioned>
-      </Backdrop>
+      </Stage>
     </div>
   );
 }
@@ -352,7 +349,7 @@ function story(name: string): Story {
       section.own ? (
         <div>{section.body}</div>
       ) : (
-        <Backdrop className={stage}>{section.body}</Backdrop>
+        <Stage ground="bare">{section.body}</Stage>
       ),
   };
 }
@@ -368,7 +365,7 @@ export const WholePage: Story = {
           {section.own ? (
             section.body
           ) : (
-            <Backdrop className={stage}>{section.body}</Backdrop>
+            <Stage ground="bare">{section.body}</Stage>
           )}
         </section>
       ))}

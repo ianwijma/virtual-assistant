@@ -18,18 +18,14 @@ import { Field } from "../../../core/field/Field";
 import { Icon } from "../../../core/icon/Icon";
 import { RoundButton } from "../../../core/round-button/RoundButton";
 import { List, Row, RowTime } from "../../../core/row/Row";
-import { Backdrop } from "../../../core/surface/Surface";
 import { Card } from "../card/Card";
 import { LeaveSheetLayer } from "../leave-sheet/LeaveSheet";
-import { Captioned, Viewport } from "../story/Viewport";
+import { Captioned, Stage, Viewport } from "../story/Viewport";
 import { Sheet, SheetLayer } from "./Sheet";
 
 const meta: Meta<typeof Sheet> = { title: "Composed/Sheet", component: Sheet };
 export default meta;
 type Story = StoryObj<typeof Sheet>;
-
-// The padding of a stage on the approved page.
-const stage = "rounded-[20px] px-[20px] pt-4 pb-[20px]";
 
 const touch = () => undefined;
 
@@ -240,14 +236,14 @@ function LowerSheet() {
 function DuringACall() {
   return (
     <Viewport width={300} height={560}>
-      <div className="absolute inset-x-0 top-[18px] flex flex-col items-center gap-[2px] text-center">
+      <div className="absolute inset-x-[0] top-[18px] flex flex-col items-center gap-[2px] text-center">
         <span className="type-body-strong">Juno</span>
         <span className="type-label text-text-2">Listening · 02:14</span>
       </div>
-      <div className="absolute inset-x-0 top-[70px] mx-auto w-max">
+      <div className="absolute inset-x-[0] top-[70px] flex justify-center accent-aurora">
         <Character size={104} />
       </div>
-      <div className="absolute inset-x-0 bottom-5 flex justify-center gap-5">
+      <div className="absolute inset-x-[0] bottom-5 flex justify-center gap-5">
         <RoundButton icon={<Icon icon={Microphone} />} caption="Mute" />
         <RoundButton icon={<Icon icon={ChatCircle} />} caption="Chat" />
         <RoundButton
@@ -372,7 +368,7 @@ function story(name: string): Story {
   if (!section) throw new Error(name);
   return {
     name,
-    render: () => <Backdrop className={stage}>{section.body}</Backdrop>,
+    render: () => <Stage ground="bare">{section.body}</Stage>,
   };
 }
 
@@ -383,7 +379,7 @@ export const WholePage: Story = {
       {sections.map((section) => (
         <section key={section.name} className="flex flex-col gap-2">
           <h2 className="type-body-strong">{section.name}</h2>
-          <Backdrop className={stage}>{section.body}</Backdrop>
+          <Stage ground="bare">{section.body}</Stage>
         </section>
       ))}
     </div>

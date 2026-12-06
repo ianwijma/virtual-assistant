@@ -54,7 +54,7 @@ const tabOff =
   "border-transparent bg-transparent text-text-2 hover:text-text active:text-text";
 const tabOn =
   "border-transparent bg-transparent text-accent [font-weight:600]! hover:text-accent active:text-accent";
-const slotOff = "border-dashed border-text-3 bg-transparent text-text-2";
+const slotOff = "border-dashed! border-text-3 bg-transparent text-text-2";
 const slotChosen =
   "border-accent bg-accent-soft text-text shadow-[inset_0_0_0_1px_var(--accent)]";
 

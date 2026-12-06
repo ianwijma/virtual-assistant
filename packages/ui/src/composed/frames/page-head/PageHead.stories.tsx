@@ -8,6 +8,7 @@ import { Cell } from "../../../core/story/stories";
 import { Glass, Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
+import { Stage } from "../story/Viewport";
 import { PageHead, PageHeadCharacter } from "./PageHead";
 
 const meta: Meta<typeof PageHead> = {
@@ -70,9 +71,18 @@ function Stack({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-4">{children}</div>;
 }
 
+// The page's `.demo` on a plain surface, holding a stack of heads.
+function PlainStage({ children }: { children: ReactNode }) {
+  return (
+    <Stage ground="plain">
+      <Stack>{children}</Stack>
+    </Stage>
+  );
+}
+
 function Plain() {
   return (
-    <Stack>
+    <PlainStage>
       <Head caption="Path, title and sentence">
         <PageHead
           path={device}
@@ -87,13 +97,13 @@ function Plain() {
           sentence="Its voice, its wake word and what it may do."
         />
       </Head>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Leading() {
   return (
-    <Stack>
+    <PlainStage>
       <Head caption="Icon box">
         <PageHead
           path={device}
@@ -122,13 +132,13 @@ function Leading() {
           leading={<PageHeadCharacter className="accent-aurora" />}
         />
       </Head>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Status() {
   return (
-    <Stack>
+    <PlainStage>
       <Head caption="Online">
         <PageHead
           path={device}
@@ -164,13 +174,13 @@ function Status() {
           status={<Chip dot>Offline</Chip>}
         />
       </Head>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function Waiting() {
   return (
-    <Stack>
+    <PlainStage>
       <Head caption="Two changes waiting">
         <PageHead
           path={device}
@@ -193,30 +203,32 @@ function Waiting() {
           waitingCount={1}
         />
       </Head>
-    </Stack>
+    </PlainStage>
   );
 }
 
 function LongWords() {
   return (
-    <Head caption="A long path, title and sentence" width={560}>
-      <PageHead
-        path={[
-          "Devices",
-          "Living room and hallway",
-          "Kitchen tablet by the window, second floor",
-        ]}
-        title="Kitchen tablet by the window on the second floor of the house"
-        sentence="How this tablet listens, what it shows while nobody is near it, which people may use it, when it dims at night and how it follows the settings of the household. Anything you change here is kept on this device until you save."
-        leading={tabletMark}
-        status={
-          <Chip kind="success" dot>
-            Online
-          </Chip>
-        }
-        waitingCount={2}
-      />
-    </Head>
+    <PlainStage>
+      <Head caption="A long path, title and sentence" width={560}>
+        <PageHead
+          path={[
+            "Devices",
+            "Living room and hallway",
+            "Kitchen tablet by the window, second floor",
+          ]}
+          title="Kitchen tablet by the window on the second floor of the house"
+          sentence="How this tablet listens, what it shows while nobody is near it, which people may use it, when it dims at night and how it follows the settings of the household. Anything you change here is kept on this device until you save."
+          leading={tabletMark}
+          status={
+            <Chip kind="success" dot>
+              Online
+            </Chip>
+          }
+          waitingCount={2}
+        />
+      </Head>
+    </PlainStage>
   );
 }
 
@@ -241,14 +253,16 @@ function TwoSettings() {
 
 function Narrow() {
   return (
-    <Slice width={320} height={300}>
-      {/* A stand-in for the top bar, which is its own component. */}
-      <Glass className="mx-1 flex h-control items-center justify-center rounded-full type-body-strong text-text">
-        Kitchen tablet
-      </Glass>
-      <PageHead narrow title="Kitchen tablet" sentence={tabletSentence} />
-      <TwoSettings />
-    </Slice>
+    <Stage ground="bare">
+      <Slice width={320} height={300}>
+        {/* A stand-in for the top bar, which is its own component. */}
+        <Glass className="mx-1 flex h-control items-center justify-center rounded-full type-body-strong text-text">
+          Kitchen tablet
+        </Glass>
+        <PageHead narrow title="Kitchen tablet" sentence={tabletSentence} />
+        <TwoSettings />
+      </Slice>
+    </Stage>
   );
 }
 
@@ -271,36 +285,42 @@ function WaitingHead() {
 
 function Density() {
   return (
-    <Stack>
-      <Head caption="Roomy">
-        <WaitingHead />
-      </Head>
-      <div className="compact w-full">
-        <Head caption="Compact">
+    <>
+      <PlainStage>
+        <Head caption="Roomy">
           <WaitingHead />
         </Head>
+      </PlainStage>
+      <div className="compact w-full">
+        <PlainStage>
+          <Head caption="Compact">
+            <WaitingHead />
+          </Head>
+        </PlainStage>
       </div>
-    </Stack>
+    </>
   );
 }
 
 function OnPage() {
   return (
-    <Slice width={680} height={330}>
-      <PageHead
-        path={device}
-        title="Kitchen tablet"
-        sentence={tabletSentence}
-        leading={tabletMark}
-        status={
-          <Chip kind="success" dot>
-            Online
-          </Chip>
-        }
-        waitingCount={2}
-      />
-      <TwoSettings />
-    </Slice>
+    <Stage ground="bare">
+      <Slice width={680} height={330}>
+        <PageHead
+          path={device}
+          title="Kitchen tablet"
+          sentence={tabletSentence}
+          leading={tabletMark}
+          status={
+            <Chip kind="success" dot>
+              Online
+            </Chip>
+          }
+          waitingCount={2}
+        />
+        <TwoSettings />
+      </Slice>
+    </Stage>
   );
 }
 
