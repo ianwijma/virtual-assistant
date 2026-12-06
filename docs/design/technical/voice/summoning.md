@@ -211,3 +211,8 @@ A shortcut also mutes the microphone for the assistant.
 - How long are the rows of the summoning log kept, and is speech without
   a wake word on an idle device stored at all? Every event is now one
   row, and nothing is deleted.
+- Who sets the time after which a conversation on a personal device
+  closes? The design says the close time is set by an admin, since
+  household devices are managed by admins. Personal devices now close
+  too, and the text does not say who sets their time. For now a personal
+  device uses the same time as a household device.
