@@ -46,6 +46,20 @@ describe("axisTicks", () => {
     ]);
     expect(axisTicks(850).map((tick) => tick.at)).toEqual([0, 58.82, 100]);
   });
+  it("widens the gap so a long request stays readable", () => {
+    expect(axisTicks(2800).map((tick) => tick.label)).toEqual([
+      "0",
+      "1 s",
+      "2 s",
+      "2.80 s",
+    ]);
+    expect(axisTicks(12000).map((tick) => tick.label)).toEqual([
+      "0",
+      "5 s",
+      "10 s",
+      "12.00 s",
+    ]);
+  });
 });
 
 describe("stripShare", () => {

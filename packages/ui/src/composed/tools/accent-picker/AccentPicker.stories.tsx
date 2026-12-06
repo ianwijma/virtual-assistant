@@ -190,7 +190,7 @@ export const FollowsTheHouseholdAndHardToRead: Story = {
         <PlainBox>
           <Picker
             label="Accent of this device"
-            household="tide"
+            household={{ kind: "accent", accent: "tide" }}
             following
             value={{ kind: "accent", accent: "ember" }}
           />
@@ -200,7 +200,7 @@ export const FollowsTheHouseholdAndHardToRead: Story = {
         <PlainBox>
           <Picker
             label="Accent of this device"
-            household="tide"
+            household={{ kind: "accent", accent: "tide" }}
             value={{ kind: "accent", accent: "ember" }}
           />
         </PlainBox>

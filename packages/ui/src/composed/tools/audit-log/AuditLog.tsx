@@ -14,7 +14,7 @@ import { Link } from "../../../core/link/Link";
 import { Row } from "../../../core/row/Row";
 import { cx } from "../../../core/shared/hooks";
 import { Surface } from "../../../core/surface/Surface";
-import { hasFilter } from "./audit-log";
+import { canUndo, hasFilter } from "./audit-log";
 
 /** Who made a change: an avatar in their accent. */
 export type AuditPerson = {
@@ -83,7 +83,8 @@ export function AuditEntry({
   ...rest
 }: AuditEntryProps) {
   const undone = kind === "undone";
-  const lock = kind === "undo" ? (reason ?? "") : reason;
+  const lock = reason;
+  const withoutAction = !canUndo(kind);
   return (
     <Row
       {...rest}
@@ -133,7 +134,7 @@ export function AuditEntry({
               <Icon icon={Info} small />
               <span>{lock}</span>
             </span>
-          ) : undoing ? (
+          ) : withoutAction ? null : undoing ? (
             <Button
               kind="quiet"
               size="small"

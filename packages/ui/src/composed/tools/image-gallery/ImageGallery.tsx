@@ -15,6 +15,8 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -289,6 +291,49 @@ export function GalleryFailedTile({
   );
 }
 
+// The menu of a held picture. It is fixed to the viewport, so the scrolling grid
+// does not clip it, and it is moved back inside the viewport once measured.
+function HeldMenu({
+  anchor,
+  menu,
+  onClose,
+  children,
+}: {
+  anchor: RefObject<HTMLDivElement | null>;
+  menu: GalleryMenu;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    const box = anchor.current?.getBoundingClientRect();
+    if (!el || !box) return;
+    const edge = 8;
+    const left = Math.min(
+      Math.max(edge, box.left + menu.left),
+      window.innerWidth - el.offsetWidth - edge,
+    );
+    const top = Math.min(
+      Math.max(edge, box.top + menu.top),
+      window.innerHeight - el.offsetHeight - edge,
+    );
+    el.style.left = `${Math.max(edge, left)}px`;
+    el.style.top = `${Math.max(edge, top)}px`;
+  }, [anchor, menu.left, menu.top]);
+  return (
+    <Menu
+      ref={sheet}
+      label="Picture"
+      autoFocus="list"
+      onClose={onClose}
+      className="fixed z-[3] w-[calc(var(--s-16)*3)]"
+    >
+      {children}
+    </Menu>
+  );
+}
+
 export type ImageGalleryProps = Omit<
   HTMLAttributes<HTMLDivElement>,
   "children"
@@ -375,6 +420,21 @@ export function ImageGallery({
     <GalleryAddTile dropping={isDropTarget} onFilesAdd={onFilesAdd} />
   );
 
+  // The removal line with Undo: also for a gallery that is now empty.
+  const noteLine = note ? (
+    <div
+      role="status"
+      className="flex min-h-control-sm items-center gap-2 type-label text-text-2"
+    >
+      <span>{note}</span>
+      {onUndo ? (
+        <Button kind="quiet" size="small" onClick={onUndo}>
+          Undo
+        </Button>
+      ) : null}
+    </div>
+  ) : null;
+
   if (empty) {
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the add tile is the keyboard way in.
@@ -394,6 +454,7 @@ export function ImageGallery({
           />
           <EmptyLine className="p-[0px]!">{emptyText}</EmptyLine>
         </div>
+        {note ? <div className="px-pad pb-3">{noteLine}</div> : null}
       </div>
     );
   }
@@ -417,7 +478,9 @@ export function ImageGallery({
             key={picture.key}
             src={picture.src}
             name={picture.name}
-            chosen={picture.key === chosenKey}
+            chosen={
+              picture.key === chosenKey || picture.key === menu?.pictureKey
+            }
             onRemove={
               onPictureRemove ? () => onPictureRemove(picture.key) : undefined
             }
@@ -445,12 +508,10 @@ export function ImageGallery({
         {add}
       </div>
       {menu ? (
-        <Menu
-          label="Picture"
-          autoFocus="list"
+        <HeldMenu
+          anchor={anchor}
+          menu={menu}
           onClose={() => onMenuChange?.(null)}
-          className="absolute z-[3] w-[calc(var(--s-16)*3)]"
-          style={{ top: menu.top, left: menu.left }}
         >
           <MenuItem
             icon={<ArrowUp />}
@@ -471,7 +532,7 @@ export function ImageGallery({
           >
             Remove
           </MenuItem>
-        </Menu>
+        </HeldMenu>
       ) : null}
     </div>
   );
@@ -493,19 +554,7 @@ export function ImageGallery({
       ) : (
         grid
       )}
-      {note ? (
-        <div
-          role="status"
-          className="flex min-h-control-sm items-center gap-2 type-label text-text-2"
-        >
-          <span>{note}</span>
-          {onUndo ? (
-            <Button kind="quiet" size="small" onClick={onUndo}>
-              Undo
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      {noteLine}
     </div>
   );
 }

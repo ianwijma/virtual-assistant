@@ -127,7 +127,8 @@ export function LauncherHead({
       where(event.target),
       event.key,
       event.shiftKey,
-      chipCount,
+      // The talking view has no chips: Tab is left to the chat bar.
+      chatBar ? 0 : chipCount,
     );
     if (next === undefined) return;
     event.preventDefault();

@@ -262,7 +262,7 @@ const trayMenu = (reachable: boolean): ActionPanelGroup[] => [
       {
         id: "connection",
         label: reachable ? "Connected to home" : "Cannot reach home",
-        info: reachable ? (
+        statusContent: reachable ? (
           <Chip kind="success" dot>
             Connected to home
           </Chip>

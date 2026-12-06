@@ -42,10 +42,11 @@ export type AccentPickerProps = {
   /** Opens the colour wheel. The link says "Change your own" when `ownColors` is set. */
   onMakeOwn?: () => void;
   /**
-   * The household's accent, by name. A device or a person can follow it: the
-   * choice "Follow the household" shows above the swatches.
+   * The household's accent: built in, or a pair or colours of its own. A
+   * device or a person can follow it: the choice "Follow the household"
+   * shows above the swatches.
    */
-  household?: string;
+  household?: AccentChoice;
   /** Follow the household is chosen. The swatches show its accent, dimmed. */
   following?: boolean;
   onFollowingChange?: (following: boolean) => void;
@@ -137,9 +138,7 @@ export function AccentPicker({
 }: AccentPickerProps) {
   const labelId = useId();
   const dimmed = following && household !== undefined;
-  const shown: AccentChoice = dimmed
-    ? { kind: "accent", accent: household }
-    : value;
+  const shown: AccentChoice = dimmed ? household : value;
   // Touching a swatch while following chooses "Its own".
   const choose = (next: AccentChoice) => {
     if (dimmed) onFollowingChange?.(false);
@@ -168,8 +167,14 @@ export function AccentPicker({
                 title="Follow the household"
                 description={
                   <span className="flex items-center gap-2">
-                    <Swatch size="dot" accent={household} />
-                    {accentName(household)}
+                    {household.kind === "accent" ? (
+                      <Swatch size="dot" accent={household.accent} />
+                    ) : (
+                      <Swatch size="dot" colors={household.colors} />
+                    )}
+                    {household.kind === "accent"
+                      ? accentName(household.accent)
+                      : "Own colours"}
                   </span>
                 }
               />

@@ -14,5 +14,4 @@ export * from "./person-picker/PersonMenu";
 export * from "./person-picker/PersonPicker";
 export * from "./request-timeline/RequestTimeline";
 export * from "./setup-pane/SetupPane";
-export * from "./setup-pane/StepDots";
 export * from "./timeline/Timeline";

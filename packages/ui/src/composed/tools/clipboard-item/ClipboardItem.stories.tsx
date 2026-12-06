@@ -323,6 +323,7 @@ const pastaFacts = [
   fact("Size", "41 characters"),
 ];
 const pasta: ClipboardPreviewProps = {
+  entryId: "entry-pasta",
   kind: "text",
   label: "Text",
   text: pastaText,
@@ -345,6 +346,7 @@ const longText = [
   "Clean the hall",
 ].join("\n");
 const longPreview: ClipboardPreviewProps = {
+  entryId: "entry-dinner",
   kind: "text",
   label: "Text",
   text: longText,
@@ -356,6 +358,7 @@ const longPreview: ClipboardPreviewProps = {
   note: "The whole text. It scrolls inside past eight lines.",
 };
 const linkPreview: ClipboardPreviewProps = {
+  entryId: "entry-recipe-link",
   kind: "link",
   label: "Link",
   text: "https://recipes.example/pasta/quick-tomato",
@@ -367,6 +370,7 @@ const linkPreview: ClipboardPreviewProps = {
   note: "Ctrl O opens it in the browser.",
 };
 const imagePreview: ClipboardPreviewProps = {
+  entryId: "entry-tablet-image",
   kind: "image",
   label: "Image",
   facts: [
@@ -376,6 +380,7 @@ const imagePreview: ClipboardPreviewProps = {
   ],
 };
 const codePreview: ClipboardPreviewProps = {
+  entryId: "entry-git-switch",
   kind: "code",
   label: "Text, as code",
   text: "git switch -c fix/timer-sound\ngit push -u origin fix/timer-sound",
@@ -394,6 +399,7 @@ const hiddenFacts = [
 // ---- The sheets of the page.
 
 const linkSheet: ClipboardSheetProps = {
+  entryId: "entry-recipe-link",
   kind: "link",
   label: "Link",
   device: "Alex’s desktop",
@@ -403,6 +409,7 @@ const linkSheet: ClipboardSheetProps = {
   copyable: true,
 };
 const textSheet: ClipboardSheetProps = {
+  entryId: "entry-parcel",
   kind: "text",
   label: "Text",
   device: "Sam’s phone",
@@ -412,6 +419,7 @@ const textSheet: ClipboardSheetProps = {
   copyable: true,
 };
 const imageSheet: ClipboardSheetProps = {
+  entryId: "entry-tablet-image",
   kind: "image",
   label: "Image",
   device: "Kitchen tablet",
@@ -771,6 +779,7 @@ export const TheSheetOnTouch: Story = {
       <SheetOnPhone caption="An image" {...imageSheet} />
       <SheetOnPhone
         caption="A long text: scrolls inside"
+        entryId="entry-dinner"
         kind="text"
         label="Text"
         device="This phone"
@@ -780,6 +789,7 @@ export const TheSheetOnTouch: Story = {
       />
       <SheetOnPhone
         caption="Pinned: Unpin"
+        entryId="entry-parcel-pinned"
         kind="text"
         label="Text"
         device="Sam’s phone"
@@ -812,6 +822,7 @@ function HiddenPreview({ initiallyShown }: { initiallyShown?: boolean }) {
   return (
     <Pane>
       <ClipboardPreview
+        entryId="entry-door-code"
         kind="hidden"
         label="Hidden text"
         text="door code 4821"
@@ -837,6 +848,7 @@ export const AHiddenItem: Story = {
         </Cell>
         <SheetOnPhone
           caption="Sheet: hidden, Send is off"
+          entryId="entry-door-code"
           kind="hidden"
           label="Hidden text"
           device="Alex’s desktop"
@@ -858,6 +870,7 @@ export const CopiedHtml: Story = {
         <Cell caption="Formatted text, shown as plain text">
           <Pane>
             <ClipboardPreview
+              entryId="entry-html"
               kind="code"
               label="Formatted text"
               text="<p>Pasta, <b>8 minutes</b>. Salt the water first.</p>"
@@ -960,6 +973,69 @@ export const RoomyAndCompact: Story = {
         previewCaption="Compact preview"
       />
     </div>
+  ),
+};
+
+// Sample art for a real image: inline SVG, no file and no network.
+const svgUri = (body: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">${body}</svg>`,
+  )}`;
+const sampleArt = svgUri(
+  '<rect width="300" height="200" fill="#9ec5e8"/><circle cx="220" cy="55" r="26" fill="#f5d36b"/><path d="M0 200V140L80 80L150 150L210 100L300 160V200Z" fill="#4f8a5b"/>',
+);
+const sampleArtSquare = svgUri(
+  '<rect width="300" height="200" fill="#e8b49e"/><rect x="60" y="30" width="180" height="140" rx="16" fill="#8a4f6a"/><circle cx="150" cy="100" r="40" fill="#f0e2d0"/>',
+);
+
+// Each hidden entry has its own Show and Hide: switching entries masks again.
+function HiddenSwitcher() {
+  const [entry, setEntry] = useState<"a" | "b">("a");
+  const next = entry === "a" ? "b" : "a";
+  return (
+    <Pane>
+      <ClipboardPreview
+        entryId={`entry-secret-${entry}`}
+        kind="hidden"
+        label="Hidden text"
+        text={entry === "a" ? "door code 4821" : "wifi key 7-7-3"}
+        facts={hiddenFacts}
+        note="Copied from a password manager. It is not synced."
+      />
+      <Button size="small" onClick={() => setEntry(next)}>
+        Next hidden item
+      </Button>
+    </Pane>
+  );
+}
+
+export const RealPictures: Story = {
+  name: "Real pictures",
+  render: () => (
+    <OnPlain>
+      <Cells align="top">
+        <Cell caption="Rows with a thumbnail, and one without" width={340}>
+          <PlainList>
+            <ClipboardRow {...tabletImage} imageSrc={sampleArt} />
+            <ClipboardRow {...squareImage} imageSrc={sampleArtSquare} pinned />
+            <ClipboardRow {...tabletImage} when="2 h ago" />
+          </PlainList>
+        </Cell>
+        <Cell caption="Preview with the picture">
+          <Pane>
+            <ClipboardPreview {...imagePreview} imageSrc={sampleArt} />
+          </Pane>
+        </Cell>
+        <SheetOnPhone
+          caption="Sheet with the picture"
+          {...imageSheet}
+          imageSrc={sampleArt}
+        />
+        <Cell caption="Switching hidden items masks again">
+          <HiddenSwitcher />
+        </Cell>
+      </Cells>
+    </OnPlain>
   ),
 };
 

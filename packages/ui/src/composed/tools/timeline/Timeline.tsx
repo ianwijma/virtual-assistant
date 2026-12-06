@@ -1,4 +1,10 @@
-import { Fragment, type ReactNode } from "react";
+import {
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 import { EmptyLine, Label } from "../../../core/label/Label";
 import { cx } from "../../../core/shared/hooks";
 import {
@@ -66,10 +72,19 @@ function ItemRow({
   );
 }
 
-function NowRow({ row }: { row: TimelineNowRow }) {
+function NowRow({
+  row,
+  nowRef,
+}: {
+  row: TimelineNowRow;
+  nowRef: RefObject<HTMLDivElement | null>;
+}) {
   const card = row.running !== undefined && row.running !== null;
   return (
-    <div className={cx(columns, "pt-1", card ? "items-start pb-2" : "pb-3")}>
+    <div
+      ref={nowRef}
+      className={cx(columns, "pt-1", card ? "items-start pb-2" : "pb-3")}
+    >
       <span
         className={cx(
           timeText,
@@ -134,8 +149,27 @@ export type TimelineProps = {
   rows: TimelineRow[];
   /** Say the sentence of an empty day under Now. On by default. */
   showEmptyLine?: boolean;
+  /**
+   * Open scrolled to the Now mark: when the timeline sits in a scrolling
+   * box, the box is scrolled so that Now is at its top. On by default.
+   */
+  openAtNow?: boolean;
   className?: string;
 };
+
+/** The nearest ancestor that scrolls up and down, or null. */
+function scrollingParent(from: HTMLElement): HTMLElement | null {
+  for (let at = from.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      at.scrollHeight > at.clientHeight
+    ) {
+      return at;
+    }
+  }
+  return null;
+}
 
 /**
  * The rail with the times at its left. What is coming is above the Now
@@ -146,8 +180,19 @@ export type TimelineProps = {
 export function Timeline({
   rows,
   showEmptyLine = true,
+  openAtNow = true,
   className,
 }: TimelineProps) {
+  const nowRef = useRef<HTMLDivElement | null>(null);
+  // Only on mount: later changes to the rows leave the scroll place alone.
+  useEffect(() => {
+    const now = nowRef.current;
+    if (!openAtNow || !now) return;
+    const box = scrollingParent(now);
+    if (!box) return;
+    box.scrollTop +=
+      now.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  }, []);
   const empty = showEmptyLine ? emptyDayLine(rows) : null;
   const firstItemAt = rows.findIndex((row) => row.type !== "day");
   return (
@@ -161,7 +206,7 @@ export function Timeline({
               last={at === rows.length - 1}
             />
           ) : row.type === "now" ? (
-            <NowRow row={row} />
+            <NowRow row={row} nowRef={nowRef} />
           ) : (
             <DayRow row={row} first={at === 0} />
           )}

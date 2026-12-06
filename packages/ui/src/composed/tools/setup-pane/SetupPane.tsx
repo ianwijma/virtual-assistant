@@ -2,10 +2,10 @@ import type { CSSProperties, ReactNode } from "react";
 import { Button } from "../../../core/button/Button";
 import { IconSymbol } from "../../../core/icon/Icon";
 import { BackLink } from "../../../core/link/Link";
+import { Steps } from "../../../core/progress/Progress";
 import { Choice, RadioGroup } from "../../../core/radio/Radio";
 import { cx } from "../../../core/shared/hooks";
 import { Glass } from "../../../core/surface/Surface";
-import { StepDots } from "./StepDots";
 
 /** One greeting of the faint words around the welcome, and where it sits. */
 export type Greeting = {
@@ -179,7 +179,7 @@ export function SetupTop({
       <span className="justify-self-start">
         {onBack ? <BackLink onClick={onBack}>Back</BackLink> : null}
       </span>
-      <StepDots count={stepCount} current={step} className="col-start-2" />
+      <Steps count={stepCount} current={step} className="col-start-2" />
       <span />
     </div>
   );

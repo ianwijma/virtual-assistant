@@ -65,11 +65,30 @@ export type AxisTick = {
 // A tick this close to the end (in percent) would run into the end's own time.
 const nearEnd = 6;
 
-/** 0, then every half second, then the total at the end. */
+// The most gaps between the named times on the axis.
+const mostGaps = 5;
+
+/**
+ * The gap between two named times: half a second, then 1, 2, 5, 10, 20 s and
+ * so on, the first that leaves no more than five gaps.
+ */
+export function tickGap(total: number): number {
+  let gap = 500;
+  for (let decade = 1; total / gap > mostGaps; decade *= 10) {
+    for (const base of [500, 1000, 2000, 5000]) {
+      gap = base * decade;
+      if (total / gap <= mostGaps) return gap;
+    }
+  }
+  return gap;
+}
+
+/** 0, then a time every `tickGap`, then the total at the end. */
 export function axisTicks(total: number): AxisTick[] {
   const ticks: AxisTick[] = [{ at: 0, label: "0" }];
   if (total <= 0) return ticks;
-  for (let time = 500; time < total; time += 500) {
+  const gap = tickGap(total);
+  for (let time = gap; time < total; time += gap) {
     const at = round((time / total) * 100);
     if (at > 100 - nearEnd) break;
     ticks.push({ at, label: `${time / 1000} s` });

@@ -13,6 +13,11 @@ describe("launcher head keys", () => {
     expect(nextFocus(0, "Tab", true, 5)).toBe("line");
   });
 
+  it("with no chips (talking) no key is the head's, so Tab is left alone", () => {
+    expect(nextFocus("line", "Tab", false, 0)).toBeUndefined();
+    expect(nextFocus("line", "Tab", true, 0)).toBeUndefined();
+  });
+
   it("Left and Right do not wrap", () => {
     expect(nextFocus(0, "ArrowLeft", false, 5)).toBe(0);
     expect(nextFocus(4, "ArrowRight", false, 5)).toBe(4);

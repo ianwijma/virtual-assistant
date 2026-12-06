@@ -10,7 +10,7 @@ export type PanelEntry = {
   /** Cannot work now: skipped by the arrows, its key does nothing. */
   disabled?: boolean;
   /** A line that only tells (the tray's connection line): never highlighted. */
-  info?: unknown;
+  statusContent?: unknown;
   /** The key hint in plain words: `Ctrl P`, `Ctrl ⇧ C`, `Ctrl ⌫`, or `↵`. */
   keyHint?: string;
 };
@@ -21,14 +21,15 @@ export type PanelGroup<Entry extends PanelEntry = PanelEntry> = {
 
 /** An action the arrows can land on and a key can run. */
 export function isReachable(entry: PanelEntry): boolean {
-  return !entry.disabled && entry.info === undefined;
+  return !entry.disabled && entry.statusContent === undefined;
 }
 
 /** How many actions the panel holds (lines that only tell are not actions). */
 export function countActions(groups: readonly PanelGroup[]): number {
   return groups.reduce(
     (sum, group) =>
-      sum + group.actions.filter((entry) => entry.info === undefined).length,
+      sum +
+      group.actions.filter((entry) => entry.statusContent === undefined).length,
     0,
   );
 }
@@ -52,7 +53,8 @@ export function filterGroups<Entry extends PanelEntry>(
     .map((group) => ({
       actions: group.actions.filter(
         (entry) =>
-          entry.info === undefined && entry.label.toLowerCase().includes(words),
+          entry.statusContent === undefined &&
+          entry.label.toLowerCase().includes(words),
       ),
     }))
     .filter((group) => group.actions.length > 0);

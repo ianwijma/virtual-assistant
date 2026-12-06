@@ -83,6 +83,9 @@ export function PersonMenu({
       {heading ? <MenuHeading>{heading}</MenuHeading> : null}
       {scrolls ? (
         <div
+          role="none"
+          // The menu focuses without scrolling: keep the focused person in view.
+          onFocus={(event) => event.target.scrollIntoView({ block: "nearest" })}
           onScroll={(event) => {
             const list = event.currentTarget;
             setAtEnd(

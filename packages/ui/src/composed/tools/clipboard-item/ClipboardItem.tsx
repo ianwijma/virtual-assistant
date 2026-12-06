@@ -44,15 +44,32 @@ const pictureGround =
   "[background:radial-gradient(circle_at_26%_30%,color-mix(in_srgb,var(--warning)_50%,transparent)_0_11%,transparent_12%),radial-gradient(ellipse_at_70%_112%,color-mix(in_srgb,var(--success)_45%,transparent)_0_46%,transparent_47%),linear-gradient(165deg,color-mix(in_srgb,var(--accent-2)_55%,var(--surface-2)),color-mix(in_srgb,var(--accent)_38%,var(--surface-2)))]";
 
 /** The small picture of an image item, in a row. */
-function Thumb({ small, variant }: { small?: boolean; variant: "a" | "b" }) {
+function Thumb({
+  small,
+  variant,
+  imageSrc,
+}: {
+  small?: boolean;
+  variant: "a" | "b";
+  imageSrc?: string;
+}) {
+  const frame = cx(
+    "flex-none border border-line border-solid",
+    small ? "size-control-sm rounded-xs" : "size-control rounded-sm",
+  );
+  if (imageSrc)
+    return (
+      <img
+        src={imageSrc}
+        alt=""
+        aria-hidden="true"
+        className={cx(frame, "object-cover")}
+      />
+    );
   return (
     <span
       aria-hidden="true"
-      className={cx(
-        "flex-none border border-line border-solid",
-        small ? "size-control-sm rounded-xs" : "size-control rounded-sm",
-        variant === "a" ? thumbA : thumbB,
-      )}
+      className={cx(frame, variant === "a" ? thumbA : thumbB)}
     />
   );
 }
@@ -135,7 +152,9 @@ export type ClipboardRowProps = {
   selected?: boolean;
   /** The launcher's one-line row: the device beside the title, the time at the end. */
   inline?: boolean;
-  /** Which of the two soft pictures an image item has. */
+  /** The small picture of an image item: a URL. Without one, a soft stand-in is drawn. */
+  imageSrc?: string;
+  /** Which of the two soft stand-ins an image item without `imageSrc` has. */
   thumbnail?: "a" | "b";
   /** For a still of the pointer: drawn as pointed at, pressed or focused. */
   state?: ClipboardRowState;
@@ -160,6 +179,7 @@ export function ClipboardRow({
   waiting,
   selected,
   inline,
+  imageSrc,
   thumbnail = "a",
   state,
   onChoose,
@@ -215,7 +235,7 @@ export function ClipboardRow({
       onClick={() => onChoose?.()}
       leading={
         kind === "image" ? (
-          <Thumb small={inline} variant={thumbnail} />
+          <Thumb small={inline} variant={thumbnail} imageSrc={imageSrc} />
         ) : (
           <Icon icon={kindIcons[kind]} />
         )
@@ -253,7 +273,15 @@ export function ClipboardRowList({
 }
 
 /** The soft picture of an image item, the shape of the picture, in the preview and the sheet. */
-function Picture() {
+function Picture({ imageSrc }: { imageSrc?: string }) {
+  if (imageSrc)
+    return (
+      <img
+        src={imageSrc}
+        alt="What was copied"
+        className="aspect-[3/2] max-h-[calc(var(--s-16)*3)] w-full rounded-md border border-line border-solid bg-surface-2 object-contain"
+      />
+    );
   return (
     <div
       role="img"
@@ -315,6 +343,10 @@ type ContentProps = {
   kind: ClipboardKind;
   /** The words, the address, the code or the secret. An image has none. */
   text?: string;
+  /** The image itself, a URL. */
+  imageSrc?: string;
+  /** The clipboard entry's id: each entry opens with its secret masked. */
+  entryId: string;
   /** The sheet's field has a copy button and shows six lines. */
   sheet?: boolean;
   copyable?: boolean;
@@ -326,15 +358,22 @@ type ContentProps = {
 function Content({
   kind,
   text = "",
+  imageSrc,
+  entryId,
   sheet,
   copyable,
   shown,
   onShownChange,
 }: ContentProps) {
-  if (kind === "image") return <Picture />;
+  if (kind === "image") return <Picture imageSrc={imageSrc} />;
   if (kind === "hidden")
     return (
-      <HiddenField text={text} shown={shown} onShownChange={onShownChange} />
+      <HiddenField
+        key={entryId}
+        text={text}
+        shown={shown}
+        onShownChange={onShownChange}
+      />
     );
   return (
     <Field
@@ -359,7 +398,11 @@ export type ClipboardFact = {
 };
 
 export type ClipboardPreviewProps = {
+  /** The clipboard entry's id. A hidden entry opens masked each time this changes. */
+  entryId: string;
   kind: ClipboardKind;
+  /** The image itself, a URL. Without one, a soft stand-in is drawn. */
+  imageSrc?: string;
   /** The kind, in the small head: "Text", "Link", "Text, as code". */
   label: string;
   /** The whole content. An image has none. */
@@ -387,7 +430,9 @@ export type ClipboardPreviewProps = {
  * highlighted item and where it came from.
  */
 export function ClipboardPreview({
+  entryId,
   kind,
+  imageSrc,
   label,
   text,
   facts,
@@ -433,6 +478,8 @@ export function ClipboardPreview({
       <Content
         kind={kind}
         text={text}
+        imageSrc={imageSrc}
+        entryId={entryId}
         shown={shown}
         onShownChange={onShownChange}
       />
@@ -480,7 +527,11 @@ const actionButton =
   "h-auto! min-h-control-lg! justify-start! px-3! py-2! text-left leading-[1.25] whitespace-normal!";
 
 export type ClipboardSheetProps = {
+  /** The clipboard entry's id. A hidden entry opens masked each time this changes. */
+  entryId: string;
   kind: ClipboardKind;
+  /** The image itself, a URL. Without one, a soft stand-in is drawn. */
+  imageSrc?: string;
   /** The kind, as the sheet's title: "Link", "Text", "Hidden text". */
   label: string;
   /** Where it was copied, under the title. */
@@ -493,7 +544,7 @@ export type ClipboardSheetProps = {
   facts: string;
   /** A pinned item: Pin reads Unpin. */
   pinned?: boolean;
-  /** Home cannot be reached: Send to a device is dimmed. */
+  /** Home cannot be reached: Send to a device is dimmed. A hidden item is always dimmed: it stays on its computer. */
   sendDisabled?: boolean;
   /** The field has a copy button at its end. */
   copyable?: boolean;
@@ -515,7 +566,9 @@ export type ClipboardSheetProps = {
  * larger buttons in two columns. The sheet's frame is the sheet's own.
  */
 export function ClipboardSheet({
+  entryId,
   kind,
+  imageSrc,
   label,
   device,
   when,
@@ -552,6 +605,8 @@ export function ClipboardSheet({
       <Content
         kind={kind}
         text={text}
+        imageSrc={imageSrc}
+        entryId={entryId}
         sheet
         copyable={copyable}
         shown={shown}
@@ -586,7 +641,7 @@ export function ClipboardSheet({
         </Button>
         <Button
           icon={<ArrowUp />}
-          disabled={sendDisabled}
+          disabled={sendDisabled || kind === "hidden"}
           className={actionButton}
           onClick={onSend}
         >

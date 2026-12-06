@@ -304,6 +304,7 @@ export function ColourWheel({
   secondHue,
   oneColour = false,
   focusedHandle,
+  onFocusedHandleChange,
   onOneColourChange,
   hint = false,
   readable,
@@ -330,7 +331,10 @@ export function ColourWheel({
           secondHue={secondHue}
           oneColour={oneColour}
           focusedHandle={focusedHandle}
-          onFocusedHandleChange={setFocus}
+          onFocusedHandleChange={(handle) => {
+            setFocus(handle);
+            onFocusedHandleChange?.(handle);
+          }}
           {...ringProps}
         />
         <div className="flex w-full min-w-[0] flex-col gap-3 @min-[420px]:max-w-[280px] @min-[420px]:flex-1">
