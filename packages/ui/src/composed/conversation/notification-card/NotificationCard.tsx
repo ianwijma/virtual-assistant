@@ -206,6 +206,8 @@ export function NotificationStack({
       className={cx(
         measures,
         "relative w-[var(--ncard-w)] max-w-full",
+        // The open list is bounded by its place and scrolls; the pill stays in view.
+        isOpen && "max-h-full overflow-y-auto [scrollbar-width:thin]",
         className,
       )}
       style={
