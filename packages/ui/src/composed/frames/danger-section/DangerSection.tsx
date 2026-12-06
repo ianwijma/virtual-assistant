@@ -235,12 +235,16 @@ export function DangerSection({
     setOpen(null);
   };
 
+  // One confirmation is active: the one that works, else the one that is open.
+  // While one works the others stay at rest and cannot be opened.
+  const working = actions.find((action) => action.status === "working");
+  const activeId = working ? working.id : open;
   const blocks: Block[] = [];
   for (const action of actions) {
     const kind =
       action.status === "done"
         ? "done"
-        : action.status === "working" || action.id === open
+        : action.id === activeId
           ? "open"
           : "row";
     if (kind === "row") {
@@ -271,13 +275,16 @@ export function DangerSection({
                       key={action.id}
                       data-danger-row={action.id}
                       danger
+                      aria-disabled={working !== undefined ? true : undefined}
                       leading={action.icon}
                       title={action.title}
                       description={action.summary}
                       end={<DownChevron />}
                       aria-expanded={false}
                       className={wrapWords}
-                      onClick={() => openAction(action.id)}
+                      onClick={() => {
+                        if (!working) openAction(action.id);
+                      }}
                     />
                   ))}
                 </List>
