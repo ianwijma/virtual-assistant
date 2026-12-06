@@ -201,7 +201,7 @@ function Screen({ children }: { children: React.ReactNode }) {
   return (
     <Wallpaper className="compact relative h-[400px] w-[560px] max-w-full overflow-hidden rounded-lg border border-glass-edge border-solid">
       <Surface className="absolute top-3 bottom-3 left-3 w-[150px]" />
-      <div className="absolute top-3 right-3 bottom-3">{children}</div>
+      <div className="absolute top-3 right-3">{children}</div>
     </Wallpaper>
   );
 }

@@ -192,11 +192,13 @@ export const AMicrophoneToStartACall: Story = {
           <ChatBar onCall={() => {}} />
         </Cell>
         <Cell caption="Typing" width={300}>
-          <ChatBar
-            onCall={() => {}}
-            onSend={send}
-            defaultValue="Add milk to the list"
-          />
+          <div className={`w-full ${focused}`}>
+            <ChatBar
+              onCall={() => {}}
+              onSend={send}
+              defaultValue="Add milk to the list"
+            />
+          </div>
         </Cell>
       </Cells>
     </Backdrop>

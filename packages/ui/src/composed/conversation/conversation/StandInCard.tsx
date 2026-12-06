@@ -10,6 +10,7 @@ import {
   Timer,
   X,
 } from "@heem/assets/icons";
+import { Fragment } from "react";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
@@ -39,16 +40,21 @@ export function StandInTabBar() {
       className="absolute right-2 bottom-3 left-2 z-[3] flex rounded-xl p-1"
     >
       {tabs.map((tab) => (
-        <span
-          key={tab.label}
-          className={cx(
-            "flex h-[calc(var(--s-12)+var(--s-1))] flex-1 flex-col items-center justify-center gap-1 pb-[calc(var(--s-1)*2-1px)] type-caption",
-            tab.on ? "text-accent [font-weight:600]" : "text-text-2",
-          )}
-        >
-          <Icon icon={tab.icon} small />
-          {tab.label}
-        </span>
+        <Fragment key={tab.label}>
+          {/* The thin divider before the fixed "All" button. */}
+          {tab.label === "All" ? (
+            <span className="m-[var(--s-2)_var(--s-1)] w-px flex-none bg-line" />
+          ) : null}
+          <span
+            className={cx(
+              "flex h-[calc(var(--s-12)+var(--s-1))] flex-1 flex-col items-center justify-center gap-1 pb-[calc(var(--s-1)*2-1px)] type-caption",
+              tab.on ? "text-accent [font-weight:600]" : "text-text-2",
+            )}
+          >
+            <Icon icon={tab.icon} small />
+            {tab.label}
+          </span>
+        </Fragment>
       ))}
     </Glass>
   );

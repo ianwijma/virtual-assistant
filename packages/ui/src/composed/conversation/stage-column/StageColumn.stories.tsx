@@ -190,7 +190,7 @@ function Stage({
   return (
     <Backdrop
       className="relative overflow-hidden rounded-lg border border-solid border-line"
-      style={{ width, height, zoom }}
+      style={{ width, height, zoom, maxWidth: "100%", flex: "none" }}
     >
       <div
         className="absolute flex items-center justify-center"

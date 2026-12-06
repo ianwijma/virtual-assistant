@@ -9,6 +9,7 @@ import {
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
+import { Character } from "../../../core/avatar/Avatar";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { Hint, Hints } from "../../../core/key/Key";
@@ -205,8 +206,23 @@ const settled = (plain?: boolean, short?: boolean) => (
   </NotificationSection>
 );
 
+// Stories only: a stand-in for the "Talk to Juno" card above the sections on a
+// wide page. It is another component's; the small figure takes the icon's place.
+function TalkToJuno() {
+  return (
+    <NotificationItem
+      plain
+      onClick={open}
+      leading={<Character size={16} />}
+      title="Talk to Juno"
+      description="Tap or say “Hey Juno”"
+    />
+  );
+}
+
 const sections = (plain?: boolean, askTitle?: string) => (
   <NotificationList wide={plain}>
+    {plain ? <TalkToJuno /> : null}
     <NotificationSection title="Needs attention" attention>
       {asks(plain, false, askTitle)}
       {bin(plain)}

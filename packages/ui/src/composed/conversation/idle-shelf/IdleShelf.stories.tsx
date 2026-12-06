@@ -75,7 +75,7 @@ function Slice({
   return (
     <Wallpaper
       className="relative flex-none overflow-hidden rounded-lg border border-line"
-      style={{ width: 1024, height }}
+      style={{ width: 1280, height, zoom: 0.8 }}
     >
       {children}
     </Wallpaper>
