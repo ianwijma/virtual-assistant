@@ -157,10 +157,22 @@ fn quiet() -> LoopInput {
 }
 
 fn played(samples_played: u64) -> LoopInput {
-    LoopInput::Played(PlaybackPosition {
-        samples_played,
-        output_delay_ms: 0,
-    })
+    played_with(samples_played, false)
+}
+
+/// The device's one report after it has stopped.
+fn stopped(samples_played: u64) -> LoopInput {
+    played_with(samples_played, true)
+}
+
+fn played_with(samples_played: u64, playback_stopped: bool) -> LoopInput {
+    LoopInput::Played {
+        position: PlaybackPosition {
+            samples_played,
+            output_delay_ms: 0,
+        },
+        playback_stopped,
+    }
 }
 
 /// Small numbers, so the tests stay short: 500 ms of speech pauses, a gap of
@@ -443,16 +455,18 @@ fn the_speech_that_triggers_a_pause_reaches_the_new_recogniser() {
 }
 
 #[test]
-fn a_cut_waits_for_the_devices_last_position() {
+fn a_cut_waits_for_the_devices_stop_report() {
     // Words come while the device has not yet reported where it stopped.
     let (stt, _received) = RecordingStt::new(vec![SttEvent::Interim {
         text: "wait".into(),
     }]);
     let mut inputs = repeat(3, loud);
+    // A periodic report of two words never triggers the cut.
     inputs.push(played(2 * FRAME_SAMPLES as u64));
     inputs.extend(repeat(30, loud));
-    // The last report: "Three" was heard as well.
-    inputs.push(played(3 * FRAME_SAMPLES as u64));
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    // The stop report: "Three" was heard as well.
+    inputs.push(stopped(3 * FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -462,6 +476,139 @@ fn a_cut_waits_for_the_devices_last_position() {
         [AnswerOutcome::Interrupted {
             heard_text: "One two. Three".into()
         }]
+    );
+}
+
+#[test]
+fn a_new_answer_does_not_take_the_reports_of_the_cut_answer() {
+    // The person's turn ends before the device's stop report comes.
+    let (stt, _received) = RecordingStt::new(vec![
+        SttEvent::Interim {
+            text: "wait".into(),
+        },
+        SttEvent::EndOfTurn {
+            text: "wait".into(),
+        },
+    ]);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(3 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    // The new answer started: its words were sent too.
+    assert_eq!(run.speech_frames(), 8);
+    assert_eq!(
+        run.outcomes,
+        [
+            // The stop report finishes the cut answer with its position ...
+            AnswerOutcome::Interrupted {
+                heard_text: "One two. Three".into()
+            },
+            // ... and the new answer has played nothing.
+            AnswerOutcome::Interrupted {
+                heard_text: String::new()
+            },
+        ]
+    );
+}
+
+/// A voice that makes no sound for the second clause.
+struct VoiceFailingOnSecondClause;
+
+#[async_trait::async_trait]
+impl TextToSpeech for VoiceFailingOnSecondClause {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(clauses.map(|clause| SpeechChunk {
+            clause: clause.id,
+            frames: if clause.id == 0 {
+                vec![AudioFrame::silence(); 2]
+            } else {
+                Vec::new()
+            },
+            last: true,
+            timings: None,
+        })))
+    }
+}
+
+#[test]
+fn a_clause_with_no_audio_is_never_heard() {
+    let run_with_inputs = |inputs: Vec<LoopInput>| {
+        run_with(
+            Arc::new(FakeSpeechToText::new("hello", 3)),
+            Arc::new(VoiceFailingOnSecondClause),
+            vec!["One two. ", "Three four."],
+            inputs,
+        )
+    };
+    // The first clause is played: the answer is complete, without the silent one.
+    let mut completed = repeat(3, loud);
+    completed.push(played(2 * FRAME_SAMPLES as u64));
+    completed.push(LoopInput::Closed);
+    assert_eq!(
+        run_with_inputs(completed).outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two.".into()
+        }]
+    );
+
+    // A cut after the first clause never keeps the silent one.
+    let mut cut = repeat(3, loud);
+    cut.extend(repeat(30, loud));
+    cut.push(stopped(2 * FRAME_SAMPLES as u64));
+    cut.push(LoopInput::Closed);
+    assert_eq!(
+        run_with_inputs(cut).outcomes.first(),
+        Some(&AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        })
+    );
+}
+
+#[test]
+fn the_speech_start_of_an_interrupting_request_goes_to_its_own_timeline() {
+    let (stt, _received) = RecordingStt::new(vec![
+        SttEvent::SpeechStarted,
+        SttEvent::Interim {
+            text: "wait".into(),
+        },
+        SttEvent::EndOfTurn {
+            text: "wait".into(),
+        },
+    ]);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(2 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    let timelines: Vec<RequestTimeline> = run
+        .outputs
+        .iter()
+        .filter_map(|output| match output {
+            LoopOutput::RequestFinished(timeline) => Some(timeline.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(timelines.len(), 2);
+    assert_eq!(
+        timelines[1].steps().first(),
+        Some(&TimelineStep::SpeechStarted)
+    );
+    assert_eq!(
+        timelines[0]
+            .steps()
+            .iter()
+            .filter(|step| **step == TimelineStep::SpeechStarted)
+            .count(),
+        1
     );
 }
 

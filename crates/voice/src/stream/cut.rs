@@ -37,6 +37,10 @@ pub(super) fn heard_text(
     let played = samples_played as usize;
     let mut pieces: Vec<&str> = Vec::new();
     for (text, clause) in texts.iter().zip(spoken) {
+        // A clause that got no audio was never heard.
+        if clause.start == clause.end {
+            continue;
+        }
         if clause.end <= played {
             pieces.push(text.trim());
         } else {

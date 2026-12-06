@@ -247,10 +247,24 @@ impl Device {
     }
 
     fn play(&self, samples_played: u64) {
-        self.session.on_played(PlaybackPosition {
-            samples_played,
-            output_delay_ms: 0,
-        });
+        self.session.on_played(
+            PlaybackPosition {
+                samples_played,
+                output_delay_ms: 0,
+            },
+            false,
+        );
+    }
+
+    /// The device's one report after it has stopped.
+    fn report_stopped(&self, samples_played: u64) {
+        self.session.on_played(
+            PlaybackPosition {
+                samples_played,
+                output_delay_ms: 0,
+            },
+            true,
+        );
     }
 
     /// Collect what is sent until `done` says the collection is enough.
@@ -441,6 +455,7 @@ async fn words_over_the_answer_stop_it_and_keep_what_was_heard() {
     device.play(2 * FRAME_SAMPLES as u64);
     device.say(30);
     device.wait_until(listening_after_speaking).await;
+    device.report_stopped(2 * FRAME_SAMPLES as u64);
 
     assert_eq!(
         device.outcome().await,
@@ -460,6 +475,7 @@ async fn words_over_the_answer_cut_it_at_the_last_word_played() {
     device.play(3 * FRAME_SAMPLES as u64);
     device.say(30);
     device.wait_until(listening_after_speaking).await;
+    device.report_stopped(3 * FRAME_SAMPLES as u64);
 
     assert_eq!(
         device.outcome().await,

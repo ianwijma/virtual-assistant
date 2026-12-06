@@ -23,7 +23,13 @@ pub enum LoopInput {
     Microphone(AudioFrame),
     /// How far the device has played the current answer, in samples from the
     /// start of the answer.
-    Played(PlaybackPosition),
+    Played {
+        /// Where the device is.
+        position: PlaybackPosition,
+        /// The device has stopped playing: this is its one last report, and
+        /// the final truth about what was played.
+        playback_stopped: bool,
+    },
     /// The connection is closed. The loop ends.
     Closed,
 }
@@ -140,6 +146,20 @@ impl Answer {
         all_generated && self.sent == self.frames.len() && self.samples_played >= total_samples
     }
 
+    /// The text of a completed answer: all of it, unless a clause got no
+    /// audio, which was never heard.
+    fn completed_text(&self) -> String {
+        if self.spoken.iter().all(|clause| clause.start != clause.end) {
+            return self.answer_text.clone();
+        }
+        heard_text(
+            &self.clause_texts,
+            &self.spoken,
+            &self.frames,
+            (self.frames.len() * FRAME_SAMPLES) as u64,
+        )
+    }
+
     fn heard_text(&self) -> String {
         heard_text(
             &self.clause_texts,
@@ -172,6 +192,9 @@ struct Runner {
     /// A cut answer that waits for the device's last position.
     cut_pending: Option<Answer>,
     timeline: RequestTimeline,
+    /// When the interrupting request's speech started, heard while the voice
+    /// was paused: it belongs to the next request's timeline.
+    paused_speech_started_ms: Option<u64>,
 }
 
 /// The next item of a stream that may not be there. Never ready without one.
@@ -197,6 +220,7 @@ impl Runner {
             answer: None,
             cut_pending: None,
             timeline: RequestTimeline::new(),
+            paused_speech_started_ms: None,
         }
     }
 
@@ -219,8 +243,11 @@ impl Runner {
                 Event::Input(Some(LoopInput::Microphone(frame))) => {
                     self.on_microphone(frame).await?;
                 }
-                Event::Input(Some(LoopInput::Played(position))) => {
-                    self.on_played(position).await;
+                Event::Input(Some(LoopInput::Played {
+                    position,
+                    playback_stopped,
+                })) => {
+                    self.on_played(position, playback_stopped).await;
                 }
                 Event::Input(Some(LoopInput::Closed) | None) => return self.on_closed().await,
             }
@@ -298,18 +325,30 @@ impl Runner {
         Ok(())
     }
 
-    async fn on_played(&mut self, position: PlaybackPosition) {
-        // The final report of a cut answer: apply it, then the answer ends.
-        if let Some(mut answer) = self.cut_pending.take() {
-            answer.samples_played = answer.samples_played.max(position.samples_played);
-            self.finish_cut(answer).await;
+    async fn on_played(&mut self, position: PlaybackPosition, playback_stopped: bool) {
+        // Reports while a cut waits belong to the cut answer, never to the
+        // answer that may have started since.
+        if let Some(answer) = &mut self.cut_pending {
+            if !playback_stopped {
+                answer.samples_played = answer.samples_played.max(position.samples_played);
+                return;
+            }
+            if let Some(mut answer) = self.cut_pending.take() {
+                // The stop report is the final truth.
+                answer.samples_played = position.samples_played;
+                self.finish_cut(answer).await;
+            }
             return;
         }
         let Some(answer) = &mut self.answer else {
             return;
         };
-        answer.samples_played = answer.samples_played.max(position.samples_played);
-        answer.final_position_due = false;
+        if playback_stopped {
+            answer.samples_played = position.samples_played;
+            answer.final_position_due = false;
+        } else {
+            answer.samples_played = answer.samples_played.max(position.samples_played);
+        }
         if position.samples_played > 0 {
             self.mark_once(TimelineStep::FirstSoundPlayed);
         }
@@ -332,6 +371,7 @@ impl Runner {
     async fn resume(&mut self) -> Flow {
         self.stt_audio = None;
         self.stt_events = None;
+        self.paused_speech_started_ms = None;
         self.mark(TimelineStep::Resumed);
         if let Some(answer) = &mut self.answer {
             answer.final_position_due = false;
@@ -378,6 +418,10 @@ impl Runner {
             self.interrupt().await?;
         }
         match event {
+            SttEvent::SpeechStarted if self.tracker.is_paused() => {
+                let now = self.config.clock.monotonic_ms();
+                self.paused_speech_started_ms.get_or_insert(now);
+            }
             SttEvent::SpeechStarted => self.mark_once(TimelineStep::SpeechStarted),
             SttEvent::EndOfTurn { text } if self.phase == LoopState::Listening && words => {
                 self.start_answer(text.trim().to_owned()).await?;
@@ -404,7 +448,13 @@ impl Runner {
                     .await;
             }
         }
-        self.end_request(false).await
+        let speech_started_ms = self.paused_speech_started_ms.take();
+        self.end_request(false).await?;
+        // The old timeline is out: the interrupting request starts its own.
+        if let Some(at_ms) = speech_started_ms {
+            self.timeline.push(TimelineStep::SpeechStarted, at_ms);
+        }
+        Ok(())
     }
 
     /// Stop the answer at once: its streams are dropped, which cancels it.
@@ -435,7 +485,6 @@ impl Runner {
     }
 
     async fn start_answer(&mut self, request_text: String) -> Flow {
-        self.flush_cut_pending().await;
         self.mark(TimelineStep::SpeechStopped);
         self.emit(LoopOutput::Heard {
             text: request_text.clone(),
@@ -559,7 +608,7 @@ impl Runner {
         // The answer's streams are dropped before the assistant hears of it.
         let answer_text = self
             .cancel_answer()
-            .map(|answer| answer.answer_text)
+            .map(|answer| answer.completed_text())
             .unwrap_or_default();
         self.mark(TimelineStep::Finished);
         self.config

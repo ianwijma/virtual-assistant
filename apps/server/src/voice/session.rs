@@ -101,12 +101,12 @@ impl VoiceSession {
     }
 
     /// The device says how far it has played the current answer.
-    pub fn on_played(&self, position: PlaybackPosition) {
-        let _ = self
-            .inputs
-            .lock()
-            .unwrap()
-            .try_send(LoopInput::Played(position));
+    /// `playback_stopped` marks the one report it sends once it has stopped.
+    pub fn on_played(&self, position: PlaybackPosition, playback_stopped: bool) {
+        let _ = self.inputs.lock().unwrap().try_send(LoopInput::Played {
+            position,
+            playback_stopped,
+        });
     }
 
     /// The connection is closed: the loop ends once it has handled what is queued.
