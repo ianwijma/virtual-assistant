@@ -199,6 +199,9 @@ function Slice({
   );
 }
 
+// Where Now lands under the bar: its gap, its height, and a gap.
+const topBarOffset = "calc(var(--s-3)*2+var(--control-h-sm)+var(--s-4)+2px)";
+
 // Stand-ins for the top bar and the tab bar, which are other parts.
 function TopBar() {
   return (
@@ -252,7 +255,7 @@ function Phone({
 }) {
   return (
     <Slice width={320} height={height} top>
-      <Timeline rows={rows} />
+      <Timeline rows={rows} nowOffsetTop={topBarOffset} />
       <TopBar />
       <TabBar />
       {sheet}
@@ -447,6 +450,7 @@ export const AnItemWithAButtonAndATouch: Story = {
       <Cell caption="A touch lifts the card into its sheet" width={320}>
         <Slice width={320} height={480} top>
           <Timeline
+            nowOffsetTop={topBarOffset}
             rows={[
               item(
                 "c1",

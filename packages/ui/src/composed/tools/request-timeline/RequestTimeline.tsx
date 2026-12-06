@@ -96,11 +96,11 @@ export function RequestRow({
             </span>
           ) : null}
           {state === "failed" ? (
-            <span className="type-label flex-none whitespace-nowrap text-danger [font-weight:600]">
+            <span className="type-label flex-none whitespace-nowrap text-danger [font-weight:600]!">
               Failed
             </span>
           ) : state === "running" ? (
-            <span className="type-label inline-flex flex-none items-center gap-1 whitespace-nowrap text-text-2 [font-weight:600]">
+            <span className="type-label inline-flex flex-none items-center gap-1 whitespace-nowrap text-text-2 [font-weight:600]!">
               <Dot className="text-accent" />
               Running
             </span>
@@ -181,7 +181,9 @@ function Fact({ label, value, mono, failed }: RequestFact) {
       </span>
       <span
         className={cx(
-          mono ? "type-mono text-[13px] [font-weight:600]" : "type-body-strong",
+          mono
+            ? "type-mono text-[13px] [font-weight:600]!"
+            : "type-body-strong",
           failed ? "text-danger" : "text-text",
         )}
       >
@@ -224,8 +226,8 @@ function Step({
           className={cx(
             "type-mono ml-auto flex-none whitespace-nowrap tabular-nums",
             tone === "plain" && "text-text-2",
-            tone === "slow" && "text-text [font-weight:600]",
-            tone === "failed" && "text-danger [font-weight:600]",
+            tone === "slow" && "text-text [font-weight:600]!",
+            tone === "failed" && "text-danger [font-weight:600]!",
           )}
         >
           {step.failed

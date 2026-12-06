@@ -75,20 +75,18 @@ function ItemRow({
 function NowRow({
   row,
   nowRef,
+  nowOffsetTop,
 }: {
   row: TimelineNowRow;
   nowRef: RefObject<HTMLDivElement | null>;
+  nowOffsetTop: string;
 }) {
   const card = row.running !== undefined && row.running !== null;
   return (
     <div
       ref={nowRef}
-      className={cx(
-        columns,
-        // Now lands below the floating top bar: its gap, its height, and a gap.
-        "scroll-mt-[calc(var(--s-3)*2+var(--control-h-sm)+var(--s-4)+2px)] pt-1",
-        card ? "items-start pb-2" : "pb-3",
-      )}
+      style={{ scrollMarginTop: nowOffsetTop }}
+      className={cx(columns, "pt-1", card ? "items-start pb-2" : "pb-3")}
     >
       <span
         className={cx(
@@ -159,6 +157,12 @@ export type TimelineProps = {
    * box, the box is scrolled so that Now is at its top, below the floating top bar. On by default.
    */
   openAtNow?: boolean;
+  /**
+   * How far below the top of the scrolling box Now lands, as a CSS length:
+   * a floating top bar's gap, its height, and a gap. 0 by default, for a
+   * timeline with no bar over it.
+   */
+  nowOffsetTop?: string;
   className?: string;
 };
 
@@ -186,6 +190,7 @@ export function Timeline({
   rows,
   showEmptyLine = true,
   openAtNow = true,
+  nowOffsetTop = "0px",
   className,
 }: TimelineProps) {
   const nowRef = useRef<HTMLDivElement | null>(null);
@@ -214,7 +219,7 @@ export function Timeline({
               last={at === rows.length - 1}
             />
           ) : row.type === "now" ? (
-            <NowRow row={row} nowRef={nowRef} />
+            <NowRow row={row} nowRef={nowRef} nowOffsetTop={nowOffsetTop} />
           ) : (
             <DayRow row={row} first={at === 0} />
           )}
