@@ -198,4 +198,14 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- Which messages carry the playback position from device to server, and
+  the stop of speech from server to device?
+  Suggested answer: the device sends `voice.played` with
+  `samples_played` and `output_delay_ms`, counted from the start of each
+  answer, about every 100 ms while it plays and once when it stops; the
+  server stops speech by sending `voice.state` with a state other than
+  `speaking`, and the device then drops the speech it holds.
+- Reading: when the person interrupts in the middle of a clause, the
+  history keeps only the clauses that were played to the end; a clause
+  cut in the middle is dropped. Cutting at the last word played, using
+  word timings, can follow later.

@@ -150,9 +150,16 @@ further than both. In the code a tool states this as its risk,
 
 A home has a television. A short sound such as "mm-hm" does not
 interrupt, an interruption needs about half a second of speech, and if
-silence follows a false interruption the answer goes on. The numbers are
-settled while building, in the package "Voice loop", starting from
-about half a second of speech.
+silence follows a false interruption the answer goes on. The numbers
+(decision 979 leaves them to the package "Voice loop"):
+
+- An interruption pauses the speech after 500 ms of speech while the
+  assistant speaks.
+- A silence longer than 200 ms resets that count.
+- Once paused, words heard confirm the interruption. If 1000 ms of
+  silence follows with no words, the answer goes on from what was heard.
+
+These numbers wait for the owner's approval, see "Open questions".
 
 ### Saving
 
@@ -171,4 +178,11 @@ about half a second of speech.
 
 ## Open questions
 
-None at the moment.
+- How long must speech be heard before it interrupts the assistant, how
+  long a silence resets that count, and how long a silence after words
+  makes the answer go on?
+  Suggested answer: an interruption pauses the speech after 500 ms of
+  speech while the assistant speaks; a silence longer than 200 ms resets
+  that count; once paused, words heard confirm the interruption, and if
+  1000 ms of silence follows with no words, the answer goes on from what
+  was heard.

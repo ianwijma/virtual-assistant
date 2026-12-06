@@ -129,3 +129,12 @@ These are targets to tune against, not gates.
 - What does a binary audio message carry beside the samples: which
   stream it is, and for speech the clause it belongs to? The Voice loop
   thread needs this.
+  Suggested answer: only the samples, little-endian 16-bit, one 20 ms
+  frame per message, with no header. A device sends one microphone
+  stream, and the server tells clauses apart by counting samples against
+  the playback position the device reports, so speech needs no clause
+  number.
+- Where is a request's timeline kept, and for how long?
+  Suggested answer: for now in the server's memory, the last 50
+  requests, until the admin panel's timeline view is built; it is then
+  stored in the database.

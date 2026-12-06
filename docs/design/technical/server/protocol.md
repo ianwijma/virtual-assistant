@@ -303,6 +303,18 @@ components that its version knows.
 - What does a binary audio message carry beside the samples: which
   stream it is, and for speech the clause it belongs to? The Voice loop
   thread needs this.
+  Suggested answer: only the samples, little-endian 16-bit, one 20 ms
+  frame per message, with no header. A device sends one microphone
+  stream, and the server tells clauses apart by counting samples against
+  the playback position the device reports, so speech needs no clause
+  number.
+- Which messages carry the playback position from device to server, and
+  the stop of speech from server to device?
+  Suggested answer: the device sends `voice.played` with
+  `samples_played` and `output_delay_ms`, counted from the start of each
+  answer, about every 100 ms while it plays and once when it stops; the
+  server stops speech by sending `voice.state` with a state other than
+  `speaking`, and the device then drops the speech it holds.
 - How often is a ping sent, and after how long without an answer does a
   connection count as lost?
 - The advanced line of a conversation shows "Tools: ..." (decision 675),
