@@ -1,0 +1,199 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Bubble, Chat } from "../../../core/bubble/Bubble";
+import { StoryGrid } from "../../../core/story/StoryGrid";
+import { Cell, Cells } from "../../../core/story/stories";
+import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { ChatBar } from "./ChatBar";
+
+const meta: Meta<typeof ChatBar> = {
+  title: "Composed/Chat bar",
+  component: ChatBar,
+};
+export default meta;
+type Story = StoryObj<typeof ChatBar>;
+
+const threeLines = "Milk, eggs and bread.\nAnd remind me at five.\nThanks!";
+const tenLines = [
+  "I need to pick up a few things on the way home.",
+  "Milk, two litres, and the oat one for Sam.",
+  "Eggs, a dozen, the big ones.",
+  "Bread from the baker, not the shop.",
+  "Tomatoes, about six.",
+  "Basil, one pot.",
+  "Pasta, the short kind.",
+  "Parmesan, a small piece.",
+  "And remind me at five to leave.",
+  "Oh, and lemons.",
+].join("\n");
+
+function Thread() {
+  return (
+    <Chat className="p-4">
+      <Bubble>Do you need anything else from the shop?</Bubble>
+      <Bubble side="me">Add eggs and bread to the list.</Bubble>
+      <Bubble>Done. Eggs and bread are on the list.</Bubble>
+      <Bubble side="me">Thanks. Remind me at five.</Bubble>
+      <Bubble>I will remind you at five.</Bubble>
+    </Chat>
+  );
+}
+
+export const EmptyFocusTyping: Story = {
+  name: "Empty, focus, typing",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Empty: send is off" width={300}>
+          <ChatBar />
+        </Cell>
+        <Cell caption="Typing: send is on" width={300}>
+          <ChatBar defaultValue="Add milk to the list" />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const ItGrowsWithTheWords: Story = {
+  name: "It grows with the words",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        {[
+          { caption: "Three lines", text: threeLines },
+          {
+            caption: "More than eight lines: it scrolls inside",
+            text: tenLines,
+          },
+        ].map((one) => (
+          <Cell key={one.caption} caption={one.caption} width={300}>
+            <div className="relative flex h-[400px] w-full flex-col justify-end overflow-hidden rounded-lg border border-solid border-line bg-bg">
+              <Thread />
+              <div className="absolute right-3 bottom-3 left-3">
+                <ChatBar defaultValue={one.text} />
+              </div>
+            </div>
+          </Cell>
+        ))}
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const WhenHomeCannotBeReached: Story = {
+  name: "When home cannot be reached",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cell caption="Out of reach: field and send are off" width={300}>
+        <ChatBar unreachable />
+      </Cell>
+    </Backdrop>
+  ),
+};
+
+export const InAGlassColumn: Story = {
+  name: "In a glass column",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        {[
+          { caption: "In a column", text: "And bread" },
+          { caption: "Empty", text: "" },
+        ].map((one) => (
+          <Cell key={one.caption} caption={one.caption}>
+            <Glass
+              thick
+              className="flex h-[330px] w-[320px] flex-col justify-end gap-3 p-3"
+            >
+              <Chat className="mb-auto">
+                <Bubble>What should I put on the list?</Bubble>
+                <Bubble side="me">Milk and eggs.</Bubble>
+                <Bubble>Milk and eggs are on the list.</Bubble>
+              </Chat>
+              <ChatBar inColumn defaultValue={one.text} />
+            </Glass>
+          </Cell>
+        ))}
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const AMicrophoneToStartACall: Story = {
+  name: "A microphone to start a call",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Empty" width={300}>
+          <ChatBar onCall={() => {}} />
+        </Cell>
+        <Cell caption="Typing" width={300}>
+          <ChatBar onCall={() => {}} defaultValue="Add milk to the list" />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const InTheDesktopLauncher: Story = {
+  name: "In the desktop launcher",
+  render: () => (
+    <Backdrop className="compact rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="Compact, typing" width={300}>
+          <ChatBar defaultValue="What is on my list?" />
+        </Cell>
+        <Cell caption="Compact, empty" width={300}>
+          <ChatBar />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const WhereGlassCannotBlur: Story = {
+  name: "Where glass cannot blur",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <Cells align="top">
+        <Cell caption="No blur" width={300}>
+          <ChatBar
+            defaultValue="Add milk to the list"
+            className="backdrop-filter-none! bg-glass-flat!"
+          />
+        </Cell>
+        <Cell caption="No blur, empty" width={300}>
+          <ChatBar className="backdrop-filter-none! bg-glass-flat!" />
+        </Cell>
+      </Cells>
+    </Backdrop>
+  ),
+};
+
+export const InUse: Story = {
+  name: "In use",
+  render: () => (
+    <Backdrop className="rounded-xl p-6">
+      <div className="relative flex h-[420px] w-[320px] flex-col justify-end overflow-hidden rounded-lg border border-solid border-line bg-bg">
+        <Thread />
+        <div className="absolute right-3 bottom-3 left-3">
+          <ChatBar onCall={() => {}} defaultValue="Add lemons too" />
+        </div>
+      </div>
+    </Backdrop>
+  ),
+};
+
+export const Overview: Story = {
+  parameters: { ownScheme: true },
+  render: () => (
+    <StoryGrid>
+      <Backdrop className="flex flex-col gap-3 rounded-lg p-3">
+        <ChatBar onCall={() => {}} />
+        <ChatBar defaultValue="Add milk to the list" />
+        <ChatBar defaultValue={threeLines} />
+        <ChatBar unreachable />
+      </Backdrop>
+    </StoryGrid>
+  ),
+};
