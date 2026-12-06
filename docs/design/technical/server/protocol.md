@@ -67,7 +67,7 @@ Audio travels on the same connection as binary frames.
 | Sync | Events from the outbox, among them changed settings; how far it has read | New events, among them changed settings; confirmation of received events |
 | Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen; the answer to an approval or a question | A notification to show or speak; a change of its section, snooze or seen state; an approval or a question from an assistant |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; the playback position, `voice.played`; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; the playback position and whether playback has stopped, `voice.played`; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Set-up | The mail account; the household's name | That set-up is needed; saved or refused |
 | Sign-in | Email address, code, invite | Code accepted; credential; "waiting for approval" |
@@ -166,10 +166,14 @@ with four fields:
   by counting samples against the playback position, so speech needs no
   clause number.
 - **The playback position** is sent by the device as `voice.played`, with
-  `samples_played` and `output_delay_ms`, counted from the start of each
-  answer. The device sends it about every 100 ms while it plays and once
-  when it stops. See
-  [text to speech](../voice/text-to-speech.md#design).
+  `samples_played`, `output_delay_ms` and `playback_stopped`, counted
+  from the start of each answer. The device sends it about every 100 ms
+  while it plays, with `playback_stopped` false, and once when it has
+  stopped playing, with `playback_stopped` true. The server cuts an
+  interrupted answer only at the report with `playback_stopped` true, or
+  when the connection closes. A periodic report never triggers the cut,
+  and a position from an earlier answer never counts toward the next
+  answer. See [text to speech](../voice/text-to-speech.md#design).
 - **The server stops speech** by sending `voice.state` with a state other
   than `speaking`. The device then drops the speech it holds.
 

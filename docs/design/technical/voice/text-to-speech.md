@@ -59,8 +59,13 @@ assistant, where this part works. It is to be confirmed in Rust.
   already counted, and reports `output_delay_ms` as 0. A consumer does not
   take the delay off again.
 - **The device reports it in `voice.played`,** with `samples_played` and
-  `output_delay_ms`, counted from the start of each answer, about every
-  100 ms while it plays and once when it stops. The server stops speech by
+  `output_delay_ms` and `playback_stopped`, counted from the start of
+  each answer, about every 100 ms while it plays (`playback_stopped`
+  false) and once when it has stopped (`playback_stopped` true). The
+  server cuts an interrupted answer only at the report with
+  `playback_stopped` true, or when the connection closes. A periodic
+  report never triggers the cut, and a position from an earlier answer
+  never counts toward the next answer. The server stops speech by
   sending `voice.state` with a state other than `speaking`, and the device
   then drops the speech it holds. See
   [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
