@@ -396,7 +396,11 @@ rules above hold for all of them. Each is drawn on its page in
 - **The word typed to confirm a dangerous action does not have to match in
   capitals:** "reset" works.
 - **The field says the word is wrong only once a whole wrong word is
-  typed.**
+  typed:** as many letters as the word has, or more, and not the word.
+  "Re" shows nothing.
+- **Spaces at the start and end of the typed text are left out:**
+  " Reset " works. The danger button works only for the whole word and
+  nothing else.
 - **The danger button is filled in the danger colour when it works,** and
   grey while it does not work yet. The core danger button is coloured
   words only.
@@ -1087,25 +1091,6 @@ dark, built from [components.css](examples/components.css).
   "flat, almost solid glass", but its style sets a solid ground. Built
   for now: the solid ground, as drawn. Which holds? Drawn on [the tab bar
   page](components/composed/tab-bar.html).
-- When does the word typed to confirm a dangerous action count as typed
-  whole, so that the danger button works? The page says the button works
-  only when the typed word is exactly the word, in any capitals, and that
-  nothing is red until a whole wrong word is typed. It does not say when
-  the word is whole. Built for now: a typed word is right when it is the
-  word in any capitals, with spaces at the ends left out; a typed word
-  that is as long as the word or longer, and not the word, is wrong;
-  anything shorter is still being typed. Drawn on [the danger section
-  page](components/composed/danger-section.html).
-  Two points are open: (a) when does the field say "That is not the
-  word": at the first letter that cannot lead to the word, or only once
-  as many letters are typed as the word has ("Re" is not red, "Rese" is
-  not red, "Resat" is); (b) do spaces round the word count, so that
-  " Reset " works (a phone keyboard often adds one).
-  Suggested answer: (a) the field says it is wrong only when as many
-  letters are typed as the word has, or more, and it is not the word, so
-  "Re" shows nothing; (b) spaces at the start and end are left out, so
-  " Reset " works, and so does "reset". The button works only for the
-  whole word and nothing else.
 - At exactly 520 wide, does a settings group lay its fields in two
   columns or in one? The design says two columns "only while it is 520
   wide or more", so exactly 520 is two columns. The approved page's
