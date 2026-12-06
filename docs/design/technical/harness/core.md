@@ -187,4 +187,11 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-None at the moment.
+- When the person interrupts while the voice is still making a clause's
+  audio, the clause has no word timings yet (a voice gives them with the
+  clause's last piece), so the played words of that clause cannot be
+  placed. What does the history keep of it?
+  Suggested answer: nothing of that clause, for now. It only happens
+  when a clause's audio comes in several pieces and the person
+  interrupts before the last piece is made; the clauses before it are
+  kept as decided.
