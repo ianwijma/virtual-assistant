@@ -1092,6 +1092,12 @@ dark, built from [components.css](examples/components.css).
   picker? See [the person picker](#person-picker).
   Suggested answer: both are left out until decided. This is what the
   code builds.
+- In the accent picker, a device or person can follow the household's
+  accent. The approved page draws the name of a built-in accent there
+  ("Tide"). What does the line show when the household's accent is a pair
+  of colours of its own, which have no name? See [the accent
+  picker](#accent-picker).
+  Suggested answer: "Own colours". This is what the code builds.
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
