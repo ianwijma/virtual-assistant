@@ -15,7 +15,7 @@ pub use listen::identify_speaker;
 pub use log::{SummoningLog, SummoningLogEntry, SummoningReason};
 pub use machine::{Summoner, SummoningSettings};
 pub use picker::{DevicePicker, HeardBest, WakeCandidate};
-pub use state::{DeviceKind, FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
+pub use state::{FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
 pub use store::{SqliteSummoningLog, StoredDecision};
 
 #[cfg(test)]

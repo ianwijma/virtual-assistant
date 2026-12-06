@@ -163,13 +163,10 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
-19. How long does an answer wait for the speaker match before the voice
-    counts as unrecognised? The speaker match interface gives no limit,
-    so without one a device could stay in Thinking. For now it is a
-    setting with no default; a missing result counts as unrecognised, as
-    for a voice not matched with enough certainty.
-    Suggested answer: 2 seconds.
-    (from 3. Later) [summoning]
+19. Reading: "make it a setting home wide and per device" means that the
+    time an answer waits for the speaker match is set for the whole
+    home, and a device can have its own value that overrides the home's.
+    [summoning]
 
 ## 1. Now
 
@@ -194,10 +191,6 @@ None at the moment.
 
 ### Speech
 
-23. How does a conversation on a personal device close? The design says
-   only how one closes on a household device. For now the server keeps
-   no conversation timer on a personal device. [summoning]
-
 ### The server
 
 ### The harness
@@ -206,13 +199,13 @@ None at the moment.
 
 ### Data and settings
 
-24. Sealed data and a password manager, after the first release: data
+23. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-25. How often is a ping sent, and after how long without an answer does a
+24. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-26. Where does an archived conversation show, and how long after it is
+25. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -220,17 +213,20 @@ None at the moment.
 
 ### Voice and the character
 
-27. How strict is the speaker match by default? A stricter match lets
+26. How strict is the speaker match by default? A stricter match lets
    fewer guests through as a member and leaves more members
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
-28. Which sentences does a person read when enrolling, and in which
+27. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]
-29. How long before a conversation closes does the character start
+28. How long before a conversation closes does the character start
    winding down? The design says "shortly before". For now the server
    takes the time as a setting with no default. [summoning]
+29. How long are the rows of the summoning log kept, and is speech
+   without a wake word on an idle device stored at all? Every event is
+   now one row, and nothing is deleted. [summoning]
 
 ### The harness and memory
 

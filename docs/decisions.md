@@ -1220,3 +1220,5 @@ points through the question input.
 | 1109 | The time before a conversation on a household device closes counts from the last speech, of the person or the assistant; typing counts too. It runs only while the device is idle or in follow-up. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1110 | The summoning log is stored in a table in the server's database. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1111 | When a person talks over the assistant, the next turn keeps the permissions of the person who started, as in a follow-up. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
+| 1112 | An answer waits at most 2 seconds for the speaker match; then the voice counts as unrecognised. The time is a setting. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
+| 1113 | A conversation on a personal device closes the same way as on a household device: 30 seconds after the last speech, with the same winding down. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |

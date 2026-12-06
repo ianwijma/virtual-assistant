@@ -46,7 +46,7 @@ fn setup() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
     let clock = Arc::new(FakeClock::new(Timestamp(0)));
     let log = Arc::new(RecordingLog::new());
     let summoner = Summoner::new(
-        SummoningSettings::new(5_000, 3_000),
+        SummoningSettings::new(5_000),
         clock.clone(),
         log.clone(),
         Box::new(HeardBest),
@@ -99,8 +99,6 @@ fn guests() -> GuestPolicy {
 async fn two_devices_hear_one_request_one_answers_and_it_is_logged() {
     let (mut summoner, clock, log) = setup();
     let (kitchen, hall) = (device("kitchen"), device("hall"));
-    summoner.add_device(&kitchen, DeviceKind::Household);
-    summoner.add_device(&hall, DeviceKind::Household);
     summoner.on_wake(&kitchen, hear_wake(0.9).await);
     summoner.on_wake(&hall, hear_wake(0.6).await);
     assert_eq!(summoner.state(&kitchen), SummoningState::ChoosingDevice);
@@ -290,7 +288,7 @@ async fn answer_that_waits_too_long_for_the_speaker_refuses_the_voice() {
     summoner.tick();
     summoner.on_request_end(&kitchen, true);
     summoner.on_answer_ready(&kitchen, &no_guests());
-    clock.advance(2_999);
+    clock.advance(1_999);
     summoner.tick();
     assert_eq!(summoner.state(&kitchen), SummoningState::Thinking);
     clock.advance(1);
@@ -302,10 +300,9 @@ async fn answer_that_waits_too_long_for_the_speaker_refuses_the_voice() {
 }
 
 #[test]
-fn false_wake_on_a_household_device_opens_no_conversation() {
+fn false_wake_opens_no_conversation() {
     let (mut summoner, clock, _log) = setup();
     let hall = device("hall");
-    summoner.add_device(&hall, DeviceKind::Household);
     summoner.on_wake(&hall, wake("heem", 0.9));
     clock.advance(200);
     summoner.tick();
@@ -313,12 +310,10 @@ fn false_wake_on_a_household_device_opens_no_conversation() {
     assert!(!summoner.conversation_open(&hall));
 }
 
-/// One full turn that ends Idle, then silence until the conversation closes.
-/// Returns the reasons logged by the two ticks.
-fn silent_conversation(kind: DeviceKind) -> (Vec<SummoningReason>, Summoner) {
+#[test]
+fn conversation_winds_down_then_closes() {
     let (mut summoner, clock, log) = setup();
     let hall = device("hall");
-    summoner.add_device(&hall, kind);
     summoner.on_wake(&hall, wake("heem", 0.9));
     clock.advance(200);
     summoner.tick();
@@ -327,27 +322,52 @@ fn silent_conversation(kind: DeviceKind) -> (Vec<SummoningReason>, Summoner) {
     summoner.on_answer_ready(&hall, &no_guests());
     summoner.on_speaking_done(&hall, false);
     assert_eq!(summoner.state(&hall), SummoningState::Idle);
-    assert!(summoner.conversation_open(&hall) || kind == DeviceKind::Personal);
+    assert!(summoner.conversation_open(&hall));
 
     clock.advance(25_000);
     summoner.tick();
-    let winding = summoner.winding_down(&hall);
-    assert_eq!(winding, kind == DeviceKind::Household);
+    assert!(summoner.winding_down(&hall));
     clock.advance(5_000);
     summoner.tick();
-    let reasons = log.entries().into_iter().map(|e| e.reason).collect();
-    (reasons, summoner)
+    let reasons: Vec<SummoningReason> = log.entries().into_iter().map(|e| e.reason).collect();
+    assert!(reasons.contains(&SummoningReason::WindingDown));
+    assert!(reasons.contains(&SummoningReason::ConversationClosed));
+    assert!(!summoner.conversation_open(&hall));
+    assert!(!summoner.winding_down(&hall));
 }
 
 #[test]
-fn household_conversation_winds_down_then_closes_but_personal_does_not() {
-    let (reasons, summoner) = silent_conversation(DeviceKind::Household);
-    assert!(reasons.contains(&SummoningReason::WindingDown));
-    assert!(reasons.contains(&SummoningReason::ConversationClosed));
-    assert!(!summoner.conversation_open(&device("hall")));
-    assert!(!summoner.winding_down(&device("hall")));
+fn a_refused_request_closes_its_conversation() {
+    let (mut summoner, clock, log) = setup();
+    let hall = device("hall");
+    summoner.on_wake(&hall, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&hall, true);
+    summoner.on_speaker(&hall, SpeakerMatch::Unrecognised, &no_guests());
+    assert_eq!(summoner.state(&hall), SummoningState::Refusing);
+    assert!(!summoner.conversation_open(&hall));
 
-    let (reasons, _) = silent_conversation(DeviceKind::Personal);
-    assert!(!reasons.contains(&SummoningReason::WindingDown));
-    assert!(!reasons.contains(&SummoningReason::ConversationClosed));
+    summoner.on_refusal_spoken(&hall);
+    clock.advance(30_000);
+    summoner.tick();
+    assert!(!log.entries().iter().any(|e| matches!(
+        e.reason,
+        SummoningReason::WindingDown | SummoningReason::ConversationClosed
+    )));
+}
+
+#[test]
+fn a_device_can_have_its_own_speaker_wait() {
+    let (mut summoner, clock, _log) = setup();
+    let hall = device("hall");
+    summoner.set_speaker_wait(&hall, Some(500));
+    summoner.on_wake(&hall, wake("heem", 0.9));
+    clock.advance(200);
+    summoner.tick();
+    summoner.on_request_end(&hall, true);
+    summoner.on_answer_ready(&hall, &no_guests());
+    clock.advance(500);
+    summoner.tick();
+    assert_eq!(summoner.state(&hall), SummoningState::Refusing);
 }

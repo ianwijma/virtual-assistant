@@ -114,7 +114,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The speaker may be known only after the request ends.** The request
   goes on to Thinking at once. An answer that is ready waits until the
   speaker is known, and an unrecognised voice that may not carry on as a
-  guest is refused, also from Thinking.
+  guest is refused, also from Thinking. If no result comes within 2
+  seconds, the voice counts as unrecognised. The time is a setting for
+  the whole home, and a device can have its own value that overrides it.
 - **Typing** enters at Thinking. In a signed-in personal session the
   owner is known; a guest who types stays a guest.
 - **The steps are separate parts.** Each can be changed, replaced or
@@ -130,8 +132,11 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   That turn keeps the permissions of the person who started, as in a
   follow-up.
 
-## How a conversation on a household device closes
+## How a conversation closes
 
+- **A conversation on a personal device closes the same way as on a
+  household device:** 30 seconds after the last speech, with the same
+  winding down.
 - **It closes after a time without speech.** The time is 30 seconds at
   first. It is set once for the server, and a device can have its own.
   An admin sets it, since household devices are managed by admins. The
@@ -199,15 +204,12 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- How long does an answer wait for the speaker match before the voice
-  counts as unrecognised? The speaker match interface gives no limit, so
-  without one a device could stay in Thinking. For now it is a setting
-  with no default; a missing result counts as unrecognised, as for a
-  voice not matched with enough certainty.
-  Suggested answer: 2 seconds.
-- How does a conversation on a personal device close? The design says
-  only how one closes on a household device. For now the server keeps no
-  conversation timer on a personal device.
+- Reading: "make it a setting home wide and per device" means that the
+  time an answer waits for the speaker match is set for the whole home,
+  and a device can have its own value that overrides the home's.
 - How long before a conversation closes does the character start winding
   down? The design says "shortly before". For now the server takes the
   time as a setting with no default.
+- How long are the rows of the summoning log kept, and is speech without
+  a wake word on an idle device stored at all? Every event is now one
+  row, and nothing is deleted.

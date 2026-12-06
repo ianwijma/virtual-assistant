@@ -10,7 +10,7 @@ use heem_protocol::ids::{AssistantId, DeviceId};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
-use super::state::{DeviceKind, FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
+use super::state::{FollowUpReason, GuestPolicy, RingKind, Speaker, SummoningState};
 
 /// The times of summoning.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,7 +19,7 @@ pub struct SummoningSettings {
     pub choosing_window_ms: u64,
     /// How long a follow-up listens without the wake word.
     pub follow_up_ms: u64,
-    /// How long a conversation on a household device stays open without speech.
+    /// How long a conversation stays open without speech.
     pub close_after_silence_ms: u64,
     /// How long before the close the device shows the character winding down.
     pub winding_down_before_ms: u64,
@@ -29,23 +29,21 @@ pub struct SummoningSettings {
 }
 
 impl SummoningSettings {
-    /// The decided values, with the two times the design leaves open given by
-    /// the caller.
-    ///
-    /// `speaker_wait_ms` has no default: not decided yet; see the open
-    /// question in summoning.md.
-    pub fn new(winding_down_before_ms: u64, speaker_wait_ms: u64) -> Self {
+    /// The decided values, with the time the design leaves open given by the
+    /// caller.
+    pub fn new(winding_down_before_ms: u64) -> Self {
         Self {
             // summoning.md: the choosing round waits 200 ms.
             choosing_window_ms: 200,
             // The 8 s follow-up comes from docs/design/technical/voice/assistants.md
             // ("Settings of an assistant"), not summoning.md.
             follow_up_ms: 8_000,
-            // summoning.md, "How a conversation on a household device closes": 30 seconds.
+            // summoning.md, "How a conversation closes": 30 seconds.
             close_after_silence_ms: 30_000,
             // Not decided by the design: the caller chooses it.
             winding_down_before_ms,
-            speaker_wait_ms,
+            // Decided by the owner, summoning.md: 2 seconds.
+            speaker_wait_ms: 2_000,
         }
     }
 }
@@ -65,9 +63,12 @@ struct DeviceSlot {
     answer_policy: Option<GuestPolicy>,
     /// What rings, while the device rings.
     ring_kind: Option<RingKind>,
-    kind: DeviceKind,
+    /// The device's own wait for the speaker match; `None` uses the home's.
+    speaker_wait_ms: Option<u64>,
     // The conversation outlives the turn: these are not cleared on Idle.
     conversation_open: bool,
+    /// The current turn's request opened the conversation. Cleared on Idle.
+    conversation_opened_by_turn: bool,
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
@@ -85,8 +86,9 @@ impl DeviceSlot {
             answer_waiting_since_ms: 0,
             answer_policy: None,
             ring_kind: None,
-            kind: DeviceKind::Personal,
+            speaker_wait_ms: None,
             conversation_open: false,
+            conversation_opened_by_turn: false,
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
@@ -128,9 +130,10 @@ impl Summoner {
         }
     }
 
-    /// Register a device with its kind. Unknown devices count as personal.
-    pub fn add_device(&mut self, device: &DeviceId, kind: DeviceKind) {
-        self.slot(device).kind = kind;
+    /// A device's own time to wait for the speaker match. `None` uses the
+    /// home's value.
+    pub fn set_speaker_wait(&mut self, device: &DeviceId, speaker_wait_ms: Option<u64>) {
+        self.slot(device).speaker_wait_ms = speaker_wait_ms;
     }
 
     /// A device's own time without speech before its conversation closes.
@@ -265,11 +268,12 @@ impl Summoner {
     /// An answer that waited too long for the speaker match: the voice counts
     /// as unrecognised (summoning.md).
     fn tick_speaker_waits(&mut self, now: u64) {
-        let wait = self.settings.speaker_wait_ms;
+        let home_wait = self.settings.speaker_wait_ms;
         let mut waiting: Vec<(DeviceId, GuestPolicy)> = self
             .slots
             .iter()
             .filter(|(_, slot)| {
+                let wait = slot.speaker_wait_ms.unwrap_or(home_wait);
                 slot.state == SummoningState::Thinking
                     && slot.answer_waiting
                     && now >= slot.answer_waiting_since_ms.saturating_add(wait)
@@ -283,7 +287,7 @@ impl Summoner {
         }
     }
 
-    /// Wind down and close the conversations on household devices.
+    /// Wind down and close the conversations that are quiet.
     fn tick_conversations(&mut self, now: u64) {
         let server_close_after = self.settings.close_after_silence_ms;
         let lead = self.settings.winding_down_before_ms;
@@ -291,8 +295,7 @@ impl Summoner {
             .slots
             .iter()
             .filter(|(_, slot)| {
-                slot.kind == DeviceKind::Household
-                    && slot.conversation_open
+                slot.conversation_open
                     && matches!(slot.state, SummoningState::Idle | SummoningState::FollowUp)
             })
             .map(|(device, _)| device.clone())
@@ -348,7 +351,14 @@ impl Summoner {
                 true
             }
             SpeakerMatch::Unrecognised => {
-                self.slot(device).answer_waiting = false;
+                let slot = self.slot(device);
+                slot.answer_waiting = false;
+                // A refused request does not leave its conversation open.
+                if slot.conversation_opened_by_turn {
+                    slot.conversation_open = false;
+                    slot.winding_down = false;
+                    slot.last_speech_ms = 0;
+                }
                 self.change(
                     device,
                     SummoningState::Refusing,
@@ -584,12 +594,12 @@ impl Summoner {
             .or_insert_with(DeviceSlot::new)
     }
 
-    /// A request was heard: the conversation opens (household devices only).
+    /// A request was heard: the conversation opens.
     fn open_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
-        if slot.kind != DeviceKind::Household {
-            return;
+        if !slot.conversation_open {
+            slot.conversation_opened_by_turn = true;
         }
         slot.conversation_open = true;
         slot.last_speech_ms = now;
@@ -600,7 +610,7 @@ impl Summoner {
     fn refresh_conversation(&mut self, device: &DeviceId) {
         let now = self.clock.monotonic_ms();
         let slot = self.slot(device);
-        if slot.kind != DeviceKind::Household || !slot.conversation_open {
+        if !slot.conversation_open {
             return;
         }
         slot.last_speech_ms = now;
@@ -652,6 +662,7 @@ impl Summoner {
             slot.keep_speaker = false;
             slot.answer_waiting = false;
             slot.ring_kind = None;
+            slot.conversation_opened_by_turn = false;
         }
         self.log.record(entry);
     }

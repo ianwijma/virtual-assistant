@@ -66,15 +66,6 @@ pub enum RingKind {
     Alarm,
 }
 
-/// The kind of a device. Only household devices close a conversation after silence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeviceKind {
-    /// A shared device, managed by admins.
-    Household,
-    /// A personal device.
-    Personal,
-}
-
 /// The switches that decide whether an unrecognised voice may carry on as a guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GuestPolicy {
