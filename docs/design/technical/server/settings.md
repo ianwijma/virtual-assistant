@@ -188,4 +188,9 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Where are the interruption numbers set: as a household setting on the
+  Speech page of the admin panel, or in the server's start-up
+  configuration? See [the core](../harness/core.md#interrupting).
+  Suggested answer: a household setting on the Speech page, changed by an
+  admin only, like wake word sensitivity; the server reads it when a voice
+  session starts.

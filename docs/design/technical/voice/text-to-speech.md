@@ -58,6 +58,12 @@ assistant, where this part works. It is to be confirmed in Rust.
   reports `samples_played` as the samples heard, with its output delay
   already counted, and reports `output_delay_ms` as 0. A consumer does not
   take the delay off again.
+- **The device reports it in `voice.played`,** with `samples_played` and
+  `output_delay_ms`, counted from the start of each answer, about every
+  100 ms while it plays and once when it stops. The server stops speech by
+  sending `voice.state` with a state other than `speaking`, and the device
+  then drops the speech it holds. See
+  [the protocol](../server/protocol.md#playback-position-and-stopping-speech).
 
 ## Local voices
 
@@ -114,7 +120,10 @@ still writing, and each clause is sent to the voice at once. Speech starts
 before the answer is complete.
 
 **Interruption.** When the person talks over the assistant, speech stops.
-The conversation history keeps only the clauses the person actually heard.
+The conversation history keeps the clauses that were played to the end,
+and the cut clause up to the last word that was played. The words are
+found with word timings: a voice's own, or the estimate described above
+when a voice gives none.
 
 **Providers.**
 
@@ -198,14 +207,5 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Which messages carry the playback position from device to server, and
-  the stop of speech from server to device?
-  Suggested answer: the device sends `voice.played` with
-  `samples_played` and `output_delay_ms`, counted from the start of each
-  answer, about every 100 ms while it plays and once when it stops; the
-  server stops speech by sending `voice.state` with a state other than
-  `speaking`, and the device then drops the speech it holds.
-- Reading: when the person interrupts in the middle of a clause, the
-  history keeps only the clauses that were played to the end; a clause
-  cut in the middle is dropped. Cutting at the last word played, using
-  word timings, can follow later.
+- Reading: a word counts as played when the audio has reached the start
+  of the next word, or the end of the clause's audio for the last word.
