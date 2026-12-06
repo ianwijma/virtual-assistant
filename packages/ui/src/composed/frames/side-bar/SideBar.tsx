@@ -121,6 +121,22 @@ const pressedGround =
 /** A name shown beside a rail icon, drawn by the bar outside the scrolling groups. */
 type RailTip = { label: string; top: number; left: number };
 
+/** The rail item a name belongs to: the bar places the name beside it. */
+type RailTipAnchor = { label: string; element: HTMLElement };
+
+// Where the name of a rail item goes, in the bar's own box.
+function placeTip({ label, element }: RailTipAnchor): RailTip | null {
+  const ground = element.closest<HTMLElement>("[data-side-ground]");
+  if (!ground) return null;
+  const item = element.getBoundingClientRect();
+  const frame = ground.getBoundingClientRect();
+  return {
+    label,
+    top: item.top + item.height / 2 - frame.top - ground.clientTop,
+    left: item.right - frame.left - ground.clientLeft,
+  };
+}
+
 function SideBarItem({
   entry,
   selected,
@@ -139,18 +155,10 @@ function SideBarItem({
    * Given while the rail scrolls: its scrollport would cut the name off, so the
    * bar draws the name outside and this item only says when to show or hide it.
    */
-  onTip?: (tip: RailTip | null) => void;
+  onTip?: (anchor: RailTipAnchor | null) => void;
 }) {
   const showTip = (element: HTMLElement) => {
-    const ground = element.closest<HTMLElement>("[data-side-ground]");
-    if (!onTip || !ground) return;
-    const item = element.getBoundingClientRect();
-    const frame = ground.getBoundingClientRect();
-    onTip({
-      label: entry.label,
-      top: item.top + item.height / 2 - frame.top - ground.clientTop,
-      left: item.right - frame.left - ground.clientLeft,
-    });
+    onTip?.({ label: entry.label, element });
   };
   const icon = (
     <span className={cx("flex", selected ? "text-accent" : "text-text-2")}>
@@ -328,6 +336,32 @@ export function SideBar({
   const content = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   const [tip, setTip] = useState<RailTip | null>(null);
+  const tipAnchor = useRef<RailTipAnchor | null>(null);
+  const showTip = (anchor: RailTipAnchor | null) => {
+    tipAnchor.current = anchor;
+    setTip(anchor ? placeTip(anchor) : null);
+  };
+  // On a scroll the name follows the item that has keyboard focus while that
+  // item is in view (Tab scrolls a cut-off item in); a name shown on hover goes.
+  const onGroupsScroll = () => {
+    const anchor = tipAnchor.current;
+    const element = body.current;
+    if (
+      !anchor ||
+      !element ||
+      !anchor.element.contains(document.activeElement)
+    ) {
+      showTip(null);
+      return;
+    }
+    const item = anchor.element.getBoundingClientRect();
+    const room = element.getBoundingClientRect();
+    const middle = item.top + item.height / 2;
+    // Out of view the name hides, and comes back when the item scrolls back in.
+    setTip(
+      middle >= room.top && middle <= room.bottom ? placeTip(anchor) : null,
+    );
+  };
 
   // The groups scroll when they are taller than the room; search and person
   // stay. The groups' own box is watched, so added or removed entries count.
@@ -347,7 +381,9 @@ export function SideBar({
 
   // A name that was shown goes when the rail stops scrolling or leaves.
   useEffect(() => {
-    if (!rail || !overflowing) setTip(null);
+    if (rail && overflowing) return;
+    tipAnchor.current = null;
+    setTip(null);
   }, [rail, overflowing]);
 
   // Search in the rail opens the full bar: the field that replaces it takes focus.
@@ -393,7 +429,7 @@ export function SideBar({
       </div>
       <div
         ref={body}
-        onScroll={() => setTip(null)}
+        onScroll={onGroupsScroll}
         className={cx(
           "flex min-h-[0] flex-1 flex-col gap-1 [scrollbar-width:none]",
           // The rail lets its tips reach out past it, until its icons need to scroll.
@@ -463,7 +499,7 @@ export function SideBar({
                               ? () => group.onChooseSlot?.(slot)
                               : onSelect
                           }
-                          onTip={rail && overflowing ? setTip : undefined}
+                          onTip={rail && overflowing ? showTip : undefined}
                         />
                       );
                     })}
