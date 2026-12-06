@@ -27,6 +27,18 @@ describe("stretchFrames", () => {
     }
   });
 
+  it("starts from the width it has when interrupted and settles at its own", () => {
+    for (const options of [base, { ...base, from: 120, to: 20 }]) {
+      const frames = stretchFrames({ ...options, fromWidth: 40 });
+      const first = frames[0];
+      const last = frames[frames.length - 1];
+      expect(left(first.transform)).toBeCloseTo(options.from);
+      expect(Number.parseFloat(first.width)).toBeCloseTo(40, 5);
+      expect(left(last.transform)).toBeCloseTo(options.to, 1);
+      expect(Number.parseFloat(last.width)).toBeCloseTo(16, 1);
+    }
+  });
+
   it("stretches in between and its head passes the new place", () => {
     const frames = stretchFrames(base);
     const widest = Math.max(...frames.map((f) => Number.parseFloat(f.width)));

@@ -118,12 +118,16 @@ const chosen =
 const pressedGround =
   "active:bg-[color-mix(in_srgb,var(--text)_16%,transparent)]";
 
+/** A name shown beside a rail icon, drawn by the bar outside the scrolling groups. */
+type RailTip = { label: string; top: number; left: number };
+
 function SideBarItem({
   entry,
   selected,
   rail,
   slot,
   onSelect,
+  onTip,
 }: {
   entry: SideBarEntry;
   selected: boolean;
@@ -131,7 +135,23 @@ function SideBarItem({
   /** Changing the pinned group: the number drawn in the item, in place of a count. */
   slot?: number;
   onSelect?: (entryId: string) => void;
+  /**
+   * Given while the rail scrolls: its scrollport would cut the name off, so the
+   * bar draws the name outside and this item only says when to show or hide it.
+   */
+  onTip?: (tip: RailTip | null) => void;
 }) {
+  const showTip = (element: HTMLElement) => {
+    const ground = element.closest<HTMLElement>("[data-side-ground]");
+    if (!onTip || !ground) return;
+    const item = element.getBoundingClientRect();
+    const frame = ground.getBoundingClientRect();
+    onTip({
+      label: entry.label,
+      top: item.top + item.height / 2 - frame.top - ground.clientTop,
+      left: item.right - frame.left - ground.clientLeft,
+    });
+  };
   const icon = (
     <span className={cx("flex", selected ? "text-accent" : "text-text-2")}>
       <Icon icon={entry.icon} />
@@ -145,7 +165,21 @@ function SideBarItem({
     );
   const tipShown = entry.state === "hover" || entry.state === "focus";
   return (
-    <div className="group relative">
+    <div
+      className="group relative"
+      onMouseEnter={onTip ? (event) => showTip(event.currentTarget) : undefined}
+      onMouseLeave={onTip ? () => onTip(null) : undefined}
+      onFocus={
+        onTip
+          ? (event) => {
+              if (event.target.matches(":focus-visible")) {
+                showTip(event.currentTarget);
+              }
+            }
+          : undefined
+      }
+      onBlur={onTip ? () => onTip(null) : undefined}
+    >
       <Row
         selected={selected}
         onClick={() => onSelect?.(entry.id)}
@@ -188,7 +222,7 @@ function SideBarItem({
           selected && chosen,
         )}
       />
-      {rail ? (
+      {rail && !onTip ? (
         <span
           aria-hidden="true"
           className={cx(
@@ -291,21 +325,30 @@ export function SideBar({
   const body = useRef<HTMLDivElement>(null);
   const searchBox = useRef<HTMLDivElement>(null);
   const searchAsked = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
   const [overflowing, setOverflowing] = useState(false);
+  const [tip, setTip] = useState<RailTip | null>(null);
 
-  // The groups scroll when they are taller than the room; search and person stay.
+  // The groups scroll when they are taller than the room; search and person
+  // stay. The groups' own box is watched, so added or removed entries count.
   useEffect(() => {
     const element = body.current;
-    if (!element || typeof ResizeObserver === "undefined") return;
+    const inner = content.current;
+    if (!element || !inner || typeof ResizeObserver === "undefined") return;
     const measure = () => {
       setOverflowing(element.scrollHeight > element.clientHeight + 1);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    for (const child of Array.from(element.children)) observer.observe(child);
+    observer.observe(inner);
     return () => observer.disconnect();
   }, []);
+
+  // A name that was shown goes when the rail stops scrolling or leaves.
+  useEffect(() => {
+    if (!rail || !overflowing) setTip(null);
+  }, [rail, overflowing]);
 
   // Search in the rail opens the full bar: the field that replaces it takes focus.
   useEffect(() => {
@@ -316,8 +359,9 @@ export function SideBar({
 
   return (
     <Ground
+      data-side-ground=""
       className={cx(
-        "flex min-w-[0] flex-none flex-col gap-2 p-2",
+        "relative flex min-w-[0] flex-none flex-col gap-2 p-2",
         widths,
         rail ? "w-(--rail-w) items-center px-1" : "w-(--side-w)",
         className,
@@ -349,6 +393,7 @@ export function SideBar({
       </div>
       <div
         ref={body}
+        onScroll={() => setTip(null)}
         className={cx(
           "flex min-h-[0] flex-1 flex-col gap-1 [scrollbar-width:none]",
           // The rail lets its tips reach out past it, until its icons need to scroll.
@@ -356,78 +401,100 @@ export function SideBar({
           rail && "items-center",
         )}
       >
-        {groups.map((group, place) => {
-          const line = rail ? place < groups.length - 1 : group.lineAfter;
-          return (
-            <div key={group.id} className="contents">
-              <div className={cx("flex flex-col", rail && "items-center")}>
-                {rail || !group.label ? null : group.onEdit ? (
-                  <div className="flex items-center">
-                    <Label className="min-w-[0] flex-1">{group.label}</Label>
-                    {group.editing ? (
-                      <Button
-                        kind="quiet"
-                        size="small"
-                        className="mr-1 flex-none"
-                        onClick={group.onDone}
-                      >
-                        {group.doneLabel ?? "Done"}
-                      </Button>
-                    ) : (
-                      <Button
-                        kind="quiet"
-                        size="small"
-                        iconOnly
-                        className="mr-1 flex-none"
-                        aria-label={group.editLabel ?? "Change"}
-                        title={group.editLabel}
-                        icon={<Icon icon={PencilSimple} small />}
-                        onClick={group.onEdit}
-                      />
-                    )}
-                  </div>
-                ) : (
-                  <Label className="pt-3!">{group.label}</Label>
-                )}
-                <List
-                  kind="inset"
-                  className={cx("p-[0px]!", rail && "items-center")}
-                >
-                  {group.entries.map((entry, index) => {
-                    const slot = group.editing ? index + 1 : undefined;
-                    return (
-                      <SideBarItem
-                        key={entry.id}
-                        entry={entry}
-                        selected={
-                          slot !== undefined
-                            ? slot === group.chosenSlot
-                            : entry.id === selectedId
-                        }
-                        rail={rail}
-                        slot={slot}
-                        onSelect={
-                          slot !== undefined
-                            ? () => group.onChooseSlot?.(slot)
-                            : onSelect
-                        }
-                      />
-                    );
-                  })}
-                </List>
-              </div>
-              {line ? (
-                <Divider
-                  className={cx(
-                    "my-1! flex-none self-stretch",
-                    rail ? "mx-2!" : "mx-3!",
+        <div
+          ref={content}
+          className={cx(
+            "flex flex-none flex-col gap-1",
+            rail && "items-center",
+          )}
+        >
+          {groups.map((group, place) => {
+            const line = rail ? place < groups.length - 1 : group.lineAfter;
+            return (
+              <div key={group.id} className="contents">
+                <div className={cx("flex flex-col", rail && "items-center")}>
+                  {rail || !group.label ? null : group.onEdit ? (
+                    <div className="flex items-center">
+                      <Label className="min-w-[0] flex-1">{group.label}</Label>
+                      {group.editing ? (
+                        <Button
+                          kind="quiet"
+                          size="small"
+                          className="mr-1 flex-none"
+                          onClick={group.onDone}
+                        >
+                          {group.doneLabel ?? "Done"}
+                        </Button>
+                      ) : (
+                        <Button
+                          kind="quiet"
+                          size="small"
+                          iconOnly
+                          className="mr-1 flex-none"
+                          aria-label={group.editLabel ?? "Change"}
+                          title={group.editLabel}
+                          icon={<Icon icon={PencilSimple} small />}
+                          onClick={group.onEdit}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <Label className="pt-3!">{group.label}</Label>
                   )}
-                />
-              ) : null}
-            </div>
-          );
-        })}
+                  <List
+                    kind="inset"
+                    className={cx("p-[0px]!", rail && "items-center")}
+                  >
+                    {group.entries.map((entry, index) => {
+                      const slot = group.editing ? index + 1 : undefined;
+                      return (
+                        <SideBarItem
+                          key={entry.id}
+                          entry={entry}
+                          selected={
+                            slot !== undefined
+                              ? slot === group.chosenSlot
+                              : entry.id === selectedId
+                          }
+                          rail={rail}
+                          slot={slot}
+                          onSelect={
+                            slot !== undefined
+                              ? () => group.onChooseSlot?.(slot)
+                              : onSelect
+                          }
+                          onTip={rail && overflowing ? setTip : undefined}
+                        />
+                      );
+                    })}
+                  </List>
+                </div>
+                {line ? (
+                  <Divider
+                    className={cx(
+                      "my-1! flex-none self-stretch",
+                      rail ? "mx-2!" : "mx-3!",
+                    )}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
       </div>
+      {tip ? (
+        <span
+          aria-hidden="true"
+          style={{ top: tip.top, left: tip.left }}
+          className={cx(
+            "pointer-events-none absolute z-20 ml-2 -translate-y-1/2",
+            "whitespace-nowrap rounded-xs border border-solid border-line bg-glass-solid px-2 py-1",
+            "type-label [font-weight:600]! text-text shadow-card",
+          )}
+        >
+          {tip.label}
+        </span>
+      ) : null}
       {person ? (
         <SideBarPersonButton
           person={person}

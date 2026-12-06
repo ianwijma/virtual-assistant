@@ -23,8 +23,10 @@ export type StretchOptions = {
   /** Left edge of the line before and after, in pixels. */
   from: number;
   to: number;
-  /** The line's own width. */
+  /** The line's own width, where it ends. */
   width: number;
+  /** The width it has at the start; an interrupted run starts stretched. Defaults to `width`. */
+  fromWidth?: number;
   /** How far the head passes the new place: one step, s-1. */
   pass: number;
   /** Seconds: the tail starts after `fast` and both edges travel for `base`. */
@@ -44,6 +46,8 @@ const SAMPLES = 24;
 export function stretchFrames(options: StretchOptions): LineFrame[] {
   const { from, to, width, pass, fast, base, ease } = options;
   const toRight = to > from;
+  // The right edge at the start.
+  const startRight = from + (options.fromWidth ?? width);
   const curve = bezier(ease);
   const total = fast + base;
   const frames: LineFrame[] = [];
@@ -55,9 +59,9 @@ export function stretchFrames(options: StretchOptions): LineFrame[] {
     let right: number;
     if (toRight) {
       left = from + (to - from) * tail;
-      right = from + width + (to + pass - from) * head - pass * tail;
+      right = startRight + (to + width + pass - startRight) * head - pass * tail;
     } else {
-      right = from + width + (to - from) * tail;
+      right = startRight + (to + width - startRight) * tail;
       left = from + (to - pass - from) * head + pass * tail;
     }
     frames.push({

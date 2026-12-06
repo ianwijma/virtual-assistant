@@ -111,10 +111,12 @@ function useTabLine(box: { x: number; width: number } | null) {
     const running = element.getAnimations();
     const parent = element.offsetParent;
     let startCentre = before;
+    let seenWidth: number | undefined;
     if (running.length > 0 && parent) {
       const seen = element.getBoundingClientRect();
       const frame = parent.getBoundingClientRect();
       startCentre = seen.left + seen.width / 2 - frame.left - parent.clientLeft;
+      seenWidth = seen.width;
     }
     for (const animation of running) animation.cancel();
     const width = element.offsetWidth;
@@ -126,9 +128,10 @@ function useTabLine(box: { x: number; width: number } | null) {
       return;
     }
     const frames = stretchFrames({
-      from: startCentre - width / 2,
+      from: startCentre - (seenWidth ?? width) / 2,
       to: centre - width / 2,
       width,
+      fromWidth: seenWidth,
       // One step of the spacing scale, s-1.
       pass: 4,
       fast: tokens.fast,

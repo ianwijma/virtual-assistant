@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useRef,
+  useState,
 } from "react";
 import { Button } from "../../../core/button/Button";
 import { Field } from "../../../core/field/Field";
@@ -239,6 +240,16 @@ export function DangerSection({
   // While one works the others stay at rest and cannot be opened.
   const working = actions.find((action) => action.status === "working");
   const activeId = working ? working.id : open;
+
+  // The words belong to the action they were typed for. When the open action
+  // is changed from outside, fresh input is needed: nothing typed carries over.
+  const [wordsOwner, setWordsOwner] = useState<string | null>(activeId);
+  const wordsAreStale = wordsOwner !== activeId;
+  const shownWords = wordsAreStale ? "" : words;
+  useEffect(() => {
+    if (wordsAreStale && words !== "") setWords("");
+  }, [wordsAreStale, words, setWords]);
+
   const blocks: Block[] = [];
   for (const action of actions) {
     const kind =
@@ -308,8 +319,11 @@ export function DangerSection({
             <OpenSection
               key={block.key}
               action={block.action}
-              typed={words}
-              onTypedChange={setWords}
+              typed={shownWords}
+              onTypedChange={(next) => {
+                setWordsOwner(activeId);
+                setWords(next);
+              }}
               onKeep={() => keep(block.action.id)}
               onConfirm={() => onConfirm?.(block.action.id)}
             />
