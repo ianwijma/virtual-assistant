@@ -65,7 +65,13 @@ project works and is the starting point here. The detail is in
   directly with `ort`, with espeak-ng making the phonemes, so that their
   timings can be read. See [text to speech](text-to-speech.md#local-voices).
 - **Audio format:** 16 kHz, one channel, 16-bit, in 20 ms frames, sent as
-  binary messages on the device's connection.
+  binary messages on the device's connection. A binary message carries
+  only the samples, little-endian 16-bit, one 20 ms frame, with no
+  header. A device sends one microphone stream, and the server tells
+  clauses of speech apart by counting samples against the playback
+  position the device reports (see
+  [the protocol](../server/protocol.md#playback-position-and-stopping-speech)),
+  so speech needs no clause number.
 - **Narrow, streaming interfaces:** each provider takes a stream and
   returns a stream, and stops at once when interrupted.
 - **Answering early:** the assistant starts preparing an answer at the
@@ -115,6 +121,10 @@ request in the [admin panel](../clients/web-admin.md), as in the earlier
 voice assistant. It records timings, and does not need to record what was
 said. It is how latency is understood and improved.
 
+The timeline is kept in the server's memory, for the last 50 requests,
+until the admin panel's timeline view is built. It is then stored in the
+database.
+
 ## Speed targets
 
 These are targets to tune against, not gates.
@@ -126,6 +136,4 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-- What does a binary audio message carry beside the samples: which
-  stream it is, and for speech the clause it belongs to? The Voice loop
-  thread needs this.
+None at the moment.

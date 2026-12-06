@@ -1,0 +1,22 @@
+//! The conversation loop: microphone frames in, speech frames out.
+//!
+//! No transport in here. The caller feeds [`LoopInput`] and reads
+//! [`LoopOutput`]; the server joins them to a device's connection.
+
+mod assistant;
+mod clauses;
+mod cut;
+mod gate;
+mod interruption;
+mod timeline;
+mod voice_loop;
+
+#[cfg(test)]
+mod tests;
+
+pub use assistant::{AnswerOutcome, VoiceAssistant};
+pub use clauses::ClauseSplitter;
+pub use gate::{LoudnessGate, SpeechGate};
+pub use interruption::{InterruptionEvent, InterruptionSettings, InterruptionTracker};
+pub use timeline::{RequestTimeline, TimelineMark, TimelineStep};
+pub use voice_loop::{LoopInput, LoopOutput, LoopState, VoiceLoop};

@@ -67,7 +67,7 @@ Audio travels on the same connection as binary frames.
 | Sync | Events from the outbox, among them changed settings; how far it has read | New events, among them changed settings; confirmation of received events |
 | Notifications | A local notification; an action on a notification: open, acknowledge, reply, snooze with a time, delete, a move to another section, seen; the answer to an approval or a question | A notification to show or speak; a change of its section, snooze or seen state; an approval or a question from an assistant |
 | Commands | The result of a command | A command to carry out, such as "play this" or "open this" |
-| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
+| Voice | A wake word report with how well it was heard; audio; "stopped talking"; typed text to the assistant; the playback position and whether playback has stopped, `voice.played`; a report that the voice match is wrong; mute | The device's new state; speech audio; tag events; who was recognised; the text of what was heard and of what the assistant says, as it goes; that the conversation is closing, and that it has closed; that it is muted |
 | Screens | What the person did on a described screen | A screen to show; new data for it |
 | Set-up | The mail account; the household's name | That set-up is needed; saved or refused |
 | Sign-in | Email address, code, invite | Code accepted; credential; "waiting for approval" |
@@ -157,6 +157,25 @@ with four fields:
   a time.
 - A device is not told that a tool is called: it sees the reply, and the
   tool's effect through sync.
+
+### Playback position and stopping speech
+
+- **A binary audio message carries only the samples,** little-endian
+  16-bit, one 20 ms frame per message, with no header. A device sends
+  one microphone stream. The server tells the clauses of its speech apart
+  by counting samples against the playback position, so speech needs no
+  clause number.
+- **The playback position** is sent by the device as `voice.played`, with
+  `samples_played`, `output_delay_ms` and `playback_stopped`, counted
+  from the start of each answer. The device sends it about every 100 ms
+  while it plays, with `playback_stopped` false, and once when it has
+  stopped playing, with `playback_stopped` true. The server cuts an
+  interrupted answer only at the report with `playback_stopped` true, or
+  when the connection closes. A periodic report never triggers the cut,
+  and a position from an earlier answer never counts toward the next
+  answer. See [text to speech](../voice/text-to-speech.md#design).
+- **The server stops speech** by sending `voice.state` with a state other
+  than `speaking`. The device then drops the speech it holds.
 
 ### Ids, positions and times
 
@@ -300,9 +319,6 @@ components that its version knows.
   separate audio connection, and whether JSON is fast enough for sync of
   large histories, or a compact sync format is needed. To be measured
   when the first devices exist.
-- What does a binary audio message carry beside the samples: which
-  stream it is, and for speech the clause it belongs to? The Voice loop
-  thread needs this.
 - How often is a ping sent, and after how long without an answer does a
   connection count as lost?
 - The advanced line of a conversation shows "Tools: ..." (decision 675),
