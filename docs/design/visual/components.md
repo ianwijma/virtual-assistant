@@ -1106,6 +1106,23 @@ dark, built from [components.css](examples/components.css).
   "Re" shows nothing; (b) spaces at the start and end are left out, so
   " Reset " works, and so does "reset". The button works only for the
   whole word and nothing else.
+- At exactly 520 wide, does a settings group lay its fields in two
+  columns or in one? The design says two columns "only while it is 520
+  wide or more", so exactly 520 is two columns. The approved page's
+  style has `max-width: 520px`, which includes 520, so at exactly 520
+  the page shows one column. Built for now: two columns from 520 up, as
+  the text says. Drawn on [the settings group
+  page](components/composed/settings-group.html).
+  Suggested answer: the text holds; the page's style is brought in step
+  with it, so that one column is shown only below 520.
+- How does a sheet close: which duration and which easing? The approved
+  sheet page says it shrinks back into what opened it, and with reduced
+  motion only fades, but gives no duration or easing for closing. The
+  motion page lists Slow (420 ms) for a sheet and says sheets end with
+  the light overshoot, without saying if closing is meant. Built for
+  now: the Slow duration with the standard easing, no overshoot,
+  shrinking back into its origin; only a fade with reduced motion. Drawn
+  on [the sheet page](components/composed/sheet.html).
 
 ### Work for the components thread
 
