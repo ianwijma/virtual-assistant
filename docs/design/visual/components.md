@@ -393,14 +393,9 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Danger section
 
-- **The word typed to confirm a dangerous action does not have to match in
-  capitals:** "reset" works.
-- **The field says the word is wrong only once a whole wrong word is
-  typed:** as many letters as the word has, or more, and not the word.
-  "Re" shows nothing.
-- **Spaces at the start and end of the typed text are left out:**
-  " Reset " works. The danger button works only for the whole word and
-  nothing else.
+- **The danger button works only when the typed text is exactly the
+  word:** capitals and spaces count, so "reset" and " Reset " do not work
+  for the word "Reset".
 - **The danger button is filled in the danger colour when it works,** and
   grey while it does not work yet. The core danger button is coloured
   words only.
@@ -1108,6 +1103,13 @@ dark, built from [components.css](examples/components.css).
   now: the Slow duration with the standard easing, no overshoot,
   shrinking back into its origin; only a fade with reduced motion. Drawn
   on [the sheet page](components/composed/sheet.html).
+- When does a wrong word typed to confirm a dangerous action show as
+  wrong? Built for now: only once as many letters are typed as the word
+  has, or more, and it is not the word; a shorter start such as "Re"
+  shows nothing. The check uses the typed text as it is.
+  Suggested answer: Only once as many letters are typed as the word has,
+  or more; a shorter start such as 'Re' shows nothing.
+  (from 6. Visual design, Tokens and components)
 
 ### Work for the components thread
 

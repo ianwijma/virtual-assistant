@@ -4,13 +4,13 @@ import { checkDangerWord } from "./word";
 describe("checkDangerWord", () => {
   it("is empty before anything is typed", () => {
     expect(checkDangerWord("", "Reset")).toBe("empty");
-    expect(checkDangerWord("  ", "Reset")).toBe("empty");
   });
-  it("makes the word right in any capitals", () => {
+  it("makes the word right only when typed exactly", () => {
     expect(checkDangerWord("Reset", "Reset")).toBe("right");
-    expect(checkDangerWord("reset", "Reset")).toBe("right");
-    expect(checkDangerWord("RESET", "Reset")).toBe("right");
-    expect(checkDangerWord("reset ", "Reset")).toBe("right");
+    expect(checkDangerWord("reset", "Reset")).toBe("wrong");
+    expect(checkDangerWord("RESET", "Reset")).toBe("wrong");
+    expect(checkDangerWord(" Reset ", "Reset")).toBe("wrong");
+    expect(checkDangerWord("Reset ", "Reset")).toBe("wrong");
   });
   it("stays quiet while the word is still being typed", () => {
     expect(checkDangerWord("R", "Reset")).toBe("typing");
