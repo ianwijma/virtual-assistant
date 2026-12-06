@@ -130,8 +130,8 @@ export const WhoItIsTalkingTo: Story = {
           <Cell caption="Touched">
             <CallPersonChip person={alexPhoto} touched />
           </Cell>
-          <Cell caption="Guest, focus">
-            <CallPersonChip guest data-state="focus" />
+          <Cell caption="Guest, a label">
+            <CallPersonChip guest />
           </Cell>
         </Cells>
       </OnBackdrop>

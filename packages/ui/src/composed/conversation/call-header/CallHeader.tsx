@@ -79,10 +79,16 @@ const chipBase =
   "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent " +
   "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
 
-// A guest has no accent of their own: a neutral ring.
+// The Guest chip is a label: the same shape, but not pressable.
+const guestChip =
+  "inline-flex h-[calc(var(--control-h-sm)+var(--s-1))] select-none items-center gap-2 whitespace-nowrap " +
+  "rounded-full border-0 bg-glass-solid pr-3 pl-1 text-text type-label [font-weight:600]! normal-case " +
+  "[&>svg]:size-icon-sm! [&>svg]:text-text-2";
+
 const touchedRing =
   "outline-solid outline-accent outline-focus outline-offset-focus";
 
+// A guest has no accent of their own: a neutral ring.
 const guestAccent = "[--accent:var(--text-2)] [--accent-soft:var(--control)]";
 
 function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
@@ -134,7 +140,8 @@ export type CallPersonChipProps = Omit<
 /**
  * The person the assistant talks to: their ring, their name and a caret. A
  * touch opens a menu with one item that reports a wrong match. A guest
- * names no person: its chip is drawn with its caret, and a touch opens nothing.
+ * names no person: its chip is a plain label without a caret, and a touch
+ * opens nothing.
  */
 export function CallPersonChip({
   person,
@@ -147,23 +154,13 @@ export function CallPersonChip({
   ...rest
 }: CallPersonChipProps) {
   if (guest) {
-    // The Guest chip names no person: it is drawn with its caret as on the
-    // approved page, and a touch opens nothing.
+    // The Guest chip names no person: a plain label with no caret, and a
+    // touch opens nothing.
     return (
-      <button
-        type="button"
-        className={join(
-          chipBase,
-          guestAccent,
-          touched && touchedRing,
-          className,
-        )}
-        {...rest}
-      >
+      <span className={join(guestChip, guestAccent, className)}>
         <Ring guest />
         Guest
-        <CaretDown />
-      </button>
+      </span>
     );
   }
   if (!person) return null;
