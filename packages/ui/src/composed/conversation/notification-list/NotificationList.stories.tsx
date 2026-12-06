@@ -70,10 +70,10 @@ function Page({
   );
 }
 
-const asks = (plain?: boolean) => (
+const asks = (plain?: boolean, fresh?: boolean) => (
   <NotificationItem
     plain={plain}
-    fresh
+    fresh={fresh}
     onClick={open}
     leading={<Icon icon={Sparkle} />}
     title="Add milk to the shopping list?"
@@ -312,7 +312,6 @@ export const Snoozed: Story = {
         <Page wide width={400}>
           <NotificationItem
             plain
-            fresh
             onClick={open}
             leading={<Icon icon={Bell} />}
             title="Call the dentist"
@@ -388,11 +387,11 @@ export const TheNewChip: Story = {
     <Cells align="top">
       <Cell caption="Wide, plain">
         <Page wide width={400}>
-          {asks(true)}
+          {asks(true, true)}
         </Page>
       </Cell>
       <Cell caption="Narrow, glass">
-        <Page width={320}>{asks()}</Page>
+        <Page width={320}>{asks(false, true)}</Page>
       </Cell>
     </Cells>
   ),
@@ -451,7 +450,6 @@ export const Keyboard: Story = {
           <NotificationList>
             <NotificationItem
               plain
-              fresh
               className="outline-solid outline-accent outline-focus outline-offset-[-2px]"
               onClick={open}
               leading={<Icon icon={Sparkle} />}
