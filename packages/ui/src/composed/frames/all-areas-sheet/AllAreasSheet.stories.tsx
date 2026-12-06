@@ -370,11 +370,14 @@ function Live() {
   const [editing, setEditing] = useState(false);
   const [slots, setSlots] = useState<TabArea[]>(barAreas);
   const [slot, setSlot] = useState(1);
+  const [openKey, setOpenKey] = useState("overview");
   const all = [...barAreas, ...rest];
   const keys = slots.map((area) => area.key);
   return (
     <Stage ground="bare">
       <LiveScreen
+        openKey={openKey}
+        setOpenKey={setOpenKey}
         open={open}
         editing={editing}
         slots={slots}
@@ -391,6 +394,8 @@ function Live() {
 }
 
 function LiveScreen({
+  openKey,
+  setOpenKey,
   open,
   editing,
   slots,
@@ -402,6 +407,8 @@ function LiveScreen({
   setSlots,
   setSlot,
 }: {
+  openKey: string;
+  setOpenKey: (value: string) => void;
   open: boolean;
   editing: boolean;
   slots: TabArea[];
@@ -422,7 +429,7 @@ function LiveScreen({
           <TabBar
             areas={slots}
             allOpen={open}
-            openKey="overview"
+            openKey={openKey}
             editing={editing}
             chosenSlot={slot}
             onChooseSlot={setSlot}
@@ -442,7 +449,13 @@ function LiveScreen({
               onEdit={() => setEditing(true)}
               onDone={() => setEditing(false)}
               onChoose={(area) => {
-                if (!editing || keys.includes(area.key)) return;
+                if (!editing) {
+                  // Browsing: the tile opens its area and the sheet goes.
+                  setOpenKey(area.key);
+                  setOpen(false);
+                  return;
+                }
+                if (keys.includes(area.key)) return;
                 setSlots(slots.map((s, i) => (i === slot - 1 ? area : s)));
               }}
             />

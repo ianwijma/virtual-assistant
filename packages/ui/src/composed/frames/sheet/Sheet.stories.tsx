@@ -278,7 +278,6 @@ function Scrolling() {
       <Behind lifted />
       <SheetLayer>
         <Sheet
-          scrolls
           onClose={touch}
           title={
             <>

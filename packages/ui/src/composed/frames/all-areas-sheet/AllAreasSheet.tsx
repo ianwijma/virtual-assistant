@@ -122,9 +122,9 @@ export function AllAreasSheet({
       onDismiss={editing ? undefined : onClose}
     >
       <Sheet
-        scrolls
+        label={heading}
         onClose={editing ? undefined : onClose}
-        className="gap-2! p-3!"
+        className="[--sheet-gap:var(--s-2)]! p-3!"
         title={
           <span className="flex min-w-[0] flex-1 items-center gap-2">
             <span className="type-heading min-w-[0] flex-1 truncate">

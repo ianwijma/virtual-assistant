@@ -24,7 +24,7 @@ export function LeaveSheet({
   className,
 }: LeaveSheetProps) {
   return (
-    <Sheet kind="leave" className={className}>
+    <Sheet kind="leave" label="Save your changes?" className={className}>
       <div className="flex flex-col gap-1">
         <span className="type-heading">Save your changes?</span>
         <span className="type-label text-text-2">{leaveSentence(changes)}</span>
@@ -46,7 +46,7 @@ export function LeaveSheet({
 
 /**
  * The leave sheet over a dimmed screen. A touch outside it and Esc mean
- * Stay. It fills its positioned parent.
+ * Stay, and so does a swipe down. It fills its positioned parent.
  */
 export function LeaveSheetLayer({
   className,

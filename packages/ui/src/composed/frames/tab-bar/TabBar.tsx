@@ -107,7 +107,16 @@ function useTabLine(box: { x: number; width: number } | null) {
       return;
     }
     if (typeof element.animate !== "function") return;
-    for (const running of element.getAnimations()) running.cancel();
+    // An interrupted run starts where the line is now, not where it last settled.
+    const running = element.getAnimations();
+    const parent = element.offsetParent;
+    let startCentre = before;
+    if (running.length > 0 && parent) {
+      const seen = element.getBoundingClientRect();
+      const frame = parent.getBoundingClientRect();
+      startCentre = seen.left + seen.width / 2 - frame.left - parent.clientLeft;
+    }
+    for (const animation of running) animation.cancel();
     const width = element.offsetWidth;
     if (reduced) {
       element.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -117,7 +126,7 @@ function useTabLine(box: { x: number; width: number } | null) {
       return;
     }
     const frames = stretchFrames({
-      from: before - width / 2,
+      from: startCentre - width / 2,
       to: centre - width / 2,
       width,
       // One step of the spacing scale, s-1.
@@ -160,8 +169,10 @@ export function TabBar({
         thick
         fallback={fallback}
         // Without blur the bar is solid, as a sheet is: it lies over rows with words.
+        // Provisional (question 54): the same ground whether it is asked for or found out.
         className={cx(
           "relative flex items-stretch p-1",
+          "supports-[not(backdrop-filter:blur(1px))]:bg-glass-solid!",
           fallback === "no-blur" && "bg-glass-solid!",
         )}
       >
@@ -176,6 +187,8 @@ export function TabBar({
                 aria-pressed={chosen}
                 aria-label={`Slot ${slot}, ${area.label}`}
                 data-tab={area.key}
+                // The slots stay in reach while the all-areas sheet is open.
+                data-sheet-interactive=""
                 onClick={() => onChooseSlot?.(slot)}
                 className={cx(tabBase, chosen ? slotChosen : slotOff)}
               >
