@@ -14,6 +14,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
+import { Hint, Hints } from "../../../core/key/Key";
 import { Menu, MenuHeading, MenuItem } from "../../../core/menu/Menu";
 import { RowTime } from "../../../core/row/Row";
 import { StoryGrid } from "../../../core/story/StoryGrid";
@@ -193,6 +194,7 @@ const sections = (plain?: boolean) => (
     <NotificationSection title="Needs attention" attention>
       {asks(plain)}
       {bin(plain)}
+      {email(plain)}
     </NotificationSection>
     <NotificationSection title="Being worked on">
       {pasta(plain)}
@@ -200,9 +202,18 @@ const sections = (plain?: boolean) => (
         plain={plain}
         onClick={open}
         leading={<Icon icon={ListChecks} />}
-        title="Milk"
+        title="Shopping list"
         description={<WaitingToSendMark />}
         end={<RowTime>now</RowTime>}
+      />
+      <NotificationItem
+        plain={plain}
+        dimmed
+        onClick={open}
+        leading={<Icon icon={Bell} />}
+        title="Call the dentist"
+        description={<SnoozedLine kind="Reminder" until="8:00" />}
+        end={<RowTime>8:00</RowTime>}
       />
     </NotificationSection>
     {settled(plain)}
@@ -217,7 +228,7 @@ export const TheThreeSectionsWide: Story = {
         <NotificationListHead
           icon={<Icon icon={House} />}
           title="Overview"
-          count={2}
+          count={3}
           sentence="Questions, reminders and what is running."
         />
         {sections(true)}
@@ -247,17 +258,17 @@ export const TheThreeSectionsNarrow: Story = {
 export const EachKindOfItem: Story = {
   name: "Each kind of item",
   render: () => (
-    <Page wide width={440}>
-      <NotificationList>
-        <NotificationSection title="Kinds" attention>
+    <Backdrop className="rounded-xl p-6">
+      <Glass className="rounded-xl p-3" style={{ width: 440 }}>
+        <NotificationList>
           {asks(true)}
           {pasta(true)}
           {bin(true)}
           {email(true)}
           {shopping(true)}
-        </NotificationSection>
-      </NotificationList>
-    </Page>
+        </NotificationList>
+      </Glass>
+    </Backdrop>
   ),
 };
 
@@ -431,12 +442,51 @@ export const RowStates: Story = {
   ),
 };
 
+export const Keyboard: Story = {
+  parameters: pseudo,
+  render: () => (
+    <div className="compact">
+      <Backdrop className="rounded-xl p-6">
+        <Glass className="rounded-xl p-3" style={{ width: 480 }}>
+          <NotificationList>
+            <NotificationItem
+              plain
+              fresh
+              data-state="focus"
+              onClick={open}
+              leading={<Icon icon={Sparkle} />}
+              title="Add milk to the shopping list?"
+              description="Juno asks"
+              end={
+                <>
+                  <Button size="small" kind="primary">
+                    Add
+                  </Button>
+                  <Button size="small">No</Button>
+                </>
+              }
+            />
+            {bin(true)}
+            {email(true)}
+          </NotificationList>
+          <Hints className="px-[0]">
+            <Hint keys="Enter">opens</Hint>
+            <Hint keys={["Ctrl", "D"]}>settles</Hint>
+            <Hint keys={["Ctrl", "L"]}>later</Hint>
+          </Hints>
+        </Glass>
+      </Backdrop>
+    </div>
+  ),
+};
+
 export const MovingAnItemByHand: Story = {
   name: "Moving an item by hand: its menu",
+  parameters: pseudo,
   render: () => (
-    <div className="flex flex-wrap items-start gap-3">
-      <div className="flex flex-col gap-2">
-        <Page wide width={440}>
+    <Backdrop className="rounded-xl p-6">
+      <div className="relative h-[270px] w-[640px]">
+        <Glass className="rounded-xl p-3" style={{ width: 440 }}>
           <NotificationList>
             <NotificationItem
               plain
@@ -449,24 +499,33 @@ export const MovingAnItemByHand: Story = {
             />
             {email(true)}
           </NotificationList>
-        </Page>
-        <Menu label="Item" className="w-[220px]">
-          <MenuItem icon={<Icon icon={Alarm} small />}>
-            Snooze until later
-          </MenuItem>
-          <MenuItem icon={<Icon icon={Check} small />}>
-            Mark as settled
-          </MenuItem>
-          <MenuItem icon={<Icon icon={ArrowRight} small />}>Move to…</MenuItem>
-        </Menu>
+        </Glass>
+        <div className="absolute top-[84px] left-[196px] z-[2]">
+          <Menu label="Item" className="w-[200px]">
+            <MenuItem icon={<Icon icon={Alarm} small />}>
+              Snooze until later
+            </MenuItem>
+            <MenuItem icon={<Icon icon={Check} small />}>
+              Mark as settled
+            </MenuItem>
+            <MenuItem
+              data-state="hover"
+              icon={<Icon icon={ArrowRight} small />}
+            >
+              Move to…
+            </MenuItem>
+          </Menu>
+        </div>
+        <div className="absolute top-[100px] left-[426px] z-[2]">
+          <Menu label="Move to" className="w-[180px]">
+            <MenuHeading>Move to</MenuHeading>
+            <MenuItem className="[font-weight:600]">Needs attention</MenuItem>
+            <MenuItem>Being worked on</MenuItem>
+            <MenuItem>Settled</MenuItem>
+          </Menu>
+        </div>
       </div>
-      <Menu label="Move to" className="w-[200px]">
-        <MenuHeading>Move to</MenuHeading>
-        <MenuItem chosen>Needs attention</MenuItem>
-        <MenuItem chosen={false}>Being worked on</MenuItem>
-        <MenuItem chosen={false}>Settled</MenuItem>
-      </Menu>
-    </div>
+    </Backdrop>
   ),
 };
 

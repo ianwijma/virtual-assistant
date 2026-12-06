@@ -1,10 +1,10 @@
-import { ArrowUp } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Character } from "../../../core/avatar/Avatar";
 import { Bubble, Chat } from "../../../core/bubble/Bubble";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, OnBackdrop } from "../../../core/story/stories";
-import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { Backdrop } from "../../../core/surface/Surface";
+import { ChatBar } from "../chat-bar/ChatBar";
 import { FoldedCall, type FoldedCallProps } from "./FoldedCall";
 
 const meta: Meta<typeof FoldedCall> = {
@@ -41,18 +41,15 @@ function Screen(props: Partial<FoldedCallProps>) {
       <div className="absolute top-3 right-3 left-3 z-[4]">
         <Fold {...props} />
       </div>
-      <div className="absolute inset-[0] flex flex-col justify-end px-4 pb-[calc(var(--s-16)+var(--s-1))]">
+      <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-4 pb-[calc(var(--control-h)+var(--s-1)*2+2px+var(--s-3)*2)]">
         <Chat>
           <Bubble side="me">How long is left on the pasta?</Bubble>
           <Bubble>Seven minutes.</Bubble>
         </Chat>
       </div>
-      <Glass className="absolute right-3 bottom-3 left-3 flex items-center justify-between rounded-full! py-2 pr-2 pl-4">
-        <span className="type-body text-text-2">Type to Juno…</span>
-        <span className="grid size-control place-items-center rounded-full bg-control text-text-3 [&_svg]:size-icon-sm">
-          <ArrowUp />
-        </span>
-      </Glass>
+      <div className="absolute right-3 bottom-3 left-3">
+        <ChatBar />
+      </div>
     </Backdrop>
   );
 }

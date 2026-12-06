@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
+import { Character } from "../../../core/avatar/Avatar";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop } from "../../../core/surface/Surface";
@@ -152,29 +153,27 @@ function Stage({
   children?: ReactNode;
 }) {
   return (
-    <div
-      className="relative overflow-hidden rounded-lg border border-solid border-line bg-bg"
+    <Backdrop
+      className="relative overflow-hidden rounded-lg border border-solid border-line"
       style={{ width, height, zoom }}
     >
       <div
-        className="absolute inset-y-0 left-0 grid place-items-center text-text-2 type-caption"
+        className="absolute flex items-center justify-center"
         style={{
+          top: 0,
+          bottom: 0,
+          left: 0,
           right: showColumn ? "clamp(344px, calc(30% + 24px), 424px)" : 0,
         }}
       >
-        <span
-          className="grid place-items-center rounded-full bg-control"
-          style={{ width: figure, height: figure }}
-        >
-          The figure stands here
-        </span>
+        <Character size={figure} />
       </div>
       {showColumn ? (
         <StageColumn conversation={{ entries: said }} docked>
           {children}
         </StageColumn>
       ) : null}
-    </div>
+    </Backdrop>
   );
 }
 

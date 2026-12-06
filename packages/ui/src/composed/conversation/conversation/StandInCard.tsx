@@ -57,20 +57,21 @@ export function StandInTabBar() {
  */
 export function StandInCallSheet() {
   return (
-    <div className="absolute inset-0 z-[5] flex items-end justify-center p-3 pb-[calc(var(--s-16)+var(--s-12))]">
-      <div className="absolute inset-0 bg-[color-mix(in_srgb,var(--bg)_55%,transparent)] backdrop-blur-[calc(var(--s-1)*.75)]" />
+    <div className="absolute top-[0] right-[0] bottom-[0] left-[0] z-[20] flex items-end justify-center p-3 pb-[calc(var(--s-16)+var(--s-12))]">
+      <div className="absolute top-[0] right-[0] bottom-[0] left-[0] bg-[color-mix(in_srgb,var(--bg)_55%,transparent)] backdrop-blur-[calc(var(--s-1)*.75)]" />
       <Glass
         thick
         className="relative flex w-full max-w-[calc(var(--s-16)*6)] flex-col gap-3 rounded-xl p-4"
       >
-        <Button
-          size="small"
-          kind="quiet"
-          iconOnly
-          aria-label="Close"
-          icon={<X />}
-          className="absolute top-2 right-2"
-        />
+        <span className="absolute top-[var(--s-2)] right-[var(--s-2)] z-[1]">
+          <Button
+            size="small"
+            kind="quiet"
+            iconOnly
+            aria-label="Close"
+            icon={<X />}
+          />
+        </span>
         <div className="flex items-center gap-2">
           <Icon icon={Timer} />
           <span className="type-body-strong">Pasta</span>
@@ -78,7 +79,7 @@ export function StandInCallSheet() {
         <div className="type-display [font-variant-numeric:tabular-nums]">
           04:32
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex gap-2 [&>button]:min-w-[0] [&>button]:px-2!">
           <Button>Pause</Button>
           <Button>+1 minute</Button>
           <Button kind="quiet">Cancel</Button>

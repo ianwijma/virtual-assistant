@@ -1,7 +1,9 @@
-import { Bell, ListChecks, Timer } from "@heem/assets/icons";
+import { Bell, CaretLeft, ListChecks, Timer } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
 import { Avatar } from "../../../core/avatar/Avatar";
+import { Dot } from "../../../core/badge/Badge";
+import { Bubble, Chat } from "../../../core/bubble/Bubble";
 import { Icon } from "../../../core/icon/Icon";
 import { EmptyLine, Label } from "../../../core/label/Label";
 import { WaitLine } from "../../../core/progress/Progress";
@@ -10,6 +12,7 @@ import { cx } from "../../../core/shared/hooks";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
+import { Toggle } from "../../../core/toggle/Toggle";
 import {
   OutOfReachBanner,
   WaitingCount,
@@ -27,20 +30,34 @@ type Story = StoryObj<typeof OutOfReachBanner>;
 function TopBar({
   title,
   count,
-  children,
+  back,
 }: {
   title: string;
   count?: number;
-  children?: ReactNode;
+  /** A settings page: the way back, then the title. */
+  back?: string;
 }) {
   return (
     <div className="flex flex-col">
       <Glass className="flex h-[calc(var(--s-10)+var(--s-1))] items-center gap-3 px-4">
-        <span className="type-heading flex-1">{title}</span>
-        {count ? <WaitingCount count={count} /> : null}
-        <Avatar size={32} className="accent-tide" photo name="Alex" />
+        {back ? (
+          <>
+            <span className="flex items-center gap-1 type-label">
+              <Icon icon={CaretLeft} small />
+              {back}
+            </span>
+            <span className="type-heading flex-1">{title}</span>
+          </>
+        ) : (
+          <span className="type-heading flex-1">{title}</span>
+        )}
+        {count ? (
+          <WaitingCount count={count} form={back ? "number" : "short"} />
+        ) : null}
+        {back ? null : (
+          <Avatar size={32} className="accent-tide" photo name="Alex" />
+        )}
       </Glass>
-      {children}
     </div>
   );
 }
@@ -49,29 +66,56 @@ function TopBar({
 function Screen({
   title,
   count,
+  back,
   top,
   height = 300,
   children,
 }: {
   title: string;
   count?: number;
+  back?: string;
   top?: ReactNode;
   height?: number;
   children: ReactNode;
 }) {
   return (
     <Backdrop
-      className="relative w-[320px] max-w-full overflow-hidden rounded-lg border border-line border-solid"
+      className="flex w-[320px] max-w-full flex-col overflow-hidden rounded-lg border border-line border-solid"
       style={{ height }}
     >
-      <div className="absolute inset-x-[0px] top-[0px] z-10 flex flex-col gap-[0px]">
-        <TopBar title={title} count={count} />
-        {top}
+      <div className="flex-none p-3 pb-[var(--s-2)]">
+        <TopBar title={title} count={count} back={back} />
       </div>
-      <div className="absolute inset-[0px] overflow-hidden px-3 pt-[calc(var(--s-10)+var(--s-1)+var(--s-16))]">
+      {top}
+      <div className="flex min-h-[0] flex-1 flex-col gap-2 overflow-hidden px-3 pt-3">
         {children}
       </div>
     </Backdrop>
+  );
+}
+
+type Setting = { name: string; on: boolean; waiting?: boolean };
+
+/** The rows of a settings group: a name, and a toggle. */
+function SettingRows({ rows }: { rows: Setting[] }) {
+  return (
+    <Surface className="overflow-hidden">
+      <List>
+        {rows.map((row) => (
+          <Row
+            key={row.name}
+            title={
+              <span className="flex items-center gap-2 whitespace-normal">
+                {row.name}
+                {row.waiting ? <Dot kind="accent" /> : null}
+              </span>
+            }
+            description={row.waiting ? <WaitingToSendMark /> : undefined}
+            end={<Toggle defaultChecked={row.on} aria-label={row.name} />}
+          />
+        ))}
+      </List>
+    </Surface>
   );
 }
 
@@ -128,10 +172,15 @@ function Cards({
 function Column({
   compact,
   top,
+  title,
+  count,
   children,
 }: {
   compact?: boolean;
   top?: ReactNode;
+  /** The page title, with the count of waiting changes beside it. */
+  title?: string;
+  count?: number;
   children: ReactNode;
 }) {
   return (
@@ -144,6 +193,12 @@ function Column({
       <Surface className="flex h-[300px] flex-col rounded-[0px] border-0">
         {top}
         <div className="flex flex-1 flex-col gap-2 overflow-hidden p-4">
+          {title ? (
+            <div className="flex items-center gap-3">
+              <h2 className="m-[0] type-title">{title}</h2>
+              {count ? <WaitingCount count={count} form="wide" /> : null}
+            </div>
+          ) : null}
           {children}
         </div>
       </Surface>
@@ -206,16 +261,25 @@ export const NothingInIt: Story = {
         </Screen>
       </Cell>
       <Cell caption="An empty section">
-        <Screen title="Display">
+        <Screen title="Display" back="Settings" height={420}>
+          <Label>Display</Label>
+          <SettingRows
+            rows={[
+              { name: "Dim at night", on: true },
+              { name: "Clock style", on: false },
+            ]}
+          />
           <Label>Saved voices</Label>
           <Surface>
             <EmptyLine>No saved voices yet.</EmptyLine>
           </Surface>
         </Screen>
       </Cell>
-      <Cell caption="An empty column">
-        <Column compact>
-          <EmptyLine className="p-[0]">No timers yet.</EmptyLine>
+      <Cell caption="An empty third column">
+        <Column title="Notes">
+          <Surface>
+            <EmptyLine>Nothing to show here yet.</EmptyLine>
+          </Surface>
         </Column>
       </Cell>
     </Cells>
@@ -236,8 +300,47 @@ export const HomeCannotBeReached: Story = {
           <Cards changes={[pasta, bin, milk(true)]} />
         </Screen>
       </Cell>
-      <Cell caption="Wide: the banner at the top of the column">
-        <Column top={<OutOfReachBanner savedAt="14:02" />}>
+      <Cell caption="A settings page, two changes waiting">
+        <Screen
+          title="Display"
+          back="Settings"
+          count={2}
+          height={560}
+          top={<OutOfReachBanner savedAt="14:02" />}
+        >
+          <Label>Display</Label>
+          <SettingRows
+            rows={[
+              { name: "Dim at night", on: true, waiting: true },
+              { name: "Show timers on the idle screen", on: true },
+              { name: "Clock style", on: false, waiting: true },
+            ]}
+          />
+          <Label>Sound</Label>
+          <SettingRows rows={[{ name: "Chime", on: true }]} />
+        </Screen>
+      </Cell>
+      <Cell caption="A chat: one line says why nothing comes back">
+        <Screen
+          title="Juno"
+          height={440}
+          top={<OutOfReachBanner savedAt="14:02" />}
+        >
+          <Chat>
+            <Bubble side="me">Add milk to the list</Bubble>
+            <Bubble>Done. Milk is on the shopping list.</Bubble>
+          </Chat>
+          <p className="m-[0] p-3 text-center text-text-2 type-body">
+            Juno cannot reach home right now.
+          </p>
+        </Screen>
+      </Cell>
+      <Cell caption="A wide page column: the count beside the title">
+        <Column
+          title="Timers"
+          count={2}
+          top={<OutOfReachBanner savedAt="14:02" />}
+        >
           <Cards changes={[pasta, milk(true)]} showTime={false} />
         </Column>
       </Cell>
@@ -283,7 +386,7 @@ export const FromOutOfReachToSent: Story = {
             <Screen
               title="Lists"
               height={340}
-              count={still.banner && still.waiting ? 1 : undefined}
+              count={still.waiting ? 1 : undefined}
               top={
                 still.banner ? (
                   <OutOfReachBanner savedAt="14:02" />
@@ -307,12 +410,14 @@ export const FromOutOfReachToSent: Story = {
 export const TheHouseholdTablet: Story = {
   name: "The household tablet",
   render: () => (
-    <Cell caption="A bar across the top; the rest of the screen is a little smaller. No count of waiting changes.">
+    <Cell caption="Out of reach: the banner pushes the screen down">
       <Backdrop className="flex h-[300px] w-[560px] max-w-full flex-col overflow-hidden rounded-lg border border-line border-solid">
         <OutOfReachBanner savedAt="14:02" />
-        <div className="flex flex-1 flex-col gap-2 p-6">
-          <div className="type-title">14:32</div>
-          <Cards changes={[pasta, bin]} showTime={false} />
+        <div className="flex flex-1 items-center justify-between gap-4 overflow-hidden p-6">
+          <div className="type-display-xl">14:32</div>
+          <div className="w-[150px] flex-none">
+            <Cards changes={[pasta, bin]} showTime={false} />
+          </div>
         </div>
       </Backdrop>
     </Cell>
