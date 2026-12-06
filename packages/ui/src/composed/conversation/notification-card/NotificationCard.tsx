@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type HTMLAttributes,
   type ReactNode,
+  type Ref,
   useEffect,
   useRef,
 } from "react";
@@ -105,7 +106,10 @@ function NoteChip({
   );
 }
 
-export type NotificationShowLessProps = ButtonHTMLAttributes<HTMLButtonElement>;
+export type NotificationShowLessProps =
+  ButtonHTMLAttributes<HTMLButtonElement> & {
+    ref?: Ref<HTMLButtonElement>;
+  };
 
 /** The small "Show less" pill above the first card of the opened list. */
 export function NotificationShowLess({
@@ -178,12 +182,27 @@ export function NotificationStack({
   const root = useRef<HTMLDivElement>(null);
   const count = notifications.length;
   const isOpen = open && count > 0;
+  // A keyboard open or close moves the focus: the button it was on is gone.
+  const showLess = useRef<HTMLButtonElement>(null);
+  const focusNext = useRef<"pill" | "trigger" | null>(null);
+
+  useEffect(() => {
+    const next = focusNext.current;
+    focusNext.current = null;
+    if (next === "pill" && isOpen) showLess.current?.focus();
+    else if (next === "trigger" && !isOpen) {
+      root.current?.querySelector<HTMLElement>("[data-stack-trigger]")?.focus();
+    }
+  }, [isOpen]);
 
   // An open list folds with Esc and with a touch outside it.
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        focusNext.current = "trigger";
+        setOpen(false);
+      }
     };
     const onPress = (event: PointerEvent) => {
       if (root.current && !root.current.contains(event.target as Node)) {
@@ -221,7 +240,13 @@ export function NotificationStack({
     >
       {isOpen ? (
         <div className="sticky top-[0px] z-[150] flex h-[0] justify-center">
-          <NotificationShowLess onClick={() => setOpen(false)} />
+          <NotificationShowLess
+            ref={showLess}
+            onClick={(event) => {
+              if (event.detail === 0) focusNext.current = "trigger";
+              setOpen(false);
+            }}
+          />
         </div>
       ) : null}
       {notifications.map(({ id, ...card }, rank) => {
@@ -256,7 +281,11 @@ export function NotificationStack({
               <button
                 type="button"
                 aria-label="Show all notifications"
-                onClick={() => setOpen(true)}
+                data-stack-trigger=""
+                onClick={(event) => {
+                  if (event.detail === 0) focusNext.current = "pill";
+                  setOpen(true);
+                }}
                 className="absolute inset-[0px] cursor-pointer rounded-lg border-0 bg-transparent outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent"
               />
             ) : null}

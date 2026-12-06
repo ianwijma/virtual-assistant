@@ -2,6 +2,7 @@ import { CloudSlash, Ear, Sparkle } from "@heem/assets/icons";
 import {
   type HTMLAttributes,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -164,6 +165,18 @@ export function Conversation({
     if (following.current) node.scrollTop = node.scrollHeight;
     setCut(node.scrollTop > 0);
   }, [entries, listening, unreachable]);
+
+  // A card that grows (a stage card) or a scroller that resizes: keep the foot in view while following.
+  useEffect(() => {
+    const node = scroller.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div

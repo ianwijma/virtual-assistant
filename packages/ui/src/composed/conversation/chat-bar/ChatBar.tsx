@@ -66,7 +66,8 @@ export function ChatBar({
       Number.parseFloat(getComputedStyle(node).paddingTop) +
       Number.parseFloat(getComputedStyle(node).paddingBottom);
     setGrown(node.scrollHeight - padding > lineHeight * 1.5);
-  }, [current]);
+    // Also when the bar goes offline: the placeholder and the state change what fits.
+  }, [current, unreachable]);
 
   // Without a handler nothing can be sent, so the words are kept.
   const ready = current.trim() !== "" && !unreachable && onSend !== undefined;

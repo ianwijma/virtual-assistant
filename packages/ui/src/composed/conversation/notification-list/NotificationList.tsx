@@ -22,6 +22,7 @@ import { List, Row, type RowProps, RowTime } from "../../../core/row/Row";
 import { cx, useControlled } from "../../../core/shared/hooks";
 import { Glass } from "../../../core/surface/Surface";
 import { needYouLabel } from "./count";
+import { rowShortcut } from "./shortcut";
 
 // The widest the list is on a wide page: s-16 ten times, 640.
 const listWidth = "max-w-[calc(var(--s-16)_*_10)]";
@@ -218,6 +219,8 @@ export type NotificationItemProps = Omit<RowProps, "float" | "fresh"> & {
 const holdTime = 500;
 /** How far a held touch may drift, in pixels. */
 const holdDrift = 10;
+/** How far the Move to menu reaches past the row's right edge: its 200 and an 8 gap. */
+const moveReach = 208;
 
 /**
  * One item of the list: the core card row. A snoozed or settled item is
@@ -243,6 +246,7 @@ export function NotificationItem({
   const holder = useRef<HTMLDivElement>(null);
   const hold = useRef({ timer: 0, x: 0, y: 0, fired: false });
   const [byKeyboard, setByKeyboard] = useState(false);
+  const [beside, setBeside] = useState(true);
   // Choosing Move to closes the menu it is in; the second menu must stay.
   const moving = useRef(false);
   const acts = Boolean(onSnooze || onSettle || onMoveTo);
@@ -283,6 +287,7 @@ export function NotificationItem({
         if (event.pointerType !== "touch" || inMenu(event.target)) return;
         hold.current.x = event.clientX;
         hold.current.y = event.clientY;
+        hold.current.fired = false;
         stopHold();
         hold.current.timer = window.setTimeout(() => {
           hold.current.fired = true;
@@ -300,7 +305,10 @@ export function NotificationItem({
         }
       }}
       onPointerUp={stopHold}
-      onPointerCancel={stopHold}
+      onPointerCancel={() => {
+        stopHold();
+        hold.current.fired = false;
+      }}
       onClickCapture={(event) => {
         if (inMenu(event.target)) return;
         // The touch that held the row, or a press while a menu is open, is not a tap.
@@ -319,12 +327,19 @@ export function NotificationItem({
         ) {
           event.preventDefault();
           show(true);
-        } else if (event.ctrlKey && !event.altKey && !event.metaKey) {
-          const key = event.key.toLowerCase();
-          if (key === "d" && onSettle) {
+        } else {
+          const action = rowShortcut({
+            key: event.key,
+            ctrlKey: event.ctrlKey,
+            shiftKey: event.shiftKey,
+            altKey: event.altKey,
+            metaKey: event.metaKey,
+            target: event.target as HTMLElement,
+          });
+          if (action === "settle" && onSettle) {
             event.preventDefault();
             onSettle();
-          } else if (key === "l" && onSnooze) {
+          } else if (action === "snooze" && onSnooze) {
             event.preventDefault();
             onSnooze();
           }
@@ -359,6 +374,9 @@ export function NotificationItem({
             icon={<Icon icon={ArrowRight} small />}
             onSelect={() => {
               moving.current = true;
+              // Beside the first menu when the room is there; else in its place.
+              const edge = holder.current?.getBoundingClientRect().right ?? 0;
+              setBeside(edge + moveReach <= window.innerWidth);
               setOpen("move");
             }}
           >
@@ -375,7 +393,9 @@ export function NotificationItem({
         autoFocus={byKeyboard ? "item" : "list"}
         data-item-menu=""
         className="w-[200px] bg-glass-solid!"
-        style={{ right: "calc(var(--s-16) * -3 - var(--s-4))" }}
+        style={{
+          right: beside ? "calc(var(--s-16) * -3 - var(--s-4))" : "var(--s-6)",
+        }}
       >
         <MenuHeading>Move to</MenuHeading>
         {sectionNames.map(([name, label]) => (
