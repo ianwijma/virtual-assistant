@@ -18,7 +18,7 @@ import { Surface } from "../../../core/surface/Surface";
 import { ListColumn } from "../list-column/ListColumn";
 import { deviceGroups } from "../list-column/samples";
 import { Viewport } from "../story/Viewport";
-import { SideBar, type SideBarProps } from "./SideBar";
+import { SideBar, type SideBarGroup, type SideBarProps } from "./SideBar";
 import {
   adminGroups,
   adminPerson,
@@ -113,12 +113,62 @@ function SmallPoints() {
   );
 }
 
+// The pencil changes the four: Done, numbered slots, a chosen slot, and a
+// touch on an area under All areas puts it there.
+function ChangeThePinned() {
+  const base = appGroups();
+  const everyEntry = base.flatMap((group) => group.entries);
+  const [pinnedIds, setPinnedIds] = useState(
+    base[0]?.entries.map((entry) => entry.id) ?? [],
+  );
+  const [editing, setEditing] = useState(false);
+  const [chosenSlot, setChosenSlot] = useState<number>();
+  const entryOf = (id: string) => everyEntry.find((entry) => entry.id === id);
+  const pinned = pinnedIds.flatMap((id) => entryOf(id) ?? []);
+  const groups = [
+    {
+      ...(base[0] as SideBarGroup),
+      entries: pinned,
+      editing,
+      chosenSlot,
+      onEdit: () => setEditing(true),
+      onDone: () => {
+        setEditing(false);
+        setChosenSlot(undefined);
+      },
+      onChooseSlot: setChosenSlot,
+    },
+    {
+      ...(base[1] as SideBarGroup),
+      entries: everyEntry.filter((entry) => !pinnedIds.includes(entry.id)),
+    },
+  ];
+  const pick = (id: string) => {
+    if (editing && chosenSlot !== undefined) {
+      setPinnedIds(
+        pinnedIds.map((was, at) => (at === chosenSlot - 1 ? id : was)),
+      );
+    }
+  };
+  return (
+    <Frame height={640}>
+      <SideBar
+        groups={groups}
+        selectedId="overview"
+        searchPlaceholder="Search areas"
+        person={appPerson}
+        onSelect={pick}
+      />
+    </Frame>
+  );
+}
+
 function AppAreas() {
   return (
     <Stage>
       <Opts>
         <Cell caption="The Overview is open">
-          <AppBar />
+          <ChangeThePinned />
         </Cell>
         <Cell caption="An area that is not one of the four is open">
           <AppBar selectedId="lists" />

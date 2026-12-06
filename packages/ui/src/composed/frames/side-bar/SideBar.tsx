@@ -3,6 +3,7 @@ import {
   MagnifyingGlass,
   PencilSimple,
 } from "@heem/assets/icons";
+import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../../../core/avatar/Avatar";
 import { Badged, Count } from "../../../core/badge/Badge";
 import { Button } from "../../../core/button/Button";
@@ -36,6 +37,18 @@ export type SideBarGroup = {
   /** The small pencil at the end of the label, such as "Change the four". */
   editLabel?: string;
   onEdit?: () => void;
+  /**
+   * Changing the group: the pencil is Done, each entry shows its number (1 to
+   * 4), a touch on one chooses its slot, and a touch on an entry of another
+   * group (`onSelect`) puts that area in the chosen slot.
+   */
+  editing?: boolean;
+  /** The word of the button that ends changing. */
+  doneLabel?: string;
+  onDone?: () => void;
+  /** The slot to be replaced, by the number drawn in it. */
+  chosenSlot?: number;
+  onChooseSlot?: (slot: number) => void;
   /** The thin line under the group, such as under the pinned four. */
   lineAfter?: boolean;
 };
@@ -109,11 +122,14 @@ function SideBarItem({
   entry,
   selected,
   rail,
+  slot,
   onSelect,
 }: {
   entry: SideBarEntry;
   selected: boolean;
   rail?: boolean;
+  /** Changing the pinned group: the number drawn in the item, in place of a count. */
+  slot?: number;
   onSelect?: (entryId: string) => void;
 }) {
   const icon = (
@@ -122,14 +138,25 @@ function SideBarItem({
     </span>
   );
   const count =
-    entry.count === undefined ? null : <Count value={entry.count} />;
+    slot !== undefined ? (
+      <Count value={slot} neutral={!selected} />
+    ) : entry.count === undefined ? null : (
+      <Count value={entry.count} />
+    );
   const tipShown = entry.state === "hover" || entry.state === "focus";
   return (
     <div className="group relative">
       <Row
         selected={selected}
         onClick={() => onSelect?.(entry.id)}
-        aria-label={rail ? entry.label : undefined}
+        aria-label={
+          slot !== undefined
+            ? `Slot ${slot}, ${entry.label}`
+            : rail
+              ? entry.label
+              : undefined
+        }
+        aria-pressed={slot !== undefined ? selected : undefined}
         data-state={entry.state}
         leading={
           rail && count ? (
@@ -261,6 +288,32 @@ export function SideBar({
   className,
 }: SideBarProps) {
   const Ground = plain ? Surface : Glass;
+  const body = useRef<HTMLDivElement>(null);
+  const searchBox = useRef<HTMLDivElement>(null);
+  const searchAsked = useRef(false);
+  const [overflowing, setOverflowing] = useState(false);
+
+  // The groups scroll when they are taller than the room; search and person stay.
+  useEffect(() => {
+    const element = body.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      setOverflowing(element.scrollHeight > element.clientHeight + 1);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    for (const child of Array.from(element.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, []);
+
+  // Search in the rail opens the full bar: the field that replaces it takes focus.
+  useEffect(() => {
+    if (rail || !searchAsked.current) return;
+    searchAsked.current = false;
+    searchBox.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [rail]);
+
   return (
     <Ground
       className={cx(
@@ -271,6 +324,7 @@ export function SideBar({
       )}
     >
       <div
+        ref={searchBox}
         className={cx("flex-none", rail && "flex self-stretch justify-center")}
       >
         {rail ? (
@@ -280,7 +334,10 @@ export function SideBar({
             aria-label={searchPlaceholder}
             title={searchPlaceholder}
             icon={<Icon icon={MagnifyingGlass} />}
-            onClick={onSearchOpen}
+            onClick={() => {
+              searchAsked.current = true;
+              onSearchOpen?.();
+            }}
           />
         ) : (
           <Search
@@ -291,9 +348,12 @@ export function SideBar({
         )}
       </div>
       <div
+        ref={body}
         className={cx(
           "flex min-h-[0] flex-1 flex-col gap-1 [scrollbar-width:none]",
-          rail ? "items-center overflow-visible" : "overflow-auto",
+          // The rail lets its tips reach out past it, until its icons need to scroll.
+          rail && !overflowing ? "overflow-visible" : "overflow-y-auto",
+          rail && "items-center",
         )}
       >
         {groups.map((group, place) => {
@@ -304,16 +364,27 @@ export function SideBar({
                 {rail || !group.label ? null : group.onEdit ? (
                   <div className="flex items-center">
                     <Label className="min-w-[0] flex-1">{group.label}</Label>
-                    <Button
-                      kind="quiet"
-                      size="small"
-                      iconOnly
-                      className="mr-1 flex-none"
-                      aria-label={group.editLabel ?? "Change"}
-                      title={group.editLabel}
-                      icon={<Icon icon={PencilSimple} small />}
-                      onClick={group.onEdit}
-                    />
+                    {group.editing ? (
+                      <Button
+                        kind="quiet"
+                        size="small"
+                        className="mr-1 flex-none"
+                        onClick={group.onDone}
+                      >
+                        {group.doneLabel ?? "Done"}
+                      </Button>
+                    ) : (
+                      <Button
+                        kind="quiet"
+                        size="small"
+                        iconOnly
+                        className="mr-1 flex-none"
+                        aria-label={group.editLabel ?? "Change"}
+                        title={group.editLabel}
+                        icon={<Icon icon={PencilSimple} small />}
+                        onClick={group.onEdit}
+                      />
+                    )}
                   </div>
                 ) : (
                   <Label className="pt-3!">{group.label}</Label>
@@ -322,15 +393,27 @@ export function SideBar({
                   kind="inset"
                   className={cx("p-[0px]!", rail && "items-center")}
                 >
-                  {group.entries.map((entry) => (
-                    <SideBarItem
-                      key={entry.id}
-                      entry={entry}
-                      selected={entry.id === selectedId}
-                      rail={rail}
-                      onSelect={onSelect}
-                    />
-                  ))}
+                  {group.entries.map((entry, index) => {
+                    const slot = group.editing ? index + 1 : undefined;
+                    return (
+                      <SideBarItem
+                        key={entry.id}
+                        entry={entry}
+                        selected={
+                          slot !== undefined
+                            ? slot === group.chosenSlot
+                            : entry.id === selectedId
+                        }
+                        rail={rail}
+                        slot={slot}
+                        onSelect={
+                          slot !== undefined
+                            ? () => group.onChooseSlot?.(slot)
+                            : onSelect
+                        }
+                      />
+                    );
+                  })}
                 </List>
               </div>
               {line ? (
