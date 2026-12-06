@@ -144,15 +144,15 @@ export const GridOfPictures: Story = {
   name: "Grid of pictures",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <div className={gap5}>
-          <Cell caption="Three pictures" width={560}>
+          <Cell caption="Three pictures" width={458}>
             <ImageGallery className="w-full" pictures={pictures(3)} />
           </Cell>
-          <Cell caption="Eight pictures" width={560}>
+          <Cell caption="Eight pictures" width={458}>
             <ImageGallery className="w-full" pictures={pictures(8)} />
           </Cell>
-          <Cell caption="Many pictures: the grid scrolls inside" width={560}>
+          <Cell caption="Many pictures: the grid scrolls inside" width={458}>
             <ImageGallery className="w-full" pictures={pictures(39)} scroll />
           </Cell>
         </div>
@@ -166,7 +166,7 @@ export const TheAddTile: Story = {
   parameters: stills,
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Rest" width={168}>
             <GalleryAddTile className="w-full" />
@@ -191,7 +191,7 @@ export const APicture: Story = {
   parameters: stills,
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Rest" width={168}>
             <GalleryPicture className="w-full" {...one(1)} />
@@ -238,7 +238,7 @@ export const TheStripOnADevicePage: Story = {
   name: "The strip on a device page",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Five pictures and twelve more" width={440}>
             <Group label="Wallpaper gallery">
@@ -347,7 +347,7 @@ export const MembersMayAddPictures: Story = {
   name: "Members may add pictures",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cell caption="Not available yet" width={440}>
           <MembersMayAdd />
         </Cell>
@@ -360,8 +360,8 @@ export const OnTheAdminPage: Story = {
   name: "On the admin page",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
-        <div className="flex w-full max-w-[720px] flex-col gap-4">
+      <Surface className="w-fit max-w-full p-4">
+        <div className="flex w-[458px] max-w-full flex-col gap-4">
           <div className="flex items-start gap-3">
             <span className="grid size-12 flex-none place-items-center rounded-lg bg-accent-soft text-accent [&>svg]:size-icon">
               <Images />
@@ -436,7 +436,7 @@ export const NarrowWidth: Story = {
   name: "Narrow width",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Two columns, 320 wide" width={320}>
             <Group label="Pictures">
@@ -466,7 +466,7 @@ export const RemovingAndMovingAPicture: Story = {
     const some = pictures(6);
     return (
       <OnBackdrop>
-        <Surface className="p-4">
+        <Surface className="w-fit max-w-full p-4">
           <Cells align="top">
             <Cell caption="Pointer: pointed at and focus" width={300}>
               <div className="grid w-full grid-cols-2 gap-2 px-pad py-3">
@@ -514,7 +514,7 @@ export const APictureBeingAdded: Story = {
   name: "A picture being added",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Two being added, one failed" width={460}>
             <ImageGallery
@@ -549,9 +549,9 @@ export const AGalleryWithNoPictures: Story = {
   name: "A gallery with no pictures",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
-          <Cell caption="Wide" width={520}>
+          <Cell caption="Wide" width={458}>
             <ImageGallery
               className="w-full"
               pictures={[]}
@@ -571,7 +571,7 @@ export const RoomyAndCompact: Story = {
   name: "Roomy and compact",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Gallery" width={480}>
             <ImageGallery className="w-full" pictures={pictures(6)} />
@@ -589,7 +589,7 @@ export const WhereGlassCannotBlur: Story = {
   name: "Where glass cannot blur",
   render: () => (
     <OnBackdrop>
-      <Surface className="p-4">
+      <Surface className="w-fit max-w-full p-4">
         <Cells align="top">
           <Cell caption="Menu, no blur" width={340}>
             <ImageGallery
