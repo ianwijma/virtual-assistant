@@ -2,19 +2,26 @@
 //! Nothing here waits for a clock. The tests wait for what the server sends,
 //! and the timeout is only a guard against a hang.
 
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures::StreamExt;
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::sound::PlaybackPosition;
-use heem_core::ports::speech_to_text::SttSettings;
-use heem_core::ports::text_to_speech::Voice;
+use heem_core::ports::speech_to_text::{SpeechToText, SttEvent, SttSettings};
+use heem_core::ports::text_to_speech::{
+    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice, WordTime,
+};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES};
 use heem_protocol::ids::Timestamp;
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
-use heem_voice::stream::{AnswerOutcome, InterruptionSettings, LoudnessGate, VoiceAssistant};
+use heem_voice::stream::{
+    AnswerOutcome, InterruptionSettings, LoudnessGate, RequestTimeline, TimelineStep,
+    VoiceAssistant,
+};
 use tokio::sync::mpsc;
 
 use super::*;
@@ -55,20 +62,126 @@ impl VoiceAssistant for ScriptedAssistant {
     }
 }
 
+/// Hears the request after `after_frames` frames, and keeps every frame it
+/// receives, stream by stream.
+struct RecordingStt {
+    after_frames: usize,
+    received: Arc<Mutex<Vec<Vec<AudioFrame>>>>,
+}
+
+#[async_trait::async_trait]
+impl SpeechToText for RecordingStt {
+    async fn transcribe(
+        &self,
+        _settings: SttSettings,
+        audio: Stream<'static, AudioFrame>,
+    ) -> Result<Stream<'static, SttEvent>, PortError> {
+        let stream_index = {
+            let mut received = self.received.lock().unwrap();
+            received.push(Vec::new());
+            received.len() - 1
+        };
+        let received = self.received.clone();
+        let audio = boxed(audio.inspect(move |frame| {
+            received.lock().unwrap()[stream_index].push(frame.clone());
+        }));
+        let after_frames = self.after_frames;
+        let waiting: VecDeque<SttEvent> = VecDeque::from([
+            SttEvent::SpeechStarted,
+            SttEvent::EndOfTurn {
+                text: "hello".into(),
+            },
+        ]);
+        // The stream goes on reading the audio, so every frame is recorded.
+        Ok(boxed(futures::stream::unfold(
+            (audio, 0usize, waiting),
+            move |(mut audio, mut seen, mut waiting)| async move {
+                loop {
+                    if seen >= after_frames
+                        && let Some(event) = waiting.pop_front()
+                    {
+                        return Some((event, (audio, seen, waiting)));
+                    }
+                    audio.next().await?;
+                    seen += 1;
+                }
+            },
+        )))
+    }
+}
+
+/// A voice whose every word is a frame of its own level:
+/// 1000 + 100 * clause + word.
+struct MarkedVoice;
+
+#[async_trait::async_trait]
+impl TextToSpeech for MarkedVoice {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(clauses.map(|clause| {
+            let mut frames = Vec::new();
+            let mut words = Vec::new();
+            for (word_index, word) in clause.text.split_whitespace().enumerate() {
+                let text_start = word.as_ptr() as usize - clause.text.as_ptr() as usize;
+                words.push(WordTime {
+                    text_start,
+                    text_end: text_start + word.len(),
+                    start_ms: word_index as u32 * 20,
+                });
+                frames.push(marked_frame(clause.id, word_index));
+            }
+            SpeechChunk {
+                clause: clause.id,
+                frames,
+                last: true,
+                timings: Some(ClauseTimings {
+                    words,
+                    source: TimingSource::Voice,
+                }),
+            }
+        })))
+    }
+}
+
+fn marked_frame(clause: u32, word_index: usize) -> AudioFrame {
+    AudioFrame {
+        samples: vec![1000 + 100 * clause as i16 + word_index as i16; FRAME_SAMPLES],
+    }
+}
+
 struct Device {
     session: VoiceSession,
     sent: mpsc::UnboundedReceiver<Sent>,
     outcomes: mpsc::UnboundedReceiver<AnswerOutcome>,
     seen: Vec<Sent>,
+    timelines: VoiceTimelines,
+    /// How many frames of the request were said so far.
+    frames_said: usize,
 }
 
 fn device() -> Device {
+    device_with(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(FakeTextToSpeech::new()),
+        VoiceTimelines::new(),
+    )
+}
+
+fn device_with(
+    stt: Arc<dyn SpeechToText>,
+    tts: Arc<dyn TextToSpeech>,
+    timelines: VoiceTimelines,
+) -> Device {
     let (sent_tx, sent) = mpsc::unbounded_channel();
     let (outcome_tx, outcomes) = mpsc::unbounded_channel();
     let session = VoiceSession::start(
         VoiceParts {
-            stt: Arc::new(FakeSpeechToText::new("hello", 3)),
-            tts: Arc::new(FakeTextToSpeech::new()),
+            stt,
+            tts,
+            timelines: timelines.clone(),
             voice: Voice {
                 id: "test".into(),
                 language: "en".into(),
@@ -95,22 +208,42 @@ fn device() -> Device {
         sent,
         outcomes,
         seen: Vec::new(),
+        timelines,
+        frames_said: 0,
     }
 }
 
 impl Device {
-    /// Send one 20 ms frame of a 400 Hz tone, as a binary message.
-    fn say(&self, frames: usize) {
+    /// Send 20 ms frames of a 400 Hz tone as binary messages. Each frame has
+    /// a level of its own, so a frame can be told from another. Gives the
+    /// frames that were sent.
+    fn say(&mut self, frames: usize) -> Vec<AudioFrame> {
+        let mut said = Vec::new();
         for _ in 0..frames {
+            let amplitude = 8000.0 + 10.0 * self.frames_said as f32;
+            self.frames_said += 1;
             let samples = (0..FRAME_SAMPLES)
                 .map(|n| {
                     let seconds = n as f32 / 16_000.0;
-                    (8000.0 * (std::f32::consts::TAU * 400.0 * seconds).sin()) as i16
+                    (amplitude * (std::f32::consts::TAU * 400.0 * seconds).sin()) as i16
                 })
                 .collect();
-            self.session
-                .on_binary(&encode_speech(&AudioFrame { samples }));
+            let frame = AudioFrame { samples };
+            self.session.on_binary(&encode_speech(&frame));
+            said.push(frame);
         }
+        said
+    }
+
+    /// Wait until the store holds this many timelines.
+    async fn wait_for_timelines(&self, count: usize) {
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while self.timelines.recent().len() < count {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the timelines were kept");
     }
 
     fn play(&self, samples_played: u64) {
@@ -218,13 +351,85 @@ async fn a_spoken_request_is_answered_in_text_and_sound() {
     }));
 
     // The timeline is handed out once the request is finished.
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while device.session.timelines().is_empty() {
-            tokio::task::yield_now().await;
+    device.wait_for_timelines(1).await;
+}
+
+#[tokio::test]
+async fn the_request_sound_and_the_answer_sound_arrive_whole_and_in_order() {
+    let received = Arc::new(Mutex::new(Vec::new()));
+    let stt = RecordingStt {
+        after_frames: 3,
+        received: received.clone(),
+    };
+    let mut device = device_with(Arc::new(stt), Arc::new(MarkedVoice), VoiceTimelines::new());
+    let request = device.say(3);
+    device.wait_until(|seen| binaries(seen) == 4).await;
+    device.play(4 * FRAME_SAMPLES as u64);
+    device.wait_until(listening_after_speaking).await;
+
+    // The recogniser got the request frames just as they were sent.
+    assert_eq!(received.lock().unwrap()[0], request);
+    // The answer came back as the voice made it: clause 0, then clause 1.
+    let answer: Vec<AudioFrame> = device
+        .seen
+        .iter()
+        .filter_map(|sent| match sent {
+            Sent::Binary(bytes) => decode_microphone(bytes).ok(),
+            Sent::Message(_) => None,
+        })
+        .collect();
+    assert_eq!(
+        answer,
+        [
+            marked_frame(0, 0),
+            marked_frame(0, 1),
+            marked_frame(1, 0),
+            marked_frame(1, 1)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn timelines_outlive_their_connection_and_the_store_keeps_fifty() {
+    let timelines = VoiceTimelines::new();
+    let mut first = device_with(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(FakeTextToSpeech::new()),
+        timelines.clone(),
+    );
+    first.say(3);
+    first.wait_until(|seen| binaries(seen) == 4).await;
+    first.play(4 * FRAME_SAMPLES as u64);
+    first.wait_for_timelines(1).await;
+    first.session.close();
+    drop(first);
+    assert_eq!(timelines.recent().len(), 1);
+
+    let mut second = device_with(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(FakeTextToSpeech::new()),
+        timelines.clone(),
+    );
+    second.say(3);
+    second.wait_until(|seen| binaries(seen) == 4).await;
+    second.play(4 * FRAME_SAMPLES as u64);
+    second.wait_for_timelines(2).await;
+    assert_eq!(timelines.recent().len(), 2);
+
+    // The store holds the last 50, oldest first. A timeline of n marks is the
+    // n-th one pushed.
+    let store = VoiceTimelines::new();
+    for count in 1..=51u64 {
+        let mut timeline = RequestTimeline::new();
+        for _ in 0..count {
+            timeline.push(TimelineStep::SpeechStarted, 0);
         }
-    })
-    .await
-    .expect("the timeline was kept");
+        store.push(timeline);
+    }
+    let recent = store.recent();
+    assert_eq!(recent.len(), 50);
+    assert_eq!(recent.first().map(|t| t.marks.len()), Some(2));
+    assert_eq!(recent.last().map(|t| t.marks.len()), Some(51));
 }
 
 #[tokio::test]

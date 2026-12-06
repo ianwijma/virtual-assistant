@@ -128,9 +128,18 @@ struct Answer {
     /// How many of `frames` are sent.
     sent: usize,
     samples_played: u64,
+    /// The voice was stopped and the device has not yet sent its last
+    /// position.
+    final_position_due: bool,
 }
 
 impl Answer {
+    /// All of the answer is made, sent and played.
+    fn is_played_out(&self, all_generated: bool) -> bool {
+        let total_samples = (self.frames.len() * FRAME_SAMPLES) as u64;
+        all_generated && self.sent == self.frames.len() && self.samples_played >= total_samples
+    }
+
     fn heard_text(&self) -> String {
         heard_text(
             &self.clause_texts,
@@ -160,6 +169,8 @@ struct Runner {
     pieces: Option<Stream<'static, String>>,
     chunks: Option<Stream<'static, SpeechChunk>>,
     answer: Option<Answer>,
+    /// A cut answer that waits for the device's last position.
+    cut_pending: Option<Answer>,
     timeline: RequestTimeline,
 }
 
@@ -184,6 +195,7 @@ impl Runner {
             pieces: None,
             chunks: None,
             answer: None,
+            cut_pending: None,
             timeline: RequestTimeline::new(),
         }
     }
@@ -207,7 +219,9 @@ impl Runner {
                 Event::Input(Some(LoopInput::Microphone(frame))) => {
                     self.on_microphone(frame).await?;
                 }
-                Event::Input(Some(LoopInput::Played(position))) => self.on_played(position),
+                Event::Input(Some(LoopInput::Played(position))) => {
+                    self.on_played(position).await;
+                }
                 Event::Input(Some(LoopInput::Closed) | None) => return self.on_closed().await,
             }
             self.finish_if_played().await?;
@@ -263,12 +277,15 @@ impl Runner {
             LoopState::Speaking => {
                 let was_paused = self.tracker.is_paused();
                 let is_speech = self.config.gate.is_speech(&frame.samples);
-                let event = self.tracker.push_frame(is_speech);
+                // The frame is kept first: the one that triggers the pause
+                // belongs to the speech the new recogniser must hear.
                 if was_paused {
                     self.send_to_stt(frame);
-                } else if self.tracker.is_counting() {
-                    self.buffer.push(frame);
                 } else {
+                    self.buffer.push(frame);
+                }
+                let event = self.tracker.push_frame(is_speech);
+                if !was_paused && event.is_none() && !self.tracker.is_counting() {
                     self.buffer.clear();
                 }
                 match event {
@@ -281,11 +298,18 @@ impl Runner {
         Ok(())
     }
 
-    fn on_played(&mut self, position: PlaybackPosition) {
+    async fn on_played(&mut self, position: PlaybackPosition) {
+        // The final report of a cut answer: apply it, then the answer ends.
+        if let Some(mut answer) = self.cut_pending.take() {
+            answer.samples_played = answer.samples_played.max(position.samples_played);
+            self.finish_cut(answer).await;
+            return;
+        }
         let Some(answer) = &mut self.answer else {
             return;
         };
         answer.samples_played = answer.samples_played.max(position.samples_played);
+        answer.final_position_due = false;
         if position.samples_played > 0 {
             self.mark_once(TimelineStep::FirstSoundPlayed);
         }
@@ -293,6 +317,9 @@ impl Runner {
 
     async fn pause(&mut self) -> Flow {
         self.emit(LoopOutput::StopSpeech).await?;
+        if let Some(answer) = &mut self.answer {
+            answer.final_position_due = true;
+        }
         self.mark(TimelineStep::Paused);
         // A new recogniser hears the speech from its first frame.
         self.open_stt().await;
@@ -307,6 +334,7 @@ impl Runner {
         self.stt_events = None;
         self.mark(TimelineStep::Resumed);
         if let Some(answer) = &mut self.answer {
+            answer.final_position_due = false;
             let played_frames = (answer.samples_played as usize) / FRAME_SAMPLES;
             answer.sent = played_frames.min(answer.frames.len());
         }
@@ -361,20 +389,53 @@ impl Runner {
 
     /// The person's words cut the answer. The recogniser goes on as the next request.
     async fn interrupt(&mut self) -> Flow {
-        let heard_text = self
-            .answer
-            .as_ref()
-            .map(Answer::heard_text)
-            .unwrap_or_default();
+        self.flush_cut_pending().await;
         self.mark(TimelineStep::Interrupted);
+        match self.cancel_answer() {
+            // The device has not sent its last position yet: wait for it.
+            Some(answer) if answer.final_position_due => self.cut_pending = Some(answer),
+            Some(answer) => self.finish_cut(answer).await,
+            None => {
+                self.config
+                    .assistant
+                    .finish(AnswerOutcome::Interrupted {
+                        heard_text: String::new(),
+                    })
+                    .await;
+            }
+        }
+        self.end_request(false).await
+    }
+
+    /// Stop the answer at once: its streams are dropped, which cancels it.
+    fn cancel_answer(&mut self) -> Option<Answer> {
+        self.pieces = None;
+        self.chunks = None;
+        let mut answer = self.answer.take()?;
+        answer.clauses = None;
+        Some(answer)
+    }
+
+    /// Tell the assistant what was heard of a cut answer.
+    async fn finish_cut(&mut self, answer: Answer) {
+        let heard_text = answer.heard_text();
+        drop(answer);
         self.config
             .assistant
             .finish(AnswerOutcome::Interrupted { heard_text })
             .await;
-        self.end_request(false).await
+    }
+
+    /// End a cut answer that waited for the device's last position, with the
+    /// last position known.
+    async fn flush_cut_pending(&mut self) {
+        if let Some(answer) = self.cut_pending.take() {
+            self.finish_cut(answer).await;
+        }
     }
 
     async fn start_answer(&mut self, request_text: String) -> Flow {
+        self.flush_cut_pending().await;
         self.mark(TimelineStep::SpeechStopped);
         self.emit(LoopOutput::Heard {
             text: request_text.clone(),
@@ -406,6 +467,7 @@ impl Runner {
             frames: Vec::new(),
             sent: 0,
             samples_played: 0,
+            final_position_due: false,
         });
         Ok(())
     }
@@ -486,24 +548,18 @@ impl Runner {
         let Some(answer) = &self.answer else {
             return Ok(());
         };
-        let total_samples = (answer.frames.len() * FRAME_SAMPLES) as u64;
-        let all_sent = answer.sent == answer.frames.len();
         let generated = self.pieces.is_none() && self.chunks.is_none();
-        if !generated
-            || !all_sent
-            || self.tracker.is_paused()
-            || answer.samples_played < total_samples
-        {
+        if self.tracker.is_paused() || !answer.is_played_out(generated) {
             return Ok(());
         }
         self.complete().await
     }
 
     async fn complete(&mut self) -> Flow {
+        // The answer's streams are dropped before the assistant hears of it.
         let answer_text = self
-            .answer
-            .as_ref()
-            .map(|a| a.answer_text.clone())
+            .cancel_answer()
+            .map(|answer| answer.answer_text)
             .unwrap_or_default();
         self.mark(TimelineStep::Finished);
         self.config
@@ -530,18 +586,19 @@ impl Runner {
     }
 
     async fn on_closed(&mut self) -> Flow {
+        self.flush_cut_pending().await;
         let Some(answer) = &self.answer else {
             return Ok(());
         };
-        if self.pieces.is_none() && self.chunks.is_none() {
+        let generated = self.pieces.is_none() && self.chunks.is_none();
+        if answer.is_played_out(generated) {
             return self.complete().await;
         }
-        let heard_text = answer.heard_text();
+        // Closed before the end: only what was heard counts.
         self.mark(TimelineStep::Interrupted);
-        self.config
-            .assistant
-            .finish(AnswerOutcome::Interrupted { heard_text })
-            .await;
+        if let Some(answer) = self.cancel_answer() {
+            self.finish_cut(answer).await;
+        }
         self.end_request(false).await
     }
 }

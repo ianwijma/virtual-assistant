@@ -1,6 +1,5 @@
 //! The voice loop of one device connection.
 
-use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
@@ -12,17 +11,14 @@ use heem_core::ports::text_to_speech::{TextToSpeech, Voice};
 use heem_protocol::voice::{DeviceState, Speaker, VoiceState, VoiceText};
 use heem_protocol::{Envelope, Message, MessageIds};
 use heem_voice::stream::{
-    InterruptionSettings, LoopInput, LoopOutput, LoopState, RequestTimeline, SpeechGate,
-    VoiceAssistant, VoiceLoop,
+    InterruptionSettings, LoopInput, LoopOutput, LoopState, SpeechGate, VoiceAssistant, VoiceLoop,
 };
 
 use super::frames::{decode_microphone, encode_speech};
+use super::timelines::VoiceTimelines;
 
 /// How many microphone frames may wait for the loop: ten seconds.
 const WAITING_FRAMES: usize = 500;
-
-/// How many finished requests' timelines are kept.
-const KEPT_TIMELINES: usize = 50;
 
 /// Where a session's messages go: the device's connection.
 pub trait VoiceSink: Send + Sync {
@@ -50,12 +46,13 @@ pub struct VoiceParts {
     pub clock: Arc<dyn Clock>,
     /// When speech over the answer counts as an interruption.
     pub interruption: InterruptionSettings,
+    /// Where the timings of finished requests are kept, for the whole server.
+    pub timelines: VoiceTimelines,
 }
 
 /// One device connection's voice loop, running on tokio.
 pub struct VoiceSession {
     inputs: Mutex<mpsc::Sender<LoopInput>>,
-    timelines: Arc<Mutex<VecDeque<RequestTimeline>>>,
 }
 
 impl VoiceSession {
@@ -75,17 +72,12 @@ impl VoiceSession {
         );
         tokio::spawn(voice_loop.run(input_rx, output_tx));
 
-        let timelines = Arc::new(Mutex::new(VecDeque::new()));
-        let kept = timelines.clone();
+        let timelines = parts.timelines;
         tokio::spawn(async move {
             let mut sender = DeviceSender::new(sink);
             while let Some(output) = output_rx.next().await {
                 if let LoopOutput::RequestFinished(timeline) = output {
-                    let mut kept = kept.lock().unwrap();
-                    if kept.len() == KEPT_TIMELINES {
-                        kept.pop_front();
-                    }
-                    kept.push_back(timeline);
+                    timelines.push(timeline);
                 } else {
                     sender.send(output);
                 }
@@ -93,7 +85,6 @@ impl VoiceSession {
         });
         Self {
             inputs: Mutex::new(input_tx),
-            timelines,
         }
     }
 
@@ -121,11 +112,6 @@ impl VoiceSession {
     /// The connection is closed: the loop ends once it has handled what is queued.
     pub fn close(&self) {
         self.inputs.lock().unwrap().close_channel();
-    }
-
-    /// The timings of the last finished requests, oldest first.
-    pub fn timelines(&self) -> Vec<RequestTimeline> {
-        self.timelines.lock().unwrap().iter().cloned().collect()
     }
 }
 

@@ -2,7 +2,8 @@
 //! loop handles what its own streams have ready before the next input, so the
 //! order is fixed and nothing here waits on a clock.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
@@ -18,11 +19,23 @@ use heem_protocol::ids::Timestamp;
 
 use super::*;
 
+/// Says when it is dropped.
+struct DropFlag(Arc<AtomicBool>);
+
+impl Drop for DropFlag {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// The assistant of the tests: it answers with fixed pieces and notes how
-/// each answer ended.
+/// each answer ended, and whether its answer stream was already dropped by
+/// then.
 struct ScriptedAssistant {
     pieces: Vec<&'static str>,
     outcomes: Mutex<Vec<AnswerOutcome>>,
+    stream_dropped: Mutex<Arc<AtomicBool>>,
+    stream_dropped_at_finish: Mutex<Vec<bool>>,
 }
 
 #[async_trait::async_trait]
@@ -33,38 +46,88 @@ impl VoiceAssistant for ScriptedAssistant {
             .iter()
             .map(|piece| (*piece).to_owned())
             .collect();
-        Ok(boxed(futures::stream::iter(pieces)))
+        let flag = Arc::new(AtomicBool::new(false));
+        *self.stream_dropped.lock().unwrap() = flag.clone();
+        let guard = DropFlag(flag);
+        Ok(boxed(futures::stream::iter(pieces).map(move |piece| {
+            let _guard = &guard;
+            piece
+        })))
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
+        let dropped = self.stream_dropped.lock().unwrap().load(Ordering::SeqCst);
+        self.stream_dropped_at_finish.lock().unwrap().push(dropped);
         self.outcomes.lock().unwrap().push(outcome);
     }
 }
 
-/// Hears the first request like the fake does, and nothing after that.
-struct QuietAfterFirstRequest {
+/// Hears the first request like the fake does. The streams after that hear
+/// `later_events` once they have received `later_after` frames. Every frame
+/// each stream receives is kept, stream by stream.
+struct RecordingStt {
     first: FakeSpeechToText,
-    calls: AtomicUsize,
+    later_events: Vec<SttEvent>,
+    later_after: usize,
+    received: Arc<Mutex<Vec<Vec<AudioFrame>>>>,
+}
+
+impl RecordingStt {
+    fn new(later_events: Vec<SttEvent>) -> (Self, Arc<Mutex<Vec<Vec<AudioFrame>>>>) {
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let stt = Self {
+            first: FakeSpeechToText::new("hello", 3),
+            later_events,
+            later_after: 1,
+            received: received.clone(),
+        };
+        (stt, received)
+    }
 }
 
 #[async_trait::async_trait]
-impl SpeechToText for QuietAfterFirstRequest {
+impl SpeechToText for RecordingStt {
     async fn transcribe(
         &self,
         settings: SttSettings,
         audio: Stream<'static, AudioFrame>,
     ) -> Result<Stream<'static, SttEvent>, PortError> {
-        if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
-            self.first.transcribe(settings, audio).await
-        } else {
-            Ok(boxed(futures::stream::pending()))
+        let stream_index = {
+            let mut received = self.received.lock().unwrap();
+            received.push(Vec::new());
+            received.len() - 1
+        };
+        let received = self.received.clone();
+        let audio = boxed(audio.inspect(move |frame| {
+            received.lock().unwrap()[stream_index].push(frame.clone());
+        }));
+        if stream_index == 0 {
+            return self.first.transcribe(settings, audio).await;
         }
+        let after = self.later_after;
+        let waiting: VecDeque<SttEvent> = self.later_events.iter().cloned().collect();
+        // The stream keeps reading the audio, so every frame is recorded.
+        Ok(boxed(futures::stream::unfold(
+            (audio, 0usize, waiting),
+            move |(mut audio, mut seen, mut waiting)| async move {
+                loop {
+                    if seen >= after
+                        && let Some(event) = waiting.pop_front()
+                    {
+                        return Some((event, (audio, seen, waiting)));
+                    }
+                    audio.next().await?;
+                    seen += 1;
+                }
+            },
+        )))
     }
 }
 
 struct Run {
     outputs: Vec<LoopOutput>,
     outcomes: Vec<AnswerOutcome>,
+    stream_dropped_at_finish: Vec<bool>,
 }
 
 impl Run {
@@ -126,6 +189,8 @@ fn run_with(
     let assistant = Arc::new(ScriptedAssistant {
         pieces,
         outcomes: Mutex::new(Vec::new()),
+        stream_dropped: Mutex::new(Arc::new(AtomicBool::new(false))),
+        stream_dropped_at_finish: Mutex::new(Vec::new()),
     });
     let voice_loop = VoiceLoop::new(
         stt,
@@ -153,7 +218,12 @@ fn run_with(
     block_on(voice_loop.run(input_rx, output_tx));
     let outputs = block_on(output_rx.collect());
     let outcomes = assistant.outcomes.lock().unwrap().clone();
-    Run { outputs, outcomes }
+    let stream_dropped_at_finish = assistant.stream_dropped_at_finish.lock().unwrap().clone();
+    Run {
+        outputs,
+        outcomes,
+        stream_dropped_at_finish,
+    }
 }
 
 fn repeat(count: usize, input: fn() -> LoopInput) -> Vec<LoopInput> {
@@ -308,15 +378,14 @@ fn without_word_times_the_cut_is_estimated_from_the_text() {
 
 #[test]
 fn a_pause_without_words_goes_on_from_where_it_was_played() {
-    let stt = QuietAfterFirstRequest {
-        first: FakeSpeechToText::new("hello", 3),
-        calls: AtomicUsize::new(0),
-    };
+    let (stt, _received) = RecordingStt::new(Vec::new());
     let mut inputs = repeat(3, loud);
     inputs.push(played(2 * FRAME_SAMPLES as u64));
     // 600 ms of speech, then 1200 ms of silence.
     inputs.extend(repeat(30, loud));
     inputs.extend(repeat(60, quiet));
+    // The device plays the whole answer, so it completes by playback.
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
@@ -330,6 +399,87 @@ fn a_pause_without_words_goes_on_from_where_it_was_played() {
             answer_text: "One two. Three four.".into()
         }]
     );
+}
+
+#[test]
+fn closing_before_the_answer_is_played_keeps_only_what_was_heard() {
+    let mut inputs = repeat(3, loud);
+    // Everything is sent, but only clause 0 is played when the line closes.
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.speech_frames(), 4);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Interrupted {
+            heard_text: "One two.".into()
+        }]
+    );
+}
+
+#[test]
+fn the_speech_that_triggers_a_pause_reaches_the_new_recogniser() {
+    let (stt, received) = RecordingStt::new(Vec::new());
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    // 25 frames of speech make 500 ms and pause the voice; each frame has its
+    // own level. The person goes silent right after the pause.
+    let speech: Vec<AudioFrame> = (0..25)
+        .map(|index| AudioFrame {
+            samples: vec![9000 + index; FRAME_SAMPLES],
+        })
+        .collect();
+    inputs.extend(speech.iter().cloned().map(LoopInput::Microphone));
+    inputs.extend(repeat(10, quiet));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    let mut expected = speech;
+    expected.extend(vec![AudioFrame::silence(); 10]);
+    // Stream 0 heard the request, stream 1 the speech over the answer.
+    assert_eq!(received.lock().unwrap()[1], expected);
+}
+
+#[test]
+fn a_cut_waits_for_the_devices_last_position() {
+    // Words come while the device has not yet reported where it stopped.
+    let (stt, _received) = RecordingStt::new(vec![SttEvent::Interim {
+        text: "wait".into(),
+    }]);
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.extend(repeat(30, loud));
+    // The last report: "Three" was heard as well.
+    inputs.push(played(3 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    assert_eq!(run.count(&LoopOutput::StopSpeech), 1);
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Interrupted {
+            heard_text: "One two. Three".into()
+        }]
+    );
+}
+
+#[test]
+fn the_answer_stream_is_dropped_before_the_assistant_hears_how_it_ended() {
+    let mut cut = repeat(3, loud);
+    cut.push(played(2 * FRAME_SAMPLES as u64));
+    cut.extend(repeat(30, loud));
+    cut.push(LoopInput::Closed);
+    let cut = run(Arc::new(FakeSpeechToText::new("hello", 3)), cut);
+    assert!(!cut.stream_dropped_at_finish.is_empty());
+    assert!(cut.stream_dropped_at_finish.iter().all(|dropped| *dropped));
+
+    let mut completed = repeat(3, loud);
+    completed.push(played(4 * FRAME_SAMPLES as u64));
+    completed.push(LoopInput::Closed);
+    let completed = run(Arc::new(FakeSpeechToText::new("hello", 3)), completed);
+    assert_eq!(completed.stream_dropped_at_finish, [true]);
 }
 
 fn speech_frames_until_event(

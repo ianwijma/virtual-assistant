@@ -2,9 +2,11 @@
 
 mod frames;
 mod session;
+mod timelines;
 
 #[cfg(test)]
 mod tests;
 
 pub use frames::{FRAME_BYTES, FrameError, decode_microphone, encode_speech};
 pub use session::{VoiceParts, VoiceSession, VoiceSink};
+pub use timelines::VoiceTimelines;
