@@ -218,7 +218,7 @@ export const OnANarrowScreen: Story = {
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <div className="relative h-[580px] w-[340px] overflow-hidden rounded-lg border border-solid border-line bg-bg">
-        <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-3 pt-[calc(var(--s-3)+var(--s-12)+var(--s-3))] pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]">
+        <div className="absolute top-[0] right-[0] bottom-[0] left-[0] flex flex-col justify-end px-4 pt-[calc(var(--s-3)+var(--s-12)+var(--s-3))] pb-[calc(var(--control-h)+var(--s-2)+var(--s-1)*2+2px+var(--s-3)+74px)]">
           <Conversation
             entries={[
               ...timerAsk,
@@ -407,7 +407,7 @@ export const HomeCannotBeReached: Story = {
           <Glass thick className="flex h-[300px] w-full flex-col gap-3 p-3">
             <Conversation
               textSize="small"
-              className="flex-1"
+              className="mb-auto"
               unreachable
               entries={[
                 ...timerAsk,
@@ -428,7 +428,13 @@ export const HomeCannotBeReached: Story = {
 };
 
 const older: ConversationEntry[] = [
-  ...short,
+  ...short.slice(0, 3),
+  {
+    kind: "message",
+    id: "4",
+    side: "assistant",
+    text: "Milk is on the shopping list.",
+  },
   {
     kind: "message",
     id: "5",

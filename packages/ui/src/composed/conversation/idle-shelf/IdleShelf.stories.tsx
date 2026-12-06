@@ -6,11 +6,11 @@ import {
   Timer,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
 import { Character } from "../../../core/avatar/Avatar";
 import { Icon } from "../../../core/icon/Icon";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, Wallpaper } from "../../../core/story/stories";
+import { Backdrop } from "../../../core/surface/Surface";
 import { StandInCallSheet } from "../conversation/StandInCard";
 import {
   type GlanceBarProps,
@@ -96,16 +96,44 @@ function Docked(props: IdleShelfProps) {
   );
 }
 
-// A small shelf of its own, to show one bar at the width of the page's cells.
-function Bar({ bar, state }: { bar: GlanceBarProps; state?: string }) {
+// The page draws some sections in the dark scheme.
+function Dark({
+  ground = "backdrop",
+  children,
+}: {
+  ground?: "backdrop" | "wallpaper";
+  children: React.ReactNode;
+}) {
+  const Ground = ground === "backdrop" ? Backdrop : Wallpaper;
   return (
-    <Wallpaper className="rounded-lg p-4">
-      <IdleShelf
-        className="w-[280px]"
-        stand={false}
-        bars={[{ ...bar, "data-state": state } as GlanceBarProps]}
-      />
-    </Wallpaper>
+    <div className="dark">
+      <Ground className="rounded-xl p-6 text-text">{children}</Ground>
+    </div>
+  );
+}
+
+// A small shelf of its own, to show one bar at the width of the page's cells.
+function Bar({
+  bar,
+  state,
+  bare,
+}: {
+  bar: GlanceBarProps;
+  state?: string;
+  /** Without a ground of its own, on the ground around it. */
+  bare?: boolean;
+}) {
+  const shelf = (
+    <IdleShelf
+      className="w-[280px]"
+      stand={false}
+      bars={[{ ...bar, "data-state": state } as GlanceBarProps]}
+    />
+  );
+  return bare ? (
+    shelf
+  ) : (
+    <Wallpaper className="rounded-lg p-4">{shelf}</Wallpaper>
   );
 }
 
@@ -178,26 +206,28 @@ export const WaitingToSendAndTouch: Story = {
     },
   },
   render: () => (
-    <Cells align="top">
-      <Cell caption="Rest">
-        <Bar bar={shopping} />
-      </Cell>
-      <Cell caption="Pointed at">
-        <Bar bar={shopping} state="hover" />
-      </Cell>
-      <Cell caption="Pressed">
-        <Bar bar={shopping} state="pressed" />
-      </Cell>
-      <Cell caption="Focus">
-        <FocusBar />
-      </Cell>
-      <Cell caption="Its sheet is open">
-        <Bar bar={{ ...shopping, lifted: true }} />
-      </Cell>
-      <Cell caption="Waiting to send">
-        <Bar bar={{ ...shopping, waiting: true }} />
-      </Cell>
-    </Cells>
+    <Dark ground="wallpaper">
+      <Cells align="top">
+        <Cell caption="Rest">
+          <Bar bare bar={shopping} />
+        </Cell>
+        <Cell caption="Pointed at">
+          <Bar bare bar={shopping} state="hover" />
+        </Cell>
+        <Cell caption="Pressed">
+          <Bar bare bar={shopping} state="pressed" />
+        </Cell>
+        <Cell caption="Focus">
+          <FocusBar />
+        </Cell>
+        <Cell caption="Its sheet is open">
+          <Bar bare bar={{ ...shopping, lifted: true }} />
+        </Cell>
+        <Cell caption="Waiting to send">
+          <Bar bare bar={{ ...shopping, waiting: true }} />
+        </Cell>
+      </Cells>
+    </Dark>
   ),
 };
 
@@ -209,13 +239,16 @@ function FocusBar() {
         box?.querySelector<HTMLElement>("button:not(:disabled)")?.focus()
       }
     >
-      <Bar bar={shopping} />
+      <Bar bare bar={shopping} />
     </div>
   );
 }
 
 export const DotsForSeveralAssistants: Story = {
   name: "The dots for several assistants",
+  parameters: {
+    pseudo: { active: ['[data-pressed-dot] button[aria-label="Sam"]'] },
+  },
   render: () => (
     <Cells align="top">
       <Cell caption="One assistant: no dots">
@@ -239,25 +272,17 @@ export const DotsForSeveralAssistants: Story = {
       </Cell>
       <Cell caption="Three, a touch on the third">
         <Wallpaper className="rounded-lg p-4">
-          <Pick />
+          <IdleShelf
+            className="w-[216px]"
+            assistants={dots(3)}
+            activeAssistant={1}
+            data-pressed-dot
+          />
         </Wallpaper>
       </Cell>
     </Cells>
   ),
 };
-
-// A shelf whose dots really switch: touch one.
-function Pick() {
-  const [active, setActive] = useState(1);
-  return (
-    <IdleShelf
-      className="w-[216px]"
-      assistants={dots(3)}
-      activeAssistant={active}
-      onSelectAssistant={setActive}
-    />
-  );
-}
 
 const allBars = [pasta, approval, shopping];
 
@@ -267,34 +292,52 @@ function IdleScreen({
   zoom,
   figure,
   sheet,
+  backdrop,
+  assistantCount = 3,
+  active = 0,
+  bars: shown = allBars,
 }: {
   room: RoomLight;
   zoom: number;
   figure?: boolean;
   /** A bar was touched: its sheet is open over the dimmed screen. */
   sheet?: boolean;
+  /** Our backdrop in place of the photo. */
+  backdrop?: boolean;
+  assistantCount?: number;
+  active?: number;
+  bars?: GlanceBarProps[];
 }) {
-  const night = room === "night" || room === "dark";
+  const low = room === "dark";
+  const Ground = backdrop ? Backdrop : Wallpaper;
   return (
-    <Wallpaper
+    <Ground
       className="relative flex-none overflow-hidden rounded-lg border border-line"
-      style={{ width: 1280, height: 800, zoom }}
+      style={{
+        width: 1280,
+        height: 800,
+        zoom,
+        ...(low ? { background: "#000" } : {}),
+      }}
     >
       <div
         style={{
           position: "absolute",
           inset: 0,
           background: "#000",
-          opacity: { day: 0, dusk: 0.35, night: 0.6, dark: 1 }[room],
+          opacity: { day: 0, dusk: 0.3, night: 0.62, dark: 0 }[room],
         }}
       />
       <div
-        className={night ? "text-[#F2F4F7]" : "text-text"}
+        className="text-text"
         style={{
           position: "absolute",
           top: "var(--s-6)",
           left: "var(--s-8)",
           lineHeight: 1,
+          ...(low
+            ? { opacity: 0.55, color: "#F2F4F7" }
+            : { textShadow: "0 2px 18px var(--bg), 0 0 4px var(--bg)" }),
         }}
       >
         <div className="[font-weight:600] text-[160px] tabular-nums tracking-[-0.03em]">
@@ -310,6 +353,7 @@ function IdleScreen({
             position: "absolute",
             bottom: 96,
             left: "var(--s-6)",
+            opacity: { day: 1, dusk: 0.85, night: 0.55, dark: 1 }[room],
           }}
         >
           <Character size={192} />
@@ -317,52 +361,71 @@ function IdleScreen({
       ) : null}
       <Docked
         room={room}
-        assistants={dots(3)}
-        activeAssistant={0}
+        assistants={dots(assistantCount)}
+        activeAssistant={active}
         bars={
-          sheet ? [{ ...pasta, lifted: true }, approval, shopping] : allBars
+          sheet ? [{ ...shown[0], lifted: true }, ...shown.slice(1)] : shown
         }
       />
       {sheet ? <StandInCallSheet centered time="12:40" /> : null}
-    </Wallpaper>
+    </Ground>
   );
 }
 
 export const DarkeningAtNight: Story = {
   name: "Darkening at night",
   render: () => (
-    <Cells align="top">
-      <Cell caption="1. Day">
-        <IdleScreen room="day" zoom={0.38} figure />
-      </Cell>
-      <Cell caption="2. Dusk: photo dimmed">
-        <IdleScreen room="dusk" zoom={0.38} figure />
-      </Cell>
-      <Cell caption="3. Night: figure asleep (the longest it goes, if set so)">
-        <IdleScreen room="night" zoom={0.38} figure />
-      </Cell>
-      <Cell caption="4. Dark: only the clock">
-        <IdleScreen room="dark" zoom={0.38} />
-      </Cell>
-    </Cells>
+    <Dark>
+      <Cells align="top">
+        <Cell caption="1. Day">
+          <IdleScreen room="day" zoom={0.38} figure />
+        </Cell>
+        <Cell caption="2. Dusk: photo dimmed">
+          <IdleScreen room="dusk" zoom={0.38} figure />
+        </Cell>
+        <Cell caption="3. Night: figure asleep (the longest it goes, if set so)">
+          <IdleScreen room="night" zoom={0.38} figure />
+        </Cell>
+        <Cell caption="4. Dark: only the clock">
+          <IdleScreen room="dark" zoom={0.38} />
+        </Cell>
+      </Cells>
+    </Dark>
   ),
 };
 
 export const InTheIdleScreen: Story = {
   name: "In the idle screen",
   render: () => (
-    <Cell caption="Stand-in clock and figure">
-      <IdleScreen room="day" zoom={0.8} figure />
-    </Cell>
+    <div className="flex flex-col gap-4">
+      <Cell caption="On a photo (stand-in clock and figure)">
+        <IdleScreen room="day" zoom={0.8} figure />
+      </Cell>
+      <div className="dark rounded-xl bg-bg p-4 text-text">
+        <Cell caption="On our backdrop (stand-in clock and figure)">
+          <IdleScreen
+            room="day"
+            zoom={0.8}
+            figure
+            backdrop
+            assistantCount={2}
+            active={1}
+            bars={[alarm, shopping]}
+          />
+        </Cell>
+      </div>
+    </div>
   ),
 };
 
 export const ATouchOpensTheSheet: Story = {
   name: "A touch opens the sheet",
   render: () => (
-    <Cell caption="Stand-in clock and figure">
-      <IdleScreen room="day" zoom={0.8} figure sheet />
-    </Cell>
+    <Dark>
+      <Cell caption="Stand-in clock and figure">
+        <IdleScreen room="day" zoom={0.8} figure sheet />
+      </Cell>
+    </Dark>
   ),
 };
 
@@ -403,6 +466,7 @@ export const WhereGlassCannotBlur: Story = {
       <Docked
         fallback="no-blur"
         assistants={dots(3)}
+        activeAssistant={1}
         bars={[pasta, approval, shopping]}
       />
     </Slice>

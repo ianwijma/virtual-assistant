@@ -1,7 +1,10 @@
 import {
+  Bell,
   ChatCircle,
   ClockCounterClockwise,
+  Envelope,
   House,
+  ListChecks,
   Sparkle,
   SquaresFour,
   Timer,
@@ -107,29 +110,66 @@ export function StandInCallSheet({
 export function StandInRow({
   plain,
   ask,
+  kind = ask ? "ask" : "timer",
 }: {
   /** The plain form, on the control ground, as the stage column shows it. */
   plain?: boolean;
   /** A question instead of a timer. */
   ask?: boolean;
+  /** Which card: a timer (default), a question, a reminder, a list or a message. */
+  kind?: "timer" | "ask" | "bell" | "list" | "mail";
 }) {
+  const rows = {
+    timer: { icon: Timer, title: "Pasta", sub: "Ends at 18:40" },
+    ask: { icon: Sparkle, title: "Add milk?", sub: "Juno asks" },
+    bell: {
+      icon: Bell,
+      title: "Bin day is tomorrow",
+      sub: "Reminder, 08:00",
+      time: "now",
+    },
+    list: {
+      icon: ListChecks,
+      title: "Shopping list",
+      sub: "Sam added milk",
+      time: "1 h",
+    },
+    mail: {
+      icon: Envelope,
+      title: "Message from Jo",
+      sub: "Home by seven",
+      time: "5 min",
+    },
+  } as const;
+  const row = rows[kind];
+  const time = "time" in row ? row.time : undefined;
   return (
     <div
       className={cx(
-        "flex items-center gap-3 rounded-md border border-solid border-line p-3",
+        "flex min-h-row items-center gap-3 rounded-md border border-solid border-line px-3 py-2",
         plain ? "bg-control" : "bg-surface",
+        plain &&
+          kind === "ask" &&
+          "[background:linear-gradient(var(--accent-soft),var(--accent-soft)),var(--control)]",
       )}
     >
-      <Icon icon={ask ? Sparkle : Timer} />
+      <Icon icon={row.icon} />
       <span className="flex min-w-[0] flex-1 flex-col">
-        <span className="type-body-strong">{ask ? "Add milk?" : "Pasta"}</span>
-        <span className="type-label text-text-2">
-          {ask ? "Juno asks" : "Ends at 18:40"}
-        </span>
+        <span className="type-body-strong">{row.title}</span>
+        <span className="type-label text-text-2">{row.sub}</span>
       </span>
-      <Button size="small" kind={ask ? "primary" : "default"}>
-        {ask ? "Add" : "Pause"}
-      </Button>
+      {time ? (
+        <span className="type-caption text-text-2">{time}</span>
+      ) : kind === "ask" ? (
+        <span className="flex gap-2">
+          <Button size="small" kind="primary">
+            Add
+          </Button>
+          <Button size="small">No</Button>
+        </span>
+      ) : (
+        <Button size="small">Pause</Button>
+      )}
     </div>
   );
 }
