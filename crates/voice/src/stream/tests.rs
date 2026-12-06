@@ -36,11 +36,14 @@ struct ScriptedAssistant {
     outcomes: Mutex<Vec<AnswerOutcome>>,
     stream_dropped: Mutex<Arc<AtomicBool>>,
     stream_dropped_at_finish: Mutex<Vec<bool>>,
+    /// "answer" and "finish", in the order the assistant was called.
+    calls: Mutex<Vec<&'static str>>,
 }
 
 #[async_trait::async_trait]
 impl VoiceAssistant for ScriptedAssistant {
     async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
+        self.calls.lock().unwrap().push("answer");
         let pieces: Vec<String> = self
             .pieces
             .iter()
@@ -56,6 +59,7 @@ impl VoiceAssistant for ScriptedAssistant {
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
+        self.calls.lock().unwrap().push("finish");
         let dropped = self.stream_dropped.lock().unwrap().load(Ordering::SeqCst);
         self.stream_dropped_at_finish.lock().unwrap().push(dropped);
         self.outcomes.lock().unwrap().push(outcome);
@@ -128,6 +132,7 @@ struct Run {
     outputs: Vec<LoopOutput>,
     outcomes: Vec<AnswerOutcome>,
     stream_dropped_at_finish: Vec<bool>,
+    calls: Vec<&'static str>,
 }
 
 impl Run {
@@ -203,6 +208,7 @@ fn run_with(
         outcomes: Mutex::new(Vec::new()),
         stream_dropped: Mutex::new(Arc::new(AtomicBool::new(false))),
         stream_dropped_at_finish: Mutex::new(Vec::new()),
+        calls: Mutex::new(Vec::new()),
     });
     let voice_loop = VoiceLoop::new(
         stt,
@@ -231,10 +237,12 @@ fn run_with(
     let outputs = block_on(output_rx.collect());
     let outcomes = assistant.outcomes.lock().unwrap().clone();
     let stream_dropped_at_finish = assistant.stream_dropped_at_finish.lock().unwrap().clone();
+    let calls = assistant.calls.lock().unwrap().clone();
     Run {
         outputs,
         outcomes,
         stream_dropped_at_finish,
+        calls,
     }
 }
 
@@ -497,7 +505,8 @@ fn a_new_answer_does_not_take_the_reports_of_the_cut_answer() {
     inputs.push(LoopInput::Closed);
     let run = run(Arc::new(stt), inputs);
 
-    // The new answer started: its words were sent too.
+    // The new answer started after the cut was finished: its words were sent too.
+    assert_eq!(run.calls, ["answer", "finish", "answer", "finish"]);
     assert_eq!(run.speech_frames(), 8);
     assert_eq!(
         run.outcomes,
@@ -511,6 +520,88 @@ fn a_new_answer_does_not_take_the_reports_of_the_cut_answer() {
                 heard_text: String::new()
             },
         ]
+    );
+}
+
+#[test]
+fn a_second_answer_never_starts_before_the_first_is_cut() {
+    // Every later recogniser hears words and then ends the turn.
+    let (stt, _received) = RecordingStt::new(vec![
+        SttEvent::Interim {
+            text: "wait".into(),
+        },
+        SttEvent::EndOfTurn {
+            text: "wait".into(),
+        },
+    ]);
+    let frames = |count: u64| count * FRAME_SAMPLES as u64;
+    let mut inputs = repeat(3, loud);
+    // Interrupt answer A; the person's turn ends before A's stop report.
+    inputs.push(played(frames(2)));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(frames(3)));
+    // Answer B plays, and is interrupted in turn.
+    inputs.push(played(frames(2)));
+    inputs.extend(repeat(30, loud));
+    inputs.push(stopped(frames(2)));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(stt), inputs);
+
+    assert_eq!(
+        run.calls[..4],
+        ["answer", "finish", "answer", "finish"],
+        "{:?}",
+        run.calls
+    );
+    // A is finished with A's position, B with B's: never unplayed words.
+    assert_eq!(
+        run.outcomes[..2],
+        [
+            AnswerOutcome::Interrupted {
+                heard_text: "One two. Three".into()
+            },
+            AnswerOutcome::Interrupted {
+                heard_text: "One two.".into()
+            },
+        ]
+    );
+}
+
+/// A voice whose second clause never gets its final chunk.
+struct VoiceEndingEarly;
+
+#[async_trait::async_trait]
+impl TextToSpeech for VoiceEndingEarly {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(clauses.map(|clause| SpeechChunk {
+            clause: clause.id,
+            frames: vec![AudioFrame::silence(); 2],
+            last: clause.id == 0,
+            timings: None,
+        })))
+    }
+}
+
+#[test]
+fn a_clause_without_its_final_chunk_is_not_credited() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run_with(
+        Arc::new(FakeSpeechToText::new("hello", 3)),
+        Arc::new(VoiceEndingEarly),
+        vec!["One two. ", "Three four."],
+        inputs,
+    );
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two.".into()
+        }]
     );
 }
 

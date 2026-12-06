@@ -147,9 +147,11 @@ impl Answer {
     }
 
     /// The text of a completed answer: all of it, unless a clause got no
-    /// audio, which was never heard.
+    /// audio (or no final chunk), which was never heard.
     fn completed_text(&self) -> String {
-        if self.spoken.iter().all(|clause| clause.start != clause.end) {
+        if self.spoken.len() == self.clause_texts.len()
+            && self.spoken.iter().all(|clause| clause.start != clause.end)
+        {
             return self.answer_text.clone();
         }
         heard_text(
@@ -191,6 +193,8 @@ struct Runner {
     answer: Option<Answer>,
     /// A cut answer that waits for the device's last position.
     cut_pending: Option<Answer>,
+    /// The interrupting request's text, ended before the cut was finished.
+    held_request: Option<String>,
     timeline: RequestTimeline,
     /// When the interrupting request's speech started, heard while the voice
     /// was paused: it belongs to the next request's timeline.
@@ -219,6 +223,7 @@ impl Runner {
             chunks: None,
             answer: None,
             cut_pending: None,
+            held_request: None,
             timeline: RequestTimeline::new(),
             paused_speech_started_ms: None,
         }
@@ -247,7 +252,7 @@ impl Runner {
                     position,
                     playback_stopped,
                 })) => {
-                    self.on_played(position, playback_stopped).await;
+                    self.on_played(position, playback_stopped).await?;
                 }
                 Event::Input(Some(LoopInput::Closed) | None) => return self.on_closed().await,
             }
@@ -325,23 +330,25 @@ impl Runner {
         Ok(())
     }
 
-    async fn on_played(&mut self, position: PlaybackPosition, playback_stopped: bool) {
-        // Reports while a cut waits belong to the cut answer, never to the
-        // answer that may have started since.
+    async fn on_played(&mut self, position: PlaybackPosition, playback_stopped: bool) -> Flow {
+        // No answer starts while a cut waits, so these reports belong to it.
         if let Some(answer) = &mut self.cut_pending {
             if !playback_stopped {
                 answer.samples_played = answer.samples_played.max(position.samples_played);
-                return;
+                return Ok(());
             }
             if let Some(mut answer) = self.cut_pending.take() {
                 // The stop report is the final truth.
                 answer.samples_played = position.samples_played;
                 self.finish_cut(answer).await;
             }
-            return;
+            if let Some(request_text) = self.held_request.take() {
+                self.begin_answer(request_text).await?;
+            }
+            return Ok(());
         }
         let Some(answer) = &mut self.answer else {
-            return;
+            return Ok(());
         };
         if playback_stopped {
             answer.samples_played = position.samples_played;
@@ -352,6 +359,7 @@ impl Runner {
         if position.samples_played > 0 {
             self.mark_once(TimelineStep::FirstSoundPlayed);
         }
+        Ok(())
     }
 
     async fn pause(&mut self) -> Flow {
@@ -433,7 +441,6 @@ impl Runner {
 
     /// The person's words cut the answer. The recogniser goes on as the next request.
     async fn interrupt(&mut self) -> Flow {
-        self.flush_cut_pending().await;
         self.mark(TimelineStep::Interrupted);
         match self.cancel_answer() {
             // The device has not sent its last position yet: wait for it.
@@ -477,7 +484,7 @@ impl Runner {
     }
 
     /// End a cut answer that waited for the device's last position, with the
-    /// last position known.
+    /// last position known. Only on close: otherwise the stop report ends it.
     async fn flush_cut_pending(&mut self) {
         if let Some(answer) = self.cut_pending.take() {
             self.finish_cut(answer).await;
@@ -494,6 +501,15 @@ impl Runner {
         self.set_phase(LoopState::Thinking).await?;
         self.stt_audio = None;
         self.stt_events = None;
+        // A cut answer is finished first: the next answer waits for it.
+        if self.cut_pending.is_some() {
+            self.held_request = Some(request_text);
+            return Ok(());
+        }
+        self.begin_answer(request_text).await
+    }
+
+    async fn begin_answer(&mut self, request_text: String) -> Flow {
         self.mark(TimelineStep::AssistantAsked);
         let Ok(pieces) = self.config.assistant.answer(request_text).await else {
             return self.end_request(true).await;
@@ -635,6 +651,8 @@ impl Runner {
     }
 
     async fn on_closed(&mut self) -> Flow {
+        // A held request never starts.
+        self.held_request = None;
         self.flush_cut_pending().await;
         let Some(answer) = &self.answer else {
             return Ok(());
