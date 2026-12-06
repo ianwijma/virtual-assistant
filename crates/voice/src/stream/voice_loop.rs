@@ -396,10 +396,11 @@ impl Runner {
     }
 
     /// The device's one report after it stopped: the final truth about what
-    /// was played. A report nobody is owed is ignored.
+    /// was played. A report nobody is owed is the end of an answer that
+    /// played on its own: it counts for the playing answer only.
     async fn on_stop_report(&mut self, position: PlaybackPosition) -> Flow {
         if !self.stop_report_owed {
-            return Ok(());
+            return self.on_unasked_stop_report(position).await;
         }
         self.stop_report_owed = false;
         if let Some(mut answer) = self.cut_pending.take() {
@@ -418,6 +419,33 @@ impl Runner {
             return self.carry_out_resume().await;
         }
         Ok(())
+    }
+
+    /// The device stopped without being told to. With no answer playing (or
+    /// one that has sent nothing yet) the report is late and is ignored.
+    async fn on_unasked_stop_report(&mut self, position: PlaybackPosition) -> Flow {
+        // A pause leaves the voice stopped on purpose: nothing ends here.
+        if self.tracker.is_paused() {
+            return Ok(());
+        }
+        let generated = self.pieces.is_none() && self.chunks.is_none();
+        let Some(answer) = &mut self.answer else {
+            return Ok(());
+        };
+        if answer.sent == 0 {
+            return Ok(());
+        }
+        answer.samples_played = answer.samples_played.max(position.samples_played);
+        let all_sent = generated && answer.sent == answer.frames.len();
+        if !all_sent || answer.is_played_out(generated) {
+            // Still more to come, or all played: the usual check completes it.
+            return Ok(());
+        }
+        // The device stopped on its own before the end: only what was heard counts.
+        if let Some(answer) = self.cancel_answer() {
+            self.finish_cut(answer).await;
+        }
+        self.end_request(true).await
     }
 
     async fn pause(&mut self) -> Flow {

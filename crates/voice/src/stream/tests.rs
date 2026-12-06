@@ -311,6 +311,35 @@ fn a_request_is_answered_and_spoken() {
 }
 
 #[test]
+fn a_final_report_at_the_natural_end_completes_the_answer() {
+    let mut inputs = repeat(3, loud);
+    // A periodic report short of the four frames, then the device's last one.
+    inputs.push(played(2 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(
+        run.outcomes,
+        [AnswerOutcome::Completed {
+            answer_text: "One two. Three four.".into()
+        }]
+    );
+    assert_eq!(run.count(&LoopOutput::State(LoopState::Listening)), 2);
+}
+
+#[test]
+fn a_late_stop_report_with_no_answer_playing_is_ignored() {
+    let mut inputs = repeat(3, loud);
+    inputs.push(played(4 * FRAME_SAMPLES as u64));
+    inputs.push(stopped(4 * FRAME_SAMPLES as u64));
+    inputs.push(LoopInput::Closed);
+    let run = run(Arc::new(FakeSpeechToText::new("hello", 3)), inputs);
+
+    assert_eq!(run.outcomes.len(), 1);
+    assert!(matches!(run.outcomes[0], AnswerOutcome::Completed { .. }));
+}
+
+#[test]
 fn words_over_the_answer_cut_it_at_the_clause_that_was_heard() {
     let mut inputs = repeat(3, loud);
     // Clause 0 ("One two.") is played, clause 1 is not.
