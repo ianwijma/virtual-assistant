@@ -447,6 +447,7 @@ rules above hold for all of them. Each is drawn on its page in
   [the second composed board](examples/composed-2-board.html).
 - **In the Overview a new notification carries a chip "New"** at the end
   of its row, on a soft accent ground, on a narrow screen and from 600 up.
+  The notification list page only draws no new notification.
 - **On a screen of 600 and up a new notification always shows as its card
   at the top right, wherever the person is,** also while the Overview is
   the open page. Its row in the Overview carries the "New" chip. This is
@@ -467,7 +468,9 @@ rules above hold for all of them. Each is drawn on its page in
   "Friday 27 November".
 - **A person moves a notification by hand with a menu on the row,** held or
   right-clicked: Snooze until later, Mark as settled, and Move to..., which
-  lists the three sections.
+  lists the three sections. "Snooze until later" and Ctrl+L are the one
+  snooze action, until tomorrow morning. A menu that opens inside a glass
+  column has a solid ground, so it can be read.
 - **A refused change is a large card in Needs attention:** "Milk was not
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
@@ -501,7 +504,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **A touch on the person's chip only reports the wrong match.** Its menu
   has one item, "This is not Alex", with the person's name. The assistant
   then carries on by its rules for a voice it does not recognise. The
-  menu lists no other people.
+  menu lists no other people. It applies only when someone was
+  recognised as a person. The Guest chip names no person, so it has no
+  menu: no caret, and a touch opens nothing.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -563,7 +568,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **While home cannot be reached the field and send are off,** and the field
   says "Cannot reach home right now".
 - **The chat bar has a small round microphone button at its start** that
-  starts a call. It is not in the accent.
+  starts a call. It is not in the accent. While home cannot be reached
+  it is off too (not shown), since a call needs home.
 - **When the chat bar grows past one line its fully round ends become large
   round corners,** and send stays at the foot.
 
@@ -1086,28 +1092,11 @@ dark, built from [components.css](examples/components.css).
   show faintly.
 - What does a touch on the Guest chip of the call header open? The page
   draws the Guest chip with a caret, but its menu has no item for a
-  guest. The build gives the Guest chip its caret and opens nothing.
-- Is the chat bar's microphone button off too while home cannot be
-  reached? The page draws the off chat bar without it.
-  Suggested answer: yes, it is off, since a call needs home; the build
-  does this.
-- Does a new notification's row in the Overview carry the "New" chip?
-  This file says it does, but the Overview drawn on [the notification
-  list page](components/composed/notification-list.html) has no row
-  with the chip.
-  Suggested answer: yes, as this file says; the page only draws no new
-  notification. The build shows the chip on a row that is marked new,
-  and has a story of its own for it.
-- Is a menu's ground solid where it opens inside a glass column? The
-  notification list page says the menu is thick glass, but inside a
-  glass column the menu's glass blurs nothing and the rows under it show
-  through.
-  Suggested answer: yes, solid there, so the menu can be read; the build
-  does this for the menus of the notification list.
-- Does "Snooze until later" in a notification's menu do the same as
-  Ctrl+L, which snoozes until tomorrow morning?
-  Suggested answer: yes, both are the one snooze action; the build calls
-  the same action for both.
+  guest.
+  Reading: The menu of the call header's person chip lets a person say
+  they are not the person the assistant took them for. It applies only
+  when someone was recognised as a person. The Guest chip names no
+  person, so it has no menu: no caret, and a touch opens nothing.
 
 ### Work for the components thread
 
