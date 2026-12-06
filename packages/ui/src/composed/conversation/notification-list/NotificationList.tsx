@@ -340,7 +340,8 @@ export function NotificationItem({
         label="Item"
         autoFocus={byKeyboard ? "item" : "list"}
         data-item-menu=""
-        className="w-[220px]"
+        // Inside the glass of a column its own blur sees nothing: a solid ground.
+        className="w-[220px] bg-glass-solid!"
         style={{ right: "var(--s-6)" }}
       >
         {onSnooze ? (
@@ -373,7 +374,7 @@ export function NotificationItem({
         label="Move to"
         autoFocus={byKeyboard ? "item" : "list"}
         data-item-menu=""
-        className="w-[200px]"
+        className="w-[200px] bg-glass-solid!"
         style={{ right: "calc(var(--s-16) * -3 - var(--s-4))" }}
       >
         <MenuHeading>Move to</MenuHeading>
