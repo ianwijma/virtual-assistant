@@ -4,6 +4,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
 import { StandInTabBar } from "../conversation/StandInCard";
+import { inLightAndDark } from "../LightAndDark";
 import { ChatBar } from "./ChatBar";
 
 const meta: Meta<typeof ChatBar> = {
@@ -59,6 +60,8 @@ function Thread({ tabs }: { tabs?: boolean }) {
 
 export const EmptyFocusTyping: Story = {
   name: "Empty, focus, typing",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -87,6 +90,8 @@ export const EmptyFocusTyping: Story = {
 
 export const ItGrowsWithTheWords: Story = {
   name: "It grows with the words",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -115,6 +120,8 @@ export const ItGrowsWithTheWords: Story = {
 
 export const WhenHomeCannotBeReached: Story = {
   name: "When home cannot be reached",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -144,6 +151,8 @@ export const ADraftIsKept: Story = {
 
 export const InAGlassColumn: Story = {
   name: "In a glass column",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -174,6 +183,8 @@ export const InAGlassColumn: Story = {
 
 export const AMicrophoneToStartACall: Story = {
   name: "A microphone to start a call",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -194,6 +205,8 @@ export const AMicrophoneToStartACall: Story = {
 
 export const TheSendIcon: Story = {
   name: "The send icon",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -209,6 +222,8 @@ export const TheSendIcon: Story = {
 
 export const InTheDesktopLauncher: Story = {
   name: "In the desktop launcher",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="compact rounded-xl p-6">
       <Glass thick className="rounded-xl p-6">
@@ -229,6 +244,8 @@ export const InTheDesktopLauncher: Story = {
 
 export const WhereGlassCannotBlur: Story = {
   name: "Where glass cannot blur",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cells align="top">
@@ -251,6 +268,8 @@ export const WhereGlassCannotBlur: Story = {
 
 export const InUse: Story = {
   name: "In use",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <Backdrop className="rounded-xl p-6">
       <Cell caption="One line, typing">

@@ -571,7 +571,7 @@ export function RefusedChange({
 
 function Value({ word, children }: { word: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-[0] flex-col gap-[2px] rounded-md bg-control px-3 py-2 in-[[data-glass]]:bg-glass-solid">
+    <div className="flex min-w-[0] flex-col gap-[2px] rounded-md bg-control px-3 py-2">
       <span className="type-caption tracking-[.04em] text-text-2 uppercase">
         {word}
       </span>

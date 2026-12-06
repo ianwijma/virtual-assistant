@@ -23,6 +23,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, OnBackdrop } from "../../../core/story/stories";
 import { Glass, Surface } from "../../../core/surface/Surface";
 import { Toggle } from "../../../core/toggle/Toggle";
+import { inLightAndDark } from "../LightAndDark";
 import {
   OutOfReachBanner,
   WaitingCount,
@@ -80,12 +81,15 @@ function Screen({
   top,
   height = 300,
   width = 320,
+  room,
   children,
 }: {
   title: string;
   count?: number;
   back?: string;
   top?: ReactNode;
+  /** A fixed height kept for the banner under the bar. */
+  room?: number;
   height?: number;
   width?: number;
   children: ReactNode;
@@ -98,12 +102,19 @@ function Screen({
       <div className="flex-none p-3 pb-[var(--s-2)]">
         <TopBar title={title} count={count} back={back} />
       </div>
-      {top}
+      {room ? (
+        // The page keeps a fixed room under the bar for the banner (--top-extra), whatever the banner's height.
+        <div className="flex-none" style={{ height: room }}>
+          {top}
+        </div>
+      ) : (
+        top
+      )}
       <div
         className={cx(
           "flex min-h-[0] flex-1 flex-col gap-2 overflow-hidden px-3",
           // Under a banner or the wait line the list keeps a little air; under the bar alone it starts at once.
-          top ? "pt-3" : "pt-[2px]",
+          room ? "pt-[0]" : top ? "pt-3" : "pt-[2px]",
         )}
       >
         {children}
@@ -246,6 +257,8 @@ function WideThree({
 
 export const ThePattern: Story = {
   name: "The pattern",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <div className="compact flex max-w-[420px] flex-col gap-4">
@@ -273,6 +286,8 @@ export const ThePattern: Story = {
 
 export const WaitingForTheServer: Story = {
   name: "Waiting for the server",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop align="top">
       <Cell caption="A list of cards">
@@ -305,6 +320,8 @@ export const WaitingForTheServer: Story = {
 
 export const NothingInIt: Story = {
   name: "Nothing in it",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop align="top">
       <Cell caption="An empty list">
@@ -340,6 +357,8 @@ export const NothingInIt: Story = {
 
 export const HomeCannotBeReached: Story = {
   name: "Home cannot be reached",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop align="top">
       <Cell caption="A list of cards, one change waiting">
@@ -402,6 +421,8 @@ export const HomeCannotBeReached: Story = {
 
 export const FromOutOfReachToSent: Story = {
   name: "From out of reach to sent",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => {
     const base = [pasta, milk(false)];
     const stills: {
@@ -448,6 +469,7 @@ export const FromOutOfReachToSent: Story = {
               height={340}
               width={250}
               count={still.waiting ? 1 : undefined}
+              room={still.banner ? 120 : undefined}
               top={
                 still.banner ? (
                   <OutOfReachBanner savedAt="14:02" />
@@ -470,6 +492,8 @@ export const FromOutOfReachToSent: Story = {
 
 export const TheHouseholdTablet: Story = {
   name: "The household tablet",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <Cell caption="Out of reach: the banner pushes the screen down">

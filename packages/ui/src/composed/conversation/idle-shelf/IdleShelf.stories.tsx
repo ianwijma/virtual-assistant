@@ -444,8 +444,25 @@ export const TheShapeOfAGlanceBar: Story = {
   ),
 };
 
+// The page draws one shelf: light, compact, on a wallpaper 1280 by 100 at 80%.
 export const RoomyAndCompact: Story = {
   name: "Roomy and compact",
+  parameters: { ownScheme: true },
+  render: () => (
+    <div className="compact rounded-xl bg-bg p-6 text-text">
+      <Wallpaper
+        className="relative flex-none overflow-hidden rounded-lg"
+        style={{ width: 1280, height: 100, zoom: 0.8 }}
+      >
+        <Docked assistants={dots(3)} bars={allBars} />
+      </Wallpaper>
+    </div>
+  ),
+};
+
+/** Not drawn on the page: the shelf in light and dark, roomy and compact. */
+export const LightAndDarkBothDensities: Story = {
+  name: "Light and dark, both densities",
   parameters: { ownScheme: true },
   render: () => (
     <StoryGrid>

@@ -174,8 +174,8 @@ export function CallPersonChip({
       // The menu is the sibling after the chip: centred on it, as on the page.
       className={
         menuAt === "centre"
-          ? "[&>*:not(button)]:left-1/2! [&>*:not(button)]:-translate-x-1/2"
-          : undefined
+          ? "[&>*:not(button)]:left-1/2! [&>*:not(button)]:min-w-[220px] [&>*:not(button)]:-translate-x-1/2"
+          : "[&>*:not(button)]:min-w-[220px]"
       }
       trigger={(trigger) => (
         <button

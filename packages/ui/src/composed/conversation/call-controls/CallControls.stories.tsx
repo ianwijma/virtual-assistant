@@ -16,6 +16,7 @@ import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, Cells, OnBackdrop } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
 import { CallHeader, type CallPerson } from "../call-header/CallHeader";
+import { inLightAndDark } from "../LightAndDark";
 import { StandInCallSheet } from "../conversation/StandInCard";
 import {
   CallCaptionsButton,
@@ -113,6 +114,8 @@ function PhoneCall({
 
 export const TheThreeButtons: Story = {
   name: "The three buttons",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <OnBackdrop>
       <Cells align="top">
@@ -295,8 +298,10 @@ export const OnTheTabletStage: Story = {
 
 export const WhenHomeCannotBeReached: Story = {
   name: "When home cannot be reached",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
-    <div className="light">
+    <div>
       <Cell caption="Out of reach: only Chat works">
         <PhoneCall state="thinking" unreachable />
       </Cell>
@@ -306,6 +311,8 @@ export const WhenHomeCannotBeReached: Story = {
 
 export const OneSizeOnAScreen: Story = {
   name: "One size on a screen",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>
@@ -356,7 +363,8 @@ export const OneSizeOnAScreen: Story = {
 
 export const PressedAndFocus: Story = {
   name: "Pressed and focus",
-  parameters: pseudo,
+  decorators: [inLightAndDark],
+  parameters: { ...pseudo, ownScheme: true },
   render: () => (
     <OnBackdrop>
       <Cells align="top">

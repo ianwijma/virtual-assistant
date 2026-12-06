@@ -9,6 +9,7 @@ import {
   Wallpaper,
 } from "../../../core/story/stories";
 import { Backdrop, Glass } from "../../../core/surface/Surface";
+import { inLightAndDark } from "../LightAndDark";
 import {
   CallHeader,
   type CallPerson,
@@ -42,6 +43,8 @@ const pseudo = {
 
 export const TheStateLine: Story = {
   name: "The state line",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => {
     const states: [CallState, string][] = [
       ["listening", "Listening"],
@@ -72,7 +75,8 @@ export const TheStateLine: Story = {
 
 export const WhoItIsTalkingTo: Story = {
   name: "Who it is talking to",
-  parameters: pseudo,
+  decorators: [inLightAndDark],
+  parameters: { ...pseudo, ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>
@@ -310,6 +314,8 @@ export const OverAPhoto: Story = {
 
 export const ReadAcrossARoomAndCompact: Story = {
   name: "Read across a room, and compact",
+  decorators: [inLightAndDark],
+  parameters: { ownScheme: true },
   render: () => (
     <div className="flex flex-col gap-4">
       <OnBackdrop>
