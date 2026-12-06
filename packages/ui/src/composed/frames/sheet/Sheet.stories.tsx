@@ -296,15 +296,11 @@ function Scrolling() {
         >
           <div className="flex flex-col">
             {shopping.map((name, place) => (
-              <Checkbox
-                key={name}
-                defaultChecked={place < 2}
-                className="min-h-control-sm!"
-              >
+              <Checkbox key={name} defaultChecked={place < 2}>
                 {name}
               </Checkbox>
             ))}
-            <div className="type-body flex min-h-control-sm items-center gap-3 text-text-2">
+            <div className="type-body flex min-h-control items-center gap-3 text-text-2">
               <Icon icon={Plus} />
               Add an item
             </div>

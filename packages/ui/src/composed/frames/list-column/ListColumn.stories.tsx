@@ -307,6 +307,7 @@ function States() {
             {
               ...tablet("loft", "Loft tablet", "Chosen, hover"),
               state: "hover",
+              chosen: true,
             },
           ])}
         />

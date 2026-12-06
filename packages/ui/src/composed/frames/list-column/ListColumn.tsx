@@ -26,6 +26,8 @@ export type ListColumnItem = {
   locked?: boolean;
   /** Draws a pointer or key state as a still, for the stories. */
   state?: ListColumnState;
+  /** Also drawn as the chosen one, for the still of a chosen row that is pointed at. */
+  chosen?: boolean;
 };
 
 /** Items under one label. */
@@ -145,14 +147,18 @@ function ListColumnRow({
     ) : undefined;
   return (
     <Row
-      selected={selected}
+      selected={selected || entry.chosen}
       onClick={() => onSelect?.(entry.id)}
       data-state={entry.state}
       leading={entry.lead}
       title={entry.title}
       description={entry.description}
       end={end}
-      className={cx(selected && chosenHover)}
+      // The focus ring is drawn on the row's button: it takes the row's corner.
+      className={cx(
+        "[&>button]:rounded-[inherit]",
+        (selected || entry.chosen) && chosenHover,
+      )}
     />
   );
 }
@@ -203,6 +209,7 @@ export function ListResults({
             key={result.id}
             onClick={() => onChoose?.(result.id)}
             data-state={result.state}
+            className="[&>button]:rounded-[inherit]"
             leading={
               <IconBox>
                 <Icon icon={result.icon} small />
