@@ -440,7 +440,7 @@ function LauncherWindow() {
       thick
       className="relative flex h-[440px] w-[720px] max-w-full flex-none flex-col gap-2 overflow-hidden p-2"
     >
-      <Search launcher readOnly placeholder="Search what you copied" />
+      <Search readOnly placeholder="Search what you copied" />
       <List
         kind="inset"
         className="w-[300px] flex-1 self-start overflow-hidden"

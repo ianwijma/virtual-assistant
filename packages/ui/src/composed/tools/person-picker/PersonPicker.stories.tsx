@@ -483,20 +483,31 @@ function SideBarStandIn() {
   return (
     <Glass className="flex h-full w-full flex-col rounded-none! border-0">
       <div className="flex flex-1 flex-col gap-1 p-2">
-        <span className="type-caption px-3 pt-2 pb-1 text-text-2 uppercase">
+        <span className="type-caption px-3 pt-3 pb-1 text-text-2 uppercase">
           Home
         </span>
-        <Row leading={<Icon icon={Bell} small />} title="Notifications" />
-        <Row
-          leading={<Icon icon={ClockCounterClockwise} small />}
-          title="Timeline"
-        />
-        <Row leading={<Icon icon={ListChecks} small />} title="Lists" />
+        <div className="flex flex-col gap-[2px] [&_.type-body]:type-label [&_.type-body]:[font-weight:500]">
+          <Row
+            leading={<Icon icon={Bell} small />}
+            title="Notifications"
+            className="min-h-control! py-0! pl-3!"
+          />
+          <Row
+            leading={<Icon icon={ClockCounterClockwise} small />}
+            title="Timeline"
+            className="min-h-control! py-0! pl-3!"
+          />
+          <Row
+            leading={<Icon icon={ListChecks} small />}
+            title="Lists"
+            className="min-h-control! py-0! pl-3!"
+          />
+        </div>
       </div>
       <div className="flex border-0 border-line border-t border-solid p-2">
         <span
           data-state="focus"
-          className="flex items-center gap-3 rounded-full p-1 pr-3 type-label [font-weight:600]"
+          className="flex w-full items-center gap-3 rounded-sm px-2 py-1 type-label outline-focus outline-solid outline-accent [font-weight:600] [outline-offset:calc(var(--focus-ring)*-1)]"
         >
           <Avatar size={32} photo className="accent-tide" />
           Alex

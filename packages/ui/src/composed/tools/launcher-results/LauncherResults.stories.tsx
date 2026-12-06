@@ -85,17 +85,21 @@ function Head({
         defaultValue={typed}
         placeholder={placeholder ?? "Search commands, views and clipboard"}
       />
-      <ChipRow className="px-2 pt-1 pb-2">
+      <ChipRow className="px-2! pt-1! pb-2!">
         {areas.map((area) => (
           <ChoiceChip
             key={area.name}
             chosen={open === area.name}
             icon={<Icon icon={area.icon} small />}
+            className="flex-auto! gap-[calc(var(--s-1)/2)]! px-1!"
           >
             {area.name}
           </ChoiceChip>
         ))}
-        <ChoiceChip all icon={<Icon icon={SquaresFour} small />}>
+        <ChoiceChip
+          icon={<Icon icon={SquaresFour} small />}
+          className="flex-none! gap-[calc(var(--s-1)/2)]! px-2!"
+        >
           All
         </ChoiceChip>
       </ChipRow>
@@ -857,7 +861,7 @@ export const TheThreePartsTogetherInTheWindow: Story = {
         </Window>
       </Cell>
       <Cell caption="The clipboard area, 540 wide, with a stand-in preview">
-        <Window width={540}>
+        <Window width={540} height={330}>
           <Head open="Clipboard" placeholder="Search the clipboard" />
           <div className="flex min-h-[0] flex-1">
             <div className="flex min-h-[0] w-[250px] flex-none flex-col border-line border-r border-solid">

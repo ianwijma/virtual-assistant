@@ -10,6 +10,7 @@ import {
   Sparkle,
   SquaresFour,
   Timer,
+  X,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type { ReactNode } from "react";
@@ -393,7 +394,15 @@ function SheetStandIn() {
         className="relative mx-[0] flex flex-col gap-2 rounded-b-none! p-4 pt-5"
       >
         <span className="absolute top-2 left-[calc(50%-var(--s-5))] h-1 w-10 rounded-full bg-text-3" />
-        <div className="flex items-center gap-2">
+        <Button
+          kind="quiet"
+          size="small"
+          iconOnly
+          aria-label="Close"
+          icon={<X />}
+          className="absolute! top-2 right-2 z-[1]"
+        />
+        <div className="flex items-center gap-2 pr-[calc(var(--control-h-sm)+var(--s-2))]">
           <Icon icon={Bell} />
           <span className="type-body-strong flex-1">Bins go out tonight</span>
           <span className="type-caption tracking-[0]! text-text-2 normal-case">

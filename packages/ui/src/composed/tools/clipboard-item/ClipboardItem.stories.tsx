@@ -6,7 +6,7 @@ import {
   DeviceMobile,
   House,
   MagnifyingGlass,
-  Robot,
+  Sparkle,
   SquaresFour,
   X,
 } from "@heem/assets/icons";
@@ -61,7 +61,7 @@ function Phone({
 }) {
   const tabs = [
     { name: "Overview", icon: <House /> },
-    { name: "Juno", icon: <Robot /> },
+    { name: "Juno", icon: <Sparkle /> },
     { name: "Timeline", icon: <ClockCounterClockwise /> },
     { name: "Chat", icon: <ChatCircle /> },
   ];
