@@ -18,11 +18,13 @@ import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Surface } from "../../../core/surface/Surface";
 import { Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { TopBar, TopDock, TopRoom, TopWide } from "./TopBar";
 
 const meta: Meta<typeof TopBar> = {
   title: "Composed/Top bar",
   component: TopBar,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof TopBar>;

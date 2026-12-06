@@ -18,6 +18,7 @@ import { Surface } from "../../../core/surface/Surface";
 import { ListColumn } from "../list-column/ListColumn";
 import { deviceGroups } from "../list-column/samples";
 import { Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { SideBar, type SideBarGroup, type SideBarProps } from "./SideBar";
 import {
   adminGroups,
@@ -37,6 +38,7 @@ import {
 const meta: Meta<typeof SideBar> = {
   title: "Composed/Side bar",
   component: SideBar,
+  decorators: [stillStates],
   // Pointer and key states as stills, marked with data-state.
   parameters: {
     pseudo: {

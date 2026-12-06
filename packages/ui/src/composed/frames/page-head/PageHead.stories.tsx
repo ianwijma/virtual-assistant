@@ -9,11 +9,13 @@ import { Glass, Surface } from "../../../core/surface/Surface";
 import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { Stage } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { PageHead, PageHeadCharacter } from "./PageHead";
 
 const meta: Meta<typeof PageHead> = {
   title: "Composed/Page head",
   component: PageHead,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof PageHead>;

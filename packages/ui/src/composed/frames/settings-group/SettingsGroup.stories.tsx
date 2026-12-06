@@ -15,6 +15,7 @@ import { Toggle } from "../../../core/toggle/Toggle";
 import { PageHead } from "../page-head/PageHead";
 import { SaveBar } from "../save-bar/SaveBar";
 import { Stage } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import {
   HouseholdTag,
   LaterTag,
@@ -28,6 +29,7 @@ import {
 const meta: Meta<typeof SettingsGroup> = {
   title: "Composed/Settings group",
   component: SettingsGroup,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof SettingsGroup>;

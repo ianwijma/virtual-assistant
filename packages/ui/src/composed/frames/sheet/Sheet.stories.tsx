@@ -21,9 +21,14 @@ import { List, Row, RowTime } from "../../../core/row/Row";
 import { Card } from "../card/Card";
 import { LeaveSheetLayer } from "../leave-sheet/LeaveSheet";
 import { Captioned, Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { Sheet, SheetLayer } from "./Sheet";
 
-const meta: Meta<typeof Sheet> = { title: "Composed/Sheet", component: Sheet };
+const meta: Meta<typeof Sheet> = {
+  title: "Composed/Sheet",
+  component: Sheet,
+  decorators: [stillStates],
+};
 export default meta;
 type Story = StoryObj<typeof Sheet>;
 

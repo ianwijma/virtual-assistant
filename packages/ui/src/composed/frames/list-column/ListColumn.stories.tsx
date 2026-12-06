@@ -6,6 +6,7 @@ import {
   Microphone,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { stillStates } from "../story/stillStates";
 import { Avatar } from "../../../core/avatar/Avatar";
 import { Count, Dot } from "../../../core/badge/Badge";
 import { Chip } from "../../../core/chip/Chip";
@@ -35,6 +36,7 @@ import { deviceGroups, devices, iconLead, waitingGroup } from "./samples";
 const meta: Meta<typeof ListColumn> = {
   title: "Composed/List column",
   component: ListColumn,
+  decorators: [stillStates],
   // Pointer and key states as stills, marked with data-state.
   parameters: {
     pseudo: {

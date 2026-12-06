@@ -18,6 +18,7 @@ import { Toggle } from "../../../core/toggle/Toggle";
 import { Cell } from "../../../core/story/stories";
 import { Glass, Surface } from "../../../core/surface/Surface";
 import { Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 
 // This page puts the caption under the drawing (`.cap-under` after it).
 function Captioned({
@@ -41,6 +42,7 @@ import { SaveBar, SaveDock, saveRoom } from "./SaveBar";
 const meta: Meta<typeof SaveBar> = {
   title: "Composed/Save bar",
   component: SaveBar,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof SaveBar>;

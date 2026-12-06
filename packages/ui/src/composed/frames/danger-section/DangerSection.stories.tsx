@@ -18,6 +18,7 @@ import { Toggle } from "../../../core/toggle/Toggle";
 import { SaveBar } from "../save-bar/SaveBar";
 import { SettingsGroup } from "../settings-group/SettingsGroup";
 import { Stage } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { TabBar } from "../tab-bar/TabBar";
 import {
   type DangerAction,
@@ -28,6 +29,7 @@ import {
 const meta: Meta<typeof DangerSection> = {
   title: "Composed/Danger section",
   component: DangerSection,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof DangerSection>;

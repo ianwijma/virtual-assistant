@@ -21,6 +21,7 @@ import { Toggle } from "../../../core/toggle/Toggle";
 import { Cell } from "../../../core/story/stories";
 import { Scrim, Surface } from "../../../core/surface/Surface";
 import { Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 
 // This page puts the caption under the drawing (`.cap-under` after it).
 function Captioned({
@@ -44,6 +45,7 @@ import { TabBar, type TabArea } from "./TabBar";
 const meta: Meta<typeof TabBar> = {
   title: "Composed/Tab bar",
   component: TabBar,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof TabBar>;

@@ -8,9 +8,14 @@ import { Icon, IconBox } from "../../../core/icon/Icon";
 import { List, RowTime } from "../../../core/row/Row";
 import { Glass, Surface } from "../../../core/surface/Surface";
 import { Captioned, Stage } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { Card, type CardProps, LargeCard } from "./Card";
 
-const meta: Meta<typeof Card> = { title: "Composed/Card", component: Card };
+const meta: Meta<typeof Card> = {
+  title: "Composed/Card",
+  component: Card,
+  decorators: [stillStates],
+};
 export default meta;
 type Story = StoryObj<typeof Card>;
 

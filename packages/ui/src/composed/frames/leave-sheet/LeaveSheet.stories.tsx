@@ -4,11 +4,13 @@ import { Label } from "../../../core/label/Label";
 import { List, Row, RowValue } from "../../../core/row/Row";
 import { Surface } from "../../../core/surface/Surface";
 import { Captioned, Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 import { LeaveSheet, LeaveSheetLayer } from "./LeaveSheet";
 
 const meta: Meta<typeof LeaveSheet> = {
   title: "Composed/Leave sheet",
   component: LeaveSheet,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof LeaveSheet>;

@@ -22,6 +22,7 @@ import { Setting } from "../../../core/toggle/Setting";
 import { Toggle } from "../../../core/toggle/Toggle";
 import { TabBar, type TabArea } from "../tab-bar/TabBar";
 import { Stage, Viewport } from "../story/Viewport";
+import { stillStates } from "../story/stillStates";
 
 // This page puts the caption under the drawing (`.cap-under` after it).
 function Captioned({
@@ -45,6 +46,7 @@ import { AllAreasSheet, AllAreasTile } from "./AllAreasSheet";
 const meta: Meta<typeof AllAreasSheet> = {
   title: "Composed/All-areas sheet",
   component: AllAreasSheet,
+  decorators: [stillStates],
 };
 export default meta;
 type Story = StoryObj<typeof AllAreasSheet>;
