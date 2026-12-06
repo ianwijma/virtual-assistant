@@ -29,9 +29,20 @@ function openHoverMedia() {
   }
 }
 
+// The addon marks a frame after the first paint. A transition would then
+// still be running when a still is taken, so a marked frame does not
+// animate: the state is drawn at once.
+const noMotionInMarked =
+  '[class*="pseudo-"], [class*="pseudo-"] * { transition: none !important; }';
+
 function StillStates({ children }: { children: React.ReactNode }) {
   useEffect(openHoverMedia, []);
-  return children;
+  return (
+    <>
+      <style>{noMotionInMarked}</style>
+      {children}
+    </>
+  );
 }
 
 export const stillStates: Decorator = (Story) => (

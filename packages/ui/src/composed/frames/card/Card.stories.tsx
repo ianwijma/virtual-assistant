@@ -331,7 +331,8 @@ function Density() {
 const pseudo = {
   hover: ['[data-state="hover"]'],
   active: ['[data-state="pressed"]'],
-  focusVisible: ['[data-state="focus"] button'],
+  // The ring belongs to the card's own button, not to the small ones in it.
+  focusVisible: ['[data-state="focus"] > button'],
 };
 
 const sections: { name: string; body: ReactNode; own?: boolean }[] = [

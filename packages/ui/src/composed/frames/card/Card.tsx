@@ -58,6 +58,8 @@ export function Card({
       fresh={fresh && !plain && !inChat}
       description={waiting ? <WaitingMark /> : description}
       className={cx(
+        // The focus ring is drawn on the row's button: it takes the card's corner.
+        "[&>button]:rounded-[inherit]",
         plain && plainGround,
         plain && fresh && plainFresh,
         inChat && chatGround,
