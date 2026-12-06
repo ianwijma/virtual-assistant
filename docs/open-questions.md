@@ -163,6 +163,18 @@ the owner.
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
+19. Does "One colour only" stay on the colour wheel, now that a
+    character's colours are no longer chosen there?
+    Suggested answer: it stays, for the person's accent. This is what
+    the code builds.
+    (from 6. Visual design, Tokens and components) [components]
+
+20. Is there a "Forgot passcode" path or a lock-out message in the
+    person picker?
+    Suggested answer: both are left out until decided. This is what the
+    code builds.
+    (from 6. Visual design, Tokens and components) [components]
+
 ## 1. Now
 
 None at the moment.

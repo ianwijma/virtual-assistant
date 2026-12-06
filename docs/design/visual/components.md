@@ -1084,6 +1084,14 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+- Does "One colour only" stay on the colour wheel, now that a character's
+  colours are no longer chosen there? See [the colour wheel](#colour-wheel).
+  Suggested answer: it stays, for the person's accent. This is what the
+  code builds.
+- Is there a "Forgot passcode" path or a lock-out message in the person
+  picker? See [the person picker](#person-picker).
+  Suggested answer: both are left out until decided. This is what the
+  code builds.
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
