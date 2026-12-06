@@ -108,7 +108,7 @@ function Ring({ person, guest }: { person?: CallPerson; guest?: boolean }) {
       )}
       style={ground}
     >
-      {guest ? <UserCircle weight="fill" /> : photo ? null : person?.initial}
+      {guest ? <UserCircle /> : photo ? null : person?.initial}
     </span>
   );
 }

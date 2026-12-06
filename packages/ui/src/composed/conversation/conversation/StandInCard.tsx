@@ -11,6 +11,7 @@ import {
   X,
 } from "@heem/assets/icons";
 import { Fragment } from "react";
+import { Badged, Dot } from "../../../core/badge/Badge";
 import { Button } from "../../../core/button/Button";
 import { Icon } from "../../../core/icon/Icon";
 import { cx } from "../../../core/shared/hooks";
@@ -26,14 +27,22 @@ import { Glass } from "../../../core/surface/Surface";
 export const tabBarSpace = "74px";
 
 /** Stories only: a stand-in for the tab bar, which another thread builds. */
-export function StandInTabBar() {
+export function StandInTabBar({
+  on = "Chat",
+  dot,
+}: {
+  /** The tab that is open. */
+  on?: string;
+  /** A dot on the Overview tab. */
+  dot?: boolean;
+}) {
   const tabs = [
     { label: "Overview", icon: House },
     { label: "Juno", icon: Sparkle },
     { label: "Timeline", icon: ClockCounterClockwise },
-    { label: "Chat", icon: ChatCircle, on: true },
+    { label: "Chat", icon: ChatCircle },
     { label: "All", icon: SquaresFour },
-  ];
+  ].map((tab) => ({ ...tab, on: tab.label === on }));
   return (
     <Glass
       thick
@@ -51,7 +60,13 @@ export function StandInTabBar() {
               tab.on ? "text-accent [font-weight:600]" : "text-text-2",
             )}
           >
-            <Icon icon={tab.icon} small />
+            {dot && tab.label === "Overview" ? (
+              <Badged badge={<Dot kind="accent" />}>
+                <Icon icon={tab.icon} small />
+              </Badged>
+            ) : (
+              <Icon icon={tab.icon} small />
+            )}
             {tab.label}
           </span>
         </Fragment>

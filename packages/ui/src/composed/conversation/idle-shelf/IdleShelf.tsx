@@ -78,7 +78,7 @@ export function GlanceBar({
           : "border-line bg-control hover:bg-control-hover active:bg-control-hover",
         // Its card is open as a sheet: only the outline is left, the content is drawn there.
         lifted &&
-          "[background:transparent]! border-text-3! shadow-none [&>*]:opacity-0",
+          "[background:transparent]! border-line! shadow-none [&>*]:invisible",
         className,
       )}
       {...rest}

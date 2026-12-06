@@ -10,13 +10,17 @@ import {
   Timer,
 } from "@heem/assets/icons";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ReactNode } from "react";
+import { Avatar } from "../../../core/avatar/Avatar";
+import { Bubble, Chat } from "../../../core/bubble/Bubble";
 import { Button } from "../../../core/button/Button";
 import { Chip } from "../../../core/chip/Chip";
 import { Icon } from "../../../core/icon/Icon";
 import { List, Row, RowTime } from "../../../core/row/Row";
 import { StoryGrid } from "../../../core/story/StoryGrid";
 import { Cell, OnBackdrop, Wallpaper } from "../../../core/story/stories";
-import { Backdrop, Surface } from "../../../core/surface/Surface";
+import { Backdrop, Glass, Surface } from "../../../core/surface/Surface";
+import { StandInTabBar } from "../conversation/StandInCard";
 import { inLightAndDark } from "../LightAndDark";
 import {
   NotificationCard,
@@ -264,50 +268,89 @@ export const NeedsAnAnswerAndExpired: Story = {
   ),
 };
 
+// A narrow screen, drawn here only: the top bar and the tab bar are stand-ins.
+function NarrowSlice({
+  title,
+  on,
+  dot,
+  children,
+}: {
+  title: string;
+  on: string;
+  dot?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="relative h-[470px] w-[320px] max-w-full overflow-hidden rounded-lg border border-solid border-line">
+      <div className="px-3 pt-[calc(var(--s-3)+var(--control-h-sm)+var(--s-4)+2px+var(--s-2))]">
+        {children}
+      </div>
+      <Glass className="absolute top-3 right-3 left-3 z-[3] flex h-[calc(var(--s-10)+var(--s-1))] items-center gap-3 px-4">
+        <span className="type-heading flex-1">{title}</span>
+        <Avatar size={32} className="accent-tide" photo name="Alex" />
+      </Glass>
+      <StandInTabBar on={on} dot={dot} />
+    </div>
+  );
+}
+
 export const NarrowForm: Story = {
   decorators: [inLightAndDark],
   parameters: { ownScheme: true },
   name: "Narrow form: a row in the Overview",
   render: () => (
     <OnBackdrop>
-      <div className="w-[296px] max-w-full">
-        <List kind="float">
-          <Row
-            float
-            fresh
-            leading={<Icon icon={Envelope} />}
-            title="New email"
-            description="From Jo: Saturday plans."
-            end={
-              <>
-                <RowTime>now</RowTime>
-                <Chip kind="accent">New</Chip>
-              </>
-            }
-          />
-          <Row
-            float
-            leading={<Icon icon={Timer} />}
-            title="Pasta"
-            description="Ends at 18:40"
-            end={<Button size="small">Pause</Button>}
-          />
-          <Row
-            float
-            leading={<Icon icon={ListChecks} />}
-            title="Shopping list"
-            description="Sam added milk"
-            end={<RowTime>1 h</RowTime>}
-          />
-          <Row
-            float
-            dimmed
-            leading={<Icon icon={ShieldCheck} />}
-            title="Backup"
-            description="Finished without errors"
-            end={<RowTime>9 h</RowTime>}
-          />
-        </List>
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+        <Cell caption="In the Overview">
+          <NarrowSlice title="Overview" on="Overview">
+            <List kind="float">
+              <Row
+                float
+                fresh
+                leading={<Icon icon={Envelope} />}
+                title="New email"
+                description="From Jo: Saturday plans."
+                end={
+                  <>
+                    <RowTime>now</RowTime>
+                    <Chip kind="accent">New</Chip>
+                  </>
+                }
+              />
+              <Row
+                float
+                leading={<Icon icon={Timer} />}
+                title="Pasta"
+                description="Ends at 18:40"
+                end={<Button size="small">Pause</Button>}
+              />
+              <Row
+                float
+                leading={<Icon icon={ListChecks} />}
+                title="Shopping list"
+                description="Sam added milk"
+                end={<RowTime>1 h</RowTime>}
+              />
+              <Row
+                float
+                dimmed
+                leading={<Icon icon={ShieldCheck} />}
+                title="Backup"
+                description="Finished without errors"
+                end={<RowTime>9 h</RowTime>}
+              />
+            </List>
+          </NarrowSlice>
+        </Cell>
+        <Cell caption="In Chat: a dot on the Overview tab">
+          <NarrowSlice title="Chat" on="Chat" dot>
+            <Chat className="px-3">
+              <Bubble side="me">Set a timer for pasta, 8 minutes</Bubble>
+              <Bubble>Done. Eight minutes, ending at 18:40.</Bubble>
+              <Bubble side="me">Thanks</Bubble>
+            </Chat>
+          </NarrowSlice>
+        </Cell>
       </div>
     </OnBackdrop>
   ),

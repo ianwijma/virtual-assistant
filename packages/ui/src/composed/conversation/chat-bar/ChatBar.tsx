@@ -139,7 +139,7 @@ export function ChatBar({
           disabled={!ready}
           onClick={send}
           className={cx(
-            "mb-[calc((1lh-var(--control-h-sm))/2)] grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
+            "my-[calc((1lh-var(--control-h-sm))/2)] grid size-control-sm shrink-0 cursor-pointer place-items-center rounded-full bg-accent text-on-accent",
             "[transition:background-color_var(--t-fast)_var(--ease),color_var(--t-fast)_var(--ease),scale_var(--t-fast)_var(--spring)] active:scale-[.94]",
             "motion-reduce:active:scale-[1] in-[.reduced-motion]:active:scale-[1]",
             "outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent",
