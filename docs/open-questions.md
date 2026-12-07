@@ -194,16 +194,6 @@ the owner.
     easily, and the stored threshold is one minus the slider value.
     (from 2. Next) [wake word]
 
-22. The wake word part keeps a log of false wakes per device, with the
-    causes "nothing said" and "cancelled". The design says a false wake
-    is counted from the summoning log. Does the summoning part feed the
-    wake word's false wake log from its false-wake decision?
-    Suggested answer: yes; summoning reports each false wake to the wake
-    word's log, which counts them per device against the target of less
-    than one a day; the summoning log stays the stored record. This is
-    work for the summoning thread's folder.
-    (from 2. Next) [wake word] [summoning]
-
 ## 1. Now
 
 None at the moment.

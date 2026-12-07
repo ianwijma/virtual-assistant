@@ -127,7 +127,9 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   [assistants](assistants.md).
 - **Every change of state is logged,** with the device, the assistant,
   the person if known, and the reason. A wake that ends in Listening with
-  nothing said is logged as a false wake.
+  nothing said is logged as a false wake, and reported to the
+  [wake word](wake-word.md)'s false wake log, which counts false wakes
+  per device against the target of less than one a day.
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
@@ -216,11 +218,3 @@ A shortcut also mutes the microphone for the assistant.
   household devices are managed by admins. Personal devices now close
   too, and the text does not say who sets their time. For now a personal
   device uses the same time as a household device.
-- The [wake word](wake-word.md) part keeps a log of false wakes per
-  device, with the causes "nothing said" and "cancelled". The design
-  says a false wake is counted from the summoning log. Does the summoning
-  part feed the wake word's false wake log from its false-wake decision?
-  Suggested answer: yes; summoning reports each false wake to the wake
-  word's log, which counts them per device against the target of less
-  than one a day; the summoning log stays the stored record. This is
-  work for the summoning thread's folder.

@@ -106,8 +106,11 @@ The keyword detector planned for later does not use this training.
 
 ## Measuring wakes
 
-- A false wake is counted from the [summoning](summoning.md) log: a wake
-  after which nothing was said, or which the person cancelled.
+- A false wake is a wake after which nothing was said, or which the
+  person cancelled. [Summoning](summoning.md) reports each one to the
+  wake word's false wake log, which counts them per device, with the
+  causes "nothing said" and "cancelled". The summoning log stays the
+  stored record.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
@@ -130,11 +133,3 @@ The keyword detector planned for later does not use this training.
   value?
   Suggested answer: the slider shows sensitivity, so higher wakes more
   easily, and the stored threshold is one minus the slider value.
-- The wake word part keeps a log of false wakes per device, with the
-  causes "nothing said" and "cancelled". The design says a false wake is
-  counted from the [summoning](summoning.md) log. Does the summoning part
-  feed the wake word's false wake log from its false-wake decision?
-  Suggested answer: yes; summoning reports each false wake to the wake
-  word's log, which counts them per device against the target of less
-  than one a day; the summoning log stays the stored record. This is
-  work for the summoning thread's folder.
