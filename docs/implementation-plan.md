@@ -197,8 +197,8 @@ merged.
   their stores. All six land before the release. Voices kept, Assistant
   voice and character, and Voice parts wired with their stores come
   before M2. Request timelines kept comes before Admin pages: logs. Device
-  store comes before Lists, Shared screens: lists and timers, and the
-  A2UI renderer. Sign-in codes kept comes before Admin pages: people and
+  store comes before Lists, Shared screens: lists and timers, the A2UI
+  renderer, Launcher and Clipboard. Sign-in codes kept comes before Admin pages: people and
   devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).
 - **M2, the joined voice path:** one thread runs the real voice, figure

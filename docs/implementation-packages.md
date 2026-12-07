@@ -581,7 +581,7 @@ A building thread.
 
 - The figure follows the state, the tag events and the speech.
 - Expressions, gestures and where it looks.
-- The character and figure of an assistant are stored with it in the database (from Assistant voice and character); the figure files are kept in the data folder.
+- The character and figure of an assistant are stored with it in the database (from Assistant voice and character); the figure files are kept in the data folder. Built against a fake until Assistant voice and character is merged.
 
 Owns: `crates/figure/src/drive`, `packages/figure-view/src/drive`.
 
@@ -898,7 +898,7 @@ A building thread.
 - The two offline ways to sign in: a code from a device that is already
   signed in, and a code an admin issues. This includes the small server
   part they need, such as `devices.invite_list`.
-- Every sign-in code, also an admin-issued one, is stored in a database table until it is used or runs out (suggested: `sign_in_codes`, from Sign-in codes kept).
+- Every sign-in code, also an admin-issued one, is stored in a database table until it is used or runs out (suggested: `sign_in_codes`, from Sign-in codes kept). Admin-issued codes are written through the code module of Sign-in codes kept (`apps/server/src/pairing/codes.rs`), which that package owns; a change to the module goes in a small pull request of its own.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
@@ -915,7 +915,7 @@ A building thread.
 - Assistants: their identity, brain and abilities, and which modules each has.
 - The AI providers page, with the two risks of a Claude subscription.
 - The Speech page: provider, language, voice, the sensitivity of the wake word, and a test of each.
-- The server part stores what these pages change: wake phrases, voice and character on the assistant (Assistant voice and character), and speech settings through Settings.
+- The server part stores what these pages change: wake phrases, voice and character on the assistant (Assistant voice and character), and speech settings through Settings. Built against a fake until Assistant voice and character is merged.
 
 Owns: `apps/web-admin/src/pages/assistants`, `apps/web-admin/src/pages/ai`, `apps/web-admin/src/pages/speech`.
 
