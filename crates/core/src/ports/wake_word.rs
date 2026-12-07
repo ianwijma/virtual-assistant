@@ -31,7 +31,7 @@ pub struct WakeDetection {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 pub trait WakeWord: SendOutsideWasm + SyncOutsideWasm {
-    /// Watch audio for the phrases. Gives a detection each time one is heard above `sensitivity`.
+    /// Watch audio for the phrases. Gives a detection when one is heard above `sensitivity`, at most once per assistant per turn of speech.
     async fn watch(
         &self,
         phrases: Vec<WakePhrase>,
