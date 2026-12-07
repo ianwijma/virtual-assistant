@@ -14,4 +14,6 @@ pub use directory::{Directory, MemoryDirectory};
 pub use hub::{NewNotification, NotificationError, NotificationHub, Outgoing, OutgoingMessage};
 pub use port::{NotificationSender, SendRequest, SendTarget};
 pub use routing::{RoutingRule, RuleTarget, RuleWhat, RuleWhen, route};
-pub use schedule::{LocalTime, Weekday, WeeklySchedule, WeeklyWindow};
+pub use schedule::{
+    FixedOffsetCalendar, LocalCalendar, LocalTime, Weekday, WeeklySchedule, WeeklyWindow,
+};

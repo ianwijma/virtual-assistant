@@ -14,6 +14,10 @@ pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
     fn phone_of(&self, person: &PersonId) -> Option<DeviceId>;
     /// The admins of the household.
     fn admins(&self) -> Vec<PersonId>;
+    /// Every device that belongs to a person.
+    fn devices_of(&self, person: &PersonId) -> Vec<DeviceId>;
+    /// Every person of the household.
+    fn people(&self) -> Vec<PersonId>;
     /// The person with this id or name, ignoring case.
     fn find_person(&self, name_or_id: &str) -> Option<PersonId>;
     /// The device with this id or name, ignoring case.
@@ -101,6 +105,18 @@ impl Directory for MemoryDirectory {
             .filter(|entry| entry.is_admin)
             .map(|entry| entry.id.clone())
             .collect()
+    }
+
+    fn devices_of(&self, person: &PersonId) -> Vec<DeviceId> {
+        self.devices
+            .iter()
+            .filter(|entry| entry.owner.as_ref() == Some(person))
+            .map(|entry| entry.id.clone())
+            .collect()
+    }
+
+    fn people(&self) -> Vec<PersonId> {
+        self.people.iter().map(|entry| entry.id.clone()).collect()
     }
 
     fn find_person(&self, name_or_id: &str) -> Option<PersonId> {

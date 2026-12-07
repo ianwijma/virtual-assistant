@@ -1,7 +1,12 @@
 //! Weekly schedules, for quiet hours and routing rules.
 //!
 //! The core has no time zone. The caller turns a timestamp into the
-//! household's local time ([`LocalTime`]) and hands that in.
+//! household's local time ([`LocalTime`]) and hands that in, through a
+//! [`LocalCalendar`] where it also needs calendar days.
+
+use heem_protocol::ids::Timestamp;
+
+use crate::ports::{SendOutsideWasm, SyncOutsideWasm};
 
 /// A day of the week.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -44,6 +49,62 @@ pub struct LocalTime {
     pub weekday: Weekday,
     /// Minutes since local midnight, 0 to 1439.
     pub minute_of_day: u16,
+}
+
+/// The household's calendar: how a timestamp reads on the wall, and where the
+/// next local day starts. The core has no time zone, so the caller supplies it.
+pub trait LocalCalendar: SendOutsideWasm + SyncOutsideWasm {
+    /// The local weekday and minute of a moment.
+    fn local_time(&self, at: Timestamp) -> LocalTime;
+    /// The next local calendar day after `after`, at the wall-clock minute
+    /// `minute_of_day`, with seconds 00.
+    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp;
+}
+
+/// A [`LocalCalendar`] with a fixed offset from UTC and no daylight saving time.
+///
+/// The real household time zone comes with the Settings wiring.
+#[derive(Clone, Copy, Debug)]
+pub struct FixedOffsetCalendar {
+    /// Minutes east of UTC.
+    pub offset_minutes: i32,
+}
+
+const DAY_MS: i64 = 86_400_000;
+const MINUTE_MS: i64 = 60_000;
+
+impl FixedOffsetCalendar {
+    fn local_ms(&self, at: Timestamp) -> i64 {
+        at.0 + i64::from(self.offset_minutes) * MINUTE_MS
+    }
+}
+
+impl LocalCalendar for FixedOffsetCalendar {
+    fn local_time(&self, at: Timestamp) -> LocalTime {
+        let local = self.local_ms(at);
+        // 1 January 1970 was a Thursday.
+        let weekday = match (local.div_euclid(DAY_MS) + 3).rem_euclid(7) {
+            0 => Weekday::Monday,
+            1 => Weekday::Tuesday,
+            2 => Weekday::Wednesday,
+            3 => Weekday::Thursday,
+            4 => Weekday::Friday,
+            5 => Weekday::Saturday,
+            _ => Weekday::Sunday,
+        };
+        LocalTime {
+            weekday,
+            minute_of_day: (local.rem_euclid(DAY_MS) / MINUTE_MS) as u16,
+        }
+    }
+
+    fn next_day_at(&self, after: Timestamp, minute_of_day: u16) -> Timestamp {
+        let next_midnight = (self.local_ms(after).div_euclid(DAY_MS) + 1) * DAY_MS;
+        Timestamp(
+            next_midnight + i64::from(minute_of_day) * MINUTE_MS
+                - i64::from(self.offset_minutes) * MINUTE_MS,
+        )
+    }
 }
 
 /// A span of the day, on some days of the week.

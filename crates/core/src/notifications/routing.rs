@@ -118,6 +118,30 @@ fn route_to_person(
         .collect()
 }
 
+/// The people, other than the owner, that the matching rules hand a notification to.
+pub fn people_handed_to(
+    notification: &Notification,
+    rules: &[RoutingRule],
+    at: LocalTime,
+) -> Vec<PersonId> {
+    let owner = match &notification.owner {
+        NotificationOwner::Person { person } => Some(person),
+        NotificationOwner::Household => None,
+    };
+    let mut people: Vec<PersonId> = Vec::new();
+    for rule in rules.iter().filter(|rule| rule.applies(notification, at)) {
+        for target in &rule.targets {
+            if let RuleTarget::Person(person) = target
+                && Some(person) != owner
+                && !people.contains(person)
+            {
+                people.push(person.clone());
+            }
+        }
+    }
+    people
+}
+
 /// The devices a notification goes to, each with how it arrives.
 ///
 /// Every matching rule adds its targets. A device named twice keeps the first

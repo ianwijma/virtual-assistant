@@ -2,8 +2,15 @@
 //!
 //! One hub lives in the server, in memory. It never sends anything itself.
 //! Each method returns the messages to send ([`Outgoing`]), only for devices
-//! that are connected. A message for an offline device is queued, and
-//! returned by [`NotificationHub::device_connected`].
+//! that are connected. The caller must send them in the order returned, and
+//! must keep the hub locked until it has, so that the order devices see is the
+//! order the hub decided.
+//!
+//! A delivery that waits (quiet hours, a snooze, a device that is offline) is
+//! only a record of which notification goes to which device. The message is
+//! built from the notification as it is at the moment it is sent, so a late
+//! delivery never shows old state. [`NotificationHub::device_connected`]
+//! returns what was waiting for a device.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -16,8 +23,8 @@ use heem_protocol::notifications::{
 };
 
 use super::directory::Directory;
-use super::routing::{RoutingRule, route};
-use super::schedule::{LocalTime, WeeklySchedule};
+use super::routing::{RoutingRule, people_handed_to, route};
+use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 
 /// One message for one device.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,17 +46,6 @@ pub enum OutgoingMessage {
     Removed(NotificationRemoved),
     /// A request to the notification's source device.
     SourceAction(SourceActionRequested),
-}
-
-impl OutgoingMessage {
-    fn notification_id(&self) -> &NotificationId {
-        match self {
-            OutgoingMessage::Delivered(message) => &message.notification.notification_id,
-            OutgoingMessage::Changed(message) => &message.notification.notification_id,
-            OutgoingMessage::Removed(message) => &message.notification_id,
-            OutgoingMessage::SourceAction(message) => &message.notification_id,
-        }
-    }
 }
 
 /// Why a person's action was refused.
@@ -102,12 +98,39 @@ pub struct NewNotification {
 struct Stored {
     notification: Notification,
     delivered_to: BTreeSet<DeviceId>,
+    /// People a rule handed it to. They may open it, to mark it seen.
+    reached_people: BTreeSet<PersonId>,
 }
 
-struct Held {
+/// A notification that is to reach a device, once it may.
+#[derive(Clone)]
+struct Delivery {
     notification_id: NotificationId,
     device: DeviceId,
     arrival: Arrival,
+}
+
+/// What waits for a device that is offline. Built into messages on connect.
+enum Queued {
+    Delivered {
+        notification_id: NotificationId,
+        arrival: Arrival,
+    },
+    Changed(NotificationId),
+    Removed(NotificationId),
+    SourceAction(SourceActionRequested),
+}
+
+impl Queued {
+    fn notification_id(&self) -> &NotificationId {
+        match self {
+            Queued::Delivered {
+                notification_id, ..
+            } => notification_id,
+            Queued::Changed(id) | Queued::Removed(id) => id,
+            Queued::SourceAction(action) => &action.notification_id,
+        }
+    }
 }
 
 /// The state machine behind every notification.
@@ -116,8 +139,8 @@ pub struct NotificationHub {
     next_id: Box<dyn FnMut() -> String + Send>,
     notifications: BTreeMap<NotificationId, Stored>,
     connected: BTreeSet<DeviceId>,
-    queues: BTreeMap<DeviceId, Vec<OutgoingMessage>>,
-    held: Vec<Held>,
+    queues: BTreeMap<DeviceId, Vec<Queued>>,
+    held: Vec<Delivery>,
     rules: Vec<RoutingRule>,
     person_quiet: BTreeMap<PersonId, WeeklySchedule>,
     device_quiet: BTreeMap<DeviceId, WeeklySchedule>,
@@ -127,16 +150,6 @@ pub struct NotificationHub {
 
 /// The morning time of a person who has not set one: 08:00.
 const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
-
-/// The moment of the next morning, for "snooze until tomorrow morning".
-///
-/// That is the next calendar day at `morning_minute`, local time. It works in
-/// whole minutes (`at` has no seconds, so the seconds into the minute are
-/// ignored), and daylight saving time is not handled: a day is always 24 hours.
-fn tomorrow_morning(now: Timestamp, at: LocalTime, morning_minute: u16) -> Timestamp {
-    let minutes = i64::from(1440 - at.minute_of_day) + i64::from(morning_minute);
-    Timestamp(now.0 + minutes * 60_000)
-}
 
 impl NotificationHub {
     /// A hub with no notifications. `next_id` makes the id of each new one.
@@ -192,6 +205,10 @@ impl NotificationHub {
             .map(|origin| origin.device.clone());
         let id = self.create(new, now);
         let notification = self.notifications[&id].notification.clone();
+        let handed_to = people_handed_to(&notification, &self.rules, at);
+        if let Some(stored) = self.notifications.get_mut(&id) {
+            stored.reached_people.extend(handed_to);
+        }
         let routes = route(&notification, &self.rules, self.directory.as_ref(), at);
         let mut out = Vec::new();
         for (device, arrival) in routes {
@@ -200,9 +217,12 @@ impl NotificationHub {
                 continue;
             }
             self.deliver(
-                &id,
-                device,
-                arrival_override.unwrap_or(arrival),
+                Delivery {
+                    notification_id: id.clone(),
+                    device,
+                    arrival: arrival_override.unwrap_or(arrival),
+                },
+                now,
                 at,
                 &mut out,
             );
@@ -222,7 +242,16 @@ impl NotificationHub {
         self.latest_now = now;
         let id = self.create(new, now);
         let mut out = Vec::new();
-        self.deliver(&id, device, arrival, at, &mut out);
+        self.deliver(
+            Delivery {
+                notification_id: id.clone(),
+                device,
+                arrival,
+            },
+            now,
+            at,
+            &mut out,
+        );
         (id, out)
     }
 
@@ -258,8 +287,9 @@ impl NotificationHub {
     /// Do what a person asked with a notification.
     ///
     /// `person` is who is signed in on `device`, if anyone. A notification of
-    /// the household may be acted on by anyone, a personal one only by its owner.
-    /// `at` is the local time of `now`, for a snooze until tomorrow morning.
+    /// the household may be acted on by anyone, a personal one only by its
+    /// owner. The one exception: a person a rule handed it to may open it.
+    /// `calendar` finds the end of a snooze until tomorrow morning.
     pub fn act(
         &mut self,
         _device: &DeviceId,
@@ -267,16 +297,20 @@ impl NotificationHub {
         id: &NotificationId,
         action: NotificationAction,
         now: Timestamp,
-        at: LocalTime,
+        calendar: &dyn LocalCalendar,
     ) -> Result<Vec<Outgoing>, NotificationError> {
         self.latest_now = now;
         let stored = self
             .notifications
             .get(id)
             .ok_or(NotificationError::NotFound)?;
+        let opens = matches!(action, NotificationAction::Open);
         let allowed = match &stored.notification.owner {
             NotificationOwner::Household => true,
-            NotificationOwner::Person { person: owner } => person == Some(owner),
+            NotificationOwner::Person { person: owner } => {
+                person == Some(owner)
+                    || (opens && person.is_some_and(|who| stored.reached_people.contains(who)))
+            }
         };
         if !allowed {
             return Err(NotificationError::NotAllowed);
@@ -316,7 +350,7 @@ impl NotificationHub {
                         .and_then(|person| self.morning_minutes.get(person))
                         .copied()
                         .unwrap_or(DEFAULT_MORNING_MINUTE);
-                    tomorrow_morning(now, at, morning)
+                    calendar.next_day_at(now, morning)
                 });
                 self.edit(id, |n| n.snoozed_until = Some(until));
             }
@@ -352,35 +386,56 @@ impl NotificationHub {
             });
             self.notify_changed(&id, &mut out);
         }
-        for held in std::mem::take(&mut self.held) {
-            let owner = self
-                .notifications
-                .get(&held.notification_id)
-                .map(|stored| stored.notification.owner.clone());
-            match owner {
-                None => {}
-                Some(owner) if self.hold_back(&held.device, &owner, at) => self.held.push(held),
-                Some(_) => {
-                    self.send_delivered(&held.notification_id, held.device, held.arrival, &mut out)
-                }
-            }
+        for delivery in std::mem::take(&mut self.held) {
+            self.deliver(delivery, now, at, &mut out);
         }
         out
     }
 
     /// A device connected. Returns what was waiting for it.
-    pub fn device_connected(&mut self, device: &DeviceId) -> Vec<Outgoing> {
+    ///
+    /// A queued delivery that may not be sent yet (quiet hours, a snooze) goes
+    /// back to being held.
+    pub fn device_connected(
+        &mut self,
+        device: &DeviceId,
+        now: Timestamp,
+        at: LocalTime,
+    ) -> Vec<Outgoing> {
+        self.latest_now = now;
         self.connected.insert(device.clone());
         let mut out = Vec::new();
         let mut sent_to_source = Vec::new();
-        for message in self.queues.remove(device).unwrap_or_default() {
-            if let OutgoingMessage::SourceAction(action) = &message {
-                sent_to_source.push(action.notification_id.clone());
+        for queued in self.queues.remove(device).unwrap_or_default() {
+            match queued {
+                Queued::Delivered {
+                    notification_id,
+                    arrival,
+                } => self.deliver(
+                    Delivery {
+                        notification_id,
+                        device: device.clone(),
+                        arrival,
+                    },
+                    now,
+                    at,
+                    &mut out,
+                ),
+                Queued::Changed(id) => self.emit_changed(&id, device, &mut out),
+                Queued::Removed(id) => out.push(Outgoing {
+                    device: device.clone(),
+                    message: OutgoingMessage::Removed(NotificationRemoved {
+                        notification_id: id,
+                    }),
+                }),
+                Queued::SourceAction(action) => {
+                    sent_to_source.push(action.notification_id.clone());
+                    out.push(Outgoing {
+                        device: device.clone(),
+                        message: OutgoingMessage::SourceAction(action),
+                    });
+                }
             }
-            out.push(Outgoing {
-                device: device.clone(),
-                message,
-            });
         }
         for id in sent_to_source {
             let waiting = self
@@ -407,11 +462,17 @@ impl NotificationHub {
             .map(|stored| &stored.notification)
     }
 
-    /// The notifications of an owner, for the list.
+    /// The notifications of an owner, for the list `viewer` sees.
     ///
-    /// Ordered by section, then those that need an answer, then newest first.
-    /// Snoozed ones are left out until their time has come.
-    pub fn list_for(&self, owner: &NotificationOwner) -> Vec<Notification> {
+    /// Ordered by section, then those the viewer has not seen yet, then those
+    /// that need an answer, then newest first. Snoozed ones are left out until
+    /// their time has come.
+    pub fn list_for(
+        &self,
+        owner: &NotificationOwner,
+        viewer: Option<&PersonId>,
+    ) -> Vec<Notification> {
+        let unseen = |n: &Notification| viewer.is_some_and(|viewer| !n.seen_by.contains(viewer));
         let mut list: Vec<Notification> = self
             .notifications
             .values()
@@ -423,6 +484,7 @@ impl NotificationHub {
         list.sort_by(|a, b| {
             a.section
                 .cmp(&b.section)
+                .then(unseen(b).cmp(&unseen(a)))
                 .then(b.needs_answer.cmp(&a.needs_answer))
                 .then(b.arrived_at.cmp(&a.arrived_at))
         });
@@ -469,6 +531,7 @@ impl NotificationHub {
             Stored {
                 notification,
                 delivered_to: BTreeSet::new(),
+                reached_people: BTreeSet::new(),
             },
         );
         id
@@ -490,88 +553,166 @@ impl NotificationHub {
         }
     }
 
-    /// The copy of a notification a device may see. A household device only
-    /// learns who a personal notification is for.
-    fn copy_for(&self, mut notification: Notification, device: &DeviceId) -> (Notification, bool) {
-        let owner_only = matches!(notification.owner, NotificationOwner::Person { .. })
-            && self.directory.is_household_device(device);
+    /// The copy of a notification a device may see, and whether it is the
+    /// owner-only copy. A household device only learns who a personal
+    /// notification is for, and not at all that a personal approval exists.
+    fn copy_for(
+        &self,
+        notification: &Notification,
+        device: &DeviceId,
+    ) -> Option<(Notification, bool)> {
+        let mut notification = notification.clone();
+        let personal = matches!(notification.owner, NotificationOwner::Person { .. });
+        let owner_only = personal && self.directory.is_household_device(device);
         if owner_only {
+            if notification.kind == NotificationKind::Approval {
+                return None;
+            }
             notification.title.clear();
             notification.body.clear();
+            notification.answer_text = None;
+            notification.forwarded_from = None;
+            notification.seen_by.clear();
         }
-        (notification, owner_only)
+        Some((notification, owner_only))
     }
 
+    /// Send a delivery now, or keep it until it may be sent.
+    ///
+    /// The message is built from the notification as it is now. A delivery for
+    /// a notification that is gone or settled is dropped, one for a snoozed
+    /// notification or in quiet hours is held.
     fn deliver(
         &mut self,
-        id: &NotificationId,
-        device: DeviceId,
-        arrival: Arrival,
+        delivery: Delivery,
+        now: Timestamp,
         at: LocalTime,
         out: &mut Vec<Outgoing>,
     ) {
-        let Some(stored) = self.notifications.get(id) else {
+        let Some(stored) = self.notifications.get(&delivery.notification_id) else {
             return;
         };
-        if self.hold_back(&device, &stored.notification.owner, at) {
-            self.held.push(Held {
-                notification_id: id.clone(),
-                device,
-                arrival,
-            });
+        let notification = &stored.notification;
+        if notification.section == Section::Settled
+            || self.copy_for(notification, &delivery.device).is_none()
+        {
+            return;
+        }
+        let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
+        if snoozed || self.hold_back(&delivery.device, &notification.owner, at) {
+            self.held.push(delivery);
+            return;
+        }
+        if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
+            stored.delivered_to.insert(delivery.device.clone());
+        }
+        if self.connected.contains(&delivery.device) {
+            if let Some(message) = self.delivered_message(&delivery) {
+                out.push(Outgoing {
+                    device: delivery.device,
+                    message,
+                });
+            }
         } else {
-            self.send_delivered(id, device, arrival, out);
+            self.queues
+                .entry(delivery.device)
+                .or_default()
+                .push(Queued::Delivered {
+                    notification_id: delivery.notification_id,
+                    arrival: delivery.arrival,
+                });
         }
     }
 
-    fn send_delivered(
-        &mut self,
-        id: &NotificationId,
-        device: DeviceId,
-        arrival: Arrival,
-        out: &mut Vec<Outgoing>,
-    ) {
-        let Some(stored) = self.notifications.get_mut(id) else {
-            return;
-        };
-        stored.delivered_to.insert(device.clone());
-        let notification = stored.notification.clone();
-        let (notification, owner_only) = self.copy_for(notification, &device);
-        let message = OutgoingMessage::Delivered(NotificationDelivered {
+    fn delivered_message(&self, delivery: &Delivery) -> Option<OutgoingMessage> {
+        let stored = self.notifications.get(&delivery.notification_id)?;
+        let (notification, owner_only) = self.copy_for(&stored.notification, &delivery.device)?;
+        Some(OutgoingMessage::Delivered(NotificationDelivered {
             notification,
-            arrival,
+            arrival: delivery.arrival,
             owner_only,
-        });
-        self.emit(device, message, out);
+        }))
     }
 
-    /// Send Changed to every device that has it, and to the device it came from.
-    fn notify_changed(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) {
-        let Some(stored) = self.notifications.get(id) else {
-            return;
-        };
+    /// The devices a change to a notification must reach: the ones it was
+    /// delivered to, the one it came from, every personal device of the people
+    /// whose inbox it is in (its owner, or everyone for a household one), and
+    /// the devices of the people a rule handed it to.
+    fn change_targets(&self, stored: &Stored) -> BTreeSet<DeviceId> {
         let mut devices = stored.delivered_to.clone();
         if let Some(origin) = &stored.notification.forwarded_from {
             devices.insert(origin.device.clone());
         }
-        let notification = stored.notification.clone();
-        for device in devices {
-            let (notification, _) = self.copy_for(notification.clone(), &device);
-            let message = OutgoingMessage::Changed(NotificationChanged { notification });
-            self.emit(device, message, out);
+        let people: Vec<PersonId> = match &stored.notification.owner {
+            NotificationOwner::Person { person } => vec![person.clone()],
+            NotificationOwner::Household => self.directory.people(),
+        };
+        for person in people.iter().chain(&stored.reached_people) {
+            devices.extend(self.directory.devices_of(person));
+        }
+        devices
+    }
+
+    /// Send Changed to every device that must know.
+    fn notify_changed(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) {
+        let Some(stored) = self.notifications.get(id) else {
+            return;
+        };
+        for device in self.change_targets(stored) {
+            self.emit_changed(id, &device, out);
+        }
+    }
+
+    /// Changed for one device, built from the notification as it is now.
+    /// Queued once per notification when the device is offline.
+    fn emit_changed(&mut self, id: &NotificationId, device: &DeviceId, out: &mut Vec<Outgoing>) {
+        let Some(stored) = self.notifications.get(id) else {
+            return;
+        };
+        let Some((notification, _)) = self.copy_for(&stored.notification, device) else {
+            return;
+        };
+        if self.connected.contains(device) {
+            out.push(Outgoing {
+                device: device.clone(),
+                message: OutgoingMessage::Changed(NotificationChanged { notification }),
+            });
+            return;
+        }
+        let queue = self.queues.entry(device.clone()).or_default();
+        // A queued delivery is built from the current state, and so is a queued change.
+        let covered = queue.iter().any(|queued| {
+            matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
+                && queued.notification_id() == id
+        });
+        if !covered {
+            queue.push(Queued::Changed(id.clone()));
         }
     }
 
     fn remove(&mut self, id: &NotificationId, out: &mut Vec<Outgoing>) {
-        let Some(stored) = self.notifications.remove(id) else {
+        let Some(stored) = self.notifications.get(id) else {
             return;
         };
+        let targets = self.change_targets(stored);
+        self.notifications.remove(id);
         self.held.retain(|held| &held.notification_id != id);
-        for device in stored.delivered_to {
-            let message = OutgoingMessage::Removed(NotificationRemoved {
-                notification_id: id.clone(),
-            });
-            self.emit(device, message, out);
+        for device in targets {
+            if self.connected.contains(&device) {
+                out.push(Outgoing {
+                    device,
+                    message: OutgoingMessage::Removed(NotificationRemoved {
+                        notification_id: id.clone(),
+                    }),
+                });
+            } else {
+                let queue = self.queues.entry(device).or_default();
+                queue.retain(|queued| {
+                    !(matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
+                        && queued.notification_id() == id)
+                });
+                queue.push(Queued::Removed(id.clone()));
+            }
         }
     }
 
@@ -588,40 +729,24 @@ impl NotificationHub {
         else {
             return;
         };
-        if !self.connected.contains(&origin.device) {
-            self.edit(id, |n| n.waiting_for_source = true);
-        }
-        let message = OutgoingMessage::SourceAction(SourceActionRequested {
+        let action = SourceActionRequested {
             notification_id: id.clone(),
             application: origin.application,
             source_key: origin.source_key,
             request,
-        });
-        self.emit(origin.device, message, out);
-    }
-
-    /// Hand a message out when the device is connected, queue it when not.
-    /// A queued message makes older queued copies of the same notification stale.
-    fn emit(&mut self, device: DeviceId, message: OutgoingMessage, out: &mut Vec<Outgoing>) {
-        if self.connected.contains(&device) {
-            out.push(Outgoing { device, message });
-            return;
+        };
+        if self.connected.contains(&origin.device) {
+            out.push(Outgoing {
+                device: origin.device,
+                message: OutgoingMessage::SourceAction(action),
+            });
+        } else {
+            self.edit(id, |n| n.waiting_for_source = true);
+            self.queues
+                .entry(origin.device)
+                .or_default()
+                .push(Queued::SourceAction(action));
         }
-        let queue = self.queues.entry(device).or_default();
-        match &message {
-            OutgoingMessage::Changed(_) => queue.retain(|queued| {
-                !(matches!(queued, OutgoingMessage::Changed(_))
-                    && queued.notification_id() == message.notification_id())
-            }),
-            OutgoingMessage::Removed(_) => queue.retain(|queued| {
-                !(matches!(
-                    queued,
-                    OutgoingMessage::Changed(_) | OutgoingMessage::Delivered(_)
-                ) && queued.notification_id() == message.notification_id())
-            }),
-            _ => {}
-        }
-        queue.push(message);
     }
 }
 
@@ -630,7 +755,7 @@ mod tests {
     use super::*;
     use crate::notifications::directory::MemoryDirectory;
     use crate::notifications::routing::{RuleTarget, RuleWhat, RuleWhen};
-    use crate::notifications::schedule::{Weekday, WeeklyWindow};
+    use crate::notifications::schedule::{FixedOffsetCalendar, Weekday, WeeklyWindow};
 
     fn person(name: &str) -> PersonId {
         PersonId(name.to_owned())
@@ -645,6 +770,10 @@ mod tests {
             weekday,
             minute_of_day: hour * 60,
         }
+    }
+
+    fn calendar() -> FixedOffsetCalendar {
+        FixedOffsetCalendar { offset_minutes: 0 }
     }
 
     fn hub() -> NotificationHub {
@@ -668,7 +797,7 @@ mod tests {
             }),
         );
         for name in ["ian-phone", "ian-desktop", "tablet"] {
-            hub.device_connected(&device(name));
+            hub.device_connected(&device(name), Timestamp(0), at(Weekday::Monday, 12));
         }
         hub
     }
@@ -703,6 +832,16 @@ mod tests {
                 .map(|name| RuleTarget::Device(device(name)))
                 .collect(),
             arrival,
+        }
+    }
+
+    fn quiet_at_night() -> WeeklySchedule {
+        WeeklySchedule {
+            windows: vec![WeeklyWindow {
+                weekdays: vec![Weekday::Monday],
+                start_minute: 22 * 60,
+                end_minute: 7 * 60,
+            }],
         }
     }
 
@@ -796,36 +935,28 @@ mod tests {
         hub.set_person_morning(person("ian"), 7 * 60);
         let monday_night = at(Weekday::Monday, 22);
         let (id, _) = hub.post(new_notification(ian(), "email"), Timestamp(1), monday_night);
-        let now = Timestamp(1_000_000);
+        // 16:40:40 UTC on the first day. The seconds must not reach the deadline.
+        let now = Timestamp(1_000_000 + 40_000);
         hub.act(
             &device("ian-phone"),
             Some(&person("ian")),
             &id,
             NotificationAction::Snooze { until: None },
             now,
-            monday_night,
+            &calendar(),
         )
         .unwrap();
-        let nine_hours = 9 * 60 * 60 * 1000;
+        let next_morning = (24 + 7) * 60 * 60 * 1000;
         assert_eq!(
             hub.notification(&id).unwrap().snoozed_until,
-            Some(Timestamp(now.0 + nine_hours))
+            Some(Timestamp(next_morning))
         );
     }
 
     #[test]
     fn quiet_hours_hold_a_delivery_until_they_end() {
         let mut hub = hub();
-        hub.set_device_quiet(
-            device("ian-phone"),
-            WeeklySchedule {
-                windows: vec![WeeklyWindow {
-                    weekdays: vec![Weekday::Monday],
-                    start_minute: 22 * 60,
-                    end_minute: 7 * 60,
-                }],
-            },
-        );
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
         let (_, out) = hub.post(
             new_notification(ian(), "email"),
             Timestamp(1),
@@ -853,7 +984,7 @@ mod tests {
                 section: Section::Settled,
             },
             Timestamp(2),
-            monday,
+            &calendar(),
         )
         .unwrap();
         hub.act(
@@ -864,14 +995,18 @@ mod tests {
                 until: Some(Timestamp(1000)),
             },
             Timestamp(3),
-            monday,
+            &calendar(),
         )
         .unwrap();
-        assert!(hub.list_for(&ian()).is_empty());
+        assert!(hub.list_for(&ian(), Some(&ian_id)).is_empty());
+        // Changed goes to both of Ian's devices.
         let out = hub.tick(Timestamp(1000), monday);
-        assert_eq!(out.len(), 1);
-        assert!(matches!(out[0].message, OutgoingMessage::Changed(_)));
-        let list = hub.list_for(&ian());
+        assert_eq!(out.len(), 2);
+        assert!(
+            out.iter()
+                .all(|o| matches!(o.message, OutgoingMessage::Changed(_)))
+        );
+        let list = hub.list_for(&ian(), Some(&ian_id));
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].section, Section::NeedsAttention);
     }
@@ -879,8 +1014,14 @@ mod tests {
     #[test]
     fn household_device_gets_only_who_it_is_for() {
         let mut hub = hub();
+        let mut forwarded = new_notification(ian(), "assistant");
+        forwarded.forwarded_from = Some(ForwardOrigin {
+            device: device("ian-desktop"),
+            application: "chat".to_owned(),
+            source_key: "k".to_owned(),
+        });
         let (id, out) = hub.post_to_device(
-            new_notification(ian(), "assistant"),
+            forwarded,
             device("tablet"),
             Arrival::Spoken,
             Timestamp(1),
@@ -892,6 +1033,7 @@ mod tests {
         assert!(delivered.owner_only);
         assert!(delivered.notification.title.is_empty());
         assert!(delivered.notification.body.is_empty());
+        assert!(delivered.notification.forwarded_from.is_none());
         assert_eq!(delivered.notification.owner, ian());
         // The stored notification keeps its text.
         assert_eq!(hub.notification(&id).unwrap().title, "Title");
@@ -903,9 +1045,119 @@ mod tests {
                 &id,
                 NotificationAction::Open,
                 Timestamp(2),
-                at(Weekday::Monday, 12)
+                &calendar()
             ),
             Err(NotificationError::NotAllowed)
         );
+        // A reply on the phone does not reach the tablet.
+        let out = hub
+            .act(
+                &device("ian-phone"),
+                Some(&person("ian")),
+                &id,
+                NotificationAction::Reply {
+                    text: "secret".to_owned(),
+                },
+                Timestamp(3),
+                &calendar(),
+            )
+            .unwrap();
+        let changed: Vec<&NotificationChanged> = out
+            .iter()
+            .filter(|o| o.device == device("tablet"))
+            .filter_map(|o| match &o.message {
+                OutgoingMessage::Changed(changed) => Some(changed),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changed.len(), 1);
+        assert!(changed[0].notification.answer_text.is_none());
+        assert!(changed[0].notification.forwarded_from.is_none());
+        assert!(changed[0].notification.seen_by.is_empty());
+
+        // A personal approval is not sent to a household device at all.
+        let mut approval = new_notification(ian(), "assistant");
+        approval.kind = NotificationKind::Approval;
+        let (_, out) = hub.post_to_device(
+            approval,
+            device("tablet"),
+            Arrival::Spoken,
+            Timestamp(4),
+            at(Weekday::Monday, 12),
+        );
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn a_queued_delivery_is_held_when_the_device_reconnects_in_quiet_hours() {
+        let mut hub = hub();
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
+        hub.device_disconnected(&device("ian-phone"));
+        let (_, out) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 21),
+        );
+        assert!(out.is_empty());
+        let out = hub.device_connected(&device("ian-phone"), Timestamp(2), at(Weekday::Monday, 23));
+        assert!(out.is_empty());
+        let out = hub.tick(Timestamp(3), at(Weekday::Tuesday, 8));
+        assert_eq!(out.len(), 1);
+        assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
+    }
+
+    #[test]
+    fn a_held_delivery_waits_while_the_notification_is_snoozed() {
+        let mut hub = hub();
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
+        let (id, _) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 23),
+        );
+        hub.act(
+            &device("ian-desktop"),
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Snooze {
+                until: Some(Timestamp(10_000)),
+            },
+            Timestamp(2),
+            &calendar(),
+        )
+        .unwrap();
+        // Quiet hours are over, but the snooze is not.
+        assert!(
+            hub.tick(Timestamp(5000), at(Weekday::Tuesday, 8))
+                .is_empty()
+        );
+        let out = hub.tick(Timestamp(10_000), at(Weekday::Tuesday, 8));
+        assert!(
+            out.iter()
+                .any(|o| matches!(o.message, OutgoingMessage::Delivered(_)))
+        );
+    }
+
+    #[test]
+    fn a_change_on_one_device_reaches_the_owners_other_devices() {
+        let mut hub = hub();
+        let (id, out) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 12),
+        );
+        assert_eq!(out.len(), 1);
+        let out = hub
+            .act(
+                &device("ian-phone"),
+                Some(&person("ian")),
+                &id,
+                NotificationAction::Open,
+                Timestamp(2),
+                &calendar(),
+            )
+            .unwrap();
+        assert!(out.iter().any(|o| o.device == device("ian-desktop")
+            && matches!(o.message, OutgoingMessage::Changed(_))));
     }
 }
