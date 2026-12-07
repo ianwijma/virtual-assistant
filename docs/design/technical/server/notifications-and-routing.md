@@ -14,6 +14,11 @@ approvals and questions from an assistant. How it looks is in
 
 - Every item lives on the server, per person, or for the household for a
   household item.
+- **Items are stored in database tables, not in memory.** The items, who
+  has seen each, who each reached, its deliveries and what waits for a
+  device are all in tables of their own, so a restart of the server loses
+  nothing. An event in the person's log tells their devices. See
+  [data and sync](data-and-sync.md#the-database).
 - State is shared. What a person does to an item on one device is
   stored on the server, and every other device follows.
 
@@ -148,6 +153,9 @@ approvals and questions from an assistant. How it looks is in
   hold back their notifications everywhere. A device can also be set
   quiet, such as a bedroom tablet at night, whoever the notification is
   for.
+- **A held notification survives a restart.** It waits in its table, and
+  when the quiet hours end it is delivered, also when the server was
+  restarted in between.
 - Routing can follow a schedule. For example: the home-office device
   during work hours, and the phone always.
 - An admin can view and change a person's routing, to help when
@@ -195,6 +203,7 @@ to personal devices.
 
 - Local notifications still appear on the desktop and queue for upload.
 - Server notifications wait on the server until the device reconnects.
+  They wait in a table, so they are still there after a restart.
 
 ## Open questions
 

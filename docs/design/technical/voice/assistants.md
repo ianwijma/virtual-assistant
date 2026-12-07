@@ -49,6 +49,9 @@ device. A household can have several, each a distinct character.
   and part of the model's instructions. A kitchen assistant that talks
   like a well-known chef has that in its text. See
   [harness core](../harness/core.md).
+- **Its wake phrases, voice and character are stored with the
+  assistant** in the database: a table of wake phrases and fields on the
+  assistant's record. They are not household settings.
 - **An assistant can act on another device,** such as "show it on my
   desktop" or "send this to my partner's phone". It may act on the
   speaker's own devices, on household devices and on other people's
@@ -61,6 +64,9 @@ device. A household can have several, each a distinct character.
   recognised. A household device closes the conversation sooner, as set
   out in [summoning](summoning.md), and the next wake word still carries
   on from the memory.
+- **That memory is kept in memory, forgotten on restart.** After a
+  restart of the server the next request starts fresh. The conversation's
+  entries are stored anyway.
 - **The text of a conversation is kept and listed in the chat,** apart
   from what the assistant remembers. A conversation is not deleted by
   default, and a person can always continue an old one: it starts again

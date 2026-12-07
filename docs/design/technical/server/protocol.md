@@ -218,8 +218,8 @@ messages:
 
 Only the first shapes are designed, see [the messages](#the-messages).
 What must be carried follows from the
-design. Approvals travel with Notifications and settings through Sync,
-since they are kept in the logs. Glance bars are a small group of their
+design. Approvals travel with Notifications and settings through Sync.
+They are stored in their own table, and the logs carry their changes. Glance bars are a small group of their
 own.
 
 - **A notification's state.** Its section, whether it needs an answer,

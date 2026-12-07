@@ -476,7 +476,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-30 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work.
+37 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work.
 
 ### Voice loop
 
@@ -581,6 +581,7 @@ A building thread.
 
 - The figure follows the state, the tag events and the speech.
 - Expressions, gestures and where it looks.
+- The character and figure of an assistant are stored with it in the database (from Assistant voice and character); the figure files are kept in the data folder. Built against a fake until Assistant voice and character is merged.
 
 Owns: `crates/figure/src/drive`, `packages/figure-view/src/drive`.
 
@@ -597,6 +598,8 @@ A building thread.
 - The three scopes and which wins.
 - Saving a batch and refusing stale fields.
 - Every change logged, with undo.
+- Every value is stored in the database in tables of its own (suggested: `setting_values` with scope, owner, key, value and version), and each change is also an event in its log. The audit log is a table too (suggested: `setting_changes`: who, when, the key, the old and the new value, and whether it can be undone).
+- Routing rules, quiet hours, morning time, wake sensitivity per device, a tablet's comfort settings, the choice of glance bars and the four areas are settings.
 
 Owns: `crates/core/src/settings`, `apps/server/src/settings`, `apps/server/src/audit`.
 
@@ -613,6 +616,9 @@ A building thread.
 - The item with its sections, seen and snooze.
 - Rules for where and how an item arrives.
 - Quiet hours.
+- Items, seen marks, deliveries and the offline queue are stored in database tables, so they survive a restart; an event in the person's log tells their devices. Held and queued notifications survive a restart: a notification held back by quiet hours is delivered when they end, also when the server restarted in between. Rules and quiet hours are stored by Settings.
+- The open pull request (#137) already stores items in five tables of its own, which is what this asks for. Before it merges: a notification held by quiet hours is in a table, not only in memory, and an event in the person's log tells the devices. Until Settings is merged, rules and quiet hours may come from a fake.
+- The tables allow several answers per notification: answers are rows in a table of their own, keyed by the notification, not a column on the notification. Pull request #137 needs this before it merges.
 - A notification forwarded from a device's own application, and an action on it sent back to its source.
 - The Notifications module: its tools to send a notification or an announcement to a person or a device.
 
@@ -631,6 +637,7 @@ A building thread.
 - The three kinds of approval and questions.
 - Expiry and reminders.
 - A tool that needs an approval ends the turn; the answer starts a new turn.
+- Pending approvals and questions are stored in a database table (suggested: `approvals`) with their expiry and the waiting tool call, so a restart loses none.
 
 Owns: `crates/core/src/approvals`, `apps/server/src/approvals`.
 
@@ -646,6 +653,7 @@ A building thread.
 
 - Timers, alarms and reminders, with repeats.
 - Ringing, and the fallback when a device is away.
+- Timers, alarms and reminders are stored in a database table (suggested: `timers`) with the next time each is due.
 - Its module.
 
 Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers`.
@@ -664,10 +672,11 @@ A building thread.
 - Working while the server is out of reach.
 - Its module.
 - The real list interface behind the tool of S3.
+- Lists and their entries, with the tick memory, are stored in database tables (suggested: `lists` and `list_entries`), and each change is also an event in the owner's log.
 
 Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
 
-Needs: S1 Storage and sync.
+Needs: S1 Storage and sync, Device store.
 
 Done when: An item added through the module's tool shows on a second fake device, and a change made while that device was cut off is kept after it reconnects.
 
@@ -680,6 +689,7 @@ A building thread.
 - Reports with logs attached.
 - Preview and sending to GitHub by an admin.
 - Issues go to `ianwijma/virtual-assistant-feedback`; tests use the token on the development machine.
+- Reports and drafts are stored in a database table (suggested: `feedback_reports`), and the attached logs in another (suggested: `feedback_attachments`).
 - Its module.
 
 Owns: `apps/server/src/feedback`, `crates/modules/src/feedback`.
@@ -739,10 +749,11 @@ A building thread.
 - Search, chips, the list of actions and the action panel.
 - Keys for every action.
 - The chosen form of the glass.
+- How often each action is used is kept on the device, in the device store (Device store).
 
 Owns: `apps/client/src/launcher`.
 
-Needs: S4 Desktop shell, Composed components: tools, the owner's glass choice from First build task.
+Needs: S4 Desktop shell, Composed components: tools, Device store, the owner's glass choice from First build task.
 
 Done when: In the app against the mock, the launcher opens on its key, finds an action and runs it from the keyboard.
 
@@ -770,11 +781,11 @@ A building thread.
 - The A2UI renderer in React, on `@a2ui/react`.
 - The catalog components lists and timers use: timer card, alarm card, checklist, note, and the very long list.
 - The layouts of the lists and timers screens, bundled in the client build, drawn from the device's own data.
-- Keeping a newer layout that the server sends.
+- Keeping a newer layout that the server sends, in the device store (Device store), so it survives a restart.
 
 Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
 
-Needs: S5 Core components, C2 The bridge, Design: the four cards, Design: lists and timers screens.
+Needs: S5 Core components, C2 The bridge, Device store, Design: the four cards, Design: lists and timers screens.
 
 Done when: Against the mock with the bridge cut off, the bundled list and timer layouts draw from local data, and a newer layout from the mock replaces a bundled one.
 
@@ -819,10 +830,11 @@ A building thread.
 - The lists and timers areas, which show the bundled layouts.
 - A single list as one of the four buttons.
 - Working while the server is out of reach, on the desktop client.
+- Offline edits wait in the outbox of the device store (Device store).
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
-Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens.
+Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store.
 
 Done when: On a desktop client cut off from a test server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
 
@@ -886,10 +898,11 @@ A building thread.
 - The two offline ways to sign in: a code from a device that is already
   signed in, and a code an admin issues. This includes the small server
   part they need, such as `devices.invite_list`.
+- Every sign-in code, also an admin-issued one, is stored in a database table until it is used or runs out (suggested: `sign_in_codes`, from Sign-in codes kept). Admin-issued codes are written through the code module of Sign-in codes kept (`apps/server/src/pairing/codes.rs`), which that package owns; a change to the module goes in a small pull request of its own.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
-Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Sign-in codes kept.
 
 Done when: Against the mock, an admin invites a person, opens a device's page, and approves a waiting household device. A person can sign in with a code from a signed-in device or from an admin.
 
@@ -902,6 +915,7 @@ A building thread.
 - Assistants: their identity, brain and abilities, and which modules each has.
 - The AI providers page, with the two risks of a Claude subscription.
 - The Speech page: provider, language, voice, the sensitivity of the wake word, and a test of each.
+- The server part stores what these pages change: wake phrases, voice and character on the assistant (Assistant voice and character), and speech settings through Settings. Built against a fake until Assistant voice and character is merged.
 
 Owns: `apps/web-admin/src/pages/assistants`, `apps/web-admin/src/pages/ai`, `apps/web-admin/src/pages/speech`.
 
@@ -919,10 +933,11 @@ A building thread.
 - The log of summoning decisions, with the reason for each.
 - The log of admin access to other people's data.
 - The audit log of settings changes, with undo.
+- It reads the request timelines from the database (Request timelines kept), the summoning log from `summoning_decisions` and the audit log from Settings. The admin access log is a database table (suggested: `admin_access_entries`) written by the server part of this package.
 
-Owns: `apps/web-admin/src/pages/logs`.
+Owns: `apps/web-admin/src/pages/logs`, `apps/server/src/access_log`.
 
-Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Request timelines kept.
 
 Done when: Against the mock, each log shows and filters, and a change is undone from the audit log.
 
@@ -935,7 +950,7 @@ A building thread.
 - Each person's notification routing, which an admin can view and change.
 - The feedback reports, with the preview of the issue.
 - The wallpaper galleries.
-- The backup overview of the copies made before updates.
+- The backup overview of the copies made before updates, read from the list of database copies of Updates and backups.
 - A page for each other feature of the system: timers, lists, email and clipboard.
 
 Owns: `apps/web-admin/src/pages/features`.
@@ -976,6 +991,105 @@ Done when: Against the mock, a member who is not an admin signs in to the panel,
 
 Design: [web-admin](design/technical/clients/web-admin.md), [identity-and-sharing](design/technical/server/identity-and-sharing.md).
 
+### Voices kept
+
+A building thread. Follow-up to Speaker match: its enrolment stores are in memory and lose everything on a restart.
+
+- The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
+- The wrong-match reports with their wake word snippet, in a table; a snippet is removed with its notice, or after 30 days at the latest.
+- A person deletes their own recordings and voiceprint in one transaction.
+- A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
+
+Owns: `apps/server/src/enrolment` (its stores), a migration folder of its own.
+
+Needs: Speaker match.
+
+Done when: In a test, a voice enrolled, a wrong-match report made and a database that is closed and opened again: the voiceprint still matches, the report is still there, a snippet older than 30 days is gone, and a deleted person's recordings and voiceprint are gone.
+
+Design: [speaker-identification](design/technical/voice/speaker-identification.md).
+
+### Assistant voice and character
+
+A building thread. Follow-up to Wake word and S3 AI and tools: the wake phrases are passed in as arguments and are stored nowhere.
+
+- The wake phrases of an assistant, with their other spellings, stored in a table of their own.
+- The assistant's voice and its character and figure reference stored as fields on its record.
+- The phrases sent to every device from that record.
+- A migration folder of its own. The table and column names are suggestions the thread may change, for example `assistant_wake_phrases`; the owner reviews them in the pull request.
+
+Owns: `apps/server/src/assistants` (its stores), a migration folder of its own.
+
+Needs: S3 AI and tools, Wake word.
+
+Done when: In a test, an assistant saved with two wake phrases, a voice and a character keeps all of them after the database is closed and opened again, and a fake device is sent the phrases.
+
+Design: [assistants](design/technical/voice/assistants.md), [wake-word](design/technical/voice/wake-word.md), [character](design/technical/voice/character.md).
+
+### Request timelines kept
+
+A building thread. Follow-up to Voice loop, whose request timeline is kept in memory (decision 1098).
+
+- Each request timeline, with its steps, written to database tables, so the Admin pages: logs can show it.
+- The last 50 in memory may stay as a cache, or go.
+- A migration folder of its own. The table names are suggestions the thread may change, for example `request_timelines` and `request_timeline_steps`; the owner reviews them in the pull request.
+
+Owns: `apps/server/src/voice` (the timeline store only), a migration folder of its own.
+
+Needs: Voice loop.
+
+Done when: In a test, a request's timeline is read back in full from the database after it is closed and opened again.
+
+Design: [voice](design/technical/voice/README.md).
+
+### Device store
+
+A building thread. Follow-up to Storage and sync and Desktop shell: no device has a store that survives a restart.
+
+- A SQLite `Storage` for the Tauri clients (desktop, and phone and tablet), so the saved copy, the outbox and the read positions survive a restart.
+- A migration folder of its own on the device. The table name is a suggestion the thread may change, for example `stored_values`.
+- The browser keeps its tab storage.
+- What the Launcher and the Clipboard keep on the device is kept in this store.
+
+Owns: `apps/client/src-tauri/src/storage`.
+
+Needs: S1 Storage and sync, S4 Desktop shell.
+
+Done when: In a test, values and an outbox written through the store are read back after the store is closed and opened again, and the sync client catches up from its saved position.
+
+Design: [repository](design/technical/repository.md), [data-and-sync](design/technical/server/data-and-sync.md).
+
+### Sign-in codes kept
+
+A building thread. Follow-up to S2 Server, identity and pairing: its sign-in codes are in memory and are lost on a restart.
+
+- Every emailed sign-in code stored in a database table until it is used or runs out. The same table holds the codes an admin issues, which Admin pages: people and devices adds.
+- The same limits as today: 10 minutes, and the tries allowed.
+- A migration folder of its own. The table name is a suggestion the thread may change, for example `sign_in_codes`; the owner reviews it in the pull request.
+
+Owns: `apps/server/src/pairing/codes.rs`, a migration folder of its own.
+
+Needs: S2 Server, identity and pairing.
+
+Done when: In a test, a code made, then the database closed and opened again, still signs in once, and a used code and a code past its time do not.
+
+Design: [identity-and-sharing](design/technical/server/identity-and-sharing.md#signing-in), [pairing](design/technical/server/pairing.md).
+
+### Voice parts wired with their stores
+
+A building thread. Follow-up to Summoning, Wake word and Speaker match: the running server builds none of them yet, and the one table of the summoning log is never written.
+
+- The summoner built in the running server with the summoning log in its table, the stores of Voices kept, and the wake sensitivity from settings (a fake until Settings is merged).
+- The false wake count worked out from the summoning log, as a query in the summoning module.
+- A small wiring pull request, since the server's start-up is owned by S2.
+
+Owns: `apps/server/src/bootstrap` (the voice wiring only), `apps/server/src/summoning` (the false wake query only).
+
+Needs: Voices kept, Summoning, Wake word, Speaker match.
+
+Done when: In a test, the server started on a new database writes a summoning decision into its table, and an enrolled voice is still known after the server is started again.
+
+Design: [summoning](design/technical/voice/summoning.md), [speaker-identification](design/technical/voice/speaker-identification.md).
+
 ### M2 The joined voice path
 
 A building thread.
@@ -986,7 +1100,7 @@ A building thread.
 
 Owns: `apps/server/tests/joined_voice`.
 
-Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists.
+Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists, Voices kept, Assistant voice and character, Voice parts wired with their stores.
 
 Done when: On the desktop client with a test server, a recorded voice says the wake word, is recognised, sets a timer and adds a list item; the figure answers, "stop" interrupts it, the timer rings and the item shows on a second device.
 
@@ -1017,10 +1131,11 @@ A building thread.
 - History kept on the device and the server.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
+- History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
 
 Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`.
 
-Needs: S1 Storage and sync, Approvals, Launcher.
+Needs: S1 Storage and sync, Approvals, Launcher, Device store.
 
 Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; and in the launcher against the mock the history shows and an item is pasted.
 
@@ -1034,6 +1149,7 @@ A building thread.
 - Three levels of notification and copying a code.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
+- The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
 
 Owns: `apps/server/src/email`.
 
@@ -1049,6 +1165,7 @@ A building thread.
 
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
+- Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
 
 Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`.
 
@@ -1063,6 +1180,7 @@ Design: [wallpapers](design/technical/server/wallpapers.md).
 A building thread.
 
 - The server picks at most three bars for an idle tablet.
+- The bars are worked out, not stored; the tablet's choice is a device setting.
 
 Owns: `apps/server/src/glance`.
 
@@ -1093,7 +1211,7 @@ A building thread.
 
 - Kiosk mode.
 - The idle screen with the clock, the shelf and the figure.
-- Dark by light or by hours, and the comfort settings.
+- Dark by light or by hours, and the comfort settings. The comfort settings are device settings, stored by Settings.
 
 Owns: `apps/client/src/tablet`, `packages/screens/src/idle`.
 
@@ -1177,6 +1295,7 @@ Design: [speech-to-text](design/technical/voice/speech-to-text.md), [text-to-spe
 A building thread.
 
 - Reaching the server away from home.
+- The node state of an embedded Tailscale (keys, login) is kept in its own state folder inside the data folder; the vault holds only the auth key.
 
 Owns: `crates/tailnet`.
 
@@ -1192,6 +1311,7 @@ A building thread.
 
 - Checking for a release and verifying its signature.
 - A copy of the database before an update.
+- The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
 - Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
 

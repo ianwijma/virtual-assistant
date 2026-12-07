@@ -57,6 +57,9 @@ devices and assistants.
 
 **There are no passwords.** To sign in, a person enters their email
 address, the server sends a one-time code to it, and they enter that code.
+Every sign-in code is stored in a database table until it is used or runs
+out, the emailed codes and the codes an admin issues alike, so a restart
+of the server does not lose one.
 The short passcode for switching accounts on a computer is a separate,
 local thing.
 

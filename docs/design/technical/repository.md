@@ -202,7 +202,10 @@ Storage, network, clock and sound are filled in by each platform.
   small error type for all of them.
 - **Storage** is a store of keys and values with reading, writing
   several at once and listing by the start of a key. A platform backs it
-  with SQLite or with memory.
+  with SQLite or with memory. The Tauri clients (desktop, phone and
+  tablet) back it with SQLite, in a storage module of their own in
+  `apps/client/src-tauri`, so the saved copy, the outbox and the
+  positions survive a restart. The browser keeps its tab storage.
 - **Network** opens the one connection, which sends and receives text and
   binary messages. Finding the server is not part of it.
 - **The clock** gives the time and a time that never runs back, and does
@@ -408,6 +411,10 @@ Assumed:
 
 ## Open questions
 
+- Migrations are numbered folders. How does a thread claim a number
+  when several threads add a migration folder at the same time?
+  Suggested answer: a thread takes the next free number when it opens
+  its pull request and renumbers on rebase if another merged first.
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.

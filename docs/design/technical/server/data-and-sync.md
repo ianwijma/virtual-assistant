@@ -117,8 +117,8 @@ assistant.
 
 - Besides one log per person, there is **one log for the household**.
 - **Every event belongs to exactly one log:** its owner's, or the
-  household's. A shopping list lives in the household log. A person's
-  notification lives in theirs. The exception is the small public part
+  household's. A shopping list's events are in the household log. The events of
+  a person's notification are in theirs. The exception is the small public part
   of a person's profile, the name, photo and accent: it is kept in the
   household log, so that a household device can show it.
 - **A share does not copy anything.** When a person shares an item with
@@ -153,6 +153,27 @@ assistant.
   release.
 - **Following several logs is one events table,** keyed by log and
   sequence, and one position per device per log.
+- **Stored means a database table.** What the server keeps is stored in
+  tables of its own, one or several per subject, so that a restart loses
+  nothing. The events table only records that something happened. It is
+  not where things are stored. Memory is for what is sent and forgotten,
+  where losing it on a restart does no harm.
+- **Tables are modular, like the code.** A table is shaped so a later
+  feature can add to it without rebuilding it. Where there may be more
+  than one of something later (the answers to a notification, the phrases
+  of an assistant), it gets a table of its own with a row each, not a
+  single column. A module keeps its own tables. Another module refers to
+  them by key and adds its own table, not columns in someone else's.
+- **Each subject keeps its state in its own tables, and they are the
+  store.** The log records each change and carries it to the devices. A
+  change is written to the tables and to the log in one transaction.
+  Reading: this is the owner's answer on current-state tables, taken as
+  tables of their own per subject with the log beside them.
+- **A person's notification is an example.** The notifications tables
+  hold the item, who has seen it, who it reached, its deliveries and
+  what waits for a device. An event in the person's log tells their
+  devices. A notification held back by quiet hours is still in its table
+  after a restart, and is delivered when the quiet hours end.
 
 ## The messages
 
@@ -195,4 +216,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- Reading: each subject keeps its state in its own tables, which are the
+  store; the event log records each change and carries it to devices,
+  written in the same transaction. See "The database" above.
