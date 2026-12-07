@@ -1,0 +1,260 @@
+//! The notification service against fake devices.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use futures::executor::block_on;
+use heem_core::fakes::FakeClock;
+use heem_core::notifications::{
+    LocalTime, MemoryDirectory, RoutingRule, RuleWhat, RuleWhen, Weekday,
+};
+use heem_core::ports::permission::{Actor, Role};
+use heem_core::ports::tool::ToolContext;
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{
+    Arrival, NotificationAction, NotificationActed, NotificationChanged, NotificationDelivered,
+    NotificationForwarded, NotificationId, NotificationOwner, Section, SourceActionRequested,
+    SourceRequest,
+};
+use heem_protocol::{Envelope, Message, MessageId};
+use serde_json::json;
+
+use super::{DeviceSender, NotificationService};
+
+const START: i64 = 1_000_000;
+const HOUR_MS: i64 = 3_600_000;
+
+/// Fake devices: one inbox of envelopes each.
+#[derive(Default)]
+struct Inboxes {
+    inboxes: Mutex<HashMap<DeviceId, Vec<Envelope>>>,
+}
+
+impl DeviceSender for Inboxes {
+    fn send(&self, device: &DeviceId, envelope: Envelope) {
+        self.inboxes
+            .lock()
+            .unwrap()
+            .entry(device.clone())
+            .or_default()
+            .push(envelope);
+    }
+}
+
+impl Inboxes {
+    /// Everything the device got since the last call.
+    fn take(&self, device: &str) -> Vec<Envelope> {
+        self.inboxes
+            .lock()
+            .unwrap()
+            .remove(&DeviceId(device.to_owned()))
+            .unwrap_or_default()
+    }
+
+    /// The messages of one type the device got since the last call.
+    fn take_of<M: Message>(&self, device: &str) -> Vec<M> {
+        self.take(device)
+            .iter()
+            .filter_map(|envelope| envelope.decode::<M>())
+            .map(|decoded| decoded.unwrap())
+            .collect()
+    }
+}
+
+fn ian() -> PersonId {
+    PersonId("ian".to_owned())
+}
+
+fn device(name: &str) -> DeviceId {
+    DeviceId(name.to_owned())
+}
+
+fn actor(device_name: &str) -> Actor {
+    Actor {
+        device: device(device_name),
+        person: Some(ian()),
+        role: Some(Role::Admin),
+    }
+}
+
+struct Setup {
+    service: Arc<NotificationService>,
+    inboxes: Arc<Inboxes>,
+    clock: Arc<FakeClock>,
+}
+
+fn setup() -> Setup {
+    let directory = MemoryDirectory::new()
+        .add_person(ian(), "Ian", true)
+        .add_person(PersonId("sam".to_owned()), "Sam", false)
+        .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
+        .add_device(device("ian-desktop"), "Ian's desktop", Some(ian()), false)
+        .add_device(device("tablet"), "Kitchen tablet", None, false);
+    let clock = Arc::new(FakeClock::new(Timestamp(START)));
+    let inboxes = Arc::new(Inboxes::default());
+    let service = Arc::new(NotificationService::new(
+        clock.clone(),
+        Arc::new(directory),
+        Arc::new(|_| LocalTime {
+            weekday: Weekday::Monday,
+            minute_of_day: 12 * 60,
+        }),
+        inboxes.clone(),
+    ));
+    for name in ["ian-phone", "ian-desktop", "tablet"] {
+        service.device_connected(&device(name));
+    }
+    Setup {
+        service,
+        inboxes,
+        clock,
+    }
+}
+
+fn rule(what: RuleWhat, target: &str) -> RoutingRule {
+    RoutingRule {
+        rule_id: "rule-1".to_owned(),
+        owner: NotificationOwner::Person { person: ian() },
+        what,
+        when: RuleWhen::Always,
+        targets: vec![device(target)],
+        arrival: Arrival::Sound,
+    }
+}
+
+fn acted(id: &NotificationId, action: NotificationAction) -> Envelope {
+    Envelope::new(
+        MessageId(1),
+        &NotificationActed {
+            notification_id: id.clone(),
+            action,
+        },
+    )
+    .unwrap()
+}
+
+fn ian_owner() -> NotificationOwner {
+    NotificationOwner::Person { person: ian() }
+}
+
+#[test]
+fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
+    let Setup {
+        service,
+        inboxes,
+        clock,
+    } = setup();
+    service.set_rules(vec![rule(RuleWhat::Everything, "ian-desktop")]);
+    let tools = heem_modules::notifications::tools(service.clone());
+    let send = tools
+        .iter()
+        .find(|tool| tool.spec().name == "notifications.send")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: actor("ian-phone"),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+
+    let result = block_on(send.call(&ctx, json!({ "person": "Ian", "title": "Hello" }))).unwrap();
+    let id = NotificationId(result["notification"].as_str().unwrap().to_owned());
+    let delivered = inboxes.take_of::<NotificationDelivered>("ian-desktop");
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].arrival, Arrival::Sound);
+    assert!(inboxes.take("ian-phone").is_empty());
+
+    // The desktop answers it.
+    let desktop = actor("ian-desktop");
+    let reply = NotificationAction::Reply {
+        text: "thanks".to_owned(),
+    };
+    assert!(service.handle(&desktop, &acted(&id, reply)));
+    assert_eq!(service.notification(&id).unwrap().section, Section::Settled);
+    assert_eq!(inboxes.take_of::<NotificationChanged>("ian-desktop").len(), 1);
+
+    // A second one is snoozed for an hour.
+    let result = block_on(send.call(&ctx, json!({ "person": "Ian", "title": "Again" }))).unwrap();
+    let id = NotificationId(result["notification"].as_str().unwrap().to_owned());
+    inboxes.take("ian-desktop");
+    let until = Timestamp(START + HOUR_MS);
+    assert!(service.handle(&desktop, &acted(&id, NotificationAction::Snooze { until })));
+    inboxes.take("ian-desktop");
+    assert!(
+        service
+            .list_for(&ian_owner())
+            .iter()
+            .all(|n| n.notification_id != id)
+    );
+
+    clock.advance(HOUR_MS as u64);
+    service.tick();
+    let changed = inboxes.take_of::<NotificationChanged>("ian-desktop");
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].notification.section, Section::NeedsAttention);
+    assert!(
+        service
+            .list_for(&ian_owner())
+            .iter()
+            .any(|n| n.notification_id == id)
+    );
+}
+
+#[test]
+fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
+    let Setup {
+        service, inboxes, ..
+    } = setup();
+    service.set_rules(vec![rule(
+        RuleWhat::Source {
+            source_name: "chat".to_owned(),
+        },
+        "ian-phone",
+    )]);
+
+    let forwarded = Envelope::new(
+        MessageId(1),
+        &NotificationForwarded {
+            application: "chat".to_owned(),
+            source_key: "msg-7".to_owned(),
+            title: "Sam".to_owned(),
+            body: "Dinner?".to_owned(),
+            needs_answer: true,
+        },
+    )
+    .unwrap();
+    assert!(service.handle(&actor("ian-desktop"), &forwarded));
+    let delivered = inboxes.take_of::<NotificationDelivered>("ian-phone");
+    assert_eq!(delivered.len(), 1);
+    assert!(
+        inboxes
+            .take_of::<NotificationDelivered>("ian-desktop")
+            .is_empty()
+    );
+    let id = delivered[0].notification.notification_id.clone();
+
+    // The source goes offline, and the phone answers.
+    service.device_disconnected(&device("ian-desktop"));
+    let reply = NotificationAction::Reply {
+        text: "on my way".to_owned(),
+    };
+    assert!(service.handle(&actor("ian-phone"), &acted(&id, reply)));
+    assert!(
+        inboxes
+            .take_of::<SourceActionRequested>("ian-desktop")
+            .is_empty()
+    );
+    assert!(service.notification(&id).unwrap().waiting_for_source);
+
+    // It reconnects and gets the reply to pass on.
+    service.device_connected(&device("ian-desktop"));
+    let requests = inboxes.take_of::<SourceActionRequested>("ian-desktop");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].source_key, "msg-7");
+    assert_eq!(
+        requests[0].request,
+        SourceRequest::Reply {
+            text: "on my way".to_owned()
+        }
+    );
+    assert!(!service.notification(&id).unwrap().waiting_for_source);
+}

@@ -1,0 +1,223 @@
+//! The notification service: the hub, joined to the clock, the directory and the devices.
+
+use std::sync::{Arc, Mutex};
+
+use heem_core::notifications::{
+    Directory, LocalTime, NewNotification, NotificationHub, NotificationSender, Outgoing,
+    OutgoingMessage, RoutingRule, SendRequest, SendTarget, WeeklySchedule,
+};
+use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_core::ports::permission::Actor;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{
+    Arrival, Notification, NotificationActed, NotificationForwarded, NotificationId,
+    NotificationKind, NotificationOwner,
+};
+use heem_protocol::{Envelope, Message, MessageId, MessageIds};
+
+/// Where the service sends what it has to say to a device.
+///
+/// It must not block. A device that is not connected is the hub's concern: the
+/// hub only hands out messages for devices that are connected.
+pub trait DeviceSender: Send + Sync {
+    /// Send an envelope to the device.
+    fn send(&self, device: &DeviceId, envelope: Envelope);
+}
+
+/// Turns household time into the weekday and minute the schedules work with.
+pub type LocalTimeOf = Arc<dyn Fn(Timestamp) -> LocalTime + Send + Sync>;
+
+/// Notifications for the server: one hub, and the glue around it.
+pub struct NotificationService {
+    hub: Mutex<NotificationHub>,
+    clock: Arc<dyn Clock>,
+    directory: Arc<dyn Directory>,
+    local_time: LocalTimeOf,
+    devices: Arc<dyn DeviceSender>,
+    // One counter for every device: ids only need to be unique per connection.
+    message_ids: Mutex<MessageIds>,
+}
+
+impl NotificationService {
+    /// A service with no notifications and no rules.
+    pub fn new(
+        clock: Arc<dyn Clock>,
+        directory: Arc<dyn Directory>,
+        local_time: LocalTimeOf,
+        devices: Arc<dyn DeviceSender>,
+    ) -> Self {
+        let mut counter = 0u64;
+        let next_id = Box::new(move || {
+            counter += 1;
+            format!("notification-{counter}")
+        });
+        Self {
+            hub: Mutex::new(NotificationHub::new(directory.clone(), next_id)),
+            clock,
+            directory,
+            local_time,
+            devices,
+            message_ids: Mutex::new(MessageIds::new()),
+        }
+    }
+
+    /// Handle a message from a device. Returns false when it is not one of ours.
+    ///
+    /// A refused action is logged and not answered (MVP).
+    pub fn handle(&self, actor: &Actor, envelope: &Envelope) -> bool {
+        if let Some(decoded) = envelope.decode::<NotificationForwarded>() {
+            match decoded {
+                Ok(message) => {
+                    let now = self.clock.now();
+                    let at = (self.local_time)(now);
+                    let (_, out) = self
+                        .hub
+                        .lock()
+                        .unwrap()
+                        .forward(&actor.device, message, now, at);
+                    self.send_all(out);
+                }
+                Err(error) => tracing::warn!("bad notifications.forwarded: {error}"),
+            }
+            return true;
+        }
+        if let Some(decoded) = envelope.decode::<NotificationActed>() {
+            match decoded {
+                Ok(message) => {
+                    let now = self.clock.now();
+                    let result = self.hub.lock().unwrap().act(
+                        &actor.device,
+                        actor.person.as_ref(),
+                        &message.notification_id,
+                        message.action,
+                        now,
+                    );
+                    match result {
+                        Ok(out) => self.send_all(out),
+                        Err(error) => tracing::warn!("notification action refused: {error}"),
+                    }
+                }
+                Err(error) => tracing::warn!("bad notifications.acted: {error}"),
+            }
+            return true;
+        }
+        false
+    }
+
+    /// A device connected: send it what waited for it.
+    pub fn device_connected(&self, device: &DeviceId) {
+        let out = self.hub.lock().unwrap().device_connected(device);
+        self.send_all(out);
+    }
+
+    /// A device disconnected.
+    pub fn device_disconnected(&self, device: &DeviceId) {
+        self.hub.lock().unwrap().device_disconnected(device);
+    }
+
+    /// Let time pass. The server calls this about once a minute.
+    pub fn tick(&self) {
+        let now = self.clock.now();
+        let at = (self.local_time)(now);
+        let out = self.hub.lock().unwrap().tick(now, at);
+        self.send_all(out);
+    }
+
+    /// Replace the routing rules.
+    pub fn set_rules(&self, rules: Vec<RoutingRule>) {
+        self.hub.lock().unwrap().set_rules(rules);
+    }
+
+    /// Set the quiet hours of a person.
+    pub fn set_person_quiet(&self, person: PersonId, schedule: WeeklySchedule) {
+        self.hub.lock().unwrap().set_person_quiet(person, schedule);
+    }
+
+    /// Set the quiet hours of a device.
+    pub fn set_device_quiet(&self, device: DeviceId, schedule: WeeklySchedule) {
+        self.hub.lock().unwrap().set_device_quiet(device, schedule);
+    }
+
+    /// The notifications of an owner, for the list.
+    pub fn list_for(&self, owner: &NotificationOwner) -> Vec<Notification> {
+        self.hub.lock().unwrap().list_for(owner)
+    }
+
+    /// One notification.
+    pub fn notification(&self, id: &NotificationId) -> Option<Notification> {
+        self.hub.lock().unwrap().notification(id).cloned()
+    }
+
+    fn send_all(&self, out: Vec<Outgoing>) {
+        for outgoing in out {
+            let id = self.message_ids.lock().unwrap().next();
+            let envelope = match &outgoing.message {
+                OutgoingMessage::Delivered(message) => wrap(id, message),
+                OutgoingMessage::Changed(message) => wrap(id, message),
+                OutgoingMessage::Removed(message) => wrap(id, message),
+                OutgoingMessage::SourceAction(message) => wrap(id, message),
+            };
+            match envelope {
+                Ok(envelope) => self.devices.send(&outgoing.device, envelope),
+                Err(error) => tracing::error!("cannot build a notification message: {error}"),
+            }
+        }
+    }
+
+    fn new_notification(&self, owner: NotificationOwner, request: &SendRequest) -> NewNotification {
+        NewNotification {
+            owner,
+            kind: NotificationKind::Notification,
+            source_name: "assistant".to_owned(),
+            title: request.title.clone(),
+            body: request.body.clone(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: request.announcement.then_some(Arrival::Spoken),
+        }
+    }
+}
+
+fn wrap<M: Message>(id: MessageId, message: &M) -> Result<Envelope, serde_json::Error> {
+    Envelope::new(id, message)
+}
+
+#[async_trait::async_trait]
+impl NotificationSender for NotificationService {
+    async fn send(&self, _actor: &Actor, request: SendRequest) -> Result<NotificationId, PortError> {
+        let now = self.clock.now();
+        let at = (self.local_time)(now);
+        let (id, out) = match &request.target {
+            SendTarget::Person(name) => {
+                let person = self
+                    .directory
+                    .find_person(name)
+                    .ok_or_else(|| PortError::not_found(format!("there is nobody called {name}")))?;
+                let new = self.new_notification(NotificationOwner::Person { person }, &request);
+                self.hub.lock().unwrap().post(new, now, at)
+            }
+            SendTarget::Device(name) => {
+                let device = self.directory.find_device(name).ok_or_else(|| {
+                    PortError::not_found(format!("there is no device called {name}"))
+                })?;
+                let owner = match self.directory.person_of_device(&device) {
+                    Some(person) => NotificationOwner::Person { person },
+                    None => NotificationOwner::Household,
+                };
+                let arrival = if request.announcement {
+                    Arrival::Spoken
+                } else {
+                    Arrival::Sound
+                };
+                let new = self.new_notification(owner, &request);
+                self.hub
+                    .lock()
+                    .unwrap()
+                    .post_to_device(new, device, arrival, now, at)
+            }
+        };
+        self.send_all(out);
+        Ok(id)
+    }
+}
