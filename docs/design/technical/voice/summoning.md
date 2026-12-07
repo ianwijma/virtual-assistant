@@ -29,7 +29,9 @@ Summoning is one explicit state machine on the server:
    one responds: the one that heard it loudest and clearest, which is
    usually the one the person is nearest to. The choice is one replaceable
    step, so that a weighting per device can be added later, for a device
-   that hears well from a corner.
+   that hears well from a corner. The wake word gives only a score for how
+   well it was heard, so the device with the highest score answers; on a
+   tie, the one that heard it first.
 
 A voice that is not matched with enough certainty counts as unrecognised.
 There is no in-between level and no fallback such as a PIN. If this goes
@@ -47,8 +49,8 @@ A follow-up without the wake word is possible only when the assistant's
 reply asked for it, or just after a household device has spoken a
 notification. See [reply tags](reply-tags.md).
 
-Every decision to wake or to ignore is logged with its reason and shown in
-the [admin panel](../clients/web-admin.md).
+Every decision to wake or to ignore is logged with its reason, stored in a
+table in the server's database, and shown in the [admin panel](../clients/web-admin.md).
 
 Any client can be typed to. In a signed-in personal session, typing
 skips steps 1 and 2, because the owner is known. A guest who types on a
@@ -109,6 +111,13 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 
 - **Follow-up** is entered after a reply with the "keep listening" tag,
   and after a household device has spoken a notification.
+- **The speaker may be known only after the request ends.** The request
+  goes on to Thinking at once. An answer that is ready waits until the
+  speaker is known, and an unrecognised voice that may not carry on as a
+  guest is refused, also from Thinking. If no result comes within 2
+  seconds, the voice counts as unrecognised. The time is a setting for
+  the whole home, 2 seconds by default, and a device can have its own
+  value that overrides the home's.
 - **Typing** enters at Thinking. In a signed-in personal session the
   owner is known; a guest who types stays a guest.
 - **The steps are separate parts.** Each can be changed, replaced or
@@ -120,12 +129,21 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake.
 - **A device that is not picked** logs "another device answered".
+- **Talking over the assistant** stops the answer and starts a new turn.
+  That turn keeps the permissions of the person who started, as in a
+  follow-up.
 
-## How a conversation on a household device closes
+## How a conversation closes
 
+- **A conversation on a personal device closes the same way as on a
+  household device:** 30 seconds after the last speech, with the same
+  winding down.
 - **It closes after a time without speech.** The time is 30 seconds at
   first. It is set once for the server, and a device can have its own.
-  An admin sets it, since household devices are managed by admins.
+  An admin sets it, since household devices are managed by admins. The
+  time counts from the last speech, of the person or the assistant, and
+  typing counts too. It runs only while the device is idle or in
+  follow-up.
 - **The server holds the timer,** as it holds every state.
 - **The character winds down first.** Shortly before the time runs out
   the server sends a winding-down state, and the device shows the
@@ -187,3 +205,14 @@ A shortcut also mutes the microphone for the assistant.
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- How long before a conversation closes does the character start winding
+  down? The design says "shortly before". For now the server takes the
+  time as a setting with no default.
+- How long are the rows of the summoning log kept, and is speech without
+  a wake word on an idle device stored at all? Every event is now one
+  row, and nothing is deleted.
+- Who sets the time after which a conversation on a personal device
+  closes? The design says the close time is set by an admin, since
+  household devices are managed by admins. Personal devices now close
+  too, and the text does not say who sets their time. For now a personal
+  device uses the same time as a household device.
