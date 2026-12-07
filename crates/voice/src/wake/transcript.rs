@@ -9,7 +9,7 @@ use heem_core::ports::wake_word::{WakeDetection, WakePhrase, WakeWord};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::AudioFrame;
 
-use super::matcher::best_match;
+use super::matcher::all_matches;
 
 /// A [`WakeWord`] that listens with a speech-to-text model and looks for the
 /// phrases in the text.
@@ -34,7 +34,14 @@ impl TranscriptWakeWord {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl WakeWord for TranscriptWakeWord {
-    /// At most one detection per turn. The next turn may wake again.
+    /// A detection each time a phrase is heard, also twice in one turn.
+    ///
+    /// `at_sample` is approximate. The speech-to-text port reports no timing
+    /// for words, so it is the number of samples the recogniser had taken in
+    /// when the turn's speech started, which is at or before the phrase and
+    /// near it, since a wake word comes first in a turn. It is not the
+    /// position when the detection is read, which a slow reader would make
+    /// late.
     async fn watch(
         &self,
         phrases: Vec<WakePhrase>,
@@ -51,11 +58,15 @@ impl WakeWord for TranscriptWakeWord {
             .transcribe(self.settings.clone(), boxed(counted))
             .await?;
 
-        let mut woke_this_turn = false;
-        let detections = events.filter_map(move |event| {
+        // How many phrases of this turn were already reported, and the sample
+        // where the turn's speech started.
+        let mut reported = 0;
+        let mut turn_started_at = 0;
+        let detections = events.flat_map(move |event| {
             let text = match event {
                 SttEvent::SpeechStarted => {
-                    woke_this_turn = false;
+                    reported = 0;
+                    turn_started_at = samples_seen.load(Ordering::SeqCst);
                     None
                 }
                 SttEvent::TurnResumed => None,
@@ -64,25 +75,25 @@ impl WakeWord for TranscriptWakeWord {
                 }
                 SttEvent::EndOfTurn { text } => Some((text, true)),
             };
-            let mut detection = None;
+            let mut detections = Vec::new();
             if let Some((text, ends_turn)) = text {
-                if !woke_this_turn
-                    && let Some(found) = best_match(&text, &phrases)
-                    && found.score >= sensitivity
-                {
-                    woke_this_turn = true;
-                    detection = Some(WakeDetection {
-                        assistant: found.assistant,
-                        phrase: found.spelling,
-                        score: found.score,
-                        at_sample: samples_seen.load(Ordering::SeqCst),
+                let found = all_matches(&text, &phrases, sensitivity);
+                // The text grows during a turn, so only phrases beyond those
+                // already reported are new.
+                for hit in found.into_iter().skip(reported) {
+                    reported += 1;
+                    detections.push(WakeDetection {
+                        assistant: hit.assistant,
+                        phrase: hit.spelling,
+                        score: hit.score,
+                        at_sample: turn_started_at,
                     });
                 }
                 if ends_turn {
-                    woke_this_turn = false;
+                    reported = 0;
                 }
             }
-            std::future::ready(detection)
+            futures::stream::iter(detections)
         });
         Ok(boxed(detections))
     }
@@ -145,6 +156,17 @@ mod tests {
         let text = "hey jef what time is it";
         assert!(listen(text, phrases("a", "hey jeff"), 0.99).is_empty());
         assert_eq!(listen(text, phrases("a", "hey jeff"), 0.8).len(), 1);
+    }
+
+    #[test]
+    fn a_score_of_zero_never_wakes() {
+        assert!(listen("zzzz", phrases("a", "jeff"), 0.0).is_empty());
+    }
+
+    #[test]
+    fn a_phrase_heard_twice_in_a_turn_wakes_twice() {
+        let text = "hey jeff stop hey jeff go";
+        assert_eq!(listen(text, phrases("a", "hey jeff"), 0.8).len(), 2);
     }
 
     #[test]

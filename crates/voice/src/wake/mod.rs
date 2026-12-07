@@ -9,6 +9,6 @@ mod sensitivity;
 mod transcript;
 
 pub use false_wakes::{FalseWake, FalseWakeCause, FalseWakeLog};
-pub use matcher::{WakeMatch, best_match};
+pub use matcher::{WakeMatch, all_matches, best_match};
 pub use sensitivity::WakeSensitivity;
 pub use transcript::TranscriptWakeWord;

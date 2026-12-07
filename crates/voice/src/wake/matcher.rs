@@ -62,6 +62,50 @@ pub fn best_match(text: &str, phrases: &[WakePhrase]) -> Option<WakeMatch> {
     best
 }
 
+/// Every place where a phrase is heard with a score of at least `minimum`
+/// and above zero, in the order of the text. Places do not overlap: where two
+/// overlap, the closer one is kept.
+pub fn all_matches(text: &str, phrases: &[WakePhrase], minimum: f32) -> Vec<WakeMatch> {
+    let words = normalise(text);
+    // (first word, end word, match)
+    let mut found: Vec<(usize, usize, WakeMatch)> = Vec::new();
+    for phrase in phrases {
+        for spelling in &phrase.spellings {
+            let spelling_words = normalise(spelling);
+            if spelling_words.is_empty() || words.len() < spelling_words.len() {
+                continue;
+            }
+            let wanted = spelling_words.join(" ");
+            for (start, window) in words.windows(spelling_words.len()).enumerate() {
+                let score = similarity(&window.join(" "), &wanted);
+                if score > 0.0 && score >= minimum {
+                    found.push((
+                        start,
+                        start + spelling_words.len(),
+                        WakeMatch {
+                            assistant: phrase.assistant.clone(),
+                            spelling: spelling.clone(),
+                            score,
+                        },
+                    ));
+                }
+            }
+        }
+    }
+    found.sort_by(|a, b| b.2.score.total_cmp(&a.2.score).then(a.0.cmp(&b.0)));
+    let mut kept: Vec<(usize, usize, WakeMatch)> = Vec::new();
+    for candidate in found {
+        if kept
+            .iter()
+            .all(|other| candidate.1 <= other.0 || other.1 <= candidate.0)
+        {
+            kept.push(candidate);
+        }
+    }
+    kept.sort_by_key(|entry| entry.0);
+    kept.into_iter().map(|entry| entry.2).collect()
+}
+
 /// 1 for equal texts, falling to 0 as they differ.
 fn similarity(heard: &str, wanted: &str) -> f32 {
     let longest = heard.chars().count().max(wanted.chars().count());
