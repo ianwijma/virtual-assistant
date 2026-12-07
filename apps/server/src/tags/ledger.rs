@@ -160,10 +160,21 @@ impl AnswerTags {
 
     /// The answer text with the kept tags put back where they stood.
     pub fn text_with_tags(&self) -> String {
-        let mut text = self.text.clone();
+        self.text_with_tags_up_to(self.text.len())
+    }
+
+    /// The first `length` bytes of the answer text, with the kept tags that stand
+    /// within them put back where they stood.
+    pub fn text_with_tags_up_to(&self, length: usize) -> String {
+        let mut text = self.text[..length].to_owned();
         // Tags were kept in text order. From the back, earlier offsets stay right, and
         // tags at one offset end up in their own order.
-        for tag in self.kept.iter().rev() {
+        for tag in self
+            .kept
+            .iter()
+            .rev()
+            .filter(|tag| tag.placed.offset <= length)
+        {
             let written = match &tag.placed.tag.value {
                 Some(value) => format!("[[{}:{value}]]", tag.placed.tag.name),
                 None => format!("[[{}]]", tag.placed.tag.name),

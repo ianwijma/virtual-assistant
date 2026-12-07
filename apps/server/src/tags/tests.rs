@@ -362,3 +362,53 @@ async fn tags_at_the_end_come_after_the_answer_and_unknown_tags_never_arrive() {
     );
     assert_eq!(*clause_texts.lock().unwrap(), ["Bye now."]);
 }
+
+/// Keeps the outcome the model's history is told.
+struct KeepsOutcome(Arc<Mutex<Option<AnswerOutcome>>>);
+
+#[async_trait::async_trait]
+impl VoiceAssistant for KeepsOutcome {
+    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
+        Ok(boxed(futures::stream::iter(vec![
+            "[[wave]]Hi. Bye. [[dance-wildly]]".to_owned(),
+        ])))
+    }
+
+    async fn finish(&self, outcome: AnswerOutcome) {
+        *self.0.lock().unwrap() = Some(outcome);
+    }
+}
+
+#[tokio::test]
+async fn after_an_interruption_the_history_keeps_the_tags_of_heard_clauses_only() {
+    let told = Arc::new(Mutex::new(None));
+    let (sent_tx, _sent) = mpsc::unbounded_channel();
+    let context = TagLogContext {
+        assistant: "test".into(),
+        figure: Some("bee".into()),
+        model: "test".into(),
+    };
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(KeepsOutcome(told.clone())),
+        Arc::new(Mutex::new(super::AnswerTags::default())),
+        Arc::new(TagOffer::new(
+            true,
+            Some(figure_tags_from_manifest(BEE).unwrap()),
+        )),
+        Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
+        context,
+    );
+    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    while pieces.next().await.is_some() {}
+    assistant
+        .finish(AnswerOutcome::Interrupted {
+            heard_text: "Hi.".into(),
+        })
+        .await;
+    assert_eq!(
+        *told.lock().unwrap(),
+        Some(AnswerOutcome::Interrupted {
+            heard_text: "[[wave]]Hi.".into()
+        })
+    );
+}

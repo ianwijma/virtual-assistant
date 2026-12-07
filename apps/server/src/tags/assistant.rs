@@ -137,7 +137,8 @@ impl VoiceAssistant for TaggedAssistant {
     }
 
     async fn finish(&self, outcome: AnswerOutcome) {
-        // The model's history keeps the tags of an answer that was heard whole.
+        // The model's history keeps the tags of the clauses that were heard, and drops
+        // those of clauses that were not played.
         let outcome = match outcome {
             AnswerOutcome::Completed { answer_text } => {
                 let ledger = self.ledger.lock().unwrap();
@@ -149,7 +150,16 @@ impl VoiceAssistant for TaggedAssistant {
                     AnswerOutcome::Completed { answer_text }
                 }
             }
-            interrupted @ AnswerOutcome::Interrupted { .. } => interrupted,
+            AnswerOutcome::Interrupted { heard_text } => {
+                let ledger = self.ledger.lock().unwrap();
+                if ledger.text().starts_with(&heard_text) {
+                    AnswerOutcome::Interrupted {
+                        heard_text: ledger.text_with_tags_up_to(heard_text.len()),
+                    }
+                } else {
+                    AnswerOutcome::Interrupted { heard_text }
+                }
+            }
         };
         self.inner.finish(outcome).await;
     }
