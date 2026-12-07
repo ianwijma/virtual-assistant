@@ -70,13 +70,15 @@ approvals and questions from an assistant. How it looks is in
 | Open | Shows the whole item to read. It marks the item seen only: an item that needs no answer is settled by acknowledging it |
 | Acknowledge | Settles an item that needs no answer |
 | Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
-| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
+| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention. A snooze without a chosen time lasts until the person's morning time on the next day |
 | Delete | Removes the item |
 
 - **A person can choose what the main action is,** opening or
   acknowledging. Opening is the default. The choice is kept for the
   person, with the rest of their settings, and it can also be set for a
   device, which then wins on that device. See [settings](settings.md).
+- **Each person sets their own morning time,** 08:00 by default. It is
+  the time "tomorrow morning" means for a snooze.
 - **A notification is answered in Notifications, not on its card on the
   desktop.** The card does not take input.
 - **A reminder is an item that arrives at its time,** see
@@ -147,9 +149,23 @@ approvals and questions from an assistant. How it looks is in
 - **Quiet hours exist per person and per device.** A person's quiet hours
   hold back their notifications everywhere. A device can also be set
   quiet, such as a bedroom tablet at night, whoever the notification is
-  for.
+  for. A held-back notification is stored, but its delivery to a device
+  waits until the quiet hours end.
 - Routing can follow a schedule. For example: the home-office device
-  during work hours, and the phone always.
+  during work hours, and the phone always. A schedule, such as work
+  hours or quiet hours, uses the household time zone, which is a
+  household setting. See [settings](settings.md).
+- **A rule that sends to another person** hands the notification to that
+  person's own rules, which route it. This is one step only: it is not
+  passed on further. When none of that person's rules match, their own
+  fallback applies.
+- **A notification a tool sends to a device** belongs to the person the
+  device belongs to, or to the household for a household device. A
+  household item that no rule matches goes to the phone of every admin,
+  with a sound, as the fallback says.
+- **An announcement is a notification that arrives spoken.** Sent to a
+  person, it goes where that person's rules send it, but is spoken. See
+  [modules](../modules/README.md).
 - An admin can view and change a person's routing, to help when
   notifications do not arrive.
 - The system does not rely on guessing the nearest device, because that is
@@ -198,27 +214,4 @@ to personal devices.
 
 ## Open questions
 
-- What does "quiet hours hold back" mean?
-  Suggested answer: a held-back notification is still stored, but it is
-  not delivered to the device until the quiet hours end.
-  (from 2. Next, The server)
-- Where does the household time zone come from?
-  Suggested answer: a household setting. Work hours and quiet hours use
-  that time.
-  (from 2. Next, The server)
-- When a rule sends a notification to another person, where does it go?
-  Suggested answer: that person's own rules route it, one step only, so
-  it does not pass on further.
-  (from 2. Next, The server)
-- What time is "tomorrow morning", the default time of a snooze?
-  Suggested answer: 08:00 local time, as the action panel preview shows.
-  (from 2. Next, The server)
-- Who owns an item that a tool sends to a device?
-  Suggested answer: the person the device belongs to, or the household
-  for a household device. A household item that no rule matches goes to
-  the phone of every admin, with a sound.
-  (from 2. Next, The server)
-- What is an announcement?
-  Suggested answer: a notification that arrives spoken. Sent to a person,
-  it goes where that person's rules send it, but is spoken.
-  (from 2. Next, The server)
+None at the moment.
