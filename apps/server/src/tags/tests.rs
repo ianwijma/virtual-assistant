@@ -399,6 +399,63 @@ impl VoiceAssistant for KeepsOutcome {
     }
 }
 
+/// Gives one answer with a tag and two clauses.
+struct AnswersWithSilentClause(Arc<Mutex<Option<AnswerOutcome>>>);
+
+#[async_trait::async_trait]
+impl VoiceAssistant for AnswersWithSilentClause {
+    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
+        Ok(boxed(futures::stream::iter(vec![
+            "[[wave]]Hi. Ready.".to_owned(),
+        ])))
+    }
+
+    async fn finish(&self, outcome: AnswerOutcome) {
+        *self.0.lock().unwrap() = Some(outcome);
+    }
+}
+
+#[tokio::test]
+async fn a_completed_answer_with_a_silent_clause_keeps_the_tags_of_heard_clauses() {
+    let told = Arc::new(Mutex::new(None));
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let (sent_tx, _sent) = mpsc::unbounded_channel();
+    let context = TagLogContext {
+        assistant: "test".into(),
+        figure: Some("bee".into()),
+        model: "test".into(),
+    };
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(AnswersWithSilentClause(told.clone())),
+        ledger.clone(),
+        Arc::new(TagOffer::new(
+            true,
+            Some(figure_tags_from_manifest(BEE).unwrap()),
+        )),
+        Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
+        context,
+    );
+    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    while pieces.next().await.is_some() {}
+    {
+        let mut ledger = ledger.lock().unwrap();
+        ledger.note_clause(1, "Hi.");
+        ledger.note_clause(2, "Ready.");
+        ledger.mark_silent(2);
+    }
+    assistant
+        .finish(AnswerOutcome::Completed {
+            answer_text: "Hi.".into(),
+        })
+        .await;
+    assert_eq!(
+        *told.lock().unwrap(),
+        Some(AnswerOutcome::Completed {
+            answer_text: "[[wave]]Hi.".into()
+        })
+    );
+}
+
 #[tokio::test]
 async fn after_an_interruption_the_history_keeps_the_tags_of_heard_clauses_only() {
     let told = Arc::new(Mutex::new(None));

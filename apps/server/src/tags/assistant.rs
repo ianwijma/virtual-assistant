@@ -170,9 +170,13 @@ impl VoiceAssistant for TaggedAssistant {
         let outcome = match outcome {
             AnswerOutcome::Completed { answer_text } => {
                 let ledger = self.ledger.lock().unwrap();
-                if ledger.text() == answer_text {
+                // Clauses without sound are missing from `answer_text`, so match as the
+                // interrupted case does.
+                if let Some(length) =
+                    heard_length(ledger.text(), &answer_text, &ledger.silent_ranges())
+                {
                     AnswerOutcome::Completed {
-                        answer_text: ledger.text_with_tags(),
+                        answer_text: ledger.text_with_tags_up_to(length),
                     }
                 } else {
                     AnswerOutcome::Completed { answer_text }
