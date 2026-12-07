@@ -1,7 +1,7 @@
 //! The hub's records, kept in the server's database.
 
 use heem_core::notifications::{
-    DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+    AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
 };
 use heem_core::ports::PortError;
 use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
@@ -9,7 +9,7 @@ use heem_protocol::notifications::{
     Arrival, ForwardOrigin, Notification, NotificationId, NotificationOwner, SourceActionRequested,
 };
 use rusqlite::types::Type;
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -53,7 +53,8 @@ impl SqliteNotificationStore {
     pub fn save(&self, records: &HubRecords) -> Result<(), PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
-            // The seen marks, reached people and deliveries go with them (cascade).
+            // The answers, snoozes, forwarded sources, seen marks, reached people
+            // and deliveries go with them (cascade; foreign keys are on).
             transaction.execute("DELETE FROM notifications", [])?;
             transaction.execute("DELETE FROM notification_queued_messages", [])?;
             for record in &records.notifications {
@@ -96,10 +97,8 @@ fn insert_notification(
     let origin = n.forwarded_from.as_ref();
     transaction.execute(
         "INSERT INTO notifications (notification_id, owner_person_id, notification_kind, \
-         source_name, title, body, arrived_at, section, needs_answer, snoozed_until, \
-         answer_text, origin_device_id, origin_application, origin_source_key, \
-         waiting_for_source) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+         source_name, title, body, arrived_at, section, needs_answer) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
             n.notification_id.0,
             owner,
@@ -110,14 +109,43 @@ fn insert_notification(
             n.arrived_at.0,
             enum_text(&n.section),
             n.needs_answer,
-            n.snoozed_until.map(|until| until.0),
-            n.answer_text,
-            origin.map(|origin| origin.device.0.as_str()),
-            origin.map(|origin| origin.application.as_str()),
-            origin.map(|origin| origin.source_key.as_str()),
-            n.waiting_for_source,
         ],
     )?;
+    if let Some(answer_text) = &n.answer_text {
+        let (answered_by, answered_at) = match &record.answer {
+            Some(answer) => (
+                answer.answered_by.as_ref().map(|person| person.0.as_str()),
+                answer.answered_at,
+            ),
+            None => (None, n.arrived_at),
+        };
+        transaction.execute(
+            "INSERT INTO notification_answers \
+             (notification_id, answered_by_person_id, answered_at, answer_text) \
+             VALUES (?1, ?2, ?3, ?4)",
+            params![n.notification_id.0, answered_by, answered_at.0, answer_text],
+        )?;
+    }
+    if let Some(until) = n.snoozed_until {
+        transaction.execute(
+            "INSERT INTO notification_snoozes (notification_id, snoozed_until) VALUES (?1, ?2)",
+            params![n.notification_id.0, until.0],
+        )?;
+    }
+    if let Some(origin) = origin {
+        transaction.execute(
+            "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
+             origin_application, origin_source_key, waiting_for_source) \
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                n.notification_id.0,
+                origin.device.0,
+                origin.application,
+                origin.source_key,
+                n.waiting_for_source,
+            ],
+        )?;
+    }
     for person in &n.seen_by {
         transaction.execute(
             "INSERT OR IGNORE INTO notification_seen_marks (notification_id, person_id) \
@@ -145,9 +173,7 @@ fn insert_notification(
 fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<NotificationRecord>> {
     let mut statement = connection.prepare(
         "SELECT notification_id, owner_person_id, notification_kind, source_name, title, body, \
-         arrived_at, section, needs_answer, snoozed_until, answer_text, origin_device_id, \
-         origin_application, origin_source_key, waiting_for_source \
-         FROM notifications ORDER BY notification_id",
+         arrived_at, section, needs_answer FROM notifications ORDER BY notification_id",
     )?;
     let mut records = Vec::new();
     let mut rows = statement.query([])?;
@@ -159,14 +185,8 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             },
             None => NotificationOwner::Household,
         };
-        let forwarded_from = match row.get::<_, Option<String>>(11)? {
-            Some(device) => Some(ForwardOrigin {
-                device: DeviceId(device),
-                application: row.get(12)?,
-                source_key: row.get(13)?,
-            }),
-            None => None,
-        };
+        let (forwarded_from, waiting_for_source) = forwarded_source_of(connection, &id)?;
+        let (answer, answer_text) = latest_answer_of(connection, &id)?;
         let notification = Notification {
             notification_id: NotificationId(id.clone()),
             owner,
@@ -178,18 +198,88 @@ fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<Notificat
             section: parse_enum(&row.get::<_, String>(7)?, 7)?,
             needs_answer: row.get(8)?,
             seen_by: people_of(connection, "notification_seen_marks", &id)?,
-            snoozed_until: row.get::<_, Option<i64>>(9)?.map(Timestamp),
-            answer_text: row.get(10)?,
+            snoozed_until: snoozed_until_of(connection, &id)?,
+            answer_text,
             forwarded_from,
-            waiting_for_source: row.get(14)?,
+            waiting_for_source,
         };
         records.push(NotificationRecord {
             notification,
             delivered_to: devices_of(connection, &id)?,
             reached_people: people_of(connection, "notification_reached_people", &id)?,
+            answer,
         });
     }
     Ok(records)
+}
+
+/// The latest reply to a notification, if any.
+fn latest_answer_of(
+    connection: &Connection,
+    id: &str,
+) -> rusqlite::Result<(Option<AnswerRecord>, Option<String>)> {
+    let found = connection
+        .query_row(
+            "SELECT answered_by_person_id, answered_at, answer_text FROM notification_answers \
+             WHERE notification_id = ?1 ORDER BY notification_answer_id DESC LIMIT 1",
+            [id],
+            |row| {
+                Ok((
+                    AnswerRecord {
+                        answered_by: row.get::<_, Option<String>>(0)?.map(PersonId),
+                        answered_at: Timestamp(row.get(1)?),
+                    },
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(match found {
+        Some((answer, text)) => (Some(answer), Some(text)),
+        None => (None, None),
+    })
+}
+
+/// When a notification is hidden until, if it is snoozed.
+fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<Timestamp>> {
+    let until = connection
+        .query_row(
+            "SELECT snoozed_until FROM notification_snoozes WHERE notification_id = ?1 \
+             ORDER BY snoozed_until DESC LIMIT 1",
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?;
+    Ok(until.map(Timestamp))
+}
+
+/// Where a notification was forwarded from, and whether an action for that
+/// source waits.
+fn forwarded_source_of(
+    connection: &Connection,
+    id: &str,
+) -> rusqlite::Result<(Option<ForwardOrigin>, bool)> {
+    let found = connection
+        .query_row(
+            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source \
+             FROM notification_forwarded_sources WHERE notification_id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    ForwardOrigin {
+                        device: DeviceId(row.get(0)?),
+                        application: row.get(1)?,
+                        source_key: row.get(2)?,
+                    },
+                    row.get::<_, bool>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(match found {
+        Some((origin, waiting)) => (Some(origin), waiting),
+        None => (None, false),
+    })
 }
 
 /// The people in one of the two tables that hold a person per notification.

@@ -28,6 +28,18 @@ pub struct NotificationRecord {
     pub delivered_to: Vec<DeviceId>,
     /// The people a rule handed it to.
     pub reached_people: Vec<PersonId>,
+    /// Who replied and when. Empty until a reply was acted on.
+    pub answer: Option<AnswerRecord>,
+}
+
+/// Who replied to a notification, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AnswerRecord {
+    /// The person who replied. None when no person acted, for example on a
+    /// household device.
+    pub answered_by: Option<PersonId>,
+    /// When the reply was acted on.
+    pub answered_at: Timestamp,
 }
 
 /// A notification that is to reach a device, once it may.

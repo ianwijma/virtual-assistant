@@ -364,6 +364,7 @@ fn notifications_survive_a_restart() {
     // opens the first and snoozes the second.
     let held_id = send_by_tool(&first.service, "Held");
     let snoozed_id = send_by_tool(&first.service, "Snoozed");
+    let answered_id = send_by_tool(&first.service, "Answered");
     assert!(
         first
             .inboxes
@@ -380,12 +381,23 @@ fn notifications_survive_a_restart() {
     assert!(first.service.handle(
         &phone,
         &acted(
+            &answered_id,
+            NotificationAction::Reply {
+                text: "Thanks".to_owned()
+            }
+        )
+    ));
+    assert!(first.service.handle(
+        &phone,
+        &acted(
             &snoozed_id,
             NotificationAction::Snooze { until: Some(until) }
         )
     ));
     let held_before = first.service.notification(&held_id).unwrap();
     let snoozed_before = first.service.notification(&snoozed_id).unwrap();
+    let answered_before = first.service.notification(&answered_id).unwrap();
+    assert_eq!(answered_before.answer_text.as_deref(), Some("Thanks"));
     assert_eq!(held_before.seen_by, vec![ian()]);
     assert_eq!(snoozed_before.snoozed_until, Some(until));
     drop(first);
@@ -394,6 +406,10 @@ fn notifications_survive_a_restart() {
     let second = setup_on(db);
     configure(&second.service);
     assert_eq!(second.service.notification(&held_id), Some(held_before));
+    assert_eq!(
+        second.service.notification(&answered_id),
+        Some(answered_before)
+    );
     assert_eq!(
         second.service.notification(&snoozed_id),
         Some(snoozed_before)
@@ -425,5 +441,5 @@ fn notifications_survive_a_restart() {
 
     // A new notification does not take an old id.
     let new_id = send_by_tool(&second.service, "New");
-    assert!(new_id != held_id && new_id != snoozed_id);
+    assert!(new_id != held_id && new_id != snoozed_id && new_id != answered_id);
 }

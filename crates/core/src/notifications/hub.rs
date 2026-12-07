@@ -23,7 +23,9 @@ use heem_protocol::notifications::{
 };
 
 use super::directory::Directory;
-use super::records::{DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord};
+use super::records::{
+    AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+};
 use super::routing::{RoutingRule, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 
@@ -101,6 +103,8 @@ struct Stored {
     delivered_to: BTreeSet<DeviceId>,
     /// People a rule handed it to. They may open it, to mark it seen.
     reached_people: BTreeSet<PersonId>,
+    /// Who replied and when.
+    answer: Option<AnswerRecord>,
 }
 
 /// A notification that is to reach a device, once it may.
@@ -186,6 +190,7 @@ impl NotificationHub {
                     notification: record.notification,
                     delivered_to: record.delivered_to.into_iter().collect(),
                     reached_people: record.reached_people.into_iter().collect(),
+                    answer: record.answer,
                 },
             );
         }
@@ -251,6 +256,7 @@ impl NotificationHub {
                     notification: stored.notification.clone(),
                     delivered_to: stored.delivered_to.iter().cloned().collect(),
                     reached_people: stored.reached_people.iter().cloned().collect(),
+                    answer: stored.answer.clone(),
                 })
                 .collect(),
             held: self
@@ -435,6 +441,12 @@ impl NotificationHub {
                     n.section = Section::Settled;
                     n.snoozed_until = None;
                 });
+                if let Some(stored) = self.notifications.get_mut(id) {
+                    stored.answer = Some(AnswerRecord {
+                        answered_by: person.cloned(),
+                        answered_at: now,
+                    });
+                }
                 if forwarded {
                     self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
                 }
@@ -639,6 +651,7 @@ impl NotificationHub {
                 notification,
                 delivered_to: BTreeSet::new(),
                 reached_people: BTreeSet::new(),
+                answer: None,
             },
         );
         id
