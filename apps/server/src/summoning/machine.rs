@@ -7,6 +7,7 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
 use heem_protocol::ids::{AssistantId, DeviceId};
+use heem_voice::wake::{FalseWake, FalseWakeCause, FalseWakeLog};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
 use super::picker::{DevicePicker, WakeCandidate};
@@ -72,6 +73,8 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
+    /// The wake that started the turn, for the false wake log.
+    wake: Option<WakeDetection>,
 }
 
 impl DeviceSlot {
@@ -92,6 +95,7 @@ impl DeviceSlot {
             last_speech_ms: 0,
             winding_down: false,
             close_after_ms: None,
+            wake: None,
         }
     }
 }
@@ -108,6 +112,7 @@ pub struct Summoner {
     clock: Arc<dyn Clock>,
     log: Arc<dyn SummoningLog>,
     picker: Box<dyn DevicePicker>,
+    false_wakes: Arc<FalseWakeLog>,
     slots: HashMap<DeviceId, DeviceSlot>,
     rounds: HashMap<AssistantId, Round>,
 }
@@ -119,12 +124,14 @@ impl Summoner {
         clock: Arc<dyn Clock>,
         log: Arc<dyn SummoningLog>,
         picker: Box<dyn DevicePicker>,
+        false_wakes: Arc<FalseWakeLog>,
     ) -> Self {
         Self {
             settings,
             clock,
             log,
             picker,
+            false_wakes,
             slots: HashMap::new(),
             rounds: HashMap::new(),
         }
@@ -176,6 +183,7 @@ impl Summoner {
         let assistant = detection.assistant.clone();
         let score = detection.score;
         self.slot(device).assistant = Some(assistant.clone());
+        self.slot(device).wake = Some(detection.clone());
         self.refresh_conversation(device);
         self.rounds
             .entry(assistant)
@@ -396,6 +404,15 @@ impl Summoner {
                 SummoningReason::RequestHeard,
             );
         } else {
+            // A wake that opened a follow-up has no detection, and is not a false wake.
+            if let Some(detection) = self.slot(device).wake.take() {
+                self.false_wakes.record(FalseWake::from_detection(
+                    device.clone(),
+                    &detection,
+                    self.clock.now(),
+                    FalseWakeCause::NothingSaid,
+                ));
+            }
             self.change(device, SummoningState::Idle, SummoningReason::FalseWake);
         }
     }
@@ -658,6 +675,7 @@ impl Summoner {
         slot.state = to;
         if to == SummoningState::Idle {
             slot.assistant = None;
+            slot.wake = None;
             slot.speaker = None;
             slot.keep_speaker = false;
             slot.answer_waiting = false;
