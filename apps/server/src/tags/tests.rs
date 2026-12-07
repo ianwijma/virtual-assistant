@@ -1,0 +1,296 @@
+//! A voice session with tags, on a device in memory.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use futures::StreamExt;
+use heem_core::character::{TagOffer, figure_tags_from_manifest, fire_at_sample};
+use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
+use heem_core::ports::speech_to_text::SttSettings;
+use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::{PortError, Stream, boxed};
+use heem_protocol::Envelope;
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::ids::Timestamp;
+use heem_protocol::voice::VoiceText;
+use heem_voice::stream::{AnswerOutcome, InterruptionSettings, LoudnessGate, VoiceAssistant};
+use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
+use tokio::sync::mpsc;
+
+use super::attach;
+use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines, encode_speech};
+
+const BEE: &str = include_str!("../../../../figures/bee/figure.toml");
+
+/// What the server sent to the device.
+enum Sent {
+    Binary,
+    Message(Envelope),
+}
+
+struct CollectingSink(mpsc::UnboundedSender<Sent>);
+
+impl VoiceSink for CollectingSink {
+    fn send_binary(&self, _bytes: Vec<u8>) {
+        let _ = self.0.send(Sent::Binary);
+    }
+
+    fn send(&self, envelope: Envelope) {
+        let _ = self.0.send(Sent::Message(envelope));
+    }
+}
+
+/// Answers with fixed pieces.
+struct ScriptedPieces(Vec<&'static str>);
+
+#[async_trait::async_trait]
+impl VoiceAssistant for ScriptedPieces {
+    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
+        Ok(boxed(futures::stream::iter(
+            self.0
+                .iter()
+                .map(|piece| (*piece).to_owned())
+                .collect::<Vec<_>>(),
+        )))
+    }
+
+    async fn finish(&self, _outcome: AnswerOutcome) {}
+}
+
+/// Passes the clauses to a voice and keeps their texts.
+struct RecordingVoice {
+    inner: Arc<dyn TextToSpeech>,
+    clause_texts: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for RecordingVoice {
+    async fn speak(
+        &self,
+        voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        let texts = self.clause_texts.clone();
+        let clauses = boxed(clauses.inspect(move |clause| {
+            texts.lock().unwrap().push(clause.text.clone());
+        }));
+        self.inner.speak(voice, clauses).await
+    }
+}
+
+/// A voice with loud sound, three frames to a clause, and no word times.
+struct LoudVoiceWithoutTimings;
+
+/// Samples in a clause of `LoudVoiceWithoutTimings`.
+fn loud_clause_samples() -> Vec<i16> {
+    vec![5000; 3 * FRAME_SAMPLES]
+}
+
+#[async_trait::async_trait]
+impl TextToSpeech for LoudVoiceWithoutTimings {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        Ok(boxed(clauses.map(|clause| {
+            SpeechChunk {
+                clause: clause.id,
+                frames: loud_clause_samples()
+                    .chunks(FRAME_SAMPLES)
+                    .map(|samples| AudioFrame {
+                        samples: samples.to_vec(),
+                    })
+                    .collect(),
+                last: true,
+                timings: None,
+            }
+        })))
+    }
+}
+
+/// Run one turn with the tags attached, and give everything the device was sent once
+/// `tag_events` tag events and `binaries` frames have arrived.
+async fn run(
+    pieces: Vec<&'static str>,
+    tts: Arc<dyn TextToSpeech>,
+    tag_events: usize,
+    binaries: usize,
+) -> Vec<Sent> {
+    let offer = TagOffer::new(true, Some(figure_tags_from_manifest(BEE).unwrap()));
+    let (sent_tx, mut sent) = mpsc::unbounded_channel();
+    let parts = VoiceParts {
+        stt: Arc::new(FakeSpeechToText::new("hello", 3)),
+        tts,
+        timelines: VoiceTimelines::new(),
+        voice: Voice {
+            id: "test".into(),
+            language: "en".into(),
+        },
+        stt_settings: SttSettings {
+            language: "en".into(),
+            early_end_ms: 300,
+            end_ms: 700,
+        },
+        assistant: Arc::new(ScriptedPieces(pieces)),
+        gate: Box::new(LoudnessGate),
+        clock: Arc::new(FakeClock::new(Timestamp(0))),
+        interruption: InterruptionSettings {
+            interrupt_speech_ms: 500,
+            speech_gap_ms: 200,
+            false_interruption_silence_ms: 1000,
+        },
+    };
+    let (parts, sink) = attach(parts, Arc::new(CollectingSink(sent_tx)), offer);
+    let session = VoiceSession::start(parts, sink);
+    for _ in 0..5 {
+        let samples = (0..FRAME_SAMPLES)
+            .map(|n| (8000.0 * (std::f32::consts::TAU * 400.0 * n as f32 / 16_000.0).sin()) as i16)
+            .collect();
+        session.on_binary(&encode_speech(&AudioFrame { samples }));
+    }
+    let mut seen = Vec::new();
+    while count_tags(&seen) < tag_events
+        || seen
+            .iter()
+            .filter(|sent| matches!(sent, Sent::Binary))
+            .count()
+            < binaries
+    {
+        let next = tokio::time::timeout(Duration::from_secs(10), sent.recv())
+            .await
+            .expect("the server sent what was expected")
+            .expect("the sink stays open");
+        seen.push(next);
+    }
+    // Anything sent right after must not add a tag.
+    tokio::task::yield_now().await;
+    while let Ok(next) = sent.try_recv() {
+        seen.push(next);
+    }
+    seen
+}
+
+fn tag_events(seen: &[Sent]) -> Vec<TagEvent> {
+    seen.iter()
+        .filter_map(|sent| match sent {
+            Sent::Message(envelope) => envelope.decode::<TagEvent>()?.ok(),
+            Sent::Binary => None,
+        })
+        .collect()
+}
+
+fn count_tags(seen: &[Sent]) -> usize {
+    tag_events(seen).len()
+}
+
+#[tokio::test]
+async fn a_tag_is_stripped_from_speech_and_reaches_the_device_at_its_moment() {
+    let clause_texts = Arc::new(Mutex::new(Vec::new()));
+    let tts = Arc::new(RecordingVoice {
+        inner: Arc::new(FakeTextToSpeech::new()),
+        clause_texts: clause_texts.clone(),
+    });
+    let seen = run(
+        vec!["Hello there. That is [[smi", "le]] funny, really."],
+        tts,
+        1,
+        6,
+    )
+    .await;
+
+    // (a) The tag is in neither the speech nor the text.
+    let spoken = clause_texts.lock().unwrap().clone();
+    assert_eq!(spoken, ["Hello there.", "That is funny,", "really."]);
+    let shown: Vec<VoiceText> = seen
+        .iter()
+        .filter_map(|sent| match sent {
+            Sent::Message(envelope) => envelope.decode::<VoiceText>()?.ok(),
+            Sent::Binary => None,
+        })
+        .collect();
+    assert!(
+        shown
+            .iter()
+            .all(|text| !text.append.contains("[[") && !text.append.contains("smile"))
+    );
+
+    // (b) One tag, in clause 1, on the word "funny": the third word's time is 40 ms, and
+    // clause 0 (two words) came before it.
+    let events = tag_events(&seen);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].tag, "smile");
+    assert_eq!(events[0].value, None);
+    let moment = TagMoment::InClause {
+        clause: 1,
+        clause_start_sample: 2 * FRAME_SAMPLES as u64,
+        at_ms: 40,
+    };
+    assert_eq!(events[0].moment, moment);
+
+    // (c) The device fires it where "funny" starts: clause 0, then "That is".
+    assert_eq!(
+        fire_at_sample(&moment, SAMPLE_RATE),
+        Some(2 * FRAME_SAMPLES as u64 + 2 * FRAME_SAMPLES as u64)
+    );
+}
+
+#[tokio::test]
+async fn without_word_times_the_moment_is_estimated_from_the_audio() {
+    let seen = run(
+        vec!["Hello there. That is [[smi", "le]] funny, really."],
+        Arc::new(LoudVoiceWithoutTimings),
+        1,
+        9,
+    )
+    .await;
+    let events = tag_events(&seen);
+    assert_eq!(events.len(), 1);
+    let normalised: Vec<f32> = loud_clause_samples()
+        .iter()
+        .map(|sample| f32::from(*sample) / 32768.0)
+        .collect();
+    let expected = tag_time_ms(
+        &estimate_timings("That is funny,", &normalised, SAMPLE_RATE),
+        "That is ".len(),
+    );
+    assert!(expected > 0);
+    assert_eq!(
+        events[0].moment,
+        TagMoment::InClause {
+            clause: 1,
+            clause_start_sample: 3 * FRAME_SAMPLES as u64,
+            at_ms: expected,
+        }
+    );
+}
+
+#[tokio::test]
+async fn tags_at_the_end_come_after_the_answer_and_unknown_tags_never_arrive() {
+    let clause_texts = Arc::new(Mutex::new(Vec::new()));
+    let tts = Arc::new(RecordingVoice {
+        inner: Arc::new(FakeTextToSpeech::new()),
+        clause_texts: clause_texts.clone(),
+    });
+    let seen = run(
+        vec!["Bye now. [[wave]][[dance-wild", "ly]]", "[[listen]]"],
+        tts,
+        2,
+        2,
+    )
+    .await;
+    let mut names: Vec<(String, TagMoment)> = tag_events(&seen)
+        .into_iter()
+        .map(|event| (event.tag, event.moment))
+        .collect();
+    names.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(
+        names,
+        [
+            ("listen".to_owned(), TagMoment::AfterAnswer),
+            ("wave".to_owned(), TagMoment::AfterAnswer),
+        ]
+    );
+    assert_eq!(*clause_texts.lock().unwrap(), ["Bye now."]);
+}

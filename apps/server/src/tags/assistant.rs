@@ -1,0 +1,145 @@
+//! The assistant's answer, with the tags cut out.
+
+use std::sync::{Arc, Mutex};
+
+use futures::StreamExt;
+use heem_core::character::{StrippedPiece, TagOffer, TagStripper};
+use heem_core::ports::{PortError, Stream, boxed};
+use heem_protocol::character::TagMoment;
+use heem_voice::stream::{AnswerOutcome, VoiceAssistant};
+
+use super::ledger::AnswerTags;
+use super::sink::TagSink;
+
+/// What the stream of pieces carries along.
+struct Cutting {
+    /// The assistant's own pieces.
+    pieces: Stream<'static, String>,
+    /// Cuts the tags out.
+    stripper: TagStripper,
+    /// The tags of this answer.
+    ledger: Arc<Mutex<AnswerTags>>,
+    /// What is on offer.
+    offer: Arc<TagOffer>,
+    /// The device.
+    sink: Arc<TagSink>,
+    /// The end of the pieces has been handled.
+    ended: bool,
+}
+
+impl Cutting {
+    /// Check the tags of a step and keep the good ones. Gives the text to forward.
+    fn take(&mut self, step: StrippedPiece) -> String {
+        let mut ledger = self.ledger.lock().unwrap();
+        for placed in step.tags {
+            match self.offer.check(&placed.tag) {
+                Ok(offered) => ledger.keep(placed, offered),
+                Err(refusal) => tracing::warn!(
+                    tag = %placed.tag.name,
+                    value = ?placed.tag.value,
+                    reason = ?refusal,
+                    "a tag in the reply was removed"
+                ),
+            }
+        }
+        ledger.push_text(&step.text);
+        step.text
+    }
+
+    /// The pieces are over: the held text is settled, and `listen` and `end` go to the device.
+    fn end(&mut self) -> String {
+        let last = self.stripper.finish();
+        let text = self.take(last);
+        let tags = self.ledger.lock().unwrap().take_listen_and_end();
+        for tag in tags {
+            self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
+        }
+        text
+    }
+}
+
+/// Wraps the voice assistant: its answer goes on without tags, and the tags go to the ledger.
+pub struct TaggedAssistant {
+    /// The assistant that answers.
+    inner: Arc<dyn VoiceAssistant>,
+    /// The tags of the answer being given.
+    ledger: Arc<Mutex<AnswerTags>>,
+    /// What is on offer.
+    offer: Arc<TagOffer>,
+    /// The device.
+    sink: Arc<TagSink>,
+}
+
+impl TaggedAssistant {
+    /// Wrap an assistant.
+    pub fn new(
+        inner: Arc<dyn VoiceAssistant>,
+        ledger: Arc<Mutex<AnswerTags>>,
+        offer: Arc<TagOffer>,
+        sink: Arc<TagSink>,
+    ) -> Self {
+        Self {
+            inner,
+            ledger,
+            offer,
+            sink,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl VoiceAssistant for TaggedAssistant {
+    async fn answer(&self, request_text: String) -> Result<Stream<'static, String>, PortError> {
+        let pieces = self.inner.answer(request_text).await?;
+        self.ledger.lock().unwrap().reset();
+        let cutting = Cutting {
+            pieces,
+            stripper: TagStripper::new(),
+            ledger: self.ledger.clone(),
+            offer: self.offer.clone(),
+            sink: self.sink.clone(),
+            ended: false,
+        };
+        Ok(boxed(futures::stream::unfold(
+            cutting,
+            |mut cutting| async move {
+                loop {
+                    if cutting.ended {
+                        return None;
+                    }
+                    let text = match cutting.pieces.next().await {
+                        Some(piece) => {
+                            let step = cutting.stripper.push(&piece);
+                            cutting.take(step)
+                        }
+                        None => {
+                            cutting.ended = true;
+                            cutting.end()
+                        }
+                    };
+                    if !text.is_empty() {
+                        return Some((text, cutting));
+                    }
+                }
+            },
+        )))
+    }
+
+    async fn finish(&self, outcome: AnswerOutcome) {
+        // The model's history keeps the tags of an answer that was heard whole.
+        let outcome = match outcome {
+            AnswerOutcome::Completed { answer_text } => {
+                let ledger = self.ledger.lock().unwrap();
+                if ledger.text() == answer_text {
+                    AnswerOutcome::Completed {
+                        answer_text: ledger.text_with_tags(),
+                    }
+                } else {
+                    AnswerOutcome::Completed { answer_text }
+                }
+            }
+            interrupted @ AnswerOutcome::Interrupted { .. } => interrupted,
+        };
+        self.inner.finish(outcome).await;
+    }
+}

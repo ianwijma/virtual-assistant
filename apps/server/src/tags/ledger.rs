@@ -1,0 +1,175 @@
+//! What is known of the tags of one answer, shared by the wrappers.
+
+use heem_core::character::{OfferedTag, PlacedTag, SystemTag};
+
+/// A tag that passed the check, and whether the device has been told of it.
+#[derive(Clone, Debug)]
+pub struct KeptTag {
+    /// The tag and where it stood in the stripped text.
+    pub placed: PlacedTag,
+    /// What the check made of it.
+    pub offered: OfferedTag,
+    /// The device has been sent this tag.
+    pub sent: bool,
+}
+
+impl KeptTag {
+    /// A tag that belongs to the speech: a character tag or a pause.
+    fn is_spoken_kind(&self) -> bool {
+        matches!(
+            self.offered,
+            OfferedTag::Character | OfferedTag::System(SystemTag::Pause { .. })
+        )
+    }
+}
+
+/// Where a clause stands in the stripped answer text.
+#[derive(Clone, Debug)]
+pub struct ClauseSpan {
+    /// The clause's number.
+    pub id: u32,
+    /// The clause's text, as the voice got it.
+    pub text: String,
+    /// Where the clause starts in the stripped answer text, in bytes.
+    pub start: usize,
+    /// Where the clause ends in the stripped answer text, in bytes.
+    pub end: usize,
+}
+
+/// The tags of the answer being given.
+#[derive(Debug, Default)]
+pub struct AnswerTags {
+    /// The answer text so far, with the tags cut out.
+    text: String,
+    /// The tags that were kept.
+    kept: Vec<KeptTag>,
+    /// The clauses the voice was given.
+    clauses: Vec<ClauseSpan>,
+    /// Where in `text` the next clause is looked for.
+    cursor: usize,
+}
+
+/// The tags that belong to one clause, and those over the limit.
+#[derive(Debug, Default)]
+pub struct ClauseTags {
+    /// Tags to send for the clause.
+    pub fire: Vec<KeptTag>,
+    /// Character tags beyond the limit for a clause.
+    pub over_limit: Vec<KeptTag>,
+}
+
+impl AnswerTags {
+    /// Forget the last answer.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// The answer text so far.
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    /// Add stripped text.
+    pub fn push_text(&mut self, text: &str) {
+        self.text.push_str(text);
+    }
+
+    /// Keep a tag.
+    pub fn keep(&mut self, placed: PlacedTag, offered: OfferedTag) {
+        self.kept.push(KeptTag {
+            placed,
+            offered,
+            sent: false,
+        });
+    }
+
+    /// The tags kept so far.
+    pub fn kept(&self) -> &[KeptTag] {
+        &self.kept
+    }
+
+    /// The voice was given a clause: find where it stands in the text.
+    pub fn note_clause(&mut self, id: u32, clause_text: &str) {
+        let Some(found) = self.text[self.cursor..].find(clause_text) else {
+            return;
+        };
+        let start = self.cursor + found;
+        let end = start + clause_text.len();
+        self.cursor = end;
+        self.clauses.push(ClauseSpan {
+            id,
+            text: clause_text.to_owned(),
+            start,
+            end,
+        });
+    }
+
+    /// Where a clause stands.
+    pub fn clause(&self, id: u32) -> Option<ClauseSpan> {
+        self.clauses.iter().find(|clause| clause.id == id).cloned()
+    }
+
+    /// Take the tags of a clause that have not been sent: those standing before its end.
+    /// At most `limit` character tags are kept; the rest are handed back as over the limit.
+    pub fn take_for_clause(&mut self, clause_end: usize, limit: usize) -> ClauseTags {
+        let mut taken = ClauseTags::default();
+        let mut characters = 0;
+        for tag in &mut self.kept {
+            if tag.sent || !tag.is_spoken_kind() || tag.placed.offset >= clause_end {
+                continue;
+            }
+            tag.sent = true;
+            if tag.offered == OfferedTag::Character {
+                characters += 1;
+                if characters > limit {
+                    taken.over_limit.push(tag.clone());
+                    continue;
+                }
+            }
+            taken.fire.push(tag.clone());
+        }
+        taken
+    }
+
+    /// Take every spoken-kind tag not yet sent: they stand after the last clause.
+    pub fn take_leftover(&mut self) -> Vec<KeptTag> {
+        self.take_where(KeptTag::is_spoken_kind)
+    }
+
+    /// Take the `listen` and `end` tags not yet sent.
+    pub fn take_listen_and_end(&mut self) -> Vec<KeptTag> {
+        self.take_where(|tag| {
+            matches!(
+                tag.offered,
+                OfferedTag::System(SystemTag::Listen | SystemTag::End)
+            )
+        })
+    }
+
+    /// Take the unsent tags that pass a test.
+    fn take_where(&mut self, wanted: impl Fn(&KeptTag) -> bool) -> Vec<KeptTag> {
+        let mut taken = Vec::new();
+        for tag in &mut self.kept {
+            if !tag.sent && wanted(tag) {
+                tag.sent = true;
+                taken.push(tag.clone());
+            }
+        }
+        taken
+    }
+
+    /// The answer text with the kept tags put back where they stood.
+    pub fn text_with_tags(&self) -> String {
+        let mut text = self.text.clone();
+        // Tags were kept in text order. From the back, earlier offsets stay right, and
+        // tags at one offset end up in their own order.
+        for tag in self.kept.iter().rev() {
+            let written = match &tag.placed.tag.value {
+                Some(value) => format!("[[{}:{value}]]", tag.placed.tag.name),
+                None => format!("[[{}]]", tag.placed.tag.name),
+            };
+            text.insert_str(tag.placed.offset.min(text.len()), &written);
+        }
+        text
+    }
+}
