@@ -333,7 +333,7 @@ Using $delegate, finish only the work package "S8 Speech parts" in docs/implemen
 
 ## Wave 4
 
-18 threads.
+19 threads.
 
 ### S4 Desktop shell
 
@@ -489,9 +489,51 @@ S8 Speech parts. Part of stage 5.
 Using $delegate, finish only the work package "Models and notices" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Sign-in codes kept
+
+Start when: these are merged: S2 Server, identity and pairing. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Sign-in codes kept" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ## Wave 5
 
-20 threads.
+24 threads.
+
+### Voices kept
+
+Start when: these are merged: Speaker match. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Voices kept" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Assistant voice and character
+
+Start when: these are merged: S3 AI and tools, Wake word. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Assistant voice and character" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Request timelines kept
+
+Start when: these are merged: Voice loop. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Request timelines kept" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Device store
+
+Start when: these are merged: S1 Storage and sync, S4 Desktop shell. Part
+of stage 4.
+
+```text
+Using $delegate, finish only the work package "Device store" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### M1 The joined path
 
@@ -685,7 +727,16 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-7 threads.
+8 threads.
+
+### Voice parts wired with their stores
+
+Start when: these are merged: Voices kept, Summoning, Wake word, Speaker
+match. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Voice parts wired with their stores" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### Figure driven by the server
 
@@ -760,7 +811,9 @@ Using $delegate, finish only the work package "Household tablet" in docs/impleme
 
 Start when: these are merged: M1 The joined path, Voice loop, Summoning,
 Wake word, Speaker match, Echo cancelling, Figure driven by the server,
-Notifications and routing, Timers and reminders, Lists. Part of stage 4.
+Notifications and routing, Timers and reminders, Lists, Voices kept,
+Assistant voice and character, Voice parts wired with their stores. Part
+of stage 4.
 
 ```text
 Using $delegate, finish only the work package "M2 The joined voice path" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
