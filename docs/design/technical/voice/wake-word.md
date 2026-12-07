@@ -123,3 +123,18 @@ The keyword detector planned for later does not use this training.
   rule that the weights decide, in
   [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices):
   if it is fit, the project may not need to train its own.
+- The wake word interface takes sensitivity as the lowest match score
+  that wakes, from 0 to 1, so a higher value wakes less often. The
+  Speech page shows a sensitivity slider, where a person expects higher
+  to wake more easily. How does the slider's value map to the stored
+  value?
+  Suggested answer: the slider shows sensitivity, so higher wakes more
+  easily, and the stored threshold is one minus the slider value.
+- The wake word part keeps a log of false wakes per device, with the
+  causes "nothing said" and "cancelled". The design says a false wake is
+  counted from the [summoning](summoning.md) log. Does the summoning part
+  feed the wake word's false wake log from its false-wake decision?
+  Suggested answer: yes; summoning reports each false wake to the wake
+  word's log, which counts them per device against the target of less
+  than one a day; the summoning log stays the stored record. This is
+  work for the summoning thread's folder.

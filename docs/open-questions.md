@@ -185,6 +185,25 @@ the owner.
     or more; a shorter start such as 'Re' shows nothing.
     (from 6. Visual design, Tokens and components) [components]
 
+21. The wake word interface takes sensitivity as the lowest match score
+    that wakes, from 0 to 1, so a higher value wakes less often. The
+    Speech page shows a sensitivity slider, where a person expects higher
+    to wake more easily. How does the slider's value map to the stored
+    value?
+    Suggested answer: the slider shows sensitivity, so higher wakes more
+    easily, and the stored threshold is one minus the slider value.
+    (from 2. Next) [wake word]
+
+22. The wake word part keeps a log of false wakes per device, with the
+    causes "nothing said" and "cancelled". The design says a false wake
+    is counted from the summoning log. Does the summoning part feed the
+    wake word's false wake log from its false-wake decision?
+    Suggested answer: yes; summoning reports each false wake to the wake
+    word's log, which counts them per device against the target of less
+    than one a day; the summoning log stays the stored record. This is
+    work for the summoning thread's folder.
+    (from 2. Next) [wake word], [summoning]
+
 ## 1. Now
 
 None at the moment.
