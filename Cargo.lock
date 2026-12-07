@@ -1699,6 +1699,7 @@ dependencies = [
  "heem-protocol",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
