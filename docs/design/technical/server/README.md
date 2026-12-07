@@ -125,6 +125,10 @@ as a service, and the same thing as a container image.
   removes a copy there. A copy is removed by itself after 90 days; an
   admin can set another period, or switch the removal off. The admin's
   own backups are apart from these, and the server never removes them.
+- **The copies are known from the data folder.** The server reads the
+  folder each time and does not keep a list of its own, so the files are
+  the truth and the list survives a restore of the database. A version
+  that an admin has ignored is a setting.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back

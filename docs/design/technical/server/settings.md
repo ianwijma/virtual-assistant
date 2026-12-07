@@ -39,10 +39,12 @@ A setting is kept at one or more of three scopes:
   time. A
   household device is given a person's value when it recognises that
   person, for the length of the conversation.
-- **Where a value lives:** a household value in the household log, a
-  person's value in that person's log, and a device's value in the log of
-  the device's owner: the person for a personal device, the household for
-  a household device. See [data and sync](data-and-sync.md).
+- **Where a value lives:** values are stored in the settings tables, a
+  household value for the household, a person's value for that person,
+  and a device's value for the device's owner: the person for a personal
+  device, the household for a household device. The log of that owner
+  carries each change to the devices. See
+  [data and sync](data-and-sync.md).
 
 ## The settings
 

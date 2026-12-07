@@ -129,7 +129,8 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake, and reported to the
   [wake word](wake-word.md)'s false wake log, which counts false wakes
-  per device against the target of less than one a day. A follow-up
+  per device against the target of less than one a day. The count is
+  worked out from this summoning log. A follow-up
   window that ends with nothing said, after a request that succeeded, in
   silence or after sound that held no words, is not a false wake. It is
   logged as "follow_up_timed_out" and is not reported.

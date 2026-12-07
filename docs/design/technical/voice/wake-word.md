@@ -10,7 +10,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **The wake words belong to the assistant.** Each assistant has a list
   of them, such as "Hey Jeff", and the list comes with the assistant to
   every device. The household chooses the words and types them in;
-  any word can be used.
+  any word can be used. They are stored with the assistant in the
+  database, with its voice and its character.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
 - **People can record themselves saying the wake words.** The
@@ -117,7 +118,8 @@ The keyword detector planned for later does not use this training.
   person cancelled. [Summoning](summoning.md) reports each one to the
   wake word's false wake log, which counts them per device, with the
   causes "nothing said" and "cancelled". The summoning log stays the
-  stored record.
+  stored record: the count is worked out from it (reason `false_wake`),
+  and the false wake log keeps nothing of its own.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and

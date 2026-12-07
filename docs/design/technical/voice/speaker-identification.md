@@ -24,7 +24,9 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
   devices that has a microphone: the phone app or the desktop client,
   and later a voice page.
 - **Voice data stays on the server.** The recordings and the voiceprint
-  made from them are kept there and never leave it. A person can delete
+  made from them are kept there and never leave it. They are stored as
+  blobs in database tables, so that one file holds everything to back up
+  and a person's deletion is one transaction. A person can delete
   their own at any time, and they are then no longer recognised.
 - An unknown or uncertain voice is treated as unrecognised. There is no
   "probably this person" level. If recognition is not good enough, it is
