@@ -7,6 +7,7 @@ pub mod conversation;
 pub mod db;
 pub mod identity;
 pub mod mail;
+pub mod notifications;
 pub mod pairing;
 pub mod setup;
 pub mod summoning;
