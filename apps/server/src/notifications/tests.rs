@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{
-    LocalTime, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday,
+    FixedOffsetCalendar, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen,
 };
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
@@ -16,6 +16,7 @@ use heem_protocol::notifications::{
     NotificationForwarded, NotificationId, NotificationOwner, Section, SourceActionRequested,
     SourceRequest,
 };
+use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
@@ -89,19 +90,22 @@ fn setup() -> Setup {
         .add_person(PersonId("sam".to_owned()), "Sam", false)
         .add_device(device("ian-phone"), "Ian's phone", Some(ian()), true)
         .add_device(device("ian-desktop"), "Ian's desktop", Some(ian()), false)
+        .add_device(
+            device("sam-phone"),
+            "Sam's phone",
+            Some(PersonId("sam".to_owned())),
+            true,
+        )
         .add_device(device("tablet"), "Kitchen tablet", None, false);
     let clock = Arc::new(FakeClock::new(Timestamp(START)));
     let inboxes = Arc::new(Inboxes::default());
     let service = Arc::new(NotificationService::new(
         clock.clone(),
         Arc::new(directory),
-        Arc::new(|_| LocalTime {
-            weekday: Weekday::Monday,
-            minute_of_day: 12 * 60,
-        }),
+        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
         inboxes.clone(),
     ));
-    for name in ["ian-phone", "ian-desktop", "tablet"] {
+    for name in ["ian-phone", "ian-desktop", "tablet", "sam-phone"] {
         service.device_connected(&device(name));
     }
     Setup {
@@ -177,8 +181,12 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
 
     // A second one is snoozed for an hour.
     let result = block_on(send.call(&ctx, json!({ "person": "Ian", "title": "Again" }))).unwrap();
-    let id = NotificationId(result["notification"].as_str().unwrap().to_owned());
-    inboxes.take("ian-desktop");
+    let tool_id = NotificationId(result["notification"].as_str().unwrap().to_owned());
+    let delivered = inboxes.take_of::<NotificationDelivered>("ian-desktop");
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].notification.title, "Again");
+    let id = delivered[0].notification.notification_id.clone();
+    assert_eq!(id, tool_id);
     let until = Timestamp(START + HOUR_MS);
     assert!(service.handle(
         &desktop,
@@ -187,7 +195,7 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
     inboxes.take("ian-desktop");
     assert!(
         service
-            .list_for(&ian_owner())
+            .list_for(&ian_owner(), Some(&ian()))
             .iter()
             .all(|n| n.notification_id != id)
     );
@@ -199,10 +207,47 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
     assert_eq!(changed[0].notification.section, Section::NeedsAttention);
     assert!(
         service
-            .list_for(&ian_owner())
+            .list_for(&ian_owner(), Some(&ian()))
             .iter()
             .any(|n| n.notification_id == id)
     );
+}
+
+#[test]
+fn a_refused_action_gets_permission_denied() {
+    let Setup {
+        service, inboxes, ..
+    } = setup();
+    let forwarded = Envelope::new(
+        MessageId(1),
+        &NotificationForwarded {
+            application: "chat".to_owned(),
+            source_key: "msg-1".to_owned(),
+            title: "Hi".to_owned(),
+            body: String::new(),
+            needs_answer: false,
+        },
+    )
+    .unwrap();
+    assert!(service.handle(&actor("ian-desktop"), &forwarded));
+    let id = inboxes.take_of::<NotificationDelivered>("ian-phone")[0]
+        .notification
+        .notification_id
+        .clone();
+
+    let sam = Actor {
+        device: device("sam-phone"),
+        person: Some(PersonId("sam".to_owned())),
+        role: Some(Role::Member),
+    };
+    let mut delete = acted(&id, NotificationAction::Delete);
+    delete.id = MessageId(42);
+    assert!(service.handle(&sam, &delete));
+    let replies = inboxes.take("sam-phone");
+    assert_eq!(replies.len(), 1);
+    assert!(replies[0].is::<PermissionDenied>());
+    assert_eq!(replies[0].re, Some(MessageId(42)));
+    assert!(service.notification(&id).is_some());
 }
 
 #[test]
