@@ -129,7 +129,10 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
   the person if known, and the reason. A wake that ends in Listening with
   nothing said is logged as a false wake, and reported to the
   [wake word](wake-word.md)'s false wake log, which counts false wakes
-  per device against the target of less than one a day.
+  per device against the target of less than one a day. A follow-up
+  window that ends with nothing said, after a request that succeeded, is
+  not a false wake. It is logged as "follow_up_nothing_said" and is not
+  reported.
 - **A device that is not picked** logs "another device answered".
 - **Talking over the assistant** stops the answer and starts a new turn.
   That turn keeps the permissions of the person who started, as in a
@@ -223,9 +226,3 @@ A shortcut also mutes the microphone for the assistant.
   [wake word](wake-word.md)'s false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- After a request that succeeded, a follow-up window that ends with
-  nothing said is written to the summoning log as a false wake, but is
-  not counted in the [wake word](wake-word.md)'s false wake log. Which is
-  right?
-  Suggested answer: it is not a false wake; the summoning log gives it
-  its own reason.
