@@ -216,5 +216,6 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment. The reading on tables of their own per subject, under
-"The database", waits for the owner to confirm it.
+- Reading: each subject keeps its state in its own tables, which are the
+  store; the event log records each change and carries it to devices,
+  written in the same transaction. See "The database" above.

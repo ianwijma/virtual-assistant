@@ -40,7 +40,7 @@ A goal that says "by the rules" means these.
    crate (`main.rs`, `lib.rs`, the router, the app's root component) are
    wired by the package that owns that root, and the server's database
    migrations by the package that owns `apps/server/migrations`. Add
-   your own module or migration file, and ask for the wiring through a
+   your own module or migration folder, and ask for the wiring through a
    small pull request of its own. A new dependency is the exception:
    add its line at the root in your own pull request, in alphabetical
    order. Only a change to an existing version goes in a small pull
@@ -50,14 +50,15 @@ A goal that says "by the rules" means these.
    several per package, so that a restart loses nothing. The event table
    only records that something happened. It is not where things are
    stored. Only state that is sent and forgotten, where losing it on a
-   restart does no harm (a connection, a buffer, a short-lived code, a
-   cache that can be rebuilt), may live in memory, and the package says
-   so: "kept in memory, forgotten on restart". An example: a
+   restart does no harm (a connection, a buffer, a cache that can be
+   rebuilt), may live in memory, and the package says so: "kept in
+   memory, forgotten on restart". An example: a
    notification held back by quiet hours must still be delivered when
    the quiet hours end, also when the server restarted in between.
-   Secrets go in the vault, and large files (pictures, audio, models) in
-   the data folder, with their record in a table. A package that keeps
-   state adds its own migration file. The building thread chooses the
+   Secrets go in the vault, and large files (pictures, models) in the
+   data folder, with their record in a table. Voice recordings are the
+   exception: they are blobs in tables. A package that keeps
+   state adds its own migration folder. The building thread chooses the
    table names, in the plan or during the build. The owner reviews them
    in the pull request and does not decide them up front.
 
@@ -341,7 +342,7 @@ Using $delegate, finish only the work package "S8 Speech parts" in docs/implemen
 
 ## Wave 4
 
-19 threads.
+17 threads.
 
 ### S4 Desktop shell
 
@@ -413,14 +414,6 @@ pairing. Part of stage 4.
 Using $delegate, finish only the work package "Notifications and routing" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Lists
-
-Start when: these are merged: S1 Storage and sync. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Lists" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Composed components: frames and settings
 
 Start when: these are merged: S5 Core components. Part of stage 4.
@@ -443,15 +436,6 @@ Start when: these are merged: S5 Core components. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Composed components: tools" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
-### A2UI renderer and bundled layouts
-
-Start when: these are merged: S5 Core components, C2 The bridge, Design:
-the four cards, Design: lists and timers screens. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "A2UI renderer and bundled layouts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Ollama provider
@@ -508,7 +492,7 @@ Using $delegate, finish only the work package "Sign-in codes kept" in docs/imple
 
 ## Wave 5
 
-24 threads.
+22 threads.
 
 ### Voices kept
 
@@ -594,16 +578,6 @@ Start when: these are merged: Notifications and routing. Part of stage 4.
 Using $delegate, finish only the work package "Feedback" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Launcher
-
-Start when: these are merged: S4 Desktop shell, Composed components:
-tools; and the owner's glass choice from First build task is recorded.
-Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Launcher" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Notification cards and settings view
 
 Start when: these are merged: S4 Desktop shell, Composed components:
@@ -646,7 +620,8 @@ Using $delegate, finish only the work package "Android shell" in docs/implementa
 ### Admin pages: people and devices
 
 Start when: these are merged: S6 Admin panel, Composed components: frames
-and settings, Composed components: tools. Part of stage 4.
+and settings, Composed components: tools, Sign-in codes kept. Part of
+stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: people and devices" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -659,15 +634,6 @@ and settings, Composed components: tools. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: assistants, AI and speech" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
-### Admin pages: logs
-
-Start when: these are merged: S6 Admin panel, Composed components: frames
-and settings, Composed components: tools. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Admin pages: logs" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Admin pages: features
@@ -713,17 +679,6 @@ Start when: these are merged: S4 Desktop shell. Part of stage 5.
 Using $delegate, finish only the work package "Linux glue" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Cards an assistant composes
-
-Start when: these are merged: S3 AI and tools, A2UI renderer and bundled
-layouts, Research: a2ui-express, Design: the four cards; and the owner
-has answered the two [a2ui] questions under "Described screens" in the
-open questions list. Part of stage 5.
-
-```text
-Using $delegate, finish only the work package "Cards an assistant composes" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Updates and backups
 
 Start when: these are merged: Set-up, S1 Storage and sync, Notifications
@@ -735,7 +690,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-8 threads.
+9 threads.
 
 ### Voice parts wired with their stores
 
@@ -755,16 +710,6 @@ Part of stage 4.
 Using $delegate, finish only the work package "Figure driven by the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Shared screens: lists and timers
-
-Start when: these are merged: A2UI renderer and bundled layouts, Lists,
-Timers and reminders, S4 Desktop shell, Composed components: frames and
-settings, Design: lists and timers screens. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "Shared screens: lists and timers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Android voice service
 
 Start when: these are merged: Android shell, Voice loop, Wake word. Part
@@ -774,15 +719,6 @@ of stage 4.
 Using $delegate, finish only the work package "Android voice service" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### Clipboard
-
-Start when: these are merged: S1 Storage and sync, Approvals, Launcher.
-Part of stage 5.
-
-```text
-Using $delegate, finish only the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### New-email notifications
 
 Start when: these are merged: Notifications and routing, S3 AI and tools,
@@ -790,15 +726,6 @@ Approvals. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "New-email notifications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
-### Glance bars
-
-Start when: these are merged: Timers and reminders, Notifications and
-routing, Lists. Part of stage 5.
-
-```text
-Using $delegate, finish only the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Household tablet
@@ -811,9 +738,87 @@ stage 5.
 Using $delegate, finish only the work package "Household tablet" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Lists
+
+Start when: these are merged: S1 Storage and sync, Device store. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Lists" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Launcher
+
+Start when: these are merged: S4 Desktop shell, Composed components:
+tools, Device store; and the owner's glass choice from First build task
+is recorded. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Launcher" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### A2UI renderer and bundled layouts
+
+Start when: these are merged: S5 Core components, C2 The bridge, Device
+store, Design: the four cards, Design: lists and timers screens. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "A2UI renderer and bundled layouts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Admin pages: logs
+
+Start when: these are merged: S6 Admin panel, Composed components: frames
+and settings, Composed components: tools, Request timelines kept. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Admin pages: logs" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ## Wave 7
 
-1 thread.
+5 threads.
+
+### Shared screens: lists and timers
+
+Start when: these are merged: A2UI renderer and bundled layouts, Lists,
+Timers and reminders, S4 Desktop shell, Composed components: frames and
+settings, Design: lists and timers screens, Device store. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Shared screens: lists and timers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Clipboard
+
+Start when: these are merged: S1 Storage and sync, Approvals, Launcher,
+Device store. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Glance bars
+
+Start when: these are merged: Timers and reminders, Notifications and
+routing, Lists. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Cards an assistant composes
+
+Start when: these are merged: S3 AI and tools, A2UI renderer and bundled
+layouts, Research: a2ui-express, Design: the four cards; and the owner
+has answered the two [a2ui] questions under "Described screens" in the
+open questions list. Part of stage 5.
+
+```text
+Using $delegate, finish only the work package "Cards an assistant composes" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### M2 The joined voice path
 
@@ -888,4 +893,3 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
   with a link to its pull request. The page records "merged" for each
   part today. It has no state for "ready for review" and no place for a
   link yet; the first thread that needs them adds them.
-  Suggested answer: add it.

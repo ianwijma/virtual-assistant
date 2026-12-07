@@ -411,6 +411,10 @@ Assumed:
 
 ## Open questions
 
+- Migrations are numbered folders. How does a thread claim a number
+  when several threads add a migration folder at the same time?
+  Suggested answer: a thread takes the next free number when it opens
+  its pull request and renumbers on rebase if another merged first.
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.

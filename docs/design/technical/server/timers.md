@@ -48,6 +48,10 @@ Status: draft. Only the outline is decided.
 
 ## Open questions
 
+- After a restart, does the server ring a timer, alarm or reminder that
+  fell due while it was down?
+  Suggested answer: after a restart the server rings each timer, alarm or
+  reminder that fell due while it was down, once.
 - Reading: "ignore three" means that "Everywhere" is not added as a
   choice of its own. A person chooses where a timer or an alarm rings, on
   this device or on another, as the design already said.

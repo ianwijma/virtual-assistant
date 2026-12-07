@@ -476,7 +476,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-36 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work.
+37 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work.
 
 ### Voice loop
 
@@ -653,7 +653,7 @@ A building thread.
 
 - Timers, alarms and reminders, with repeats.
 - Ringing, and the fallback when a device is away.
-- Timers, alarms and reminders are stored in a database table (suggested: `timers`) with the next time each is due; after a restart the server rings what fell due while it was down, once.
+- Timers, alarms and reminders are stored in a database table (suggested: `timers`) with the next time each is due.
 - Its module.
 
 Owns: `crates/core/src/timers`, `apps/server/src/timers`, `crates/modules/src/timers`.
@@ -676,7 +676,7 @@ A building thread.
 
 Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
 
-Needs: S1 Storage and sync.
+Needs: S1 Storage and sync, Device store.
 
 Done when: An item added through the module's tool shows on a second fake device, and a change made while that device was cut off is kept after it reconnects.
 
@@ -749,10 +749,11 @@ A building thread.
 - Search, chips, the list of actions and the action panel.
 - Keys for every action.
 - The chosen form of the glass.
+- How often each action is used is kept on the device, in the device store (Device store).
 
 Owns: `apps/client/src/launcher`.
 
-Needs: S4 Desktop shell, Composed components: tools, the owner's glass choice from First build task.
+Needs: S4 Desktop shell, Composed components: tools, Device store, the owner's glass choice from First build task.
 
 Done when: In the app against the mock, the launcher opens on its key, finds an action and runs it from the keyboard.
 
@@ -784,7 +785,7 @@ A building thread.
 
 Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
 
-Needs: S5 Core components, C2 The bridge, Design: the four cards, Design: lists and timers screens.
+Needs: S5 Core components, C2 The bridge, Device store, Design: the four cards, Design: lists and timers screens.
 
 Done when: Against the mock with the bridge cut off, the bundled list and timer layouts draw from local data, and a newer layout from the mock replaces a bundled one.
 
@@ -833,7 +834,7 @@ A building thread.
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
-Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens.
+Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store.
 
 Done when: On a desktop client cut off from a test server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
 
@@ -901,7 +902,7 @@ A building thread.
 
 Owns: `apps/web-admin/src/pages/people`, `apps/web-admin/src/pages/devices`.
 
-Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Sign-in codes kept.
 
 Done when: Against the mock, an admin invites a person, opens a device's page, and approves a waiting household device. A person can sign in with a code from a signed-in device or from an admin.
 
@@ -934,9 +935,9 @@ A building thread.
 - The audit log of settings changes, with undo.
 - It reads the request timelines from the database (Request timelines kept), the summoning log from `summoning_decisions` and the audit log from Settings. The admin access log is a database table (suggested: `admin_access_entries`) written by the server part of this package.
 
-Owns: `apps/web-admin/src/pages/logs`.
+Owns: `apps/web-admin/src/pages/logs`, `apps/server/src/access_log`.
 
-Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+Needs: S6 Admin panel, Composed components: frames and settings, Composed components: tools, Request timelines kept.
 
 Done when: Against the mock, each log shows and filters, and a change is undone from the audit log.
 
@@ -997,9 +998,9 @@ A building thread. Follow-up to Speaker match: its enrolment stores are in memor
 - The enrolment recordings, the voiceprints and the enrolment attempts stored in database tables, as blobs, in place of the memory store.
 - The wrong-match reports with their wake word snippet, in a table; a snippet is removed with its notice, or after 30 days at the latest.
 - A person deletes their own recordings and voiceprint in one transaction.
-- A migration file of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
+- A migration folder of its own. The table names are suggestions the thread may change, for example `voice_recordings`, `voiceprints` and `wrong_match_reports`; the owner reviews them in the pull request.
 
-Owns: `apps/server/src/enrolment` (its stores), a migration file of its own.
+Owns: `apps/server/src/enrolment` (its stores), a migration folder of its own.
 
 Needs: Speaker match.
 
@@ -1014,9 +1015,9 @@ A building thread. Follow-up to Wake word and S3 AI and tools: the wake phrases 
 - The wake phrases of an assistant, with their other spellings, stored in a table of their own.
 - The assistant's voice and its character and figure reference stored as fields on its record.
 - The phrases sent to every device from that record.
-- A migration file of its own. The table and column names are suggestions the thread may change, for example `assistant_wake_phrases`; the owner reviews them in the pull request.
+- A migration folder of its own. The table and column names are suggestions the thread may change, for example `assistant_wake_phrases`; the owner reviews them in the pull request.
 
-Owns: `apps/server/src/assistants` (its stores), a migration file of its own.
+Owns: `apps/server/src/assistants` (its stores), a migration folder of its own.
 
 Needs: S3 AI and tools, Wake word.
 
@@ -1030,9 +1031,9 @@ A building thread. Follow-up to Voice loop, whose request timeline is kept in me
 
 - Each request timeline, with its steps, written to database tables, so the Admin pages: logs can show it.
 - The last 50 in memory may stay as a cache, or go.
-- A migration file of its own. The table names are suggestions the thread may change, for example `request_timelines` and `request_timeline_steps`; the owner reviews them in the pull request.
+- A migration folder of its own. The table names are suggestions the thread may change, for example `request_timelines` and `request_timeline_steps`; the owner reviews them in the pull request.
 
-Owns: `apps/server/src/voice` (the timeline store only), a migration file of its own.
+Owns: `apps/server/src/voice` (the timeline store only), a migration folder of its own.
 
 Needs: Voice loop.
 
@@ -1045,10 +1046,11 @@ Design: [voice](design/technical/voice/README.md).
 A building thread. Follow-up to Storage and sync and Desktop shell: no device has a store that survives a restart.
 
 - A SQLite `Storage` for the Tauri clients (desktop, and phone and tablet), so the saved copy, the outbox and the read positions survive a restart.
-- A migration file of its own on the device. The table name is a suggestion the thread may change, for example `stored_values`.
+- A migration folder of its own on the device. The table name is a suggestion the thread may change, for example `stored_values`.
 - The browser keeps its tab storage.
+- What the Launcher and the Clipboard keep on the device is kept in this store.
 
-Owns: `apps/client/src-tauri` (its storage module).
+Owns: `apps/client/src-tauri/src/storage`.
 
 Needs: S1 Storage and sync, S4 Desktop shell.
 
@@ -1060,15 +1062,15 @@ Design: [repository](design/technical/repository.md), [data-and-sync](design/tec
 
 A building thread. Follow-up to S2 Server, identity and pairing: its sign-in codes are in memory and are lost on a restart.
 
-- Every sign-in code, the emailed ones and the ones an admin issues, stored in a database table until it is used or runs out.
+- Every emailed sign-in code stored in a database table until it is used or runs out. The same table holds the codes an admin issues, which Admin pages: people and devices adds.
 - The same limits as today: 10 minutes, and the tries allowed.
-- A migration file of its own. The table name is a suggestion the thread may change, for example `sign_in_codes`; the owner reviews it in the pull request.
+- A migration folder of its own. The table name is a suggestion the thread may change, for example `sign_in_codes`; the owner reviews it in the pull request.
 
-Owns: `apps/server/src/pairing/codes.rs`, a migration file of its own.
+Owns: `apps/server/src/pairing/codes.rs`, a migration folder of its own.
 
 Needs: S2 Server, identity and pairing.
 
-Done when: In a test, a code made, then the database closed and opened again, still signs in once, a used code and a code past its time do not, and an admin-issued code is kept the same way.
+Done when: In a test, a code made, then the database closed and opened again, still signs in once, and a used code and a code past its time do not.
 
 Design: [identity-and-sharing](design/technical/server/identity-and-sharing.md#signing-in), [pairing](design/technical/server/pairing.md).
 
@@ -1077,10 +1079,10 @@ Design: [identity-and-sharing](design/technical/server/identity-and-sharing.md#s
 A building thread. Follow-up to Summoning, Wake word and Speaker match: the running server builds none of them yet, and the one table of the summoning log is never written.
 
 - The summoner built in the running server with the summoning log in its table, the stores of Voices kept, and the wake sensitivity from settings (a fake until Settings is merged).
-- The false wake count worked out from the summoning log.
+- The false wake count worked out from the summoning log, as a query in the summoning module.
 - A small wiring pull request, since the server's start-up is owned by S2.
 
-Owns: `apps/server/src/bootstrap` (the voice wiring only).
+Owns: `apps/server/src/bootstrap` (the voice wiring only), `apps/server/src/summoning` (the false wake query only).
 
 Needs: Voices kept, Summoning, Wake word, Speaker match.
 
@@ -1129,11 +1131,11 @@ A building thread.
 - History kept on the device and the server.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
-- History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting.
+- History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
 
 Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`.
 
-Needs: S1 Storage and sync, Approvals, Launcher.
+Needs: S1 Storage and sync, Approvals, Launcher, Device store.
 
 Done when: In a test, something copied on one fake device is found by search, pinned and sent to another; copied HTML is cleaned; and in the launcher against the mock the history shows and an item is pasted.
 

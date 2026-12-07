@@ -31,7 +31,7 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 36 in all, counting the 1 that joins them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work |
+| 4 | Milestone 2: voice, and the first features | 37 in all, counting the 1 that joins them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work |
 | 5 | Milestone 3: the rest of the first release | 13 | Every piece in [the first release table](design/technical/README.md#first-release) works |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
@@ -194,7 +194,12 @@ merged.
 - **Follow-ups on what is merged, so that it stores what it must:**
   voices kept, assistant voice and character, request timelines kept,
   the device store, sign-in codes kept, and the voice parts wired with
-  their stores. They come before M2. See
+  their stores. All six land before the release. Voices kept, Assistant
+  voice and character, and Voice parts wired with their stores come
+  before M2. Request timelines kept comes before Admin pages: logs. Device
+  store comes before Lists, Shared screens: lists and timers, and the
+  A2UI renderer. Sign-in codes kept comes before Admin pages: people and
+  devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).
 - **M2, the joined voice path:** one thread runs the real voice, figure
   and feature parts together.

@@ -282,7 +282,7 @@ Builds and tests load the whole machine.
   for it.
 - Build against the fakes. Do not wait for another thread's real part.
 - Stored means a database table. State that must survive a restart goes
-  in tables of the package's own, with its own migration file; the event
+  in tables of the package's own, with its own migration folder; the event
   table only records that something happened. Memory is only for what is
   sent and forgotten, and the package says so. The thread chooses the
   table names, and the owner reviews them in the pull request. See
