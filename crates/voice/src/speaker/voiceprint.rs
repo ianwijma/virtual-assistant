@@ -1,0 +1,163 @@
+//! The maths of a voiceprint and how it is stored as bytes. No model needed.
+
+use heem_core::ports::PortError;
+use heem_core::ports::speaker_match::{SpeakerMatch, Voiceprint};
+
+/// Make a vector length one. A vector of only zeros stays as it is.
+pub fn normalise(mut vector: Vec<f32>) -> Vec<f32> {
+    let length = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if length > 0.0 {
+        for x in &mut vector {
+            *x /= length;
+        }
+    }
+    vector
+}
+
+/// The mean of several embeddings, made length one. `None` for no embeddings
+/// or for embeddings of different lengths.
+pub fn average_and_normalise(embeddings: &[Vec<f32>]) -> Option<Vec<f32>> {
+    let first = embeddings.first()?;
+    if embeddings.iter().any(|e| e.len() != first.len()) {
+        return None;
+    }
+    let mut sum = vec![0.0_f32; first.len()];
+    for embedding in embeddings {
+        for (total, x) in sum.iter_mut().zip(embedding) {
+            *total += x;
+        }
+    }
+    Some(normalise(sum))
+}
+
+/// The cosine similarity of two vectors: 1 for the same direction, 0 for
+/// unrelated, -1 for opposite. 0 when the lengths differ or one is all zeros.
+pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() {
+        return 0.0;
+    }
+    let dot: f32 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    let length_a = a.iter().map(|x| x * x).sum::<f32>().sqrt();
+    let length_b = b.iter().map(|x| x * x).sum::<f32>().sqrt();
+    if length_a == 0.0 || length_b == 0.0 {
+        return 0.0;
+    }
+    dot / (length_a * length_b)
+}
+
+/// Bytes of a voiceprint: the model tag, a zero byte, then the numbers as
+/// f32 little-endian. The tag ties a voiceprint to the model that made it.
+pub fn encode(model_tag: &str, embedding: &[f32]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(model_tag.len() + 1 + embedding.len() * 4);
+    bytes.extend_from_slice(model_tag.as_bytes());
+    bytes.push(0);
+    for x in embedding {
+        bytes.extend_from_slice(&x.to_le_bytes());
+    }
+    bytes
+}
+
+/// Read the numbers back. Fails for another model's tag or a wrong length.
+pub fn decode(
+    model_tag: &str,
+    embedding_length: usize,
+    bytes: &[u8],
+) -> Result<Vec<f32>, PortError> {
+    let numbers = bytes
+        .strip_prefix(model_tag.as_bytes())
+        .and_then(|rest| rest.strip_prefix(&[0]))
+        .ok_or_else(|| PortError::refused("the voiceprint is from another speaker model"))?;
+    if numbers.len() != embedding_length * 4 {
+        return Err(PortError::refused("the voiceprint has the wrong length"));
+    }
+    Ok(numbers
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
+        .collect())
+}
+
+/// The closest voiceprint of this model, when its similarity is at least
+/// `strictness`. Voiceprints of other models are skipped.
+pub fn best_match(
+    embedding: &[f32],
+    enrolled: &[Voiceprint],
+    model_tag: &str,
+    strictness: f32,
+) -> SpeakerMatch {
+    let best = enrolled
+        .iter()
+        .filter_map(|voiceprint| {
+            let known = decode(model_tag, embedding.len(), &voiceprint.data).ok()?;
+            Some((&voiceprint.person, cosine_similarity(embedding, &known)))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    match best {
+        Some((person, similarity)) if similarity >= strictness => {
+            SpeakerMatch::Person(person.clone())
+        }
+        _ => SpeakerMatch::Unrecognised,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_protocol::ids::PersonId;
+
+    use super::*;
+
+    fn person(name: &str) -> PersonId {
+        PersonId(name.into())
+    }
+
+    fn voiceprint(name: &str, embedding: &[f32]) -> Voiceprint {
+        Voiceprint {
+            person: person(name),
+            data: encode("tag", embedding),
+        }
+    }
+
+    #[test]
+    fn the_average_is_length_one_and_the_cosine_tells_direction() {
+        let average = average_and_normalise(&[vec![2.0, 0.0], vec![0.0, 2.0]]).unwrap();
+        let length = average.iter().map(|x| x * x).sum::<f32>().sqrt();
+        assert!((length - 1.0).abs() < 1e-6);
+        assert!((cosine_similarity(&[1.0, 0.0], &[3.0, 0.0]) - 1.0).abs() < 1e-6);
+        assert!(cosine_similarity(&[1.0, 0.0], &[0.0, 1.0]).abs() < 1e-6);
+        assert!(average_and_normalise(&[]).is_none());
+    }
+
+    #[test]
+    fn a_voiceprint_survives_encoding_and_a_wrong_tag_or_length_is_refused() {
+        let bytes = encode("tag", &[0.5, -0.25]);
+        assert_eq!(decode("tag", 2, &bytes).unwrap(), vec![0.5, -0.25]);
+        assert!(decode("other", 2, &bytes).is_err());
+        assert!(decode("tag", 3, &bytes).is_err());
+    }
+
+    #[test]
+    fn the_closest_voiceprint_wins_only_above_the_strictness() {
+        let enrolled = [
+            voiceprint("ann", &[1.0, 0.0]),
+            voiceprint("bob", &[0.0, 1.0]),
+            Voiceprint {
+                person: person("old"),
+                data: encode("another-model", &[0.7, 0.7]),
+            },
+        ];
+        let heard = [0.9, 0.1];
+        assert_eq!(
+            best_match(&heard, &enrolled, "tag", 0.8),
+            SpeakerMatch::Person(person("ann"))
+        );
+        assert_eq!(
+            best_match(&heard, &enrolled, "tag", 0.999),
+            SpeakerMatch::Unrecognised
+        );
+        assert_eq!(
+            best_match(&heard, &[], "tag", 0.0),
+            SpeakerMatch::Unrecognised
+        );
+    }
+}
