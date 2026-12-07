@@ -18,6 +18,13 @@ mod tests;
 /// Samples in the 10 ms chunk that sonora works on.
 const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
 
+/// Played frames that sonora keeps for the echo search: 167 blocks of 4 ms,
+/// 668 ms, which is 33 frames of 20 ms. The number comes from sonora-aec3
+/// 0.3.0, `get_render_delay_buffer_size` in `common.rs` with the default
+/// config: (16 * (24 * 5 + 32 + 1) / 16) + 13 + 1 blocks. Played frames
+/// waiting beyond this are overwritten, so they are not counted.
+const RENDER_BUFFER_FRAMES: usize = 33;
+
 /// Removes the sound the device plays from the sound the microphone hears.
 pub struct EchoCanceller {
     processing: AudioProcessing,
@@ -71,7 +78,7 @@ impl EchoCanceller {
         if frame.samples.len() != FRAME_SAMPLES {
             return;
         }
-        self.played_ahead = self.played_ahead.saturating_add(1);
+        self.played_ahead = (self.played_ahead + 1).min(RENDER_BUFFER_FRAMES);
         self.feed_played(&frame.samples);
     }
 

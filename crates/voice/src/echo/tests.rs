@@ -151,9 +151,34 @@ fn played_frames_pushed_in_pairs_add_no_silence() {
     assert_eq!(canceller.played_ahead, 0);
 }
 
+#[test]
+fn a_long_stall_of_the_microphone_does_not_count_unbounded_played_frames() {
+    // The microphone stalls while playback goes on. Sonora keeps only about
+    // 0.67 s of played sound, so the count of waiting frames stops there.
+    let silent = AudioFrame {
+        samples: vec![0; FRAME_SAMPLES],
+    };
+    let mut canceller = EchoCanceller::new().unwrap();
+    for _ in 0..150 {
+        canceller.push_played(&silent);
+    }
+    assert_eq!(canceller.played_ahead, super::RENDER_BUFFER_FRAMES);
+    // Once the microphone is back and playback has ended, the silent frames
+    // are fed again after at most that many frames.
+    let fed_before = canceller.played_fed;
+    for _ in 0..=super::RENDER_BUFFER_FRAMES {
+        canceller.clean(&silent);
+    }
+    assert_eq!(canceller.played_fed, fed_before + 1);
+}
+
+// Only Linux: the mangled name below spells `int64_t` as `long`, which is
+// `long long` on macOS and Windows. Elsewhere the voice is not seeded.
+#[cfg(target_os = "linux")]
 unsafe extern "C" {
     /// ONNX Runtime's `onnxruntime::utils::SetRandomSeed(int64_t)`. It is a
     /// C++ function with no C name, so it is reached by its mangled name.
+    /// sherpa-onnx, which runs Kokoro, has no seed setting of its own.
     #[link_name = "_ZN11onnxruntime5utils13SetRandomSeedEl"]
     fn set_onnx_runtime_random_seed(seed: i64);
 }
@@ -165,7 +190,10 @@ unsafe extern "C" {
 /// differently. A fixed seed makes every run speak the same samples.
 fn speak(voice: &str, text: &str) -> Vec<i16> {
     // SAFETY: the function only stores the seed in an atomic integer.
-    unsafe { set_onnx_runtime_random_seed(1) };
+    #[cfg(target_os = "linux")]
+    unsafe {
+        set_onnx_runtime_random_seed(1);
+    }
     let kokoro = KokoroVoice::load(&models_dir().join("kokoro-en-v0_19"), voice).unwrap();
     let spoken = kokoro.speak(text).unwrap();
     f32_to_i16(&resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE))
