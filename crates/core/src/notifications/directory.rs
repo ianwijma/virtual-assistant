@@ -1,0 +1,125 @@
+//! Who the people and devices of the household are, as notifications need to know.
+
+use heem_protocol::ids::{DeviceId, PersonId};
+
+use crate::ports::{SendOutsideWasm, SyncOutsideWasm};
+
+/// The household's people and devices. The server fills it in.
+pub trait Directory: SendOutsideWasm + SyncOutsideWasm {
+    /// The person a device belongs to. None for a household device.
+    fn person_of_device(&self, device: &DeviceId) -> Option<PersonId>;
+    /// Whether the device belongs to the household, not to a person.
+    fn is_household_device(&self, device: &DeviceId) -> bool;
+    /// The phone of a person.
+    fn phone_of(&self, person: &PersonId) -> Option<DeviceId>;
+    /// The admins of the household.
+    fn admins(&self) -> Vec<PersonId>;
+    /// The person with this id or name, ignoring case.
+    fn find_person(&self, name_or_id: &str) -> Option<PersonId>;
+    /// The device with this id or name, ignoring case.
+    fn find_device(&self, name_or_id: &str) -> Option<DeviceId>;
+}
+
+struct PersonEntry {
+    id: PersonId,
+    name: String,
+    is_admin: bool,
+}
+
+struct DeviceEntry {
+    id: DeviceId,
+    name: String,
+    owner: Option<PersonId>,
+    is_phone: bool,
+}
+
+/// A [`Directory`] held in memory, built up by hand. For tests and the browser mock.
+#[derive(Default)]
+pub struct MemoryDirectory {
+    people: Vec<PersonEntry>,
+    devices: Vec<DeviceEntry>,
+}
+
+impl MemoryDirectory {
+    /// An empty directory.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Add a person.
+    pub fn add_person(mut self, id: PersonId, name: &str, is_admin: bool) -> Self {
+        self.people.push(PersonEntry {
+            id,
+            name: name.to_owned(),
+            is_admin,
+        });
+        self
+    }
+
+    /// Add a device. An owner of None makes it a household device.
+    pub fn add_device(
+        mut self,
+        id: DeviceId,
+        name: &str,
+        owner: Option<PersonId>,
+        is_phone: bool,
+    ) -> Self {
+        self.devices.push(DeviceEntry {
+            id,
+            name: name.to_owned(),
+            owner,
+            is_phone,
+        });
+        self
+    }
+}
+
+impl Directory for MemoryDirectory {
+    fn person_of_device(&self, device: &DeviceId) -> Option<PersonId> {
+        self.devices
+            .iter()
+            .find(|entry| &entry.id == device)
+            .and_then(|entry| entry.owner.clone())
+    }
+
+    fn is_household_device(&self, device: &DeviceId) -> bool {
+        self.devices
+            .iter()
+            .any(|entry| &entry.id == device && entry.owner.is_none())
+    }
+
+    fn phone_of(&self, person: &PersonId) -> Option<DeviceId> {
+        self.devices
+            .iter()
+            .find(|entry| entry.is_phone && entry.owner.as_ref() == Some(person))
+            .map(|entry| entry.id.clone())
+    }
+
+    fn admins(&self) -> Vec<PersonId> {
+        self.people
+            .iter()
+            .filter(|entry| entry.is_admin)
+            .map(|entry| entry.id.clone())
+            .collect()
+    }
+
+    fn find_person(&self, name_or_id: &str) -> Option<PersonId> {
+        self.people
+            .iter()
+            .find(|entry| {
+                entry.id.0.eq_ignore_ascii_case(name_or_id)
+                    || entry.name.eq_ignore_ascii_case(name_or_id)
+            })
+            .map(|entry| entry.id.clone())
+    }
+
+    fn find_device(&self, name_or_id: &str) -> Option<DeviceId> {
+        self.devices
+            .iter()
+            .find(|entry| {
+                entry.id.0.eq_ignore_ascii_case(name_or_id)
+                    || entry.name.eq_ignore_ascii_case(name_or_id)
+            })
+            .map(|entry| entry.id.clone())
+    }
+}
