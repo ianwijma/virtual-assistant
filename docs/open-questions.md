@@ -201,6 +201,13 @@ the owner.
     false wake log already takes the "cancelled" cause.
     (from 2. Next) [summoning], [wake word]
 
+23. After a request that succeeded, a follow-up window that ends with
+    nothing said is written to the summoning log as a false wake, but is
+    not counted in the false wake log. Which is right?
+    Suggested answer: it is not a false wake; the summoning log gives it
+    its own reason.
+    (from 2. Next) [summoning], [wake word]
+
 ## 1. Now
 
 None at the moment.
