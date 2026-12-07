@@ -318,7 +318,8 @@ cuts out each tag, as now, and then:
    the system, those of the device, and the figure's. Any other tag is
    removed and logged, with the assistant, the figure and the model, so
    that an admin can see a model that misuses tags.
-2. Checks a value, such as the length of a pause, against its range.
+2. Checks a value, such as the length of a pause, against its range. A
+   pause may be 0 to 5000 ms; one outside that is removed and logged.
 3. Keeps at most two character tags in a clause, so that a weak model
    cannot make the character twitch.
 4. Records, for each tag it keeps, the clause it is in and where in that
@@ -340,17 +341,28 @@ timings for every voice.
   length in audio, with the silence at the start and end of the clause's
   audio left out first. This is better than the clause's start for a tag
   in the middle of a long clause.
-- **A tag event** goes to the device with the clause and the time within
-  it. The device knows when each clause starts to play, and fires the
-  tag at that moment by its own clock.
+- **A tag event** goes to the device with the clause, the time within
+  it and the sample at which the clause starts in the sound. The sound
+  reaches the device as one stream of chunks that does not mark where a
+  clause starts, so the device fires the tag from that sample by its own
+  clock.
+- **A tag event can arrive after its moment,** because the times of the
+  words come with the last speech chunk of a clause. The device then
+  fires the tag at once, as long as its clause is still playing or has
+  only just ended. The sound is never held back for a tag.
 - **A tag before any words** takes effect when the first clause starts.
-  **A tag at the end** takes effect when the last clause has finished
-  playing.
+  A tag that stands before a clause's words takes effect when that
+  clause starts. **A tag at the end** takes effect when the last clause has finished
+  playing. "Keep listening" and "end" always take effect after the
+  whole answer, wherever they stand.
 - **A typed reply,** shown and not spoken, fires each tag when its place
   in the text is shown, and "keep listening" and "end" when the message
   is complete.
 - **When the person interrupts,** the tags of clauses not yet played are
   dropped, as the clauses themselves are.
+- **A clause that gets no sound,** such as when the voice fails for it,
+  is treated like a clause that is never played: its character tags and
+  pauses are dropped. "Keep listening" and "end" still take effect after the answer.
 - **A tag never cuts the clause.** Cutting at every tag would line the
   tag up exactly, but makes shorter clauses, more calls to the voice, and
   speech that sounds broken: longer pauses at the joins, and a last word

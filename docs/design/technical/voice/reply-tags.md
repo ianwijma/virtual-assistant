@@ -46,6 +46,9 @@ Status: draft.
   reply fires when the last clause has finished playing. In a silent
   typed chat a tag fires when its place in the text is shown, and "keep
   listening" and "end" fire when the message is complete.
+- **"Keep listening" and "end" always take effect after the whole
+  answer,** wherever they stand in the reply: when the last clause has
+  finished playing, or, in a typed reply, when the message is complete.
 
 ## Follow-up without the wake word
 
@@ -78,7 +81,7 @@ in normal speech and is easy to cut out of text that is still arriving.
 |---|---|---|
 | `[[listen]]` | Keep listening for an answer | Always |
 | `[[end]]` | End the conversation and stop listening, such as after the person says goodbye. The next request starts fresh | Always |
-| `[[pause:ms]]` | A silence of that length | The device speaks |
+| `[[pause:ms]]` | A silence of that length, from 0 to 5000 ms. A pause outside that range is removed and logged | The device speaks |
 | `[[smile]]`, `[[laugh]]`, `[[think]]`, `[[surprised]]`, `[[sad]]`, `[[wink]]`, `[[eye-roll]]`, `[[nod]]`, `[[shake]]` | An expression of the character | The device shows a character, and the figure has the tag |
 | A figure's own tags | What the figure declares | The device shows a character |
 
