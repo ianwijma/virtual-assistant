@@ -346,6 +346,10 @@ timings for every voice.
   reaches the device as one stream of chunks that does not mark where a
   clause starts, so the device fires the tag from that sample by its own
   clock.
+- **A tag event can arrive after its moment,** because the times of the
+  words come with the last speech chunk of a clause. The device then
+  fires the tag at once, as long as its clause is still playing or has
+  only just ended. The sound is never held back for a tag.
 - **A tag before any words** takes effect when the first clause starts.
   **A tag at the end** takes effect when the last clause has finished
   playing. "Keep listening" and "end" always take effect after the
@@ -617,13 +621,4 @@ Assumed:
 
 ## Open questions
 
-- What happens to a tag whose moment has already passed when its tag
-  event reaches the device? The times of the words come with the last
-  speech chunk of a clause, so the server can send a tag event only
-  after the clause's sound. With a voice that streams, the device may
-  already have played the tagged word by then. Built for now: the
-  server sends the tag event as soon as the clause's last chunk is
-  there; what the device does with a late one is not built.
-  Suggested answer: the device fires a tag that arrives after its
-  moment at once, as long as its clause is still playing or has only
-  just ended. The sound is never held back for a tag.
+None at the moment.

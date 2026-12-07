@@ -195,7 +195,6 @@ the owner.
     or more; a shorter start such as 'Re' shows nothing.
     (from 6. Visual design, Tokens and components) [components]
 
-
 23. The wake word interface takes sensitivity as the lowest match score
     that wakes, from 0 to 1, so a higher value wakes less often. The
     Speech page shows a sensitivity slider, where a person expects higher
@@ -213,19 +212,7 @@ the owner.
     (from 2. Next) [summoning], [wake word]
 
 
-24a. What happens to a tag whose moment has already passed when its tag
-    event reaches the device? The times of the words come with the last
-    speech chunk of a clause, so the server can send a tag event only
-    after the clause's sound. With a voice that streams, the device may
-    already have played the tagged word by then. Built for now: the
-    server sends the tag event as soon as the clause's last chunk is
-    there; what the device does with a late one is not built.
-    Suggested answer: the device fires a tag that arrives after its
-    moment at once, as long as its clause is still playing or has only
-    just ended. The sound is never held back for a tag.
-    (from Reply tags and character state) [character-control]
-
-24b. Reading: the character tags of a clause that gets no sound, such as
+24a. Reading: the character tags of a clause that gets no sound, such as
     when the voice fails for it, are dropped, like the tags of a clause
     that is never played. "Keep listening" and "end" still take effect
     after the answer. [character-control]
