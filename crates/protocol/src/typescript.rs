@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    assistants, audio, devices, figure, health, ids, notifications, people, permission, reference,
-    session, setup, signin, sync, voice,
+    assistants, audio, character, devices, figure, health, ids, notifications, people, permission,
+    reference, session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -156,6 +156,9 @@ pub fn protocol_ts() -> String {
     o.message::<notifications::NotificationForwarded>();
     o.message::<notifications::NotificationActed>();
     o.message::<notifications::SourceActionRequested>();
+    // Character.
+    o.message::<character::TagEvent>();
+    o.plain::<character::TagMoment>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();

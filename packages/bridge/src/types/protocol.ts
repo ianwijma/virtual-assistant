@@ -836,6 +836,34 @@ source_key: string,
  */
 request: SourceRequest, };
 
+export type TagEvent = { 
+/**
+ * The tag's name, such as `smile`, `listen` or `pause`.
+ */
+tag: string, 
+/**
+ * The value after the colon, such as `500`.
+ */
+value?: string, 
+/**
+ * When the device fires the tag.
+ */
+moment: TagMoment, };
+
+export type TagMoment = { "kind": "in_clause", 
+/**
+ * The clause's number in this answer.
+ */
+clause: number, 
+/**
+ * Where the clause's audio starts, in samples from the start of the answer.
+ */
+clause_start_sample: number, 
+/**
+ * Time from the clause's start, in milliseconds.
+ */
+at_ms: number, } | { "kind": "after_answer" };
+
 export type Ping = Record<string, never>;
 
 export type Pong = Record<string, never>;
@@ -948,6 +976,7 @@ export type Messages = {
   "notifications.forwarded": NotificationForwarded,
   "notifications.acted": NotificationActed,
   "notifications.source_action": SourceActionRequested,
+  "character.tag": TagEvent,
   "health.ping": Ping,
   "health.pong": Pong,
 };

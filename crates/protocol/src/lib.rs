@@ -2,6 +2,7 @@
 
 pub mod assistants;
 pub mod audio;
+pub mod character;
 pub mod devices;
 mod envelope;
 pub mod figure;

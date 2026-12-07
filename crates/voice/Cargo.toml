@@ -28,6 +28,9 @@ serde.workspace = true
 serde_json.workspace = true
 sherpa-onnx.workspace = true
 
+[dev-dependencies]
+claxon.workspace = true
+
 [build-dependencies]
 cmake.workspace = true
 sha2.workspace = true

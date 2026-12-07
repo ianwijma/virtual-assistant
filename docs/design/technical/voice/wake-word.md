@@ -22,6 +22,13 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   model runs on the audio, and the wake word is looked for in its text.
   This model may be a different one from the model that transcribes
   requests, chosen for speed over accuracy.
+- **Within one turn of speech, each wake word wakes at most once.** A
+  turn lasts until the person pauses. Speech to text revises its text
+  while a person talks and gives no word timing, so a revision cannot be
+  told from a repeat. Saying the same wake word twice without a pause
+  counts as one wake. Two different wake words in one turn each still
+  wake. This is kept per assistant: two phrases of one assistant, both
+  said in one turn, wake it once.
 - **The wake word part is modular,** so that a detector can replace the
   transcript route later. **The detector planned for later is the keyword
   spotting of sherpa-onnx, with a model the project trains itself.** A
@@ -106,8 +113,15 @@ The keyword detector planned for later does not use this training.
 
 ## Measuring wakes
 
-- A false wake is counted from the [summoning](summoning.md) log: a wake
-  after which nothing was said, or which the person cancelled.
+- A false wake is a wake after which nothing was said, or which the
+  person cancelled. [Summoning](summoning.md) reports each one to the
+  wake word's false wake log, which counts them per device, with the
+  causes "nothing said" and "cancelled". The summoning log stays the
+  stored record.
+- A follow-up window that ends with nothing said, after a request that
+  succeeded, in silence or after sound that held no words, is not a false
+  wake. The summoning log gives it the reason "follow_up_timed_out", and
+  the false wake log does not count it.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
@@ -123,3 +137,15 @@ The keyword detector planned for later does not use this training.
   rule that the weights decide, in
   [licensing and hardware](../licensing-and-hardware.md#speech-models-and-voices):
   if it is fit, the project may not need to train its own.
+- The wake word interface takes sensitivity as the lowest match score
+  that wakes, from 0 to 1, so a higher value wakes less often. The
+  Speech page shows a sensitivity slider, where a person expects higher
+  to wake more easily. How does the slider's value map to the stored
+  value?
+  Suggested answer: the slider shows sensitivity, so higher wakes more
+  easily, and the stored threshold is one minus the slider value.
+- The design counts a wake that the person cancelled as a false wake.
+  [Summoning](summoning.md) has no cancel path yet, so that kind is never
+  reported to the false wake log. When is it added?
+  Suggested answer: when the summoning design gets its cancel event; the
+  false wake log already takes the "cancelled" cause.
