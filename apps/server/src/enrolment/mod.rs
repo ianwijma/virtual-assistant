@@ -1,1 +1,277 @@
 //! Enrolling a voice, and reporting a wrong match.
+//!
+//! [`Enrolment`] makes voiceprints from recordings and tells people apart by
+//! them. [`WrongMatchReporter`] handles a report that someone was taken for
+//! another person. A report never chooses another person and never changes a
+//! voiceprint.
+
+mod report;
+mod store;
+
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use heem_core::ports::PortError;
+use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
+use heem_protocol::audio::AudioFrame;
+use heem_protocol::ids::{PersonId, Timestamp};
+
+pub use report::{
+    AdminNotices, MemoryWrongMatchLog, RecordingAdminNotices, ReportedBy,
+    SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
+    WrongMatchReport,
+};
+pub use store::{EnrolmentRecording, MemoryVoiceStore, RecordingKind, VoiceStore};
+
+/// The default strictness of the speaker match: the lowest cosine similarity
+/// that counts as a match. An interim value, replaced after a test in a real
+/// room. The strictness is a setting of each assistant; this is its default,
+/// and [`Enrolment::identify`] takes the value the setting holds.
+pub const DEFAULT_STRICTNESS: f32 = 0.6;
+
+/// The sentences a person reads when enrolling, in English, by their stable id
+/// ([`RecordingKind::Sentence`]).
+pub const ENROLMENT_SENTENCES: [(u32, &str); 5] = [
+    (0, "The birch canoe slid on the smooth planks."),
+    (1, "Glue the sheet to the dark blue background."),
+    (2, "It's easy to tell the depth of a well."),
+    (3, "These days a chicken leg is a rare dish."),
+    (4, "Rice is often served in round bowls."),
+];
+
+/// How many recordings enrolment needs. A setting of each assistant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EnrolmentRequirements {
+    /// Recordings needed of each wake word.
+    pub recordings_per_wake_word: usize,
+    /// Sentence recordings needed.
+    pub sentence_recordings: usize,
+}
+
+impl Default for EnrolmentRequirements {
+    fn default() -> Self {
+        Self {
+            recordings_per_wake_word: 5,
+            sentence_recordings: 5,
+        }
+    }
+}
+
+/// Why enrolment did not go through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EnrolmentError {
+    /// A wake word has too few recordings.
+    TooFewWakeWordRecordings {
+        /// The wake word.
+        wake_word: String,
+        /// How many there are.
+        have: usize,
+        /// How many are needed.
+        need: usize,
+    },
+    /// Too few sentence recordings.
+    TooFewSentenceRecordings {
+        /// How many there are.
+        have: usize,
+        /// How many are needed.
+        need: usize,
+    },
+    /// The matcher failed.
+    Matcher(PortError),
+    /// The voice was deleted, or enrolled again, while this enrolment ran.
+    Superseded,
+}
+
+impl std::fmt::Display for EnrolmentError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooFewWakeWordRecordings {
+                wake_word,
+                have,
+                need,
+            } => write!(
+                f,
+                "wake word \"{wake_word}\" has {have} recordings, {need} needed"
+            ),
+            Self::TooFewSentenceRecordings { have, need } => {
+                write!(f, "{have} sentence recordings, {need} needed")
+            }
+            Self::Matcher(error) => write!(f, "the speaker matcher failed: {error}"),
+            Self::Superseded => write!(f, "the voice was deleted or enrolled again meanwhile"),
+        }
+    }
+}
+
+impl std::error::Error for EnrolmentError {}
+
+impl From<PortError> for EnrolmentError {
+    fn from(error: PortError) -> Self {
+        Self::Matcher(error)
+    }
+}
+
+/// Makes voiceprints and tells people apart by them.
+pub struct Enrolment {
+    store: Arc<dyn VoiceStore>,
+    matcher: Arc<dyn SpeakerMatcher>,
+}
+
+impl Enrolment {
+    /// A service over a store and a matcher.
+    pub fn new(store: Arc<dyn VoiceStore>, matcher: Arc<dyn SpeakerMatcher>) -> Self {
+        Self { store, matcher }
+    }
+
+    /// Enrol a person. Checks the recordings are enough, makes the voiceprint
+    /// from all of them, and keeps both.
+    pub async fn enrol(
+        &self,
+        person: &PersonId,
+        wake_words: &[String],
+        recordings: Vec<EnrolmentRecording>,
+        requirements: EnrolmentRequirements,
+    ) -> Result<Voiceprint, EnrolmentError> {
+        for wake_word in wake_words {
+            let have = recordings
+                .iter()
+                .filter(|recording| {
+                    matches!(&recording.kind, RecordingKind::WakeWord(word) if word == wake_word)
+                })
+                .count();
+            if have < requirements.recordings_per_wake_word {
+                return Err(EnrolmentError::TooFewWakeWordRecordings {
+                    wake_word: wake_word.clone(),
+                    have,
+                    need: requirements.recordings_per_wake_word,
+                });
+            }
+        }
+        let have = recordings
+            .iter()
+            .filter_map(|recording| match recording.kind {
+                RecordingKind::Sentence(id) => Some(id),
+                RecordingKind::WakeWord(_) => None,
+            })
+            .filter(|id| ENROLMENT_SENTENCES.iter().any(|(known, _)| known == id))
+            .collect::<BTreeSet<u32>>()
+            .len();
+        if have < requirements.sentence_recordings {
+            return Err(EnrolmentError::TooFewSentenceRecordings {
+                have,
+                need: requirements.sentence_recordings,
+            });
+        }
+        let attempt = self.store.begin_enrolment(person);
+        let voiceprint = self.make_voiceprint(person, &recordings).await?;
+        // Not kept when the voice was deleted or enrolled again meanwhile.
+        if !self
+            .store
+            .save_enrolment(person, attempt, recordings, voiceprint.clone())
+        {
+            return Err(EnrolmentError::Superseded);
+        }
+        Ok(voiceprint)
+    }
+
+    /// Remove the voice data of a person. They are no longer recognised.
+    pub fn delete(&self, person: &PersonId) {
+        self.store.delete_person(person);
+    }
+
+    /// Make every voiceprint again from the kept recordings, for when the
+    /// model changes. Nobody enrols again.
+    pub async fn remake_voiceprints(&self) -> Result<(), EnrolmentError> {
+        for person in self.store.people_with_recordings() {
+            let Some((version, recordings)) = self.store.recordings_with_version(&person) else {
+                continue;
+            };
+            let voiceprint = self.make_voiceprint(&person, &recordings).await?;
+            // Dropped when the person was deleted or enrolled again meanwhile.
+            self.store.save_voiceprint_if_enrolment(version, voiceprint);
+        }
+        Ok(())
+    }
+
+    /// Who spoke. An error from the matcher counts as not recognised.
+    pub async fn identify(&self, utterance: &[AudioFrame], strictness: f32) -> SpeakerMatch {
+        let enrolled = self.store.voiceprints();
+        let matched = self
+            .matcher
+            .identify(utterance, &enrolled, strictness)
+            .await
+            .unwrap_or(SpeakerMatch::Unrecognised);
+        // The person may have been deleted or enrolled again while matching.
+        if let SpeakerMatch::Person(person) = &matched {
+            let used = enrolled
+                .iter()
+                .find(|voiceprint| &voiceprint.person == person);
+            if used.is_none() || self.store.voiceprint(person).as_ref() != used {
+                return SpeakerMatch::Unrecognised;
+            }
+        }
+        matched
+    }
+
+    async fn make_voiceprint(
+        &self,
+        person: &PersonId,
+        recordings: &[EnrolmentRecording],
+    ) -> Result<Voiceprint, PortError> {
+        let audio = recordings
+            .iter()
+            .map(|recording| recording.audio.clone())
+            .collect();
+        self.matcher.enrol(person, audio).await
+    }
+}
+
+/// Handles reports of a wrong match.
+pub struct WrongMatchReporter {
+    log: Arc<dyn WrongMatchLog>,
+    notices: Arc<dyn AdminNotices>,
+}
+
+impl WrongMatchReporter {
+    /// A reporter over a log and the admin notices.
+    pub fn new(log: Arc<dyn WrongMatchLog>, notices: Arc<dyn AdminNotices>) -> Self {
+        Self { log, notices }
+    }
+
+    /// Log the report and tell the admins. The snippet goes with the notice
+    /// only when `keep_snippets`, and is kept for 30 days. The conversation
+    /// carries on as a guest: the answer is always `Unrecognised`.
+    pub fn report_wrong_match(
+        &self,
+        report: WrongMatchReport,
+        keep_snippets: bool,
+    ) -> SpeakerMatch {
+        self.log.record(WrongMatchLogEntry {
+            at: report.at,
+            device: report.device.clone(),
+            assistant: report.assistant.clone(),
+            matched_person: report.matched_person.clone(),
+            report_method: report.report_method,
+            snippet_sent: report.wake_word_snippet.is_some() && keep_snippets,
+        });
+        let (wake_word_snippet, snippet_kept_until) =
+            match (&report.wake_word_snippet, keep_snippets) {
+                (Some(snippet), true) => (
+                    Some(snippet.clone()),
+                    Some(Timestamp(report.at.0 + SNIPPET_KEEP_MILLISECONDS)),
+                ),
+                _ => (None, None),
+            };
+        self.notices.send_wrong_match(WrongMatchNotice {
+            at: report.at,
+            device: report.device,
+            assistant: report.assistant,
+            matched_person: report.matched_person,
+            wake_word_snippet,
+            snippet_kept_until,
+        });
+        SpeakerMatch::Unrecognised
+    }
+}
