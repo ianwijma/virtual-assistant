@@ -23,6 +23,7 @@ use heem_protocol::notifications::{
 };
 
 use super::directory::Directory;
+use super::records::{DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord};
 use super::routing::{RoutingRule, people_handed_to, route};
 use super::schedule::{LocalCalendar, LocalTime, WeeklySchedule};
 
@@ -166,6 +167,103 @@ impl NotificationHub {
             device_quiet: BTreeMap::new(),
             morning_minutes: BTreeMap::new(),
             latest_now: Timestamp(0),
+        }
+    }
+
+    /// A hub with the notifications of an earlier run, from [`Self::export`].
+    /// Nobody is connected yet, and there are no rules or quiet hours.
+    pub fn restore(
+        directory: Arc<dyn Directory>,
+        next_id: Box<dyn FnMut() -> String + Send>,
+        records: HubRecords,
+    ) -> Self {
+        let mut hub = Self::new(directory, next_id);
+        hub.latest_now = records.latest_now;
+        for record in records.notifications {
+            hub.notifications.insert(
+                record.notification.notification_id.clone(),
+                Stored {
+                    notification: record.notification,
+                    delivered_to: record.delivered_to.into_iter().collect(),
+                    reached_people: record.reached_people.into_iter().collect(),
+                },
+            );
+        }
+        hub.held = records
+            .held
+            .into_iter()
+            .map(|record| Delivery {
+                notification_id: record.notification_id,
+                device: record.device,
+                arrival: record.arrival,
+            })
+            .collect();
+        for record in records.queued {
+            let queued = match record.message {
+                QueuedMessage::Delivered {
+                    notification_id,
+                    arrival,
+                } => Queued::Delivered {
+                    notification_id,
+                    arrival,
+                },
+                QueuedMessage::Changed { notification_id } => Queued::Changed(notification_id),
+                QueuedMessage::Removed { notification_id } => Queued::Removed(notification_id),
+                QueuedMessage::SourceAction(action) => Queued::SourceAction(action),
+            };
+            hub.queues.entry(record.device).or_default().push(queued);
+        }
+        hub
+    }
+
+    /// What the hub keeps that must survive a restart.
+    pub fn export(&self) -> HubRecords {
+        let mut queued = Vec::new();
+        for (device, queue) in &self.queues {
+            for entry in queue {
+                let message = match entry {
+                    Queued::Delivered {
+                        notification_id,
+                        arrival,
+                    } => QueuedMessage::Delivered {
+                        notification_id: notification_id.clone(),
+                        arrival: *arrival,
+                    },
+                    Queued::Changed(id) => QueuedMessage::Changed {
+                        notification_id: id.clone(),
+                    },
+                    Queued::Removed(id) => QueuedMessage::Removed {
+                        notification_id: id.clone(),
+                    },
+                    Queued::SourceAction(action) => QueuedMessage::SourceAction(action.clone()),
+                };
+                queued.push(QueuedRecord {
+                    device: device.clone(),
+                    message,
+                });
+            }
+        }
+        HubRecords {
+            notifications: self
+                .notifications
+                .values()
+                .map(|stored| NotificationRecord {
+                    notification: stored.notification.clone(),
+                    delivered_to: stored.delivered_to.iter().cloned().collect(),
+                    reached_people: stored.reached_people.iter().cloned().collect(),
+                })
+                .collect(),
+            held: self
+                .held
+                .iter()
+                .map(|delivery| DeliveryRecord {
+                    notification_id: delivery.notification_id.clone(),
+                    device: delivery.device.clone(),
+                    arrival: delivery.arrival,
+                })
+                .collect(),
+            queued,
+            latest_now: self.latest_now,
         }
     }
 

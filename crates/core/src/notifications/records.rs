@@ -1,0 +1,75 @@
+//! What the hub keeps, as plain records, so a server can store it and restore it.
+//!
+//! Not stored: the connected devices (after a restart nobody is connected),
+//! the rules, the quiet hours and the morning times (they come from settings).
+
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{Arrival, Notification, NotificationId, SourceActionRequested};
+
+/// Everything the hub keeps that must survive a restart.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubRecords {
+    /// Every notification, with who it reached.
+    pub notifications: Vec<NotificationRecord>,
+    /// Deliveries that wait for quiet hours or a snooze to end.
+    pub held: Vec<DeliveryRecord>,
+    /// What waits for devices that are offline, in the order it was queued.
+    pub queued: Vec<QueuedRecord>,
+    /// The latest time the hub was told.
+    pub latest_now: Timestamp,
+}
+
+/// One notification and who it reached.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NotificationRecord {
+    /// The notification.
+    pub notification: Notification,
+    /// The devices a delivery was really sent to.
+    pub delivered_to: Vec<DeviceId>,
+    /// The people a rule handed it to.
+    pub reached_people: Vec<PersonId>,
+}
+
+/// A notification that is to reach a device, once it may.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeliveryRecord {
+    /// The notification.
+    pub notification_id: NotificationId,
+    /// The device.
+    pub device: DeviceId,
+    /// How it is to arrive.
+    pub arrival: Arrival,
+}
+
+/// One message that waits for an offline device.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueuedRecord {
+    /// The device that is offline.
+    pub device: DeviceId,
+    /// What waits.
+    pub message: QueuedMessage,
+}
+
+/// What waits for an offline device. Built into a message when it connects.
+#[derive(Clone, Debug, PartialEq)]
+pub enum QueuedMessage {
+    /// A new notification.
+    Delivered {
+        /// The notification.
+        notification_id: NotificationId,
+        /// How it is to arrive.
+        arrival: Arrival,
+    },
+    /// A notification changed.
+    Changed {
+        /// The notification.
+        notification_id: NotificationId,
+    },
+    /// A notification was deleted.
+    Removed {
+        /// The notification.
+        notification_id: NotificationId,
+    },
+    /// A request to the notification's source device.
+    SourceAction(SourceActionRequested),
+}
