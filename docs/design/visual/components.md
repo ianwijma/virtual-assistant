@@ -447,6 +447,7 @@ rules above hold for all of them. Each is drawn on its page in
   [the second composed board](examples/composed-2-board.html).
 - **In the Overview a new notification carries a chip "New"** at the end
   of its row, on a soft accent ground, on a narrow screen and from 600 up.
+  The notification list page only draws no new notification.
 - **On a screen of 600 and up a new notification always shows as its card
   at the top right, wherever the person is,** also while the Overview is
   the open page. Its row in the Overview carries the "New" chip. This is
@@ -467,7 +468,9 @@ rules above hold for all of them. Each is drawn on its page in
   "Friday 27 November".
 - **A person moves a notification by hand with a menu on the row,** held or
   right-clicked: Snooze until later, Mark as settled, and Move to..., which
-  lists the three sections.
+  lists the three sections. "Snooze until later" and Ctrl+L are the one
+  snooze action, until tomorrow morning. A menu that opens inside a glass
+  column has a solid ground, so it can be read.
 - **A refused change is a large card in Needs attention:** "Milk was not
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
@@ -501,7 +504,9 @@ rules above hold for all of them. Each is drawn on its page in
 - **A touch on the person's chip only reports the wrong match.** Its menu
   has one item, "This is not Alex", with the person's name. The assistant
   then carries on by its rules for a voice it does not recognise. The
-  menu lists no other people.
+  menu lists no other people. It applies only when someone was
+  recognised as a person. The Guest chip names no person, so a touch on
+  it opens nothing, and it has no caret.
 - **The call header has a small glass ground only over a wallpaper,** none
   over our own backdrop.
 - **The dot of the state line is the accent while listening, speaking,
@@ -563,7 +568,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **While home cannot be reached the field and send are off,** and the field
   says "Cannot reach home right now".
 - **The chat bar has a small round microphone button at its start** that
-  starts a call. It is not in the accent.
+  starts a call. It is not in the accent. While home cannot be reached
+  it is off too (not shown), since a call needs home.
 - **When the chat bar grows past one line its fully round ends become large
   round corners,** and send stays at the foot.
 
@@ -575,6 +581,8 @@ rules above hold for all of them. Each is drawn on its page in
   type at its foot. It has no heading. It does not name the
   person: the recognised person shows only in the call header, in a chip
   beside the assistant's name at the top left.
+- **When the thread does not fit, it is cut at the head.** The newest
+  words stay at the foot.
 - **The cards take at most 45 percent of the height of the column,** then
   they scroll.
 
@@ -1105,4 +1113,7 @@ in the same thread:
 - the code page's "In use" drawing, with the room under the boxes;
 - the search page's "Typed" cell, with the Clear button;
 - the menu page's "Selected by key", with the ring;
-- the select page's open field, without the ring.
+- the select page's open field, without the ring;
+- the call header page, with a Guest chip without its caret;
+- the stage column page's "Three rows fit" drawing, with the thread cut
+  at the head.
