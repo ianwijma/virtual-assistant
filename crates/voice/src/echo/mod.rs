@@ -21,8 +21,13 @@ const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
 /// Removes the sound the device plays from the sound the microphone hears.
 pub struct EchoCanceller {
     processing: AudioProcessing,
-    /// Whether a played frame came in since the last microphone frame.
-    played_pushed: bool,
+    /// Played frames pushed that no microphone frame has used yet. When a
+    /// microphone frame comes and this is zero, the played side is behind
+    /// and a silent frame takes the missing frame's place.
+    played_ahead: usize,
+    /// Played frames handed to sonora, silence included.
+    #[cfg(test)]
+    played_fed: usize,
 }
 
 impl EchoCanceller {
@@ -43,7 +48,9 @@ impl EchoCanceller {
             .build();
         Ok(Self {
             processing,
-            played_pushed: false,
+            played_ahead: 0,
+            #[cfg(test)]
+            played_fed: 0,
         })
     }
 
@@ -64,11 +71,15 @@ impl EchoCanceller {
         if frame.samples.len() != FRAME_SAMPLES {
             return;
         }
-        self.played_pushed = true;
+        self.played_ahead = self.played_ahead.saturating_add(1);
         self.feed_played(&frame.samples);
     }
 
     fn feed_played(&mut self, samples: &[i16]) {
+        #[cfg(test)]
+        {
+            self.played_fed += 1;
+        }
         let mut unused = [0_i16; CHUNK_SAMPLES];
         let (chunks, _) = samples.as_chunks::<CHUNK_SAMPLES>();
         for chunk in chunks {
@@ -80,14 +91,17 @@ impl EchoCanceller {
 
     /// The 20 ms microphone frame with the device's own voice removed.
     ///
-    /// A frame of the wrong length comes back unchanged. When no played frame
-    /// was pushed since the last call, a silent one is fed in its place.
+    /// A frame of the wrong length comes back unchanged. Each microphone frame
+    /// uses up one pushed played frame. When none is left over, a silent one
+    /// is fed in its place, so the played side never falls behind.
     pub fn clean(&mut self, frame: &AudioFrame) -> AudioFrame {
         if frame.samples.len() != FRAME_SAMPLES {
             return frame.clone();
         }
-        if !std::mem::take(&mut self.played_pushed) {
+        if self.played_ahead == 0 {
             self.feed_played(&[0_i16; FRAME_SAMPLES]);
+        } else {
+            self.played_ahead -= 1;
         }
         let mut samples = vec![0_i16; FRAME_SAMPLES];
         let (heard_chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();

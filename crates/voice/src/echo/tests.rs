@@ -107,23 +107,65 @@ fn the_devices_own_sound_is_removed_and_a_nearby_voice_stays() {
 
 #[test]
 fn a_missing_played_frame_is_fed_as_silence() {
-    // Played sound is pushed only for the first half; the rest of the
-    // microphone frames come without one. The canceller must keep working.
-    let played = speech_like_noise(4);
-    let heard = echo_of(&played, RATE * 40 / 1000, 0.5);
-    let mut canceller = EchoCanceller::new().unwrap();
-    let mut cleaned = Vec::new();
-    for (index, heard_frame) in to_frames(&heard).iter().enumerate() {
+    // Played sound is pushed only for the first half. Leaving the rest out
+    // must give exactly what pushing silent frames gives.
+    let played = to_frames(&speech_like_noise(4));
+    let heard = to_frames(&echo_of(&speech_like_noise(4), RATE * 40 / 1000, 0.5));
+    let silent = AudioFrame {
+        samples: vec![0; FRAME_SAMPLES],
+    };
+    let mut left_out = EchoCanceller::new().unwrap();
+    let mut pushed = EchoCanceller::new().unwrap();
+    for (index, heard_frame) in heard.iter().enumerate() {
         if index < 100 {
-            canceller.push_played(&to_frames(&played)[index]);
+            left_out.push_played(&played[index]);
+            pushed.push_played(&played[index]);
+        } else {
+            pushed.push_played(&silent);
         }
-        cleaned.extend(canceller.clean(heard_frame).samples);
+        assert_eq!(
+            left_out.clean(heard_frame).samples,
+            pushed.clean(heard_frame).samples,
+            "frame {index} differs"
+        );
     }
-    assert_eq!(cleaned.len(), heard.len());
+}
+
+#[test]
+fn played_frames_pushed_in_pairs_add_no_silence() {
+    // Playback that pushes two frames, then cleans two microphone frames.
+    // No silence may be added: it would put the played side 20 ms further
+    // ahead of the microphone with every pair.
+    let played = to_frames(&speech_like_noise(1));
+    let heard = to_frames(&echo_of(&speech_like_noise(1), RATE * 40 / 1000, 0.5));
+    let mut canceller = EchoCanceller::new().unwrap();
+    for (played_pair, heard_pair) in played.chunks(2).zip(heard.chunks(2)) {
+        for played_frame in played_pair {
+            canceller.push_played(played_frame);
+        }
+        for heard_frame in heard_pair {
+            canceller.clean(heard_frame);
+        }
+    }
+    assert_eq!(canceller.played_fed, heard.len());
+    assert_eq!(canceller.played_ahead, 0);
+}
+
+unsafe extern "C" {
+    /// ONNX Runtime's `onnxruntime::utils::SetRandomSeed(int64_t)`. It is a
+    /// C++ function with no C name, so it is reached by its mangled name.
+    #[link_name = "_ZN11onnxruntime5utils13SetRandomSeedEl"]
+    fn set_onnx_runtime_random_seed(seed: i64);
 }
 
 /// Speak a text with a Kokoro voice, at the audio rate.
+///
+/// Kokoro adds random noise to the voice. ONNX Runtime seeds that noise from
+/// the clock when the voice is loaded, so each run would speak a little
+/// differently. A fixed seed makes every run speak the same samples.
 fn speak(voice: &str, text: &str) -> Vec<i16> {
+    // SAFETY: the function only stores the seed in an atomic integer.
+    unsafe { set_onnx_runtime_random_seed(1) };
     let kokoro = KokoroVoice::load(&models_dir().join("kokoro-en-v0_19"), voice).unwrap();
     let spoken = kokoro.speak(text).unwrap();
     f32_to_i16(&resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE))
@@ -153,6 +195,77 @@ fn transcribe(speech_to_text: &LocalSpeechToText, frames: Vec<AudioFrame>) -> St
         .join(" | ")
 }
 
+const ANSWER: &str = "The weather today is mostly cloudy with a light breeze from the west, \
+     and the temperature will reach about eighteen degrees by the afternoon. \
+     Tomorrow morning brings some rain, so take an umbrella when you go out.";
+
+/// The sound as a small room brings it from the speaker to the microphone:
+/// 30 ms late, quieter, with a few early reflections.
+fn room_echo(played: &[i16]) -> Vec<i16> {
+    let ms = |m: usize| RATE * m / 1000;
+    let taps = [
+        (ms(30), 0.5),
+        (ms(33), 0.25),
+        (ms(37), -0.15),
+        (ms(43), 0.1),
+        (ms(51), 0.05),
+    ];
+    (0..played.len())
+        .map(|n| {
+            let sum: f32 = taps
+                .iter()
+                .filter_map(|&(delay, gain)| {
+                    n.checked_sub(delay).map(|m| f32::from(played[m]) * gain)
+                })
+                .sum();
+            sum.clamp(-32_768.0, 32_767.0) as i16
+        })
+        .collect()
+}
+
+/// The part of a sound between its first and last loud sample.
+fn loud_span(samples: &[i16]) -> std::ops::Range<usize> {
+    let loud = |s: &i16| s.unsigned_abs() > 1_000;
+    let first = samples.iter().position(loud).unwrap_or(0);
+    let last = samples.iter().rposition(loud).unwrap_or(samples.len());
+    first..last + 1
+}
+
+/// Mix the stop into the echo of the answer, `at_seconds` into the answer,
+/// at `stop_db` against the echo during the word. Returns what the speech
+/// to text heard with and without the canceller, and the level used.
+fn stop_trial(
+    speech_to_text: &LocalSpeechToText,
+    answer: &[i16],
+    stop: &[i16],
+    at_seconds: f32,
+    stop_db: f64,
+) -> (String, String, f64) {
+    let stop = &stop[loud_span(stop)];
+    let mut heard = room_echo(answer);
+    let start = (at_seconds * RATE as f32) as usize;
+    let word = start..start + stop.len();
+    let echo_level = energy(&heard[word.clone()]);
+    let gain = (echo_level / energy(stop) * 10_f64.powf(stop_db / 10.0)).sqrt() as f32;
+    for (n, &sample) in stop.iter().enumerate() {
+        let mixed = f32::from(heard[start + n]) + f32::from(sample) * gain;
+        heard[start + n] = mixed.clamp(-32_768.0, 32_767.0) as i16;
+    }
+    let scaled: Vec<i16> = stop.iter().map(|&s| (f32::from(s) * gain) as i16).collect();
+    let level = decibels(energy(&scaled), echo_level);
+    let mut played = answer.to_vec();
+    // A second of silence at the end closes the last turn.
+    let total = (heard.len() + RATE).div_ceil(FRAME_SAMPLES) * FRAME_SAMPLES;
+    played.resize(total, 0);
+    heard.resize(total, 0);
+    let cleaned = cancel(&played, &heard);
+    (
+        transcribe(speech_to_text, to_frames(&cleaned)),
+        transcribe(speech_to_text, to_frames(&heard)),
+        level,
+    )
+}
+
 #[test]
 #[ignore = "needs models: see crates/voice/README.md"]
 fn a_recorded_stop_is_heard_while_an_answer_plays() {
@@ -163,32 +276,16 @@ fn a_recorded_stop_is_heard_while_an_answer_plays() {
     )
     .unwrap();
 
-    let answer = speak(
-        "af_bella",
-        "The weather today is mostly cloudy with a light breeze from the west, \
-         and the temperature will reach about eighteen degrees by the afternoon.",
-    );
+    let answer = speak("af_bella", ANSWER);
     // A second voice says "stop". It stands in for a recorded "stop",
     // because recordings are not kept in git.
     let stop = speak("am_adam", "Stop.");
-
-    let mut heard = echo_of(&answer, RATE * 40 / 1000, 0.6);
-    let stop_start = answer.len() / 2;
-    heard.resize(heard.len().max(stop_start + stop.len()), 0);
-    for (n, &sample) in stop.iter().enumerate() {
-        // A person close to the microphone is louder than the speaker's echo.
-        let louder = sample.saturating_mul(2);
-        heard[stop_start + n] = heard[stop_start + n].saturating_add(louder);
-    }
-    let mut played = answer;
-    // A second of silence at the end closes the last turn.
-    let total = (heard.len() + RATE).div_ceil(FRAME_SAMPLES) * FRAME_SAMPLES;
-    played.resize(total, 0);
-    heard.resize(total, 0);
-
-    let cleaned = cancel(&played, &heard);
-    let with_canceller = transcribe(&speech_to_text, to_frames(&cleaned));
-    let without_canceller = transcribe(&speech_to_text, to_frames(&heard));
+    // The stop comes 8 s into the answer: sonora's default settings need
+    // about 5 s of playback to learn the echo, and before that the stop is
+    // lost. The echo is 1.5 dB louder than the stop during the word.
+    let (with_canceller, without_canceller, level) =
+        stop_trial(&speech_to_text, &answer, &stop, 8.0, -1.5);
+    eprintln!("stop {level:.1} dB against the echo");
     eprintln!("heard with the canceller: {with_canceller:?}");
     eprintln!("heard without the canceller: {without_canceller:?}");
     assert!(
