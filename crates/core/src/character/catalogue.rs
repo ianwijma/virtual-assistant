@@ -58,6 +58,9 @@ pub struct FigureTag {
     pub when: String,
     /// The kind of tag.
     pub kind: FigureTagKind,
+    /// The optional parts of the figure the tag needs, such as `arms`.
+    #[serde(default)]
+    pub needs: Vec<String>,
 }
 
 /// Why the tags of a manifest could not be read.
@@ -90,12 +93,17 @@ struct ManifestTags {
     tags: Vec<FigureTag>,
 }
 
-/// Read the `[[tag]]` tables of a `figure.toml`. At most the first 20 are kept.
+/// Read the `[[tag]]` tables of a `figure.toml`, for a view that cannot show
+/// `hidden_parts` (empty when the view shows the whole figure). A tag that needs a hidden
+/// part is left out. At most the first 20 that remain are kept.
 ///
 /// # Errors
 ///
 /// When the TOML is invalid or a tag reuses the name of a tag of the system.
-pub fn figure_tags_from_manifest(manifest_toml: &str) -> Result<Vec<FigureTag>, ManifestTagsError> {
+pub fn figure_tags_from_manifest(
+    manifest_toml: &str,
+    hidden_parts: &[&str],
+) -> Result<Vec<FigureTag>, ManifestTagsError> {
     let manifest: ManifestTags = toml::from_str(manifest_toml)
         .map_err(|error| ManifestTagsError::Parse(error.to_string()))?;
     if let Some(tag) = manifest
@@ -106,6 +114,11 @@ pub fn figure_tags_from_manifest(manifest_toml: &str) -> Result<Vec<FigureTag>, 
         return Err(ManifestTagsError::ReservedName(tag.name.clone()));
     }
     let mut tags = manifest.tags;
+    tags.retain(|tag| {
+        !tag.needs
+            .iter()
+            .any(|part| hidden_parts.contains(&part.as_str()))
+    });
     tags.truncate(MAX_FIGURE_TAGS);
     Ok(tags)
 }
@@ -254,19 +267,32 @@ mod tests {
     }
 
     fn bee_offer() -> TagOffer {
-        TagOffer::new(true, Some(figure_tags_from_manifest(BEE).unwrap()))
+        TagOffer::new(true, Some(figure_tags_from_manifest(BEE, &[]).unwrap()))
     }
 
     #[test]
     fn the_bee_manifest_gives_its_tags_and_a_system_name_is_refused() {
-        let tags = figure_tags_from_manifest(BEE).unwrap();
+        let tags = figure_tags_from_manifest(BEE, &[]).unwrap();
         assert!(tags.len() > 9);
         assert!(tags.iter().any(|tag| tag.name == "smile"));
         let clash = "[[tag]]\nname = \"listen\"\ndoes = \"x\"\nwhen = \"y\"\nkind = \"gesture\"\n";
         assert_eq!(
-            figure_tags_from_manifest(clash),
+            figure_tags_from_manifest(clash, &[]),
             Err(ManifestTagsError::ReservedName("listen".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_view_that_cannot_show_a_part_is_not_offered_the_tags_that_need_it() {
+        let whole = figure_tags_from_manifest(BEE, &[]).unwrap();
+        let wave = whole.iter().find(|tag| tag.name == "wave").unwrap();
+        assert_eq!(wave.needs, ["arms"]);
+        let head_only = figure_tags_from_manifest(BEE, &["arms", "legs", "wings"]).unwrap();
+        assert!(head_only.iter().all(|tag| tag.needs.is_empty()));
+        assert!(head_only.iter().any(|tag| tag.name == "smile"));
+        let offer = TagOffer::new(true, Some(head_only));
+        assert!(!offer.prompt_section().contains("[[wave]]"));
+        assert_eq!(offer.check(&tag("wave", None)), Err(TagRefusal::NotOffered));
     }
 
     #[test]

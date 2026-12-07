@@ -4,15 +4,16 @@
 //! the clause's frames. That is early enough: the device fires a tag by its own clock when
 //! the clause's sound plays, and a tag that arrives late fires at once.
 
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use heem_core::character::{MAX_CHARACTER_TAGS_PER_CLAUSE, OfferedTag};
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{
+    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice,
+};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::SAMPLE_RATE;
 use heem_protocol::character::TagMoment;
-use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
 
 use super::ledger::AnswerTags;
 use super::sink::TagSink;
@@ -46,16 +47,13 @@ impl Watching {
         }
         self.clause_start_sample = None;
         let samples = std::mem::take(&mut self.clause_samples);
-        let (span, taken) = {
-            let mut ledger = self.ledger.lock().unwrap();
-            let Some(span) = ledger.clause(chunk.clause) else {
-                return;
-            };
-            if samples.is_empty() {
-                ledger.mark_silent(chunk.clause);
-            }
-            let taken = ledger.take_for_clause(span.end, MAX_CHARACTER_TAGS_PER_CLAUSE);
-            (span, taken)
+        let Some((span, taken)) = self
+            .ledger
+            .lock()
+            .unwrap()
+            .finish_clause(chunk.clause, samples.is_empty())
+        else {
+            return;
         };
         for tag in &taken.over_limit {
             tracing::warn!(
@@ -64,49 +62,17 @@ impl Watching {
                 "a tag was removed: too many character tags in one clause"
             );
         }
-        let mut fire = taken.fire;
-        if samples.is_empty() {
-            // A clause with no sound is never played: its character tags go with it.
-            fire.retain(|tag| tag.offered != OfferedTag::Character);
-        }
-        if fire.is_empty() {
-            return;
-        }
-        let estimated = estimate_timings(
-            &span.text,
-            &samples
-                .iter()
-                .map(|sample| f32::from(*sample) / 32768.0)
-                .collect::<Vec<f32>>(),
-            SAMPLE_RATE,
-        );
-        for tag in fire {
-            let offset = tag.placed.offset;
-            let place = offset.saturating_sub(span.start);
-            // The voice's times count only when the word the tag stands before is aligned.
-            let target = estimated
-                .words
-                .iter()
-                .find(|word| place < word.text_end)
-                .or(estimated.words.last());
-            let timings = match (&chunk.timings, target) {
-                (Some(timings), Some(target))
-                    if timings.words.iter().any(|word| {
-                        word_core(&span.text, word.text_start, word.text_end)
-                            == word_core(&span.text, target.text_start, target.text_end)
-                    }) =>
-                {
-                    timings
-                }
-                _ => &estimated,
-            };
-            let at_ms = if offset == 0 {
+        for tag in taken.fire {
+            let place = tag.placed.offset.saturating_sub(span.start);
+            // A tag before the clause's words takes effect when the clause starts.
+            let at_ms = if place == 0 {
                 0
-            } else if std::ptr::eq(timings, &estimated) {
-                // The tag's own place in the text, not the start of its word.
-                estimate_tag_ms(&span.text, place, &samples)
             } else {
-                tag_time_ms(timings, place)
+                chunk
+                    .timings
+                    .as_ref()
+                    .and_then(|timings| voice_time_ms(timings, &span.text, place))
+                    .unwrap_or_else(|| estimate_tag_ms(&span.text, place, &samples))
             };
             self.sink.send_tag(
                 &tag.placed.tag,
@@ -121,7 +87,7 @@ impl Watching {
 
     /// The voice is done: tags that stand after the last clause fire after the answer.
     fn end(&mut self) {
-        let leftover = self.ledger.lock().unwrap().take_leftover();
+        let leftover = self.ledger.lock().unwrap().take_after_speech();
         for tag in leftover {
             self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
         }
@@ -151,11 +117,40 @@ fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 {
     (from_ms + (to_ms - from_ms) * share) as u32
 }
 
-/// The word at a span of the clause text, without the punctuation around it. A provider
-/// may leave the punctuation out of its spans.
-fn word_core(text: &str, start: usize, end: usize) -> Option<&str> {
-    let word = text.get(start..end)?;
-    Some(word.trim_matches(|letter: char| !letter.is_alphanumeric()))
+/// The time of a tag at byte `place` of the clause text from the voice's own timings: the
+/// start of the word the tag stands in or before. `None` when the times are themselves an
+/// estimate, or the voice has no time for that word (they failed to line up with the text):
+/// then the time is estimated from the tag's own place.
+fn voice_time_ms(timings: &ClauseTimings, text: &str, place: usize) -> Option<u32> {
+    if timings.source != TimingSource::Voice {
+        return None;
+    }
+    let word = word_at(text, place)?;
+    timings
+        .words
+        .iter()
+        .find(|timed| timed.text_start < word.end && word.start < timed.text_end)
+        .map(|timed| timed.start_ms)
+}
+
+/// The word of `text` that holds byte `place`, or else the first word after it, without the
+/// punctuation around it. A provider may leave the punctuation out of its spans.
+fn word_at(text: &str, place: usize) -> Option<Range<usize>> {
+    let word = text
+        .split_whitespace()
+        .map(|word| {
+            let start = word.as_ptr() as usize - text.as_ptr() as usize;
+            start..start + word.len()
+        })
+        .find(|word| place < word.end)?;
+    let letters = |letter: char| !letter.is_alphanumeric();
+    let whole = &text[word.clone()];
+    let core = whole.trim_matches(letters);
+    if core.is_empty() {
+        return Some(word);
+    }
+    let start = word.start + (whole.len() - whole.trim_start_matches(letters).len());
+    Some(start..start + core.len())
 }
 
 /// Wraps the voice: clauses and sound pass through, and the tags are timed on the way.

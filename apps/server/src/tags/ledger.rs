@@ -1,29 +1,51 @@
 //! What is known of the tags of one answer, shared by the wrappers.
+//!
+//! Every kept tag has one place, worked out the same way for the device and for the
+//! history (see [`AnswerTags::place_of`]):
+//!
+//! - `listen` and `end` take effect after the whole answer, wherever they stand;
+//! - a character tag or a pause belongs to the first clause that ends after it;
+//! - one that stands after the last words of the reply takes effect after the answer.
+//!
+//! A clause's tags are sent when its last chunk arrives, unless it got no sound, in which
+//! case they are dropped as if it was never played. The history keeps the tags of the
+//! clauses that were heard, and the tags that come after the answer only when the whole
+//! answer was heard.
 
-use heem_core::character::{OfferedTag, PlacedTag, SystemTag};
+use std::ops::Range;
 
-/// A tag that passed the check, and whether the device has been told of it.
+use heem_core::character::{MAX_CHARACTER_TAGS_PER_CLAUSE, OfferedTag, PlacedTag, SystemTag};
+
+/// A tag that passed the check.
 #[derive(Clone, Debug)]
 pub struct KeptTag {
     /// The tag and where it stood in the stripped text.
     pub placed: PlacedTag,
     /// What the check made of it.
     pub offered: OfferedTag,
-    /// The device has been sent this tag.
-    pub sent: bool,
-    /// The tag was taken out after the check (over the limit for its clause): the device
-    /// never gets it, and the history does not keep it.
-    pub dropped: bool,
+    /// The tag has been dealt with for the device: sent, or dropped.
+    pub settled: bool,
 }
 
 impl KeptTag {
-    /// A tag that belongs to the speech: a character tag or a pause.
-    fn is_spoken_kind(&self) -> bool {
+    /// `listen` or `end`: these take effect after the whole answer.
+    fn is_listen_or_end(&self) -> bool {
         matches!(
             self.offered,
-            OfferedTag::Character | OfferedTag::System(SystemTag::Pause { .. })
+            OfferedTag::System(SystemTag::Listen | SystemTag::End)
         )
     }
+}
+
+/// Where a kept tag takes effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TagPlace {
+    /// In the clause at this index of the clause list.
+    Clause(usize),
+    /// After the whole answer.
+    AfterAnswer,
+    /// In text no clause has been found for (yet).
+    Unplaced,
 }
 
 /// Where a clause stands in the stripped answer text.
@@ -46,15 +68,15 @@ pub struct ClauseSpan {
 pub struct AnswerTags {
     /// The answer text so far, with the tags cut out.
     text: String,
-    /// The tags that were kept.
+    /// The tags that were kept, in the order they stand.
     kept: Vec<KeptTag>,
-    /// The clauses the voice was given.
+    /// The clauses the voice was given, in the order they stand.
     clauses: Vec<ClauseSpan>,
     /// Where in `text` the next clause is looked for.
     cursor: usize,
 }
 
-/// The tags that belong to one clause, and those over the limit.
+/// The tags of one clause, when its last chunk has arrived.
 #[derive(Debug, Default)]
 pub struct ClauseTags {
     /// Tags to send for the clause.
@@ -84,8 +106,7 @@ impl AnswerTags {
         self.kept.push(KeptTag {
             placed,
             offered,
-            sent: false,
-            dropped: false,
+            settled: false,
         });
     }
 
@@ -111,15 +132,8 @@ impl AnswerTags {
         });
     }
 
-    /// The clause got no sound: it is never played.
-    pub fn mark_silent(&mut self, id: u32) {
-        for clause in self.clauses.iter_mut().filter(|clause| clause.id == id) {
-            clause.silent = true;
-        }
-    }
-
     /// Where the clauses without sound stand in the text, as byte ranges.
-    pub fn silent_ranges(&self) -> Vec<std::ops::Range<usize>> {
+    pub fn silent_ranges(&self) -> Vec<Range<usize>> {
         self.clauses
             .iter()
             .filter(|clause| clause.silent)
@@ -127,71 +141,110 @@ impl AnswerTags {
             .collect()
     }
 
-    /// Where a clause stands.
-    pub fn clause(&self, id: u32) -> Option<ClauseSpan> {
-        self.clauses.iter().find(|clause| clause.id == id).cloned()
+    /// Where a tag takes effect.
+    fn place_of(&self, tag: &KeptTag) -> TagPlace {
+        if tag.is_listen_or_end() {
+            return TagPlace::AfterAnswer;
+        }
+        let offset = tag.placed.offset;
+        if let Some(index) = self.clauses.iter().position(|clause| offset < clause.end) {
+            TagPlace::Clause(index)
+        } else if offset >= self.text.trim_end().len() {
+            TagPlace::AfterAnswer
+        } else {
+            TagPlace::Unplaced
+        }
     }
 
-    /// Take the tags of a clause that have not been sent: those standing before its end.
-    /// At most `limit` character tags are kept; the rest are handed back as over the limit.
-    pub fn take_for_clause(&mut self, clause_end: usize, limit: usize) -> ClauseTags {
+    /// Whether the tag at `index` of `kept` is a character tag beyond the limit for its
+    /// clause.
+    fn is_over_limit(&self, index: usize) -> bool {
+        let tag = &self.kept[index];
+        let TagPlace::Clause(clause) = self.place_of(tag) else {
+            return false;
+        };
+        tag.offered == OfferedTag::Character
+            && self.kept[..index]
+                .iter()
+                .filter(|before| {
+                    before.offered == OfferedTag::Character
+                        && self.place_of(before) == TagPlace::Clause(clause)
+                })
+                .count()
+                >= MAX_CHARACTER_TAGS_PER_CLAUSE
+    }
+
+    /// A clause's last chunk arrived, with sound or `silent`. Gives where the clause stands
+    /// and its tags. A clause without sound is never played, so its tags are dropped.
+    pub fn finish_clause(&mut self, id: u32, silent: bool) -> Option<(ClauseSpan, ClauseTags)> {
+        let index = self.clauses.iter().position(|clause| clause.id == id)?;
+        self.clauses[index].silent = silent;
         let mut taken = ClauseTags::default();
-        let mut characters = 0;
-        for tag in &mut self.kept {
-            if tag.sent || !tag.is_spoken_kind() || tag.placed.offset >= clause_end {
+        for tag_index in 0..self.kept.len() {
+            let tag = &self.kept[tag_index];
+            if tag.settled || self.place_of(tag) != TagPlace::Clause(index) {
                 continue;
             }
-            tag.sent = true;
-            if tag.offered == OfferedTag::Character {
-                characters += 1;
-                if characters > limit {
-                    tag.dropped = true;
-                    taken.over_limit.push(tag.clone());
-                    continue;
-                }
+            let over_limit = self.is_over_limit(tag_index);
+            let tag = &mut self.kept[tag_index];
+            tag.settled = true;
+            if silent {
+                continue;
             }
-            taken.fire.push(tag.clone());
+            if over_limit {
+                taken.over_limit.push(tag.clone());
+            } else {
+                taken.fire.push(tag.clone());
+            }
         }
-        taken
+        Some((self.clauses[index].clone(), taken))
     }
 
-    /// The voice is done. Take the spoken-kind tags that stand at the end of the reply, to
-    /// fire after the answer. Those of a clause that never got its last chunk are dropped.
-    pub fn take_leftover(&mut self) -> Vec<KeptTag> {
-        // Trailing whitespace after a tag is not speech.
-        let end = self.text.trim_end().len();
-        let at_end = self.take_where(|tag| tag.is_spoken_kind() && tag.placed.offset >= end);
-        for tag in &mut self.kept {
-            tag.sent |= tag.is_spoken_kind();
-        }
-        at_end
-    }
-
-    /// Take the `listen` and `end` tags not yet sent.
-    pub fn take_listen_and_end(&mut self) -> Vec<KeptTag> {
-        self.take_where(|tag| {
-            matches!(
-                tag.offered,
-                OfferedTag::System(SystemTag::Listen | SystemTag::End)
-            )
+    /// The voice is done. Gives the character tags and pauses that come after the answer.
+    /// Those of a clause that never got its last chunk are dropped.
+    pub fn take_after_speech(&mut self) -> Vec<KeptTag> {
+        self.take_where(|ledger, tag| {
+            !tag.is_listen_or_end() && ledger.place_of(tag) == TagPlace::AfterAnswer
         })
     }
 
-    /// Take the unsent tags that pass a test.
-    fn take_where(&mut self, wanted: impl Fn(&KeptTag) -> bool) -> Vec<KeptTag> {
-        let mut taken = Vec::new();
-        for tag in &mut self.kept {
-            if !tag.sent && wanted(tag) {
-                tag.sent = true;
-                taken.push(tag.clone());
+    /// The text has ended. Gives the `listen` and `end` tags, for after the answer.
+    pub fn take_listen_and_end(&mut self) -> Vec<KeptTag> {
+        self.take_where(|_, tag| tag.is_listen_or_end())
+    }
+
+    /// Settle the unsettled tags that pass a test, and give them.
+    fn take_where(&mut self, wanted: impl Fn(&Self, &KeptTag) -> bool) -> Vec<KeptTag> {
+        let chosen: Vec<usize> = (0..self.kept.len())
+            .filter(|&index| !self.kept[index].settled && wanted(self, &self.kept[index]))
+            .collect();
+        chosen
+            .into_iter()
+            .map(|index| {
+                self.kept[index].settled = true;
+                self.kept[index].clone()
+            })
+            .collect()
+    }
+
+    /// Whether the history keeps the tag at `index` of `kept`, when the first `length`
+    /// bytes were heard and `whole` says the answer was completed.
+    fn history_keeps(&self, index: usize, length: usize, whole: bool) -> bool {
+        let tag = &self.kept[index];
+        match self.place_of(tag) {
+            TagPlace::AfterAnswer => whole,
+            TagPlace::Clause(clause) => {
+                !self.clauses[clause].silent
+                    && tag.placed.offset < length
+                    && !self.is_over_limit(index)
             }
+            TagPlace::Unplaced => tag.placed.offset < length,
         }
-        taken
     }
 
     /// Where the clauses without sound stand, as byte ranges, widened over the whitespace
     /// that follows each, so that skipping them leaves no double space.
-    fn skipped_ranges(&self) -> Vec<std::ops::Range<usize>> {
+    fn skipped_ranges(&self) -> Vec<Range<usize>> {
         self.clauses
             .iter()
             .filter(|clause| clause.silent)
@@ -203,13 +256,7 @@ impl AnswerTags {
     }
 
     /// Add the text from `from` to `to`, leaving out the clauses without sound.
-    fn push_heard(
-        &self,
-        out: &mut String,
-        from: usize,
-        to: usize,
-        skipped: &[std::ops::Range<usize>],
-    ) {
+    fn push_heard(&self, out: &mut String, from: usize, to: usize, skipped: &[Range<usize>]) {
         let mut position = from;
         for range in skipped {
             if range.end <= position || range.start >= to {
@@ -225,34 +272,20 @@ impl AnswerTags {
         }
     }
 
-    /// The answer text that was heard, with the tags that were kept put back where they
-    /// stood.
-    pub fn text_with_tags(&self) -> String {
-        self.text_with_tags_up_to(self.text.len(), true)
-    }
-
-    /// The first `length` bytes of the answer text as it was heard: the clauses without
-    /// sound are left out, and so are the tags the device never got (refused, over the
-    /// limit) and those of a clause without sound. The tags of the end of the reply (and
-    /// `listen` and `end`) come only when `whole` is true: the answer was completed, not
-    /// interrupted.
+    /// The text for the model's history: the first `length` bytes of the answer text as
+    /// they were heard, without the clauses that got no sound, and with the tags the
+    /// history keeps put back where they stood. `whole` is true when the answer was
+    /// completed, not interrupted.
     pub fn text_with_tags_up_to(&self, length: usize, whole: bool) -> String {
         let length = length.min(self.text.len());
         let skipped = self.skipped_ranges();
-        let silent = self.silent_ranges();
         let mut out = String::new();
         let mut position = 0;
-        for tag in &self.kept {
-            let offset = tag.placed.offset.min(self.text.len());
-            // A tag exactly at the cut stands before the unheard text, unless nothing is cut.
-            if tag.dropped || !(offset < length || whole) {
+        for (index, tag) in self.kept.iter().enumerate() {
+            if !self.history_keeps(index, length, whole) {
                 continue;
             }
-            // The tags of a clause that got no sound were never heard.
-            if tag.is_spoken_kind() && silent.iter().any(|range| range.contains(&offset)) {
-                continue;
-            }
-            let offset = offset.max(position);
+            let offset = tag.placed.offset.clamp(position, length.max(position));
             self.push_heard(&mut out, position, offset, &skipped);
             if offset >= length {
                 trim_before_cut(&mut out, length, &skipped);
@@ -265,13 +298,13 @@ impl AnswerTags {
         }
         self.push_heard(&mut out, position, length, &skipped);
         trim_before_cut(&mut out, length, &skipped);
-        out
+        // A clause without sound at the start leaves the space after its tag behind.
+        out.trim_start().to_owned()
     }
 }
 
-/// A clause without sound at the cut leaves the space before it behind: remove it, unless
-/// before the tags of the end are written.
-fn trim_before_cut(out: &mut String, length: usize, skipped: &[std::ops::Range<usize>]) {
+/// A clause without sound at the cut leaves the space before it behind: remove it.
+fn trim_before_cut(out: &mut String, length: usize, skipped: &[Range<usize>]) {
     if skipped
         .iter()
         .any(|range| range.start < length && range.end >= length)

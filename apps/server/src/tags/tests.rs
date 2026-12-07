@@ -7,7 +7,9 @@ use futures::StreamExt;
 use heem_core::character::{TagOffer, figure_tags_from_manifest, fire_at_sample};
 use heem_core::fakes::{FakeClock, FakeSpeechToText, FakeTextToSpeech};
 use heem_core::ports::speech_to_text::SttSettings;
-use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
+use heem_core::ports::text_to_speech::{
+    Clause, ClauseTimings, SpeechChunk, TextToSpeech, TimingSource, Voice, WordTime,
+};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::Envelope;
 use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
@@ -118,7 +120,7 @@ async fn run(
     tag_events: usize,
     binaries: usize,
 ) -> Vec<Sent> {
-    let offer = TagOffer::new(true, Some(figure_tags_from_manifest(BEE).unwrap()));
+    let offer = TagOffer::new(true, Some(figure_tags_from_manifest(BEE, &[]).unwrap()));
     let (sent_tx, mut sent) = mpsc::unbounded_channel();
     let parts = VoiceParts {
         stt: Arc::new(FakeSpeechToText::new("hello", 3)),
@@ -430,7 +432,7 @@ async fn a_completed_answer_with_a_silent_clause_keeps_the_tags_of_heard_clauses
         ledger.clone(),
         Arc::new(TagOffer::new(
             true,
-            Some(figure_tags_from_manifest(BEE).unwrap()),
+            Some(figure_tags_from_manifest(BEE, &[]).unwrap()),
         )),
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
@@ -441,7 +443,8 @@ async fn a_completed_answer_with_a_silent_clause_keeps_the_tags_of_heard_clauses
         let mut ledger = ledger.lock().unwrap();
         ledger.note_clause(1, "Hi.");
         ledger.note_clause(2, "Ready.");
-        ledger.mark_silent(2);
+        ledger.finish_clause(1, false);
+        ledger.finish_clause(2, true);
     }
     assistant
         .finish(AnswerOutcome::Completed {
@@ -470,7 +473,7 @@ async fn after_an_interruption_the_history_keeps_the_tags_of_heard_clauses_only(
         Arc::new(Mutex::new(super::AnswerTags::default())),
         Arc::new(TagOffer::new(
             true,
-            Some(figure_tags_from_manifest(BEE).unwrap()),
+            Some(figure_tags_from_manifest(BEE, &[]).unwrap()),
         )),
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
@@ -525,7 +528,7 @@ async fn history_after(
         ledger.clone(),
         Arc::new(TagOffer::new(
             true,
-            Some(figure_tags_from_manifest(BEE).unwrap()),
+            Some(figure_tags_from_manifest(BEE, &[]).unwrap()),
         )),
         Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
         context,
@@ -535,18 +538,12 @@ async fn history_after(
     {
         let mut ledger = ledger.lock().unwrap();
         for (index, clause) in clauses.iter().enumerate() {
-            let id = index as u32 + 1;
-            ledger.note_clause(id, clause);
-            if silent.contains(&id) {
-                ledger.mark_silent(id);
-            }
+            ledger.note_clause(index as u32 + 1, clause);
         }
-        // What the voice did: the clauses that were played took their tags.
-        for (index, clause) in clauses.iter().enumerate() {
+        // What the voice did: each clause got its last chunk, with or without sound.
+        for index in 0..clauses.len() {
             let id = index as u32 + 1;
-            if let Some(span) = ledger.clause(id) {
-                let _ = (clause, ledger.take_for_clause(span.end, 2));
-            }
+            ledger.finish_clause(id, silent.contains(&id));
         }
     }
     assistant.finish(outcome).await;
@@ -643,6 +640,105 @@ async fn without_word_times_a_tag_in_a_long_word_fires_partway_through_it() {
     };
     assert_eq!(at_ms, expected);
     assert!(at_ms > 0);
+}
+
+#[tokio::test]
+async fn an_early_listen_is_not_kept_when_the_answer_is_interrupted() {
+    let told = history_after(
+        "[[listen]] Ready? Then go.",
+        &["Ready?", "Then go."],
+        &[],
+        AnswerOutcome::Interrupted {
+            heard_text: "Ready?".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Interrupted {
+            heard_text: "Ready?".into()
+        }
+    );
+}
+
+#[tokio::test]
+async fn the_tag_of_a_clause_without_sound_is_not_kept_before_its_space() {
+    let told = history_after(
+        "[[wave]] Hello. Bye.",
+        &["Hello.", "Bye."],
+        &[1],
+        AnswerOutcome::Completed {
+            answer_text: "Bye.".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Completed {
+            answer_text: "Bye.".into()
+        }
+    );
+}
+
+/// A loud voice, three frames to a clause, that gives these word times for every clause.
+struct LoudVoiceWithTimings(ClauseTimings);
+
+#[async_trait::async_trait]
+impl TextToSpeech for LoudVoiceWithTimings {
+    async fn speak(
+        &self,
+        _voice: Voice,
+        clauses: Stream<'static, Clause>,
+    ) -> Result<Stream<'static, SpeechChunk>, PortError> {
+        let timings = self.0.clone();
+        Ok(boxed(clauses.map(move |clause| {
+            SpeechChunk {
+                clause: clause.id,
+                frames: loud_clause_samples()
+                    .chunks(FRAME_SAMPLES)
+                    .map(|samples| AudioFrame {
+                        samples: samples.to_vec(),
+                    })
+                    .collect(),
+                last: true,
+                timings: Some(timings.clone()),
+            }
+        })))
+    }
+}
+
+#[tokio::test]
+async fn estimated_or_unaligned_word_times_fall_back_to_the_tags_own_place() {
+    let word = |text_start, text_end, start_ms| WordTime {
+        text_start,
+        text_end,
+        start_ms,
+    };
+    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    // "Good" is 4 of the 12 characters of "Good morning".
+    let expected = (clause_ms * (4.0 / 12.0)) as u32;
+    let unaligned = ClauseTimings {
+        words: vec![word(0, 4, 0)],
+        source: TimingSource::Voice,
+    };
+    let estimated = ClauseTimings {
+        words: vec![word(0, 4, 0), word(5, 12, 55)],
+        source: TimingSource::Estimate,
+    };
+    for timings in [unaligned, estimated] {
+        let seen = run(
+            vec!["Good[[smile]] morning"],
+            Arc::new(LoudVoiceWithTimings(timings)),
+            1,
+            3,
+        )
+        .await;
+        let events = tag_events(&seen);
+        let TagMoment::InClause { at_ms, .. } = events[0].moment else {
+            panic!("in a clause");
+        };
+        assert_eq!(at_ms, expected);
+    }
 }
 
 #[tokio::test]
