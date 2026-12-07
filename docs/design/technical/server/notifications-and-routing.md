@@ -214,4 +214,9 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- When a person receives a notification because another person's rule
+  passed it to them, may they do more than open it, such as reply,
+  snooze or delete?
+  Suggested answer: no. Only the owner acts on it. The other person can
+  open it and mark their own copy seen.
+  (from 2. Next, The server)
