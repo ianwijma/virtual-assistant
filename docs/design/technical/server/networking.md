@@ -27,6 +27,10 @@ is what gives devices the Tailscale address.
 A device stores the server's home-network address and its Tailscale
 address at pairing, and tries the home network first.
 
+An embedded Tailscale keeps its node state (keys, login) in its own
+state folder inside the data folder, in the library's own format, like
+the vendor tools. The vault holds only the auth key, which is used once.
+
 ## When home cannot be reached
 
 A desktop client or a phone or tablet app that reaches the server by
@@ -88,8 +92,4 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- Where does Tailscale keep its node state (keys, login)? A: in its own
-  state folder inside the data folder, a file like the vendor tools. B:
-  in the vault.
-  Suggested answer: A. It is the library's own format; the vault holds
-  only the auth key used once.
+None at the moment.

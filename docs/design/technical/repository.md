@@ -202,7 +202,10 @@ Storage, network, clock and sound are filled in by each platform.
   small error type for all of them.
 - **Storage** is a store of keys and values with reading, writing
   several at once and listing by the start of a key. A platform backs it
-  with SQLite or with memory.
+  with SQLite or with memory. The Tauri clients (desktop, phone and
+  tablet) back it with SQLite, in a storage module of their own in
+  `apps/client/src-tauri`, so the saved copy, the outbox and the
+  positions survive a restart. The browser keeps its tab storage.
 - **Network** opens the one connection, which sends and receives text and
   binary messages. Finding the server is not part of it.
 - **The clock** gives the time and a time that never runs back, and does
@@ -434,10 +437,3 @@ Assumed:
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after
   it has taken what it needs from the trial's canvas glass.
-- Which package owns the device-side SQLite store, so the saved copy,
-  the outbox and the positions survive a restart? A: a new package that
-  owns a storage module in `apps/client/src-tauri`. B: part of the
-  follow-up of Storage and sync, in `crates/core` behind the `Storage`
-  port, for native builds only.
-  Suggested answer: A. The browser keeps its tab storage, and only the
-  Tauri clients need SQLite.

@@ -117,8 +117,8 @@ assistant.
 
 - Besides one log per person, there is **one log for the household**.
 - **Every event belongs to exactly one log:** its owner's, or the
-  household's. A shopping list lives in the household log. A person's
-  notification lives in theirs. The exception is the small public part
+  household's. A shopping list's events are in the household log. The events of
+  a person's notification are in theirs. The exception is the small public part
   of a person's profile, the name, photo and accent: it is kept in the
   household log, so that a household device can show it.
 - **A share does not copy anything.** When a person shares an item with
@@ -153,6 +153,21 @@ assistant.
   release.
 - **Following several logs is one events table,** keyed by log and
   sequence, and one position per device per log.
+- **Stored means a database table.** What the server keeps is stored in
+  tables of its own, one or several per subject, so that a restart loses
+  nothing. The events table only records that something happened. It is
+  not where things are stored. Memory is for what is sent and forgotten,
+  where losing it on a restart does no harm.
+- **Each subject keeps its state in its own tables, and they are the
+  store.** The log records each change and carries it to the devices. A
+  change is written to the tables and to the log in one transaction.
+  Reading: this is the owner's answer on current-state tables, taken as
+  tables of their own per subject with the log beside them.
+- **A person's notification is an example.** The notifications tables
+  hold the item, who has seen it, who it reached, its deliveries and
+  what waits for a device. An event in the person's log tells their
+  devices. A notification held back by quiet hours is still in its table
+  after a restart, and is delivered when the quiet hours end.
 
 ## The messages
 
@@ -195,19 +210,5 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-- For synced records (settings, lists, timers, wallpapers, clipboard),
-  is the `events` table the only store, or does each subject also keep a
-  current-state table? A: events only, folded into memory at start. B:
-  events for sync, plus a current-state table per subject, written in the
-  same transaction (the notifications pull request already does this). C:
-  own tables only; events carry changes to devices but are not the source
-  of truth.
-  Suggested answer: B. Due timers, unseen items and quiet-hour holds need
-  queries, and folding years of history at every start does not scale on a
-  small box.
-- The notifications pull request stores notifications in five tables of
-  their own, while this design says a person's notification lives in
-  their log. Which holds? A: both, with tables for the hub's state and an
-  event in the person's log so devices sync. B: tables only; devices get
-  notifications by their own messages. C: events only; the tables go.
-  Suggested answer: A, as above; this design is changed to say so.
+None at the moment. The reading on tables of their own per subject, under
+"The database", waits for the owner to confirm it.

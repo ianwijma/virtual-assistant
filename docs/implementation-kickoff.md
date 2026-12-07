@@ -45,32 +45,47 @@ A goal that says "by the rules" means these.
    add its line at the root in your own pull request, in alphabetical
    order. Only a change to an existing version goes in a small pull
    request of its own.
-5. **Build against the fakes.** Do not wait for another thread's real
+5. **Stored means a database table.** State the server or a client keeps
+   is stored in its database, in tables the package names, one or
+   several per package, so that a restart loses nothing. The event table
+   only records that something happened. It is not where things are
+   stored. Only state that is sent and forgotten, where losing it on a
+   restart does no harm (a connection, a buffer, a short-lived code, a
+   cache that can be rebuilt), may live in memory, and the package says
+   so: "kept in memory, forgotten on restart". An example: a
+   notification held back by quiet hours must still be delivered when
+   the quiet hours end, also when the server restarted in between.
+   Secrets go in the vault, and large files (pictures, audio, models) in
+   the data folder, with their record in a table. A package that keeps
+   state adds its own migration file. The building thread chooses the
+   table names, in the plan or during the build. The owner reviews them
+   in the pull request and does not decide them up front.
+6. **Build against the fakes.** Do not wait for another thread's real
    part.
-6. **Test little.** Write the tests the change needs to be trusted. Run
+7. **Test little.** Write the tests the change needs to be trusted. Run
    only the checks of the part you touched; CI runs the rest.
-7. **Design gaps do not stop you.** Where a decision is missing, register
+8. **Design gaps do not stop you.** Where a decision is missing, register
    it as an open question with a suggested answer, build the logic, and
    carry on. Ask the owner through the question input only when you
    cannot go further without the answer.
-8. **Work in parts.** Open small pull requests into `develop`, often.
+9. **Work in parts.** Open small pull requests into `develop`, often.
    Each one is reviewed by Sol, or by Claude Sonnet or Opus when
    Sol cannot run, and fixed, in two or three rounds,
    before the owner sees it; fewer when a round finds nothing major.
    The rest follows "Commits and pull requests" in `AGENTS.md`:
    planning questions go to the open questions list, code findings to
    GitHub issues, and a finding that blocks waits for the owner.
-9. **Do not merge.** The owner reviews the output, answers the open
+10. **Do not merge.** The owner reviews the output, answers the open
    questions and merges. Put those questions to the owner through the
    question input.
-10. **Show what a person sees.** Show every visual change as an image,
+11. **Show what a person sees.** Show every visual change as an image,
     before and after side by side, in the thread and in the pull
     request. Use a film only where it is really needed, such as for
     movement.
-11. **Update the build plan page.** Bring your part up to date on
+12. **Update the build plan page.** Bring your part up to date on
     [the Heem Build Plan](#the-build-plan-page) when your pull request
     is ready, and again when it is merged.
-12. **You are done** when the "Done when" of your package holds on your
+13. **You are done** when the "Done when" of your package holds on your
     branch, CI passes, the build plan page is up to date and the pull
     request is ready for the owner. Say what you verified and what you
     did not.
@@ -812,11 +827,4 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
   with a link to its pull request. The page records "merged" for each
   part today. It has no state for "ready for review" and no place for a
   link yet; the first thread that needs them adds them.
-- Add the rule "Stored means a database table" to the rules above and to
-  `AGENTS.md`. The state a server or client keeps goes in a table the
-  package names, and survives a restart. Only state that is sent and
-  forgotten may stay in memory, and the package says "kept in memory,
-  forgotten on restart". Secrets go in the vault, large files in the data
-  folder with their record in a table. A package that keeps state adds
-  its own migration file.
   Suggested answer: add it.

@@ -125,6 +125,10 @@ as a service, and the same thing as a container image.
   removes a copy there. A copy is removed by itself after 90 days; an
   admin can set another period, or switch the removal off. The admin's
   own backups are apart from these, and the server never removes them.
+- **The copies are known from the data folder.** The server reads the
+  folder each time and does not keep a list of its own, so the files are
+  the truth and the list survives a restore of the database. A version
+  that an admin has ignored is a setting.
 
 - **An update can be started by a script,** not only from the
   [admin panel](../clients/web-admin.md). An admin can then script "back
@@ -170,9 +174,3 @@ when a service is ready (`sd_notify`).
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- How does the server know its database copies and an ignored version?
-  A: a `database_copies` table plus a setting for the ignored version. B:
-  read the data folder each time; the ignored version as a setting.
-  Suggested answer: B for the copies, since the files are the truth and
-  survive a restore of the database itself; a setting for the ignored
-  version.

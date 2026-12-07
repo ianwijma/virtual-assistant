@@ -10,7 +10,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **The wake words belong to the assistant.** Each assistant has a list
   of them, such as "Hey Jeff", and the list comes with the assistant to
   every device. The household chooses the words and types them in;
-  any word can be used.
+  any word can be used. They are stored with the assistant in the
+  database, with its voice and its character.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
 - **People can record themselves saying the wake words.** The
@@ -117,7 +118,8 @@ The keyword detector planned for later does not use this training.
   person cancelled. [Summoning](summoning.md) reports each one to the
   wake word's false wake log, which counts them per device, with the
   causes "nothing said" and "cancelled". The summoning log stays the
-  stored record.
+  stored record: the count is worked out from it (reason `false_wake`),
+  and the false wake log keeps nothing of its own.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and
@@ -149,13 +151,3 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- Where are an assistant's wake phrases, voice and character stored? A:
-  on the assistant, in an `assistant_wake_phrases` table and columns on
-  `assistants`. B: as household settings keyed by assistant, through
-  Settings.
-  Suggested answer: A. The design says wake words are "on the assistant"
-  and the character is "kept with the assistant".
-- Is the false wake count kept only in memory? A: yes; the count is
-  worked out from the summoning log (reason `false_wake`) and the
-  in-memory log goes. B: it gets a table of its own.
-  Suggested answer: A. The summoning log stays the stored record.
