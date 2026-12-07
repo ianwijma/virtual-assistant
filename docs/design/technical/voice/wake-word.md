@@ -111,6 +111,10 @@ The keyword detector planned for later does not use this training.
   wake word's false wake log, which counts them per device, with the
   causes "nothing said" and "cancelled". The summoning log stays the
   stored record.
+- A follow-up window that ends with nothing said, after a request that
+  succeeded, is not a false wake. The summoning log gives it its own
+  reason, "follow_up_nothing_said", and the false wake log does not count
+  it.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
@@ -138,8 +142,3 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- After a request that succeeded, a follow-up window that ends with
-  nothing said is written to the summoning log as a false wake, but is
-  not counted in the false wake log. Which is right?
-  Suggested answer: it is not a false wake; the summoning log gives it
-  its own reason.
