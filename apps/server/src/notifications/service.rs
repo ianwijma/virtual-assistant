@@ -17,6 +17,9 @@ use heem_protocol::notifications::{
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
+use super::store::SqliteNotificationStore;
+use crate::db::Database;
+
 /// Where the service sends what it has to say to a device.
 ///
 /// It must not block. A device that is not connected is the hub's concern: the
@@ -33,6 +36,7 @@ pub trait DeviceSender: Send + Sync {
 /// them in is the order the hub decided.
 pub struct NotificationService {
     hub: Mutex<NotificationHub>,
+    store: SqliteNotificationStore,
     clock: Arc<dyn Clock>,
     directory: Arc<dyn Directory>,
     calendar: Arc<dyn LocalCalendar>,
@@ -42,25 +46,58 @@ pub struct NotificationService {
 }
 
 impl NotificationService {
-    /// A service with no notifications and no rules.
+    /// A service with the notifications saved in the database, and no rules.
+    ///
+    /// Nobody is connected yet: call `device_connected` for each device that is.
+    /// The rules and quiet hours come from settings, and are set again after this.
     pub fn new(
+        db: Database,
         clock: Arc<dyn Clock>,
         directory: Arc<dyn Directory>,
         calendar: Arc<dyn LocalCalendar>,
         devices: Arc<dyn DeviceSender>,
-    ) -> Self {
-        let mut counter = 0u64;
+    ) -> Result<Self, PortError> {
+        let store = SqliteNotificationStore::new(db);
+        let records = store.load()?;
+        // New ids continue after the highest one that was saved.
+        let mut counter = records
+            .notifications
+            .iter()
+            .filter_map(|record| {
+                record
+                    .notification
+                    .notification_id
+                    .0
+                    .strip_prefix("notification-")?
+                    .parse::<u64>()
+                    .ok()
+            })
+            .max()
+            .unwrap_or(0);
         let next_id = Box::new(move || {
             counter += 1;
             format!("notification-{counter}")
         });
-        Self {
-            hub: Mutex::new(NotificationHub::new(directory.clone(), next_id)),
+        Ok(Self {
+            hub: Mutex::new(NotificationHub::restore(
+                directory.clone(),
+                next_id,
+                records,
+            )),
+            store,
             clock,
             directory,
             calendar,
             devices,
             message_ids: Mutex::new(MessageIds::new()),
+        })
+    }
+
+    /// Save the hub. Called with the hub locked, after a change. A failure is
+    /// logged: the server goes on with what it has in memory.
+    fn save(&self, hub: &NotificationHub) {
+        if let Err(error) = self.store.save(&hub.export()) {
+            tracing::error!("cannot save the notifications: {error}");
         }
     }
 
@@ -76,6 +113,7 @@ impl NotificationService {
                     let mut hub = self.hub.lock().unwrap();
                     let (_, out) = hub.forward(&actor.device, message, now, at);
                     self.send_all(out);
+                    self.save(&hub);
                 }
                 Err(error) => tracing::warn!("bad notifications.forwarded: {error}"),
             }
@@ -95,7 +133,10 @@ impl NotificationService {
                         self.calendar.as_ref(),
                     );
                     match result {
-                        Ok(out) => self.send_all(out),
+                        Ok(out) => {
+                            self.send_all(out);
+                            self.save(&hub);
+                        }
                         Err(error) => {
                             tracing::warn!("notification action refused: {error}");
                             self.deny(&actor.device, envelope.id, &error.to_string());
@@ -116,6 +157,7 @@ impl NotificationService {
         let mut hub = self.hub.lock().unwrap();
         let out = hub.device_connected(device, now, at);
         self.send_all(out);
+        self.save(&hub);
     }
 
     /// A device disconnected.
@@ -130,6 +172,7 @@ impl NotificationService {
         let mut hub = self.hub.lock().unwrap();
         let out = hub.tick(now, at);
         self.send_all(out);
+        self.save(&hub);
     }
 
     /// Replace the routing rules.
@@ -233,6 +276,7 @@ impl NotificationSender for NotificationService {
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post(new, now, at);
                 self.send_all(out);
+                self.save(&hub);
                 Ok(id)
             }
             SendTarget::Device(name) => {
@@ -252,6 +296,7 @@ impl NotificationSender for NotificationService {
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post_to_device(new, device, arrival, now, at);
                 self.send_all(out);
+                self.save(&hub);
                 Ok(id)
             }
         }

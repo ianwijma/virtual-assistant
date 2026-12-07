@@ -16,8 +16,10 @@
 //! - give `heem_modules::notifications::tools` the service as its sender.
 
 mod service;
+mod store;
 
 #[cfg(test)]
 mod tests;
 
 pub use service::{DeviceSender, NotificationService};
+pub use store::SqliteNotificationStore;

@@ -6,7 +6,8 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{
-    FixedOffsetCalendar, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen,
+    FixedOffsetCalendar, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday,
+    WeeklySchedule, WeeklyWindow,
 };
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
@@ -21,6 +22,7 @@ use heem_protocol::{Envelope, Message, MessageId};
 use serde_json::json;
 
 use super::{DeviceSender, NotificationService};
+use crate::db::Database;
 
 const START: i64 = 1_000_000;
 const HOUR_MS: i64 = 3_600_000;
@@ -85,6 +87,11 @@ struct Setup {
 }
 
 fn setup() -> Setup {
+    setup_on(Database::open_in_memory().unwrap())
+}
+
+/// A service on the database, with every device connected.
+fn setup_on(db: Database) -> Setup {
     let directory = MemoryDirectory::new()
         .add_person(ian(), "Ian", true)
         .add_person(PersonId("sam".to_owned()), "Sam", false)
@@ -99,12 +106,16 @@ fn setup() -> Setup {
         .add_device(device("tablet"), "Kitchen tablet", None, false);
     let clock = Arc::new(FakeClock::new(Timestamp(START)));
     let inboxes = Arc::new(Inboxes::default());
-    let service = Arc::new(NotificationService::new(
-        clock.clone(),
-        Arc::new(directory),
-        Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
-        inboxes.clone(),
-    ));
+    let service = Arc::new(
+        NotificationService::new(
+            db,
+            clock.clone(),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            inboxes.clone(),
+        )
+        .unwrap(),
+    );
     for name in ["ian-phone", "ian-desktop", "tablet", "sam-phone"] {
         service.device_connected(&device(name));
     }
@@ -308,4 +319,111 @@ fn forwarded_notification_reaches_second_device_and_action_returns_to_source() {
         }
     );
     assert!(!service.notification(&id).unwrap().waiting_for_source);
+}
+
+/// Quiet hours on Thursday, from midnight to 06:00. The clock starts on a
+/// Thursday at 00:16.
+fn thursday_night() -> WeeklySchedule {
+    WeeklySchedule {
+        windows: vec![WeeklyWindow {
+            weekdays: vec![Weekday::Thursday],
+            start_minute: 0,
+            end_minute: 6 * 60,
+        }],
+    }
+}
+
+/// What Settings does at start: the rules and quiet hours, set again.
+fn configure(service: &NotificationService) {
+    service.set_rules(vec![rule(RuleWhat::Everything, "ian-desktop")]);
+    service.set_device_quiet(device("ian-desktop"), thursday_night());
+}
+
+fn send_by_tool(service: &Arc<NotificationService>, title: &str) -> NotificationId {
+    let tools = heem_modules::notifications::tools(service.clone());
+    let send = tools
+        .iter()
+        .find(|tool| tool.spec().name == "notifications.send")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: actor("ian-phone"),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+    let result = block_on(send.call(&ctx, json!({ "person": "Ian", "title": title }))).unwrap();
+    NotificationId(result["notification"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn notifications_survive_a_restart() {
+    let db = Database::open_in_memory().unwrap();
+    let first = setup_on(db.clone());
+    configure(&first.service);
+
+    // Both are held for the desktop, which is in quiet hours. The phone
+    // opens the first and snoozes the second.
+    let held_id = send_by_tool(&first.service, "Held");
+    let snoozed_id = send_by_tool(&first.service, "Snoozed");
+    assert!(
+        first
+            .inboxes
+            .take_of::<NotificationDelivered>("ian-desktop")
+            .is_empty()
+    );
+    let phone = actor("ian-phone");
+    let until = Timestamp(START + HOUR_MS);
+    assert!(
+        first
+            .service
+            .handle(&phone, &acted(&held_id, NotificationAction::Open))
+    );
+    assert!(first.service.handle(
+        &phone,
+        &acted(
+            &snoozed_id,
+            NotificationAction::Snooze { until: Some(until) }
+        )
+    ));
+    let held_before = first.service.notification(&held_id).unwrap();
+    let snoozed_before = first.service.notification(&snoozed_id).unwrap();
+    assert_eq!(held_before.seen_by, vec![ian()]);
+    assert_eq!(snoozed_before.snoozed_until, Some(until));
+    drop(first);
+
+    // The server restarts on the same database.
+    let second = setup_on(db);
+    configure(&second.service);
+    assert_eq!(second.service.notification(&held_id), Some(held_before));
+    assert_eq!(
+        second.service.notification(&snoozed_id),
+        Some(snoozed_before)
+    );
+
+    // Quiet hours end and the snooze is over: the held ones reach the desktop.
+    second.clock.advance(7 * HOUR_MS as u64);
+    second.service.tick();
+    let delivered = second
+        .inboxes
+        .take_of::<NotificationDelivered>("ian-desktop");
+    let titles: Vec<&str> = delivered
+        .iter()
+        .map(|message| message.notification.title.as_str())
+        .collect();
+    assert_eq!(titles, ["Held", "Snoozed"]);
+    assert_eq!(
+        second.service.notification(&snoozed_id).unwrap().section,
+        Section::NeedsAttention
+    );
+    assert_eq!(
+        second
+            .service
+            .notification(&snoozed_id)
+            .unwrap()
+            .snoozed_until,
+        None
+    );
+
+    // A new notification does not take an old id.
+    let new_id = send_by_tool(&second.service, "New");
+    assert!(new_id != held_id && new_id != snoozed_id);
 }
