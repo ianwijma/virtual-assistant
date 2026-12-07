@@ -86,12 +86,14 @@ impl NotificationService {
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
+                    let at = (self.local_time)(now);
                     let result = self.hub.lock().unwrap().act(
                         &actor.device,
                         actor.person.as_ref(),
                         &message.notification_id,
                         message.action,
                         now,
+                        at,
                     );
                     match result {
                         Ok(out) => self.send_all(out),
@@ -127,6 +129,14 @@ impl NotificationService {
     /// Replace the routing rules.
     pub fn set_rules(&self, rules: Vec<RoutingRule>) {
         self.hub.lock().unwrap().set_rules(rules);
+    }
+
+    /// Set the morning time of a person, in minutes from midnight.
+    pub fn set_person_morning(&self, person: PersonId, minute_of_day: u16) {
+        self.hub
+            .lock()
+            .unwrap()
+            .set_person_morning(person, minute_of_day);
     }
 
     /// Set the quiet hours of a person.

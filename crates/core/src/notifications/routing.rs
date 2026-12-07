@@ -1,6 +1,6 @@
 //! Which devices a notification goes to.
 
-use heem_protocol::ids::DeviceId;
+use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::{Arrival, Notification, NotificationOwner};
 
 use super::directory::Directory;
@@ -38,14 +38,28 @@ pub struct RoutingRule {
     pub what: RuleWhat,
     /// When it applies.
     pub when: RuleWhen,
-    /// The devices to send to.
-    pub targets: Vec<DeviceId>,
+    /// The devices and people to send to.
+    pub targets: Vec<RuleTarget>,
     /// How the notification reaches them.
     pub arrival: Arrival,
 }
 
+/// Where a rule sends a notification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RuleTarget {
+    /// One device.
+    Device(DeviceId),
+    /// Another person: their own rules decide which of their devices it reaches.
+    Person(PersonId),
+}
+
 impl RoutingRule {
     fn applies(&self, notification: &Notification, at: LocalTime) -> bool {
+        self.owner == notification.owner && self.matches(notification, at)
+    }
+
+    /// Whether what and when match, whoever the owner is.
+    fn matches(&self, notification: &Notification, at: LocalTime) -> bool {
         let what = match &self.what {
             RuleWhat::Everything => true,
             RuleWhat::Source { source_name } => {
@@ -56,8 +70,52 @@ impl RoutingRule {
             RuleWhen::Always => true,
             RuleWhen::Schedule(schedule) => schedule.contains(at),
         };
-        self.owner == notification.owner && what && when
+        what && when
     }
+}
+
+fn add(routes: &mut Vec<(DeviceId, Arrival)>, device: &DeviceId, arrival: Arrival) {
+    if !routes.iter().any(|(known, _)| known == device) {
+        routes.push((device.clone(), arrival));
+    }
+}
+
+/// The devices a notification reaches when a rule hands it to a person.
+///
+/// The person's own rules decide, and only their device targets count: a
+/// person target inside them is ignored, so it is never passed on a second
+/// time. Without a matching rule it goes to the person's phone with a sound.
+fn route_to_person(
+    person: &PersonId,
+    notification: &Notification,
+    rules: &[RoutingRule],
+    directory: &dyn Directory,
+    at: LocalTime,
+) -> Vec<(DeviceId, Arrival)> {
+    let own = NotificationOwner::Person {
+        person: person.clone(),
+    };
+    let mut routes = Vec::new();
+    let mut matched = false;
+    for rule in rules
+        .iter()
+        .filter(|rule| rule.owner == own && rule.matches(notification, at))
+    {
+        matched = true;
+        for target in &rule.targets {
+            if let RuleTarget::Device(device) = target {
+                add(&mut routes, device, rule.arrival);
+            }
+        }
+    }
+    if matched {
+        return routes;
+    }
+    directory
+        .phone_of(person)
+        .map(|phone| (phone, Arrival::Sound))
+        .into_iter()
+        .collect()
 }
 
 /// The devices a notification goes to, each with how it arrives.
@@ -77,8 +135,15 @@ pub fn route(
     for rule in rules.iter().filter(|rule| rule.applies(notification, at)) {
         matched = true;
         for target in &rule.targets {
-            if !routes.iter().any(|(device, _)| device == target) {
-                routes.push((target.clone(), rule.arrival));
+            match target {
+                RuleTarget::Device(device) => add(&mut routes, device, rule.arrival),
+                RuleTarget::Person(person) => {
+                    for (device, arrival) in
+                        route_to_person(person, notification, rules, directory, at)
+                    {
+                        add(&mut routes, &device, arrival);
+                    }
+                }
             }
         }
     }

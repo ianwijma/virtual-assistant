@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use futures::executor::block_on;
 use heem_core::fakes::FakeClock;
 use heem_core::notifications::{
-    LocalTime, MemoryDirectory, RoutingRule, RuleWhat, RuleWhen, Weekday,
+    LocalTime, MemoryDirectory, RoutingRule, RuleTarget, RuleWhat, RuleWhen, Weekday,
 };
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
@@ -117,7 +117,7 @@ fn rule(what: RuleWhat, target: &str) -> RoutingRule {
         owner: NotificationOwner::Person { person: ian() },
         what,
         when: RuleWhen::Always,
-        targets: vec![device(target)],
+        targets: vec![RuleTarget::Device(device(target))],
         arrival: Arrival::Sound,
     }
 }
@@ -180,7 +180,10 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
     let id = NotificationId(result["notification"].as_str().unwrap().to_owned());
     inboxes.take("ian-desktop");
     let until = Timestamp(START + HOUR_MS);
-    assert!(service.handle(&desktop, &acted(&id, NotificationAction::Snooze { until })));
+    assert!(service.handle(
+        &desktop,
+        &acted(&id, NotificationAction::Snooze { until: Some(until) })
+    ));
     inboxes.take("ian-desktop");
     assert!(
         service

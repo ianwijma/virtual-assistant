@@ -121,7 +121,21 @@ pub struct NotificationHub {
     rules: Vec<RoutingRule>,
     person_quiet: BTreeMap<PersonId, WeeklySchedule>,
     device_quiet: BTreeMap<DeviceId, WeeklySchedule>,
+    morning_minutes: BTreeMap<PersonId, u16>,
     latest_now: Timestamp,
+}
+
+/// The morning time of a person who has not set one: 08:00.
+const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
+
+/// The moment of the next morning, for "snooze until tomorrow morning".
+///
+/// That is the next calendar day at `morning_minute`, local time. It works in
+/// whole minutes (`at` has no seconds, so the seconds into the minute are
+/// ignored), and daylight saving time is not handled: a day is always 24 hours.
+fn tomorrow_morning(now: Timestamp, at: LocalTime, morning_minute: u16) -> Timestamp {
+    let minutes = i64::from(1440 - at.minute_of_day) + i64::from(morning_minute);
+    Timestamp(now.0 + minutes * 60_000)
 }
 
 impl NotificationHub {
@@ -137,6 +151,7 @@ impl NotificationHub {
             rules: Vec::new(),
             person_quiet: BTreeMap::new(),
             device_quiet: BTreeMap::new(),
+            morning_minutes: BTreeMap::new(),
             latest_now: Timestamp(0),
         }
     }
@@ -154,6 +169,12 @@ impl NotificationHub {
     /// Set the quiet hours of a device.
     pub fn set_device_quiet(&mut self, device: DeviceId, schedule: WeeklySchedule) {
         self.device_quiet.insert(device, schedule);
+    }
+
+    /// Set the morning time of a person, in minutes from midnight. A snooze
+    /// "until tomorrow morning" ends then. The default is 08:00.
+    pub fn set_person_morning(&mut self, person: PersonId, minute_of_day: u16) {
+        self.morning_minutes.insert(person, minute_of_day);
     }
 
     /// Post a notification and deliver it to the devices the rules name.
@@ -238,6 +259,7 @@ impl NotificationHub {
     ///
     /// `person` is who is signed in on `device`, if anyone. A notification of
     /// the household may be acted on by anyone, a personal one only by its owner.
+    /// `at` is the local time of `now`, for a snooze until tomorrow morning.
     pub fn act(
         &mut self,
         _device: &DeviceId,
@@ -245,6 +267,7 @@ impl NotificationHub {
         id: &NotificationId,
         action: NotificationAction,
         now: Timestamp,
+        at: LocalTime,
     ) -> Result<Vec<Outgoing>, NotificationError> {
         self.latest_now = now;
         let stored = self
@@ -288,6 +311,13 @@ impl NotificationHub {
                 self.send_source_action(id, SourceRequest::Open, &mut out);
             }
             NotificationAction::Snooze { until } => {
+                let until = until.unwrap_or_else(|| {
+                    let morning = person
+                        .and_then(|person| self.morning_minutes.get(person))
+                        .copied()
+                        .unwrap_or(DEFAULT_MORNING_MINUTE);
+                    tomorrow_morning(now, at, morning)
+                });
                 self.edit(id, |n| n.snoozed_until = Some(until));
             }
             NotificationAction::Delete => {
@@ -599,7 +629,7 @@ impl NotificationHub {
 mod tests {
     use super::*;
     use crate::notifications::directory::MemoryDirectory;
-    use crate::notifications::routing::{RuleWhat, RuleWhen};
+    use crate::notifications::routing::{RuleTarget, RuleWhat, RuleWhen};
     use crate::notifications::schedule::{Weekday, WeeklyWindow};
 
     fn person(name: &str) -> PersonId {
@@ -668,7 +698,10 @@ mod tests {
             owner: ian(),
             what,
             when: RuleWhen::Always,
-            targets: targets.iter().map(|name| device(name)).collect(),
+            targets: targets
+                .iter()
+                .map(|name| RuleTarget::Device(device(name)))
+                .collect(),
             arrival,
         }
     }
@@ -728,6 +761,59 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_that_targets_a_person_uses_their_rules_one_step_only() {
+        let mut hub = hub();
+        let sam = NotificationOwner::Person {
+            person: person("sam"),
+        };
+        let mut to_sam = rule(RuleWhat::Everything, &[], Arrival::Sound);
+        to_sam.targets = vec![RuleTarget::Person(person("sam"))];
+        let mut sams = rule(RuleWhat::Everything, &[], Arrival::Spoken);
+        sams.owner = sam;
+        sams.targets = vec![
+            RuleTarget::Device(device("tablet")),
+            RuleTarget::Person(person("ian")),
+        ];
+        hub.set_rules(vec![to_sam, sams]);
+        let (_, out) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 12),
+        );
+        let sent: Vec<(DeviceId, Arrival)> = out
+            .iter()
+            .map(|o| match &o.message {
+                OutgoingMessage::Delivered(d) => (o.device.clone(), d.arrival),
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(sent, vec![(device("tablet"), Arrival::Spoken)]);
+    }
+
+    #[test]
+    fn snooze_until_tomorrow_morning_uses_the_persons_morning() {
+        let mut hub = hub();
+        hub.set_person_morning(person("ian"), 7 * 60);
+        let monday_night = at(Weekday::Monday, 22);
+        let (id, _) = hub.post(new_notification(ian(), "email"), Timestamp(1), monday_night);
+        let now = Timestamp(1_000_000);
+        hub.act(
+            &device("ian-phone"),
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Snooze { until: None },
+            now,
+            monday_night,
+        )
+        .unwrap();
+        let nine_hours = 9 * 60 * 60 * 1000;
+        assert_eq!(
+            hub.notification(&id).unwrap().snoozed_until,
+            Some(Timestamp(now.0 + nine_hours))
+        );
+    }
+
+    #[test]
     fn quiet_hours_hold_a_delivery_until_they_end() {
         let mut hub = hub();
         hub.set_device_quiet(
@@ -767,6 +853,7 @@ mod tests {
                 section: Section::Settled,
             },
             Timestamp(2),
+            monday,
         )
         .unwrap();
         hub.act(
@@ -774,9 +861,10 @@ mod tests {
             Some(&ian_id),
             &id,
             NotificationAction::Snooze {
-                until: Timestamp(1000),
+                until: Some(Timestamp(1000)),
             },
             Timestamp(3),
+            monday,
         )
         .unwrap();
         assert!(hub.list_for(&ian()).is_empty());
@@ -814,7 +902,8 @@ mod tests {
                 None,
                 &id,
                 NotificationAction::Open,
-                Timestamp(2)
+                Timestamp(2),
+                at(Weekday::Monday, 12)
             ),
             Err(NotificationError::NotAllowed)
         );
