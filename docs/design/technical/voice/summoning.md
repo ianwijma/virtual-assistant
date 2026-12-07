@@ -218,3 +218,8 @@ A shortcut also mutes the microphone for the assistant.
   household devices are managed by admins. Personal devices now close
   too, and the text does not say who sets their time. For now a personal
   device uses the same time as a household device.
+- The design counts a wake that the person cancelled as a false wake.
+  Summoning has no cancel path yet, so that kind is never reported to the
+  [wake word](wake-word.md)'s false wake log. When is it added?
+  Suggested answer: when the summoning design gets its cancel event; the
+  false wake log already takes the "cancelled" cause.

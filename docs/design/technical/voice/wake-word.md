@@ -133,3 +133,8 @@ The keyword detector planned for later does not use this training.
   value?
   Suggested answer: the slider shows sensitivity, so higher wakes more
   easily, and the stored threshold is one minus the slider value.
+- The design counts a wake that the person cancelled as a false wake.
+  [Summoning](summoning.md) has no cancel path yet, so that kind is never
+  reported to the false wake log. When is it added?
+  Suggested answer: when the summoning design gets its cancel event; the
+  false wake log already takes the "cancelled" cause.
