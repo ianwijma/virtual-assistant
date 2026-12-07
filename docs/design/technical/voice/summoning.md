@@ -216,3 +216,11 @@ A shortcut also mutes the microphone for the assistant.
   household devices are managed by admins. Personal devices now close
   too, and the text does not say who sets their time. For now a personal
   device uses the same time as a household device.
+- The [wake word](wake-word.md) part keeps a log of false wakes per
+  device, with the causes "nothing said" and "cancelled". The design
+  says a false wake is counted from the summoning log. Does the summoning
+  part feed the wake word's false wake log from its false-wake decision?
+  Suggested answer: yes; summoning reports each false wake to the wake
+  word's log, which counts them per device against the target of less
+  than one a day; the summoning log stays the stored record. This is
+  work for the summoning thread's folder.

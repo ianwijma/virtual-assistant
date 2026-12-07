@@ -202,7 +202,7 @@ the owner.
     word's log, which counts them per device against the target of less
     than one a day; the summoning log stays the stored record. This is
     work for the summoning thread's folder.
-    (from 2. Next) [wake word], [summoning]
+    (from 2. Next) [wake word] [summoning]
 
 ## 1. Now
 
