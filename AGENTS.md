@@ -287,6 +287,11 @@ Builds and tests load the whole machine.
   sent and forgotten, and the package says so. The thread chooses the
   table names, and the owner reviews them in the pull request. See
   [the kick-off](docs/implementation-kickoff.md#rules-for-a-building-thread).
+- Tables are modular, like the code. Shape a table so a later feature can
+  add to it. Where there may be more than one of something later, give it
+  a table of its own with a row each, not a single column. A module keeps
+  its own tables; another module refers to them by key and adds its own
+  table, not columns in someone else's.
 
 ## Keeping this file current
 

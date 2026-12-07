@@ -158,6 +158,12 @@ assistant.
   nothing. The events table only records that something happened. It is
   not where things are stored. Memory is for what is sent and forgotten,
   where losing it on a restart does no harm.
+- **Tables are modular, like the code.** A table is shaped so a later
+  feature can add to it without rebuilding it. Where there may be more
+  than one of something later (the answers to a notification, the phrases
+  of an assistant), it gets a table of its own with a row each, not a
+  single column. A module keeps its own tables. Another module refers to
+  them by key and adds its own table, not columns in someone else's.
 - **Each subject keeps its state in its own tables, and they are the
   store.** The log records each change and carries it to the devices. A
   change is written to the tables and to the log in one transaction.

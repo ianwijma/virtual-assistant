@@ -618,6 +618,7 @@ A building thread.
 - Quiet hours.
 - Items, seen marks, deliveries and the offline queue are stored in database tables, so they survive a restart; an event in the person's log tells their devices. Held and queued notifications survive a restart: a notification held back by quiet hours is delivered when they end, also when the server restarted in between. Rules and quiet hours are stored by Settings.
 - The open pull request (#137) already stores items in five tables of its own, which is what this asks for. Before it merges: a notification held by quiet hours is in a table, not only in memory, and an event in the person's log tells the devices. Until Settings is merged, rules and quiet hours may come from a fake.
+- The tables allow several answers per notification: answers are rows in a table of their own, keyed by the notification, not a column on the notification. Pull request #137 needs this before it merges.
 - A notification forwarded from a device's own application, and an action on it sent back to its source.
 - The Notifications module: its tools to send a notification or an announcement to a person or a device.
 

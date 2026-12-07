@@ -60,6 +60,14 @@ A goal that says "by the rules" means these.
    state adds its own migration file. The building thread chooses the
    table names, in the plan or during the build. The owner reviews them
    in the pull request and does not decide them up front.
+
+   **Tables are modular, like the code.** A table is shaped so a later
+   feature can add to it without rebuilding it. Where there may be more
+   than one of something later (the answers to a notification, the
+   phrases of an assistant), it gets a table of its own with a row each,
+   not a single column. A module keeps its own tables. Another module
+   refers to them by key and adds its own table, not columns in someone
+   else's.
 6. **Build against the fakes.** Do not wait for another thread's real
    part.
 7. **Test little.** Write the tests the change needs to be trusted. Run
