@@ -22,6 +22,12 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   model runs on the audio, and the wake word is looked for in its text.
   This model may be a different one from the model that transcribes
   requests, chosen for speed over accuracy.
+- **Within one turn of speech, each wake word wakes at most once.** A
+  turn lasts until the person pauses. Speech to text revises its text
+  while a person talks and gives no word timing, so a revision cannot be
+  told from a repeat. Saying the same wake word twice without a pause
+  counts as one wake. Two different wake words in one turn each still
+  wake.
 - **The wake word part is modular,** so that a detector can replace the
   transcript route later. **The detector planned for later is the keyword
   spotting of sherpa-onnx, with a model the project trains itself.** A
@@ -112,9 +118,9 @@ The keyword detector planned for later does not use this training.
   causes "nothing said" and "cancelled". The summoning log stays the
   stored record.
 - A follow-up window that ends with nothing said, after a request that
-  succeeded, is not a false wake. The summoning log gives it its own
-  reason, "follow_up_nothing_said", and the false wake log does not count
-  it.
+  succeeded, in silence or after sound that held no words, is not a false
+  wake. The summoning log gives it the reason "follow_up_timed_out", and
+  the false wake log does not count it.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
