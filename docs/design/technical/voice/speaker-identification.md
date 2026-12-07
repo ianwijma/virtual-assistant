@@ -12,7 +12,8 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
 - The result decides whose permissions the assistant uses.
 - **A person enrols by recording the wake words** of the assistants they
   use, **and by reading about five short sentences,** some 20 seconds in
-  all. The voiceprint is made from both. A household device compares the
+  all. The sentences are five fixed sentences in English, as in the
+  measurement. The voiceprint is made from both. A household device compares the
   wake word and the request together, which is longer than a wake word
   alone. In the measurement on read English, enrolling with longer
   samples of speech left fewer members unrecognised. See
@@ -234,16 +235,29 @@ Assumed, needing a build to confirm:
 The timings and thresholds of this part are settings of an assistant,
 with defaults. See [assistants](assistants.md).
 
+- **The default strictness for now is the strict setting of the speaker
+  research:** the value at which 1 in 1,000 comparisons with another
+  person's voice gets through, per comparison of one clip with one
+  voiceprint. It is replaced after a test in a real room. The strictness
+  is the lowest cosine similarity of the two lists that counts as a
+  match, from -1 to 1.
+
 ## Open questions
 
-- Which sentences does a person read when enrolling, and in which
-  language? The measurement used read English. Settled during the build.
-- How strict is the speaker match by default? A stricter match lets
-  fewer guests through as a member and leaves more members unrecognised,
-  most of all in noise. A number is set after a test in a real room,
-  during the build.
-  Note from the build: the strictness is the lowest cosine similarity
-  that counts as a match, from -1 to 1. On clips made with four Kokoro
-  voices, a person's own voice scored about 0.93 and another voice at
-  most 0.29. The code has no default yet; a test in a real room is
-  still needed.
+- Which number is the strict setting of the speaker research, on the
+  scale of the code? The research gives the point, 1 in 1,000
+  comparisons with another voice, but not the number. In the build, on
+  recorded LibriSpeech speech of eight people, a person's own voice scored
+  0.63 to 0.81 and another voice at most 0.49, over 108 comparisons:
+  too few to find 1 in 1,000.
+  Suggested answer: measure it again as the research did, on Speech
+  Commands words with three enrolment clips, through the code of the
+  build, and use the value at 1 in 1,000.
+- Which default strictness replaces it after a test in a real room?
+  Set during the build, after that test.
+- The wording of the five enrolment sentences.
+  Suggested answer: five Harvard sentences, which are short, varied in
+  sound and common in speech tests: "The birch canoe slid on the smooth planks.",
+  "Glue the sheet to the dark blue background.", "It's easy to tell
+  the depth of a well.", "These days a chicken leg is a rare dish.",
+  "Rice is often served in round bowls."
