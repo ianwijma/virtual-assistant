@@ -2,6 +2,7 @@
 //!
 //! - [`audio`]: WAV files, resampling, frames, and the microphone and speaker
 //!   (the last behind the `device-sound` feature).
+//! - [`echo`]: removes the device's own voice from the microphone.
 //! - [`vad`]: finding speech and the pauses in it.
 //! - [`stream`]: the conversation loop, from microphone frames to speech frames.
 //! - [`stt`]: speech to text.
@@ -9,6 +10,7 @@
 
 pub mod audio;
 mod cancel;
+pub mod echo;
 pub mod stream;
 pub mod stt;
 #[cfg(test)]
