@@ -216,4 +216,10 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- What may a household device say about a personal notification that
+  was forwarded from an application on a person's desktop?
+  Suggested answer: only who it is for, such as "Ian, you have a
+  notification", and never the application's name. For a notification
+  that comes from the server itself, it can still say the kind, such as
+  "a new email".
+  (from 2. Next, The server)
