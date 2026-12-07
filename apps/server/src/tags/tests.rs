@@ -202,10 +202,13 @@ struct Fired {
 }
 
 /// A device that plays the sound by a fake clock, one sample at a time, and fires each tag
-/// when playback reaches its moment. A tag that arrives late fires at once.
+/// when playback reaches its moment. A tag that arrives late, while its clause is still
+/// playing or has only just ended, fires at once. A tag for after the answer fires when the
+/// last sound has been played.
 fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
     let mut played = 0_u64;
     let mut waiting: Vec<(String, u64, u64)> = Vec::new();
+    let mut after_answer: Vec<(String, u64)> = Vec::new();
     let mut fired = Vec::new();
     for sent in seen {
         match sent {
@@ -230,7 +233,10 @@ fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
                 let Some(Ok(event)) = envelope.decode::<TagEvent>() else {
                     continue;
                 };
-                let due = fire_at_sample(&event.moment, SAMPLE_RATE).unwrap_or(played);
+                let Some(due) = fire_at_sample(&event.moment, SAMPLE_RATE) else {
+                    after_answer.push((event.tag, played));
+                    continue;
+                };
                 if due <= played {
                     fired.push(Fired {
                         tag: event.tag,
@@ -242,6 +248,13 @@ fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
                 }
             }
         }
+    }
+    for (tag, arrived_at) in after_answer {
+        fired.push(Fired {
+            tag,
+            arrived_at,
+            fired_at: played,
+        });
     }
     fired
 }

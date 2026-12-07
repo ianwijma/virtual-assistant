@@ -131,9 +131,15 @@ impl AnswerTags {
         taken
     }
 
-    /// Take every spoken-kind tag not yet sent: they stand after the last clause.
+    /// The voice is done. Take the spoken-kind tags that stand at the end of the reply, to
+    /// fire after the answer. Those of a clause that never got its last chunk are dropped.
     pub fn take_leftover(&mut self) -> Vec<KeptTag> {
-        self.take_where(KeptTag::is_spoken_kind)
+        let end = self.text.len();
+        let at_end = self.take_where(|tag| tag.is_spoken_kind() && tag.placed.offset >= end);
+        for tag in &mut self.kept {
+            tag.sent |= tag.is_spoken_kind();
+        }
+        at_end
     }
 
     /// Take the `listen` and `end` tags not yet sent.
@@ -173,7 +179,8 @@ impl AnswerTags {
             .kept
             .iter()
             .rev()
-            .filter(|tag| tag.placed.offset <= length)
+            // A tag exactly at the cut stands before the unheard text, unless nothing is cut.
+            .filter(|tag| tag.placed.offset < length || length == self.text.len())
         {
             let written = match &tag.placed.tag.value {
                 Some(value) => format!("[[{}:{value}]]", tag.placed.tag.name),

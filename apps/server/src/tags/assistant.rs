@@ -12,6 +12,33 @@ use super::TagLogContext;
 use super::ledger::AnswerTags;
 use super::sink::TagSink;
 
+/// How many bytes of `text` the heard text covers, ignoring whitespace: the voice loop joins
+/// the heard clauses with spaces, while the answer may have newlines between them.
+fn heard_length(text: &str, heard: &str) -> Option<usize> {
+    let mut wanted = heard.chars().filter(|c| !c.is_whitespace()).peekable();
+    let mut length = 0;
+    for (index, c) in text.char_indices() {
+        if wanted.peek().is_none() {
+            break;
+        }
+        if c.is_whitespace() {
+            continue;
+        }
+        if wanted.next() != Some(c) {
+            return None;
+        }
+        length = index + c.len_utf8();
+    }
+    if wanted.peek().is_some() {
+        return None;
+    }
+    // Everything was heard: the whole text counts, with the tags at its end.
+    if text[length..].chars().all(char::is_whitespace) {
+        return Some(text.len());
+    }
+    Some(length)
+}
+
 /// What the stream of pieces carries along.
 struct Cutting {
     /// The assistant's own pieces.
@@ -152,9 +179,9 @@ impl VoiceAssistant for TaggedAssistant {
             }
             AnswerOutcome::Interrupted { heard_text } => {
                 let ledger = self.ledger.lock().unwrap();
-                if ledger.text().starts_with(&heard_text) {
+                if let Some(length) = heard_length(ledger.text(), &heard_text) {
                     AnswerOutcome::Interrupted {
-                        heard_text: ledger.text_with_tags_up_to(heard_text.len()),
+                        heard_text: ledger.text_with_tags_up_to(length),
                     }
                 } else {
                     AnswerOutcome::Interrupted { heard_text }
@@ -162,5 +189,17 @@ impl VoiceAssistant for TaggedAssistant {
             }
         };
         self.inner.finish(outcome).await;
+    }
+}
+
+#[cfg(test)]
+mod heard_length_tests {
+    use super::heard_length;
+
+    #[test]
+    fn heard_text_matches_without_regard_to_whitespace() {
+        assert_eq!(heard_length("One.\nTwo. Three.", "One. Two."), Some(9));
+        assert_eq!(heard_length("One. Two. ", "One. Two."), Some(10));
+        assert_eq!(heard_length("One.", "Other."), None);
     }
 }

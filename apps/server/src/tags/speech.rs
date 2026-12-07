@@ -80,9 +80,21 @@ impl Watching {
         for tag in fire {
             let offset = tag.placed.offset;
             let place = offset.saturating_sub(span.start);
-            // The voice's times count only when they reach the tag's place.
-            let timings = match &chunk.timings {
-                Some(timings) if timings.words.iter().any(|word| place < word.text_end) => timings,
+            // The voice's times count only when the word the tag stands before is aligned.
+            let target = estimated
+                .words
+                .iter()
+                .find(|word| place < word.text_end)
+                .or(estimated.words.last());
+            let timings = match (&chunk.timings, target) {
+                (Some(timings), Some(target))
+                    if timings
+                        .words
+                        .iter()
+                        .any(|word| word.text_end == target.text_end) =>
+                {
+                    timings
+                }
                 _ => &estimated,
             };
             let at_ms = if offset == 0 {
