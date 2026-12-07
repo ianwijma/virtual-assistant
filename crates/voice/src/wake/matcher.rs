@@ -47,7 +47,7 @@ pub fn best_match(text: &str, phrases: &[WakePhrase]) -> Option<WakeMatch> {
                 continue;
             }
             let wanted = spelling_words.join(" ");
-            for (start, window) in words.windows(spelling_words.len()).enumerate() {
+            for window in words.windows(spelling_words.len()) {
                 let score = similarity(&window.join(" "), &wanted);
                 if best.as_ref().is_none_or(|found| score > found.score) {
                     best = Some(WakeMatch {
