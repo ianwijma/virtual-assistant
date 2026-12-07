@@ -173,13 +173,56 @@ async fn remade_voiceprints_come_from_kept_recordings() {
     );
 }
 
+#[tokio::test]
+async fn duplicate_sentence_ids_count_once() {
+    let (enrolment, _) = service();
+    let mut recordings = recordings_of(100, "heem", 5);
+    for recording in &mut recordings {
+        if let RecordingKind::Sentence(id) = &mut recording.kind {
+            *id %= 2;
+        }
+    }
+    let result = enrolment
+        .enrol(
+            &person("ana"),
+            &wake_words(),
+            recordings,
+            EnrolmentRequirements::default(),
+        )
+        .await;
+    assert_eq!(
+        result,
+        Err(EnrolmentError::TooFewSentenceRecordings { have: 2, need: 5 })
+    );
+}
+
+#[test]
+fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
+    let store = MemoryVoiceStore::new();
+    let ana = person("ana");
+    let voiceprint = Voiceprint {
+        person: ana.clone(),
+        data: vec![1],
+    };
+    store.save_recordings(&ana, recordings_of(100, "heem", 5));
+    let (version, _) = store.recordings_with_version(&ana).unwrap();
+    store.delete_person(&ana);
+    assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
+    assert!(store.voiceprint(&ana).is_none());
+
+    store.save_recordings(&ana, recordings_of(100, "heem", 5));
+    assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
+    let (current, _) = store.recordings_with_version(&ana).unwrap();
+    assert!(store.save_voiceprint_if_enrolment(current, voiceprint));
+}
+
 fn report(snippet: Option<Vec<AudioFrame>>) -> WrongMatchReport {
     WrongMatchReport {
         at: Timestamp(1_000),
         device: DeviceId("kitchen".to_string()),
         assistant: AssistantId("heem".to_string()),
         matched_person: person("ana"),
-        how: ReportedBy::Touch,
+        report_method: ReportedBy::Touch,
         wake_word_snippet: snippet,
     }
 }
@@ -207,7 +250,10 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
 
     assert_eq!(kept, SpeakerMatch::Unrecognised);
     assert_eq!(dropped, SpeakerMatch::Unrecognised);
-    assert_eq!(log.entries().len(), 2);
+    let entries = log.entries();
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0].snippet_sent);
+    assert!(!entries[1].snippet_sent);
     let sent = notices.sent();
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].wake_word_snippet, Some(clip(7)));

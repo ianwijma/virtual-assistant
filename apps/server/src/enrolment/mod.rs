@@ -11,6 +11,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use heem_core::ports::PortError;
@@ -20,7 +21,8 @@ use heem_protocol::ids::{PersonId, Timestamp};
 
 pub use report::{
     AdminNotices, MemoryWrongMatchLog, RecordingAdminNotices, ReportedBy,
-    SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchNotice, WrongMatchReport,
+    SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
+    WrongMatchReport,
 };
 pub use store::{EnrolmentRecording, MemoryVoiceStore, RecordingKind, VoiceStore};
 
@@ -130,8 +132,12 @@ impl Enrolment {
         }
         let have = recordings
             .iter()
-            .filter(|recording| matches!(recording.kind, RecordingKind::Sentence(_)))
-            .count();
+            .filter_map(|recording| match recording.kind {
+                RecordingKind::Sentence(id) => Some(id),
+                RecordingKind::WakeWord(_) => None,
+            })
+            .collect::<BTreeSet<u32>>()
+            .len();
         if have < requirements.sentence_recordings {
             return Err(EnrolmentError::TooFewSentenceRecordings {
                 have,
@@ -153,9 +159,12 @@ impl Enrolment {
     /// model changes. Nobody enrols again.
     pub async fn remake_voiceprints(&self) -> Result<(), EnrolmentError> {
         for person in self.store.people_with_recordings() {
-            let recordings = self.store.recordings(&person);
+            let Some((version, recordings)) = self.store.recordings_with_version(&person) else {
+                continue;
+            };
             let voiceprint = self.make_voiceprint(&person, &recordings).await?;
-            self.store.save_voiceprint(voiceprint);
+            // Dropped when the person was deleted or enrolled again meanwhile.
+            self.store.save_voiceprint_if_enrolment(version, voiceprint);
         }
         Ok(())
     }
@@ -202,7 +211,14 @@ impl WrongMatchReporter {
         report: WrongMatchReport,
         keep_snippets: bool,
     ) -> SpeakerMatch {
-        self.log.record(&report);
+        self.log.record(WrongMatchLogEntry {
+            at: report.at,
+            device: report.device.clone(),
+            assistant: report.assistant.clone(),
+            matched_person: report.matched_person.clone(),
+            report_method: report.report_method,
+            snippet_sent: report.wake_word_snippet.is_some() && keep_snippets,
+        });
         let (wake_word_snippet, snippet_kept_until) =
             match (&report.wake_word_snippet, keep_snippets) {
                 (Some(snippet), true) => (

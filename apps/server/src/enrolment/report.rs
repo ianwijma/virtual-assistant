@@ -29,9 +29,27 @@ pub struct WrongMatchReport {
     /// The person the device wrongly matched.
     pub matched_person: PersonId,
     /// How it was reported.
-    pub how: ReportedBy,
+    pub report_method: ReportedBy,
     /// The wake word audio, when there is some.
     pub wake_word_snippet: Option<Vec<AudioFrame>>,
+}
+
+/// One line of the log. It holds no audio: a snippet is kept only with its
+/// notice.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WrongMatchLogEntry {
+    /// When it was reported.
+    pub at: Timestamp,
+    /// The device that heard it.
+    pub device: DeviceId,
+    /// The assistant that was summoned.
+    pub assistant: AssistantId,
+    /// The person the device wrongly matched.
+    pub matched_person: PersonId,
+    /// How it was reported.
+    pub report_method: ReportedBy,
+    /// Whether a snippet went with the notice.
+    pub snippet_sent: bool,
 }
 
 /// The notice for the admins.
@@ -54,13 +72,13 @@ pub struct WrongMatchNotice {
 /// The log of wrong matches. It sits with the summoning decisions.
 pub trait WrongMatchLog: Send + Sync {
     /// Record one report.
-    fn record(&self, report: &WrongMatchReport);
+    fn record(&self, entry: WrongMatchLogEntry);
 }
 
 /// A [`WrongMatchLog`] in memory.
 #[derive(Default)]
 pub struct MemoryWrongMatchLog {
-    entries: Mutex<Vec<WrongMatchReport>>,
+    entries: Mutex<Vec<WrongMatchLogEntry>>,
 }
 
 impl MemoryWrongMatchLog {
@@ -70,14 +88,14 @@ impl MemoryWrongMatchLog {
     }
 
     /// Every entry so far.
-    pub fn entries(&self) -> Vec<WrongMatchReport> {
+    pub fn entries(&self) -> Vec<WrongMatchLogEntry> {
         self.entries.lock().unwrap().clone()
     }
 }
 
 impl WrongMatchLog for MemoryWrongMatchLog {
-    fn record(&self, report: &WrongMatchReport) {
-        self.entries.lock().unwrap().push(report.clone());
+    fn record(&self, entry: WrongMatchLogEntry) {
+        self.entries.lock().unwrap().push(entry);
     }
 }
 
