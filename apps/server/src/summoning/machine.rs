@@ -418,7 +418,7 @@ impl Summoner {
                 ));
                 SummoningReason::FalseWake
             } else {
-                SummoningReason::FollowUpNothingSaid
+                SummoningReason::FollowUpTimedOut
             };
             self.change(device, SummoningState::Idle, reason);
         }

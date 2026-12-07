@@ -196,10 +196,13 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
     assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
     assert_eq!(summoner.speaker(&kitchen), Some(&Speaker::Person(person())));
     summoner.on_request_end(&kitchen, false);
-    assert!(
+    // The empty follow-up logs the same reason as the window that ran out.
+    assert_eq!(
         log.entries()
             .iter()
-            .any(|e| e.reason == SummoningReason::FollowUpNothingSaid)
+            .filter(|e| e.reason == SummoningReason::FollowUpTimedOut)
+            .count(),
+        2
     );
 }
 
