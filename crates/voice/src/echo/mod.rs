@@ -1,1 +1,83 @@
 //! Echo cancelling: the device's own voice is taken out of the microphone.
+//!
+//! The speaker plays the answer and the microphone hears it again. Without
+//! this, the device cannot tell its own voice from the person, and a spoken
+//! "stop" is lost under the answer. [`EchoCanceller`] is told exactly what the
+//! speaker plays, and removes that from each microphone frame.
+//!
+//! It uses the `sonora` crate (a Rust port of WebRTC's AEC3).
+
+use heem_core::ports::PortError;
+use heem_protocol::audio::{AudioFrame, FRAME_SAMPLES, SAMPLE_RATE};
+use sonora::config::EchoCanceller as EchoCancellerSettings;
+use sonora::{AudioProcessing, Config, StreamConfig};
+
+#[cfg(test)]
+mod tests;
+
+/// Samples in the 10 ms chunk that sonora works on.
+const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
+
+/// Removes the sound the device plays from the sound the microphone hears.
+pub struct EchoCanceller {
+    processing: AudioProcessing,
+}
+
+impl EchoCanceller {
+    /// A canceller for mono sound at the audio rate.
+    pub fn new() -> Result<Self, PortError> {
+        // Only the echo canceller is on. Noise suppression and gain control
+        // stay off: they change the sound the speech model hears, and sonora
+        // does not need them to cancel echo.
+        let config = Config {
+            echo_canceller: Some(EchoCancellerSettings::default()),
+            ..Config::default()
+        };
+        let stream = StreamConfig::new(SAMPLE_RATE, 1);
+        let processing = AudioProcessing::builder()
+            .config(config)
+            .capture_config(stream)
+            .render_config(stream)
+            .build();
+        Ok(Self { processing })
+    }
+
+    /// Tell the canceller what the speaker plays now: the 20 ms frame that
+    /// goes to the speaker.
+    ///
+    /// Call this for every frame the speaker plays, before [`clean`] gets the
+    /// microphone frame of the same moment. A frame of the wrong length is
+    /// ignored.
+    ///
+    /// [`clean`]: EchoCanceller::clean
+    pub fn push_played(&mut self, frame: &AudioFrame) {
+        if frame.samples.len() != FRAME_SAMPLES {
+            return;
+        }
+        let mut unused = [0_i16; CHUNK_SAMPLES];
+        let (chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();
+        for chunk in chunks {
+            // The played sound is not changed, and the only errors are for a
+            // wrong format, which the length check above rules out.
+            let _ = self.processing.process_render_i16(chunk, &mut unused);
+        }
+    }
+
+    /// The 20 ms microphone frame with the device's own voice removed.
+    ///
+    /// A frame of the wrong length comes back unchanged.
+    pub fn clean(&mut self, frame: &AudioFrame) -> AudioFrame {
+        if frame.samples.len() != FRAME_SAMPLES {
+            return frame.clone();
+        }
+        let mut samples = vec![0_i16; FRAME_SAMPLES];
+        let (heard_chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();
+        let (cleaned_chunks, _) = samples.as_chunks_mut::<CHUNK_SAMPLES>();
+        for (heard, cleaned) in heard_chunks.iter().zip(cleaned_chunks) {
+            if self.processing.process_capture_i16(heard, cleaned).is_err() {
+                cleaned.copy_from_slice(heard);
+            }
+        }
+        AudioFrame { samples }
+    }
+}
