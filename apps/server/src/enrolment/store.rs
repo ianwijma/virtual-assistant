@@ -30,14 +30,20 @@ pub struct EnrolmentRecording {
 
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
+    /// Start an enrolment attempt for a person, before the voiceprint is
+    /// made. Gives the attempt a new version; a later attempt or a delete
+    /// makes it stale.
+    fn begin_enrolment(&self, person: &PersonId) -> u64;
     /// Keep the recordings and the voiceprint of a person together, replacing
-    /// any earlier ones, in one step. Gives a new enrolment version.
+    /// any earlier ones, in one step, but only while `attempt` is still the
+    /// person's current attempt. Returns whether they were kept.
     fn save_enrolment(
         &self,
         person: &PersonId,
+        attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
-    );
+    ) -> bool;
     /// The kept recordings of a person. Empty when there are none.
     fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording>;
     /// The kept recordings of a person with their enrolment version. The
@@ -62,6 +68,8 @@ struct MemoryVoiceStoreState {
     /// Last version given out. Never reused, so a delete and a new enrolment
     /// cannot look like the old one.
     last_version: u64,
+    /// The current enrolment attempt of each person.
+    attempt_by_person: BTreeMap<PersonId, u64>,
     voiceprint_by_person: BTreeMap<PersonId, Voiceprint>,
 }
 
@@ -79,21 +87,32 @@ impl MemoryVoiceStore {
 }
 
 impl VoiceStore for MemoryVoiceStore {
+    fn begin_enrolment(&self, person: &PersonId) -> u64 {
+        let mut state = self.state.lock().unwrap();
+        state.last_version += 1;
+        let attempt = state.last_version;
+        state.attempt_by_person.insert(person.clone(), attempt);
+        attempt
+    }
+
     fn save_enrolment(
         &self,
         person: &PersonId,
+        attempt: u64,
         recordings: Vec<EnrolmentRecording>,
         voiceprint: Voiceprint,
-    ) {
+    ) -> bool {
         let mut state = self.state.lock().unwrap();
-        state.last_version += 1;
-        let version = state.last_version;
+        if state.attempt_by_person.get(person) != Some(&attempt) {
+            return false;
+        }
         state
             .recordings_by_person
-            .insert(person.clone(), (version, recordings));
+            .insert(person.clone(), (attempt, recordings));
         state
             .voiceprint_by_person
             .insert(person.clone(), voiceprint);
+        true
     }
 
     fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording> {
@@ -155,5 +174,6 @@ impl VoiceStore for MemoryVoiceStore {
         let mut state = self.state.lock().unwrap();
         state.recordings_by_person.remove(person);
         state.voiceprint_by_person.remove(person);
+        state.attempt_by_person.remove(person);
     }
 }

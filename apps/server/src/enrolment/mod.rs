@@ -81,6 +81,8 @@ pub enum EnrolmentError {
     },
     /// The matcher failed.
     Matcher(PortError),
+    /// The voice was deleted, or enrolled again, while this enrolment ran.
+    Superseded,
 }
 
 impl std::fmt::Display for EnrolmentError {
@@ -98,6 +100,7 @@ impl std::fmt::Display for EnrolmentError {
                 write!(f, "{have} sentence recordings, {need} needed")
             }
             Self::Matcher(error) => write!(f, "the speaker matcher failed: {error}"),
+            Self::Superseded => write!(f, "the voice was deleted or enrolled again meanwhile"),
         }
     }
 }
@@ -161,9 +164,15 @@ impl Enrolment {
                 need: requirements.sentence_recordings,
             });
         }
+        let attempt = self.store.begin_enrolment(person);
         let voiceprint = self.make_voiceprint(person, &recordings).await?;
-        self.store
-            .save_enrolment(person, recordings, voiceprint.clone());
+        // Not kept when the voice was deleted or enrolled again meanwhile.
+        if !self
+            .store
+            .save_enrolment(person, attempt, recordings, voiceprint.clone())
+        {
+            return Err(EnrolmentError::Superseded);
+        }
         Ok(voiceprint)
     }
 
