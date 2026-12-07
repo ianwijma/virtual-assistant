@@ -355,6 +355,9 @@ timings for every voice.
   is complete.
 - **When the person interrupts,** the tags of clauses not yet played are
   dropped, as the clauses themselves are.
+- **A clause that gets no sound,** such as when the voice fails for it,
+  is treated like a clause that is never played: its character tags are
+  dropped. "Keep listening" and "end" still take effect after the answer.
 - **A tag never cuts the clause.** Cutting at every tag would line the
   tag up exactly, but makes shorter clauses, more calls to the voice, and
   speech that sounds broken: longer pauses at the joins, and a last word
@@ -614,4 +617,13 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- What happens to a tag whose moment has already passed when its tag
+  event reaches the device? The times of the words come with the last
+  speech chunk of a clause, so the server can send a tag event only
+  after the clause's sound. With a voice that streams, the device may
+  already have played the tagged word by then. Built for now: the
+  server sends the tag event as soon as the clause's last chunk is
+  there; what the device does with a late one is not built.
+  Suggested answer: the device fires a tag that arrives after its
+  moment at once, as long as its clause is still playing or has only
+  just ended. The sound is never held back for a tag.
