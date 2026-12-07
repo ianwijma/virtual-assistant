@@ -30,15 +30,19 @@ pub struct EnrolmentRecording {
 
 /// Storage for voice recordings and voiceprints.
 pub trait VoiceStore: Send + Sync {
-    /// Keep the recordings of a person, replacing any earlier ones.
-    fn save_recordings(&self, person: &PersonId, recordings: Vec<EnrolmentRecording>);
+    /// Keep the recordings and the voiceprint of a person together, replacing
+    /// any earlier ones, in one step. Gives a new enrolment version.
+    fn save_enrolment(
+        &self,
+        person: &PersonId,
+        recordings: Vec<EnrolmentRecording>,
+        voiceprint: Voiceprint,
+    );
     /// The kept recordings of a person. Empty when there are none.
     fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording>;
     /// The kept recordings of a person with their enrolment version. The
-    /// version changes on every `save_recordings`. `None` when there are none.
+    /// version changes on every `save_enrolment`. `None` when there are none.
     fn recordings_with_version(&self, person: &PersonId) -> Option<(u64, Vec<EnrolmentRecording>)>;
-    /// Keep the voiceprint of a person, replacing the earlier one.
-    fn save_voiceprint(&self, voiceprint: Voiceprint);
     /// Keep the voiceprint only if the person's enrolment still has this
     /// version. Returns whether it was kept.
     fn save_voiceprint_if_enrolment(&self, version: u64, voiceprint: Voiceprint) -> bool;
@@ -75,13 +79,21 @@ impl MemoryVoiceStore {
 }
 
 impl VoiceStore for MemoryVoiceStore {
-    fn save_recordings(&self, person: &PersonId, recordings: Vec<EnrolmentRecording>) {
+    fn save_enrolment(
+        &self,
+        person: &PersonId,
+        recordings: Vec<EnrolmentRecording>,
+        voiceprint: Voiceprint,
+    ) {
         let mut state = self.state.lock().unwrap();
         state.last_version += 1;
         let version = state.last_version;
         state
             .recordings_by_person
             .insert(person.clone(), (version, recordings));
+        state
+            .voiceprint_by_person
+            .insert(person.clone(), voiceprint);
     }
 
     fn recordings(&self, person: &PersonId) -> Vec<EnrolmentRecording> {
@@ -108,13 +120,6 @@ impl VoiceStore for MemoryVoiceStore {
             .voiceprint_by_person
             .insert(voiceprint.person.clone(), voiceprint);
         true
-    }
-
-    fn save_voiceprint(&self, voiceprint: Voiceprint) {
-        let mut state = self.state.lock().unwrap();
-        state
-            .voiceprint_by_person
-            .insert(voiceprint.person.clone(), voiceprint);
     }
 
     fn voiceprint(&self, person: &PersonId) -> Option<Voiceprint> {

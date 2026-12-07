@@ -162,8 +162,8 @@ impl Enrolment {
             });
         }
         let voiceprint = self.make_voiceprint(person, &recordings).await?;
-        self.store.save_recordings(person, recordings);
-        self.store.save_voiceprint(voiceprint.clone());
+        self.store
+            .save_enrolment(person, recordings, voiceprint.clone());
         Ok(voiceprint)
     }
 
@@ -189,10 +189,21 @@ impl Enrolment {
     /// Who spoke. An error from the matcher counts as not recognised.
     pub async fn identify(&self, utterance: &[AudioFrame], strictness: f32) -> SpeakerMatch {
         let enrolled = self.store.voiceprints();
-        self.matcher
+        let matched = self
+            .matcher
             .identify(utterance, &enrolled, strictness)
             .await
-            .unwrap_or(SpeakerMatch::Unrecognised)
+            .unwrap_or(SpeakerMatch::Unrecognised);
+        // The person may have been deleted or enrolled again while matching.
+        if let SpeakerMatch::Person(person) = &matched {
+            let used = enrolled
+                .iter()
+                .find(|voiceprint| &voiceprint.person == person);
+            if used.is_none() || self.store.voiceprint(person).as_ref() != used {
+                return SpeakerMatch::Unrecognised;
+            }
+        }
+        matched
     }
 
     async fn make_voiceprint(

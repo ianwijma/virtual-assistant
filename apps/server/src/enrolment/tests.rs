@@ -150,6 +150,49 @@ async fn deleted_person_is_no_longer_recognised() {
     );
 }
 
+/// A matcher that matches the first voiceprint, after deleting that person.
+struct DeletingMatcher(Arc<MemoryVoiceStore>);
+
+#[async_trait]
+impl SpeakerMatcher for DeletingMatcher {
+    async fn enrol(
+        &self,
+        person: &PersonId,
+        recordings: Vec<Vec<AudioFrame>>,
+    ) -> Result<Voiceprint, PortError> {
+        FirstSampleMatcher.enrol(person, recordings).await
+    }
+
+    async fn identify(
+        &self,
+        _utterance: &[AudioFrame],
+        enrolled: &[Voiceprint],
+        _strictness: f32,
+    ) -> Result<SpeakerMatch, PortError> {
+        self.0.delete_person(&enrolled[0].person);
+        Ok(SpeakerMatch::Person(enrolled[0].person.clone()))
+    }
+}
+
+#[tokio::test]
+async fn person_deleted_during_a_match_is_unrecognised() {
+    let store = Arc::new(MemoryVoiceStore::new());
+    let enrolment = Enrolment::new(store.clone(), Arc::new(DeletingMatcher(store.clone())));
+    enrolment
+        .enrol(
+            &person("ana"),
+            &wake_words(),
+            recordings_of(100, "heem", 5),
+            EnrolmentRequirements::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        enrolment.identify(&clip(100), 0.5).await,
+        SpeakerMatch::Unrecognised
+    );
+}
+
 #[tokio::test]
 async fn remade_voiceprints_come_from_kept_recordings() {
     let (enrolment, store) = service();
@@ -162,10 +205,14 @@ async fn remade_voiceprints_come_from_kept_recordings() {
         )
         .await
         .unwrap();
-    store.save_voiceprint(Voiceprint {
-        person: person("ana"),
-        data: vec![0],
-    });
+    store.save_enrolment(
+        &person("ana"),
+        recordings_of(100, "heem", 5),
+        Voiceprint {
+            person: person("ana"),
+            data: vec![0],
+        },
+    );
     enrolment.remake_voiceprints().await.unwrap();
     assert_eq!(
         enrolment.identify(&clip(100), 0.5).await,
@@ -204,13 +251,13 @@ fn stale_voiceprint_is_not_saved_after_delete_or_new_enrolment() {
         person: ana.clone(),
         data: vec![1],
     };
-    store.save_recordings(&ana, recordings_of(100, "heem", 5));
+    store.save_enrolment(&ana, recordings_of(100, "heem", 5), voiceprint.clone());
     let (version, _) = store.recordings_with_version(&ana).unwrap();
     store.delete_person(&ana);
     assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
     assert!(store.voiceprint(&ana).is_none());
 
-    store.save_recordings(&ana, recordings_of(100, "heem", 5));
+    store.save_enrolment(&ana, recordings_of(100, "heem", 5), voiceprint.clone());
     assert!(!store.save_voiceprint_if_enrolment(version, voiceprint.clone()));
     let (current, _) = store.recordings_with_version(&ana).unwrap();
     assert!(store.save_voiceprint_if_enrolment(current, voiceprint));
