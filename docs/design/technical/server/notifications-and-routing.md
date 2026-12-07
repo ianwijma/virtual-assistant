@@ -158,7 +158,9 @@ approvals and questions from an assistant. How it looks is in
 - **A rule that sends to another person** hands the notification to that
   person's own rules, which route it. This is one step only: it is not
   passed on further. When none of that person's rules match, their own
-  fallback applies.
+  fallback applies. Only the owner acts on such a notification. A
+  person who got it through another person's rule can open it and mark
+  their own copy seen, and nothing more: no reply, snooze or delete.
 - **A notification a tool sends to a device** belongs to the person the
   device belongs to, or to the household for a household device. A
   household item that no rule matches goes to the phone of every admin,
@@ -214,9 +216,4 @@ to personal devices.
 
 ## Open questions
 
-- When a person receives a notification because another person's rule
-  passed it to them, may they do more than open it, such as reply,
-  snooze or delete?
-  Suggested answer: no. Only the owner acts on it. The other person can
-  open it and mark their own copy seen.
-  (from 2. Next, The server)
+None at the moment.
