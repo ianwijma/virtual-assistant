@@ -148,9 +148,10 @@ mod tests {
     use crate::test_support::models_dir;
 
     const MODEL_FILE: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
-    /// A test value only: own voices scored 0.63 and up, strangers 0.49 and
-    /// below. The real strictness is not decided yet.
-    const STRICTNESS: f32 = 0.56;
+    /// The approved default strictness (`DEFAULT_STRICTNESS` in the server's
+    /// enrolment module, which this crate cannot reach). Own voices scored
+    /// 0.63 and up, strangers 0.49 and below.
+    const STRICTNESS: f32 = 0.6;
     const RATE: usize = SAMPLE_RATE as usize;
 
     /// Sorted names of the entries of a folder.
