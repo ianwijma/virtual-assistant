@@ -393,10 +393,11 @@ rules above hold for all of them. Each is drawn on its page in
 
 ### Danger section
 
-- **The word typed to confirm a dangerous action does not have to match in
-  capitals:** "reset" works.
-- **The field says the word is wrong only once a whole wrong word is
-  typed.**
+- **A capital does not matter in the typed word.** "reset" and "RESET"
+  both make the danger button work for the word "Reset". The label always
+  shows the word with its capital. The error line appears only once a
+  whole wrong word is typed, so nothing is red while typing. Drawn on
+  [the danger section page](components/composed/danger-section.html).
 - **The danger button is filled in the danger colour when it works,** and
   grey while it does not work yet. The core danger button is coloured
   words only.
@@ -1093,7 +1094,42 @@ dark, built from [components.css](examples/components.css).
   page](components/composed/setup-pane.html).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
-  show faintly.
+  show faintly. Note: the tab bar page says without blur the bar is
+  "flat, almost solid glass", but its style sets a solid ground. Built
+  for now: the solid ground, as drawn. Which holds? Drawn on [the tab bar
+  page](components/composed/tab-bar.html).
+- At exactly 520 wide, does a settings group lay its fields in two
+  columns or in one? The design says two columns "only while it is 520
+  wide or more", so exactly 520 is two columns. The approved page's
+  style has `max-width: 520px`, which includes 520, so at exactly 520
+  the page shows one column. Built for now: two columns from 520 up, as
+  the text says. Drawn on [the settings group
+  page](components/composed/settings-group.html).
+  Suggested answer: the text holds; the page's style is brought in step
+  with it, so that one column is shown only below 520.
+- How does a sheet close: which duration and which easing? The approved
+  sheet page says it shrinks back into what opened it, and with reduced
+  motion only fades, but gives no duration or easing for closing. The
+  motion page lists Slow (420 ms) for a sheet and says sheets end with
+  the light overshoot, without saying if closing is meant. Built for
+  now: the Slow duration with the standard easing, no overshoot,
+  shrinking back into its origin; only a fade with reduced motion. Drawn
+  on [the sheet page](components/composed/sheet.html).
+- When does a wrong word typed to confirm a dangerous action show as
+  wrong? Built for now: only once as many letters are typed as the word
+  has, or more, and it is not the word; a shorter start such as "Re"
+  shows nothing. The check uses the typed text as it is. The page says
+  the error line appears only once a whole wrong word is typed, and
+  draws "Reboot" with the error line; it does not say what counts as
+  whole.
+  Suggested answer: Only once as many letters are typed as the word has,
+  or more; a shorter start such as 'Re' shows nothing.
+- Do spaces at the start or end of the typed word count? The approved
+  danger section page decides capitals (they do not count) but draws no
+  spaces. Built for now: the typed text is used as it is, so " Reset"
+  does not make the button work. Drawn on [the danger section
+  page](components/composed/danger-section.html).
+  (from 6. Visual design, Tokens and components)
 
 ### Work for the components thread
 
