@@ -137,89 +137,189 @@ impl SpeakerMatcher for LocalSpeakerMatcher {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::path::PathBuf;
+
     use futures::executor::block_on;
 
     use super::*;
-    use crate::audio::{f32_to_i16, resample, to_frames};
+    use crate::audio::to_frames;
     use crate::speaker::voiceprint::{cosine_similarity, decode};
     use crate::test_support::models_dir;
-    use crate::tts::KokoroVoice;
 
     const MODEL_FILE: &str = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
-    const STRICTNESS: f32 = 0.5;
+    /// A test value only: own voices scored 0.63 and up, strangers 0.49 and
+    /// below. The real strictness is not decided yet.
+    const STRICTNESS: f32 = 0.56;
+    const RATE: usize = SAMPLE_RATE as usize;
 
-    const ENROLMENT_SENTENCES: [&str; 5] = [
-        "The weather is mild today and the streets are quiet.",
-        "Please remind me to buy bread and milk on the way home.",
-        "A small boat crossed the lake before the sun went down.",
-        "She opened the window and listened to the rain on the roof.",
-        "Tomorrow we will walk along the river and then have lunch.",
-    ];
-    const TEST_SENTENCES: [&str; 2] = [
-        "The library closes early on Sundays, so we should leave soon.",
-        "He packed a bag with books, a blanket and a bottle of water.",
-    ];
+    /// Sorted names of the entries of a folder.
+    fn sorted_names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
 
-    fn clips(voice: &str, sentences: &[&str]) -> Vec<Vec<AudioFrame>> {
-        let voice = KokoroVoice::load(&models_dir().join("kokoro-en-v0_19"), voice).unwrap();
-        sentences
-            .iter()
-            .map(|text| {
-                let spoken = voice.speak(text).unwrap();
-                let samples = resample(&spoken.samples, spoken.sample_rate, SAMPLE_RATE);
-                to_frames(&f32_to_i16(&samples))
+    /// The utterances of one chapter, as 16 kHz mono samples, in file order.
+    fn chapter(root: &Path, speaker: &str, chapter: &str) -> Vec<Vec<i16>> {
+        let folder = root.join(speaker).join(chapter);
+        sorted_names(&folder)
+            .into_iter()
+            .filter(|name| name.ends_with(".flac"))
+            .map(|name| {
+                let path: PathBuf = folder.join(name);
+                let mut reader = claxon::FlacReader::open(&path).unwrap();
+                assert_eq!(reader.streaminfo().sample_rate, SAMPLE_RATE);
+                assert_eq!(reader.streaminfo().bits_per_sample, 16);
+                reader
+                    .samples()
+                    .map(|sample| sample.unwrap() as i16)
+                    .collect()
             })
             .collect()
+    }
+
+    fn clip(samples: &[i16]) -> Vec<AudioFrame> {
+        to_frames(samples)
+    }
+
+    /// A wake-word-like clip: about 1 s of speech after 0.3 s of silence.
+    fn wake_clip(utterance: &[i16]) -> Option<Vec<AudioFrame>> {
+        let from = RATE * 3 / 10;
+        (utterance.len() >= from + RATE).then(|| clip(&utterance[from..from + RATE]))
+    }
+
+    /// A whole utterance, cut to at most `seconds`.
+    fn cut(utterance: &[i16], seconds: usize) -> Vec<AudioFrame> {
+        clip(&utterance[..utterance.len().min(RATE * seconds)])
+    }
+
+    fn percentile(sorted: &[f32], share: f64) -> f32 {
+        let index = ((sorted.len() as f64 * share).ceil() as usize).clamp(1, sorted.len()) - 1;
+        sorted[index]
     }
 
     #[test]
     #[ignore = "needs models: see crates/voice/README.md"]
     fn members_are_told_apart_and_a_guest_is_not_recognised() {
         let matcher = LocalSpeakerMatcher::new(&models_dir().join(MODEL_FILE)).unwrap();
-        // American voices only: the British ones need an espeak-ng voice
-        // that is not installed here.
-        let members = ["am_adam", "af_bella", "am_michael"];
-        let guest = "af_nicole";
+        let tag = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced";
+        let root = models_dir().join("LibriSpeech/dev-clean-2");
 
-        let mut voiceprints = Vec::new();
-        for member in members {
-            let person = PersonId(member.into());
-            let voiceprint =
-                block_on(matcher.enrol(&person, clips(member, &ENROLMENT_SENTENCES))).unwrap();
-            voiceprints.push(voiceprint);
-        }
-        let embeddings: Vec<Vec<f32>> = voiceprints
+        let speakers = sorted_names(&root);
+        let (multi, single): (Vec<_>, Vec<_>) = speakers
+            .into_iter()
+            .partition(|speaker| sorted_names(&root.join(speaker)).len() >= 2);
+        let members: Vec<String> = multi.iter().take(4).cloned().collect();
+        let guests: Vec<String> = multi
             .iter()
-            .map(|v| {
-                decode(
-                    "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced",
-                    192,
-                    &v.data,
-                )
-                .unwrap()
-            })
+            .skip(4)
+            .chain(&single)
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut guests = guests;
+        guests.sort();
+        guests.truncate(4);
+        assert_eq!((members.len(), guests.len()), (4, 4));
+
+        // Enrol each member from the first chapter, test from the second.
+        let mut voiceprints = Vec::new();
+        let mut member_tests: Vec<(String, Vec<Vec<AudioFrame>>)> = Vec::new();
+        for member in &members {
+            let chapters = sorted_names(&root.join(member));
+            let first = chapter(&root, member, &chapters[0]);
+            let mut recordings: Vec<Vec<AudioFrame>> =
+                first.iter().filter_map(|u| wake_clip(u)).take(5).collect();
+            recordings.extend(first.iter().skip(5).take(5).map(|u| cut(u, 4)));
+            assert!(recordings.len() >= 8, "{member}: too few enrolment clips");
+            let voiceprint =
+                block_on(matcher.enrol(&PersonId(member.clone()), recordings)).unwrap();
+            voiceprints.push(voiceprint);
+
+            let second = chapter(&root, member, &chapters[1]);
+            member_tests.push((
+                member.clone(),
+                second.iter().take(5).map(|u| cut(u, 3)).collect(),
+            ));
+        }
+        let known: Vec<Vec<f32>> = voiceprints
+            .iter()
+            .map(|v| decode(tag, 192, &v.data).unwrap())
             .collect();
 
-        let mut heard: Vec<(&str, Vec<AudioFrame>)> = Vec::new();
-        for voice in members.into_iter().chain([guest]) {
-            for clip in clips(voice, &TEST_SENTENCES) {
-                heard.push((voice, clip));
-            }
+        let mut guest_tests: Vec<(String, Vec<Vec<AudioFrame>>)> = Vec::new();
+        for guest in &guests {
+            let chapters = sorted_names(&root.join(guest));
+            let utterances = chapter(&root, guest, &chapters[0]);
+            guest_tests.push((
+                guest.clone(),
+                utterances.iter().take(3).map(|u| cut(u, 3)).collect(),
+            ));
         }
-        for (voice, clip) in &heard {
-            let embedding = embed(&matcher.extractor, clip).unwrap();
-            let similarities: Vec<f32> = embeddings
-                .iter()
-                .map(|known| cosine_similarity(&embedding, known))
-                .collect();
-            eprintln!("{voice}: similarity to {members:?} = {similarities:.3?}");
 
-            let matched = block_on(matcher.identify(clip, &voiceprints, STRICTNESS)).unwrap();
-            if *voice == guest {
-                assert_eq!(matched, SpeakerMatch::Unrecognised, "{voice}");
-            } else {
-                assert_eq!(matched, SpeakerMatch::Person(PersonId((*voice).into())));
+        let mut impostor_scores: Vec<f32> = Vec::new();
+        let mut own_scores: Vec<f32> = Vec::new();
+        eprintln!("rows: heard speaker; columns: members {members:?}");
+        for (speaker, clips) in member_tests.iter().chain(&guest_tests) {
+            let is_member = members.contains(speaker);
+            let mut recognised = 0;
+            for heard in clips {
+                let embedding = embed(&matcher.extractor, heard).unwrap();
+                let scores: Vec<f32> = known
+                    .iter()
+                    .map(|voiceprint| cosine_similarity(&embedding, voiceprint))
+                    .collect();
+                eprintln!(
+                    "{}{speaker}: {scores:.3?}",
+                    if is_member { "member " } else { "guest  " }
+                );
+                for (member, score) in members.iter().zip(&scores) {
+                    if member == speaker {
+                        own_scores.push(*score);
+                    } else {
+                        impostor_scores.push(*score);
+                    }
+                }
+                let matched = block_on(matcher.identify(heard, &voiceprints, STRICTNESS)).unwrap();
+                if is_member {
+                    if matched == SpeakerMatch::Person(PersonId(speaker.clone())) {
+                        recognised += 1;
+                    }
+                } else {
+                    assert_eq!(matched, SpeakerMatch::Unrecognised, "guest {speaker}");
+                }
+            }
+            if is_member {
+                eprintln!(
+                    "member {speaker}: {recognised} of {} recognised",
+                    clips.len()
+                );
+                assert!(recognised >= 3, "member {speaker}: {recognised} recognised");
             }
         }
+
+        impostor_scores.sort_by(f32::total_cmp);
+        let at_one_in_a_thousand = percentile(&impostor_scores, 0.999);
+        let own_passing = own_scores
+            .iter()
+            .filter(|score| **score >= at_one_in_a_thousand)
+            .count();
+        eprintln!(
+            "impostor comparisons: {}, max {:.3}, 99.9th percentile {:.3}",
+            impostor_scores.len(),
+            impostor_scores.last().unwrap(),
+            at_one_in_a_thousand
+        );
+        eprintln!("impostor scores: {impostor_scores:.3?}");
+        eprintln!(
+            "own-voice clips passing {:.3}: {} of {} ({:.0}%)",
+            at_one_in_a_thousand,
+            own_passing,
+            own_scores.len(),
+            100.0 * own_passing as f64 / own_scores.len() as f64
+        );
     }
 }

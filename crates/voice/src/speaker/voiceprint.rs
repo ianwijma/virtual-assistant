@@ -2,6 +2,7 @@
 
 use heem_core::ports::PortError;
 use heem_core::ports::speaker_match::{SpeakerMatch, Voiceprint};
+use heem_protocol::ids::PersonId;
 
 /// Make a vector length one. A vector of only zeros stays as it is.
 pub fn normalise(mut vector: Vec<f32>) -> Vec<f32> {
@@ -86,25 +87,30 @@ pub fn best_match(
     model_tag: &str,
     strictness: f32,
 ) -> SpeakerMatch {
-    let best = enrolled
+    let scores: Vec<(&PersonId, f32)> = enrolled
         .iter()
         .filter_map(|voiceprint| {
             let known = decode(model_tag, embedding.len(), &voiceprint.data).ok()?;
             Some((&voiceprint.person, cosine_similarity(embedding, &known)))
         })
-        .max_by(|a, b| a.1.total_cmp(&b.1));
-    match best {
-        Some((person, similarity)) if similarity >= strictness => {
-            SpeakerMatch::Person(person.clone())
-        }
-        _ => SpeakerMatch::Unrecognised,
+        .collect();
+    let Some(top) = scores.iter().map(|(_, s)| *s).max_by(f32::total_cmp) else {
+        return SpeakerMatch::Unrecognised;
+    };
+    let mut leaders = scores.iter().filter(|(_, s)| *s == top).map(|(p, _)| *p);
+    let Some(leader) = leaders.next() else {
+        return SpeakerMatch::Unrecognised;
+    };
+    // Two different people with exactly the same top score: no safe answer.
+    if top >= strictness && leaders.all(|other| other == leader) {
+        SpeakerMatch::Person(leader.clone())
+    } else {
+        SpeakerMatch::Unrecognised
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use heem_protocol::ids::PersonId;
-
     use super::*;
 
     fn person(name: &str) -> PersonId {
@@ -158,6 +164,26 @@ mod tests {
         assert_eq!(
             best_match(&heard, &[], "tag", 0.0),
             SpeakerMatch::Unrecognised
+        );
+    }
+
+    #[test]
+    fn a_tie_between_different_people_is_not_recognised() {
+        let tied = [
+            voiceprint("ann", &[1.0, 0.0]),
+            voiceprint("bob", &[1.0, 0.0]),
+        ];
+        assert_eq!(
+            best_match(&[1.0, 0.0], &tied, "tag", 0.5),
+            SpeakerMatch::Unrecognised
+        );
+        let same_person_twice = [
+            voiceprint("ann", &[1.0, 0.0]),
+            voiceprint("ann", &[1.0, 0.0]),
+        ];
+        assert_eq!(
+            best_match(&[1.0, 0.0], &same_person_twice, "tag", 0.5),
+            SpeakerMatch::Person(person("ann"))
         );
     }
 }
