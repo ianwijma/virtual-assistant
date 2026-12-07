@@ -100,4 +100,17 @@ in normal speech and is easy to cut out of text that is still arriving.
 
 ## Open questions
 
-None at the moment.
+- What range is allowed for the length of `[[pause:ms]]`? The design
+  says a tag's value is checked against its range, and gives no range
+  for the pause. Built for now: 0 to 3000 ms; a pause outside it is
+  removed and logged.
+  Suggested answer: 0 to 3000 ms.
+  (from Reply tags and character state)
+- When do `[[listen]]` and `[[end]]` take effect when they stand in
+  the middle of a spoken reply? The design says a tag at the end fires
+  when the last clause has finished playing, and that in a typed reply
+  both fire when the message is complete. Built for now: both always
+  fire after the whole answer, wherever they stand.
+  Suggested answer: both always take effect after the whole answer has
+  finished playing, or is complete when typed, wherever they stand.
+  (from Reply tags and character state)

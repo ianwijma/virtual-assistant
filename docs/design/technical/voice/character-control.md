@@ -610,4 +610,18 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- What range is allowed for the length of `[[pause:ms]]`? The design
+  says a tag's value is checked against its range, and gives no range
+  for the pause. Built for now: 0 to 3000 ms; a pause outside it is
+  removed and logged.
+  Suggested answer: 0 to 3000 ms.
+  (from Reply tags and character state) [reply tags](reply-tags.md)
+- Does a tag event carry where its clause starts in the sound? The
+  design says the event goes to the device with the clause and the
+  time within it, and that the device knows when each clause starts to
+  play. The sound reaches the device as one stream of chunks, which
+  does not mark where a clause starts. Built for now: the tag event
+  also carries the sample at which its clause starts.
+  Suggested answer: yes, the tag event carries the clause's start
+  sample, and the device fires the tag from that by its own clock.
+  (from Reply tags and character state)
