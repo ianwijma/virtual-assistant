@@ -1223,3 +1223,6 @@ points through the question input.
 | 1112 | An answer waits at most 2 seconds for the speaker match; then the voice counts as unrecognised. The time is a setting. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1113 | A conversation on a personal device closes the same way as on a household device: 30 seconds after the last speech, with the same winding down. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
 | 1114 | The speaker wait of decision 1112 is a setting for the whole home, 2 seconds by default, and a device can have its own value that overrides the home's. Approved on 7 December 2026 | [summoning](design/technical/voice/summoning.md) |
+| 1115 | "One colour only" stays on the colour wheel, for the person's accent. Approved on 7 December 2026 | [components](design/visual/components.md#colour-wheel) |
+| 1116 | The person picker has no "Forgot passcode" path and no lock-out message for now. Approved on 7 December 2026 | [components](design/visual/components.md#person-picker) |
+| 1117 | When a device or person follows the household's accent and that accent is a pair of colours of its own, which have no name, the line in the accent picker shows "Own colours". Approved on 7 December 2026 | [components](design/visual/components.md#accent-picker) |

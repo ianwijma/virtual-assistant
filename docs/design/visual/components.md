@@ -614,7 +614,9 @@ rules above hold for all of them. Each is drawn on its page in
   stays readable. The device preview sits beside the picker, with small
   drawings of the phone, the tablet, the desktop and the admin panel in
   the chosen accent.
-- **"Follow the household" is a radio choice.**
+- **"Follow the household" is a radio choice.** When the household's accent
+  is a pair of colours of its own, which have no name, the line shows "Own
+  colours".
 - **The preview sits beside the picker from 620 wide,** and under it when
   narrower.
 - **When text may be hard to read in the chosen colours the picker shows a
@@ -628,9 +630,7 @@ rules above hold for all of them. Each is drawn on its page in
 - **The colour wheel is one ring with two handles.** The two colours are
   shown under it with their names and no colour codes, and there is a
   switch "One colour only". A character has no colours to set: the
-  wheel sets accents. Whether the switch stays is for the components
-  thread, which redraws the page; see "Work for the components thread"
-  below.
+  wheel sets accents, and the switch stays, for the person's accent.
 - **The ring is 176 across (136 compact),** on every screen.
 - **The arrow keys move a handle 5 degrees,** or 20 with Shift.
 
@@ -816,6 +816,8 @@ rules above hold for all of them. Each is drawn on its page in
   wraps three to a line; on a wide screen it is in the centred card sheet,
   with the row centred. A wide sheet does not grow to hold five people on a
   line.
+- **The person picker has no "Forgot passcode" path and no lock-out
+  message for now.**
 
 ### Timeline
 
@@ -1084,6 +1086,7 @@ dark, built from [components.css](examples/components.css).
 - Should a bar over text be more solid where glass cannot be blurred?
   Drawn: the usual flat glass, through which the settings under the bar
   show faintly.
+
 ### Work for the components thread
 
 The approved component pages and mockups that still draw a character
