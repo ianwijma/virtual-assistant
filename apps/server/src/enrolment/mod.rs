@@ -26,6 +26,22 @@ pub use report::{
 };
 pub use store::{EnrolmentRecording, MemoryVoiceStore, RecordingKind, VoiceStore};
 
+/// The default strictness of the speaker match: the lowest cosine similarity
+/// that counts as a match. An interim value, replaced after a test in a real
+/// room. The strictness is a setting of each assistant; this is its default,
+/// and [`Enrolment::identify`] takes the value the setting holds.
+pub const DEFAULT_STRICTNESS: f32 = 0.6;
+
+/// The sentences a person reads when enrolling, in English, by their stable id
+/// ([`RecordingKind::Sentence`]).
+pub const ENROLMENT_SENTENCES: [(u32, &str); 5] = [
+    (0, "The birch canoe slid on the smooth planks."),
+    (1, "Glue the sheet to the dark blue background."),
+    (2, "It's easy to tell the depth of a well."),
+    (3, "These days a chicken leg is a rare dish."),
+    (4, "Rice is often served in round bowls."),
+];
+
 /// How many recordings enrolment needs. A setting of each assistant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnrolmentRequirements {
@@ -136,6 +152,7 @@ impl Enrolment {
                 RecordingKind::Sentence(id) => Some(id),
                 RecordingKind::WakeWord(_) => None,
             })
+            .filter(|id| ENROLMENT_SENTENCES.iter().any(|(known, _)| known == id))
             .collect::<BTreeSet<u32>>()
             .len();
         if have < requirements.sentence_recordings {
