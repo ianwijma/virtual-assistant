@@ -195,6 +195,12 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
     summoner.on_speaker(&kitchen, SpeakerMatch::Unrecognised, &no_guests());
     assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
     assert_eq!(summoner.speaker(&kitchen), Some(&Speaker::Person(person())));
+    summoner.on_request_end(&kitchen, false);
+    assert!(
+        log.entries()
+            .iter()
+            .any(|e| e.reason == SummoningReason::FollowUpNothingSaid)
+    );
 }
 
 #[tokio::test]

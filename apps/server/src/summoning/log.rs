@@ -27,6 +27,8 @@ pub enum SummoningReason {
     RequestHeard,
     /// Listening ended with nothing said.
     FalseWake,
+    /// A follow-up window after a request ended with nothing said.
+    FollowUpNothingSaid,
     /// The request was typed.
     Typed,
     /// The answer is ready.
@@ -85,6 +87,7 @@ impl SummoningReason {
             Self::RefusalSpoken => "refusal_spoken",
             Self::RequestHeard => "request_heard",
             Self::FalseWake => "false_wake",
+            Self::FollowUpNothingSaid => "follow_up_nothing_said",
             Self::Typed => "typed",
             Self::AnswerReady => "answer_ready",
             Self::AnswerFailed => "answer_failed",
@@ -124,6 +127,7 @@ impl SummoningReason {
             Self::RefusalSpoken => "refusal spoken".to_string(),
             Self::RequestHeard => "request heard".to_string(),
             Self::FalseWake => "false wake, nothing said".to_string(),
+            Self::FollowUpNothingSaid => "follow-up ended, nothing said".to_string(),
             Self::Typed => "request typed".to_string(),
             Self::AnswerReady => "answer ready".to_string(),
             Self::AnswerFailed => "answer failed".to_string(),

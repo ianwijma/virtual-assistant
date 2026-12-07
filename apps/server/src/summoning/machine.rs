@@ -409,15 +409,18 @@ impl Summoner {
             );
         } else {
             // A wake that opened a follow-up has no detection, and is not a false wake.
-            if let Some((detection, woke_at)) = self.slot(device).wake.take() {
+            let reason = if let Some((detection, woke_at)) = self.slot(device).wake.take() {
                 self.false_wakes.record(FalseWake::from_detection(
                     device.clone(),
                     &detection,
                     woke_at,
                     FalseWakeCause::NothingSaid,
                 ));
-            }
-            self.change(device, SummoningState::Idle, SummoningReason::FalseWake);
+                SummoningReason::FalseWake
+            } else {
+                SummoningReason::FollowUpNothingSaid
+            };
+            self.change(device, SummoningState::Idle, reason);
         }
     }
 
