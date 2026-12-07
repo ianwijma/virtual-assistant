@@ -1,0 +1,251 @@
+//! Notifications: what the server sends to devices, and what devices do with them.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::envelope::Message;
+use crate::ids::{DeviceId, PersonId, Timestamp};
+
+/// A notification's id. An opaque string made by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct NotificationId(pub String);
+
+/// Whose a notification is.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum NotificationOwner {
+    /// One person's.
+    Person {
+        /// The person.
+        person: PersonId,
+    },
+    /// The household's.
+    Household,
+}
+
+/// What a notification is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum NotificationKind {
+    /// A plain notification.
+    Notification,
+    /// A reminder.
+    Reminder,
+    /// A request for approval.
+    Approval,
+    /// A question for the person.
+    Question,
+    /// A timer that went off.
+    Timer,
+    /// A change that was refused.
+    RefusedChange,
+    /// A report about a voice match.
+    VoiceMatchReport,
+}
+
+/// The part of the list a notification sits in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Section {
+    /// Waits for the person.
+    NeedsAttention,
+    /// Is being handled.
+    BeingWorkedOn,
+    /// Is done.
+    Settled,
+}
+
+/// How a notification reaches a device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum Arrival {
+    /// It only appears in the list.
+    Silent,
+    /// It appears and makes a sound.
+    Sound,
+    /// It appears and is spoken aloud.
+    Spoken,
+}
+
+/// Where a forwarded notification came from.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ForwardOrigin {
+    /// The device that forwarded it.
+    pub device: DeviceId,
+    /// The application that showed it on that device.
+    pub application: String,
+    /// The source device's own key for the notification.
+    pub source_key: String,
+}
+
+/// One notification.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct Notification {
+    /// The id of the notification.
+    pub notification_id: NotificationId,
+    /// Whose it is.
+    pub owner: NotificationOwner,
+    /// What it is.
+    pub kind: NotificationKind,
+    /// Where it comes from, for example `email`, `assistant` or the forwarding application.
+    pub source_name: String,
+    /// The title.
+    pub title: String,
+    /// The text.
+    pub body: String,
+    /// When it arrived.
+    pub arrived_at: Timestamp,
+    /// The part of the list it sits in.
+    pub section: Section,
+    /// Whether it must be answered before it can be acknowledged.
+    pub needs_answer: bool,
+    /// The people who have seen it.
+    pub seen_by: Vec<PersonId>,
+    /// Hidden until then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub snoozed_until: Option<Timestamp>,
+    /// The answer, once given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub answer_text: Option<String>,
+    /// Where it was forwarded from, if it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub forwarded_from: Option<ForwardOrigin>,
+    /// Whether an action for the source device waits until that device is back.
+    pub waiting_for_source: bool,
+}
+
+/// What a person does with a notification.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum NotificationAction {
+    /// Open it. This marks it seen.
+    Open,
+    /// Open it on the device it came from.
+    OpenOnSource,
+    /// Acknowledge it.
+    Acknowledge,
+    /// Reply to it.
+    Reply {
+        /// The reply.
+        text: String,
+    },
+    /// Hide it for a while.
+    Snooze {
+        /// Until when. Without it: until tomorrow morning.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        until: Option<Timestamp>,
+    },
+    /// Delete it.
+    Delete,
+    /// Move it to another section.
+    Move {
+        /// The section to move it to.
+        section: Section,
+    },
+}
+
+/// What the server asks a source device to do.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum SourceRequest {
+    /// Reply on the source.
+    Reply {
+        /// The reply.
+        text: String,
+    },
+    /// Open the notification on the source.
+    Open,
+}
+
+/// Server to device: a new notification.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationDelivered {
+    /// The notification.
+    pub notification: Notification,
+    /// How it reaches this device.
+    pub arrival: Arrival,
+    /// When set, title and body are empty: a household device may only say who it is for.
+    pub owner_only: bool,
+}
+
+impl Message for NotificationDelivered {
+    const TYPE: &'static str = "notifications.delivered";
+}
+
+/// Server to device: a notification changed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationChanged {
+    /// The notification as it is now.
+    pub notification: Notification,
+}
+
+impl Message for NotificationChanged {
+    const TYPE: &'static str = "notifications.changed";
+}
+
+/// Server to device: a notification was deleted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationRemoved {
+    /// The notification that is gone.
+    pub notification_id: NotificationId,
+}
+
+impl Message for NotificationRemoved {
+    const TYPE: &'static str = "notifications.removed";
+}
+
+/// Device to server: a notification that the device showed, for other devices to show.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationForwarded {
+    /// The application that showed it.
+    pub application: String,
+    /// The device's own key for it.
+    pub source_key: String,
+    /// The title.
+    pub title: String,
+    /// The text.
+    pub body: String,
+    /// Whether it must be answered.
+    pub needs_answer: bool,
+}
+
+impl Message for NotificationForwarded {
+    const TYPE: &'static str = "notifications.forwarded";
+}
+
+/// Device to server: the person did something with a notification.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct NotificationActed {
+    /// The notification.
+    pub notification_id: NotificationId,
+    /// What was done.
+    pub action: NotificationAction,
+}
+
+impl Message for NotificationActed {
+    const TYPE: &'static str = "notifications.acted";
+}
+
+/// Server to source device: do this on the notification's source.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SourceActionRequested {
+    /// The notification.
+    pub notification_id: NotificationId,
+    /// The application that showed it.
+    pub application: String,
+    /// The device's own key for it.
+    pub source_key: String,
+    /// What to do.
+    pub request: SourceRequest,
+}
+
+impl Message for SourceActionRequested {
+    const TYPE: &'static str = "notifications.source_action";
+}
