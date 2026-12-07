@@ -682,6 +682,188 @@ clause_start_sample: number,
  */
 at_ms: number, } | { "kind": "after_answer" };
 
+export type NotificationId = string;
+
+export type NotificationOwner = { "type": "person", 
+/**
+ * The person.
+ */
+person: PersonId, } | { "type": "household" };
+
+export type NotificationKind = "notification" | "reminder" | "approval" | "question" | "timer" | "refused_change" | "voice_match_report";
+
+export type Section = "needs_attention" | "being_worked_on" | "settled";
+
+export type Arrival = "silent" | "sound" | "spoken";
+
+export type ForwardOrigin = { 
+/**
+ * The device that forwarded it.
+ */
+device: DeviceId, 
+/**
+ * The application that showed it on that device.
+ */
+application: string, 
+/**
+ * The source device's own key for the notification.
+ */
+source_key: string, };
+
+export type Notification = { 
+/**
+ * The id of the notification.
+ */
+notification_id: NotificationId, 
+/**
+ * Whose it is.
+ */
+owner: NotificationOwner, 
+/**
+ * What it is.
+ */
+kind: NotificationKind, 
+/**
+ * Where it comes from, for example `email`, `assistant` or the forwarding application.
+ */
+source_name: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * The text.
+ */
+body: string, 
+/**
+ * When it arrived.
+ */
+arrived_at: Timestamp, 
+/**
+ * The part of the list it sits in.
+ */
+section: Section, 
+/**
+ * Whether it must be answered before it can be acknowledged.
+ */
+needs_answer: boolean, 
+/**
+ * The people who have seen it.
+ */
+seen_by: Array<PersonId>, 
+/**
+ * Hidden until then.
+ */
+snoozed_until?: Timestamp, 
+/**
+ * The answer, once given.
+ */
+answer_text?: string, 
+/**
+ * Where it was forwarded from, if it was.
+ */
+forwarded_from?: ForwardOrigin, 
+/**
+ * Whether an action for the source device waits until that device is back.
+ */
+waiting_for_source: boolean, };
+
+export type NotificationAction = { "type": "open" } | { "type": "open_on_source" } | { "type": "acknowledge" } | { "type": "reply", 
+/**
+ * The reply.
+ */
+text: string, } | { "type": "snooze", 
+/**
+ * Until when.
+ */
+until: Timestamp, } | { "type": "delete" } | { "type": "move", 
+/**
+ * The section to move it to.
+ */
+section: Section, };
+
+export type SourceRequest = { "type": "reply", 
+/**
+ * The reply.
+ */
+text: string, } | { "type": "open" };
+
+export type NotificationDelivered = { 
+/**
+ * The notification.
+ */
+notification: Notification, 
+/**
+ * How it reaches this device.
+ */
+arrival: Arrival, 
+/**
+ * When set, title and body are empty: a household device may only say who it is for.
+ */
+owner_only: boolean, };
+
+export type NotificationChanged = { 
+/**
+ * The notification as it is now.
+ */
+notification: Notification, };
+
+export type NotificationRemoved = { 
+/**
+ * The notification that is gone.
+ */
+notification_id: NotificationId, };
+
+export type NotificationForwarded = { 
+/**
+ * The application that showed it.
+ */
+application: string, 
+/**
+ * The device's own key for it.
+ */
+source_key: string, 
+/**
+ * The title.
+ */
+title: string, 
+/**
+ * The text.
+ */
+body: string, 
+/**
+ * Whether it must be answered.
+ */
+needs_answer: boolean, };
+
+export type NotificationActed = { 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, 
+/**
+ * What was done.
+ */
+action: NotificationAction, };
+
+export type SourceActionRequested = { 
+/**
+ * The notification.
+ */
+notification_id: NotificationId, 
+/**
+ * The application that showed it.
+ */
+application: string, 
+/**
+ * The device's own key for it.
+ */
+source_key: string, 
+/**
+ * What to do.
+ */
+request: SourceRequest, };
+
 export type Ping = Record<string, never>;
 
 export type Pong = Record<string, never>;
@@ -789,6 +971,12 @@ export type Messages = {
   "voice.state": VoiceState,
   "voice.closed": Closed,
   "character.tag": TagEvent,
+  "notifications.delivered": NotificationDelivered,
+  "notifications.changed": NotificationChanged,
+  "notifications.removed": NotificationRemoved,
+  "notifications.forwarded": NotificationForwarded,
+  "notifications.acted": NotificationActed,
+  "notifications.source_action": SourceActionRequested,
   "health.ping": Ping,
   "health.pong": Pong,
 };
