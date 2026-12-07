@@ -12,7 +12,11 @@ Status: draft. Nothing like this exists in the earlier voice assistant.
 - The result decides whose permissions the assistant uses.
 - **A person enrols by recording the wake words** of the assistants they
   use, **and by reading about five short sentences,** some 20 seconds in
-  all. The voiceprint is made from both. A household device compares the
+  all. The sentences are five fixed sentences in English, as in the
+  measurement. They are: "The birch canoe slid on the smooth planks.",
+  "Glue the sheet to the dark blue background.", "It's easy to tell the
+  depth of a well.", "These days a chicken leg is a rare dish." and
+  "Rice is often served in round bowls." The voiceprint is made from both. A household device compares the
   wake word and the request together, which is longer than a wake word
   alone. In the measurement on read English, enrolling with longer
   samples of speech left fewer members unrecognised. See
@@ -234,11 +238,13 @@ Assumed, needing a build to confirm:
 The timings and thresholds of this part are settings of an assistant,
 with defaults. See [assistants](assistants.md).
 
+- **The default strictness for now is 0.6.** The strictness is the
+  lowest cosine similarity of the two lists that counts as a match, from
+  -1 to 1. The value was chosen by the owner and not measured at the
+  1-in-1,000 point of the research. It is replaced after a test in a
+  real room.
+
 ## Open questions
 
-- Which sentences does a person read when enrolling, and in which
-  language? The measurement used read English. Settled during the build.
-- How strict is the speaker match by default? A stricter match lets
-  fewer guests through as a member and leaves more members unrecognised,
-  most of all in noise. A number is set after a test in a real room,
-  during the build.
+- Which default strictness replaces 0.6 after a test in a real room?
+  Set during the build, after that test.

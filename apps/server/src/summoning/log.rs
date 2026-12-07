@@ -39,7 +39,8 @@ pub enum SummoningReason {
     FollowUpOpened(FollowUpReason),
     /// Someone spoke in the follow-up window.
     FollowUpSpoken,
-    /// The follow-up window ran out.
+    /// The follow-up window ended with nothing said: in silence, or after
+    /// sound that held no words.
     FollowUpTimedOut,
     /// "Stop" was said.
     StopWord,
