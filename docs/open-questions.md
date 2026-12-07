@@ -235,6 +235,11 @@ None at the moment.
    unrecognised, most of all in noise. The speaker research measured
    both ends on recorded clips; a number is set after a test in a real
    room, during the build of "Speaker match". [speaker identification]
+   Note from the build: the strictness is the lowest cosine similarity
+   that counts as a match, from -1 to 1. On clips made with four Kokoro
+   voices, a person's own voice scored about 0.93 and another voice at
+   most 0.29. The code has no default yet; a test in a real room is
+   still needed.
 28. Which sentences does a person read when enrolling, and in which
    language? The measurement used read English. Settled during the
    build of "Speaker match". [speaker identification]

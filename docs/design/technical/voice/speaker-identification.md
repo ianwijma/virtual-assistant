@@ -242,3 +242,8 @@ with defaults. See [assistants](assistants.md).
   fewer guests through as a member and leaves more members unrecognised,
   most of all in noise. A number is set after a test in a real room,
   during the build.
+  Note from the build: the strictness is the lowest cosine similarity
+  that counts as a match, from -1 to 1. On clips made with four Kokoro
+  voices, a person's own voice scored about 0.93 and another voice at
+  most 0.29. The code has no default yet; a test in a real room is
+  still needed.
