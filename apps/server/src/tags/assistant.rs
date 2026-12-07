@@ -8,6 +8,7 @@ use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::character::TagMoment;
 use heem_voice::stream::{AnswerOutcome, VoiceAssistant};
 
+use super::TagLogContext;
 use super::ledger::AnswerTags;
 use super::sink::TagSink;
 
@@ -23,6 +24,8 @@ struct Cutting {
     offer: Arc<TagOffer>,
     /// The device.
     sink: Arc<TagSink>,
+    /// Who answers, for the log.
+    context: TagLogContext,
     /// The end of the pieces has been handled.
     ended: bool,
 }
@@ -38,6 +41,9 @@ impl Cutting {
                     tag = %placed.tag.name,
                     value = ?placed.tag.value,
                     reason = ?refusal,
+                    assistant = %self.context.assistant,
+                    figure = ?self.context.figure,
+                    model = %self.context.model,
                     "a tag in the reply was removed"
                 ),
             }
@@ -68,6 +74,8 @@ pub struct TaggedAssistant {
     offer: Arc<TagOffer>,
     /// The device.
     sink: Arc<TagSink>,
+    /// Who answers, for the log.
+    context: TagLogContext,
 }
 
 impl TaggedAssistant {
@@ -77,12 +85,14 @@ impl TaggedAssistant {
         ledger: Arc<Mutex<AnswerTags>>,
         offer: Arc<TagOffer>,
         sink: Arc<TagSink>,
+        context: TagLogContext,
     ) -> Self {
         Self {
             inner,
             ledger,
             offer,
             sink,
+            context,
         }
     }
 }
@@ -98,6 +108,7 @@ impl VoiceAssistant for TaggedAssistant {
             ledger: self.ledger.clone(),
             offer: self.offer.clone(),
             sink: self.sink.clone(),
+            context: self.context.clone(),
             ended: false,
         };
         Ok(boxed(futures::stream::unfold(

@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex};
 
 use futures::StreamExt;
-use heem_core::character::MAX_CHARACTER_TAGS_PER_CLAUSE;
+use heem_core::character::{MAX_CHARACTER_TAGS_PER_CLAUSE, OfferedTag};
 use heem_core::ports::text_to_speech::{Clause, SpeechChunk, TextToSpeech, Voice};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::SAMPLE_RATE;
@@ -61,25 +61,34 @@ impl Watching {
                 "a tag was removed: too many character tags in one clause"
             );
         }
-        if taken.fire.is_empty() {
+        let mut fire = taken.fire;
+        if samples.is_empty() {
+            // A clause with no sound is never played: its character tags go with it.
+            fire.retain(|tag| tag.offered != OfferedTag::Character);
+        }
+        if fire.is_empty() {
             return;
         }
-        let timings = match &chunk.timings {
-            Some(timings) if !timings.words.is_empty() => timings.clone(),
-            _ => {
-                let normalised: Vec<f32> = samples
-                    .iter()
-                    .map(|sample| f32::from(*sample) / 32768.0)
-                    .collect();
-                estimate_timings(&span.text, &normalised, SAMPLE_RATE)
-            }
-        };
-        for tag in taken.fire {
+        let estimated = estimate_timings(
+            &span.text,
+            &samples
+                .iter()
+                .map(|sample| f32::from(*sample) / 32768.0)
+                .collect::<Vec<f32>>(),
+            SAMPLE_RATE,
+        );
+        for tag in fire {
             let offset = tag.placed.offset;
+            let place = offset.saturating_sub(span.start);
+            // The voice's times count only when they reach the tag's place.
+            let timings = match &chunk.timings {
+                Some(timings) if timings.words.iter().any(|word| place < word.text_end) => timings,
+                _ => &estimated,
+            };
             let at_ms = if offset == 0 {
                 0
             } else {
-                tag_time_ms(&timings, offset.saturating_sub(span.start))
+                tag_time_ms(timings, place)
             };
             self.sink.send_tag(
                 &tag.placed.tag,

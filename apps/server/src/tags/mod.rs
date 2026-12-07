@@ -23,14 +23,27 @@ pub use ledger::AnswerTags;
 pub use sink::TagSink;
 pub use speech::TaggedSpeech;
 
+/// Who answers, named in the log of a tag that was removed.
+#[derive(Clone, Debug)]
+pub struct TagLogContext {
+    /// The assistant's name or id.
+    pub assistant: String,
+    /// The figure's id, when the device shows one.
+    pub figure: Option<String>,
+    /// The model that writes the reply.
+    pub model: String,
+}
+
 /// Wrap the assistant and the voice of a session, and give back the sink to start it with.
 ///
 /// The tags of the reply are checked against `offer`, left out of the speech and the text,
-/// and sent to the device as `character.tag` messages.
+/// and sent to the device as `character.tag` messages. A tag that is removed is logged with
+/// `context`.
 pub fn attach(
     parts: VoiceParts,
     sink: Arc<dyn VoiceSink>,
     offer: TagOffer,
+    context: TagLogContext,
 ) -> (VoiceParts, Arc<dyn VoiceSink>) {
     let ledger = Arc::new(Mutex::new(AnswerTags::default()));
     let offer = Arc::new(offer);
@@ -40,6 +53,7 @@ pub fn attach(
         ledger.clone(),
         offer,
         tag_sink.clone(),
+        context,
     ));
     let tts = Arc::new(TaggedSpeech::new(
         parts.tts.clone(),

@@ -18,7 +18,7 @@ use heem_voice::stream::{AnswerOutcome, InterruptionSettings, LoudnessGate, Voic
 use heem_voice::tts::timings::{estimate_timings, tag_time_ms};
 use tokio::sync::mpsc;
 
-use super::attach;
+use super::{TagLogContext, attach};
 use crate::voice::{VoiceParts, VoiceSession, VoiceSink, VoiceTimelines, encode_speech};
 
 const BEE: &str = include_str!("../../../../figures/bee/figure.toml");
@@ -142,7 +142,12 @@ async fn run(
             false_interruption_silence_ms: 1000,
         },
     };
-    let (parts, sink) = attach(parts, Arc::new(CollectingSink(sent_tx)), offer);
+    let context = TagLogContext {
+        assistant: "test".into(),
+        figure: Some("bee".into()),
+        model: "test".into(),
+    };
+    let (parts, sink) = attach(parts, Arc::new(CollectingSink(sent_tx)), offer, context);
     let session = VoiceSession::start(parts, sink);
     for _ in 0..5 {
         let samples = (0..FRAME_SAMPLES)
@@ -183,6 +188,62 @@ fn tag_events(seen: &[Sent]) -> Vec<TagEvent> {
 
 fn count_tags(seen: &[Sent]) -> usize {
     tag_events(seen).len()
+}
+
+/// A tag the fake device fired.
+#[derive(Debug, PartialEq, Eq)]
+struct Fired {
+    /// The tag's name.
+    tag: String,
+    /// Samples played when the event arrived.
+    arrived_at: u64,
+    /// Samples played when the tag fired.
+    fired_at: u64,
+}
+
+/// A device that plays the sound by a fake clock, one sample at a time, and fires each tag
+/// when playback reaches its moment. A tag that arrives late fires at once.
+fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
+    let mut played = 0_u64;
+    let mut waiting: Vec<(String, u64, u64)> = Vec::new();
+    let mut fired = Vec::new();
+    for sent in seen {
+        match sent {
+            Sent::Binary => {
+                for _ in 0..FRAME_SAMPLES {
+                    played += 1;
+                    waiting.retain(|(tag, arrived_at, due)| {
+                        if *due <= played {
+                            fired.push(Fired {
+                                tag: tag.clone(),
+                                arrived_at: *arrived_at,
+                                fired_at: played,
+                            });
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                }
+            }
+            Sent::Message(envelope) => {
+                let Some(Ok(event)) = envelope.decode::<TagEvent>() else {
+                    continue;
+                };
+                let due = fire_at_sample(&event.moment, SAMPLE_RATE).unwrap_or(played);
+                if due <= played {
+                    fired.push(Fired {
+                        tag: event.tag,
+                        arrived_at: played,
+                        fired_at: played,
+                    });
+                } else {
+                    waiting.push((event.tag, played, due));
+                }
+            }
+        }
+    }
+    fired
 }
 
 #[tokio::test]
@@ -234,6 +295,13 @@ async fn a_tag_is_stripped_from_speech_and_reaches_the_device_at_its_moment() {
         fire_at_sample(&moment, SAMPLE_RATE),
         Some(2 * FRAME_SAMPLES as u64 + 2 * FRAME_SAMPLES as u64)
     );
+
+    // The fake device fires it at that sample of the sound, and not before.
+    let fired = play_on_fake_device(&seen);
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].tag, "smile");
+    assert_eq!(fired[0].fired_at, 4 * FRAME_SAMPLES as u64);
+    assert!(fired[0].arrived_at <= fired[0].fired_at);
 }
 
 #[tokio::test]
