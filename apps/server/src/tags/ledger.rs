@@ -228,15 +228,15 @@ impl AnswerTags {
     /// The answer text that was heard, with the tags that were kept put back where they
     /// stood.
     pub fn text_with_tags(&self) -> String {
-        self.text_with_tags_up_to(self.text.len())
+        self.text_with_tags_up_to(self.text.len(), true)
     }
 
     /// The first `length` bytes of the answer text as it was heard: the clauses without
     /// sound are left out, and so are the tags the device never got (refused, over the
     /// limit) and those of a clause without sound. The tags of the end of the reply (and
-    /// `listen` and `end`) come only when `length` is the whole text.
-    pub fn text_with_tags_up_to(&self, length: usize) -> String {
-        let whole = length >= self.text.len();
+    /// `listen` and `end`) come only when `whole` is true: the answer was completed, not
+    /// interrupted.
+    pub fn text_with_tags_up_to(&self, length: usize, whole: bool) -> String {
         let length = length.min(self.text.len());
         let skipped = self.skipped_ranges();
         let silent = self.silent_ranges();

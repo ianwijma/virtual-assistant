@@ -644,3 +644,22 @@ async fn without_word_times_a_tag_in_a_long_word_fires_partway_through_it() {
     assert_eq!(at_ms, expected);
     assert!(at_ms > 0);
 }
+
+#[tokio::test]
+async fn an_interrupted_answer_never_keeps_the_end_tags_in_the_history() {
+    let told = history_after(
+        "Hi. Ready. [[listen]]",
+        &["Hi.", "Ready."],
+        &[2],
+        AnswerOutcome::Interrupted {
+            heard_text: "Hi.".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Interrupted {
+            heard_text: "Hi.".into()
+        }
+    );
+}

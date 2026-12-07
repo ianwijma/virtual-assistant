@@ -179,7 +179,7 @@ impl VoiceAssistant for TaggedAssistant {
                     heard_length(ledger.text(), &answer_text, &ledger.silent_ranges())
                 {
                     AnswerOutcome::Completed {
-                        answer_text: ledger.text_with_tags_up_to(length),
+                        answer_text: ledger.text_with_tags_up_to(length, true),
                     }
                 } else {
                     AnswerOutcome::Completed { answer_text }
@@ -191,7 +191,7 @@ impl VoiceAssistant for TaggedAssistant {
                     heard_length(ledger.text(), &heard_text, &ledger.silent_ranges())
                 {
                     AnswerOutcome::Interrupted {
-                        heard_text: ledger.text_with_tags_up_to(length),
+                        heard_text: ledger.text_with_tags_up_to(length, false),
                     }
                 } else {
                     AnswerOutcome::Interrupted { heard_text }
