@@ -358,6 +358,49 @@ fn send_by_tool(service: &Arc<NotificationService>, title: &str) -> Notification
 fn notifications_survive_a_restart() {
     let db = Database::open_in_memory().unwrap();
     let first = setup_on(db.clone());
+
+    // The desktop forwards a notification to the phone, goes offline, and the
+    // phone replies: the reply waits for the desktop.
+    first.service.set_rules(vec![rule(
+        RuleWhat::Source {
+            source_name: "chat".to_owned(),
+        },
+        "ian-phone",
+    )]);
+    let forwarded = Envelope::new(
+        MessageId(1),
+        &NotificationForwarded {
+            application: "chat".to_owned(),
+            source_key: "msg-7".to_owned(),
+            title: "Sam".to_owned(),
+            body: "Dinner?".to_owned(),
+            needs_answer: true,
+        },
+    )
+    .unwrap();
+    assert!(first.service.handle(&actor("ian-desktop"), &forwarded));
+    let forwarded_id = first
+        .inboxes
+        .take_of::<NotificationDelivered>("ian-phone")
+        .remove(0)
+        .notification
+        .notification_id;
+    first.service.device_disconnected(&device("ian-desktop"));
+    let reply = NotificationAction::Reply {
+        text: "on my way".to_owned(),
+    };
+    assert!(
+        first
+            .service
+            .handle(&actor("ian-phone"), &acted(&forwarded_id, reply))
+    );
+    assert!(
+        first
+            .service
+            .notification(&forwarded_id)
+            .unwrap()
+            .waiting_for_source
+    );
     configure(&first.service);
 
     // Both are held for the desktop, which is in quiet hours. The phone
@@ -402,8 +445,33 @@ fn notifications_survive_a_restart() {
     assert_eq!(snoozed_before.snoozed_until, Some(until));
     drop(first);
 
-    // The server restarts on the same database.
+    // What was saved still has the origin and the waiting reply.
+    let saved = super::SqliteNotificationStore::new(db.clone())
+        .load()
+        .unwrap();
+    let saved_forwarded = saved
+        .notifications
+        .iter()
+        .find(|record| record.notification.notification_id == forwarded_id)
+        .unwrap();
+    assert_eq!(
+        saved_forwarded
+            .notification
+            .forwarded_from
+            .as_ref()
+            .map(|origin| origin.source_key.as_str()),
+        Some("msg-7")
+    );
+    assert!(saved_forwarded.notification.waiting_for_source);
+
+    // The server restarts on the same database. Every device connects, so the
+    // desktop gets the reply it missed.
     let second = setup_on(db);
+    let requests = second
+        .inboxes
+        .take_of::<SourceActionRequested>("ian-desktop");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].source_key, "msg-7");
     configure(&second.service);
     assert_eq!(second.service.notification(&held_id), Some(held_before));
     assert_eq!(
