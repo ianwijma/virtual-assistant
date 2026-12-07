@@ -205,6 +205,10 @@ mod heard_length_tests {
         assert_eq!(heard_length("One. Two. ", "One. Two.", &[]), Some(10));
         assert_eq!(heard_length("One.", "Other.", &[]), None);
         // The first "Ready." had no sound: the heard one is the second.
-        assert_eq!(heard_length("Ready. Ready.", "Ready.", &[0..6]), Some(13));
+        let silent_first = 0..6;
+        assert_eq!(
+            heard_length("Ready. Ready.", "Ready.", &[silent_first]),
+            Some(13)
+        );
     }
 }
