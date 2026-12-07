@@ -108,6 +108,10 @@ Not taken over:
 - **While the device speaks, "stop" needs a stricter match,** and text
   that matches the reply being spoken is ignored.
 
+- **The echo test uses synthesised speech in place of recordings:** one
+  voice as the answer the device plays and a second voice saying "stop".
+  Recordings are not kept in the repository.
+
 Assumed, needing a measurement on a tablet: that this hears "stop" while
 the device speaks.
 
@@ -136,4 +140,8 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-None at the moment.
+- While the device speaks, "stop" needs a stricter match, and text that
+  matches the reply being spoken is ignored (decision 723). How strict
+  is that match, and which package builds it? The Echo cancelling
+  package built only the canceller in `crates/voice/src/echo`; the match
+  works on recognised text, which is the voice loop's part.
