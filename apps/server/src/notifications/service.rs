@@ -71,11 +71,11 @@ impl NotificationService {
                 Ok(message) => {
                     let now = self.clock.now();
                     let at = (self.local_time)(now);
-                    let (_, out) = self
-                        .hub
-                        .lock()
-                        .unwrap()
-                        .forward(&actor.device, message, now, at);
+                    let (_, out) =
+                        self.hub
+                            .lock()
+                            .unwrap()
+                            .forward(&actor.device, message, now, at);
                     self.send_all(out);
                 }
                 Err(error) => tracing::warn!("bad notifications.forwarded: {error}"),
@@ -185,15 +185,18 @@ fn wrap<M: Message>(id: MessageId, message: &M) -> Result<Envelope, serde_json::
 
 #[async_trait::async_trait]
 impl NotificationSender for NotificationService {
-    async fn send(&self, _actor: &Actor, request: SendRequest) -> Result<NotificationId, PortError> {
+    async fn send(
+        &self,
+        _actor: &Actor,
+        request: SendRequest,
+    ) -> Result<NotificationId, PortError> {
         let now = self.clock.now();
         let at = (self.local_time)(now);
         let (id, out) = match &request.target {
             SendTarget::Person(name) => {
-                let person = self
-                    .directory
-                    .find_person(name)
-                    .ok_or_else(|| PortError::not_found(format!("there is nobody called {name}")))?;
+                let person = self.directory.find_person(name).ok_or_else(|| {
+                    PortError::not_found(format!("there is nobody called {name}"))
+                })?;
                 let new = self.new_notification(NotificationOwner::Person { person }, &request);
                 self.hub.lock().unwrap().post(new, now, at)
             }

@@ -12,7 +12,7 @@ use heem_core::ports::permission::{Actor, Role};
 use heem_core::ports::tool::ToolContext;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::{
-    Arrival, NotificationAction, NotificationActed, NotificationChanged, NotificationDelivered,
+    Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationForwarded, NotificationId, NotificationOwner, Section, SourceActionRequested,
     SourceRequest,
 };
@@ -170,7 +170,10 @@ fn tool_notification_follows_rule_and_is_answered_and_snoozed() {
     };
     assert!(service.handle(&desktop, &acted(&id, reply)));
     assert_eq!(service.notification(&id).unwrap().section, Section::Settled);
-    assert_eq!(inboxes.take_of::<NotificationChanged>("ian-desktop").len(), 1);
+    assert_eq!(
+        inboxes.take_of::<NotificationChanged>("ian-desktop").len(),
+        1
+    );
 
     // A second one is snoozed for an hour.
     let result = block_on(send.call(&ctx, json!({ "person": "Ian", "title": "Again" }))).unwrap();
