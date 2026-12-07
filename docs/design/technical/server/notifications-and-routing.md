@@ -146,10 +146,13 @@ approvals and questions from an assistant. How it looks is in
   never lost. A personal one goes to its owner's phone, or only into
   the history when they have no phone. A household one goes to the phone
   of every admin and into the history.
-- **Quiet hours exist per person and per device.** A person's quiet hours
-  hold back their notifications everywhere. A device can also be set
-  quiet, such as a bedroom tablet at night, whoever the notification is
-  for. A held-back notification is stored, but its delivery to a device
+- **Quiet hours exist per person and per device.** What holds a
+  notification back are the quiet hours of the person whose device it
+  arrives on, next to the device's own. A notification a rule hands to
+  another person waits for that person's quiet hours, and a household
+  notification waits for each admin's. A device can also be set quiet,
+  such as a bedroom tablet at night, whoever the notification is for. A
+  held-back notification is stored, but its delivery to a device
   waits until the quiet hours end.
 - Routing can follow a schedule. For example: the home-office device
   during work hours, and the phone always. A schedule, such as work
@@ -222,12 +225,4 @@ to personal devices.
 
 ## Open questions
 
-- Whose quiet hours hold a notification back: those of the person who
-  owns it, or those of the person whose device it arrives on? This
-  matters when a rule hands a notification to another person, and for a
-  household notification that goes to the admins' phones.
-  Suggested answer: those of the person whose device it arrives on, next
-  to the device's own quiet hours. A notification handed to another
-  person waits for that person's quiet hours, and a household
-  notification waits for each admin's.
-  (from 2. Next, The server)
+None at the moment.
