@@ -108,6 +108,10 @@ Not taken over:
 - **While the device speaks, "stop" needs a stricter match,** and text
   that matches the reply being spoken is ignored.
 
+- **The echo test uses synthesised speech in place of recordings:** one
+  voice as the answer the device plays and a second voice saying "stop".
+  Recordings are not kept in the repository.
+
 Assumed, needing a measurement on a tablet: that this hears "stop" while
 the device speaks.
 
