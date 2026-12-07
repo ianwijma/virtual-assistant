@@ -498,21 +498,23 @@ impl NotificationHub {
         list
     }
 
-    /// Whether a delivery waits. Quiet hours of the device or of the owner
-    /// hold it back until they end. Kept in one place so it is easy to change.
-    fn hold_back(&self, device: &DeviceId, owner: &NotificationOwner, at: LocalTime) -> bool {
+    /// Whether a delivery waits. It is held back until the quiet hours end of
+    /// the receiving device, or of the person that device belongs to. The
+    /// notification's owner does not matter: a notification handed on to Sam
+    /// waits for Sam's quiet hours, and a household one that falls back to the
+    /// admins' phones waits for each admin's. A household device has no person
+    /// and only has its own quiet hours. Kept in one place so it is easy to change.
+    fn hold_back(&self, device: &DeviceId, at: LocalTime) -> bool {
         let device_quiet = self
             .device_quiet
             .get(device)
             .is_some_and(|schedule| schedule.contains(at));
-        let owner_quiet = match owner {
-            NotificationOwner::Person { person } => self
-                .person_quiet
-                .get(person)
-                .is_some_and(|schedule| schedule.contains(at)),
-            NotificationOwner::Household => false,
-        };
-        device_quiet || owner_quiet
+        let person_quiet = self
+            .directory
+            .person_of_device(device)
+            .and_then(|person| self.person_quiet.get(&person))
+            .is_some_and(|schedule| schedule.contains(at));
+        device_quiet || person_quiet
     }
 
     fn create(&mut self, new: NewNotification, now: Timestamp) -> NotificationId {
@@ -610,7 +612,7 @@ impl NotificationHub {
             return;
         }
         let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
-        if snoozed || self.hold_back(&delivery.device, &notification.owner, at) {
+        if snoozed || self.hold_back(&delivery.device, at) {
             self.held.push(delivery);
             return;
         }
@@ -801,7 +803,13 @@ mod tests {
                 true,
             )
             .add_device(device("ian-desktop"), "Desktop", Some(person("ian")), false)
-            .add_device(device("tablet"), "Tablet", None, false);
+            .add_device(device("tablet"), "Tablet", None, false)
+            .add_device(
+                device("sam-laptop"),
+                "Sam's laptop",
+                Some(person("sam")),
+                false,
+            );
         let mut count = 0;
         let mut hub = NotificationHub::new(
             Arc::new(directory),
@@ -982,6 +990,45 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
         assert!(hub.tick(Timestamp(4), at(Weekday::Tuesday, 9)).is_empty());
+    }
+
+    #[test]
+    fn a_notification_handed_to_a_person_waits_for_their_quiet_hours() {
+        let mut hub = hub();
+        hub.device_connected(&device("sam-laptop"), Timestamp(0), at(Weekday::Monday, 12));
+        hub.set_person_quiet(person("sam"), quiet_at_night());
+        let mut to_sam = rule(RuleWhat::Everything, &[], Arrival::Sound);
+        to_sam.targets = vec![RuleTarget::Person(person("sam"))];
+        let mut sams = rule(RuleWhat::Everything, &["sam-laptop"], Arrival::Sound);
+        sams.owner = NotificationOwner::Person {
+            person: person("sam"),
+        };
+        hub.set_rules(vec![to_sam, sams]);
+        let (_, out) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 23),
+        );
+        assert!(out.iter().all(|o| o.device != device("sam-laptop")));
+        let out = hub.tick(Timestamp(2), at(Weekday::Tuesday, 8));
+        assert!(out.iter().any(|o| o.device == device("sam-laptop")
+            && matches!(o.message, OutgoingMessage::Delivered(_))));
+    }
+
+    #[test]
+    fn a_household_notification_waits_for_each_admins_quiet_hours() {
+        let mut hub = hub();
+        hub.set_person_quiet(person("ian"), quiet_at_night());
+        let (_, out) = hub.post(
+            new_notification(NotificationOwner::Household, "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 23),
+        );
+        assert!(out.is_empty());
+        let out = hub.tick(Timestamp(2), at(Weekday::Tuesday, 8));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].device, device("ian-phone"));
+        assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
     }
 
     #[test]
