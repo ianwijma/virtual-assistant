@@ -6,7 +6,7 @@ use std::sync::Arc;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::SpeakerMatch;
 use heem_core::ports::wake_word::WakeDetection;
-use heem_protocol::ids::{AssistantId, DeviceId};
+use heem_protocol::ids::{AssistantId, DeviceId, Timestamp};
 use heem_voice::wake::{FalseWake, FalseWakeCause, FalseWakeLog};
 
 use super::log::{SummoningLog, SummoningLogEntry, SummoningReason};
@@ -73,8 +73,9 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
-    /// The wake that started the turn, for the false wake log.
-    wake: Option<WakeDetection>,
+    /// The wake that started the turn and when it was heard, for the false
+    /// wake log. Cleared once something is said after it.
+    wake: Option<(WakeDetection, Timestamp)>,
 }
 
 impl DeviceSlot {
@@ -183,7 +184,8 @@ impl Summoner {
         let assistant = detection.assistant.clone();
         let score = detection.score;
         self.slot(device).assistant = Some(assistant.clone());
-        self.slot(device).wake = Some(detection.clone());
+        let woke_at = self.clock.now();
+        self.slot(device).wake = Some((detection.clone(), woke_at));
         self.refresh_conversation(device);
         self.rounds
             .entry(assistant)
@@ -397,6 +399,8 @@ impl Summoner {
             return;
         }
         if said_something {
+            // Only a wake after which nothing was said at all is a false wake.
+            self.slot(device).wake = None;
             self.open_conversation(device);
             self.change(
                 device,
@@ -405,11 +409,11 @@ impl Summoner {
             );
         } else {
             // A wake that opened a follow-up has no detection, and is not a false wake.
-            if let Some(detection) = self.slot(device).wake.take() {
+            if let Some((detection, woke_at)) = self.slot(device).wake.take() {
                 self.false_wakes.record(FalseWake::from_detection(
                     device.clone(),
                     &detection,
-                    self.clock.now(),
+                    woke_at,
                     FalseWakeCause::NothingSaid,
                 ));
             }
