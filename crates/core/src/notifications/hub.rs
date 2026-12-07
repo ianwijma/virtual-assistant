@@ -324,7 +324,10 @@ impl NotificationHub {
                 if needs_answer {
                     return Err(NotificationError::NeedsAnswer);
                 }
-                self.edit(id, |n| n.section = Section::Settled);
+                self.edit(id, |n| {
+                    n.section = Section::Settled;
+                    n.snoozed_until = None;
+                });
                 self.mark_seen(id, person);
             }
             NotificationAction::Reply { text } => {
@@ -332,6 +335,7 @@ impl NotificationHub {
                 self.edit(id, |n| {
                     n.answer_text = Some(text.clone());
                     n.section = Section::Settled;
+                    n.snoozed_until = None;
                 });
                 if forwarded {
                     self.send_source_action(id, SourceRequest::Reply { text }, &mut out);
@@ -358,7 +362,10 @@ impl NotificationHub {
                 self.remove(id, &mut out);
                 return Ok(out);
             }
-            NotificationAction::Move { section } => self.edit(id, |n| n.section = section),
+            NotificationAction::Move { section } => self.edit(id, |n| {
+                n.section = section;
+                n.snoozed_until = None;
+            }),
         }
         self.notify_changed(id, &mut out);
         Ok(out)
@@ -568,6 +575,10 @@ impl NotificationHub {
             if notification.kind == NotificationKind::Approval {
                 return None;
             }
+            // The name of a forwarded application can say too much.
+            if notification.forwarded_from.is_some() {
+                notification.source_name.clear();
+            }
             notification.title.clear();
             notification.body.clear();
             notification.answer_text = None;
@@ -603,10 +614,11 @@ impl NotificationHub {
             self.held.push(delivery);
             return;
         }
-        if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
-            stored.delivered_to.insert(delivery.device.clone());
-        }
         if self.connected.contains(&delivery.device) {
+            // Only a delivery that is really sent counts as delivered.
+            if let Some(stored) = self.notifications.get_mut(&delivery.notification_id) {
+                stored.delivered_to.insert(delivery.device.clone());
+            }
             if let Some(message) = self.delivered_message(&delivery) {
                 out.push(Outgoing {
                     device: delivery.device,
@@ -634,10 +646,12 @@ impl NotificationHub {
         }))
     }
 
-    /// The devices a change to a notification must reach: the ones it was
-    /// delivered to, the one it came from, every personal device of the people
-    /// whose inbox it is in (its owner, or everyone for a household one), and
-    /// the devices of the people a rule handed it to.
+    /// The devices a change to a notification must reach: the ones a delivery
+    /// was really sent to (not one that is still held or queued), the one it
+    /// came from, every personal device of the people whose inbox it is in (its
+    /// owner, or everyone for a household one), and the devices of the people a
+    /// rule handed it to. The last ones follow the state even while their
+    /// delivery is pending: a change is silent, not an alert.
     fn change_targets(&self, stored: &Stored) -> BTreeSet<DeviceId> {
         let mut devices = stored.delivered_to.clone();
         if let Some(origin) = &stored.notification.forwarded_from {
@@ -680,11 +694,11 @@ impl NotificationHub {
             return;
         }
         let queue = self.queues.entry(device.clone()).or_default();
-        // A queued delivery is built from the current state, and so is a queued change.
-        let covered = queue.iter().any(|queued| {
-            matches!(queued, Queued::Delivered { .. } | Queued::Changed(_))
-                && queued.notification_id() == id
-        });
+        // A queued change is built from the current state. A queued delivery
+        // does not cover it: it is dropped when the notification is settled.
+        let covered = queue
+            .iter()
+            .any(|queued| matches!(queued, Queued::Changed(_)) && queued.notification_id() == id);
         if !covered {
             queue.push(Queued::Changed(id.clone()));
         }
@@ -1009,6 +1023,91 @@ mod tests {
         let list = hub.list_for(&ian(), Some(&ian_id));
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].section, Section::NeedsAttention);
+
+        // Answering a snoozed notification ends the snooze for good.
+        hub.act(
+            &device("ian-phone"),
+            Some(&ian_id),
+            &id,
+            NotificationAction::Snooze {
+                until: Some(Timestamp(2000)),
+            },
+            Timestamp(1001),
+            &calendar(),
+        )
+        .unwrap();
+        hub.act(
+            &device("ian-desktop"),
+            Some(&ian_id),
+            &id,
+            NotificationAction::Reply {
+                text: "done".to_owned(),
+            },
+            Timestamp(1002),
+            &calendar(),
+        )
+        .unwrap();
+        hub.tick(Timestamp(2000), monday);
+        assert_eq!(hub.notification(&id).unwrap().section, Section::Settled);
+    }
+
+    #[test]
+    fn a_follower_with_a_pending_delivery_still_learns_it_was_settled() {
+        let mut hub = hub();
+        hub.set_rules(vec![rule(
+            RuleWhat::Everything,
+            &["ian-desktop"],
+            Arrival::Sound,
+        )]);
+        hub.device_disconnected(&device("ian-desktop"));
+        let monday = at(Weekday::Monday, 12);
+        let (id, out) = hub.post(new_notification(ian(), "email"), Timestamp(1), monday);
+        assert!(out.is_empty());
+        hub.act(
+            &device("ian-phone"),
+            Some(&person("ian")),
+            &id,
+            NotificationAction::Acknowledge,
+            Timestamp(2),
+            &calendar(),
+        )
+        .unwrap();
+        let out = hub.device_connected(&device("ian-desktop"), Timestamp(3), monday);
+        assert_eq!(out.len(), 1);
+        let OutgoingMessage::Changed(changed) = &out[0].message else {
+            panic!("expected a change");
+        };
+        assert_eq!(changed.notification.section, Section::Settled);
+    }
+
+    #[test]
+    fn a_held_delivery_does_not_let_a_change_reach_a_household_device() {
+        let mut hub = hub();
+        hub.set_rules(vec![rule(
+            RuleWhat::Everything,
+            &["tablet"],
+            Arrival::Sound,
+        )]);
+        hub.set_device_quiet(device("tablet"), quiet_at_night());
+        hub.device_disconnected(&device("tablet"));
+        let (id, _) = hub.post(
+            new_notification(ian(), "email"),
+            Timestamp(1),
+            at(Weekday::Monday, 21),
+        );
+        let out = hub.device_connected(&device("tablet"), Timestamp(2), at(Weekday::Monday, 23));
+        assert!(out.is_empty());
+        let out = hub
+            .act(
+                &device("ian-phone"),
+                Some(&person("ian")),
+                &id,
+                NotificationAction::Open,
+                Timestamp(3),
+                &calendar(),
+            )
+            .unwrap();
+        assert!(out.iter().all(|o| o.device != device("tablet")));
     }
 
     #[test]
@@ -1034,6 +1133,7 @@ mod tests {
         assert!(delivered.notification.title.is_empty());
         assert!(delivered.notification.body.is_empty());
         assert!(delivered.notification.forwarded_from.is_none());
+        assert!(delivered.notification.source_name.is_empty());
         assert_eq!(delivered.notification.owner, ian());
         // The stored notification keeps its text.
         assert_eq!(hub.notification(&id).unwrap().title, "Title");
