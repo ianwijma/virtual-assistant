@@ -172,7 +172,7 @@ export function TabBar({
         thick
         fallback={fallback}
         // Without blur the bar is solid, as a sheet is: it lies over rows with words.
-        // Provisional (question 55): the same ground whether it is asked for or found out.
+        // Provisional (question 58): the same ground whether it is asked for or found out.
         className={cx(
           "relative flex items-stretch p-1",
           "supports-[not(backdrop-filter:blur(1px))]:bg-glass-solid!",

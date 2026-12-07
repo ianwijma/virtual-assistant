@@ -11,7 +11,7 @@ export type WordCheck = "empty" | "typing" | "right" | "wrong";
  * Checks what is typed against the word to type. A capital does not
  * matter: "reset" and "RESET" are the word "Reset". The approved page does
  * not draw spaces at the ends, so the typed text is used as it is there
- * (open question 57). A word counts as whole once it is as long as the
+ * (open question 60). A word counts as whole once it is as long as the
  * word to type; before that, what is typed is "typing", so nothing is red
  * while the person types.
  */

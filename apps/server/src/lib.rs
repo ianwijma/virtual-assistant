@@ -9,6 +9,7 @@ pub mod identity;
 pub mod mail;
 pub mod pairing;
 pub mod setup;
+pub mod summoning;
 pub mod tls;
 pub mod vault;
 pub mod voice;
