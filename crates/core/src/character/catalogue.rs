@@ -278,6 +278,10 @@ mod tests {
         );
         assert_eq!(offer.check(&tag("pause", None)), Err(TagRefusal::BadValue));
         assert_eq!(
+            offer.check(&tag("pause", Some(""))),
+            Err(TagRefusal::BadValue)
+        );
+        assert_eq!(
             offer.check(&tag("pause", Some("500"))),
             Ok(OfferedTag::System(SystemTag::Pause { ms: 500 }))
         );

@@ -126,6 +126,8 @@ impl TagStripper {
         if std::mem::take(&mut self.skip_next_space)
             && let Some(first) = text.chars().next()
             && first.is_whitespace()
+            && first != '\n'
+            && first != '\r'
         {
             text = &text[first.len_utf8()..];
         }
@@ -151,8 +153,7 @@ pub fn strip_tags(text: &str) -> (String, Vec<PlacedTag>) {
 /// Read the inside of a tag, or `None` when it is not one.
 fn parse_tag(inside: &str) -> Option<ReplyTag> {
     let (name, value) = match inside.split_once(':') {
-        Some((name, value)) if !value.is_empty() => (name, Some(value.to_owned())),
-        Some(_) => return None,
+        Some((name, value)) => (name, Some(value.to_owned())),
         None => (inside, None),
     };
     let valid = !name.is_empty()
@@ -186,6 +187,20 @@ mod tests {
         assert_eq!(tags[0].offset, 3);
         assert_eq!(tags[0].tag.name, "smile");
         assert_eq!(&text[tags[0].offset..], "there");
+    }
+
+    #[test]
+    fn a_newline_after_a_tag_is_kept() {
+        let (text, tags) = strip_tags("Hi [[smile]]\nthere");
+        assert_eq!(text, "Hi \nthere");
+        assert_eq!(tags.len(), 1);
+    }
+
+    #[test]
+    fn an_empty_value_is_a_tag_with_that_value() {
+        let (text, tags) = strip_tags("a [[pause:]] b");
+        assert_eq!(text, "a b");
+        assert_eq!(tags[0].tag.value.as_deref(), Some(""));
     }
 
     #[test]
