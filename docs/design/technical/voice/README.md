@@ -136,4 +136,8 @@ These are targets to tune against, not gates.
 
 ## Open questions
 
-None at the moment.
+- While the device speaks, "stop" needs a stricter match, and text that
+  matches the reply being spoken is ignored (decision 723). How strict
+  is that match, and which package builds it? The Echo cancelling
+  package built only the canceller in `crates/voice/src/echo`; the match
+  works on recognised text, which is the voice loop's part.
