@@ -12,6 +12,8 @@ pub struct WakeMatch {
     pub spelling: String,
     /// How close the text is to the spelling, from 0 to 1.
     pub score: f32,
+    /// Which words of the text the phrase covers, counted in words.
+    pub words: std::ops::Range<usize>,
 }
 
 /// Lowercase the text, drop apostrophes, turn other symbols into spaces and
@@ -47,13 +49,14 @@ pub fn best_match(text: &str, phrases: &[WakePhrase]) -> Option<WakeMatch> {
                 continue;
             }
             let wanted = spelling_words.join(" ");
-            for window in words.windows(spelling_words.len()) {
+            for (start, window) in words.windows(spelling_words.len()).enumerate() {
                 let score = similarity(&window.join(" "), &wanted);
                 if best.as_ref().is_none_or(|found| score > found.score) {
                     best = Some(WakeMatch {
                         assistant: phrase.assistant.clone(),
                         spelling: spelling.clone(),
                         score,
+                        words: start..start + spelling_words.len(),
                     });
                 }
             }
@@ -86,6 +89,7 @@ pub fn all_matches(text: &str, phrases: &[WakePhrase], minimum: f32) -> Vec<Wake
                             assistant: phrase.assistant.clone(),
                             spelling: spelling.clone(),
                             score,
+                            words: start..start + spelling_words.len(),
                         },
                     ));
                 }

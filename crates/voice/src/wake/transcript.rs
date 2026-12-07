@@ -1,5 +1,6 @@
 //! A wake word found in the transcript of a speech-to-text model.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -37,11 +38,13 @@ impl WakeWord for TranscriptWakeWord {
     /// A detection each time a phrase is heard, also twice in one turn.
     ///
     /// `at_sample` is approximate. The speech-to-text port reports no timing
-    /// for words, so it is the number of samples the recogniser had taken in
-    /// when the turn's speech started, which is at or before the phrase and
-    /// near it, since a wake word comes first in a turn. It is not the
-    /// position when the detection is read, which a slow reader would make
-    /// late.
+    /// for words or for the start of speech, so it is the number of samples
+    /// the recogniser had taken in when the `SpeechStarted` event is read.
+    /// A recogniser that queues events and goes on reading audio, such as
+    /// the local one, makes that later than the real start when the reader
+    /// is slow, up to the end of the audio read so far. Only a position in
+    /// `SttEvent::SpeechStarted` would fix it, which is a change to the
+    /// speech-to-text port.
     async fn watch(
         &self,
         phrases: Vec<WakePhrase>,
@@ -58,14 +61,14 @@ impl WakeWord for TranscriptWakeWord {
             .transcribe(self.settings.clone(), boxed(counted))
             .await?;
 
-        // How many phrases of this turn were already reported, and the sample
-        // where the turn's speech started.
-        let mut reported = 0;
+        // Where in the text the phrases of this turn were already reported,
+        // and the sample where the turn's speech started.
+        let mut reported: Vec<Range<usize>> = Vec::new();
         let mut turn_started_at = 0;
         let detections = events.flat_map(move |event| {
             let text = match event {
                 SttEvent::SpeechStarted => {
-                    reported = 0;
+                    reported.clear();
                     turn_started_at = samples_seen.load(Ordering::SeqCst);
                     None
                 }
@@ -78,10 +81,17 @@ impl WakeWord for TranscriptWakeWord {
             let mut detections = Vec::new();
             if let Some((text, ends_turn)) = text {
                 let found = all_matches(&text, &phrases, sensitivity);
-                // The text grows during a turn, so only phrases beyond those
-                // already reported are new.
-                for hit in found.into_iter().skip(reported) {
-                    reported += 1;
+                // The text grows and is revised during a turn. A phrase on
+                // words that already gave a detection is the same phrase
+                // again. One on other words is new.
+                for hit in found {
+                    let seen = reported
+                        .iter()
+                        .any(|done| hit.words.start < done.end && done.start < hit.words.end);
+                    if seen {
+                        continue;
+                    }
+                    reported.push(hit.words.clone());
                     detections.push(WakeDetection {
                         assistant: hit.assistant,
                         phrase: hit.spelling,
@@ -90,7 +100,7 @@ impl WakeWord for TranscriptWakeWord {
                     });
                 }
                 if ends_turn {
-                    reported = 0;
+                    reported.clear();
                 }
             }
             futures::stream::iter(detections)
@@ -167,6 +177,47 @@ mod tests {
     fn a_phrase_heard_twice_in_a_turn_wakes_twice() {
         let text = "hey jeff stop hey jeff go";
         assert_eq!(listen(text, phrases("a", "hey jeff"), 0.8).len(), 2);
+    }
+
+    /// Reports the scripted events once the audio has started.
+    struct ScriptedSpeechToText(Vec<SttEvent>);
+
+    #[async_trait::async_trait]
+    impl SpeechToText for ScriptedSpeechToText {
+        async fn transcribe(
+            &self,
+            _settings: SttSettings,
+            _audio: Stream<'static, AudioFrame>,
+        ) -> Result<Stream<'static, SttEvent>, PortError> {
+            Ok(boxed(stream::iter(self.0.clone())))
+        }
+    }
+
+    #[test]
+    fn a_revised_phrase_is_one_wake_and_a_later_phrase_is_another() {
+        let events = vec![
+            SttEvent::SpeechStarted,
+            SttEvent::Interim {
+                text: "hey jef".into(),
+            },
+            SttEvent::Interim {
+                text: "hey jeff".into(),
+            },
+            SttEvent::EndOfTurn {
+                text: "hey jess and hey jeff".into(),
+            },
+        ];
+        let wake_word = TranscriptWakeWord::new(Arc::new(ScriptedSpeechToText(events)), settings());
+        let audio = stream::iter(vec![AudioFrame::silence(); 10]);
+        let detections: Vec<WakeDetection> = block_on(async {
+            let detections = wake_word
+                .watch(phrases("a", "hey jeff"), 0.8, boxed(audio))
+                .await
+                .unwrap();
+            detections.collect().await
+        });
+        // "hey jef" and "hey jeff" are the same phrase. The one after "and" is new.
+        assert_eq!(detections.len(), 2);
     }
 
     #[test]
