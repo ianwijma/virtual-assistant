@@ -50,6 +50,7 @@ fn setup() -> (Summoner, Arc<FakeClock>, Arc<RecordingLog>) {
         clock.clone(),
         log.clone(),
         Box::new(HeardBest),
+        Arc::new(heem_voice::wake::FalseWakeLog::default()),
     );
     (summoner, clock, log)
 }
@@ -194,6 +195,15 @@ async fn follow_up_opens_after_keep_listening_and_times_out() {
     summoner.on_speaker(&kitchen, SpeakerMatch::Unrecognised, &no_guests());
     assert_eq!(summoner.state(&kitchen), SummoningState::Listening);
     assert_eq!(summoner.speaker(&kitchen), Some(&Speaker::Person(person())));
+    summoner.on_request_end(&kitchen, false);
+    // The empty follow-up logs the same reason as the window that ran out.
+    assert_eq!(
+        log.entries()
+            .iter()
+            .filter(|e| e.reason == SummoningReason::FollowUpTimedOut)
+            .count(),
+        2
+    );
 }
 
 #[tokio::test]
