@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::{Envelope, Message, MessageId};
 use crate::{
-    assistants, audio, devices, figure, health, ids, people, permission, reference, session, setup,
-    signin, sync, voice,
+    assistants, audio, devices, figure, health, ids, notifications, people, permission, reference,
+    session, setup, signin, sync, voice,
 };
 
 const HEADER: &str = "\
@@ -140,6 +140,22 @@ pub fn protocol_ts() -> String {
     o.plain::<voice::DeviceState>();
     o.message::<voice::VoiceState>();
     o.message::<voice::Closed>();
+    // Notifications.
+    o.plain::<notifications::NotificationId>();
+    o.plain::<notifications::NotificationOwner>();
+    o.plain::<notifications::NotificationKind>();
+    o.plain::<notifications::Section>();
+    o.plain::<notifications::Arrival>();
+    o.plain::<notifications::ForwardOrigin>();
+    o.plain::<notifications::Notification>();
+    o.plain::<notifications::NotificationAction>();
+    o.plain::<notifications::SourceRequest>();
+    o.message::<notifications::NotificationDelivered>();
+    o.message::<notifications::NotificationChanged>();
+    o.message::<notifications::NotificationRemoved>();
+    o.message::<notifications::NotificationForwarded>();
+    o.message::<notifications::NotificationActed>();
+    o.message::<notifications::SourceActionRequested>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();
