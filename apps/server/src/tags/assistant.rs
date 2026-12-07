@@ -14,14 +14,15 @@ use super::sink::TagSink;
 
 /// How many bytes of `text` the heard text covers, ignoring whitespace: the voice loop joins
 /// the heard clauses with spaces, while the answer may have newlines between them.
-fn heard_length(text: &str, heard: &str) -> Option<usize> {
+/// Clauses without sound (`silent`, byte ranges) were never heard, so they are skipped.
+fn heard_length(text: &str, heard: &str, silent: &[std::ops::Range<usize>]) -> Option<usize> {
     let mut wanted = heard.chars().filter(|c| !c.is_whitespace()).peekable();
     let mut length = 0;
     for (index, c) in text.char_indices() {
         if wanted.peek().is_none() {
             break;
         }
-        if c.is_whitespace() {
+        if c.is_whitespace() || silent.iter().any(|range| range.contains(&index)) {
             continue;
         }
         if wanted.next() != Some(c) {
@@ -179,7 +180,9 @@ impl VoiceAssistant for TaggedAssistant {
             }
             AnswerOutcome::Interrupted { heard_text } => {
                 let ledger = self.ledger.lock().unwrap();
-                if let Some(length) = heard_length(ledger.text(), &heard_text) {
+                if let Some(length) =
+                    heard_length(ledger.text(), &heard_text, &ledger.silent_ranges())
+                {
                     AnswerOutcome::Interrupted {
                         heard_text: ledger.text_with_tags_up_to(length),
                     }
@@ -198,8 +201,10 @@ mod heard_length_tests {
 
     #[test]
     fn heard_text_matches_without_regard_to_whitespace() {
-        assert_eq!(heard_length("One.\nTwo. Three.", "One. Two."), Some(9));
-        assert_eq!(heard_length("One. Two. ", "One. Two."), Some(10));
-        assert_eq!(heard_length("One.", "Other."), None);
+        assert_eq!(heard_length("One.\nTwo. Three.", "One. Two.", &[]), Some(9));
+        assert_eq!(heard_length("One. Two. ", "One. Two.", &[]), Some(10));
+        assert_eq!(heard_length("One.", "Other.", &[]), None);
+        // The first "Ready." had no sound: the heard one is the second.
+        assert_eq!(heard_length("Ready. Ready.", "Ready.", &[0..6]), Some(13));
     }
 }

@@ -51,6 +51,9 @@ impl Watching {
             let Some(span) = ledger.clause(chunk.clause) else {
                 return;
             };
+            if samples.is_empty() {
+                ledger.mark_silent(chunk.clause);
+            }
             let taken = ledger.take_for_clause(span.end, MAX_CHARACTER_TAGS_PER_CLAUSE);
             (span, taken)
         };
@@ -88,10 +91,10 @@ impl Watching {
                 .or(estimated.words.last());
             let timings = match (&chunk.timings, target) {
                 (Some(timings), Some(target))
-                    if timings
-                        .words
-                        .iter()
-                        .any(|word| word.text_end == target.text_end) =>
+                    if timings.words.iter().any(|word| {
+                        word_core(&span.text, word.text_start, word.text_end)
+                            == word_core(&span.text, target.text_start, target.text_end)
+                    }) =>
                 {
                     timings
                 }
@@ -120,6 +123,13 @@ impl Watching {
             self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
         }
     }
+}
+
+/// The word at a span of the clause text, without the punctuation around it. A provider
+/// may leave the punctuation out of its spans.
+fn word_core(text: &str, start: usize, end: usize) -> Option<&str> {
+    let word = text.get(start..end)?;
+    Some(word.trim_matches(|letter: char| !letter.is_alphanumeric()))
 }
 
 /// Wraps the voice: clauses and sound pass through, and the tags are timed on the way.

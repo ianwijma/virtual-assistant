@@ -34,6 +34,8 @@ pub struct ClauseSpan {
     pub start: usize,
     /// Where the clause ends in the stripped answer text, in bytes.
     pub end: usize,
+    /// The clause got no sound.
+    pub silent: bool,
 }
 
 /// The tags of the answer being given.
@@ -101,7 +103,24 @@ impl AnswerTags {
             text: clause_text.to_owned(),
             start,
             end,
+            silent: false,
         });
+    }
+
+    /// The clause got no sound: it is never played.
+    pub fn mark_silent(&mut self, id: u32) {
+        for clause in self.clauses.iter_mut().filter(|clause| clause.id == id) {
+            clause.silent = true;
+        }
+    }
+
+    /// Where the clauses without sound stand in the text, as byte ranges.
+    pub fn silent_ranges(&self) -> Vec<std::ops::Range<usize>> {
+        self.clauses
+            .iter()
+            .filter(|clause| clause.silent)
+            .map(|clause| clause.start..clause.end)
+            .collect()
     }
 
     /// Where a clause stands.
@@ -134,7 +153,8 @@ impl AnswerTags {
     /// The voice is done. Take the spoken-kind tags that stand at the end of the reply, to
     /// fire after the answer. Those of a clause that never got its last chunk are dropped.
     pub fn take_leftover(&mut self) -> Vec<KeptTag> {
-        let end = self.text.len();
+        // Trailing whitespace after a tag is not speech.
+        let end = self.text.trim_end().len();
         let at_end = self.take_where(|tag| tag.is_spoken_kind() && tag.placed.offset >= end);
         for tag in &mut self.kept {
             tag.sent |= tag.is_spoken_kind();
@@ -181,6 +201,13 @@ impl AnswerTags {
             .rev()
             // A tag exactly at the cut stands before the unheard text, unless nothing is cut.
             .filter(|tag| tag.placed.offset < length || length == self.text.len())
+            // The tags of a clause that got no sound were never heard.
+            .filter(|tag| {
+                tag.offered != OfferedTag::Character
+                    || !self.clauses.iter().any(|clause| {
+                        clause.silent && (clause.start..clause.end).contains(&tag.placed.offset)
+                    })
+            })
         {
             let written = match &tag.placed.tag.value {
                 Some(value) => format!("[[{}:{value}]]", tag.placed.tag.name),

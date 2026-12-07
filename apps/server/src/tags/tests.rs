@@ -201,6 +201,10 @@ struct Fired {
     fired_at: u64,
 }
 
+/// How long after its moment a late tag still fires on the fake device: "just ended" is
+/// within the first frames of the next clause. The real rule belongs to the figure thread.
+const JUST_ENDED_SAMPLES: u64 = 2 * FRAME_SAMPLES as u64;
+
 /// A device that plays the sound by a fake clock, one sample at a time, and fires each tag
 /// when playback reaches its moment. A tag that arrives late, while its clause is still
 /// playing or has only just ended, fires at once. A tag for after the answer fires when the
@@ -238,11 +242,14 @@ fn play_on_fake_device(seen: &[Sent]) -> Vec<Fired> {
                     continue;
                 };
                 if due <= played {
-                    fired.push(Fired {
-                        tag: event.tag,
-                        arrived_at: played,
-                        fired_at: played,
-                    });
+                    // Too late: the moment passed long ago, so the tag is dropped.
+                    if played - due <= JUST_ENDED_SAMPLES {
+                        fired.push(Fired {
+                            tag: event.tag,
+                            arrived_at: played,
+                            fired_at: played,
+                        });
+                    }
                 } else {
                     waiting.push((event.tag, played, due));
                 }
