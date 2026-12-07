@@ -18,7 +18,7 @@ pub struct WakeMatch {
 
 /// Lowercase the text, drop apostrophes, turn other symbols into spaces and
 /// split it into words.
-fn normalise(text: &str) -> Vec<String> {
+pub(super) fn normalise(text: &str) -> Vec<String> {
     let cleaned: String = text
         .chars()
         .filter(|character| *character != '\'')
@@ -111,7 +111,7 @@ pub fn all_matches(text: &str, phrases: &[WakePhrase], minimum: f32) -> Vec<Wake
 }
 
 /// 1 for equal texts, falling to 0 as they differ.
-fn similarity(heard: &str, wanted: &str) -> f32 {
+pub(super) fn similarity(heard: &str, wanted: &str) -> f32 {
     let longest = heard.chars().count().max(wanted.chars().count());
     if longest == 0 {
         return 1.0;

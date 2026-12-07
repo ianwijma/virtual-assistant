@@ -1,6 +1,5 @@
 //! A wake word found in the transcript of a speech-to-text model.
 
-use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,7 +9,11 @@ use heem_core::ports::wake_word::{WakeDetection, WakePhrase, WakeWord};
 use heem_core::ports::{PortError, Stream, boxed};
 use heem_protocol::audio::AudioFrame;
 
-use super::matcher::all_matches;
+use super::matcher::{all_matches, normalise, similarity};
+
+/// How alike the words before a phrase must read, from 0 to 1, in a new text
+/// and in the text where it was reported, for it to be the same phrase.
+const SAME_PHRASE_BEFORE: f32 = 0.6;
 
 /// A [`WakeWord`] that listens with a speech-to-text model and looks for the
 /// phrases in the text.
@@ -61,9 +64,9 @@ impl WakeWord for TranscriptWakeWord {
             .transcribe(self.settings.clone(), boxed(counted))
             .await?;
 
-        // Where in the text the phrases of this turn were already reported,
-        // and the sample where the turn's speech started.
-        let mut reported: Vec<Range<usize>> = Vec::new();
+        // The words before each phrase of this turn that was already
+        // reported, and the sample where the turn's speech started.
+        let mut reported: Vec<String> = Vec::new();
         let mut turn_started_at = 0;
         let detections = events.flat_map(move |event| {
             let text = match event {
@@ -81,17 +84,28 @@ impl WakeWord for TranscriptWakeWord {
             let mut detections = Vec::new();
             if let Some((text, ends_turn)) = text {
                 let found = all_matches(&text, &phrases, sensitivity);
-                // The text grows and is revised during a turn. A phrase on
-                // words that already gave a detection is the same phrase
-                // again. One on other words is new.
+                // The text grows and is revised during a turn, and a
+                // revision can shift the word positions. A phrase is the
+                // same one as an earlier detection when the words before it
+                // still read about the same. Each earlier detection is
+                // matched once per text. A phrase after other words is new.
+                //
+                // Limit: a revision that adds several words before an
+                // already reported phrase reads as a new phrase.
+                let words = normalise(&text);
+                let mut matched = vec![false; reported.len()];
                 for hit in found {
-                    let seen = reported
-                        .iter()
-                        .any(|done| hit.words.start < done.end && done.start < hit.words.end);
-                    if seen {
+                    let before = words[..hit.words.start].join(" ");
+                    let earlier = reported.iter().enumerate().position(|(index, done)| {
+                        !matched[index] && similarity(done, &before) >= SAME_PHRASE_BEFORE
+                    });
+                    if let Some(index) = earlier {
+                        matched[index] = true;
+                        reported[index] = before;
                         continue;
                     }
-                    reported.push(hit.words.clone());
+                    reported.push(before);
+                    matched.push(true);
                     detections.push(WakeDetection {
                         assistant: hit.assistant,
                         phrase: hit.spelling,
@@ -217,6 +231,30 @@ mod tests {
             detections.collect().await
         });
         // "hey jef" and "hey jeff" are the same phrase. The one after "and" is new.
+        assert_eq!(detections.len(), 2);
+    }
+
+    #[test]
+    fn a_wake_after_a_longer_revised_start_is_not_hidden() {
+        // The words before "hey jeff" go from "all right" to "alright hey jess".
+        let events = vec![
+            SttEvent::SpeechStarted,
+            SttEvent::Interim {
+                text: "all right hey jeff".into(),
+            },
+            SttEvent::EndOfTurn {
+                text: "alright hey jess hey jeff".into(),
+            },
+        ];
+        let wake_word = TranscriptWakeWord::new(Arc::new(ScriptedSpeechToText(events)), settings());
+        let audio = stream::iter(vec![AudioFrame::silence(); 10]);
+        let detections: Vec<WakeDetection> = block_on(async {
+            let detections = wake_word
+                .watch(phrases("a", "hey jeff"), 0.8, boxed(audio))
+                .await
+                .unwrap();
+            detections.collect().await
+        });
         assert_eq!(detections.len(), 2);
     }
 
