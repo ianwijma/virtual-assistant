@@ -211,32 +211,6 @@ the owner.
     false wake log already takes the "cancelled" cause.
     (from 2. Next) [summoning], [wake word]
 
-24a. What range is allowed for the length of `[[pause:ms]]`? The design
-    says a tag's value is checked against its range, and gives no range
-    for the pause. Built for now: 0 to 3000 ms; a pause outside it is
-    removed and logged.
-    Suggested answer: 0 to 3000 ms.
-    (from Reply tags and character state) [reply-tags]
-    [character-control]
-
-24b. Does a tag event carry where its clause starts in the sound? The
-    design says the event goes to the device with the clause and the
-    time within it, and that the device knows when each clause starts to
-    play. The sound reaches the device as one stream of chunks, which
-    does not mark where a clause starts. Built for now: the tag event
-    also carries the sample at which its clause starts.
-    Suggested answer: yes, the tag event carries the clause's start
-    sample, and the device fires the tag from that by its own clock.
-    (from Reply tags and character state) [character-control]
-
-24c. When do `[[listen]]` and `[[end]]` take effect when they stand in
-    the middle of a spoken reply? The design says a tag at the end fires
-    when the last clause has finished playing, and that in a typed reply
-    both fire when the message is complete. Built for now: both always
-    fire after the whole answer, wherever they stand.
-    Suggested answer: both always take effect after the whole answer has
-    finished playing, or is complete when typed, wherever they stand.
-    (from Reply tags and character state) [reply-tags]
 
 ## 1. Now
 

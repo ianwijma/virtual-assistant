@@ -23,6 +23,9 @@ pub const COMMON_TAGS: [&str; 9] = [
     "shake",
 ];
 
+/// The longest `[[pause:ms]]`, in milliseconds. A longer pause is refused.
+pub const MAX_PAUSE_MS: u32 = 5000;
+
 /// The most character tags kept in one clause.
 pub const MAX_CHARACTER_TAGS_PER_CLAUSE: usize = 2;
 
@@ -172,6 +175,7 @@ impl TagOffer {
             "end" => no_value(value).map(|()| OfferedTag::System(SystemTag::End)),
             "pause" if self.device_speaks => value
                 .and_then(|text| text.parse::<u32>().ok())
+                .filter(|ms| *ms <= MAX_PAUSE_MS)
                 .map(|ms| OfferedTag::System(SystemTag::Pause { ms }))
                 .ok_or(TagRefusal::BadValue),
             name => {
@@ -276,6 +280,14 @@ mod tests {
         assert_eq!(
             offer.check(&tag("pause", Some("500"))),
             Ok(OfferedTag::System(SystemTag::Pause { ms: 500 }))
+        );
+        assert_eq!(
+            offer.check(&tag("pause", Some("5000"))),
+            Ok(OfferedTag::System(SystemTag::Pause { ms: 5000 }))
+        );
+        assert_eq!(
+            offer.check(&tag("pause", Some("5001"))),
+            Err(TagRefusal::BadValue)
         );
         let no_figure = TagOffer::new(true, None);
         assert_eq!(

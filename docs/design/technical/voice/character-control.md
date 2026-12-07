@@ -318,7 +318,8 @@ cuts out each tag, as now, and then:
    the system, those of the device, and the figure's. Any other tag is
    removed and logged, with the assistant, the figure and the model, so
    that an admin can see a model that misuses tags.
-2. Checks a value, such as the length of a pause, against its range.
+2. Checks a value, such as the length of a pause, against its range. A
+   pause may be 0 to 5000 ms; one outside that is removed and logged.
 3. Keeps at most two character tags in a clause, so that a weak model
    cannot make the character twitch.
 4. Records, for each tag it keeps, the clause it is in and where in that
@@ -340,12 +341,15 @@ timings for every voice.
   length in audio, with the silence at the start and end of the clause's
   audio left out first. This is better than the clause's start for a tag
   in the middle of a long clause.
-- **A tag event** goes to the device with the clause and the time within
-  it. The device knows when each clause starts to play, and fires the
-  tag at that moment by its own clock.
+- **A tag event** goes to the device with the clause, the time within
+  it and the sample at which the clause starts in the sound. The sound
+  reaches the device as one stream of chunks that does not mark where a
+  clause starts, so the device fires the tag from that sample by its own
+  clock.
 - **A tag before any words** takes effect when the first clause starts.
   **A tag at the end** takes effect when the last clause has finished
-  playing.
+  playing. "Keep listening" and "end" always take effect after the
+  whole answer, wherever they stand.
 - **A typed reply,** shown and not spoken, fires each tag when its place
   in the text is shown, and "keep listening" and "end" when the message
   is complete.
@@ -610,18 +614,4 @@ Assumed:
 
 ## Open questions
 
-- What range is allowed for the length of `[[pause:ms]]`? The design
-  says a tag's value is checked against its range, and gives no range
-  for the pause. Built for now: 0 to 3000 ms; a pause outside it is
-  removed and logged.
-  Suggested answer: 0 to 3000 ms.
-  (from Reply tags and character state) [reply tags](reply-tags.md)
-- Does a tag event carry where its clause starts in the sound? The
-  design says the event goes to the device with the clause and the
-  time within it, and that the device knows when each clause starts to
-  play. The sound reaches the device as one stream of chunks, which
-  does not mark where a clause starts. Built for now: the tag event
-  also carries the sample at which its clause starts.
-  Suggested answer: yes, the tag event carries the clause's start
-  sample, and the device fires the tag from that by its own clock.
-  (from Reply tags and character state)
+None at the moment.
