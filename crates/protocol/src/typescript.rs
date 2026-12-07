@@ -159,22 +159,6 @@ pub fn protocol_ts() -> String {
     // Character.
     o.message::<character::TagEvent>();
     o.plain::<character::TagMoment>();
-    // Notifications.
-    o.plain::<notifications::NotificationId>();
-    o.plain::<notifications::NotificationOwner>();
-    o.plain::<notifications::NotificationKind>();
-    o.plain::<notifications::Section>();
-    o.plain::<notifications::Arrival>();
-    o.plain::<notifications::ForwardOrigin>();
-    o.plain::<notifications::Notification>();
-    o.plain::<notifications::NotificationAction>();
-    o.plain::<notifications::SourceRequest>();
-    o.message::<notifications::NotificationDelivered>();
-    o.message::<notifications::NotificationChanged>();
-    o.message::<notifications::NotificationRemoved>();
-    o.message::<notifications::NotificationForwarded>();
-    o.message::<notifications::NotificationActed>();
-    o.message::<notifications::SourceActionRequested>();
     // Health.
     o.message::<health::Ping>();
     o.message::<health::Pong>();
