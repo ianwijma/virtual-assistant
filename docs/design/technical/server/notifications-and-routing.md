@@ -198,4 +198,27 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- What does "quiet hours hold back" mean?
+  Suggested answer: a held-back notification is still stored, but it is
+  not delivered to the device until the quiet hours end.
+  (from 2. Next, The server)
+- Where does the household time zone come from?
+  Suggested answer: a household setting. Work hours and quiet hours use
+  that time.
+  (from 2. Next, The server)
+- When a rule sends a notification to another person, where does it go?
+  Suggested answer: that person's own rules route it, one step only, so
+  it does not pass on further.
+  (from 2. Next, The server)
+- What time is "tomorrow morning", the default time of a snooze?
+  Suggested answer: 08:00 local time, as the action panel preview shows.
+  (from 2. Next, The server)
+- Who owns an item that a tool sends to a device?
+  Suggested answer: the person the device belongs to, or the household
+  for a household device. A household item that no rule matches goes to
+  the phone of every admin, with a sound.
+  (from 2. Next, The server)
+- What is an announcement?
+  Suggested answer: a notification that arrives spoken. Sent to a person,
+  it goes where that person's rules send it, but is spoken.
+  (from 2. Next, The server)
