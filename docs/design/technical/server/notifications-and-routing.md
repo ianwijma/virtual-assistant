@@ -223,6 +223,21 @@ to personal devices.
 - Local notifications still appear on the desktop and queue for upload.
 - Server notifications wait on the server until the device reconnects.
 
+## Storage
+
+The tables are laid out so that a later feature only adds a table or a
+row, and never changes the `notifications` table.
+
+- **`notifications`** holds only the notification itself.
+- **`notification_kinds`** holds the kinds. A module adds its kind as a
+  row.
+- **`notification_answers`** holds the replies, with who replied and
+  when. The table allows several per notification.
+- **`notification_snoozes`** holds the snoozes.
+- **`notification_forwarded_sources`** holds the source of a forwarded
+  notification.
+- The code handles one reply and one snooze per notification for now.
+
 ## Open questions
 
 None at the moment.
