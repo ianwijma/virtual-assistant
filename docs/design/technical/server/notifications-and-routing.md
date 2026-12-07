@@ -222,4 +222,12 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- Whose quiet hours hold a notification back: those of the person who
+  owns it, or those of the person whose device it arrives on? This
+  matters when a rule hands a notification to another person, and for a
+  household notification that goes to the admins' phones.
+  Suggested answer: those of the person whose device it arrives on, next
+  to the device's own quiet hours. A notification handed to another
+  person waits for that person's quiet hours, and a household
+  notification waits for each admin's.
+  (from 2. Next, The server)
