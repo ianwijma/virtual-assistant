@@ -136,8 +136,10 @@ pub enum NotificationAction {
     },
     /// Hide it for a while.
     Snooze {
-        /// Until when.
-        until: Timestamp,
+        /// Until when. Without it: until tomorrow morning.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        until: Option<Timestamp>,
     },
     /// Delete it.
     Delete,

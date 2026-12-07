@@ -774,9 +774,9 @@ export type NotificationAction = { "type": "open" } | { "type": "open_on_source"
  */
 text: string, } | { "type": "snooze", 
 /**
- * Until when.
+ * Until when. Without it: until tomorrow morning.
  */
-until: Timestamp, } | { "type": "delete" } | { "type": "move", 
+until?: Timestamp, } | { "type": "delete" } | { "type": "move", 
 /**
  * The section to move it to.
  */
