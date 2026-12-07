@@ -27,7 +27,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   while a person talks and gives no word timing, so a revision cannot be
   told from a repeat. Saying the same wake word twice without a pause
   counts as one wake. Two different wake words in one turn each still
-  wake.
+  wake. This is kept per assistant: two phrases of one assistant, both
+  said in one turn, wake it once.
 - **The wake word part is modular,** so that a detector can replace the
   transcript route later. **The detector planned for later is the keyword
   spotting of sherpa-onnx, with a model the project trains itself.** A
