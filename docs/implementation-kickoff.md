@@ -110,6 +110,9 @@ in one place.
   source: read it with the Artifact tool, which saves its HTML to a
   file, change that file, and publish it again with the page's address
   as `url`.
+- Only the provider "Claude 1" can read and change the page. A thread
+  that runs on another provider, such as "Claude 2", hands the update to
+  a child agent on "Claude 1". It does not ask the owner to do it.
 - Read the page first and build on the version that is there. Another
   thread may have changed it since you last looked.
 - Change only your own part: its state, and the link to your pull
