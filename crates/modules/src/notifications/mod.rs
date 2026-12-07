@@ -139,8 +139,8 @@ mod tests {
             .iter()
             .find(|tool| tool.spec().name == "notifications.announce")
             .unwrap();
-        let result = block_on(announce.call(&ctx, json!({ "person": "Ian", "title": "Dinner" })))
-            .unwrap();
+        let result =
+            block_on(announce.call(&ctx, json!({ "person": "Ian", "title": "Dinner" }))).unwrap();
         assert_eq!(result, json!({ "notification": "n-1" }));
         let requests = recording.requests.lock().unwrap();
         assert_eq!(requests[0].target, SendTarget::Person("Ian".to_string()));
