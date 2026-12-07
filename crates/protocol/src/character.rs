@@ -32,6 +32,7 @@ pub enum TagMoment {
         /// The clause's number in this answer.
         clause: u32,
         /// Where the clause's audio starts, in samples from the start of the answer.
+        #[ts(type = "number")]
         clause_start_sample: u64,
         /// Time from the clause's start, in milliseconds.
         at_ms: u32,

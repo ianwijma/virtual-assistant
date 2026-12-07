@@ -676,7 +676,7 @@ clause: number,
 /**
  * Where the clause's audio starts, in samples from the start of the answer.
  */
-clause_start_sample: bigint, 
+clause_start_sample: number, 
 /**
  * Time from the clause's start, in milliseconds.
  */
