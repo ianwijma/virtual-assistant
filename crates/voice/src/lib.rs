@@ -4,12 +4,14 @@
 //!   (the last behind the `device-sound` feature).
 //! - [`vad`]: finding speech and the pauses in it.
 //! - [`stream`]: the conversation loop, from microphone frames to speech frames.
+//! - [`speaker`]: telling who is speaking.
 //! - [`stt`]: speech to text.
 //! - [`tts`]: text to speech.
 //! - [`wake`]: the wake word, found in a transcript.
 
 pub mod audio;
 mod cancel;
+pub mod speaker;
 pub mod stream;
 pub mod stt;
 #[cfg(test)]
