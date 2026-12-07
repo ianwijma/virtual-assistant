@@ -37,7 +37,7 @@ impl SqliteNotificationStore {
 
     /// Everything that was saved.
     ///
-    /// `latest_now` is not stored: it is 0 until the first tick.
+    /// `latest_now` is not stored: the service sets it to the time of loading.
     pub fn load(&self) -> Result<HubRecords, PortError> {
         self.db.with(|connection| {
             Ok(HubRecords {

@@ -19,6 +19,7 @@ use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 
 use super::store::SqliteNotificationStore;
 use crate::db::Database;
+use crate::identity::secrets::new_id;
 
 /// Where the service sends what it has to say to a device.
 ///
@@ -58,26 +59,11 @@ impl NotificationService {
         devices: Arc<dyn DeviceSender>,
     ) -> Result<Self, PortError> {
         let store = SqliteNotificationStore::new(db);
-        let records = store.load()?;
-        // New ids continue after the highest one that was saved.
-        let mut counter = records
-            .notifications
-            .iter()
-            .filter_map(|record| {
-                record
-                    .notification
-                    .notification_id
-                    .0
-                    .strip_prefix("notification-")?
-                    .parse::<u64>()
-                    .ok()
-            })
-            .max()
-            .unwrap_or(0);
-        let next_id = Box::new(move || {
-            counter += 1;
-            format!("notification-{counter}")
-        });
+        let mut records = store.load()?;
+        // Snoozes are judged against the time now, not the start of time.
+        records.latest_now = clock.now();
+        // Random ids: an id is never used twice, also not after a delete and a restart.
+        let next_id = Box::new(new_id);
         Ok(Self {
             hub: Mutex::new(NotificationHub::restore(
                 directory.clone(),
