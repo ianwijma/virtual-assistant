@@ -33,8 +33,11 @@ fn heard_length(text: &str, heard: &str, silent: &[std::ops::Range<usize>]) -> O
     if wanted.peek().is_some() {
         return None;
     }
-    // Everything was heard: the whole text counts, with the tags at its end.
-    if text[length..].chars().all(char::is_whitespace) {
+    // Everything was heard: the whole text counts, with the tags at its end. What is left
+    // may be white space or clauses without sound.
+    if text[length..].char_indices().all(|(index, c)| {
+        c.is_whitespace() || silent.iter().any(|range| range.contains(&(length + index)))
+    }) {
         return Some(text.len());
     }
     Some(length)

@@ -489,3 +489,158 @@ async fn after_an_interruption_the_history_keeps_the_tags_of_heard_clauses_only(
         })
     );
 }
+
+/// Gives one scripted reply and keeps the outcome the model's history is told.
+struct AnswersWith(&'static str, Arc<Mutex<Option<AnswerOutcome>>>);
+
+#[async_trait::async_trait]
+impl VoiceAssistant for AnswersWith {
+    async fn answer(&self, _request_text: String) -> Result<Stream<'static, String>, PortError> {
+        Ok(boxed(futures::stream::iter(vec![self.0.to_owned()])))
+    }
+
+    async fn finish(&self, outcome: AnswerOutcome) {
+        *self.1.lock().unwrap() = Some(outcome);
+    }
+}
+
+/// Give `reply`, note its `clauses` for the voice (a clause named in `silent` gets no
+/// sound) and finish with `outcome`. Gives what the model's history was told.
+async fn history_after(
+    reply: &'static str,
+    clauses: &[&str],
+    silent: &[u32],
+    outcome: AnswerOutcome,
+) -> AnswerOutcome {
+    let told = Arc::new(Mutex::new(None));
+    let ledger = Arc::new(Mutex::new(super::AnswerTags::default()));
+    let (sent_tx, _sent) = mpsc::unbounded_channel();
+    let context = TagLogContext {
+        assistant: "test".into(),
+        figure: Some("bee".into()),
+        model: "test".into(),
+    };
+    let assistant = super::TaggedAssistant::new(
+        Arc::new(AnswersWith(reply, told.clone())),
+        ledger.clone(),
+        Arc::new(TagOffer::new(
+            true,
+            Some(figure_tags_from_manifest(BEE).unwrap()),
+        )),
+        Arc::new(super::TagSink::new(Arc::new(CollectingSink(sent_tx)))),
+        context,
+    );
+    let mut pieces = assistant.answer("hello".into()).await.unwrap();
+    while pieces.next().await.is_some() {}
+    {
+        let mut ledger = ledger.lock().unwrap();
+        for (index, clause) in clauses.iter().enumerate() {
+            let id = index as u32 + 1;
+            ledger.note_clause(id, clause);
+            if silent.contains(&id) {
+                ledger.mark_silent(id);
+            }
+        }
+        // What the voice did: the clauses that were played took their tags.
+        for (index, clause) in clauses.iter().enumerate() {
+            let id = index as u32 + 1;
+            if let Some(span) = ledger.clause(id) {
+                let _ = (clause, ledger.take_for_clause(span.end, 2));
+            }
+        }
+    }
+    assistant.finish(outcome).await;
+    let told = told.lock().unwrap().clone();
+    told.expect("the history was told")
+}
+
+#[tokio::test]
+async fn the_history_leaves_out_clauses_without_sound() {
+    let told = history_after(
+        "[[wave]]Hi. Ready. Bye.",
+        &["Hi.", "Ready.", "Bye."],
+        &[2],
+        AnswerOutcome::Completed {
+            answer_text: "Hi. Bye.".into(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Completed {
+            answer_text: "[[wave]]Hi. Bye.".into()
+        }
+    );
+}
+
+#[tokio::test]
+async fn the_history_leaves_out_tags_over_the_limit() {
+    let told = history_after(
+        "[[smile]]Hi [[wink]]there [[nod]]friend.",
+        &["Hi there friend."],
+        &[],
+        AnswerOutcome::Completed {
+            answer_text: "Hi there friend.".into(),
+        },
+    )
+    .await;
+    let AnswerOutcome::Completed { answer_text } = told else {
+        panic!("completed");
+    };
+    assert!(answer_text.contains("[[smile]]") && answer_text.contains("[[wink]]"));
+    assert!(!answer_text.contains("nod"), "{answer_text}");
+}
+
+#[tokio::test]
+async fn a_reply_of_only_tags_or_an_interruption_in_the_first_clause_keeps_no_text() {
+    let told = history_after(
+        "[[wave]]",
+        &[],
+        &[],
+        AnswerOutcome::Completed {
+            answer_text: String::new(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Completed {
+            answer_text: "[[wave]]".into()
+        }
+    );
+    let told = history_after(
+        "Hi. [[wave]]Bye.",
+        &["Hi.", "Bye."],
+        &[],
+        AnswerOutcome::Interrupted {
+            heard_text: String::new(),
+        },
+    )
+    .await;
+    assert_eq!(
+        told,
+        AnswerOutcome::Interrupted {
+            heard_text: String::new()
+        }
+    );
+}
+
+#[tokio::test]
+async fn without_word_times_a_tag_in_a_long_word_fires_partway_through_it() {
+    let seen = run(
+        vec!["Supercalifragilistic[[smile]]expialidocious."],
+        Arc::new(LoudVoiceWithoutTimings),
+        1,
+        3,
+    )
+    .await;
+    let events = tag_events(&seen);
+    assert_eq!(events.len(), 1);
+    let clause_ms = 3.0 * FRAME_SAMPLES as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let expected = (clause_ms * 20.0 / 35.0) as u32;
+    let TagMoment::InClause { at_ms, .. } = events[0].moment else {
+        panic!("in a clause");
+    };
+    assert_eq!(at_ms, expected);
+    assert!(at_ms > 0);
+}

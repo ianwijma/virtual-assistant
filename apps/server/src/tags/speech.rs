@@ -102,6 +102,9 @@ impl Watching {
             };
             let at_ms = if offset == 0 {
                 0
+            } else if std::ptr::eq(timings, &estimated) {
+                // The tag's own place in the text, not the start of its word.
+                estimate_tag_ms(&span.text, place, &samples)
             } else {
                 tag_time_ms(timings, place)
             };
@@ -123,6 +126,29 @@ impl Watching {
             self.sink.send_tag(&tag.placed.tag, TagMoment::AfterAnswer);
         }
     }
+}
+
+/// Audio quieter than this (of full scale) counts as silence, as in the voice's own estimate.
+const SILENCE_AMPLITUDE: f32 = 0.01;
+
+/// The time of a tag at byte `place` of the clause text, when the voice gave no usable
+/// timings: the tag's share of the clause's characters, over the clause's audio with the
+/// silence at its start and end left out.
+fn estimate_tag_ms(text: &str, place: usize, samples: &[i16]) -> u32 {
+    let loud = |sample: &i16| f32::from(*sample).abs() / 32768.0 >= SILENCE_AMPLITUDE;
+    let first = samples.iter().position(loud).unwrap_or(0);
+    let last = samples.iter().rposition(loud).map_or(0, |index| index + 1);
+    if last <= first {
+        return 0;
+    }
+    let mut place = place.min(text.len());
+    while !text.is_char_boundary(place) {
+        place -= 1;
+    }
+    let share = text[..place].chars().count() as f64 / text.chars().count().max(1) as f64;
+    let from_ms = first as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    let to_ms = last as f64 * 1000.0 / f64::from(SAMPLE_RATE);
+    (from_ms + (to_ms - from_ms) * share) as u32
 }
 
 /// The word at a span of the clause text, without the punctuation around it. A provider
