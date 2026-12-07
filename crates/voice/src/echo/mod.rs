@@ -21,6 +21,8 @@ const CHUNK_SAMPLES: usize = FRAME_SAMPLES / 2;
 /// Removes the sound the device plays from the sound the microphone hears.
 pub struct EchoCanceller {
     processing: AudioProcessing,
+    /// Whether a played frame came in since the last microphone frame.
+    played_pushed: bool,
 }
 
 impl EchoCanceller {
@@ -39,23 +41,36 @@ impl EchoCanceller {
             .capture_config(stream)
             .render_config(stream)
             .build();
-        Ok(Self { processing })
+        Ok(Self {
+            processing,
+            played_pushed: false,
+        })
     }
 
     /// Tell the canceller what the speaker plays now: the 20 ms frame that
     /// goes to the speaker.
     ///
-    /// Call this for every frame the speaker plays, before [`clean`] gets the
-    /// microphone frame of the same moment. A frame of the wrong length is
-    /// ignored.
+    /// The feed must be continuous at the capture cadence: one frame for
+    /// every microphone frame, silence included. Call this for every frame
+    /// the speaker plays, before [`clean`] gets the microphone frame of the
+    /// same moment. Skipping the pauses between replies starves the
+    /// canceller and resets its delay estimate, so echo leaks at the start of
+    /// the next reply. As a safety net, [`clean`] feeds a silent frame when
+    /// nothing was pushed for its microphone frame. A frame of the wrong
+    /// length is ignored.
     ///
     /// [`clean`]: EchoCanceller::clean
     pub fn push_played(&mut self, frame: &AudioFrame) {
         if frame.samples.len() != FRAME_SAMPLES {
             return;
         }
+        self.played_pushed = true;
+        self.feed_played(&frame.samples);
+    }
+
+    fn feed_played(&mut self, samples: &[i16]) {
         let mut unused = [0_i16; CHUNK_SAMPLES];
-        let (chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();
+        let (chunks, _) = samples.as_chunks::<CHUNK_SAMPLES>();
         for chunk in chunks {
             // The played sound is not changed, and the only errors are for a
             // wrong format, which the length check above rules out.
@@ -65,10 +80,14 @@ impl EchoCanceller {
 
     /// The 20 ms microphone frame with the device's own voice removed.
     ///
-    /// A frame of the wrong length comes back unchanged.
+    /// A frame of the wrong length comes back unchanged. When no played frame
+    /// was pushed since the last call, a silent one is fed in its place.
     pub fn clean(&mut self, frame: &AudioFrame) -> AudioFrame {
         if frame.samples.len() != FRAME_SAMPLES {
             return frame.clone();
+        }
+        if !std::mem::take(&mut self.played_pushed) {
+            self.feed_played(&[0_i16; FRAME_SAMPLES]);
         }
         let mut samples = vec![0_i16; FRAME_SAMPLES];
         let (heard_chunks, _) = frame.samples.as_chunks::<CHUNK_SAMPLES>();

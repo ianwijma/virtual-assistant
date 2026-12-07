@@ -105,6 +105,23 @@ fn the_devices_own_sound_is_removed_and_a_nearby_voice_stays() {
     );
 }
 
+#[test]
+fn a_missing_played_frame_is_fed_as_silence() {
+    // Played sound is pushed only for the first half; the rest of the
+    // microphone frames come without one. The canceller must keep working.
+    let played = speech_like_noise(4);
+    let heard = echo_of(&played, RATE * 40 / 1000, 0.5);
+    let mut canceller = EchoCanceller::new().unwrap();
+    let mut cleaned = Vec::new();
+    for (index, heard_frame) in to_frames(&heard).iter().enumerate() {
+        if index < 100 {
+            canceller.push_played(&to_frames(&played)[index]);
+        }
+        cleaned.extend(canceller.clean(heard_frame).samples);
+    }
+    assert_eq!(cleaned.len(), heard.len());
+}
+
 /// Speak a text with a Kokoro voice, at the audio rate.
 fn speak(voice: &str, text: &str) -> Vec<i16> {
     let kokoro = KokoroVoice::load(&models_dir().join("kokoro-en-v0_19"), voice).unwrap();
@@ -159,7 +176,9 @@ fn a_recorded_stop_is_heard_while_an_answer_plays() {
     let stop_start = answer.len() / 2;
     heard.resize(heard.len().max(stop_start + stop.len()), 0);
     for (n, &sample) in stop.iter().enumerate() {
-        heard[stop_start + n] = heard[stop_start + n].saturating_add(sample);
+        // A person close to the microphone is louder than the speaker's echo.
+        let louder = sample.saturating_mul(2);
+        heard[stop_start + n] = heard[stop_start + n].saturating_add(louder);
     }
     let mut played = answer;
     // A second of silence at the end closes the last turn.
@@ -172,5 +191,20 @@ fn a_recorded_stop_is_heard_while_an_answer_plays() {
     let without_canceller = transcribe(&speech_to_text, to_frames(&heard));
     eprintln!("heard with the canceller: {with_canceller:?}");
     eprintln!("heard without the canceller: {without_canceller:?}");
-    assert!(with_canceller.contains("stop"), "heard: {with_canceller}");
+    assert!(
+        has_word(&with_canceller, "stop"),
+        "the cleaned sound lost the stop: {with_canceller}"
+    );
+    assert!(
+        !has_word(&without_canceller, "stop"),
+        "the stop is heard without the canceller too, so the test proves nothing: \
+         {without_canceller}"
+    );
+}
+
+/// Whether a transcript holds `word` as a whole word, ignoring punctuation.
+fn has_word(transcript: &str, word: &str) -> bool {
+    transcript
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|candidate| candidate == word)
 }
