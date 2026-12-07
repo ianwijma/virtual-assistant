@@ -79,7 +79,7 @@ overall system and these are in place.
 | Module | Its tools |
 |---|---|
 | Feedback | Report a bug, suggest a feature |
-| Notifications | Send a notification or an announcement to a person or a device |
+| Notifications | Send a notification or an announcement (a notification that arrives spoken) to a person or a device |
 | Timers and reminders | Set, list and cancel timers, alarms and reminders |
 | Lists | Add to, read and change lists; remember something on request |
 | Device control | Act on a device, such as showing something on its screen or opening an app |

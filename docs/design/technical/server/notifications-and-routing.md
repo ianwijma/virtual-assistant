@@ -75,13 +75,15 @@ approvals and questions from an assistant. How it looks is in
 | Open | Shows the whole item to read. It marks the item seen only: an item that needs no answer is settled by acknowledging it |
 | Acknowledge | Settles an item that needs no answer |
 | Reply | Answers an item that takes a reply, such as an email or a question from an assistant |
-| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention |
+| Snooze | Hides the item until a later time, by default tomorrow morning, or a time the person chooses. It then returns to needs attention. A snooze without a chosen time lasts until the person's morning time on the next day |
 | Delete | Removes the item |
 
 - **A person can choose what the main action is,** opening or
   acknowledging. Opening is the default. The choice is kept for the
   person, with the rest of their settings, and it can also be set for a
   device, which then wins on that device. See [settings](settings.md).
+- **Each person sets their own morning time,** 08:00 by default. It is
+  the time "tomorrow morning" means for a snooze.
 - **A notification is answered in Notifications, not on its card on the
   desktop.** The card does not take input.
 - **A reminder is an item that arrives at its time,** see
@@ -149,15 +151,34 @@ approvals and questions from an assistant. How it looks is in
   never lost. A personal one goes to its owner's phone, or only into
   the history when they have no phone. A household one goes to the phone
   of every admin and into the history.
-- **Quiet hours exist per person and per device.** A person's quiet hours
-  hold back their notifications everywhere. A device can also be set
-  quiet, such as a bedroom tablet at night, whoever the notification is
-  for.
+- **Quiet hours exist per person and per device.** What holds a
+  notification back are the quiet hours of the person whose device it
+  arrives on, next to the device's own. A notification a rule hands to
+  another person waits for that person's quiet hours, and a household
+  notification waits for each admin's. A device can also be set quiet,
+  such as a bedroom tablet at night, whoever the notification is for. A
+  held-back notification is stored, but its delivery to a device
+  waits until the quiet hours end.
 - **A held notification survives a restart.** It waits in its table, and
   when the quiet hours end it is delivered, also when the server was
   restarted in between.
 - Routing can follow a schedule. For example: the home-office device
-  during work hours, and the phone always.
+  during work hours, and the phone always. A schedule, such as work
+  hours or quiet hours, uses the household time zone, which is a
+  household setting. See [settings](settings.md).
+- **A rule that sends to another person** hands the notification to that
+  person's own rules, which route it. This is one step only: it is not
+  passed on further. When none of that person's rules match, their own
+  fallback applies. Only the owner acts on such a notification. A
+  person who got it through another person's rule can open it and mark
+  their own copy seen, and nothing more: no reply, snooze or delete.
+- **A notification a tool sends to a device** belongs to the person the
+  device belongs to, or to the household for a household device. A
+  household item that no rule matches goes to the phone of every admin,
+  with a sound, as the fallback says.
+- **An announcement is a notification that arrives spoken.** Sent to a
+  person, it goes where that person's rules send it, but is spoken. See
+  [modules](../modules/README.md).
 - An admin can view and change a person's routing, to help when
   notifications do not arrive.
 - The system does not rely on guessing the nearest device, because that is
@@ -171,6 +192,12 @@ devices, unless that person has allowed the device to say more. The
 device gives that person the content when they ask for it with the wake
 word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
+
+For a personal notification forwarded from an application on a person's
+desktop, the device says only who it is for, such as "Ian, you have a
+notification", and never the application's name. Only a notification
+that comes from the server itself can be named by its kind, such as "a
+new email".
 
 A personal approval is the exception on a household tablet: the tablet's
 Overview does not show it at all, not even by name. It shows only the
@@ -204,6 +231,21 @@ to personal devices.
 - Local notifications still appear on the desktop and queue for upload.
 - Server notifications wait on the server until the device reconnects.
   They wait in a table, so they are still there after a restart.
+
+## Storage
+
+The tables are laid out so that a later feature only adds a table or a
+row, and never changes the `notifications` table.
+
+- **`notifications`** holds only the notification itself.
+- **`notification_kinds`** holds the kinds. A module adds its kind as a
+  row.
+- **`notification_answers`** holds the replies, with who replied and
+  when. The table allows several per notification.
+- **`notification_snoozes`** holds the snoozes.
+- **`notification_forwarded_sources`** holds the source of a forwarded
+  notification.
+- The code handles one reply and one snooze per notification for now.
 
 ## Open questions
 

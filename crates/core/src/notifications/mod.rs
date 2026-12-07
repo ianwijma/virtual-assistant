@@ -1,0 +1,23 @@
+//! Notifications and routing: the rules and the state machine, with no input or output.
+//!
+//! The server holds one [`NotificationHub`], feeds it what happens and
+//! sends the [`Outgoing`] messages it returns. The caller turns a timestamp
+//! into household local time ([`LocalTime`]) where routing or quiet hours matter.
+
+pub mod directory;
+pub mod hub;
+pub mod port;
+pub mod records;
+pub mod routing;
+pub mod schedule;
+
+pub use directory::{Directory, MemoryDirectory};
+pub use hub::{NewNotification, NotificationError, NotificationHub, Outgoing, OutgoingMessage};
+pub use port::{NotificationSender, SendRequest, SendTarget};
+pub use records::{
+    AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+};
+pub use routing::{RoutingRule, RuleTarget, RuleWhat, RuleWhen, route};
+pub use schedule::{
+    FixedOffsetCalendar, LocalCalendar, LocalTime, Weekday, WeeklySchedule, WeeklyWindow,
+};

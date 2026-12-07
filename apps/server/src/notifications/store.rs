@@ -1,0 +1,399 @@
+//! The hub's records, kept in the server's database.
+
+use heem_core::notifications::{
+    AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,
+};
+use heem_core::ports::PortError;
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{
+    Arrival, ForwardOrigin, Notification, NotificationId, NotificationOwner, SourceActionRequested,
+};
+use rusqlite::types::Type;
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::db::Database;
+
+const TYPE_DELIVERED: &str = "notifications.delivered";
+const TYPE_CHANGED: &str = "notifications.changed";
+const TYPE_REMOVED: &str = "notifications.removed";
+const TYPE_SOURCE_ACTION: &str = "notifications.source_action";
+
+/// The notification tables of the database.
+///
+/// `save` rewrites every row each time: simple, and fine while a household has
+/// few notifications. A later version may write only what changed.
+pub struct SqliteNotificationStore {
+    db: Database,
+}
+
+impl SqliteNotificationStore {
+    /// A store over the database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Everything that was saved.
+    ///
+    /// `latest_now` is not stored: the service sets it to the time of loading.
+    pub fn load(&self) -> Result<HubRecords, PortError> {
+        self.db.with(|connection| {
+            Ok(HubRecords {
+                notifications: load_notifications(connection)?,
+                held: load_held(connection)?,
+                queued: load_queued(connection)?,
+                latest_now: Timestamp(0),
+            })
+        })
+    }
+
+    /// Replace what is saved with `records`, in one transaction.
+    pub fn save(&self, records: &HubRecords) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            // The answers, snoozes, forwarded sources, seen marks, reached people
+            // and deliveries go with them (cascade; foreign keys are on).
+            transaction.execute("DELETE FROM notifications", [])?;
+            transaction.execute("DELETE FROM notification_queued_messages", [])?;
+            for record in &records.notifications {
+                insert_notification(&transaction, record)?;
+            }
+            for held in &records.held {
+                transaction.execute(
+                    "INSERT INTO notification_deliveries \
+                     (notification_id, device_id, delivery_state, arrival) \
+                     VALUES (?1, ?2, 'held', ?3)",
+                    params![
+                        held.notification_id.0,
+                        held.device.0,
+                        enum_text(&held.arrival)
+                    ],
+                )?;
+            }
+            for queued in &records.queued {
+                let (message_type, message_body) = queued_message_json(&queued.message);
+                transaction.execute(
+                    "INSERT INTO notification_queued_messages \
+                     (device_id, message_type, message_body) VALUES (?1, ?2, ?3)",
+                    params![queued.device.0, message_type, message_body],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+}
+
+fn insert_notification(
+    transaction: &Transaction<'_>,
+    record: &NotificationRecord,
+) -> rusqlite::Result<()> {
+    let n = &record.notification;
+    let owner = match &n.owner {
+        NotificationOwner::Person { person } => Some(person.0.as_str()),
+        NotificationOwner::Household => None,
+    };
+    let origin = n.forwarded_from.as_ref();
+    transaction.execute(
+        "INSERT INTO notifications (notification_id, owner_person_id, notification_kind, \
+         source_name, title, body, arrived_at, section, needs_answer) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            n.notification_id.0,
+            owner,
+            enum_text(&n.kind),
+            n.source_name,
+            n.title,
+            n.body,
+            n.arrived_at.0,
+            enum_text(&n.section),
+            n.needs_answer,
+        ],
+    )?;
+    if let Some(answer_text) = &n.answer_text {
+        let (answered_by, answered_at) = match &record.answer {
+            Some(answer) => (
+                answer.answered_by.as_ref().map(|person| person.0.as_str()),
+                answer.answered_at,
+            ),
+            None => (None, n.arrived_at),
+        };
+        transaction.execute(
+            "INSERT INTO notification_answers \
+             (notification_id, answered_by_person_id, answered_at, answer_text) \
+             VALUES (?1, ?2, ?3, ?4)",
+            params![n.notification_id.0, answered_by, answered_at.0, answer_text],
+        )?;
+    }
+    if let Some(until) = n.snoozed_until {
+        transaction.execute(
+            "INSERT INTO notification_snoozes (notification_id, snoozed_until) VALUES (?1, ?2)",
+            params![n.notification_id.0, until.0],
+        )?;
+    }
+    if let Some(origin) = origin {
+        transaction.execute(
+            "INSERT INTO notification_forwarded_sources (notification_id, origin_device_id, \
+             origin_application, origin_source_key, waiting_for_source) \
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                n.notification_id.0,
+                origin.device.0,
+                origin.application,
+                origin.source_key,
+                n.waiting_for_source,
+            ],
+        )?;
+    }
+    for person in &n.seen_by {
+        transaction.execute(
+            "INSERT OR IGNORE INTO notification_seen_marks (notification_id, person_id) \
+             VALUES (?1, ?2)",
+            params![n.notification_id.0, person.0],
+        )?;
+    }
+    for person in &record.reached_people {
+        transaction.execute(
+            "INSERT INTO notification_reached_people (notification_id, person_id) \
+             VALUES (?1, ?2)",
+            params![n.notification_id.0, person.0],
+        )?;
+    }
+    for device in &record.delivered_to {
+        transaction.execute(
+            "INSERT INTO notification_deliveries (notification_id, device_id, delivery_state) \
+             VALUES (?1, ?2, 'sent')",
+            params![n.notification_id.0, device.0],
+        )?;
+    }
+    Ok(())
+}
+
+fn load_notifications(connection: &Connection) -> rusqlite::Result<Vec<NotificationRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT notification_id, owner_person_id, notification_kind, source_name, title, body, \
+         arrived_at, section, needs_answer FROM notifications ORDER BY notification_id",
+    )?;
+    let mut records = Vec::new();
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let id: String = row.get(0)?;
+        let owner = match row.get::<_, Option<String>>(1)? {
+            Some(person) => NotificationOwner::Person {
+                person: PersonId(person),
+            },
+            None => NotificationOwner::Household,
+        };
+        let (forwarded_from, waiting_for_source) = forwarded_source_of(connection, &id)?;
+        let (answer, answer_text) = latest_answer_of(connection, &id)?;
+        let notification = Notification {
+            notification_id: NotificationId(id.clone()),
+            owner,
+            kind: parse_enum(&row.get::<_, String>(2)?, 2)?,
+            source_name: row.get(3)?,
+            title: row.get(4)?,
+            body: row.get(5)?,
+            arrived_at: Timestamp(row.get(6)?),
+            section: parse_enum(&row.get::<_, String>(7)?, 7)?,
+            needs_answer: row.get(8)?,
+            seen_by: people_of(connection, "notification_seen_marks", &id)?,
+            snoozed_until: snoozed_until_of(connection, &id)?,
+            answer_text,
+            forwarded_from,
+            waiting_for_source,
+        };
+        records.push(NotificationRecord {
+            notification,
+            delivered_to: devices_of(connection, &id)?,
+            reached_people: people_of(connection, "notification_reached_people", &id)?,
+            answer,
+        });
+    }
+    Ok(records)
+}
+
+/// The latest reply to a notification, if any.
+fn latest_answer_of(
+    connection: &Connection,
+    id: &str,
+) -> rusqlite::Result<(Option<AnswerRecord>, Option<String>)> {
+    let found = connection
+        .query_row(
+            "SELECT answered_by_person_id, answered_at, answer_text FROM notification_answers \
+             WHERE notification_id = ?1 ORDER BY notification_answer_id DESC LIMIT 1",
+            [id],
+            |row| {
+                Ok((
+                    AnswerRecord {
+                        answered_by: row.get::<_, Option<String>>(0)?.map(PersonId),
+                        answered_at: Timestamp(row.get(1)?),
+                    },
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(match found {
+        Some((answer, text)) => (Some(answer), Some(text)),
+        None => (None, None),
+    })
+}
+
+/// When a notification is hidden until, if it is snoozed.
+fn snoozed_until_of(connection: &Connection, id: &str) -> rusqlite::Result<Option<Timestamp>> {
+    let until = connection
+        .query_row(
+            "SELECT snoozed_until FROM notification_snoozes WHERE notification_id = ?1 \
+             ORDER BY snoozed_until DESC LIMIT 1",
+            [id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?;
+    Ok(until.map(Timestamp))
+}
+
+/// Where a notification was forwarded from, and whether an action for that
+/// source waits.
+fn forwarded_source_of(
+    connection: &Connection,
+    id: &str,
+) -> rusqlite::Result<(Option<ForwardOrigin>, bool)> {
+    let found = connection
+        .query_row(
+            "SELECT origin_device_id, origin_application, origin_source_key, waiting_for_source \
+             FROM notification_forwarded_sources WHERE notification_id = ?1",
+            [id],
+            |row| {
+                Ok((
+                    ForwardOrigin {
+                        device: DeviceId(row.get(0)?),
+                        application: row.get(1)?,
+                        source_key: row.get(2)?,
+                    },
+                    row.get::<_, bool>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    Ok(match found {
+        Some((origin, waiting)) => (Some(origin), waiting),
+        None => (None, false),
+    })
+}
+
+/// The people in one of the two tables that hold a person per notification.
+fn people_of(connection: &Connection, table: &str, id: &str) -> rusqlite::Result<Vec<PersonId>> {
+    let mut statement = connection.prepare(&format!(
+        "SELECT person_id FROM {table} WHERE notification_id = ?1 ORDER BY person_id"
+    ))?;
+    let people = statement.query_map([id], |row| Ok(PersonId(row.get(0)?)))?;
+    people.collect()
+}
+
+fn devices_of(connection: &Connection, id: &str) -> rusqlite::Result<Vec<DeviceId>> {
+    let mut statement = connection.prepare(
+        "SELECT device_id FROM notification_deliveries \
+         WHERE notification_id = ?1 AND delivery_state = 'sent' ORDER BY device_id",
+    )?;
+    let devices = statement.query_map([id], |row| Ok(DeviceId(row.get(0)?)))?;
+    devices.collect()
+}
+
+fn load_held(connection: &Connection) -> rusqlite::Result<Vec<DeliveryRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT notification_id, device_id, arrival FROM notification_deliveries \
+         WHERE delivery_state = 'held' ORDER BY rowid",
+    )?;
+    let mut held = Vec::new();
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        held.push(DeliveryRecord {
+            notification_id: NotificationId(row.get(0)?),
+            device: DeviceId(row.get(1)?),
+            arrival: parse_enum(&row.get::<_, String>(2)?, 2)?,
+        });
+    }
+    Ok(held)
+}
+
+fn load_queued(connection: &Connection) -> rusqlite::Result<Vec<QueuedRecord>> {
+    let mut statement = connection.prepare(
+        "SELECT device_id, message_type, message_body FROM notification_queued_messages \
+         ORDER BY queued_message_id",
+    )?;
+    let mut queued = Vec::new();
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let message_type: String = row.get(1)?;
+        let body: String = row.get(2)?;
+        queued.push(QueuedRecord {
+            device: DeviceId(row.get(0)?),
+            message: queued_message_from_json(&message_type, &body).map_err(|error| {
+                rusqlite::Error::FromSqlConversionFailure(2, Type::Text, Box::new(error))
+            })?,
+        });
+    }
+    Ok(queued)
+}
+
+fn queued_message_json(message: &QueuedMessage) -> (&'static str, String) {
+    match message {
+        QueuedMessage::Delivered {
+            notification_id,
+            arrival,
+        } => (
+            TYPE_DELIVERED,
+            json!({ "notification_id": notification_id.0, "arrival": enum_text(arrival) })
+                .to_string(),
+        ),
+        QueuedMessage::Changed { notification_id } => (
+            TYPE_CHANGED,
+            json!({ "notification_id": notification_id.0 }).to_string(),
+        ),
+        QueuedMessage::Removed { notification_id } => (
+            TYPE_REMOVED,
+            json!({ "notification_id": notification_id.0 }).to_string(),
+        ),
+        QueuedMessage::SourceAction(action) => (
+            TYPE_SOURCE_ACTION,
+            serde_json::to_string(action).expect("a source action is plain JSON"),
+        ),
+    }
+}
+
+fn queued_message_from_json(
+    message_type: &str,
+    body: &str,
+) -> Result<QueuedMessage, serde_json::Error> {
+    if message_type == TYPE_SOURCE_ACTION {
+        return Ok(QueuedMessage::SourceAction(serde_json::from_str::<
+            SourceActionRequested,
+        >(body)?));
+    }
+    let value: Value = serde_json::from_str(body)?;
+    let notification_id = NotificationId(serde_json::from_value(value["notification_id"].clone())?);
+    Ok(match message_type {
+        TYPE_DELIVERED => QueuedMessage::Delivered {
+            notification_id,
+            arrival: serde_json::from_value::<Arrival>(value["arrival"].clone())?,
+        },
+        TYPE_CHANGED => QueuedMessage::Changed { notification_id },
+        _ => QueuedMessage::Removed { notification_id },
+    })
+}
+
+/// The snake case name an enum is stored under.
+fn enum_text<T: Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(text)) => text,
+        _ => unreachable!("these enums serialise to a string"),
+    }
+}
+
+/// The enum a stored name stands for.
+fn parse_enum<T: DeserializeOwned>(text: &str, column: usize) -> rusqlite::Result<T> {
+    serde_json::from_value(Value::String(text.to_owned())).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(column, Type::Text, Box::new(error))
+    })
+}
