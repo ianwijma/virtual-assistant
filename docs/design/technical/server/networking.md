@@ -88,4 +88,8 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- Where does Tailscale keep its node state (keys, login)? A: in its own
+  state folder inside the data folder, a file like the vendor tools. B:
+  in the vault.
+  Suggested answer: A. It is the library's own format; the vault holds
+  only the auth key used once.

@@ -271,3 +271,8 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- Are sign-in codes kept over a restart? A: all in memory, lost on
+  restart (today). B: email codes in memory, codes an admin issues in a
+  `sign_in_codes` table. C: all in a table.
+  Suggested answer: B. An email code lives 10 minutes; a code an admin
+  issues may be handed out on paper and must survive a reboot.

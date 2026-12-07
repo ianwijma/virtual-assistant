@@ -195,3 +195,11 @@ is used.
   screens](../../visual/talking-screens.md).
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
+- Is the 2-minute conversation memory of an assistant kept over a
+  restart? A: no; after a restart the next request starts fresh. B: yes;
+  it is rebuilt from the stored entries within the window.
+  Suggested answer: A. Rebuilding can come after the release; the entries
+  are stored anyway.
+- Where are an assistant's wake phrases, voice and character stored? See
+  [wake word](wake-word.md#open-questions). Suggested answer: on the
+  assistant.

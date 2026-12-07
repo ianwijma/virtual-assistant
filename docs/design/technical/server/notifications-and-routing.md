@@ -198,4 +198,11 @@ to personal devices.
 
 ## Open questions
 
-None at the moment.
+- The notifications pull request stores notifications in five tables of
+  their own, while [data and sync](data-and-sync.md) says a person's
+  notification lives in their log. Which holds? A: both, with tables for
+  the hub's state and an event in the person's log so devices sync. B:
+  tables only; devices get notifications by their own messages. C: events
+  only; the tables go.
+  Suggested answer: A, as in the question on current-state tables in
+  data and sync; that design is changed to say so.

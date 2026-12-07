@@ -434,3 +434,10 @@ Assumed:
   trial is tracked as GitHub issue 30 and is not decided further here.
   The issue proposes that the Launcher thread removes the trial after
   it has taken what it needs from the trial's canvas glass.
+- Which package owns the device-side SQLite store, so the saved copy,
+  the outbox and the positions survive a restart? A: a new package that
+  owns a storage module in `apps/client/src-tauri`. B: part of the
+  follow-up of Storage and sync, in `crates/core` behind the `Storage`
+  port, for native builds only.
+  Suggested answer: A. The browser keeps its tab storage, and only the
+  Tauri clients need SQLite.

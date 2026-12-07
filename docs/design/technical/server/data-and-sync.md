@@ -195,4 +195,19 @@ Assumed, needing a build to confirm:
 
 ## Open questions
 
-None at the moment.
+- For synced records (settings, lists, timers, wallpapers, clipboard),
+  is the `events` table the only store, or does each subject also keep a
+  current-state table? A: events only, folded into memory at start. B:
+  events for sync, plus a current-state table per subject, written in the
+  same transaction (the notifications pull request already does this). C:
+  own tables only; events carry changes to devices but are not the source
+  of truth.
+  Suggested answer: B. Due timers, unseen items and quiet-hour holds need
+  queries, and folding years of history at every start does not scale on a
+  small box.
+- The notifications pull request stores notifications in five tables of
+  their own, while this design says a person's notification lives in
+  their log. Which holds? A: both, with tables for the hub's state and an
+  event in the person's log so devices sync. B: tables only; devices get
+  notifications by their own messages. C: events only; the tables go.
+  Suggested answer: A, as above; this design is changed to say so.

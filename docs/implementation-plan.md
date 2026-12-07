@@ -321,3 +321,9 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
+- Add five follow-up packages to [the work
+  packages](implementation-packages.md) before M2: F1 Voices kept, F2
+  Assistant voice and character fields, F3 Voice parts wired with their
+  stores, F4 Request timelines kept, F5 Device store. Each not-started
+  package also names its tables.
+  Suggested answer: add them as proposed in the storage audit.

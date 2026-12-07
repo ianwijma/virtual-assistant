@@ -149,3 +149,13 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
+- Where are an assistant's wake phrases, voice and character stored? A:
+  on the assistant, in an `assistant_wake_phrases` table and columns on
+  `assistants`. B: as household settings keyed by assistant, through
+  Settings.
+  Suggested answer: A. The design says wake words are "on the assistant"
+  and the character is "kept with the assistant".
+- Is the false wake count kept only in memory? A: yes; the count is
+  worked out from the summoning log (reason `false_wake`) and the
+  in-memory log goes. B: it gets a table of its own.
+  Suggested answer: A. The summoning log stays the stored record.

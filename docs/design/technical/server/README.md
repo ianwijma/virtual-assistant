@@ -170,3 +170,9 @@ when a service is ready (`sd_notify`).
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- How does the server know its database copies and an ignored version?
+  A: a `database_copies` table plus a setting for the ignored version. B:
+  read the data folder each time; the ignored version as a setting.
+  Suggested answer: B for the copies, since the files are the truth and
+  survive a restore of the database itself; a setting for the ignored
+  version.

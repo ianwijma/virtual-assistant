@@ -248,3 +248,9 @@ with defaults. See [assistants](assistants.md).
 
 - Which default strictness replaces 0.6 after a test in a real room?
   Set during the build, after that test.
+- Do voice recordings and voiceprints go in the database as blobs, or as
+  files in the data folder with a row each? A: blobs in tables, one file
+  to back up and deletes in one transaction. B: files plus rows.
+  Suggested answer: A. They are small (seconds of audio, one embedding),
+  and a person deleting their own (decision 104) is simpler in one
+  transaction.

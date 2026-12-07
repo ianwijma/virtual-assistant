@@ -812,3 +812,11 @@ Using $delegate, finish only the work package "Release pull request" in docs/imp
   with a link to its pull request. The page records "merged" for each
   part today. It has no state for "ready for review" and no place for a
   link yet; the first thread that needs them adds them.
+- Add the rule "Stored means a database table" to the rules above and to
+  `AGENTS.md`. The state a server or client keeps goes in a table the
+  package names, and survives a restart. Only state that is sent and
+  forgotten may stay in memory, and the package says "kept in memory,
+  forgotten on restart". Secrets go in the vault, large files in the data
+  folder with their record in a table. A package that keeps state adds
+  its own migration file.
+  Suggested answer: add it.
