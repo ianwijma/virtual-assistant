@@ -27,6 +27,7 @@ ort-sys.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sherpa-onnx.workspace = true
+sonora.workspace = true
 
 [dev-dependencies]
 claxon.workspace = true
