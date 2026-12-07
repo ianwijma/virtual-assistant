@@ -7,6 +7,8 @@ screens from these components.
   tokens, the Tailwind theme and the bundled fonts.
 - `src/motion.ts` gives the timings of the motion tokens to Motion.
 - `src/core` holds the 25 core components, one folder each.
+- `src/composed/conversation` holds the 10 composed components for
+  notifications and the conversation, one folder each.
 
 ## The core components
 
