@@ -4,5 +4,6 @@
 //! `fakes` holds in-memory versions of them for tests and the browser mock.
 
 pub mod fakes;
+pub mod notifications;
 pub mod ports;
 pub mod sync;
