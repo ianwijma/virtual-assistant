@@ -182,6 +182,12 @@ device gives that person the content when they ask for it with the wake
 word and their voice is recognised. It never reads content out
 unprompted because it knows the person is there.
 
+For a personal notification forwarded from an application on a person's
+desktop, the device says only who it is for, such as "Ian, you have a
+notification", and never the application's name. Only a notification
+that comes from the server itself can be named by its kind, such as "a
+new email".
+
 A personal approval is the exception on a household tablet: the tablet's
 Overview does not show it at all, not even by name. It shows only the
 approvals that anyone in the household may answer. See
@@ -216,10 +222,4 @@ to personal devices.
 
 ## Open questions
 
-- What may a household device say about a personal notification that
-  was forwarded from an application on a person's desktop?
-  Suggested answer: only who it is for, such as "Ian, you have a
-  notification", and never the application's name. For a notification
-  that comes from the server itself, it can still say the kind, such as
-  "a new email".
-  (from 2. Next, The server)
+None at the moment.
