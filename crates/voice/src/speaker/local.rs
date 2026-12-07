@@ -99,7 +99,7 @@ impl SpeakerMatcher for LocalSpeakerMatcher {
             ));
         }
         let model_tag = Arc::clone(&self.model_tag);
-        let data = self
+        let voiceprint_bytes = self
             .off_runtime(move |extractor| {
                 let embeddings = recordings
                     .iter()
@@ -112,7 +112,7 @@ impl SpeakerMatcher for LocalSpeakerMatcher {
             .await?;
         Ok(Voiceprint {
             person: person.clone(),
-            data,
+            data: voiceprint_bytes,
         })
     }
 
@@ -203,7 +203,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs models: see crates/voice/README.md"]
+    #[ignore = "needs models: see crates/voice/src/speaker/README.md"]
     fn members_are_told_apart_and_a_guest_is_not_recognised() {
         let matcher = LocalSpeakerMatcher::new(&models_dir().join(MODEL_FILE)).unwrap();
         let tag = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced";
@@ -285,8 +285,12 @@ mod tests {
                 }
                 let matched = block_on(matcher.identify(heard, &voiceprints, STRICTNESS)).unwrap();
                 if is_member {
-                    if matched == SpeakerMatch::Person(PersonId(speaker.clone())) {
-                        recognised += 1;
+                    match &matched {
+                        SpeakerMatch::Person(person) if person.0 == *speaker => recognised += 1,
+                        SpeakerMatch::Person(person) => {
+                            panic!("member {speaker} was taken for {}", person.0)
+                        }
+                        SpeakerMatch::Unrecognised => {}
                     }
                 } else {
                     assert_eq!(matched, SpeakerMatch::Unrecognised, "guest {speaker}");
