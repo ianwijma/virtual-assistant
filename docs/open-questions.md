@@ -212,9 +212,9 @@ the owner.
     (from 2. Next) [summoning], [wake word]
 
 
-24a. Reading: the character tags of a clause that gets no sound, such as
-    when the voice fails for it, are dropped, like the tags of a clause
-    that is never played. "Keep listening" and "end" still take effect
+24a. Reading: the character tags and pauses of a clause that gets no sound,
+    such as when the voice fails for it, are dropped, like the tags of a
+    clause that is never played. "Keep listening" and "end" still take effect
     after the answer. [character-control]
 
 

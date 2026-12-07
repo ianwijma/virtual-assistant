@@ -351,7 +351,8 @@ timings for every voice.
   fires the tag at once, as long as its clause is still playing or has
   only just ended. The sound is never held back for a tag.
 - **A tag before any words** takes effect when the first clause starts.
-  **A tag at the end** takes effect when the last clause has finished
+  A tag that stands before a clause's words takes effect when that
+  clause starts. **A tag at the end** takes effect when the last clause has finished
   playing. "Keep listening" and "end" always take effect after the
   whole answer, wherever they stand.
 - **A typed reply,** shown and not spoken, fires each tag when its place
@@ -360,8 +361,8 @@ timings for every voice.
 - **When the person interrupts,** the tags of clauses not yet played are
   dropped, as the clauses themselves are.
 - **A clause that gets no sound,** such as when the voice fails for it,
-  is treated like a clause that is never played: its character tags are
-  dropped. "Keep listening" and "end" still take effect after the answer.
+  is treated like a clause that is never played: its character tags and
+  pauses are dropped. "Keep listening" and "end" still take effect after the answer.
 - **A tag never cuts the clause.** Cutting at every tag would line the
   tag up exactly, but makes shorter clauses, more calls to the voice, and
   speech that sounds broken: longer pauses at the joins, and a last word
