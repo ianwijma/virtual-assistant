@@ -6,6 +6,7 @@
 //! - [`stream`]: the conversation loop, from microphone frames to speech frames.
 //! - [`stt`]: speech to text.
 //! - [`tts`]: text to speech.
+//! - [`wake`]: the wake word, found in a transcript.
 
 pub mod audio;
 mod cancel;
@@ -15,3 +16,4 @@ pub mod stt;
 mod test_support;
 pub mod tts;
 pub mod vad;
+pub mod wake;
