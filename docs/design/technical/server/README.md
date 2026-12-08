@@ -174,3 +174,8 @@ when a service is ready (`sd_notify`).
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- May an undo in the audit log itself be undone? This file says it can
+  (see "Backups and the audit log"), while decision 684, the later one,
+  says it cannot.
+  Suggested answer: an undo cannot itself be undone, following decision
+  684, the later one; this file is brought in step.

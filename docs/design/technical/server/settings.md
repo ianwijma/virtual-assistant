@@ -193,4 +193,17 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- May an undo in the audit log itself be undone? The server design says
+  it can, while decision 684, the later one, says it cannot. The code
+  allows it for now.
+  Suggested answer: an undo cannot itself be undone, following decision
+  684, the later one; the server design is brought in step.
+- Which setting keys are a household tablet's comfort settings, and which
+  key holds the lists on its glance bars? No document names the keys, so
+  the rights check cannot tell them apart yet. Until answered, every
+  household device setting needs an admin.
+  Suggested answer: the comfort keys are `volume`, `brightness`,
+  `chat_text_size` and `night_screen`; the glance-bar lists are the key
+  `glance_bar_lists`. A save of a comfort key that comes from the
+  household device itself needs no admin; `glance_bar_lists` may be saved
+  by an admin or any recognised household member.
