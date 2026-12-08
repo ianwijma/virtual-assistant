@@ -26,7 +26,8 @@ fn default_weight() -> f64 {
 pub struct TagDef {
     /// The tag's name, such as `smile`.
     pub name: String,
-    /// `expression`, `gesture` or `reaction`. Other kinds are not shown.
+    /// `expression`, `gesture`, `reaction` or `part`. Other kinds are not shown. A `part` tag
+    /// only sets drivers, for its `hold` seconds.
     #[serde(default)]
     pub kind: String,
     /// The expression to hold.
@@ -35,7 +36,7 @@ pub struct TagDef {
     /// The weight the expression is held at.
     #[serde(default = "default_weight")]
     pub weight: f64,
-    /// How long the expression is held, in seconds.
+    /// How long the expression is held, or a `part` tag's drivers, in seconds.
     #[serde(default)]
     pub hold: Option<f64>,
     /// The clip a gesture plays, as the zip names it.
@@ -154,6 +155,7 @@ impl TagTable {
                 tag.showable = match tag.kind.as_str() {
                     "expression" => tag.expression.is_some(),
                     "gesture" | "reaction" => tag.expression.is_some() || has_motion,
+                    "part" => !tag.set.is_empty(),
                     _ => false,
                 };
                 (tag.name.clone(), tag)

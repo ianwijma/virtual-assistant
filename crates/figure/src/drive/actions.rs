@@ -161,8 +161,11 @@ impl Release {
 
 struct ExpressionAction {
     tag: String,
-    expression: String,
+    /// The expression held. `None` for a `part` tag, which only sets drivers.
+    expression: Option<String>,
     weight: f64,
+    /// Seconds before it goes out. A `part` tag without `hold` ends with the reply, as an
+    /// expression does.
     hold: Option<f64>,
     scope: Scope,
     /// A later expression tag takes this one's place.
@@ -354,7 +357,7 @@ impl Actions {
             }
             self.expressions.push(ExpressionAction {
                 tag: tag.name.clone(),
-                expression: expression.clone(),
+                expression: Some(expression.clone()),
                 weight: tag.weight,
                 hold,
                 scope,
@@ -363,6 +366,23 @@ impl Actions {
                 age: 0.0,
                 release: None,
             });
+        } else if tag.kind == "part" {
+            // A part tag only sets drivers for its hold; it ends with the reply when it has none.
+            let hold = tag
+                .hold
+                .or((scope == Scope::Free).then_some(AFTER_ANSWER_HOLD_SECONDS));
+            self.expressions.push(ExpressionAction {
+                tag: tag.name.clone(),
+                expression: None,
+                weight: 1.0,
+                hold,
+                scope,
+                replaceable: false,
+                set: tag.set.clone(),
+                age: 0.0,
+                release: None,
+            });
+            return Fired::Played;
         }
         if motion_seconds.is_some() && late && tag.expression.is_none() {
             Fired::DroppedLate
@@ -435,7 +455,7 @@ impl Actions {
     pub fn expression_tag(&self) -> Option<String> {
         self.expressions
             .iter()
-            .rfind(|action| action.release.is_none())
+            .rfind(|action| action.release.is_none() && action.expression.is_some())
             .map(|action| action.tag.clone())
     }
 
@@ -522,15 +542,14 @@ impl Actions {
             }
         }
         for action in &self.expressions {
+            let Some(expression) = &action.expression else {
+                continue;
+            };
             let weight = (action.weight * action.level()).clamp(0.0, 1.0) as f32;
-            match pose
-                .expressions
-                .iter_mut()
-                .find(|e| e.name == action.expression)
-            {
+            match pose.expressions.iter_mut().find(|e| &e.name == expression) {
                 Some(existing) => existing.weight = existing.weight.max(weight),
                 None => pose.expressions.push(ExpressionWeight {
-                    name: action.expression.clone(),
+                    name: expression.clone(),
                     weight,
                 }),
             }

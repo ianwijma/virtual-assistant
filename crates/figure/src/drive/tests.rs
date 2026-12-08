@@ -195,6 +195,27 @@ fn a_tag_that_sets_a_driver_moves_the_gills() {
 }
 
 #[test]
+fn a_part_tag_sets_its_drivers_for_its_hold_time() {
+    let (with_tag, mut figure) = axolotl_pose_after(Some("flare-gills"), None);
+    let (without_tag, _) = axolotl_pose_after(None, None);
+    assert_ne!(
+        rotation(&with_tag, "gill-top.L.1"),
+        rotation(&without_tag, "gill-top.L.1")
+    );
+    // The hold is 1.5 s from 0.5 s: by 3.0 s it is gone.
+    let later = speak_until(&mut figure, 1.0, 3.0);
+    let (control, _) = {
+        let (_, mut control) = axolotl_pose_after(None, None);
+        let pose = speak_until(&mut control, 1.0, 3.0);
+        (pose, control)
+    };
+    assert_eq!(
+        rotation(&later, "gill-top.L.1"),
+        rotation(&control, "gill-top.L.1")
+    );
+}
+
+#[test]
 fn a_tag_that_needs_a_part_that_is_not_shown_takes_its_fallback() {
     let (_, shown) = axolotl_pose_after(Some("think"), None);
     assert_eq!(shown.status().expression.as_deref(), Some("think"));
