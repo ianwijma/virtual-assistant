@@ -18,7 +18,23 @@ pub struct SetDrivers {
     drivers: Option<Drivers>,
     /// The values the drivers are heading for now.
     current: Option<BTreeMap<String, f64>>,
+    /// The bones each kept driver moves, by driver name.
+    bones_by_driver: BTreeMap<String, BTreeSet<String>>,
+    /// The bones of the drivers the latest playing tag set. Only these are laid over the pose.
+    active_bones: BTreeSet<String>,
     time: f64,
+}
+
+/// Every bone a driver moves, also the further and following ones.
+fn bones_of(driver: &Driver) -> BTreeSet<String> {
+    let mut bones: BTreeSet<String> = driver.bones.iter().cloned().collect();
+    for also in &driver.also {
+        bones.extend(also.bones.iter().cloned());
+    }
+    if let Some(follow) = &driver.follow {
+        bones.extend(follow.bones.iter().cloned());
+    }
+    bones
 }
 
 impl SetDrivers {
@@ -34,11 +50,17 @@ impl SetDrivers {
             .filter(|driver| named.contains(&driver.name))
             .cloned()
             .collect();
+        let bones_by_driver = kept
+            .iter()
+            .map(|driver| (driver.name.clone(), bones_of(driver)))
+            .collect();
         let drivers =
             (!kept.is_empty()).then(|| Drivers::new(kept, node_rotations, SET_FADE_SECONDS, None));
         Self {
             drivers,
             current: None,
+            bones_by_driver,
+            active_bones: BTreeSet::new(),
             time: 0.0,
         }
     }
@@ -51,6 +73,15 @@ impl SetDrivers {
         if self.current.as_ref() != wanted {
             drivers.set_target(wanted);
             self.current = wanted.cloned();
+            // While a tag fades out, its bones stay the active ones until the next tag sets.
+            if let Some(wanted) = wanted {
+                self.active_bones = wanted
+                    .keys()
+                    .filter_map(|name| self.bones_by_driver.get(name))
+                    .flatten()
+                    .cloned()
+                    .collect();
+            }
         }
         self.time += dt;
         drivers.step(dt);
@@ -64,7 +95,12 @@ impl SetDrivers {
         if weight <= 0.0 {
             return;
         }
-        for driven in drivers.poses(self.time) {
+        // Only the bones of the drivers the tag sets; the others keep the runtime's pose.
+        for driven in drivers
+            .poses(self.time)
+            .into_iter()
+            .filter(|driven| self.active_bones.contains(&driven.bone))
+        {
             match pose.bones.iter_mut().find(|bone| bone.bone == driven.bone) {
                 Some(existing) => {
                     let from: Quat = existing.rotation.map(f64::from);

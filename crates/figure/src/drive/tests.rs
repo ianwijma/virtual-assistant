@@ -195,6 +195,24 @@ fn a_tag_that_sets_a_driver_moves_the_gills() {
 }
 
 #[test]
+fn a_tag_leaves_the_drivers_it_does_not_set_alone() {
+    let (with_tag, mut figure) = axolotl_pose_after(Some("sad"), None);
+    let (without_tag, mut control) = axolotl_pose_after(None, None);
+    let later_tag = speak_until(&mut figure, 1.0, 1.4);
+    let later_control = speak_until(&mut control, 1.0, 1.4);
+    let tail = |pose: &Pose| rotation(pose, "tail.1").unwrap();
+    for (tagged, plain) in [(&with_tag, &without_tag), (&later_tag, &later_control)] {
+        for (a, b) in tail(tagged).iter().zip(tail(plain)) {
+            assert!((a - b).abs() < 1e-4, "tail differs: {a} {b}");
+        }
+    }
+    assert_ne!(
+        rotation(&with_tag, "gill-top.L.1"),
+        rotation(&without_tag, "gill-top.L.1")
+    );
+}
+
+#[test]
 fn a_part_tag_sets_its_drivers_for_its_hold_time() {
     let (with_tag, mut figure) = axolotl_pose_after(Some("flare-gills"), None);
     let (without_tag, _) = axolotl_pose_after(None, None);
