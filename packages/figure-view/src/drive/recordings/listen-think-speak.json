@@ -1,0 +1,65 @@
+{
+  "figure": "axolotl",
+  "speech_url": "./speech.ogg",
+  "end_seconds": 14,
+  "events": [
+    { "at_seconds": 0, "voice_state": { "state": "idle" } },
+    { "at_seconds": 1.5, "voice_state": { "state": "listening" } },
+    { "at_seconds": 4.5, "voice_state": { "state": "thinking" } },
+    { "at_seconds": 7, "voice_state": { "state": "speaking" } },
+    {
+      "at_seconds": 7,
+      "tag_event": {
+        "tag": "smile",
+        "moment": {
+          "kind": "in_clause",
+          "clause": 0,
+          "clause_start_sample": 0,
+          "at_ms": 200
+        }
+      }
+    },
+    {
+      "at_seconds": 7,
+      "tag_event": {
+        "tag": "nod",
+        "moment": {
+          "kind": "in_clause",
+          "clause": 0,
+          "clause_start_sample": 0,
+          "at_ms": 1500
+        }
+      }
+    },
+    {
+      "at_seconds": 7,
+      "tag_event": {
+        "tag": "surprised",
+        "moment": {
+          "kind": "in_clause",
+          "clause": 1,
+          "clause_start_sample": 0,
+          "at_ms": 3000
+        }
+      }
+    },
+    {
+      "at_seconds": 7,
+      "tag_event": {
+        "tag": "laugh",
+        "moment": {
+          "kind": "in_clause",
+          "clause": 1,
+          "clause_start_sample": 0,
+          "at_ms": 4200
+        }
+      }
+    },
+    {
+      "at_seconds": 7,
+      "tag_event": { "tag": "wave", "moment": { "kind": "after_answer" } }
+    },
+    { "at_seconds": 7, "speech_start": true },
+    { "at_seconds": 13.3, "voice_state": { "state": "idle" } }
+  ]
+}
