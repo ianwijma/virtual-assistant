@@ -622,4 +622,10 @@ Assumed:
 
 ## Open questions
 
-None at the moment.
+- A character tag that fires after the answer (at the end of the reply)
+  holds an expression. The design says an expression holds until the next
+  expression, a time set in the manifest, or the end of the reply. After
+  the answer the reply has already ended. How long does such an expression
+  show when its tag sets no `hold` time?
+  Suggested answer: 1.5 seconds, then it returns to neutral over the slow
+  time (420 ms). A tag's own `hold` still wins.
