@@ -247,6 +247,13 @@ impl FigureDriver {
         if !is_figure_tag(&tag_event.tag) {
             return;
         }
+        // Tags play only during a reply: one that comes between replies would fire in the next.
+        if !matches!(
+            self.device_state,
+            DeviceState::Thinking | DeviceState::Speaking
+        ) {
+            return;
+        }
         match self.tags.resolve(&tag_event.tag) {
             Some(tag) => self.queue.push(QueuedTag {
                 tag: tag.name.clone(),

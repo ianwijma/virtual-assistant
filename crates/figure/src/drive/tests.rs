@@ -305,6 +305,15 @@ fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
 }
 
 #[test]
+fn a_tag_between_replies_does_not_carry_over() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    figure.add_tag_event(in_clause("smile", 1.0));
+    assert_eq!(figure.status().queued_tags, 0);
+}
+
+#[test]
 fn talking_over_the_reply_drops_the_queued_tags() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));
