@@ -27,6 +27,11 @@ declare module "#heem-figure-wasm" {
     /** A `TagEvent` as JSON. */
     addTagEvent(json: string): void;
     setSpeech(samples: Float32Array, sampleRate: number): void;
+    /**
+     * The sample rate of the stream, which tag moments count in. Call it
+     * after `setSpeech` when the samples were resampled.
+     */
+    setTagSampleRate(sampleRate: number): void;
     clearSpeech(): void;
     /** `audioPosition` in seconds; below 0 means no sound. Returns a Pose as JSON. */
     step(dt: number, audioPosition: number): string;

@@ -90,6 +90,13 @@ impl DriveHandle {
         self.driver.set_speech(samples, sample_rate);
     }
 
+    /// The sample rate of the stream the tag moments are counted in. Call it after `setSpeech`
+    /// when the samples were resampled.
+    #[wasm_bindgen(js_name = setTagSampleRate)]
+    pub fn set_tag_sample_rate(&mut self, sample_rate: f32) {
+        self.driver.set_tag_sample_rate(sample_rate);
+    }
+
     /// Stops following speech.
     #[wasm_bindgen(js_name = clearSpeech)]
     pub fn clear_speech(&mut self) {

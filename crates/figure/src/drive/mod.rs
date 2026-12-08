@@ -305,6 +305,12 @@ impl FigureDriver {
         self.runtime.set_speech(samples, sample_rate);
     }
 
+    /// The sample rate the stream counts tag moments in, when it is not the rate of the samples
+    /// given to `set_speech` (a browser resamples what it decodes). Call it after `set_speech`.
+    pub fn set_tag_sample_rate(&mut self, sample_rate: f32) {
+        self.speech_rate = Some(sample_rate);
+    }
+
     /// Stops following speech.
     pub fn clear_speech(&mut self) {
         self.speech_rate = None;

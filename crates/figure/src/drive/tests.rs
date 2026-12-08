@@ -253,6 +253,28 @@ fn a_tag_that_needs_a_part_that_is_not_shown_takes_its_fallback() {
 }
 
 #[test]
+fn tag_moments_count_in_the_stream_rate_not_the_sample_rate() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    // The browser resampled the speech to 48000 Hz; the stream is at 22050 Hz.
+    figure.set_speech(vec![0.0; 3 * 48_000], 48_000.0);
+    figure.set_tag_sample_rate(RATE);
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::InClause {
+            clause: 1,
+            clause_start_sample: 22_050,
+            at_ms: 0,
+        },
+    });
+    let before = speak_until(&mut figure, 0.0, 0.9);
+    assert!(weight(&before, "smile") < 0.01);
+    let after = speak_until(&mut figure, 0.9, 1.3);
+    assert!(weight(&after, "smile") > 0.9);
+}
+
+#[test]
 fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
     use super::tags::{TagDef, TagTable};
     use std::collections::BTreeSet;
@@ -275,7 +297,10 @@ fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
         &BTreeSet::new(),
         BTreeSet::new(),
     );
-    assert_eq!(table.resolve("laugh").map(|t| t.name.as_str()), Some("smile"));
+    assert_eq!(
+        table.resolve("laugh").map(|t| t.name.as_str()),
+        Some("smile")
+    );
     assert!(table.resolve("wave").is_none());
 }
 

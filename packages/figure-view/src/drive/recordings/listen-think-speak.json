@@ -1,5 +1,6 @@
 {
   "speech_url": "./speech.ogg",
+  "speech_sample_rate": 22050,
   "end_seconds": 14,
   "events": [
     { "at_seconds": 0, "voice_state": { "state": "idle" } },
@@ -37,8 +38,8 @@
         "moment": {
           "kind": "in_clause",
           "clause": 1,
-          "clause_start_sample": 0,
-          "at_ms": 3000
+          "clause_start_sample": 44100,
+          "at_ms": 1000
         }
       }
     },
@@ -49,8 +50,8 @@
         "moment": {
           "kind": "in_clause",
           "clause": 1,
-          "clause_start_sample": 0,
-          "at_ms": 4200
+          "clause_start_sample": 44100,
+          "at_ms": 2200
         }
       }
     },

@@ -21,8 +21,12 @@ export interface DrivePlayer {
   readonly stateNames: string[];
   setVoiceState(voiceState: VoiceState): void;
   addTagEvent(tagEvent: TagEvent): void;
-  /** Play a sound the mouth follows. Resolves when playback has started. */
-  speak(url: string): Promise<void>;
+  /**
+   * Play a sound the mouth follows. Resolves when playback has started.
+   * `streamSampleRate` is the rate of the stream, which tag moments count
+   * in; the browser may decode the sound at another rate.
+   */
+  speak(url: string, streamSampleRate: number): Promise<void>;
   status(): DriveStatus;
   dispose(): void;
 }
@@ -130,7 +134,7 @@ export async function createDrivePlayer(
       if (!disposed) handle.addTagEvent(JSON.stringify(tagEvent));
     },
     status: () => JSON.parse(handle.status()) as DriveStatus,
-    async speak(url) {
+    async speak(url, streamSampleRate) {
       if (disposed) return;
       const request = ++latestSpeech;
       const outdated = () => disposed || request !== latestSpeech;
@@ -144,6 +148,8 @@ export async function createDrivePlayer(
       if (outdated()) return;
       source?.stop();
       handle.setSpeech(mixToMono(decoded), decoded.sampleRate);
+      // The decoded samples are at the context's rate; tag moments are not.
+      handle.setTagSampleRate(streamSampleRate);
       const node = context.createBufferSource();
       node.buffer = decoded;
       node.connect(context.destination);

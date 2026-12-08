@@ -12,6 +12,8 @@ export interface RecordedEvent {
 /** A stream of voice state, tag events and speech, recorded for the test page. */
 export interface Recording {
   speech_url: string;
+  /** The sample rate of the stream, which `clause_start_sample` counts in. */
+  speech_sample_rate: number;
   /** Where the run ends and loops. Default: one second after the last event. */
   end_seconds?: number;
   events: RecordedEvent[];
@@ -21,8 +23,11 @@ export interface Recording {
 export interface StreamTarget {
   setVoiceState(voiceState: VoiceState): void;
   addTagEvent(tagEvent: TagEvent): void;
-  /** Start the speech; resolves when playback has started. */
-  speak(url: string): Promise<void>;
+  /**
+   * Start the speech; resolves when playback has started. `streamSampleRate`
+   * is the rate tag moments count in.
+   */
+  speak(url: string, streamSampleRate: number): Promise<void>;
 }
 
 export interface RecordedStreamPlayer {
@@ -68,9 +73,11 @@ export function createRecordedStreamPlayer(
     if (event.voice_state) target.setVoiceState(event.voice_state);
     if (event.tag_event) target.addTagEvent(event.tag_event);
     if (event.speech_start) {
-      target.speak(recording.speech_url).catch((error) => {
-        console.error("recorded stream: speech failed", error);
-      });
+      target
+        .speak(recording.speech_url, recording.speech_sample_rate)
+        .catch((error) => {
+          console.error("recorded stream: speech failed", error);
+        });
     }
   };
 
