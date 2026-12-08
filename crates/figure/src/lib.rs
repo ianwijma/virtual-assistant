@@ -1,6 +1,7 @@
 //! The figure framework: loads, poses and moves the character.
 
 pub mod clip;
+pub mod drive;
 pub mod drivers;
 pub mod error;
 pub mod glb;
