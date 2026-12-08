@@ -174,23 +174,27 @@ impl TagTable {
         tag.showable && tag.needs.iter().all(|part| self.shown_parts.contains(part))
     }
 
-    /// The tag to play for `name`: the tag itself, or its fallback, or the fixed table's.
-    /// `None` when nothing can be shown.
+    /// The tag to play for `name`: the tag itself, or its own fallback, or the fixed table's.
+    /// The fixed table is tried at every step of the chain. `None` when nothing can be shown.
     pub fn resolve(&self, name: &str) -> Option<&TagDef> {
-        let mut current = name.to_string();
-        for _ in 0..MAX_FALLBACK_STEPS {
-            if let Some(tag) = self.tags.get(&current) {
-                if self.can_show(tag) {
-                    return Some(tag);
-                }
-                if let Some(fallback) = &tag.fallback {
-                    current = fallback.clone();
-                    continue;
-                }
-            }
-            let (_, next) = FALLBACK_TABLE.iter().find(|(from, _)| *from == current)?;
-            current = (*next).to_string();
+        self.resolve_step(name, &mut Vec::new())
+    }
+
+    fn resolve_step<'a>(&'a self, name: &str, visited: &mut Vec<String>) -> Option<&'a TagDef> {
+        if visited.len() >= MAX_FALLBACK_STEPS || visited.iter().any(|seen| seen == name) {
+            return None;
         }
-        None
+        visited.push(name.to_string());
+        let tag = self.tags.get(name);
+        if let Some(tag) = tag.filter(|tag| self.can_show(tag)) {
+            return Some(tag);
+        }
+        if let Some(fallback) = tag.and_then(|tag| tag.fallback.as_deref())
+            && let Some(found) = self.resolve_step(fallback, visited)
+        {
+            return Some(found);
+        }
+        let (_, next) = FALLBACK_TABLE.iter().find(|(from, _)| *from == name)?;
+        self.resolve_step(next, visited)
     }
 }

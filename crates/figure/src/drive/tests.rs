@@ -242,6 +242,33 @@ fn a_tag_that_needs_a_part_that_is_not_shown_takes_its_fallback() {
 }
 
 #[test]
+fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
+    use super::tags::{TagDef, TagTable};
+    use std::collections::BTreeSet;
+
+    let tag = |name: &str, needs: &[&str]| TagDef {
+        name: name.to_string(),
+        kind: "expression".to_string(),
+        expression: Some(name.to_string()),
+        weight: 1.0,
+        hold: None,
+        clip: None,
+        computed: None,
+        fallback: None,
+        set: Default::default(),
+        needs: needs.iter().map(|part| part.to_string()).collect(),
+        showable: false,
+    };
+    let table = TagTable::new(
+        vec![tag("laugh", &["arms"]), tag("smile", &[])],
+        &BTreeSet::new(),
+        BTreeSet::new(),
+    );
+    assert_eq!(table.resolve("laugh").map(|t| t.name.as_str()), Some("smile"));
+    assert!(table.resolve("wave").is_none());
+}
+
+#[test]
 fn talking_over_the_reply_drops_the_queued_tags() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));
