@@ -167,6 +167,8 @@ struct ExpressionAction {
     scope: Scope,
     /// A later expression tag takes this one's place.
     replaceable: bool,
+    /// Driver values the tag sets while it plays.
+    set: BTreeMap<String, f64>,
     age: f64,
     release: Option<Release>,
 }
@@ -203,6 +205,8 @@ struct GestureAction {
     tag: String,
     clip: String,
     duration: f64,
+    /// Driver values the tag sets while it plays.
+    set: BTreeMap<String, f64>,
     age: f64,
     release: Option<Release>,
 }
@@ -220,6 +224,8 @@ impl GestureAction {
 struct ComputedAction {
     tag: String,
     kind: ComputedKind,
+    /// Driver values the tag sets while it plays.
+    set: BTreeMap<String, f64>,
     age: f64,
     release: Option<Release>,
 }
@@ -317,6 +323,7 @@ impl Actions {
                     tag: tag.name.clone(),
                     clip: path.clone(),
                     duration: seconds,
+                    set: tag.set.clone(),
                     age: 0.0,
                     release: None,
                 });
@@ -325,6 +332,7 @@ impl Actions {
                 self.computed.push(ComputedAction {
                     tag: tag.name.clone(),
                     kind,
+                    set: tag.set.clone(),
                     age: 0.0,
                     release: None,
                 });
@@ -351,6 +359,7 @@ impl Actions {
                 hold,
                 scope,
                 replaceable,
+                set: tag.set.clone(),
                 age: 0.0,
                 release: None,
             });
@@ -442,6 +451,25 @@ impl Actions {
                     .rfind(|action| action.release.is_none())
                     .map(|action| action.tag.clone())
             })
+    }
+
+    /// The driver values a playing tag sets, and how strongly: the weight of its expression or
+    /// gesture. With several, the strongest wins; a later one wins a tie. `None` when no
+    /// playing tag sets a driver.
+    pub fn driver_set(&self) -> Option<(&BTreeMap<String, f64>, f64)> {
+        let expressions = self
+            .expressions
+            .iter()
+            .map(|a| (&a.set, (a.weight * a.level()).clamp(0.0, 1.0)));
+        let gestures = self.gestures.iter().map(|a| (&a.set, a.level()));
+        let computed = self.computed.iter().map(|a| (&a.set, a.level()));
+        let mut best: Option<(&BTreeMap<String, f64>, f64)> = None;
+        for (set, weight) in expressions.chain(gestures).chain(computed) {
+            if !set.is_empty() && best.is_none_or(|(_, strongest)| weight >= strongest) {
+                best = Some((set, weight));
+            }
+        }
+        best
     }
 
     /// How far the eyes are pushed off the gaze point by an eye roll.

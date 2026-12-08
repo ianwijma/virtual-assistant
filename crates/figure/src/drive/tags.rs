@@ -47,6 +47,12 @@ pub struct TagDef {
     /// The tag to use when this one cannot be shown.
     #[serde(default)]
     pub fallback: Option<String>,
+    /// Driver values the tag sets while it plays, by driver name.
+    #[serde(default)]
+    pub set: BTreeMap<String, f64>,
+    /// The parts of the figure the tag needs to be shown, such as `arms`.
+    #[serde(default)]
+    pub needs: Vec<String>,
     /// Whether the figure can show the tag at all. Set after the clips are loaded.
     #[serde(skip)]
     pub showable: bool,
@@ -61,6 +67,8 @@ struct ClipSettings {
 #[derive(Debug, Default, Deserialize)]
 struct ManifestTagFile {
     #[serde(default)]
+    parts: Vec<String>,
+    #[serde(default)]
     tag: Vec<TagDef>,
     #[serde(default)]
     clips: BTreeMap<String, ClipSettings>,
@@ -69,6 +77,8 @@ struct ManifestTagFile {
 /// The tags and clip channels read from a manifest, before the clips are loaded.
 #[derive(Debug, Default)]
 pub struct ParsedTags {
+    /// The figure's top-level `parts` list: the parts it has.
+    pub parts: Vec<String>,
     /// The `[[tag]]` entries.
     pub tags: Vec<TagDef>,
     /// Clip name (the file stem) to its channels. Absent or empty means every bone.
@@ -86,6 +96,7 @@ impl ParsedTags {
         let file: ManifestTagFile =
             toml::from_str(&text).map_err(|error| FigureError::Manifest(error.to_string()))?;
         Ok(Self {
+            parts: file.parts,
             tags: file.tag,
             clip_channels: file
                 .clips
@@ -117,11 +128,17 @@ pub fn is_figure_tag(name: &str) -> bool {
 /// The tags a figure has, by name.
 pub struct TagTable {
     tags: BTreeMap<String, TagDef>,
+    shown_parts: BTreeSet<String>,
 }
 
 impl TagTable {
-    /// Builds the table. `loaded_clips` holds the clip paths that were found in the package.
-    pub fn new(parsed: Vec<TagDef>, loaded_clips: &BTreeSet<String>) -> Self {
+    /// Builds the table. `loaded_clips` holds the clip paths that were found in the package;
+    /// `shown_parts` the parts the device shows.
+    pub fn new(
+        parsed: Vec<TagDef>,
+        loaded_clips: &BTreeSet<String>,
+        shown_parts: BTreeSet<String>,
+    ) -> Self {
         let tags = parsed
             .into_iter()
             .map(|mut tag| {
@@ -142,7 +159,17 @@ impl TagTable {
                 (tag.name.clone(), tag)
             })
             .collect();
-        Self { tags }
+        Self { tags, shown_parts }
+    }
+
+    /// Sets the parts the device shows. A tag that needs another part cannot be shown.
+    pub fn set_shown_parts(&mut self, shown_parts: BTreeSet<String>) {
+        self.shown_parts = shown_parts;
+    }
+
+    /// Whether the tag can be shown: the figure can play it and every part it needs is shown.
+    fn can_show(&self, tag: &TagDef) -> bool {
+        tag.showable && tag.needs.iter().all(|part| self.shown_parts.contains(part))
     }
 
     /// The tag to play for `name`: the tag itself, or its fallback, or the fixed table's.
@@ -151,7 +178,7 @@ impl TagTable {
         let mut current = name.to_string();
         for _ in 0..MAX_FALLBACK_STEPS {
             if let Some(tag) = self.tags.get(&current) {
-                if tag.showable {
+                if self.can_show(tag) {
                     return Some(tag);
                 }
                 if let Some(fallback) = &tag.fallback {

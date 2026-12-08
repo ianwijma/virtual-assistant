@@ -4,7 +4,8 @@ use heem_protocol::character::{TagEvent, TagMoment};
 use heem_protocol::figure::Pose;
 use heem_protocol::voice::{DeviceState, VoiceState};
 
-use super::FigureDriver;
+use super::{FigureDriver, FigureReference};
+use crate::error::FigureError;
 use crate::package::fixtures::{MANIFEST, axolotl_zip};
 use crate::package::{FigurePackage, MANIFEST_FILE, write_zip};
 
@@ -135,6 +136,70 @@ fn a_tag_fires_in_its_clause_and_ends_with_the_reply() {
         "smile is {}",
         weight(&pose, "smile")
     );
+}
+
+const AXOLOTL_ZIP: &[u8] = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
+const BEE_ZIP: &[u8] = include_bytes!("../../../../figures/bee/package/bee.zip");
+
+fn reference(id: &str, options: &[(&str, &str)]) -> FigureReference {
+    FigureReference {
+        id: id.to_string(),
+        version: "0".to_string(),
+        hash: "fake-hash".to_string(),
+        options: options
+            .iter()
+            .map(|(name, choice)| (name.to_string(), choice.to_string()))
+            .collect(),
+    }
+}
+
+#[test]
+fn the_character_record_picks_the_choices_and_the_figure() {
+    let default = FigureDriver::for_character(BEE_ZIP, &reference("bee", &[]), 1).unwrap();
+    let chosen =
+        FigureDriver::for_character(BEE_ZIP, &reference("bee", &[("kind", "honey")]), 1).unwrap();
+    assert_ne!(default.hidden_parts(), chosen.hidden_parts());
+    let wrong = FigureDriver::for_character(BEE_ZIP, &reference("axolotl", &[]), 1);
+    assert!(matches!(wrong, Err(FigureError::Manifest(_))));
+}
+
+/// Speaks `tag` at 0.5 s with the real axolotl and returns the pose at 1.0 s.
+fn axolotl_pose_after(tag: Option<&str>, shown_parts: Option<Vec<String>>) -> (Pose, FigureDriver) {
+    let mut figure = FigureDriver::from_zip(AXOLOTL_ZIP, 3).unwrap();
+    if let Some(parts) = shown_parts {
+        figure.set_shown_parts(parts);
+    }
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    if let Some(tag) = tag {
+        figure.add_tag_event(in_clause(tag, 0.5));
+    }
+    let pose = speak_until(&mut figure, 0.0, 1.0);
+    (pose, figure)
+}
+
+fn rotation(pose: &Pose, bone: &str) -> Option<[f32; 4]> {
+    pose.bones
+        .iter()
+        .find(|b| b.bone == bone)
+        .map(|b| b.rotation)
+}
+
+#[test]
+fn a_tag_that_sets_a_driver_moves_the_gills() {
+    let (with_tag, _) = axolotl_pose_after(Some("surprised"), None);
+    let (without_tag, _) = axolotl_pose_after(None, None);
+    let flared = rotation(&with_tag, "gill-top.L.1").unwrap();
+    let resting = rotation(&without_tag, "gill-top.L.1").unwrap();
+    assert_ne!(flared, resting);
+}
+
+#[test]
+fn a_tag_that_needs_a_part_that_is_not_shown_takes_its_fallback() {
+    let (_, shown) = axolotl_pose_after(Some("think"), None);
+    assert_eq!(shown.status().expression.as_deref(), Some("think"));
+    let (_, head_only) = axolotl_pose_after(Some("think"), Some(Vec::new()));
+    assert_eq!(head_only.status().expression.as_deref(), Some("smile"));
 }
 
 #[test]

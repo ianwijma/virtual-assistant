@@ -2,7 +2,9 @@
 //! the pose comes out.
 
 mod actions;
+mod character;
 mod gaze;
+mod set_drivers;
 mod tags;
 #[cfg(test)]
 mod tests;
@@ -20,7 +22,10 @@ use actions::{
     Actions, EXPRESSION_OUT_SECONDS, Fired, Gesture, INTERRUPT_SECONDS, Scope, load_gestures,
 };
 use gaze::Gaze;
+use set_drivers::SetDrivers;
 use tags::{ParsedTags, TagTable, is_figure_tag};
+
+pub use character::{CharacterRecord, FigureReference};
 
 use crate::error::FigureError;
 use crate::model::ModelRest;
@@ -61,6 +66,7 @@ pub struct FigureDriver {
     tags: TagTable,
     gestures: BTreeMap<String, Gesture>,
     actions: Actions,
+    set_drivers: SetDrivers,
     gaze: Gaze,
     figure_state: String,
     device_state: DeviceState,
@@ -77,16 +83,58 @@ fn remember_dropped(dropped_tags: &mut Vec<String>, tag: &str) {
 }
 
 impl FigureDriver {
-    /// Opens a package: the runtime, the tags and the gesture clips.
+    /// Opens a package with every option on its first choice: the runtime, the tags and the
+    /// gesture clips.
     pub fn from_zip(package_bytes: &[u8], seed: u64) -> Result<Self, FigureError> {
         let package = FigurePackage::from_zip(package_bytes)?;
+        Self::build(package_bytes, package, seed)
+    }
+
+    /// Opens the package of an assistant's figure and applies the person's choices. The
+    /// package must be the figure the record names. The record's version and hash are carried
+    /// but not checked: the hash check needs the device's figure store, a later package.
+    /// An option or choice the package lacks is ignored, so the first choice stays.
+    pub fn for_character(
+        package_bytes: &[u8],
+        figure: &FigureReference,
+        seed: u64,
+    ) -> Result<Self, FigureError> {
+        let mut package = FigurePackage::from_zip(package_bytes)?;
+        if package.manifest.id != figure.id {
+            return Err(FigureError::Manifest(format!(
+                "the package is the figure \"{}\", but the assistant has \"{}\"",
+                package.manifest.id, figure.id
+            )));
+        }
+        for option in &mut package.manifest.options {
+            let chosen = figure.options.get(&option.name).and_then(|name| {
+                option
+                    .choices
+                    .iter()
+                    .position(|choice| choice.name == *name)
+            });
+            if let Some(index) = chosen {
+                let choice = option.choices.remove(index);
+                option.choices.insert(0, choice);
+            }
+        }
+        Self::build(package_bytes, package, seed)
+    }
+
+    fn build(package_bytes: &[u8], package: FigurePackage, seed: u64) -> Result<Self, FigureError> {
         let rest = ModelRest::from_vrm(&package.manifest.model, &package.model)?;
         let hips_rest_y = rest.hips_position[1];
         let model = package.model.clone();
         let parsed = ParsedTags::from_zip(package_bytes)?;
         let gestures = load_gestures(package_bytes, &parsed, hips_rest_y)?;
         let loaded_clips: BTreeSet<String> = gestures.keys().cloned().collect();
-        let tags = TagTable::new(parsed.tags, &loaded_clips);
+        let set_drivers = SetDrivers::new(
+            &package.manifest.drivers,
+            &parsed.tags,
+            rest.node_rotations.clone(),
+        );
+        let shown_parts: BTreeSet<String> = parsed.parts.iter().cloned().collect();
+        let tags = TagTable::new(parsed.tags, &loaded_clips, shown_parts);
         let runtime = FigureRuntime::new(package, seed)?;
         let state_names = runtime.state_names();
         let mut gaze = Gaze::new(hips_rest_y);
@@ -99,6 +147,7 @@ impl FigureDriver {
             tags,
             gestures,
             actions: Actions::default(),
+            set_drivers,
             gaze,
             device_state: DeviceState::Idle,
             queue: Vec::new(),
@@ -120,6 +169,12 @@ impl FigureDriver {
     /// The names of the states the figure has.
     pub fn state_names(&self) -> Vec<String> {
         self.state_names.clone()
+    }
+
+    /// Sets the parts of the figure the device shows, such as `arms`. A tag that needs a part
+    /// that is not shown cannot be shown, and takes its fallback.
+    pub fn set_shown_parts(&mut self, parts: Vec<String>) {
+        self.tags.set_shown_parts(parts.into_iter().collect());
     }
 
     /// The figure state for a voice state. Muted wins over winding down, and both win over the
@@ -263,6 +318,11 @@ impl FigureDriver {
         self.actions.advance(seconds);
         let mut pose = self.runtime.step(dt, audio_position);
         self.actions.overlay(&mut pose, &self.gestures);
+        let driver_set = self.actions.driver_set();
+        self.set_drivers
+            .advance(seconds, driver_set.map(|(set, _)| set));
+        self.set_drivers
+            .overlay(&mut pose, driver_set.map_or(0.0, |(_, weight)| weight));
         self.gaze.advance(seconds);
         let gaze = self.gaze.value();
         let roll = self.actions.eye_roll_offset();

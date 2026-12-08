@@ -4,7 +4,7 @@ use heem_protocol::character::TagEvent;
 use heem_protocol::voice::VoiceState;
 use wasm_bindgen::prelude::*;
 
-use super::FigureDriver;
+use super::{FigureDriver, FigureReference};
 use crate::error::FigureError;
 
 fn to_js(error: FigureError) -> JsError {
@@ -28,6 +28,26 @@ impl DriveHandle {
     pub fn new(package_bytes: &[u8], seed: f64) -> Result<DriveHandle, JsError> {
         let driver = FigureDriver::from_zip(package_bytes, seed as u64).map_err(to_js)?;
         Ok(DriveHandle { driver })
+    }
+
+    /// Opens the package of an assistant's figure. `figure_json` is the figure reference of
+    /// the assistant's character record. Throws when the package is another figure.
+    #[wasm_bindgen(js_name = forCharacter)]
+    pub fn for_character(
+        package_bytes: &[u8],
+        figure_json: &str,
+        seed: f64,
+    ) -> Result<DriveHandle, JsError> {
+        let figure: FigureReference = serde_json::from_str(figure_json).map_err(json_error)?;
+        let driver =
+            FigureDriver::for_character(package_bytes, &figure, seed as u64).map_err(to_js)?;
+        Ok(DriveHandle { driver })
+    }
+
+    /// Sets the parts of the figure the device shows, such as `arms`.
+    #[wasm_bindgen(js_name = setShownParts)]
+    pub fn set_shown_parts(&mut self, parts: Vec<String>) {
+        self.driver.set_shown_parts(parts);
     }
 
     /// The bytes of the `.vrm` model.
