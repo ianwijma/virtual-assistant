@@ -1,0 +1,145 @@
+//! Settings: the scopes a value is kept at, the key of its record, and which value wins.
+//!
+//! Pure logic: no input or output. The server stores the values and carries
+//! each change as a `setting.changed` event.
+
+use heem_protocol::ids::{DeviceId, PersonId};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// The kind of event that carries a changed setting.
+pub const SETTING_CHANGED: &str = "setting.changed";
+
+/// Guests are refused where the household or the device does not allow them.
+pub const GUESTS_ALLOWED: &str = "guests_allowed";
+
+/// The main action of a notification: a device's value wins over the person's.
+pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
+
+/// The three scopes a setting can be kept at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingScope {
+    /// A value for every device of the household.
+    Household,
+    /// A value that follows one person.
+    Person,
+    /// A value for one device.
+    Device,
+}
+
+/// Whose value it is: the scope and, below the household, who.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingOwner {
+    /// The household.
+    Household,
+    /// One person.
+    Person(PersonId),
+    /// One device.
+    Device(DeviceId),
+}
+
+impl SettingOwner {
+    /// The scope of this owner.
+    pub fn scope(&self) -> SettingScope {
+        match self {
+            SettingOwner::Household => SettingScope::Household,
+            SettingOwner::Person(_) => SettingScope::Person,
+            SettingOwner::Device(_) => SettingScope::Device,
+        }
+    }
+}
+
+/// The key of the event-log record of one setting value.
+pub fn record_key(owner: &SettingOwner, setting_key: &str) -> String {
+    match owner {
+        SettingOwner::Household => format!("setting/household/{setting_key}"),
+        SettingOwner::Person(person) => format!("setting/person/{}/{setting_key}", person.0),
+        SettingOwner::Device(device) => format!("setting/device/{}/{setting_key}", device.0),
+    }
+}
+
+/// The data of a `setting.changed` event. An undo writes the same.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SettingChanged {
+    /// Whose value changed.
+    pub owner: SettingOwner,
+    /// Which setting.
+    pub setting_key: String,
+    /// The new value.
+    pub value: Value,
+}
+
+/// The value that applies, from what is kept at each scope.
+///
+/// The most specific wins: person, then device, then household. Two keys
+/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`].
+pub fn resolve(
+    setting_key: &str,
+    household: Option<&Value>,
+    device: Option<&Value>,
+    person: Option<&Value>,
+) -> Option<Value> {
+    match setting_key {
+        GUESTS_ALLOWED => {
+            let set = [household, device];
+            if set.iter().flatten().any(|v| **v == Value::Bool(false)) {
+                Some(Value::Bool(false))
+            } else if set.iter().flatten().next().is_some() {
+                Some(Value::Bool(true))
+            } else {
+                None
+            }
+        }
+        NOTIFICATION_MAIN_ACTION => device.or(person).or(household).cloned(),
+        _ => person.or(device).or(household).cloned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn the_most_specific_value_wins() {
+        let (h, d, p) = (json!("h"), json!("d"), json!("p"));
+        assert_eq!(resolve("accent", Some(&h), Some(&d), Some(&p)), Some(p));
+        assert_eq!(resolve("accent", Some(&h), Some(&d), None), Some(d));
+        assert_eq!(resolve("accent", Some(&h), None, None), Some(h));
+        assert_eq!(resolve("accent", None, None, None), None);
+    }
+
+    #[test]
+    fn guests_are_refused_where_household_or_device_says_no() {
+        let (yes, no) = (json!(true), json!(false));
+        assert_eq!(
+            resolve(GUESTS_ALLOWED, Some(&no), Some(&yes), None),
+            Some(no.clone())
+        );
+        assert_eq!(
+            resolve(GUESTS_ALLOWED, Some(&yes), Some(&no), None),
+            Some(no)
+        );
+        assert_eq!(
+            resolve(GUESTS_ALLOWED, Some(&yes), None, None),
+            Some(yes.clone())
+        );
+        assert_eq!(resolve(GUESTS_ALLOWED, None, None, None), None);
+    }
+
+    #[test]
+    fn a_device_value_wins_over_the_person_for_the_main_action() {
+        let (open, ack) = (json!("open"), json!("acknowledge"));
+        assert_eq!(
+            resolve(NOTIFICATION_MAIN_ACTION, None, Some(&ack), Some(&open)),
+            Some(ack)
+        );
+        assert_eq!(
+            resolve(NOTIFICATION_MAIN_ACTION, None, None, Some(&open)),
+            Some(open)
+        );
+    }
+}

@@ -7,4 +7,5 @@ pub mod character;
 pub mod fakes;
 pub mod notifications;
 pub mod ports;
+pub mod settings;
 pub mod sync;
