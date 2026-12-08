@@ -11,8 +11,6 @@ export interface RecordedEvent {
 
 /** A stream of voice state, tag events and speech, recorded for the test page. */
 export interface Recording {
-  /** The figure package to load, for example `axolotl`. */
-  figure: string;
   speech_url: string;
   /** Where the run ends and loops. Default: one second after the last event. */
   end_seconds?: number;

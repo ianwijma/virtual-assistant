@@ -7,6 +7,17 @@ declare module "#heem-figure-wasm" {
   /** One figure driven by the server's voice state, tags and speech. */
   export class DriveHandle {
     constructor(packageBytes: Uint8Array, seed: number);
+    /**
+     * The figure of an assistant's character record. `figureJson` is a
+     * `FigureReference` as JSON. Throws when the package is another figure.
+     */
+    static forCharacter(
+      packageBytes: Uint8Array,
+      figureJson: string,
+      seed: number,
+    ): DriveHandle;
+    /** The parts of the figure the device shows, such as `arms`. */
+    setShownParts(parts: string[]): void;
     modelBytes(): Uint8Array;
     /** The optional meshes to hide: those the chosen choices do not show. */
     hiddenParts(): string[];

@@ -1,6 +1,7 @@
 import type { Pose, TagEvent, VoiceState } from "@heem/bridge";
 import init, { DriveHandle } from "#heem-figure-wasm";
 import { FigureView, type FigureViewOptions } from "../figure-view";
+import type { FigureReference } from "./fake-character-store";
 
 /** The figure is drawn at most this often. */
 const MAX_FRAMES_PER_SECOND = 30;
@@ -46,6 +47,7 @@ function mixToMono(buffer: AudioBuffer): Float32Array<ArrayBuffer> {
 export async function createDrivePlayer(
   canvas: HTMLCanvasElement,
   packageUrl: string,
+  figure: FigureReference,
   options?: FigureViewOptions,
 ): Promise<DrivePlayer> {
   await init();
@@ -54,8 +56,9 @@ export async function createDrivePlayer(
     throw new Error(`figure package ${packageUrl}: HTTP ${response.status}`);
   }
   const packageBytes = new Uint8Array(await response.arrayBuffer());
-  const handle = new DriveHandle(
+  const handle = DriveHandle.forCharacter(
     packageBytes,
+    JSON.stringify(figure),
     Math.floor(Math.random() * 2 ** 32),
   );
   const view = new FigureView(canvas, options);

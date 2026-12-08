@@ -1,4 +1,8 @@
 import { createDrivePlayer } from "../drive-player";
+import {
+  DEFAULT_ASSISTANT_NAME,
+  fakeCharacterRecord,
+} from "../fake-character-store";
 import { createRecordedStreamPlayer, type Recording } from "../recorded-stream";
 import recordingJson from "../recordings/listen-think-speak.json";
 
@@ -14,10 +18,21 @@ const playButton = element<HTMLButtonElement>("play");
 
 async function start() {
   const params = new URLSearchParams(location.search);
-  // `?figure=bee` loads `bee.zip`; the recording's figure is the default.
+  // `?assistant=<name>` picks the assistant's character record from the fake
+  // store; the figure and its choices come from the record.
   const recording = recordingJson as Recording;
-  const figureId = params.get("figure") ?? recording.figure;
-  const player = await createDrivePlayer(canvas, `./${figureId}.zip`);
+  const assistantName = params.get("assistant") ?? DEFAULT_ASSISTANT_NAME;
+  const record = fakeCharacterRecord(assistantName);
+  if (!record) {
+    statusLine.textContent = `assistant ${assistantName} | no such assistant in the fake store`;
+    return;
+  }
+  const figure = record.figure;
+  if (!figure) {
+    statusLine.textContent = `assistant ${assistantName} | no figure: a sound wave is shown (not in this package)`;
+    return;
+  }
+  const player = await createDrivePlayer(canvas, `./${figure.id}.zip`, figure);
   const stream = createRecordedStreamPlayer(recording, player);
 
   let started = false;
@@ -30,12 +45,14 @@ async function start() {
   playButton.disabled = false;
 
   setInterval(() => {
+    const who = `assistant ${assistantName} | figure ${figure.id}`;
     if (!started) {
-      statusLine.textContent = "ready";
+      statusLine.textContent = `${who} | ready`;
       return;
     }
     const status = player.status();
     statusLine.textContent = [
+      who,
       `t ${stream.elapsedSeconds().toFixed(1)} s`,
       `state ${status.figure_state}`,
       `expression ${status.expression ?? "-"}`,
