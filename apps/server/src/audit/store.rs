@@ -108,6 +108,17 @@ impl SqliteAuditLog {
         })
     }
 
+    /// Whether a later entry undid this one. That entry is the record of it.
+    pub fn is_undone(&self, id: i64) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM setting_changes WHERE undoes_setting_change_id = ?1)",
+                params![id],
+                |row| row.get(0),
+            )
+        })
+    }
+
     /// The entries that match the filter, newest first.
     pub fn list(&self, filter: &AuditFilter) -> Result<Vec<SettingChangeEntry>, PortError> {
         self.db.with(|connection| {

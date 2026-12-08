@@ -11,7 +11,7 @@ use heem_protocol::ids::{ChangeId, DeviceId, LogId, PersonId, Seq, Timestamp, Ve
 use heem_protocol::sync::{Events, Follow, LogPosition};
 use serde_json::{Value, json};
 
-use super::{DeviceAccessOwners, SettingWrite, SettingsService};
+use super::{DeviceAccessOwners, SettingWrite, SettingsService, UndoError};
 use crate::audit::AuditFilter;
 use crate::db::Database;
 use crate::db::devices::{DeviceAccess, MemoryDevices};
@@ -137,6 +137,13 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .unwrap();
         assert_eq!(ember.0, json!("ember"));
 
+        // A write from a client that saw no value is refused when one exists.
+        let blind = service
+            .save(&actor, vec![write("c6", "accent", json!("moss"), None)])
+            .await
+            .unwrap();
+        assert_eq!(blind.refused.len(), 1);
+
         // 4. Undo the tide -> ember entry from the audit log.
         let entries = service
             .audit()
@@ -166,6 +173,11 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .unwrap()
             .unwrap();
         assert_eq!(undo_entry.undoes, Some(ember_entry.setting_change_id));
+        // The same entry cannot be undone twice.
+        assert!(matches!(
+            service.undo(&actor, ember_entry.setting_change_id).await,
+            Err(UndoError::NotUndoable(_))
+        ));
 
         let new = session.new_events().await.unwrap();
         receive(&client, &mut session, new).await;

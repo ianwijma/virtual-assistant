@@ -150,18 +150,23 @@ impl SettingsService {
     }
 
     /// The log a value goes to, when the actor may change it.
-    // later: the comfort settings of a household device are open to anyone at the tablet.
+    // later: the comfort settings of a household device are open to anyone at the tablet,
+    // and its glance bar lists to any recognised household member. The keys are not named
+    // in the design yet, so only the admin rule below exists.
     fn log_if_allowed(&self, actor: &Actor, owner: &SettingOwner) -> Option<LogId> {
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
             SettingOwner::Person(person) => {
                 (actor.person.as_ref() == Some(person)).then(|| LogId::Person(person.clone()))
             }
-            SettingOwner::Device(device) => {
-                let log = self.device_owners.log_of(device)?;
-                let owns = matches!(&log, LogId::Person(p) if actor.person.as_ref() == Some(p));
-                (Self::is_admin(actor) || owns).then_some(log)
-            }
+            SettingOwner::Device(device) => match self.device_owners.log_of(device)? {
+                // A personal device: only the person it belongs to.
+                LogId::Person(person) => {
+                    (actor.person.as_ref() == Some(&person)).then_some(LogId::Person(person))
+                }
+                // A household device: an admin.
+                log => Self::is_admin(actor).then_some(log),
+            },
         }
     }
 
@@ -186,7 +191,8 @@ impl SettingsService {
                 change: Some(write.change.clone()),
                 kind: SETTING_CHANGED.to_owned(),
                 record_key: Some(record_key(&write.owner, &write.setting_key)),
-                based_on: write.based_on,
+                // A client that saw no value is based on version 0: refused when one exists.
+                based_on: write.based_on.or(Some(Version(0))),
                 by: actor.person.clone(),
                 data: serde_json::to_value(&data)
                     .map_err(|error| PortError::other(format!("setting data: {error}")))?,
@@ -260,14 +266,13 @@ impl SettingsService {
         let Some(earlier) = entry.old_value.clone() else {
             return Err(UndoError::NotUndoable("no earlier value".to_owned()));
         };
-        let log = match &entry.owner {
-            SettingOwner::Household => LogId::Household,
-            SettingOwner::Person(person) => LogId::Person(person.clone()),
-            SettingOwner::Device(device) => self
-                .device_owners
-                .log_of(device)
-                .ok_or_else(|| PortError::not_found("the device is not known"))?,
+        // The actor must also be allowed to change the setting now.
+        let Some(log) = self.log_if_allowed(actor, &entry.owner) else {
+            return Err(UndoError::Denied);
         };
+        if self.audit.is_undone(setting_change_id)? {
+            return Err(UndoError::NotUndoable("it was undone already".to_owned()));
+        }
         let current = self.values.value(&entry.owner, &entry.setting_key)?;
         let change = ChangeId(new_id());
         let data = SettingChanged {
