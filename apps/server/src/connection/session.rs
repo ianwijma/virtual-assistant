@@ -5,6 +5,7 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Decision, Owner, Risk};
+use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
 use heem_protocol::devices::{
@@ -12,7 +13,7 @@ use heem_protocol::devices::{
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
 };
 use heem_protocol::health::{Ping, Pong};
-use heem_protocol::ids::{DeviceId, LogId, PersonId};
+use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
@@ -28,7 +29,7 @@ use heem_protocol::signin::{
     CodeSent, DeviceKind, Granted, Refused, RefusedReason, Register, SignInAccepted, SignInCode,
     SignInEmail, SignInInvite, WaitingForApproval,
 };
-use heem_protocol::sync::{Follow, Push, ReadTo};
+use heem_protocol::sync::{Accepted, Follow, Push, ReadTo, RefusedChange};
 use heem_protocol::voice::Typed;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
 use tokio::sync::OwnedMutexGuard;
@@ -42,6 +43,7 @@ use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
 use crate::pairing::WaitingRequest;
 use crate::pairing::codes::VALID_MS;
+use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, make_default_assistant};
 
 /// How many wrong invite codes one connection may try.
@@ -1375,7 +1377,51 @@ impl Session {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
             };
-            sync.on_push(push).await?
+            // Setting changes go to the settings service, which keeps the values
+            // and the audit log. Everything else goes straight into the log.
+            let (settings, others): (Vec<_>, Vec<_>) = push
+                .changes
+                .into_iter()
+                .partition(|change| change.kind == SETTING_CHANGED);
+            let mut result = sync.on_push(Push { changes: others }).await?;
+            let mut writes = Vec::new();
+            for change in settings {
+                let refused = RefusedChange {
+                    change: change.change.clone(),
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                };
+                match serde_json::from_value::<SettingChanged>(change.data) {
+                    Ok(data) => writes.push(SettingWrite {
+                        change: change.change,
+                        owner: data.owner,
+                        setting_key: data.setting_key,
+                        value: data.value,
+                        based_on: change.based_on,
+                    }),
+                    Err(_) => result.refused.push(refused),
+                }
+            }
+            let outcome = self.state.settings.save(&actor, writes).await?;
+            for (change, seq) in outcome.applied {
+                result.accepted.push(Accepted { change, seq });
+            }
+            for stale in outcome.refused {
+                result.refused.push(RefusedChange {
+                    change: stale.change,
+                    current: stale.current.unwrap_or(serde_json::Value::Null),
+                    version: stale.version,
+                });
+            }
+            // A write the actor may not make is refused like an unwritable log.
+            for change in outcome.denied {
+                result.refused.push(RefusedChange {
+                    change,
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                });
+            }
+            result
         };
         self.reply(re, &result);
         self.send_new_events().await?;

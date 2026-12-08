@@ -16,6 +16,7 @@ use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::identity::{Identity, Permissions, SystemClock};
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
+use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::vault::Vault;
 
 /// The server's shared state. Clones share everything. Later parts add their
@@ -63,6 +64,8 @@ pub struct AppState {
     pub assistants: Arc<AssistantStore>,
     /// The typed conversations.
     pub conversations: Arc<Conversations>,
+    /// Saves settings and undoes changes.
+    pub settings: Arc<SettingsService>,
 }
 
 impl AppState {
@@ -98,7 +101,14 @@ impl AppState {
             AiProviders::new(vault.clone()),
             Arc::new(gateway),
         ));
+        let settings = Arc::new(SettingsService::new(
+            database.clone(),
+            event_log.clone(),
+            clock.clone(),
+            Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
+        ));
         Self {
+            settings,
             assistants,
             conversations,
             config: Arc::new(config),
