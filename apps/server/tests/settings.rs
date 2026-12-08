@@ -87,7 +87,7 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
     assert!(stale.accepted.is_empty());
     assert_eq!(stale.refused.len(), 1);
     assert_eq!(stale.refused[0].change, ChangeId("s3".to_string()));
-    assert_eq!(stale.refused[0].current, json!(2));
+    assert_eq!(stale.refused[0].current["value"], json!(2));
 
     // Both saves are in the audit log, and the second is undone from it.
     let service = &server.state.settings;
@@ -110,6 +110,30 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
         .unwrap();
     server.state.connections.wake_all();
     assert_eq!(next_value(&mut kitchen).await, json!(1));
+
+    // The tablet, with no admin at it, saves its own volume: the service allows it.
+    let volume = Push {
+        changes: vec![Change {
+            change: ChangeId("v1".to_string()),
+            log: LogId::Household,
+            record_key: None,
+            based_on: None,
+            kind: SETTING_CHANGED.to_string(),
+            data: json!({
+                "owner": { "device": kitchen_granted.device.0 },
+                "setting_key": "volume",
+                "value": 7,
+            }),
+        }],
+    };
+    let result: PushResult = kitchen.ask(&volume).await;
+    assert_eq!(result.accepted.len(), 1);
+    assert!(result.refused.is_empty());
+
+    // It may not change another household setting.
+    let refused: PushResult = kitchen.ask(&save("n1", 9, None)).await;
+    assert!(refused.accepted.is_empty());
+    assert_eq!(refused.refused.len(), 1);
 
     server.shutdown().await;
 }

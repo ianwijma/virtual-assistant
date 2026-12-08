@@ -1357,7 +1357,8 @@ impl Session {
                 .state
                 .identity
                 .actor(&principal.device, principal.person.as_ref())?;
-            for change in &push.changes {
+            // The settings service holds the rights table for setting changes.
+            for change in push.changes.iter().filter(|c| c.kind != SETTING_CHANGED) {
                 let action = Action {
                     area: area_of_kind(&change.kind).to_string(),
                     verb: Risk::Change,
