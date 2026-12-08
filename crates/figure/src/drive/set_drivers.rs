@@ -22,6 +22,9 @@ pub struct SetDrivers {
     bones_by_driver: BTreeMap<String, BTreeSet<String>>,
     /// The bones of the drivers the latest playing tag set. Only these are laid over the pose.
     active_bones: BTreeSet<String>,
+    /// How far each laid-over bone is in, 0 to 1: the latest tag's bones rise, an earlier tag's
+    /// bones fall and are forgotten at 0.
+    bone_levels: BTreeMap<String, f64>,
     time: f64,
 }
 
@@ -61,6 +64,7 @@ impl SetDrivers {
             current: None,
             bones_by_driver,
             active_bones: BTreeSet::new(),
+            bone_levels: BTreeMap::new(),
             time: 0.0,
         }
     }
@@ -85,6 +89,22 @@ impl SetDrivers {
         }
         self.time += dt;
         drivers.step(dt);
+        // The bones of the latest tag fade in, those of an earlier tag fade out, so a switch of
+        // tag does not snap the bones the new tag leaves alone.
+        let step = dt / SET_FADE_SECONDS;
+        for bone in &self.active_bones {
+            self.bone_levels.entry(bone.clone()).or_insert(0.0);
+        }
+        let active = &self.active_bones;
+        self.bone_levels.retain(|bone, level| {
+            if active.contains(bone) {
+                *level = (*level + step).min(1.0);
+                true
+            } else {
+                *level -= step;
+                *level > 0.0
+            }
+        });
     }
 
     /// Turns the runtime's bones towards the set drivers' by `weight`.
@@ -99,8 +119,9 @@ impl SetDrivers {
         for driven in drivers
             .poses(self.time)
             .into_iter()
-            .filter(|driven| self.active_bones.contains(&driven.bone))
+            .filter(|driven| self.bone_levels.contains_key(&driven.bone))
         {
+            let weight = weight * self.bone_levels[&driven.bone];
             match pose.bones.iter_mut().find(|bone| bone.bone == driven.bone) {
                 Some(existing) => {
                     let from: Quat = existing.rotation.map(f64::from);
