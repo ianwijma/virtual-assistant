@@ -592,6 +592,8 @@ impl Actions {
                 ),
                 ComputedKind::EyeRoll => continue,
             };
+            // The angle is the total swing: the bones share it, as each inherits its parent's turn.
+            let angle = angle / bones.len() as f64;
             let mut turn: Quat = [0.0, 0.0, 0.0, (angle / 2.0).cos()];
             turn[axis] = (angle / 2.0).sin();
             for bone in bones {
