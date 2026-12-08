@@ -25,6 +25,8 @@ pub const INTERRUPT_SECONDS: f64 = 0.14;
 const AFTER_ANSWER_HOLD_SECONDS: f64 = 1.5;
 
 // Computed motions. A starting point, to be tuned.
+/// The bones of the head channel, which a computed nod or shake swings.
+const HEAD_CHANNEL: &[&str] = &["head", "neck"];
 const SHAKE_DEGREES: f64 = 2.0;
 const SHAKE_HERTZ: f64 = 8.0;
 const SHAKE_SECONDS: f64 = 1.0;
@@ -566,21 +568,21 @@ impl Actions {
         }
         for action in &self.computed {
             // The bone, the axis index (x, y) and the angle in radians.
-            let (bone, axis, angle) = match action.kind {
+            let (bones, axis, angle) = match action.kind {
                 ComputedKind::LaughShake => (
-                    "chest",
+                    &["chest"][..],
                     0,
                     SHAKE_DEGREES.to_radians()
                         * (2.0 * PI * SHAKE_HERTZ * action.age).sin()
                         * action.level(),
                 ),
                 ComputedKind::Nod => (
-                    "head",
+                    HEAD_CHANNEL,
                     0,
                     swing(NOD_DEGREES, NOD_CYCLES * 2.0, NOD_SECONDS, action),
                 ),
                 ComputedKind::HeadShake => (
-                    "head",
+                    HEAD_CHANNEL,
                     1,
                     swing(
                         HEAD_SHAKE_DEGREES,
@@ -593,9 +595,11 @@ impl Actions {
             };
             let mut turn: Quat = [0.0, 0.0, 0.0, (angle / 2.0).cos()];
             turn[axis] = (angle / 2.0).sin();
-            if let Some(target) = pose.bones.iter_mut().find(|b| b.bone == bone) {
-                let rotation = quat_multiply(target.rotation.map(f64::from), turn);
-                target.rotation = rotation.map(|v| v as f32);
+            for bone in bones {
+                if let Some(target) = pose.bones.iter_mut().find(|b| b.bone == *bone) {
+                    let rotation = quat_multiply(target.rotation.map(f64::from), turn);
+                    target.rotation = rotation.map(|v| v as f32);
+                }
             }
         }
         for action in &self.expressions {
