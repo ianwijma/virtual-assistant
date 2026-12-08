@@ -27,6 +27,11 @@ export interface DrivePlayer {
    * in; the browser may decode the sound at another rate.
    */
   speak(url: string, streamSampleRate: number): Promise<void>;
+  /**
+   * Cut the speech short, as when the person says "stop". The tags not yet
+   * played are dropped, those for after the answer among them.
+   */
+  stopSpeech(): void;
   status(): DriveStatus;
   dispose(): void;
 }
@@ -165,6 +170,16 @@ export async function createDrivePlayer(
       speechStart = context.currentTime;
       speaking = true;
       node.start();
+    },
+    stopSpeech() {
+      if (disposed) return;
+      latestSpeech++;
+      if (source) {
+        source.onended = null;
+        source.stop();
+        endSpeech();
+      }
+      handle.speechPlaybackStopped();
     },
     dispose() {
       if (disposed) return;

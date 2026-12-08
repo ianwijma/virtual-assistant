@@ -32,6 +32,8 @@ declare module "#heem-figure-wasm" {
      * after `setSpeech` when the samples were resampled.
      */
     setTagSampleRate(sampleRate: number): void;
+    /** The device cut its playback short: tags not yet played are dropped. */
+    speechPlaybackStopped(): void;
     clearSpeech(): void;
     /** `audioPosition` in seconds; below 0 means no sound. Returns a Pose as JSON. */
     step(dt: number, audioPosition: number): string;

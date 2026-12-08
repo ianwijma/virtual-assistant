@@ -314,6 +314,25 @@ fn a_tag_between_replies_does_not_carry_over() {
 }
 
 #[test]
+fn stopped_playback_drops_the_tags_after_the_answer() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(in_clause("smile", 1.0));
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AfterAnswer,
+    });
+    assert_eq!(figure.status().queued_tags, 2);
+    figure.speech_playback_stopped();
+    assert_eq!(figure.status().queued_tags, 0);
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    speak_until(&mut figure, 0.0, 0.5);
+    assert_eq!(figure.status().expression, None);
+}
+
+#[test]
 fn talking_over_the_reply_drops_the_queued_tags() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));

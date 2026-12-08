@@ -97,6 +97,12 @@ impl DriveHandle {
         self.driver.set_tag_sample_rate(sample_rate);
     }
 
+    /// The device cut its playback of the reply short: the tags not yet played are dropped.
+    #[wasm_bindgen(js_name = speechPlaybackStopped)]
+    pub fn speech_playback_stopped(&mut self) {
+        self.driver.speech_playback_stopped();
+    }
+
     /// Stops following speech.
     #[wasm_bindgen(js_name = clearSpeech)]
     pub fn clear_speech(&mut self) {

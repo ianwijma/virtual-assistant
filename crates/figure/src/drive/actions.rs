@@ -20,8 +20,7 @@ pub const EXPRESSION_OUT_SECONDS: f64 = 0.42;
 pub const GESTURE_FADE_SECONDS: f64 = 0.24;
 /// Actions go out over this long when the person talks over the figure, in seconds.
 pub const INTERRUPT_SECONDS: f64 = 0.14;
-/// How long an expression fired after the answer is held when it names no `hold`. A starting
-/// point, to be tuned.
+/// How long an expression fired after the answer is held when it names no `hold`.
 const AFTER_ANSWER_HOLD_SECONDS: f64 = 1.5;
 
 // Computed motions. A starting point, to be tuned.

@@ -71,6 +71,8 @@ pub struct FigureDriver {
     figure_state: String,
     device_state: DeviceState,
     queue: Vec<QueuedTag>,
+    /// The device cut its playback of this reply short: its tags are dropped.
+    playback_stopped: bool,
     speech_rate: Option<f32>,
     dropped_tags: Vec<String>,
 }
@@ -151,6 +153,7 @@ impl FigureDriver {
             gaze,
             device_state: DeviceState::Idle,
             queue: Vec::new(),
+            playback_stopped: false,
             speech_rate: None,
             dropped_tags: Vec::new(),
         })
@@ -212,6 +215,9 @@ impl FigureDriver {
             return;
         }
         self.gaze.look_at_person(next == DeviceState::Thinking);
+        if next != DeviceState::Speaking {
+            self.playback_stopped = false;
+        }
         if previous == DeviceState::Speaking {
             self.reply_ended(next);
         }
@@ -242,9 +248,20 @@ impl FigureDriver {
         }
     }
 
+    /// The device's own playback of the reply was cut before its end ("stop"). The tags not yet
+    /// played are dropped, those for after the answer among them, and the reply's later tags
+    /// are ignored. The server's change to idle then has nothing left to fire.
+    pub fn speech_playback_stopped(&mut self) {
+        if self.device_state != DeviceState::Speaking {
+            return;
+        }
+        self.queue.clear();
+        self.playback_stopped = true;
+    }
+
     /// Queues a tag. It fires at its moment, while the figure speaks.
     pub fn add_tag_event(&mut self, tag_event: TagEvent) {
-        if !is_figure_tag(&tag_event.tag) {
+        if !is_figure_tag(&tag_event.tag) || self.playback_stopped {
             return;
         }
         // Tags play only during a reply: one that comes between replies would fire in the next.
