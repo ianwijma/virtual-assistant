@@ -234,27 +234,6 @@ the owner.
     its pull request and renumbers on rebase if another merged first.
     (from the review of the storage plan) [repository]
 
-29. May an undo in the audit log itself be undone? The server design says
-    "An Undo is itself a change in the log, and can be undone", while
-    decision 684, the later one, from the visual design, says an undo
-    cannot itself be undone. The code allows it for now.
-    Suggested answer: an undo cannot itself be undone, following decision
-    684, the later one; the server design is brought in step.
-    (from the settings audit log) [server], [settings]
-
-30. Which setting keys are a household tablet's comfort settings, and
-    which key holds the lists on its glance bars? The settings design
-    opens comfort settings to anyone at the tablet and the glance-bar
-    lists to any recognised household member, but no document names the
-    keys, so the rights check cannot tell them apart yet. Until answered,
-    every household device setting needs an admin.
-    Suggested answer: the comfort keys are `volume`, `brightness`,
-    `chat_text_size` and `night_screen`; the glance-bar lists are the key
-    `glance_bar_lists`. A save of a comfort key that comes from the
-    household device itself needs no admin; `glance_bar_lists` may be
-    saved by an admin or any recognised household member.
-    (from the settings audit log) [settings], [household tablet]
-
 ## 1. Now
 
 None at the moment.

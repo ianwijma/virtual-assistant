@@ -185,5 +185,91 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             received_values(&client, "accent").await,
             vec![json!("tide"), json!("ember"), json!("tide")]
         );
+
+        // 5. An undo is itself a change, and can be undone.
+        service
+            .undo(&actor, undone.setting_change_id)
+            .await
+            .unwrap();
+        let back = service
+            .values()
+            .value(&SettingOwner::Household, "accent")
+            .unwrap()
+            .unwrap();
+        assert_eq!(back.0, json!("ember"));
+    });
+}
+
+#[test]
+fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
+    block_on(async {
+        let db = Database::open_in_memory().unwrap();
+        let devices = Arc::new(MemoryDevices::new());
+        let (tablet, other) = (
+            DeviceId("tablet".to_string()),
+            DeviceId("other".to_string()),
+        );
+        devices.set(tablet.clone(), Some(DeviceAccess::Household));
+        devices.set(other.clone(), Some(DeviceAccess::Household));
+        let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+        let log = Arc::new(SqliteEventLog::new(
+            db.clone(),
+            devices.clone(),
+            clock.clone(),
+        ));
+        let service =
+            SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
+        let on_tablet = |key: &str, id: &str| SettingWrite {
+            owner: SettingOwner::Device(tablet.clone()),
+            ..write(id, key, json!(5), None)
+        };
+        let guest_at_tablet = Actor {
+            device: tablet.clone(),
+            person: None,
+            role: None,
+        };
+        let guest_elsewhere = Actor {
+            device: other.clone(),
+            ..guest_at_tablet.clone()
+        };
+        let member_elsewhere = Actor {
+            device: other,
+            person: Some(PersonId("member".to_string())),
+            role: Some(Role::Member),
+        };
+
+        // The tablet saves its own comfort key without an admin.
+        let own = service
+            .save(&guest_at_tablet, vec![on_tablet("volume", "c1")])
+            .await
+            .unwrap();
+        assert_eq!(own.applied.len(), 1);
+        // Another non-admin device may not.
+        let foreign = service
+            .save(&guest_elsewhere, vec![on_tablet("volume", "c2")])
+            .await
+            .unwrap();
+        assert_eq!(foreign.denied.len(), 1);
+        // A member saves the glance bar lists.
+        let lists = service
+            .save(&member_elsewhere, vec![on_tablet("glance_bar_lists", "c3")])
+            .await
+            .unwrap();
+        assert_eq!(lists.applied.len(), 1);
+        // A member may not save another key of a household device.
+        let other_key = service
+            .save(
+                &member_elsewhere,
+                vec![on_tablet("pinned_glance_bar", "c4")],
+            )
+            .await
+            .unwrap();
+        assert_eq!(other_key.denied.len(), 1);
+        // A guest may not save the glance bar lists.
+        let guest_lists = service
+            .save(&guest_at_tablet, vec![on_tablet("glance_bar_lists", "c5")])
+            .await
+            .unwrap();
+        assert_eq!(guest_lists.denied.len(), 1);
     });
 }

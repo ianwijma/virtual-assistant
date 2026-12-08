@@ -16,6 +16,24 @@ pub const GUESTS_ALLOWED: &str = "guests_allowed";
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
 
+/// Comfort setting of a household device: the volume.
+pub const VOLUME: &str = "volume";
+
+/// Comfort setting of a household device: the brightness.
+pub const BRIGHTNESS: &str = "brightness";
+
+/// Comfort setting of a household device: the size of the chat's text.
+pub const CHAT_TEXT_SIZE: &str = "chat_text_size";
+
+/// Comfort setting of a household device: how dark the screen gets at night.
+pub const NIGHT_SCREEN: &str = "night_screen";
+
+/// The comfort settings of a household device. Open to anyone at the device itself.
+pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_SCREEN];
+
+/// The lists on a household device's glance bars. Open to any recognised household member.
+pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
+
 /// The three scopes a setting can be kept at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

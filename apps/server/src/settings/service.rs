@@ -6,7 +6,9 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
-use heem_core::settings::{SETTING_CHANGED, SettingChanged, SettingOwner, record_key};
+use heem_core::settings::{
+    COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner, record_key,
+};
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
 
@@ -150,10 +152,15 @@ impl SettingsService {
     }
 
     /// The log a value goes to, when the actor may change it.
-    // later: the comfort settings of a household device are open to anyone at the tablet,
-    // and its glance bar lists to any recognised household member. The keys are not named
-    // in the design yet, so only the admin rule below exists.
-    fn log_if_allowed(&self, actor: &Actor, owner: &SettingOwner) -> Option<LogId> {
+    ///
+    /// On a household device an admin may change everything. Anyone on the device itself
+    /// may change its comfort keys, and any identified person its glance bar lists.
+    fn log_if_allowed(
+        &self,
+        actor: &Actor,
+        owner: &SettingOwner,
+        setting_key: &str,
+    ) -> Option<LogId> {
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
             SettingOwner::Person(person) => {
@@ -164,8 +171,13 @@ impl SettingsService {
                 LogId::Person(person) => {
                     (actor.person.as_ref() == Some(&person)).then_some(LogId::Person(person))
                 }
-                // A household device: an admin.
-                log => Self::is_admin(actor).then_some(log),
+                // A household device: an admin, or the open keys below.
+                log => {
+                    let at_the_device = &actor.device == device;
+                    let open = (at_the_device && COMFORT_KEYS.contains(&setting_key))
+                        || (setting_key == GLANCE_BAR_LISTS && actor.person.is_some());
+                    (Self::is_admin(actor) || open).then_some(log)
+                }
             },
         }
     }
@@ -178,7 +190,7 @@ impl SettingsService {
     ) -> Result<SaveOutcome, PortError> {
         let mut outcome = SaveOutcome::default();
         for write in writes {
-            let Some(log) = self.log_if_allowed(actor, &write.owner) else {
+            let Some(log) = self.log_if_allowed(actor, &write.owner, &write.setting_key) else {
                 outcome.denied.push(write.change);
                 continue;
             };
@@ -267,7 +279,7 @@ impl SettingsService {
             return Err(UndoError::NotUndoable("no earlier value".to_owned()));
         };
         // The actor must also be allowed to change the setting now.
-        let Some(log) = self.log_if_allowed(actor, &entry.owner) else {
+        let Some(log) = self.log_if_allowed(actor, &entry.owner, &entry.setting_key) else {
             return Err(UndoError::Denied);
         };
         if self.audit.is_undone(setting_change_id)? {

@@ -670,9 +670,8 @@ rules above hold for all of them. Each is drawn on its page in
   the time, and a label marks each day.
 - **A change that was undone stays in the list,** dimmed, with the word
   Undone, and a new entry says "Alex undid: ...".
-- **An undo cannot itself be undone.** The entry of the undo has no button.
-  To go back, the person makes the change again, as a new change with its own
-  Undo.
+- **An undo is itself a change in the log and can be undone.** The entry of
+  the undo has its own Undo button.
 
 ### Image gallery
 
