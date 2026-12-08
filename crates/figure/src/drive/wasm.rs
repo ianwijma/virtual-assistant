@@ -1,0 +1,91 @@
+//! The browser API of the driven figure: what `@heem/figure-view` calls.
+
+use heem_protocol::character::TagEvent;
+use heem_protocol::voice::VoiceState;
+use wasm_bindgen::prelude::*;
+
+use super::FigureDriver;
+use crate::error::FigureError;
+
+fn to_js(error: FigureError) -> JsError {
+    JsError::new(&error.to_string())
+}
+
+fn json_error(error: serde_json::Error) -> JsError {
+    JsError::new(&error.to_string())
+}
+
+/// One figure driven by the server.
+#[wasm_bindgen(js_name = DriveHandle)]
+pub struct DriveHandle {
+    driver: FigureDriver,
+}
+
+#[wasm_bindgen(js_class = DriveHandle)]
+impl DriveHandle {
+    /// Opens a package. Throws an `Error` with a readable message when the package is bad.
+    #[wasm_bindgen(constructor)]
+    pub fn new(package_bytes: &[u8], seed: f64) -> Result<DriveHandle, JsError> {
+        let driver = FigureDriver::from_zip(package_bytes, seed as u64).map_err(to_js)?;
+        Ok(DriveHandle { driver })
+    }
+
+    /// The bytes of the `.vrm` model.
+    #[wasm_bindgen(js_name = modelBytes)]
+    pub fn model_bytes(&self) -> Vec<u8> {
+        self.driver.model_bytes().to_vec()
+    }
+
+    /// The names of the optional meshes to hide: those the chosen choices do not show.
+    #[wasm_bindgen(js_name = hiddenParts)]
+    pub fn hidden_parts(&self) -> Vec<String> {
+        self.driver.hidden_parts()
+    }
+
+    /// The names of the states the figure has.
+    #[wasm_bindgen(js_name = stateNames)]
+    pub fn state_names(&self) -> Vec<String> {
+        self.driver.state_names()
+    }
+
+    /// The server's voice state, as JSON. Throws when the JSON is not a voice state.
+    #[wasm_bindgen(js_name = setVoiceState)]
+    pub fn set_voice_state(&mut self, json: &str) -> Result<(), JsError> {
+        let voice_state: VoiceState = serde_json::from_str(json).map_err(json_error)?;
+        self.driver.set_voice_state(&voice_state);
+        Ok(())
+    }
+
+    /// A tag event of the reply, as JSON. Throws when the JSON is not a tag event.
+    #[wasm_bindgen(js_name = addTagEvent)]
+    pub fn add_tag_event(&mut self, json: &str) -> Result<(), JsError> {
+        let tag_event: TagEvent = serde_json::from_str(json).map_err(json_error)?;
+        self.driver.add_tag_event(tag_event);
+        Ok(())
+    }
+
+    /// Sets the speech the mouth follows: mono samples.
+    #[wasm_bindgen(js_name = setSpeech)]
+    pub fn set_speech(&mut self, samples: Vec<f32>, sample_rate: f32) {
+        self.driver.set_speech(samples, sample_rate);
+    }
+
+    /// Stops following speech.
+    #[wasm_bindgen(js_name = clearSpeech)]
+    pub fn clear_speech(&mut self) {
+        self.driver.clear_speech();
+    }
+
+    /// Advances `dt` seconds. `audio_position` is in seconds; below 0 means no sound is playing.
+    /// Returns the pose as JSON.
+    pub fn step(&mut self, dt: f32, audio_position: f64) -> Result<String, JsError> {
+        let position = (audio_position >= 0.0).then_some(audio_position);
+        let pose = self.driver.step(dt, position);
+        serde_json::to_string(&pose).map_err(json_error)
+    }
+
+    /// What the driver is doing, as JSON.
+    pub fn status(&self) -> Result<String, JsError> {
+        serde_json::to_string(&self.driver.status()).map_err(json_error)
+    }
+}

@@ -1,1 +1,287 @@
-//! Driving the figure from the server: state, tag events and speech.
+//! A figure driven by the server: the voice state, the tags of a reply and its speech go in,
+//! the pose comes out.
+
+mod actions;
+mod gaze;
+mod tags;
+#[cfg(test)]
+mod tests;
+#[cfg(feature = "wasm")]
+mod wasm;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::figure::Pose;
+use heem_protocol::voice::{DeviceState, VoiceState};
+use serde::Serialize;
+
+use actions::{
+    Actions, EXPRESSION_OUT_SECONDS, Fired, Gesture, INTERRUPT_SECONDS, Scope, load_gestures,
+};
+use gaze::Gaze;
+use tags::{ParsedTags, TagTable, is_figure_tag};
+
+use crate::error::FigureError;
+use crate::model::ModelRest;
+use crate::package::FigurePackage;
+use crate::runtime::FigureRuntime;
+
+/// A gesture that fires later than this after its moment is dropped, in seconds.
+const GESTURE_LATE_SECONDS: f64 = 0.5;
+/// How many dropped tag names are remembered.
+const DROPPED_TAGS_KEPT: usize = 32;
+
+/// What the driver is doing, for a test page and tests.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct DriveStatus {
+    /// The state the figure is in.
+    pub figure_state: String,
+    /// The tag whose expression is held.
+    pub expression: Option<String>,
+    /// The tag whose gesture is playing.
+    pub gesture: Option<String>,
+    /// How many tags wait for their moment.
+    pub queued_tags: usize,
+    /// The tags that were dropped, newest last.
+    pub dropped_tags: Vec<String>,
+}
+
+/// A tag that waits for its moment.
+struct QueuedTag {
+    tag: String,
+    moment: TagMoment,
+}
+
+/// Drives one figure from the server's messages.
+pub struct FigureDriver {
+    runtime: FigureRuntime,
+    model: Vec<u8>,
+    state_names: Vec<String>,
+    tags: TagTable,
+    gestures: BTreeMap<String, Gesture>,
+    actions: Actions,
+    gaze: Gaze,
+    figure_state: String,
+    device_state: DeviceState,
+    queue: Vec<QueuedTag>,
+    speech_rate: Option<f32>,
+    dropped_tags: Vec<String>,
+}
+
+fn remember_dropped(dropped_tags: &mut Vec<String>, tag: &str) {
+    dropped_tags.push(tag.to_string());
+    if dropped_tags.len() > DROPPED_TAGS_KEPT {
+        dropped_tags.remove(0);
+    }
+}
+
+impl FigureDriver {
+    /// Opens a package: the runtime, the tags and the gesture clips.
+    pub fn from_zip(package_bytes: &[u8], seed: u64) -> Result<Self, FigureError> {
+        let package = FigurePackage::from_zip(package_bytes)?;
+        let rest = ModelRest::from_vrm(&package.manifest.model, &package.model)?;
+        let hips_rest_y = rest.hips_position[1];
+        let model = package.model.clone();
+        let parsed = ParsedTags::from_zip(package_bytes)?;
+        let gestures = load_gestures(package_bytes, &parsed, hips_rest_y)?;
+        let loaded_clips: BTreeSet<String> = gestures.keys().cloned().collect();
+        let tags = TagTable::new(parsed.tags, &loaded_clips);
+        let runtime = FigureRuntime::new(package, seed)?;
+        let state_names = runtime.state_names();
+        let mut gaze = Gaze::new(hips_rest_y);
+        gaze.look_at_person(false);
+        Ok(Self {
+            figure_state: runtime.state().to_string(),
+            runtime,
+            model,
+            state_names,
+            tags,
+            gestures,
+            actions: Actions::default(),
+            gaze,
+            device_state: DeviceState::Idle,
+            queue: Vec::new(),
+            speech_rate: None,
+            dropped_tags: Vec::new(),
+        })
+    }
+
+    /// The bytes of the `.vrm` model.
+    pub fn model_bytes(&self) -> &[u8] {
+        &self.model
+    }
+
+    /// The optional meshes to hide.
+    pub fn hidden_parts(&self) -> Vec<String> {
+        self.runtime.hidden_parts()
+    }
+
+    /// The names of the states the figure has.
+    pub fn state_names(&self) -> Vec<String> {
+        self.state_names.clone()
+    }
+
+    /// The figure state for a voice state. Muted wins over winding down, and both win over the
+    /// device state. A state the figure lacks becomes `idle`.
+    fn figure_state_for(&self, voice_state: &VoiceState) -> String {
+        let wanted = if voice_state.muted {
+            "muted"
+        } else if voice_state.winding_down {
+            "winding-down"
+        } else {
+            match voice_state.state {
+                DeviceState::Listening | DeviceState::FollowUp => "listening",
+                DeviceState::Thinking => "thinking",
+                DeviceState::Speaking => "speaking",
+                DeviceState::Idle | DeviceState::Refusing | DeviceState::Ringing => "idle",
+            }
+        };
+        if self.state_names.iter().any(|name| name == wanted) {
+            wanted.to_string()
+        } else {
+            "idle".to_string()
+        }
+    }
+
+    /// The server's new voice state. The figure changes state only when the mapped state changes.
+    pub fn set_voice_state(&mut self, voice_state: &VoiceState) {
+        let figure_state = self.figure_state_for(voice_state);
+        if figure_state != self.figure_state && self.runtime.set_state(&figure_state).is_ok() {
+            self.figure_state = figure_state;
+        }
+        let previous = self.device_state;
+        let next = voice_state.state;
+        self.device_state = next;
+        if previous == next {
+            return;
+        }
+        self.gaze.look_at_person(next == DeviceState::Thinking);
+        if previous == DeviceState::Speaking {
+            self.reply_ended(next);
+        }
+        if previous == DeviceState::Refusing {
+            self.actions
+                .end_scope(Scope::Refusal, EXPRESSION_OUT_SECONDS);
+        }
+        if next == DeviceState::Refusing {
+            // A head shake and a sad face, if the figure has them.
+            self.fire("shake", Scope::Refusal, 0.0);
+            self.fire("sad", Scope::Refusal, 0.0);
+        }
+    }
+
+    /// The state left Speaking. The person talking over the reply drops what waits and lets
+    /// the actions go quickly; any other end fires the tags for after the answer.
+    fn reply_ended(&mut self, next: DeviceState) {
+        let queued = std::mem::take(&mut self.queue);
+        if next == DeviceState::Listening {
+            self.actions.release_all(INTERRUPT_SECONDS);
+            return;
+        }
+        self.actions.end_scope(Scope::Reply, EXPRESSION_OUT_SECONDS);
+        for queued_tag in queued {
+            if queued_tag.moment == TagMoment::AfterAnswer {
+                self.fire(&queued_tag.tag, Scope::Free, 0.0);
+            }
+        }
+    }
+
+    /// Queues a tag. It fires at its moment, while the figure speaks.
+    pub fn add_tag_event(&mut self, tag_event: TagEvent) {
+        if !is_figure_tag(&tag_event.tag) {
+            return;
+        }
+        match self.tags.resolve(&tag_event.tag) {
+            Some(tag) => self.queue.push(QueuedTag {
+                tag: tag.name.clone(),
+                moment: tag_event.moment,
+            }),
+            None => remember_dropped(&mut self.dropped_tags, &tag_event.tag),
+        }
+    }
+
+    /// Plays a tag now. `lateness` is how long after its moment it fires, in seconds.
+    fn fire(&mut self, tag_name: &str, scope: Scope, lateness: f64) {
+        let Some(tag) = self.tags.resolve(tag_name) else {
+            remember_dropped(&mut self.dropped_tags, tag_name);
+            return;
+        };
+        let late = lateness > GESTURE_LATE_SECONDS;
+        if self.actions.fire(tag, scope, late, &self.gestures) == Fired::DroppedLate {
+            remember_dropped(&mut self.dropped_tags, &tag.name);
+        }
+    }
+
+    /// Fires the tags whose moment has come in the speech.
+    fn fire_due_tags(&mut self, audio_position: Option<f64>) {
+        let (Some(position), Some(rate)) = (audio_position, self.speech_rate) else {
+            return;
+        };
+        if self.device_state != DeviceState::Speaking || rate <= 0.0 {
+            return;
+        }
+        let rate = f64::from(rate);
+        let mut due = Vec::new();
+        self.queue.retain(|queued| match queued.moment {
+            TagMoment::InClause {
+                clause_start_sample,
+                at_ms,
+                ..
+            } => {
+                let at = clause_start_sample as f64 / rate + f64::from(at_ms) / 1000.0;
+                if at <= position {
+                    due.push((queued.tag.clone(), position - at));
+                    false
+                } else {
+                    true
+                }
+            }
+            TagMoment::AfterAnswer => true,
+        });
+        for (tag, lateness) in due {
+            self.fire(&tag, Scope::Reply, lateness);
+        }
+    }
+
+    /// Sets the speech the mouth follows and the tag moments are counted in.
+    pub fn set_speech(&mut self, samples: Vec<f32>, sample_rate: f32) {
+        self.speech_rate = Some(sample_rate);
+        self.runtime.set_speech(samples, sample_rate);
+    }
+
+    /// Stops following speech.
+    pub fn clear_speech(&mut self) {
+        self.speech_rate = None;
+        self.runtime.clear_speech();
+    }
+
+    /// Advances `dt` seconds. `audio_position` is how far the speech has played, in seconds.
+    pub fn step(&mut self, dt: f32, audio_position: Option<f64>) -> Pose {
+        let seconds = f64::from(dt).max(0.0);
+        self.fire_due_tags(audio_position);
+        self.actions.advance(seconds);
+        let mut pose = self.runtime.step(dt, audio_position);
+        self.actions.overlay(&mut pose, &self.gestures);
+        self.gaze.advance(seconds);
+        let gaze = self.gaze.value();
+        let roll = self.actions.eye_roll_offset();
+        pose.look_at = Some([
+            (gaze[0] + roll[0]) as f32,
+            (gaze[1] + roll[1]) as f32,
+            (gaze[2] + roll[2]) as f32,
+        ]);
+        pose
+    }
+
+    /// What the driver is doing now.
+    pub fn status(&self) -> DriveStatus {
+        DriveStatus {
+            figure_state: self.figure_state.clone(),
+            expression: self.actions.expression_tag(),
+            gesture: self.actions.gesture_tag(),
+            queued_tags: self.queue.len(),
+            dropped_tags: self.dropped_tags.clone(),
+        }
+    }
+}
