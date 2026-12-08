@@ -147,11 +147,7 @@ impl TagTable {
                     .clip
                     .as_ref()
                     .is_some_and(|path| loaded_clips.contains(path))
-                    || tag
-                        .computed
-                        .as_deref()
-                        .and_then(ComputedKind::from_name)
-                        .is_some();
+                    || ComputedKind::for_tag(&tag).is_some();
                 tag.showable = match tag.kind.as_str() {
                     "expression" => tag.expression.is_some(),
                     "gesture" | "reaction" => tag.expression.is_some() || has_motion,

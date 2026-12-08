@@ -125,6 +125,17 @@ fn a_tag_fires_in_its_clause_and_ends_with_the_reply() {
     assert_eq!(figure.status().gesture, None);
     speak_until(&mut figure, 1.3, 1.6);
     assert_eq!(figure.status().gesture.as_deref(), Some("nod"));
+    // The nod is computed on the head: its rotation differs from a figure that did not nod.
+    let mut control = driver();
+    control.set_voice_state(&voice_state(DeviceState::Speaking));
+    control.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    control.add_tag_event(in_clause("smile", 1.0));
+    speak_until(&mut control, 0.0, 0.9);
+    speak_until(&mut control, 0.9, 1.3);
+    speak_until(&mut control, 1.3, 1.6);
+    let nodding = speak_until(&mut figure, 1.6, 1.8);
+    let plain = speak_until(&mut control, 1.6, 1.8);
+    assert_ne!(rotation(&nodding, "head"), rotation(&plain, "head"));
 
     figure.set_voice_state(&voice_state(DeviceState::Idle));
     let mut pose = figure.step(DT, None);

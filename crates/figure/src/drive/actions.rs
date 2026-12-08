@@ -28,6 +28,12 @@ const AFTER_ANSWER_HOLD_SECONDS: f64 = 1.5;
 const SHAKE_DEGREES: f64 = 2.0;
 const SHAKE_HERTZ: f64 = 8.0;
 const SHAKE_SECONDS: f64 = 1.0;
+const NOD_DEGREES: f64 = 10.0;
+const NOD_CYCLES: f64 = 2.0;
+const NOD_SECONDS: f64 = 0.8;
+const HEAD_SHAKE_DEGREES: f64 = 14.0;
+const HEAD_SHAKE_HALF_SWINGS: f64 = 3.0;
+const HEAD_SHAKE_SECONDS: f64 = 0.9;
 const EYE_ROLL_RADIUS: f64 = 0.3;
 const EYE_ROLL_SECONDS: f64 = 0.8;
 const EYE_ROLL_IN_SECONDS: f64 = 0.15;
@@ -51,6 +57,10 @@ pub enum ComputedKind {
     LaughShake,
     /// The eyes travel up and round.
     EyeRoll,
+    /// A short, fading nod of the head.
+    Nod,
+    /// A short, fading shake of the head.
+    HeadShake,
 }
 
 impl ComputedKind {
@@ -63,10 +73,27 @@ impl ComputedKind {
         }
     }
 
+    /// The computed motion of a tag. The tags `nod` and `shake` are always computed; the
+    /// manifest's clips for them are only a reference. Any other tag names its own.
+    pub fn for_tag(tag: &TagDef) -> Option<Self> {
+        match tag.name.as_str() {
+            "nod" => Some(Self::Nod),
+            "shake" => Some(Self::HeadShake),
+            _ => tag.computed.as_deref().and_then(Self::from_name),
+        }
+    }
+
+    /// Whether this is a swing of the head, which takes the place of the tag's clip.
+    fn is_head_swing(self) -> bool {
+        matches!(self, Self::Nod | Self::HeadShake)
+    }
+
     fn seconds(self) -> f64 {
         match self {
             Self::LaughShake => SHAKE_SECONDS,
             Self::EyeRoll => EYE_ROLL_SECONDS + EYE_ROLL_BACK_SECONDS,
+            Self::Nod => NOD_SECONDS,
+            Self::HeadShake => HEAD_SHAKE_SECONDS,
         }
     }
 }
@@ -237,6 +264,10 @@ impl ComputedAction {
     fn level(&self) -> f64 {
         let envelope = match self.kind {
             ComputedKind::LaughShake => (1.0 - self.age / SHAKE_SECONDS).clamp(0.0, 1.0),
+            ComputedKind::Nod | ComputedKind::HeadShake => ease(self.age / GESTURE_FADE_SECONDS)
+                .min(ease(
+                    (self.kind.seconds() - self.age) / GESTURE_FADE_SECONDS,
+                )),
             ComputedKind::EyeRoll if self.age < EYE_ROLL_SECONDS => {
                 ease(self.age / EYE_ROLL_IN_SECONDS)
             }
@@ -246,6 +277,13 @@ impl ComputedAction {
         };
         envelope * self.release.map_or(1.0, |release| release.factor())
     }
+}
+
+/// The angle of a head swing in radians: `half_swings` half-waves over `seconds`, with an
+/// amplitude that fades linearly to 0, and the gesture's fade in and out.
+fn swing(degrees: f64, half_swings: f64, seconds: f64, action: &ComputedAction) -> f64 {
+    let progress = (action.age / seconds).clamp(0.0, 1.0);
+    degrees.to_radians() * (PI * half_swings * progress).sin() * (1.0 - progress) * action.level()
 }
 
 /// What firing a tag came to.
@@ -295,15 +333,13 @@ impl Actions {
             return Fired::Ignored;
         }
         let moves = matches!(tag.kind.as_str(), "gesture" | "reaction");
-        let clip = tag
-            .clip
-            .as_ref()
-            .filter(|path| moves && gestures.contains_key(*path));
-        let computed = tag
-            .computed
-            .as_deref()
-            .and_then(ComputedKind::from_name)
-            .filter(|_| moves);
+        let computed = ComputedKind::for_tag(tag).filter(|_| moves);
+        // A computed swing of the head takes the place of the clip.
+        let clip = tag.clip.as_ref().filter(|path| {
+            moves
+                && gestures.contains_key(*path)
+                && !computed.is_some_and(ComputedKind::is_head_swing)
+        });
         let clip_seconds = clip.map(|path| gestures[path].clip.duration);
         let motion_seconds = match (clip_seconds, computed) {
             (Some(clip), Some(kind)) => Some(clip.max(kind.seconds())),
@@ -529,16 +565,37 @@ impl Actions {
             }
         }
         for action in &self.computed {
-            if action.kind != ComputedKind::LaughShake {
-                continue;
-            }
-            let angle = SHAKE_DEGREES.to_radians()
-                * (2.0 * PI * SHAKE_HERTZ * action.age).sin()
-                * action.level();
-            let turn: Quat = [(angle / 2.0).sin(), 0.0, 0.0, (angle / 2.0).cos()];
-            if let Some(chest) = pose.bones.iter_mut().find(|b| b.bone == "chest") {
-                let rotation = quat_multiply(chest.rotation.map(f64::from), turn);
-                chest.rotation = rotation.map(|v| v as f32);
+            // The bone, the axis index (x, y) and the angle in radians.
+            let (bone, axis, angle) = match action.kind {
+                ComputedKind::LaughShake => (
+                    "chest",
+                    0,
+                    SHAKE_DEGREES.to_radians()
+                        * (2.0 * PI * SHAKE_HERTZ * action.age).sin()
+                        * action.level(),
+                ),
+                ComputedKind::Nod => (
+                    "head",
+                    0,
+                    swing(NOD_DEGREES, NOD_CYCLES * 2.0, NOD_SECONDS, action),
+                ),
+                ComputedKind::HeadShake => (
+                    "head",
+                    1,
+                    swing(
+                        HEAD_SHAKE_DEGREES,
+                        HEAD_SHAKE_HALF_SWINGS,
+                        HEAD_SHAKE_SECONDS,
+                        action,
+                    ),
+                ),
+                ComputedKind::EyeRoll => continue,
+            };
+            let mut turn: Quat = [0.0, 0.0, 0.0, (angle / 2.0).cos()];
+            turn[axis] = (angle / 2.0).sin();
+            if let Some(target) = pose.bones.iter_mut().find(|b| b.bone == bone) {
+                let rotation = quat_multiply(target.rotation.map(f64::from), turn);
+                target.rotation = rotation.map(|v| v as f32);
             }
         }
         for action in &self.expressions {
