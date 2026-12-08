@@ -345,6 +345,22 @@ fn stopped_playback_drops_the_tags_after_the_answer() {
 }
 
 #[test]
+fn stop_wins_when_the_server_goes_idle_first() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AfterAnswer,
+    });
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(figure.status().expression.as_deref(), Some("smile"));
+    figure.speech_playback_stopped();
+    assert_eq!(figure.status().expression, None);
+}
+
+#[test]
 fn talking_over_the_reply_drops_the_queued_tags() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));

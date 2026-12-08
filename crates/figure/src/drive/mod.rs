@@ -253,9 +253,12 @@ impl FigureDriver {
 
     /// The device's own playback of the reply was cut before its end ("stop"). The tags not yet
     /// played are dropped, those for after the answer among them, and the reply's later tags
-    /// are ignored. The server's change to idle then has nothing left to fire.
+    /// are ignored. The server's change to idle then has nothing left to fire. When that change
+    /// came first, the tags for after the answer have already started: they go out quickly.
     pub fn speech_playback_stopped(&mut self) {
         if self.device_state != DeviceState::Speaking {
+            self.queue.clear();
+            self.actions.release_all(INTERRUPT_SECONDS);
             return;
         }
         self.queue.clear();
