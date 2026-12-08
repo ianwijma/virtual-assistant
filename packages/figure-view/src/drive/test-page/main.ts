@@ -36,8 +36,10 @@ async function start() {
   const stream = createRecordedStreamPlayer(recording, player);
 
   let started = false;
+  let waitingForClick = false;
   const play = () => {
     started = true;
+    waitingForClick = false;
     playButton.textContent = "Replay";
     stream.start();
   };
@@ -47,7 +49,9 @@ async function start() {
   setInterval(() => {
     const who = `assistant ${assistantName} | figure ${figure.id}`;
     if (!started) {
-      statusLine.textContent = `${who} | ready`;
+      statusLine.textContent = waitingForClick
+        ? `${who} | click Play to hear it`
+        : `${who} | ready`;
       return;
     }
     const status = player.status();
@@ -62,7 +66,25 @@ async function start() {
     ].join(" | ");
   }, 50);
 
-  if (params.get("autoplay") === "1") play();
+  if (params.get("autoplay") === "1") {
+    // The browser may keep audio locked until a click. Then wait for the
+    // Play button instead of running without sound.
+    if (await audioIsUnlocked()) play();
+    else waitingForClick = true;
+  }
+}
+
+/** Whether an audio context may start without a click. */
+async function audioIsUnlocked(): Promise<boolean> {
+  const probe = new AudioContext();
+  // A blocked resume never settles, so give it a moment.
+  await Promise.race([
+    probe.resume().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 300)),
+  ]);
+  const unlocked = probe.state === "running";
+  void probe.close();
+  return unlocked;
 }
 
 start().catch((error) => {
