@@ -358,8 +358,16 @@ timings for every voice.
 - **A typed reply,** shown and not spoken, fires each tag when its place
   in the text is shown, and "keep listening" and "end" when the message
   is complete.
+- **An expression from a tag at the end** has no reply left to hold
+  through. When its tag sets no `hold` time, it shows for 1.5 seconds and
+  then returns to neutral over the slow time (420 ms). A tag's own `hold`
+  wins.
 - **When the person interrupts,** the tags of clauses not yet played are
-  dropped, as the clauses themselves are.
+  dropped, as the clauses themselves are. Saying "stop" counts as
+  interrupting: the tags not yet played are dropped, the character tags
+  after the answer among them. The device knows it from its own stopped
+  playback. "Keep listening" and "end" are not character tags and are not
+  affected.
 - **A clause that gets no sound,** such as when the voice fails for it,
   is treated like a clause that is never played: its character tags and
   pauses are dropped. "Keep listening" and "end" still take effect after the answer.
@@ -622,20 +630,4 @@ Assumed:
 
 ## Open questions
 
-- A character tag that fires after the answer (at the end of the reply)
-  holds an expression. The design says an expression holds until the next
-  expression, a time set in the manifest, or the end of the reply. After
-  the answer the reply has already ended. How long does such an expression
-  show when its tag sets no `hold` time?
-  Suggested answer: 1.5 seconds, then it returns to neutral over the slow
-  time (420 ms). A tag's own `hold` still wins.
-- When the person says "stop" while the assistant speaks, the state goes
-  from speaking to idle, not to listening. The design drops the tags not
-  yet played when the person interrupts ("When the person interrupts"),
-  but does not say whether "stop" counts as interrupting for the
-  character tags that fire after the answer. Today the figure still plays
-  them, so it may wave after being told to stop.
-  Suggested answer: "stop" counts as interrupting. The tags not yet
-  played are dropped, the character tags after the answer among them; the
-  device knows it from its own stopped playback. "Keep listening" and
-  "end" are not character tags and are not affected.
+None at the moment.
