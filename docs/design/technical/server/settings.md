@@ -120,7 +120,7 @@ exist so far:
 |---|---|
 | The household | An admin |
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
-| A personal device | The person it belongs to |
+| A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
 | A household device: the lists on its glance bars (`glance_bar_lists`) | An admin, and any recognised household member, by voice or in the tablet's settings |
 | A household device: everything else | An admin, in the admin panel only. The tablet's own settings hold the comfort settings and the choice of glance bar lists, and nothing else. See [household tablet](../clients/household-tablet.md) |
@@ -199,4 +199,9 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Can the first save of a setting be undone? Before it there was no
+  value at that scope, so there is nothing in the log to set it back to.
+  Today the entry is marked as not undoable, with the reason.
+  Suggested answer: yes. Undoing a first save removes the value at that
+  scope, so the wider scope's value or the default applies again.
+  (from the review of pull request 141; can wait until after the merge)

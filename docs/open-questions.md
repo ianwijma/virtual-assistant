@@ -234,6 +234,14 @@ the owner.
     its pull request and renumbers on rebase if another merged first.
     (from the review of the storage plan) [repository]
 
+29. Can the first save of a setting be undone? Before it there was no
+    value at that scope, so there is nothing in the log to set it back
+    to. Today the entry is marked as not undoable, with the reason.
+    Suggested answer: yes. Undoing a first save removes the value at
+    that scope, so the wider scope's value or the default applies again.
+    (from the review of pull request 141; can wait until after the
+    merge) [settings]
+
 ## 1. Now
 
 None at the moment.

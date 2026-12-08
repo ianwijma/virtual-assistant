@@ -163,14 +163,14 @@ impl SettingsService {
     ) -> Option<LogId> {
         match owner {
             SettingOwner::Household => Self::is_admin(actor).then_some(LogId::Household),
-            SettingOwner::Person(person) => {
-                (actor.person.as_ref() == Some(person)).then(|| LogId::Person(person.clone()))
-            }
+            SettingOwner::Person(person) => (Self::is_admin(actor)
+                || actor.person.as_ref() == Some(person))
+            .then(|| LogId::Person(person.clone())),
             SettingOwner::Device(device) => match self.device_owners.log_of(device)? {
-                // A personal device: only the person it belongs to.
-                LogId::Person(person) => {
-                    (actor.person.as_ref() == Some(&person)).then_some(LogId::Person(person))
-                }
+                // A personal device: the person it belongs to, and an admin.
+                LogId::Person(person) => (Self::is_admin(actor)
+                    || actor.person.as_ref() == Some(&person))
+                .then_some(LogId::Person(person)),
                 // A household device: an admin, or the open keys below.
                 log => {
                     let at_the_device = &actor.device == device;
@@ -215,6 +215,7 @@ impl SettingsService {
                         .values
                         .value(&write.owner, &write.setting_key)?
                         .map(|(value, _)| value);
+                    let has_earlier = old.is_some();
                     self.values.put(
                         &write.owner,
                         &write.setting_key,
@@ -231,8 +232,9 @@ impl SettingsService {
                         setting_key: write.setting_key,
                         old_value: old,
                         new_value: write.value,
-                        undoable: true,
-                        not_undoable_reason: None,
+                        undoable: has_earlier,
+                        not_undoable_reason: (!has_earlier)
+                            .then(|| "no earlier value to set it back to".to_owned()),
                         undoes: None,
                     })?;
                     outcome.applied.push((write.change, seq));

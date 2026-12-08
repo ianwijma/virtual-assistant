@@ -173,6 +173,17 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .unwrap()
             .unwrap();
         assert_eq!(undo_entry.undoes, Some(ember_entry.setting_change_id));
+        // A first save has no earlier value: not undoable, with the reason.
+        let first_entry = entries
+            .iter()
+            .find(|entry| entry.new_value == json!("tide"))
+            .unwrap();
+        assert!(!first_entry.undoable);
+        assert!(first_entry.not_undoable_reason.is_some());
+        assert!(matches!(
+            service.undo(&actor, first_entry.setting_change_id).await,
+            Err(UndoError::NotUndoable(_))
+        ));
         // The same entry cannot be undone twice.
         assert!(matches!(
             service.undo(&actor, ember_entry.setting_change_id).await,
@@ -271,5 +282,76 @@ fn household_device_settings_follow_the_comfort_and_glance_bar_rules() {
             .await
             .unwrap();
         assert_eq!(guest_lists.denied.len(), 1);
+    });
+}
+
+#[test]
+fn an_admin_may_change_and_undo_a_members_personal_setting_another_member_may_not() {
+    block_on(async {
+        let db = Database::open_in_memory().unwrap();
+        let devices = Arc::new(MemoryDevices::new());
+        let device = DeviceId("tablet".to_string());
+        devices.set(device.clone(), Some(DeviceAccess::Household));
+        let clock = Arc::new(FakeClock::new(Timestamp(1000)));
+        let log = Arc::new(SqliteEventLog::new(
+            db.clone(),
+            devices.clone(),
+            clock.clone(),
+        ));
+        let service =
+            SettingsService::new(db, log, clock, Arc::new(DeviceAccessOwners::new(devices)));
+        let member = PersonId("member".to_string());
+        let as_person = |id: &str, role: Role| Actor {
+            device: device.clone(),
+            person: Some(PersonId(id.to_string())),
+            role: Some(role),
+        };
+        let (admin, owner, stranger) = (
+            as_person("admin", Role::Admin),
+            as_person("member", Role::Member),
+            as_person("other", Role::Member),
+        );
+        let personal = |id: &str, value: i64, based_on: Option<u64>| SettingWrite {
+            owner: SettingOwner::Person(member.clone()),
+            ..write(id, "accent", json!(value), based_on)
+        };
+
+        let first = service
+            .save(&owner, vec![personal("c1", 1, None)])
+            .await
+            .unwrap();
+        let version = first.applied[0].1.0;
+        // Another member is denied; an admin is allowed.
+        let denied = service
+            .save(&stranger, vec![personal("c2", 2, Some(version))])
+            .await
+            .unwrap();
+        assert_eq!(denied.denied.len(), 1);
+        let allowed = service
+            .save(&admin, vec![personal("c3", 3, Some(version))])
+            .await
+            .unwrap();
+        assert_eq!(allowed.applied.len(), 1);
+        // The admin undoes the admin's change; another member may not.
+        let entries = service.audit().list(&AuditFilter::default()).unwrap();
+        let admin_entry = entries
+            .iter()
+            .find(|entry| entry.new_value == json!(3))
+            .unwrap();
+        assert!(matches!(
+            service.undo(&stranger, admin_entry.setting_change_id).await,
+            Err(UndoError::Denied)
+        ));
+        // The member's first save has no earlier value; the admin's change is
+        // undone by the admin, back to the member's value.
+        let member_entry = entries
+            .iter()
+            .find(|entry| entry.new_value == json!(1))
+            .unwrap();
+        assert!(!member_entry.undoable);
+        service
+            .undo(&admin, admin_entry.setting_change_id)
+            .await
+            .unwrap();
     });
 }
