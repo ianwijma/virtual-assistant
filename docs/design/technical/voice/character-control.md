@@ -629,3 +629,13 @@ Assumed:
   show when its tag sets no `hold` time?
   Suggested answer: 1.5 seconds, then it returns to neutral over the slow
   time (420 ms). A tag's own `hold` still wins.
+- When the person says "stop" while the assistant speaks, the state goes
+  from speaking to idle, not to listening. The design drops the tags not
+  yet played when the person interrupts ("When the person interrupts"),
+  but does not say whether "stop" counts as interrupting for the
+  character tags that fire after the answer. Today the figure still plays
+  them, so it may wave after being told to stop.
+  Suggested answer: "stop" counts as interrupting. The tags not yet
+  played are dropped, the character tags after the answer among them; the
+  device knows it from its own stopped playback. "Keep listening" and
+  "end" are not character tags and are not affected.
