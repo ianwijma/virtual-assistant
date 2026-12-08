@@ -220,6 +220,9 @@ impl FigureDriver {
         }
         if previous == DeviceState::Speaking {
             self.reply_ended(next);
+        } else if previous == DeviceState::Thinking && next != DeviceState::Speaking {
+            // The reply was abandoned before it was spoken: its tags do not play in the next.
+            self.queue.clear();
         }
         if previous == DeviceState::Refusing {
             self.actions

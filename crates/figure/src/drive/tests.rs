@@ -314,6 +314,18 @@ fn a_tag_between_replies_does_not_carry_over() {
 }
 
 #[test]
+fn tags_of_an_abandoned_reply_do_not_carry_over() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Thinking));
+    figure.add_tag_event(in_clause("smile", 1.0));
+    assert_eq!(figure.status().queued_tags, 1);
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(figure.status().queued_tags, 0);
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    assert_eq!(figure.status().queued_tags, 0);
+}
+
+#[test]
 fn stopped_playback_drops_the_tags_after_the_answer() {
     let mut figure = driver();
     figure.set_voice_state(&voice_state(DeviceState::Speaking));
