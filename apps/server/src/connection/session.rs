@@ -1348,7 +1348,9 @@ impl Session {
             let Some(_held) = self.lock_writes().await? else {
                 return Ok(());
             };
-            // Every change must be allowed, or nothing of the push is stored.
+            // Every change other than a setting change must be allowed, or nothing of
+            // the push is stored. A setting change is allowed or refused one by one by
+            // the settings service.
             let Some(principal) = &self.principal else {
                 self.deny(re, NOT_SIGNED_IN);
                 return Ok(());
