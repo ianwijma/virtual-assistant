@@ -82,8 +82,10 @@ stored, at which scope and what it starts as.
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
-| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. See [notifications and routing](notifications-and-routing.md) |
-| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. See [notifications and routing](notifications-and-routing.md) |
+| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Stored as `household_time_zone`, a JSON string with an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
+| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Stored as `morning_time`, a JSON number: the minute of the day, so 08:00 is 480. See [notifications and routing](notifications-and-routing.md) |
+| The notification routing rules | Household | None | Stored as `notification_routing_rules`, a JSON list of rules. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
+| Quiet hours | Person, device | None | Stored as `quiet_hours`, a JSON weekly schedule: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | On the Speech page of the admin panel, changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
@@ -205,4 +207,7 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Reading: the notification settings are stored as four settings, each
+  value JSON: `household_time_zone`, `notification_routing_rules`,
+  `quiet_hours` and `morning_time`, with the owners and shapes in the
+  table above (under To confirm in the open questions).
