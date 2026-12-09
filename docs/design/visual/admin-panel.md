@@ -166,5 +166,12 @@ Status: agreed.
 
 ## Open questions
 
+- Which admin page holds the field for "How long a conversation is
+  remembered" (issue #198)?
+  Suggested answer: the Speech page, in a new group "Conversation".
+- What are the label and unit of that field?
+  Suggested answer: the label "How long a conversation is remembered", a
+  number in minutes, from 1 to 60. A preview picture is made before this
+  is asked.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.

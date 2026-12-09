@@ -232,4 +232,16 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- The admin panel cannot save a setting yet: the settings read and write
+  belongs to the unbuilt "Admin backend" package, and the panel runs on a
+  mock server. How does issue #198 get the admin field for "How long a
+  conversation is remembered"?
+  Suggested answer: the server part goes in now. The field is a later
+  pull request that waits for Admin backend and the Speech page pull
+  requests #175 and #177.
+- Which admin page holds that field?
+  Suggested answer: the Speech page, in a new group "Conversation".
+- What are the label and unit of that field?
+  Suggested answer: the label "How long a conversation is remembered", a
+  number in minutes, from 1 to 60. A preview picture is made before this
+  is asked.

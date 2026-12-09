@@ -79,6 +79,9 @@ Status: draft.
   - **A reminder is saved in the conversation's history** as an assistant
     line, without moving the conversation's last-active time, so it does
     not keep the conversation alive.
+  - **The reminder at the end of every third answer is its own new
+    assistant line,** saved as its own entry in the history, the same as
+    the silence reminder. (Reading, to confirm.)
   - **The reminder after silence shows as a new assistant line** on the
     device, with the next line number, and is not added to the last line.
   - **It goes to the device of the person's latest turn** in that
