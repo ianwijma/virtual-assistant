@@ -144,7 +144,8 @@ are a plain list under the search field.
   household tablet it also holds the settings in
   [household tablet](household-tablet.md).
 - **The Speech page** holds the provider, language and voice, the
-  sensitivity of the wake word, and a button to test each. See
+  sensitivity of the wake word, and a button to test each. It does not
+  hold the interruption numbers for now; they keep their defaults. See
   [speech to text](../voice/speech-to-text.md) and
   [text to speech](../voice/text-to-speech.md).
 - **The AI providers page** states two risks where a Claude subscription
@@ -267,8 +268,9 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- Does the Speech page also hold the interruption numbers that
+- Where do the interruption numbers that
   [settings](../server/settings.md) says only an admin changes (2000 ms,
-  500 ms and 4000 ms), and how do they relate to the silence timings of
-  each assistant (250 ms and 600 ms, set per assistant, see
-  [assistants](../voice/assistants.md#settings-of-an-assistant))?
+  500 ms and 4000 ms) go later, and how do they relate to the silence
+  timings of each assistant (250 ms and 600 ms, set per assistant, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant))? They are
+  not on the Speech page for now.
