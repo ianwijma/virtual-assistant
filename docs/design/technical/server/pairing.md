@@ -107,6 +107,7 @@ Waiting lasts until an admin decides:
   through a lost connection and a restart of the server. A device that
   loses the connection announces itself again when it is back, and takes
   over its own request.
+- **Stored requests have no time limit and no limit on their number.**
 - **A secret waiting token shows which request is the device's own.**
   The server gives it to the device with `signin.waiting`. The device
   keeps it and sends it with `signin.register` when it announces itself
@@ -229,12 +230,3 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Since decision 1212 a waiting household device's request is stored
-  until an admin decides. A household `signin.register` needs no code, so
-  anyone on the home network can leave stored requests without limit.
-  Before, a request ended with its connection. How are the stored
-  requests limited?
-  Suggested answer: a request that is not approved and whose device is
-  not connected runs out after 24 hours, and at most 50 requests wait at
-  one time; when the list is full, the oldest request whose device is
-  away makes room for a new one. (from 2. Next)
