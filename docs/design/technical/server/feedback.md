@@ -68,3 +68,18 @@ Its repository name is hard-coded. Here it is a setting with a default.
 - Reading: "discouraged" means the setting for the feedback repository
   sits with the advanced settings and shows a warning before it is
   changed.
+- The drawn feedback preview names the person who filed a report in a
+  chip, "From Sam", and the issue is public. The server's `Person` has
+  no name yet, so the Feedback package shows the part of the email
+  address before the @, or "Guest". What does the chip show until a
+  person's name is stored?
+  Suggested answer: the chip shows the person's name as drawn. Until the
+  server stores a name (decision 519), it shows "From a member" or "From
+  a guest", so no part of an email address reaches a public issue.
+- Which part supplies what is attached to a report automatically: app
+  version, platform, device type and recent logs? The Feedback package
+  has only the seam for it, with a test fake.
+  Suggested answer: the app that files the report sends its version,
+  platform, device type and its own recent log lines with the report, and
+  the server adds its own recent log lines. Each client package builds
+  its part when it adds its "Report a bug" screen.
