@@ -113,7 +113,7 @@ impl AppState {
             conversations,
             config: Arc::new(config),
             device_invites: DeviceInvites::new(database.clone(), clock.clone()),
-            sign_in_codes: Arc::new(SignInCodes::new(clock.clone())),
+            sign_in_codes: Arc::new(SignInCodes::new(database.clone(), clock.clone())),
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),
