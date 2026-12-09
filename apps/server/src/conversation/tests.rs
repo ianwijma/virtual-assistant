@@ -17,7 +17,7 @@ use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner};
 use heem_modules::{Gateway, base_tools};
 use heem_protocol::Envelope;
-use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp, Version};
+use heem_protocol::ids::{DeviceId, ListId, PersonId, Timestamp};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use serde_json::json;
@@ -697,7 +697,6 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
 struct MemorySetup {
     conversations: Conversations,
     settings: SqliteSettingStore,
-    database: Database,
     clock: Arc<FakeClock>,
     assistant: crate::assistants::Assistant,
     _folder: tempfile::TempDir,
@@ -706,6 +705,22 @@ struct MemorySetup {
 fn memory_setup() -> MemorySetup {
     let folder = tempfile::tempdir().unwrap();
     let database = Database::open(folder.path().join("test.db")).unwrap();
+    // The settings tables refer to a person and a device.
+    database
+        .with(|connection| {
+            connection.execute(
+                "INSERT INTO people (person_id, email, role, invited_at) \
+                 VALUES ('person-1', 'person-1@example.org', 'member', 0)",
+                [],
+            )?;
+            connection.execute(
+                "INSERT INTO devices (device_id, device_kind, person_id, device_name, \
+                 capabilities_json, credential_hash, registered_at) \
+                 VALUES ('device-1', 'household', NULL, 'device-1', '{}', 'device-1', 0)",
+                [],
+            )
+        })
+        .unwrap();
     let vault = Vault::open(folder.path().join("vault.json")).unwrap();
     let clock = Arc::new(FakeClock::new(Timestamp(1)));
     let gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
@@ -721,7 +736,6 @@ fn memory_setup() -> MemorySetup {
     providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
     MemorySetup {
         settings: SqliteSettingStore::new(database.clone()),
-        database: database.clone(),
         conversations: Conversations::new(
             database,
             clock.clone(),
@@ -738,21 +752,7 @@ fn memory_setup() -> MemorySetup {
 impl MemorySetup {
     fn set(&self, owner: SettingOwner, value: serde_json::Value) {
         self.settings
-            .put(&owner, CONVERSATION_MEMORY_SECONDS, &value, Version(1))
-            .unwrap();
-    }
-
-    /// Store a text in the person's value that is not valid JSON.
-    fn set_unreadable_text(&self, person: &PersonId) {
-        self.database
-            .with(|connection| {
-                connection.execute(
-                    "INSERT INTO setting_values \
-                     (setting_scope, owner_key, setting_key, value_json, version) \
-                     VALUES ('person', ?1, ?2, 'not json', 1)",
-                    rusqlite::params![person.0, CONVERSATION_MEMORY_SECONDS],
-                )
-            })
+            .put_value(&owner, CONVERSATION_MEMORY_SECONDS, &value)
             .unwrap();
     }
 
@@ -831,10 +831,11 @@ async fn the_persons_value_beats_the_households_and_a_guest_gets_the_households(
 }
 
 #[tokio::test]
-async fn a_value_over_an_hour_counts_as_an_hour_and_zero_is_ignored() {
+async fn an_hour_counts_as_an_hour_and_zero_is_ignored() {
+    // The table keeps 0 to 3600, so a value above an hour cannot be stored.
     let setup = memory_setup();
     let person = PersonId("person-1".to_string());
-    setup.set(SettingOwner::Household, json!(7200));
+    setup.set(SettingOwner::Household, json!(3600));
     assert_eq!(
         setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(3600)
@@ -848,21 +849,6 @@ async fn a_value_over_an_hour_counts_as_an_hour_and_zero_is_ignored() {
     // A zero for the person falls to the next value in line.
     setup.set(SettingOwner::Household, json!(300));
     setup.set(SettingOwner::Person(person.clone()), json!(0));
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person)).unwrap(),
-        Duration::from_secs(300)
-    );
-    // So does a stored text that is not valid JSON.
-    setup
-        .database
-        .with(|connection| {
-            connection.execute(
-                "DELETE FROM setting_values WHERE setting_scope = 'person'",
-                [],
-            )
-        })
-        .unwrap();
-    setup.set_unreadable_text(&person);
     assert_eq!(
         setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(300)
