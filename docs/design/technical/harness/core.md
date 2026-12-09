@@ -167,8 +167,8 @@ silence follows a false interruption the answer goes on. The numbers
 - Once paused, words heard confirm the interruption. 4000 ms of silence
   with no words makes the answer go on from what was heard.
 - The numbers are configurable without a code change. They are a
-  household setting on the Speech page of the admin panel, changed by an
-  admin only, like wake word sensitivity. The server reads it when a
+  household setting, changed by an admin only. They are not on the
+  Speech page for now and keep their defaults. The server reads it when a
   voice session starts. The code that reads it follows in a small pull
   request of its own.
 
