@@ -843,6 +843,23 @@ Done when: On a desktop client cut off from a test server, one list edit and one
 
 Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md), [phone](design/visual/phone.md).
 
+### Timers follow-up
+
+A building thread. Issue 163 holds the details.
+
+- Snooze of a ringing alarm and of a due reminder.
+- A running timer as a "being worked on" item in Notifications.
+- The sync of timers to clients.
+- Settling the other ring notifications of a timer when one is acknowledged.
+
+Owns: to be decided (open question in [timers](design/technical/server/timers.md)).
+
+Needs: Timers and reminders, Shared screens: lists and timers.
+
+Done when: to be decided (open question in [timers](design/technical/server/timers.md)).
+
+Design: [timers](design/technical/server/timers.md).
+
 ### Ollama provider
 
 A building thread.
@@ -857,6 +874,21 @@ Needs: S3 AI and tools.
 Done when: The tool call of S3's check runs through Ollama on the development machine, with a small model and no cloud access.
 
 Design: [ai-providers](design/technical/server/ai-providers.md), [development-machine](development-machine.md).
+
+### OpenRouter without genai
+
+A building thread.
+
+- Our own client for OpenRouter behind the same `AiProvider` interface, in the form the "OpenRouter" row of the backends table asks: usage asked for, a model's thinking sent back as it came, prompt-keeping markers for the models that take them, and the serving company steered.
+- `genai` removed from the workspace: its line and its `preserve_order` comment in the root `Cargo.toml`, and any licence note in `deny.toml` or `scripts/check-licences.ts` that only it needed.
+
+Owns: `crates/ai/src/openrouter`.
+
+Needs: Ollama provider.
+
+Done when: The tool call of S3's check runs through our own OpenRouter client, and `genai` is no longer in `Cargo.lock`.
+
+Design: [ai-providers](design/technical/server/ai-providers.md), [backends](design/technical/harness/backends.md).
 
 ### Android shell
 
@@ -978,8 +1010,8 @@ A building thread.
 - The pages are filtered to the member's own things: the devices list,
   for example, shows only their own devices. What a member may create and
   delete is in [web-admin](design/technical/clients/web-admin.md)
-  (decisions 1181 and 1182), and the server does the leaving-out
-  (decision 1180).
+  (decisions 1199 and 1200), and the server does the leaving-out
+  (decision 1198).
 - The purpose is that a member can set up their own things when needed,
   for example create their own assistant, also a second one. The client
   apps have no such pages (decision 69), which is why the panel offers

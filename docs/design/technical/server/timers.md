@@ -18,11 +18,28 @@ Status: draft. Only the outline is decided.
   | Reminder | Is a notification at a set time, routed by the person's rules like any other. See [notifications and routing](notifications-and-routing.md) |
 
 - Alarms and reminders can repeat, such as on every weekday.
+- **A repeat is weekdays plus a time of day.** It is stored as one table
+  row per weekday.
+- **A ring reaches a device as a notification with its own kind** (timer
+  or reminder). A kind is added to the notification send request, in a
+  small pull request of its own.
+- **After a restart, the server rings each timer, alarm or reminder that
+  fell due while it was down, once.**
 - **If the device that should ring is off or unreachable, it falls back
   like a notification.** It goes to the phone of the person who set it.
   If nobody was recognised, it goes to the other household devices. A
   device that holds its own copy still rings by itself when only the
   server is unreachable.
+- **"The household devices" are the household devices that are connected
+  when it rings.** The server cannot list devices that are not connected.
+  If none is connected, it goes to the device it was set on, which gets
+  it when it comes back.
+- **A reminder set when nobody was recognised** goes to the household
+  devices of the device it was set on.
+- **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set
+  tool per kind, plus `list_timers` and `cancel_timer`.
+- **The first package also lets a person stop a ringing timer or alarm**
+  by acknowledging its notification.
 - **One rings where it was set.** A person can ask for it to ring
   somewhere else, such as on their phone.
 - **A timer, an alarm or a reminder is also made and changed by hand,** on any
@@ -40,18 +57,33 @@ Status: draft. Only the outline is decided.
   [glance bars](glance-bars.md).
 - Timers and alarms are household things: everyone can see them and stop
   them. See [identity and sharing](identity-and-sharing.md).
+- **A reminder is private to the person who set it**, like any personal
+  item: only they see it and can cancel it. A reminder set when nobody
+  was recognised goes to the household devices, so everyone sees it and
+  can cancel it. Timers and alarms stay household things.
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.
+- **Quiet hours do not hold back an alarm or a timer**, neither a
+  person's nor a device's. A reminder waits for quiet hours like any
+  other notification.
 - "Stop" and "snooze" work without the wake word while one rings. See
   [summoning](../voice/summoning.md).
 
+- **"Everywhere" is not a choice of its own.** A person chooses where a
+  timer or an alarm rings: on this device or on another.
+- **A follow-up timers package builds snooze, the running timer as a
+  "being worked on" item in Notifications, and the sync of timers to
+  clients.** It comes after the package Shared screens: lists and timers.
+
 ## Open questions
 
-- After a restart, does the server ring a timer, alarm or reminder that
-  fell due while it was down?
-  Suggested answer: after a restart the server rings each timer, alarm or
-  reminder that fell due while it was down, once.
-- Reading: "ignore three" means that "Everywhere" is not added as a
-  choice of its own. A person chooses where a timer or an alarm rings, on
-  this device or on another, as the design already said.
+- The follow-up timers package has no recorded "Owns" and "Done when" in
+  the work packages. What are they?
+  Suggested answer: Owns the folders of the Timers and reminders package
+  (`crates/core/src/timers`, `apps/server/src/timers`,
+  `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
+  when: a snoozed ring and a snoozed reminder return at the chosen time,
+  a running timer shows under being worked on in Notifications, and a
+  timer changed while the server is out of reach syncs after reconnecting
+  with no second ring.

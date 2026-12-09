@@ -30,9 +30,9 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
 ```
 
 - **We write the loop ourselves,** about 700 lines, over `AiProvider`
-  and `genai`. No crate supplies it in the form speech needs: rig's
-  loop runs tools only after the model's answer, brings a model client
-  beside `genai`, and keeps its own history. Its code is read for ideas
+  and our own provider clients. No crate supplies it in the form speech
+  needs: rig's loop runs tools only after the model's answer, brings a
+  model client beside ours, and keeps its own history. Its code is read for ideas
   only. See [research](research.md#what-is-reused-and-what-is-written).
 - **A tool starts as soon as its call is complete and the gateway lets
   it through,** while the model is still writing. This holds for every

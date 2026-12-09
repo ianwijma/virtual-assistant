@@ -101,6 +101,10 @@ drawn on their pages (2 December 2026).
 - **A new conversation starts with the "New conversation" button,** or by
   itself when the person speaks or types after the earlier one is no
   longer remembered.
+- **The hint in the chat bar's field is "Message" and the assistant's
+  name,** for example "Message Juno", on every screen that has the bar.
+- **Picking another assistant from the menu on the name shows that
+  assistant's own conversation.** The screen starts empty after a switch.
 
 ## Open questions
 

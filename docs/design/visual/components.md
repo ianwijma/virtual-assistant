@@ -568,6 +568,8 @@ rules above hold for all of them. Each is drawn on its page in
 - **The chat bar is a glass pill above the tab bar** with the message
   field and a round send button in the accent, which carries an arrow
   pointing up. It grows upward, up to eight lines.
+- **The field's hint is "Message" and the assistant's name,** for example
+  "Message Juno".
 - **While home cannot be reached the field and send are off,** and the field
   says "Cannot reach home right now".
 - **The chat bar has a small round microphone button at its start** that

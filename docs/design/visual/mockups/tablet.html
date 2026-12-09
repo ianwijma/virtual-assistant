@@ -138,7 +138,7 @@ function stage(o) {
     '<div class="stagefig" style="top:' + T + 'px">' + fig(S, o.figCls, o.figWrap) + '</div>' +
     '<div class="call-cc-dock"><span class="rb-item"><span class="rb rb-lg">' + ic('cc') + '</span><span class="rb-cap">Captions</span></span></div>' +
     '<div class="call-foot-dock"><div class="call-foot"><div class="rb-row lg">' + mic + rb('chat', 'Chat', whole ? '' : 'is-on') + rb('end', 'End') + '</div></div></div></div>';
-  var field = '<div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Type to Juno…</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
+  var field = '<div class="field-bar chat-bar is-in-column"><div class="field field-round"><span class="field-text"><span class="ph">Message Juno</span></span><span class="field-send is-disabled">' + ic('send') + '</span></div></div>';
   var col = whole ? '' : '<div class="glass-thick stage-col is-docked"><div class="conv-scroll is-fade"><div class="chat conv is-small">' + (o.chat || '<div class="conv-empty">Say something, or type below.</div>') + '</div></div>' +
     (o.cards ? '<div class="stage-cards">' + o.cards + '</div>' : '') + field + '</div>';
   return half + col;
