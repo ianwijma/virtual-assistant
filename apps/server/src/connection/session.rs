@@ -166,7 +166,6 @@ impl Session {
     pub async fn ended(&mut self) {
         // Dropping the task stops the running turn and the queued ones.
         self.turns = None;
-        self.state.layouts.connection_closed(self.connection);
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
             self.principal = None;
@@ -341,9 +340,6 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
-                    self.state
-                        .layouts
-                        .catalog_changed(self.connection, self.capabilities.a2ui_catalog);
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
@@ -351,15 +347,10 @@ impl Session {
                     }
                 }
             }
-            // Only a signed-in device holds layouts. For others it is an unknown type.
-            LayoutsHeld::TYPE if self.principal.is_some() => {
+            // Answered from the message alone, signed in or not.
+            LayoutsHeld::TYPE => {
                 if let Some(Ok(held)) = envelope.decode::<LayoutsHeld>() {
-                    let updates = self.state.layouts.held(
-                        self.connection,
-                        self.commands.clone(),
-                        self.capabilities.a2ui_catalog,
-                        held.layouts,
-                    );
+                    let updates = self.state.layouts.held(held.a2ui_catalog, held.layouts);
                     for update in &updates {
                         self.send(update);
                     }

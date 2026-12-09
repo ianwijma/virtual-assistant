@@ -31,7 +31,7 @@ use crate::db::event_log::SqliteEventLog;
 use crate::enrolment::{DatabaseVoiceStore, DatabaseWrongMatchLog};
 use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::identity::{Identity, Permissions, SystemClock};
-use crate::layouts::LayoutService;
+use crate::layouts::{LayoutService, built_in_layouts};
 use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
@@ -89,7 +89,7 @@ pub struct AppState {
     pub admin: Arc<Admin>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
-    /// The newest layout of each screen, and the devices that hold an older one.
+    /// The newest layout of each screen.
     pub layouts: LayoutService,
     /// The household's calendar, as notifications read it. Its zone comes from settings.
     pub notification_calendar: Arc<HouseholdCalendar>,
@@ -145,6 +145,7 @@ impl AppState {
             Arc::new(RegistryDeviceSender::new(connections.clone())),
         )?);
         let layouts = LayoutService::new(database.clone())?;
+        layouts.publish_built_in(built_in_layouts())?;
         let feedback = Arc::new(FeedbackService::new(
             database.clone(),
             clock.clone(),
