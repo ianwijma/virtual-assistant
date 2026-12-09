@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use heem_core::fakes::FakeClock;
@@ -48,6 +48,41 @@ fn for_device_keeps_the_assigned_ones() {
     let hall = store.for_device(&DeviceId("hall".into())).unwrap();
     assert_eq!(hall, vec![everywhere]);
     assert_eq!(store.get(&kitchen_only.id).unwrap(), Some(kitchen_only));
+}
+
+fn wake_phrase(phrase: &str, other_spellings: &[&str]) -> AssistantWakePhrase {
+    AssistantWakePhrase {
+        phrase: phrase.to_string(),
+        other_spellings: other_spellings.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+#[test]
+fn voice_character_and_wake_phrases_survive_a_reopen() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("test.db");
+    let clock = || Arc::new(FakeClock::new(Timestamp(1)));
+    let database = Database::open(&path).unwrap();
+    let store = AssistantStore::new(database.clone(), clock());
+    let made = store
+        .create(NewAssistant {
+            wake_phrases: vec![
+                wake_phrase("hey jeff", &["hay jeff"]),
+                wake_phrase("ok jeff", &[]),
+            ],
+            voice_id: Some("voice-1".to_string()),
+            figure: Some(AssistantFigure {
+                figure_id: "axolotl".to_string(),
+                choices: BTreeMap::from([("colour".to_string(), "gold".to_string())]),
+            }),
+            ..NewAssistant::default_household("Jeff", "openrouter", "m")
+        })
+        .unwrap();
+    drop(store);
+    drop(database);
+
+    let reopened = AssistantStore::new(Database::open(&path).unwrap(), clock());
+    assert_eq!(reopened.get(&made.id).unwrap(), Some(made));
 }
 
 #[test]

@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use heem_core::ports::PortError;
@@ -34,6 +34,33 @@ impl AssistantDevices {
     }
 }
 
+/// One wake phrase of an assistant, with its other spellings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssistantWakePhrase {
+    /// The phrase as the household typed it.
+    pub phrase: String,
+    /// Other spellings of it, for an accent the usual spelling fails on.
+    pub other_spellings: Vec<String>,
+}
+
+impl AssistantWakePhrase {
+    /// The phrase as typed first, then its other spellings.
+    pub fn spellings(&self) -> Vec<String> {
+        let mut spellings = vec![self.phrase.clone()];
+        spellings.extend(self.other_spellings.iter().cloned());
+        spellings
+    }
+}
+
+/// The figure of an assistant and the choice made for each of its options.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AssistantFigure {
+    /// The figure, for example `axolotl`.
+    pub figure_id: String,
+    /// The choice made for each option: option name to choice name.
+    pub choices: BTreeMap<String, String>,
+}
+
 /// An assistant that is about to be made.
 #[derive(Clone, Debug)]
 pub struct NewAssistant {
@@ -57,6 +84,12 @@ pub struct NewAssistant {
     pub devices: AssistantDevices,
     /// The modules it has.
     pub modules: AssistantModules,
+    /// The phrases that wake it, in order.
+    pub wake_phrases: Vec<AssistantWakePhrase>,
+    /// The text-to-speech voice. `None` means the household's default voice.
+    pub voice_id: Option<String>,
+    /// The figure. `None` means no figure: a sound wave is shown.
+    pub figure: Option<AssistantFigure>,
 }
 
 impl NewAssistant {
@@ -78,6 +111,9 @@ impl NewAssistant {
             model_name: model_name.into(),
             devices: AssistantDevices::Every,
             modules: AssistantModules::All,
+            wake_phrases: Vec::new(),
+            voice_id: None,
+            figure: None,
         }
     }
 }
@@ -107,6 +143,12 @@ pub struct Assistant {
     pub devices: AssistantDevices,
     /// The modules it has.
     pub modules: AssistantModules,
+    /// The phrases that wake it, in order.
+    pub wake_phrases: Vec<AssistantWakePhrase>,
+    /// The text-to-speech voice. `None` means the household's default voice.
+    pub voice_id: Option<String>,
+    /// The figure. `None` means no figure: a sound wave is shown.
+    pub figure: Option<AssistantFigure>,
 }
 
 /// The assistants kept in the database.
@@ -118,13 +160,14 @@ pub struct AssistantStore {
 /// The columns of an assistant, in the order `read_assistant` reads them.
 const ASSISTANT_COLUMNS: &str = "assistant_id, name, language, serves_guests, owner_person_id,
      provider_name, model_name, on_every_device, has_every_module,
-     shared_with_household, personality_text";
+     shared_with_household, personality_text, voice_id, figure_id";
 
-/// An assistant row, before its devices and modules are read.
+/// An assistant row, before its devices, modules, wake phrases and figure are read.
 struct StoredAssistant {
     assistant: Assistant,
     on_every_device: bool,
     has_every_module: bool,
+    figure_id: Option<String>,
 }
 
 fn read_assistant(row: &Row<'_>) -> rusqlite::Result<StoredAssistant> {
@@ -141,9 +184,13 @@ fn read_assistant(row: &Row<'_>) -> rusqlite::Result<StoredAssistant> {
             model_name: row.get(6)?,
             devices: AssistantDevices::Every,
             modules: AssistantModules::All,
+            wake_phrases: Vec::new(),
+            voice_id: row.get(11)?,
+            figure: None,
         },
         on_every_device: row.get(7)?,
         has_every_module: row.get(8)?,
+        figure_id: row.get(12)?,
     })
 }
 
@@ -156,8 +203,9 @@ fn complete(
     for row in rows {
         let mut assistant = row.assistant;
         if !row.on_every_device {
-            let mut statement = connection
-                .prepare("SELECT device_id FROM assistant_devices WHERE assistant_id = ?1")?;
+            let mut statement = connection.prepare_cached(
+                "SELECT device_id FROM assistant_devices WHERE assistant_id = ?1",
+            )?;
             let devices = statement
                 .query_map([&assistant.id.0], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<BTreeSet<_>>>()?;
@@ -165,12 +213,49 @@ fn complete(
                 AssistantDevices::Named(devices.into_iter().map(DeviceId).collect());
         }
         if !row.has_every_module {
-            let mut statement = connection
-                .prepare("SELECT module_name FROM assistant_modules WHERE assistant_id = ?1")?;
+            let mut statement = connection.prepare_cached(
+                "SELECT module_name FROM assistant_modules WHERE assistant_id = ?1",
+            )?;
             let modules = statement
                 .query_map([&assistant.id.0], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<BTreeSet<_>>>()?;
             assistant.modules = AssistantModules::Named(modules);
+        }
+        let mut phrases = connection.prepare_cached(
+            "SELECT phrase_number, phrase_text FROM assistant_wake_phrases
+             WHERE assistant_id = ?1 ORDER BY phrase_number",
+        )?;
+        let phrases = phrases
+            .query_map([&assistant.id.0], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (phrase_number, phrase) in phrases {
+            let mut statement = connection.prepare_cached(
+                "SELECT spelling_text FROM assistant_wake_phrase_spellings
+                 WHERE assistant_id = ?1 AND phrase_number = ?2 ORDER BY spelling_number",
+            )?;
+            let other_spellings = statement
+                .query_map(params![assistant.id.0, phrase_number], |r| {
+                    r.get::<_, String>(0)
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            assistant.wake_phrases.push(AssistantWakePhrase {
+                phrase,
+                other_spellings,
+            });
+        }
+        if let Some(figure_id) = row.figure_id {
+            let mut statement = connection.prepare_cached(
+                "SELECT option_name, choice_name FROM assistant_figure_choices
+                 WHERE assistant_id = ?1",
+            )?;
+            let choices = statement
+                .query_map([&assistant.id.0], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })?
+                .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
+            assistant.figure = Some(AssistantFigure { figure_id, choices });
         }
         assistants.push(assistant);
     }
@@ -192,8 +277,9 @@ impl AssistantStore {
             transaction.execute(
                 "INSERT INTO assistants (assistant_id, name, language, serves_guests,
                     owner_person_id, provider_name, model_name, on_every_device,
-                    has_every_module, created_at, shared_with_household, personality_text)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    has_every_module, created_at, shared_with_household, personality_text,
+                    voice_id, figure_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     id.0,
                     new.name,
@@ -207,8 +293,35 @@ impl AssistantStore {
                     created_at,
                     new.shared_with_household,
                     new.personality,
+                    new.voice_id,
+                    new.figure.as_ref().map(|figure| &figure.figure_id),
                 ],
             )?;
+            for (index, wake_phrase) in new.wake_phrases.iter().enumerate() {
+                let phrase_number = index as i64 + 1;
+                transaction.execute(
+                    "INSERT INTO assistant_wake_phrases (assistant_id, phrase_number, phrase_text)
+                     VALUES (?1, ?2, ?3)",
+                    params![id.0, phrase_number, wake_phrase.phrase],
+                )?;
+                for (spelling_index, spelling) in wake_phrase.other_spellings.iter().enumerate() {
+                    transaction.execute(
+                        "INSERT INTO assistant_wake_phrase_spellings
+                            (assistant_id, phrase_number, spelling_number, spelling_text)
+                         VALUES (?1, ?2, ?3, ?4)",
+                        params![id.0, phrase_number, spelling_index as i64 + 1, spelling],
+                    )?;
+                }
+            }
+            if let Some(figure) = &new.figure {
+                for (option, choice) in &figure.choices {
+                    transaction.execute(
+                        "INSERT INTO assistant_figure_choices (assistant_id, option_name, choice_name)
+                         VALUES (?1, ?2, ?3)",
+                        params![id.0, option, choice],
+                    )?;
+                }
+            }
             if let AssistantDevices::Named(devices) = &new.devices {
                 for device in devices {
                     transaction.execute(
@@ -239,6 +352,9 @@ impl AssistantStore {
             model_name: new.model_name,
             devices: new.devices,
             modules: new.modules,
+            wake_phrases: new.wake_phrases,
+            voice_id: new.voice_id,
+            figure: new.figure,
         })
     }
 

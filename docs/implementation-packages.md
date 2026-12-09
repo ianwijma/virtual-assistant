@@ -425,7 +425,7 @@ A building thread.
 
 - The panel's frame with the core built for the browser.
 - The first-run set-up flow: the welcome, the mail account, the first admin's code, the household, the AI provider and speech.
-- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048).
+- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048). It starts with one wake phrase, "Hey" plus its name (decision 1216).
 
 Owns: `apps/web-admin` (its root, `src/frame`, `src/setup`), `apps/server/src/setup`.
 
@@ -1116,6 +1116,7 @@ Design: [mobile](design/technical/clients/mobile.md), [phone](design/visual/phon
 A building thread. The backend the admin pages need and no package owns. Checked against the code on 9 December 2026: the connection hands only the people and devices messages to a handler (`apps/server/src/connection/session.rs`), and the protocol has no message for the rest.
 
 - Assistants: create, read, change and delete, with their identity, brain and abilities, and which modules each has; and assigning an assistant to a person or a device (assistants design). Today the protocol only tells a device which assistants it has (`crates/protocol/src/assistants.rs`).
+- Wake phrases: when an assistant's wake phrases change, the server sends `assistants.assigned` again to the connected devices of that assistant (wake word design).
 - AI providers: the list of providers with their state, and a test of one. Today there is only `setup.ai_provider` at first run.
 - Speech: the speech settings (provider, language, voice, the wake word's sensitivity per device), stored through Settings, and a test of each. The first-run set-up's speech step gets its message too (`setup.speech`, stored through the same settings): `crates/protocol/src/setup.rs` has none today.
 - Modules: the list of modules, and turning one on or off.
