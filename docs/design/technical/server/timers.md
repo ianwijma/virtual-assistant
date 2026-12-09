@@ -53,9 +53,16 @@ Status: draft. Only the outline is decided.
   [glance bars](glance-bars.md).
 - Timers and alarms are household things: everyone can see them and stop
   them. See [identity and sharing](identity-and-sharing.md).
+- **A reminder is private to the person who set it**, like any personal
+  item: only they see it and can cancel it. A reminder set when nobody
+  was recognised goes to the household devices, so everyone sees it and
+  can cancel it. Timers and alarms stay household things.
 - **An alarm or a timer that a person set always rings.** The sound
   setting that turns the end sound off covers the other sounds only, since
   a silent alarm fails at its one job.
+- **Quiet hours do not hold back an alarm or a timer**, neither a
+  person's nor a device's. A reminder waits for quiet hours like any
+  other notification.
 - "Stop" and "snooze" work without the wake word while one rings. See
   [summoning](../voice/summoning.md).
 
@@ -73,3 +80,10 @@ Status: draft. Only the outline is decided.
 - Reading: "ignore three" means that "Everywhere" is not added as a
   choice of its own. A person chooses where a timer or an alarm rings, on
   this device or on another, as the design already said.
+- Reading: "an alarm or a timer always rings" also means that quiet hours
+  do not hold it back, neither a person's nor a device's. A reminder
+  waits for quiet hours like any other notification.
+- Reading: a reminder is private to the person who set it, like any
+  personal item: only they see it and can cancel it. A reminder set when
+  nobody was recognised goes to the household devices, so everyone sees it
+  and can cancel it. Timers and alarms stay household things.
