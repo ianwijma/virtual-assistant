@@ -213,7 +213,7 @@ impl Conversations {
             from.actor.person.as_ref(),
             CONVERSATION_MEMORY,
         )?;
-        let line = self.store.turns(&conversation)? * 2 + 1;
+        let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);
         out.state(DeviceState::Thinking);
 
@@ -244,22 +244,16 @@ impl Conversations {
         let Some(assistant) = self.assistants.get(&settled.request.asked_by_assistant)? else {
             return Err(PortError::not_found("the assistant does not exist"));
         };
-        // There is no typed line: the assistant's words go on the second line
-        // of this turn, and the saved note makes the turn count, so the next
-        // turn follows on.
-        out.assistant_on_line(self.store.turns(conversation)? * 2 + 2);
+        // There is no typed line: the assistant's words go on the next free line.
+        out.assistant_on_line(self.store.lines_used(conversation)? + 1);
         out.state(DeviceState::Thinking);
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
         let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
         messages.extend(remembered);
-        // The table of entries has no system role, so the note is saved as the
-        // turn's user entry, and this turn tells the model with a system message.
-        let note = settlement_note(settled);
-        self.store
-            .append(conversation, entry(from, ChatRole::User, note.clone()))?;
-        messages.push(chat(ChatRole::System, &note));
+        // The note is not kept in the conversation: only this turn tells the model.
+        messages.push(chat(ChatRole::System, &settlement_note(settled)));
 
         if settled.settlement.runs_tool()
             && let Some(waiting) = &settled.request.waiting_tool_call
@@ -418,9 +412,19 @@ impl Conversations {
                             reason: format!("the tool did not finish: {error}"),
                         });
                 let result = match &outcome {
-                    ToolOutcome::NeedsApproval { kind } => {
+                    ToolOutcome::NeedsApproval {
+                        kind,
+                        touches_admin_matters,
+                    } => {
                         let asked = self
-                            .ask_approval(from, assistant, conversation, &running_call.call, *kind)
+                            .ask_approval(
+                                from,
+                                assistant,
+                                conversation,
+                                &running_call.call,
+                                *kind,
+                                *touches_admin_matters,
+                            )
                             .await;
                         match asked {
                             Ok(()) => {
@@ -461,6 +465,7 @@ impl Conversations {
         conversation: &str,
         call: &ToolCall,
         kind: ApprovalKind,
+        touches_admin_matters: bool,
     ) -> Result<(), String> {
         let Some(asker) = self.approval_asker.get() else {
             return Err("approvals are not available".to_string());
@@ -470,7 +475,7 @@ impl Conversations {
         };
         let request = ApprovalRequest {
             kind,
-            touches_admin_matters: false,
+            touches_admin_matters,
             form: ApprovalForm::Approval,
             for_person: person,
             asked_by_assistant: assistant.id.clone(),

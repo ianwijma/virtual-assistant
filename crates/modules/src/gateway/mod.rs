@@ -84,7 +84,10 @@ impl Gateway {
         }
         // Check 6: the approval.
         if let (Some(kind), false) = (spec.approval, approved) {
-            return ToolOutcome::NeedsApproval { kind };
+            return ToolOutcome::NeedsApproval {
+                kind,
+                touches_admin_matters: spec.touches_admin_matters,
+            };
         }
         // The time limit (7) comes later.
         let ctx = ToolContext {

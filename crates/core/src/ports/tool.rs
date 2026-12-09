@@ -23,6 +23,8 @@ pub struct ToolSpec {
     pub risk: Risk,
     /// Whether a call needs an approval first, and of which kind. The server may make the kind stricter.
     pub approval: Option<ApprovalKind>,
+    /// Whether the tool touches admin matters: devices, people, roles or server settings.
+    pub touches_admin_matters: bool,
 }
 
 /// Who calls a tool and from where.

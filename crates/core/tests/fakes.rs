@@ -183,6 +183,7 @@ fn tool_records_calls() {
         parameters: json!({}),
         risk: Risk::Change,
         approval: None,
+        touches_admin_matters: false,
     };
     let tool = FakeTool::new(spec, Ok(json!({ "ok": true })));
     let ctx = ToolContext {

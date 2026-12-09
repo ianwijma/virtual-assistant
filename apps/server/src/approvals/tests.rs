@@ -170,6 +170,7 @@ fn setup() -> Setup {
             parameters: json!({}),
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         },
         Ok(json!({"cleared": true})),
     ));

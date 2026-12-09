@@ -47,6 +47,7 @@ async fn tool_call_then_answer() {
         }),
         risk: Risk::Read,
         approval: None,
+        touches_admin_matters: false,
     }];
     let mut messages = vec![
         message(
