@@ -134,6 +134,10 @@ pub enum NotificationAction {
         /// The reply.
         text: String,
     },
+    /// Approve the request of an approval item.
+    Approve,
+    /// Refuse the request of an approval item.
+    Refuse,
     /// Hide it for a while.
     Snooze {
         /// Until when. Without it: until tomorrow morning.

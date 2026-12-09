@@ -766,7 +766,7 @@ export type NotificationAction = { "type": "open" } | { "type": "open_on_source"
 /**
  * The reply.
  */
-text: string, } | { "type": "snooze", 
+text: string, } | { "type": "approve" } | { "type": "refuse" } | { "type": "snooze", 
 /**
  * Until when. Without it: until tomorrow morning.
  */
