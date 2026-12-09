@@ -244,16 +244,22 @@ impl Conversations {
         let Some(assistant) = self.assistants.get(&settled.request.asked_by_assistant)? else {
             return Err(PortError::not_found("the assistant does not exist"));
         };
-        // There is no typed line: the assistant's words go on the next free line.
-        out.assistant_on_line(self.store.turns(conversation)? * 2 + 1);
+        // There is no typed line: the assistant's words go on the second line
+        // of this turn, and the saved note makes the turn count, so the next
+        // turn follows on.
+        out.assistant_on_line(self.store.turns(conversation)? * 2 + 2);
         out.state(DeviceState::Thinking);
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
         let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
         messages.extend(remembered);
-        // The table of entries has no system role, so the note is not saved.
-        messages.push(chat(ChatRole::System, &settlement_note(settled)));
+        // The table of entries has no system role, so the note is saved as the
+        // turn's user entry, and this turn tells the model with a system message.
+        let note = settlement_note(settled);
+        self.store
+            .append(conversation, entry(from, ChatRole::User, note.clone()))?;
+        messages.push(chat(ChatRole::System, &note));
 
         if settled.settlement.runs_tool()
             && let Some(waiting) = &settled.request.waiting_tool_call
