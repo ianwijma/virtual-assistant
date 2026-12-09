@@ -149,7 +149,8 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
         const confirmed = [...attempts.values()].some((a) => a.confirmed);
         if (!confirmed) send("signin.refused", { reason: "wrong" }, sent.id);
         // The fake has no admin, so a household device stays waiting.
-        else if (body.kind === "household") send("signin.waiting", { waiting_token: "token" }, sent.id);
+        else if (body.kind === "household")
+          send("signin.waiting", { waiting_token: "token" }, sent.id);
         else {
           send("signin.granted", credential, sent.id);
           // The real server names the device's assistants right after the grant.
