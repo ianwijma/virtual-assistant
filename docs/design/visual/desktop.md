@@ -84,6 +84,12 @@ Status: agreed.
   reduce motion and the chat text size; Sound holds the sounds of a
   conversation and other sounds; General, Voice and Account are as on the
   board.
+- **A change the server denies leaves the unsaved changes.** The person
+  may not change that setting, such as a setting of the household for
+  someone who is not an admin. Its control goes back to the value before,
+  and a banner above the settings says "<name of the setting> was not
+  changed. You may not change this setting." with Dismiss. The other
+  changes of the save are saved.
 - **A notification shows the icon of its kind,** on its card and in its
   row in Notifications: a bell for a notification, a calendar for a
   reminder, a shield with a tick for an approval, a speech bubble with a
@@ -210,15 +216,3 @@ clipboard item are decided as drawn. They are written out in
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
-- When a person saves in the desktop settings view, the server can deny
-  a change: the person is not allowed to change that setting. This
-  happens, for example, when someone who is not an admin changes a
-  setting of the household, or a setting of a household device that
-  only an admin may change in the admin panel (see "Who may change
-  what" in the settings design). A denied change is not saved; the
-  other changes of the same save are. The design says how a refused
-  change shows (someone else changed it first) but not how a denied
-  one shows. How does the settings view show a denied change?
-  Suggested answer: the change leaves the list of unsaved changes and
-  a banner above the settings says "<name of the setting> was not
-  changed. You may not change this setting."
