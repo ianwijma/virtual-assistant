@@ -31,8 +31,10 @@ Status: draft.
      never shown or asked on a household device.
 
   Nobody else approves, and not someone else at a household device for a
-  personal matter. A household or admin approval stays until it is
-  answered.
+  personal matter. The person a personal approval is for may answer it at
+  a household device only at the device it was asked on, in a
+  conversation with them. Otherwise they answer it only from their own
+  devices. A household or admin approval stays until it is answered.
 
   A household tablet's Overview shows only the household approvals, which
   anyone in the household may answer. A personal approval is not shown
@@ -94,8 +96,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- May the person a personal approval is for answer it at a household
-  device?
-  Suggested answer: only at the household device the approval was asked
-  on, in a conversation with them; otherwise only from their own
-  devices. Nobody else ever answers a personal approval.
+None at the moment.
