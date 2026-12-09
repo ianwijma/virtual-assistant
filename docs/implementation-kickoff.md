@@ -644,7 +644,7 @@ Using $delegate, finish only the work package "Android shell" in docs/implementa
 
 Start when: these are merged: S6 Admin panel, Composed components: frames
 and settings, Composed components: tools, Sign-in codes kept, Admin
-panel on the real server. Part of stage 4.
+backend, Admin panel on the real server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: people and devices" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -685,7 +685,8 @@ Using $delegate, finish only the work package "Admin pages: a member's own thing
 
 ### Wallpapers
 
-Start when: these are merged: Settings and audit log. Part of stage 5.
+Start when: these are merged: Settings and audit log, Admin backend. Part
+of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Wallpapers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -711,7 +712,7 @@ Using $delegate, finish only the work package "Linux glue" in docs/implementatio
 ### Updates and backups
 
 Start when: these are merged: Set-up, S1 Storage and sync, Notifications
-and routing. Part of stage 5.
+and routing, Admin backend. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Updates and backups" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -719,7 +720,26 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-13 threads.
+15 threads.
+
+### Admin logs backend
+
+Start when: these are merged: S2 Server, identity and pairing, Request
+timelines kept, Settings and audit log, Voice parts wired with their
+stores. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Admin logs backend" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Call messages
+
+Start when: these are merged: Voice loop, Summoning, S2 Server, identity
+and pairing. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Call messages" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### Notifications wired in the server
 
@@ -734,7 +754,8 @@ Using $delegate, finish only the work package "Notifications wired in the server
 
 Start when: these are merged: M1 The joined path, S2 Server, identity and
 pairing, S3 AI and tools, S8 Speech parts, Settings and audit log,
-Assistant voice and character, Feedback. Part of stage 4.
+Assistant voice and character, Feedback, Sign-in codes kept. Part of
+stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin backend" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -754,8 +775,8 @@ Using $delegate, finish only the work package "Admin panel on the real server" i
 Start when: these are merged: Shared screens: overview and timeline,
 Shared screens: assistant, call and chat, Notification cards and
 settings view, M1 The joined path, Notifications and routing, Settings
-and audit log, Device store, Notifications wired in the server. Part of
-stage 4.
+and audit log, Device store, Notifications wired in the server, Call
+messages, Timer and list messages. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Shared screens in the desktop app" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -791,7 +812,7 @@ Using $delegate, finish only the work package "Android voice service" in docs/im
 ### New-email notifications
 
 Start when: these are merged: Notifications and routing, S3 AI and tools,
-Approvals. Part of stage 5.
+Approvals, Admin backend. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "New-email notifications" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -840,9 +861,8 @@ Using $delegate, finish only the work package "A2UI renderer and bundled layouts
 ### Admin pages: logs
 
 Start when: these are merged: S6 Admin panel, Composed components: frames
-and settings, Composed components: tools, Request timelines kept,
-Settings and audit log, Voice parts wired with their stores, Admin panel
-on the real server. Part of stage 4.
+and settings, Composed components: tools, Admin logs backend, Admin
+panel on the real server. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Admin pages: logs" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -868,7 +888,8 @@ desktop app, Shared screens: lists and timers, A2UI renderer and bundled
 layouts, Admin panel on the real server, Admin pages: people and
 devices, Admin pages: assistants, AI and speech, Admin pages: logs,
 Admin pages: features, Admin pages: a member's own things, Timer and
-list messages, Admin backend. Part of stage 4.
+list messages, Admin backend, Admin logs backend, Notifications wired in
+the server, Call messages. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "M2 The joined screens" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -888,7 +909,7 @@ Using $delegate, finish only the work package "Shared screens: lists and timers"
 ### Clipboard
 
 Start when: these are merged: S1 Storage and sync, Approvals, Launcher,
-Device store. Part of stage 5.
+Device store, Admin backend. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Clipboard" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -897,7 +918,7 @@ Using $delegate, finish only the work package "Clipboard" in docs/implementation
 ### Glance bars
 
 Start when: these are merged: Timers and reminders, Notifications and
-routing, Lists. Part of stage 5.
+routing, Lists, Timer and list messages. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Glance bars" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

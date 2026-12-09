@@ -72,9 +72,10 @@ Status: draft. Only the outline is decided.
 
 - **"Everywhere" is not a choice of its own.** A person chooses where a
   timer or an alarm rings: on this device or on another.
-- **A follow-up timers package builds snooze, the running timer as a
-  "being worked on" item in Notifications, and the sync of timers to
-  clients.** It comes after the package Shared screens: lists and timers.
+- **A follow-up timers package builds snooze and the running timer as a
+  "being worked on" item in Notifications.** It comes after the package
+  Shared screens: lists and timers. The sync of timers to clients is
+  built earlier, by "Timer and list messages" (decision 1196).
 
 ## Open questions
 
@@ -85,8 +86,9 @@ Status: draft. Only the outline is decided.
   `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
   when: a snoozed ring and a snoozed reminder return at the chosen time,
   a running timer shows under being worked on in Notifications, and a
-  timer changed while the server is out of reach syncs after reconnecting
-  with no second ring.
+  snoozed ring set while the server is out of reach rings once, with no
+  second ring after reconnecting. The sync itself is Timer and list
+  messages'.
 - Reading: the sync of timers to clients moves from the follow-up timers
   package to "Timer and list messages", which adds the timer and list
   protocol messages before the lists and timers screens (decision 1196).

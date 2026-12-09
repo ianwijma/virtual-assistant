@@ -72,6 +72,10 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
+- Reading: the "Admin backend" work package carries the feedback
+  reports' messages (list, preview, send), since the admin features page
+  needs them and the Feedback package added none.
+
 - Reading: "discouraged" means the setting for the feedback repository
   sits with the advanced settings and shows a warning before it is
   changed.

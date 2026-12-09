@@ -31,7 +31,7 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 43 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 4 | Milestone 2: voice, and the first features | 45 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
 | 5 | Milestone 3: the rest of the first release | 15, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
@@ -183,7 +183,8 @@ merged.
   tags, the character's state, the figure driven by the server.
 - **Server:** settings and the audit log, notifications and routing
   with the Notifications module, approvals, timers, lists, feedback;
-  the notifications service wired in the running server;
+  the notifications service wired in the running server; the call's
+  start, mute and end messages; the logs' messages for the admin panel;
   the timer and list messages with their sync to clients; the admin
   backend, which gives the admin pages their messages and handlers.
 - **UI:** the composed components (three threads, by group), the
