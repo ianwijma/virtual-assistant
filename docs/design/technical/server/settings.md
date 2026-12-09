@@ -125,8 +125,13 @@ exist so far:
   message and at each "has stopped" check, so a running conversation
   uses it too.
 - **A field for the household value in the admin panel** belongs to the
-  work on the setting. It is built on the server part and checked against
-  the real server.
+  work on the setting (issue #198, which stays open until the field is
+  built). It is built on the server part and checked against the real
+  server.
+- **The server part goes in first.** The field is a later pull request,
+  because the admin panel cannot save a setting yet: it waits for the
+  Admin backend package and for the Speech page pull requests #175 and
+  #177.
 
 ## The four pinned areas
 
@@ -232,13 +237,6 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- The admin panel cannot save a setting yet: the settings read and write
-  belongs to the unbuilt "Admin backend" package, and the panel runs on a
-  mock server. How does issue #198 get the admin field for "How long a
-  conversation is remembered"?
-  Suggested answer: the server part goes in now. The field is a later
-  pull request that waits for Admin backend and the Speech page pull
-  requests #175 and #177.
 - Which admin page holds that field?
   Suggested answer: the Speech page, in a new group "Conversation".
 - What are the label and unit of that field?

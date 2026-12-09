@@ -164,6 +164,10 @@ Status: agreed.
   set-up pane and the accent picker** are in
   [components](components.md#the-composed-components).
 
+- **The field for "How long a conversation is remembered"** (issue #198) is
+  built later, after the Admin backend package and the Speech page pull
+  requests #175 and #177. The server part of the setting goes in first.
+
 ## Open questions
 
 - Which admin page holds the field for "How long a conversation is

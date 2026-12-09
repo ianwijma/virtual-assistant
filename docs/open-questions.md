@@ -238,27 +238,18 @@ the owner.
     applies. This is the owner's loose answer on how a person's value for
     a device is stored. [settings], [assistants]
 
-28. The admin panel cannot save a setting yet: the settings read and
-    write belongs to the unbuilt "Admin backend" package, and the panel
-    runs on a mock server. How does issue #198 get the admin field for
-    "How long a conversation is remembered"?
-    Suggested answer: the server part goes in now. The field is a later
-    pull request that waits for Admin backend and the Speech page pull
-    requests #175 and #177, and is then checked against the real server.
-    (from decision 1247, issue #198) [settings], [packages]
-
-29. Which admin page holds the field for "How long a conversation is
+28. Which admin page holds the field for "How long a conversation is
     remembered"?
     Suggested answer: the Speech page, in a new group "Conversation".
     (from decision 1247, issue #198) [visual admin panel], [settings]
 
-30. What are the label and unit of that field?
+29. What are the label and unit of that field?
     Suggested answer: the label "How long a conversation is remembered",
     a number in minutes, from 1 to 60. A preview picture is made before
     this is asked.
     (from decision 1247, issue #198) [visual admin panel], [settings]
 
-31. Reading: the reminder at the end of every third answer is its own new
+30. Reading: the reminder at the end of every third answer is its own new
     assistant line, saved as its own entry in the history, the same as the
     silence reminder. [approvals]
 
