@@ -17,6 +17,7 @@ pub mod settings;
 pub mod setup;
 pub mod summoning;
 pub mod tags;
+pub mod timers;
 pub mod tls;
 pub mod vault;
 pub mod voice;
