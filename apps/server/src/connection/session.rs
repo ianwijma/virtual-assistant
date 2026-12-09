@@ -1555,6 +1555,7 @@ impl Session {
                     change: change.change.clone(),
                     current: serde_json::Value::Null,
                     version: Version(0),
+                    reason: None,
                 };
                 match serde_json::from_value::<SettingChanged>(change.data) {
                     Ok(data) => writes.push(SettingWrite {
@@ -1576,6 +1577,7 @@ impl Session {
                     change: stale.change,
                     current: stale.current.unwrap_or(serde_json::Value::Null),
                     version: stale.version,
+                    reason: None,
                 });
             }
             // A write the actor may not make is refused like an unwritable log.
@@ -1584,6 +1586,7 @@ impl Session {
                     change,
                     current: serde_json::Value::Null,
                     version: Version(0),
+                    reason: None,
                 });
             }
             result

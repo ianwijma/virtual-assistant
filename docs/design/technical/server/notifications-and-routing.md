@@ -172,6 +172,15 @@ approvals and questions from an assistant. How it looks is in
   during work hours, and the phone always. A schedule, such as work
   hours or quiet hours, uses the household time zone, which is a
   household setting. See [settings](settings.md).
+- **Rules and quiet hours are stored in tables with proper columns,**
+  not as JSON values: `notification_routing_rules` with its targets in
+  `notification_routing_rule_targets` and its schedule in
+  `notification_routing_rule_windows`, and quiet hours in
+  `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row
+  per weekday a window holds. The household time zone and a person's
+  morning time (as a minute of the day) are columns of the settings
+  tables. Their names and shapes on the wire stay. See
+  [the columns](settings.md#the-columns).
 - **A rule that sends to another person** hands the notification to that
   person's own rules, which route it. This is one step only: it is not
   passed on further. When none of that person's rules match, their own
