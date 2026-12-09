@@ -42,8 +42,15 @@ release.
   carries a GitHub credential.
 - Duplicate reports are not detected. They are sorted out on GitHub.
 - **The admin panel explains how** to make a GitHub account and a token.
-- Attached automatically: app version, platform, device type and recent
-  logs.
+- **The issue names who filed it,** in a chip, "From Sam", in the issue and
+  in its preview. Until the server stores a person's name (decision 519),
+  the chip says "From a member" or "From a guest", so no part of an email
+  address reaches a public issue.
+- **Attached automatically:** app version, platform, device type and recent
+  logs. The app that files the report sends its version, platform, device
+  type and its own recent log lines with the report, and the server adds
+  its own recent log lines. Each client package builds its part when it
+  adds its "Report a bug" screen.
 - A report waits on the server until an admin sends it, and until there
   is internet.
 - **The repository is a setting.** Its default is the project's feedback
