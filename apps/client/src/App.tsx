@@ -30,13 +30,6 @@ const feed = inMock ? fakeFeed : bridgeNotificationFeed(bridge);
 // No settings message in the bridge yet, so the store is in memory.
 const settingsStore = fakeSettingsStore();
 
-if (inMock) {
-  // Mock only: deliver the samples once after start so cards show.
-  setTimeout(() => fakeFeed.deliver(sampleReminder), 1000);
-  setTimeout(() => fakeFeed.deliver(sampleTimer), 1300);
-  setTimeout(() => fakeFeed.deliver(sampleQuestion), 1600);
-}
-
 /** `?view=settings` or `?view=notifications` opens that view at start. */
 function startScreen(): Screen {
   const view = new URLSearchParams(location.search).get("view");
@@ -49,8 +42,30 @@ export function App(props: { walk?: boolean }) {
   const [screen, setScreen] = useState<Screen>(startScreen);
   const before = useRef<Screen>("setup");
   const { cards, history, setListOpen } = useNotificationCards(feed);
+  const [cardListOpen, setCardListOpen] = useState(false);
+  // Screens shown once stay mounted, so their state survives a visit elsewhere.
+  const [reached, setReached] = useState<ReadonlySet<Screen>>(
+    () => new Set([screen]),
+  );
+  if (!reached.has(screen)) {
+    setReached(new Set([...reached, screen]));
+  }
 
-  // Ctrl+, opens Settings; Escape in Settings or Notifications goes back.
+  // Mock only: deliver the samples once after start so cards show.
+  useEffect(() => {
+    if (!inMock || walk) return;
+    const timers = [
+      setTimeout(() => fakeFeed.deliver(sampleReminder), 1000),
+      setTimeout(() => fakeFeed.deliver(sampleTimer), 1300),
+      setTimeout(() => fakeFeed.deliver(sampleQuestion), 1600),
+    ];
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [walk]);
+
+  // Ctrl+, opens Settings; Escape in Notifications goes back (Settings
+  // handles its own Escape).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key === ",") {
@@ -61,32 +76,55 @@ export function App(props: { walk?: boolean }) {
         }
       } else if (
         event.key === "Escape" &&
-        (screen === "settings" || screen === "notifications")
+        screen === "notifications" &&
+        !cardListOpen
       ) {
         setScreen(before.current);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [screen]);
+  }, [screen, cardListOpen]);
+
+  const slot = (name: Screen) => (screen === name ? "contents" : "hidden");
 
   return (
     <>
-      {screen === "setup" ? (
-        <SetupScreen
-          bridge={bridge}
-          walk={walk}
-          onGranted={() => setScreen("chat")}
-        />
-      ) : screen === "chat" ? (
-        <ChatScreen bridge={bridge} walk={walk} />
-      ) : screen === "settings" ? (
-        // The launcher's close prompt will use onUnsavedChanges.
-        <SettingsView store={settingsStore} />
-      ) : (
-        <NotificationsView notifications={history} />
+      {reached.has("setup") && (
+        <div className={slot("setup")}>
+          <SetupScreen
+            bridge={bridge}
+            walk={walk}
+            onGranted={() => setScreen("chat")}
+          />
+        </div>
       )}
-      <NotificationCards cards={cards} onListOpenChange={setListOpen} />
+      {reached.has("chat") && (
+        <div className={slot("chat")}>
+          <ChatScreen bridge={bridge} walk={walk} />
+        </div>
+      )}
+      {reached.has("settings") && (
+        <div className={slot("settings")}>
+          <SettingsView
+            store={settingsStore}
+            active={screen === "settings" && !cardListOpen}
+            onLeave={() => setScreen(before.current)}
+          />
+        </div>
+      )}
+      {reached.has("notifications") && (
+        <div className={slot("notifications")}>
+          <NotificationsView notifications={history} />
+        </div>
+      )}
+      <NotificationCards
+        cards={cards}
+        onListOpenChange={(open) => {
+          setListOpen(open);
+          setCardListOpen(open);
+        }}
+      />
     </>
   );
 }
