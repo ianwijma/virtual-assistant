@@ -265,10 +265,14 @@ first release. Each has a spoken form.
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
 - **The media player's music comes from self-hosted media servers**
-  (reading, to confirm): Plex, Jellyfin and open-source self-hostable
-  music servers, through integrations on the server that a research
-  package picks first. YouTube, Spotify and other platforms come after
-  the first release.
+  (decision 1207). The player's front end is built in the package Cards
+  an assistant composes. "Research: media sources" comes first: it looks
+  at Plex, Jellyfin and open-source self-hostable music servers, with
+  whether each one's terms and licence allow GPLv3 and hardware that is
+  sold. The backend package "Media sources" builds the integrations the
+  research recommends, in the first release, and the player waits for
+  it. YouTube, Spotify and other platforms come after the first release
+  (reading, to confirm).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -300,16 +304,8 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: the owner's dictated answer on the media player (9 December
-  2026, loose and partly misheard) is read as: the player has a front
-  end and a back end. The front end stays in the package Cards an
-  assistant composes. "Research: media sources" finds how music reaches
-  the player from self-hosted media servers (Plex, Jellyfin, and
-  open-source self-hostable music servers), including whether each
-  one's terms and licence allow GPLv3 and hardware that is sold.
-  "Media sources" builds the integrations the research recommends, in
-  the first release, and the player waits for it. YouTube, Spotify and
-  other platforms come after the first release.
+- Reading: YouTube, Spotify and other platforms come to the media player
+  after the first release, not in it.
 - To research: how music reaches the player from those servers, and
   whether their terms and licences fit (in "Research: media sources").
 

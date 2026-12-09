@@ -728,7 +728,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-25 threads. Some start later than this wave; their "Start when" line
+26 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Voice wired in the server
@@ -818,11 +818,19 @@ Using $delegate, finish only the work package "Speaker messages" in docs/impleme
 ### Desktop set-up on the real server
 
 Start when: these are merged: S4 Desktop shell, S2 Server, identity and
-pairing, Admin backend; and the owner has answered open question 19.
-Part of stage 4.
+pairing, Admin backend, Rooms list message. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Desktop set-up on the real server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Rooms list message
+
+Start when: these are merged: S2 Server, identity and pairing. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Rooms list message" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Admin pages: vault
@@ -849,7 +857,7 @@ Using $delegate, finish only the work package "Shared screens on the phone" in d
 
 Start when: these are merged: Timers and reminders, Timer and list
 messages, Notifications wired in the server; and the owner has answered
-open question 26 on its "Owns" and "Done when". Part of stage 4.
+open question 25 on its "Owns" and "Done when". Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Timers follow-up" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

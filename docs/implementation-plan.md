@@ -31,7 +31,7 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 56 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 4 | Milestone 2: voice, and the first features | 57 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
 | 5 | Milestone 3: the rest of the first release | 17, with 1 research thread, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
@@ -412,11 +412,9 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: Timers follow-up comes before the screens that show snooze
   and the running timer, by the backend-first rule. Also in
   [timers](design/technical/server/timers.md).
-- Reading: the media player of the composed cards has a front end, in
-  Cards an assistant composes, and a back end: "Research: media
-  sources" finds how music reaches it from self-hosted media servers
-  (Plex, Jellyfin, open-source self-hostable music servers) and whether
-  their terms fit GPLv3 and hardware that is sold; "Media sources"
-  builds what it recommends, in the first release. YouTube, Spotify and
-  other platforms come after the first release. Also in
+- Reading: YouTube, Spotify and other platforms come to the media player
+  after the first release (decision 1207 settles the rest). Also in
   [a2ui](design/technical/a2ui.md).
+- Reading: a device that is not yet registered reads the rooms list
+  only once its code or invite is accepted. Also in
+  [pairing](design/technical/server/pairing.md).

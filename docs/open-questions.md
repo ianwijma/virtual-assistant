@@ -161,14 +161,7 @@ the owner.
     and both are said in one turn, the assistant wakes once, since both
     phrases call the same assistant. [wake word]
 
-19. No protocol message lists the existing rooms, so the desktop set-up
-    suggests rooms from a local fake list. Which message gives a device
-    the rooms?
-    Suggested answer: a rooms list in the protocol, in a small pull
-    request of its own; S4 keeps the local list until then.
-    (from S4 Desktop shell) [pairing]
-
-20. At exactly 520 wide, does a settings group lay its fields in two
+19. At exactly 520 wide, does a settings group lay its fields in two
     columns or in one? The design says two columns "only while it is 520
     wide or more", so exactly 520 is two columns. The approved page's
     style has `max-width: 520px`, which includes 520, so at exactly 520
@@ -179,7 +172,7 @@ the owner.
     with it, so that one column is shown only below 520.
     (from 6. Visual design, Tokens and components) [components]
 
-21. When does a wrong word typed to confirm a dangerous action show as
+20. When does a wrong word typed to confirm a dangerous action show as
     wrong? Built for now: only once as many letters are typed as the word
     has, or more, and it is not the word; a shorter start such as "Re"
     shows nothing. The check uses the typed text as it is. The approved
@@ -190,7 +183,7 @@ the owner.
     or more; a shorter start such as 'Re' shows nothing.
     (from 6. Visual design, Tokens and components) [components]
 
-22. The wake word interface takes sensitivity as the lowest match score
+21. The wake word interface takes sensitivity as the lowest match score
     that wakes, from 0 to 1, so a higher value wakes less often. The
     Speech page shows a sensitivity slider, where a person expects higher
     to wake more easily. How does the slider's value map to the stored
@@ -199,7 +192,7 @@ the owner.
     easily, and the stored threshold is one minus the slider value.
     (from 2. Next) [wake word]
 
-23. The design counts a wake that the person cancelled as a false wake.
+22. The design counts a wake that the person cancelled as a false wake.
     Summoning has no cancel path yet, so that kind is never reported to
     the false wake log. When is it added?
     Suggested answer: when the summoning design gets its cancel event; the
@@ -207,17 +200,17 @@ the owner.
     (from 2. Next) [summoning], [wake word]
 
 
-24. Reading: the character tags and pauses of a clause that gets no sound,
+23. Reading: the character tags and pauses of a clause that gets no sound,
     such as when the voice fails for it, are dropped, like the tags of a
     clause that is never played. "Keep listening" and "end" still take effect
     after the answer. [character-control]
 
-25. Reading: each subject keeps its state in its own tables, which are the
+24. Reading: each subject keeps its state in its own tables, which are the
     store; the event log records each change and carries it to devices,
     written in the same transaction. This is the owner's loose answer on
     whether the events table is the only store. [data]
 
-26. The follow-up timers package (snooze, the running timer as a "being
+25. The follow-up timers package (snooze, the running timer as a "being
     worked on" item) has no recorded
     "Owns" and "Done when" in the work packages. What are they?
     Suggested answer: Owns the folders of the Timers and reminders
@@ -231,29 +224,29 @@ the owner.
     (decision 1196).
     (from 3. Later) [timers]
 
-27. Reading: the admin pages are wired to the real server inside each
+26. Reading: the admin pages are wired to the real server inside each
     page package, since none is merged yet. "Admin panel on the real
     server" only makes the real server the panel's default, so it waits
     for no Admin backend. [plan], [packages]
 
-28. Reading: "the four cards" in the backend-first decision is A2UI
+27. Reading: "the four cards" in the backend-first decision is A2UI
     renderer and bundled layouts, whose catalog components are the four
     cards. It now waits for Timer and list messages. [packages]
 
-29. Reading: the three front-end packages already merged on the mock
+28. Reading: the three front-end packages already merged on the mock
     (notification cards and settings view; shared screens: overview and
     timeline; assistant, call and chat) are not reopened. Their check on
     the real server is part of the "Done when" of Shared screens in the
     desktop app. [packages]
 
-30. Reading: Admin backend also carries the feedback reports' messages
+29. Reading: Admin backend also carries the feedback reports' messages
     (list, preview, send). Admin pages: features needs them, and
     Feedback added none. [packages], [feedback]
 
-31. Reading: the sync of timers to clients moves from Timers follow-up
+30. Reading: the sync of timers to clients moves from Timers follow-up
     to Timer and list messages. [timers], [packages]
 
-32. Reading: the order of the launcher's actions is kept on the device,
+31. Reading: the order of the launcher's actions is kept on the device,
     but the launcher also shows running timers, the notification centre
     and the lists and timers (desktop design), so it waits for Timer and
     list messages, Timers follow-up, Notifications wired in the server
@@ -261,7 +254,7 @@ the owner.
     server. Clipboard builds its own server part, and its launcher check
     runs with a test server. [packages]
 
-33. Reading: the review of pull request 178 found backend parts that no
+32. Reading: the review of pull request 178 found backend parts that no
     package built. By decisions 1195, 1196 and 1199 they are added
     without a new question: the people and devices messages
     (`devices.list`, a device's page, `devices.invite_list`, the
@@ -275,7 +268,7 @@ the owner.
     dispatch lands its lines in its own pull request and rebases on
     whichever landed first. [packages]
 
-34. Reading: "fix all in PR 178" (owner, 9 December 2026), with the aim
+33. Reading: "fix all in PR 178" (owner, 9 December 2026), with the aim
     that every fake in use is covered by an upcoming backend, admin or
     server task, is applied without a new question where the design
     settles it: a fake inventory in the work packages lists every
@@ -290,31 +283,27 @@ the owner.
     Codex gets admin messages; Cards gets its protocol and server side.
     [packages]
 
-35. Reading: the fakes of the desktop app (the browser run, and the
+34. Reading: the fakes of the desktop app (the browser run, and the
     fake core behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK`) and the
     admin panel's mock transport stay for development builds and tests
     only. A release build constructs none of them. [packages]
 
-36. Reading: Timers follow-up is a backend part, so by the
+35. Reading: Timers follow-up is a backend part, so by the
     backend-first rule it comes before the screens that show snooze and
     the running timer (Shared screens: lists and timers, A2UI renderer
     and bundled layouts, Launcher) and no longer waits for them. The
-    suggested answer of question 26 is revised to match. [timers],
+    suggested answer of question 25 is revised to match. [timers],
     [packages]
 
-37. Reading: the owner's dictated answer on the media player of the
-    composed cards (9 December 2026, loose and partly misheard) is read
-    as: the player has a front end and a back end. The front end stays
-    in the existing package Cards an assistant composes. A research
-    package "Research: media sources" finds how music reaches the player
-    from self-hosted media servers (Plex, Jellyfin, and open-source
-    self-hostable music servers), including whether each one's terms and
-    licence allow GPLv3 and hardware that is sold. A backend package
-    "Media sources" builds the integrations the research recommends, in
-    the first release, and the player's package waits for it. YouTube,
-    Spotify and other platforms come after the first release. The
-    earlier suggestion (a web address the card names, no media library)
-    was not approved. [a2ui], [packages]
+36. Reading: YouTube, Spotify and other platforms come to the media
+    player after the first release, not in it. The rest of the media
+    player answer is decision 1207. [a2ui], [packages]
+
+37. Reading: a device that is not yet registered may read the rooms
+    list (`rooms.list`, decision 1206) only once its code or invite is
+    accepted, so a stranger on the network does not see the household's
+    room names. Any signed-in device may read it too. [pairing],
+    [packages]
 
 ## 1. Now
 

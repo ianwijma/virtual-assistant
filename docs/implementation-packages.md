@@ -26,7 +26,7 @@ Status: agreed by the owner on 1 December 2026, with the plan.
   the connection (`apps/server/src/connection`) or a route to
   `apps/server/src/bootstrap/routes.rs`, both owned by S2:
   Notifications wired in the server, Voice wired in the server, Admin
-  backend, Admin logs backend, Call messages, Layout messages, Figure
+  backend, Admin logs backend, Call messages, Rooms list message, Layout messages, Figure
   files to devices (hook and route), Speaker messages, Device control,
   Media sources, Clipboard, New-email notifications, Wallpapers,
   Updates and backups, and Claude Code and Codex. Each lands its lines
@@ -491,7 +491,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-56 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+57 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -967,16 +967,32 @@ Design: [desktop](design/technical/clients/desktop.md), [mobile](design/technica
 A building thread. A wiring package: the desktop set-up finds servers and rooms from stand-ins in every build (`apps/client/src/setup/serverSearch.ts`, `rooms.ts`).
 
 - Finding the server over mDNS on the device, in place of the fixed list of the server search.
-- The rooms from the server's list of rooms (Admin backend), in place of the local list. How a device that is not yet paired reads them is open question 19; this part waits for the owner's answer.
+- The rooms from the server's rooms list (`rooms.list`, built by Rooms list message), in place of the local list (decision 1206).
 - By the ownership rule, small pull requests to S4's `apps/client/src/setup` and `src-tauri` for the wiring.
 
 Owns: `apps/client/src-tauri/src/discovery`.
 
-Needs: S4 Desktop shell, S2 Server, identity and pairing, Admin backend.
+Needs: S4 Desktop shell, S2 Server, identity and pairing, Admin backend, Rooms list message.
 
 Done when: A desktop app on the same network as a test server finds it over mDNS, pairs, and offers that server's rooms; the release build has no fixed server or room list.
 
 Design: [pairing](design/technical/server/pairing.md), [desktop](design/technical/clients/desktop.md), [networking](design/technical/server/networking.md).
+
+### Rooms list message
+
+A building thread. A small backend package: no message gives a device the existing rooms, so the desktop set-up suggests rooms from a local list (decision 1206).
+
+- `rooms.list`, answered by `rooms.listed` with the names of the household's rooms, in a file of its own in the protocol crate, merged in a small pull request of its own before the server handling.
+- The server's handling: a device whose code or invite was accepted, but which is not yet registered, may ask, and so may any signed-in device; any other sender is answered `permission.denied`.
+- The dispatch line in its own pull request (see "Dispatch changes" at the top).
+
+Owns: `crates/protocol/src/rooms.rs`, `apps/server/src/connection` (the rooms list dispatch only).
+
+Needs: S2 Server, identity and pairing.
+
+Done when: Against the real server, a test client whose sign-in code was accepted sends `rooms.list` and gets the rooms of the paired devices; a client that has given no accepted code is answered `permission.denied`.
+
+Design: [pairing](design/technical/server/pairing.md), [protocol](design/technical/server/protocol.md).
 
 ### Shared screens: lists and timers
 
@@ -1635,7 +1651,7 @@ A building thread.
 - The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
 - Sending what a person enters back to the assistant.
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
-- The media player's front end, playing what Media sources serves (reading, to confirm).
+- The media player's front end, playing what Media sources serves (decision 1207).
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
@@ -1647,7 +1663,7 @@ Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
 
 ### Research: media sources
 
-A research thread. The back end of the media player starts with research (reading, to confirm).
+A research thread. The back end of the media player starts with research (decision 1207).
 
 - How music reaches the media player from self-hosted media servers: Plex, Jellyfin, and open-source self-hostable music servers. Which can be integrated, and through which interface.
 - Whether each one's terms and licence allow GPLv3 and hardware that is sold.
@@ -1662,7 +1678,7 @@ Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/techni
 
 ### Media sources
 
-A building thread. The back end of the media player (reading, to confirm).
+A building thread. The back end of the media player (decision 1207).
 
 - The integrations the research recommends, in the first release: an admin connects a media server, its credential goes to the vault, and an assistant can find and play its music.
 - The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
@@ -1819,7 +1835,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (development builds only) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app |
 | Fixed server list in place of mDNS | `apps/client/src/setup/serverSearch.ts` | Desktop set-up on the real server |
-| Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server (open question 19) |
+| Local room list | `apps/client/src/setup/rooms.ts` | Desktop set-up on the real server, with Rooms list message |
 | Mock server transport as the panel's default | `apps/web-admin/src/frame/bridge.ts`, `setup/fakeServer.ts` | Admin panel on the real server |
 | Fake assistant maker of the set-up | `apps/web-admin/src/setup/assistants.ts` | Admin panel on the real server |
 | People from set-up data in the frame | `apps/web-admin/src/frame/Frame.tsx` | Admin panel on the real server |
