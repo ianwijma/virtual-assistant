@@ -9,7 +9,12 @@ import {
   SettingsLine,
 } from "@heem/ui";
 import { useEffect, useState } from "react";
-import type { AiProvider, AiProvidersApi, ProviderName } from "./api";
+import {
+  type AiProvider,
+  type AiProvidersApi,
+  DEFAULT_OLLAMA_ADDRESS,
+  type ProviderName,
+} from "./api";
 
 const SHARED_USE_RISK =
   "A subscription is meant for ordinary, individual use. Shared household use can lead to the vendor closing the account.";
@@ -86,9 +91,16 @@ function ProviderOpened(props: {
   }
   return (
     <SettingsLine>
-      <p className="type-body m-0 text-text-2">
-        How Ollama is set up comes later.
-      </p>
+      <Field
+        label="Address"
+        value={keyDraft}
+        placeholder={
+          provider.setUp
+            ? "An address is kept. Type to replace it."
+            : DEFAULT_OLLAMA_ADDRESS
+        }
+        onValueChange={onKeyDraft}
+      />
     </SettingsLine>
   );
 }
@@ -128,7 +140,7 @@ export function AiProvidersPage({
 
   const open = (providerName: ProviderName) => {
     setOpenedName((now) => (now === providerName ? null : providerName));
-    setKeyDraft("");
+    setKeyDraft(providerName === "ollama" ? DEFAULT_OLLAMA_ADDRESS : "");
   };
 
   const run = async (action: () => Promise<AiProvider>) => {
@@ -193,8 +205,12 @@ export function AiProvidersPage({
         saving={working}
         onDiscard={() => setKeyDraft("")}
         onSave={() => {
-          if (openedName)
-            run(() => aiProvidersApi.saveKey(openedName, keyDraft));
+          if (!openedName) return;
+          const save =
+            openedName === "ollama"
+              ? aiProvidersApi.saveAddress
+              : aiProvidersApi.saveKey;
+          run(() => save(openedName, keyDraft));
         }}
       />
     </div>

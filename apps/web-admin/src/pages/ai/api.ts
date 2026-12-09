@@ -11,14 +11,19 @@ export type AiProvider = {
   description: string;
   /** True when an assistant can be given this provider. */
   setUp: boolean;
-  /** How it is set up: a key in the vault, or a vendor sign-in. */
-  setUpWith: "key" | "sign_in" | "none";
+  /** How it is set up: a key in the vault, a vendor sign-in, or an address. */
+  setUpWith: "key" | "sign_in" | "address";
 };
+
+/** The address Ollama listens on by default. */
+export const DEFAULT_OLLAMA_ADDRESS = "http://localhost:11434";
 
 export interface AiProvidersApi {
   list(): Promise<AiProvider[]>;
   /** Keeps the OpenRouter key in the vault (`openrouter_api_key`). */
   saveKey(providerName: ProviderName, key: string): Promise<AiProvider>;
+  /** Keeps the address Ollama is reached at on the home network. */
+  saveAddress(providerName: ProviderName, address: string): Promise<AiProvider>;
   /** Signs in to a vendor's subscription, Claude or Codex. */
   signIn(providerName: ProviderName): Promise<AiProvider>;
   signOut(providerName: ProviderName): Promise<AiProvider>;
@@ -58,7 +63,7 @@ export function createFakeAiProvidersApi(): AiProvidersApi {
       title: "Ollama",
       description: "Local and private, on the home network.",
       setUp: false,
-      setUpWith: "none",
+      setUpWith: "address",
     },
   ];
   const find = (providerName: ProviderName) => {
@@ -71,6 +76,11 @@ export function createFakeAiProvidersApi(): AiProvidersApi {
     async saveKey(providerName, key) {
       const provider = find(providerName);
       provider.setUp = key.trim() !== "";
+      return { ...provider };
+    },
+    async saveAddress(providerName, address) {
+      const provider = find(providerName);
+      provider.setUp = address.trim() !== "";
       return { ...provider };
     },
     async signIn(providerName) {

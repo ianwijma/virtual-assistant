@@ -14,6 +14,12 @@ describe("AI providers fake", () => {
     expect(signedIn.setUp).toBe(true);
   });
 
+  it("saving an address sets up Ollama", async () => {
+    const api = createFakeAiProvidersApi();
+    const saved = await api.saveAddress("ollama", "http://localhost:11434");
+    expect(saved.setUp).toBe(true);
+  });
+
   it("usableProviders keeps only those set up", async () => {
     const api = createFakeAiProvidersApi();
     const names = usableProviders(await api.list()).map(
