@@ -154,7 +154,7 @@ Idle -> Choosing a device -> Listening and identifying -> Thinking -> Speaking -
 - **The character winds down first.** Shortly before the time runs out
   the server sends a winding-down state, and the device shows the
   character winding down. No countdown is shown. The winding down is the
-  only sign.
+  only sign. The time is 5 seconds for now.
 - **Closing returns the device to its idle screen.** A question to approve that is still unanswered stays in
   Notifications. See
   [notifications and routing](../server/notifications-and-routing.md).
@@ -212,9 +212,8 @@ A shortcut also mutes the microphone for the assistant.
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - How long before a conversation closes does the character start winding
-  down? The design says "shortly before". For now the summoner takes the
-  time as a setting with no default, and the server wiring passes 5
-  seconds.
+  down? The design says "shortly before". Until the final time is set
+  after it is seen on a device, the server wiring passes 5 seconds.
 - How long are the rows of the summoning log kept, and is speech without
   a wake word on an idle device stored at all? Every event is now one
   row, and nothing is deleted.

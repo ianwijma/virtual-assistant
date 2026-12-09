@@ -64,7 +64,8 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 - **How sensitive detection is, is set on the Speech page** of the admin
   panel, with the provider, language and voice and a test of each. It is
   set for each device, since rooms differ, with a household default.
-  See
+  The household default is 0.8 until a test in a real room: the stored
+  value is the lowest match score that wakes, from 0 to 1. See
   [speech to text](speech-to-text.md) and
   [text to speech](text-to-speech.md).
 - **A household device shows no hint of the wake word** on its idle
@@ -164,7 +165,6 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- Which wake word sensitivity does the household start with, before an
-  admin sets one? The settings table gives no default. For now the
-  server wiring uses 0.8 as the lowest match score that wakes, the value
-  the tests use.
+- Which default wake word sensitivity replaces the interim one after a
+  test in a real room? Until then it is 0.8. Set during the build, after
+  that test.

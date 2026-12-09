@@ -266,24 +266,19 @@ None at the moment.
    cancelling package built only the canceller in
    `crates/voice/src/echo`; the match works on recognised text, which is
    the voice loop's part. [voice]
-32. Which wake word sensitivity does the household start with, before an
-   admin sets one? The settings table gives no default. For now the
-   server wiring uses 0.8 as the lowest match score that wakes, the value
-   the tests use. [wake word]
-
 ### The harness
 
 ## 3. Later
 
 ### Data and settings
 
-33. Sealed data and a password manager, after the first release: data
+32. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-34. How often is a ping sent, and after how long without an answer does a
+33. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-35. Where does an archived conversation show, and how long after it is
+34. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -291,12 +286,15 @@ None at the moment.
 
 ### Voice and the character
 
-36. Which default strictness replaces the interim one after a test in a
+35. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
+36. Which default wake word sensitivity replaces the interim one after a
+   test in a real room? Until then it is 0.8. Set during the build, after
+   that test. [wake word]
 37. How long before a conversation closes does the character start
-   winding down? The design says "shortly before". For now the summoner
-   takes the time as a setting with no default, and the server wiring
-   passes 5 seconds. [summoning]
+   winding down? The design says "shortly before". Until the final time
+   is set after it is seen on a device, the server wiring passes 5
+   seconds. [summoning]
 38. How long are the rows of the summoning log kept, and is speech
    without a wake word on an idle device stored at all? Every event is
    now one row, and nothing is deleted. [summoning]
