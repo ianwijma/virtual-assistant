@@ -218,7 +218,7 @@ impl Conversations {
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            self.memory_for(from.actor.person.as_ref(), &from.actor.device),
+            self.memory_for(from.actor.person.as_ref())?,
         )?;
         if let Some(hook) = self.reminder_hook.get() {
             hook.person_spoke(&conversation);
