@@ -254,7 +254,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
 | The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
-| The speech provider, language and voice | household (migration `18-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
+| The speech provider, language and voice | household (migration `20-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
 
 ## The four pinned areas
 

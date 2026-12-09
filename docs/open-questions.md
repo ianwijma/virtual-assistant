@@ -284,7 +284,7 @@ the owner.
     `wake_sensitivity` and `interruption_timing` of the earlier decision
     are replaced. `speech_provider`, `speech_language` and `speech_voice`
     are added to the catalogue (household scope, columns of
-    `household_settings`, migration `18-speech-settings`).
+    `household_settings`, migration `20-speech-settings`).
     (from 2. Next, Admin backend) [settings]
 
 ## 1. Now
