@@ -1,11 +1,7 @@
-use std::collections::HashMap;
-
-use heem_protocol::layouts::{LayoutUpdate, ScreenLayoutVersion};
+use heem_protocol::layouts::ScreenLayoutVersion;
 use serde_json::json;
-use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use super::{LayoutService, ScreenLayout, newer_for};
-use crate::connection::Command;
+use super::{LayoutService, ScreenLayout};
 use crate::db::Database;
 
 fn layout(screen: &str, layout_version: u32, min_a2ui_catalog: u32) -> ScreenLayout {
@@ -24,109 +20,63 @@ fn version(screen: &str, layout_version: u32) -> ScreenLayoutVersion {
     }
 }
 
-fn newest_timers_v2() -> HashMap<String, ScreenLayout> {
-    HashMap::from([("timers".to_string(), layout("timers", 2, 2))])
-}
-
 #[test]
-fn newer_for_sends_only_a_newer_layout_the_catalog_can_show() {
-    let newest = newest_timers_v2();
-    let older = newer_for(&newest, &[version("timers", 1)], Some(2));
+fn held_answers_only_a_newer_layout_the_catalog_can_show() {
+    let service = LayoutService::new(Database::open_in_memory().unwrap()).unwrap();
+    service.publish(layout("timers", 2, 2)).unwrap();
+
+    let older = service.held(Some(2), vec![version("timers", 1)]);
     assert_eq!(older.len(), 1);
     assert_eq!(older[0].layout_version, 2);
+    assert_eq!(older[0].a2ui_layout, json!({ "version": 2 }));
 
-    assert!(newer_for(&newest, &[version("timers", 2)], Some(2)).is_empty());
-    assert!(newer_for(&newest, &[version("lists", 1)], Some(2)).is_empty());
-    assert!(newer_for(&newest, &[version("timers", 1)], None).is_empty());
-    assert!(newer_for(&newest, &[version("timers", 1)], Some(1)).is_empty());
-}
-
-/// The updates waiting on a connection's channel.
-fn received(commands: &mut UnboundedReceiver<Command>) -> Vec<LayoutUpdate> {
-    let mut updates = Vec::new();
-    while let Ok(command) = commands.try_recv() {
-        let Command::Send(envelope) = command else {
-            panic!("expected Command::Send");
-        };
-        updates.push(envelope.decode::<LayoutUpdate>().unwrap().unwrap());
-    }
-    updates
+    assert!(service.held(Some(2), vec![version("timers", 2)]).is_empty());
+    assert!(service.held(Some(2), vec![version("lists", 1)]).is_empty());
+    assert!(service.held(None, vec![version("timers", 1)]).is_empty());
+    assert!(service.held(Some(1), vec![version("timers", 1)]).is_empty());
 }
 
 #[test]
-fn held_with_a_screen_twice_sends_one_update_and_a_catalog_change_is_used() {
+fn held_with_a_screen_twice_sends_one_update() {
     let service = LayoutService::new(Database::open_in_memory().unwrap()).unwrap();
-    assert!(service.publish(layout("timers", 3, 2)).unwrap());
+    service.publish(layout("timers", 3, 2)).unwrap();
 
-    let (commands, mut received_updates) = unbounded_channel();
-    let updates = service.held(
-        1,
-        commands,
-        Some(2),
-        vec![version("timers", 1), version("timers", 2)],
-    );
+    let updates = service.held(Some(2), vec![version("timers", 1), version("timers", 2)]);
     assert_eq!(updates.len(), 1);
-
-    // The device's catalog drops below the next layout's floor: no push.
-    service.catalog_changed(1, Some(1));
-    assert!(service.publish(layout("timers", 4, 2)).unwrap());
-    assert!(received(&mut received_updates).is_empty());
-
-    // It rises again: the next publish reaches it.
-    service.catalog_changed(1, Some(2));
-    assert!(service.publish(layout("timers", 5, 2)).unwrap());
-    let pushed = received(&mut received_updates);
-    assert_eq!(pushed.len(), 1);
-    assert_eq!(pushed[0].layout_version, 5);
+    // The highest reported version counts.
+    assert!(
+        service
+            .held(Some(2), vec![version("timers", 3), version("timers", 1)])
+            .is_empty()
+    );
 }
 
 #[test]
-fn publish_keeps_only_a_higher_version_and_pushes_to_older_holders() {
+fn publish_keeps_only_a_higher_version_and_survives_a_reload() {
     let db = Database::open_in_memory().unwrap();
     let service = LayoutService::new(db.clone()).unwrap();
 
     assert!(service.publish(layout("timers", 2, 2)).unwrap());
     assert!(!service.publish(layout("timers", 2, 2)).unwrap());
     assert!(!service.publish(layout("timers", 1, 1)).unwrap());
-    // A new service on the same database sees the saved row.
+
     let reloaded = LayoutService::new(db).unwrap();
-    let (commands, _keep) = unbounded_channel();
-    let updates = reloaded.held(1, commands, Some(2), vec![version("timers", 1)]);
+    let updates = reloaded.held(Some(2), vec![version("timers", 1)]);
     assert_eq!(updates.len(), 1);
     assert_eq!(updates[0].layout_version, 2);
+}
 
-    // Two connections on v2: one meets the next catalog floor of 3, one does not.
-    let (old_commands, mut old_received) = unbounded_channel();
-    let (low_commands, mut low_received) = unbounded_channel();
-    assert!(
-        service
-            .held(1, old_commands, Some(3), vec![version("timers", 2)])
-            .is_empty()
-    );
-    assert!(
-        service
-            .held(3, low_commands, Some(2), vec![version("timers", 2)])
-            .is_empty()
-    );
+#[test]
+fn publish_built_in_stores_only_the_newer_layouts() {
+    let service = LayoutService::new(Database::open_in_memory().unwrap()).unwrap();
+    service.publish(layout("timers", 3, 1)).unwrap();
 
-    assert!(service.publish(layout("timers", 4, 3)).unwrap());
-    let pushed = received(&mut old_received);
-    assert_eq!(pushed.len(), 1);
-    assert_eq!(pushed[0].layout_version, 4);
-    assert_eq!(pushed[0].a2ui_layout, json!({ "version": 4 }));
-    assert!(received(&mut low_received).is_empty());
+    service
+        .publish_built_in(vec![layout("timers", 2, 1), layout("lists", 1, 1)])
+        .unwrap();
 
-    // A connection that holds the newest gets nothing, now or at a repeat publish.
-    let (new_commands, mut new_received) = unbounded_channel();
-    assert!(
-        service
-            .held(2, new_commands, Some(3), vec![version("timers", 4)])
-            .is_empty()
-    );
-    assert!(!service.publish(layout("timers", 4, 3)).unwrap());
-    assert!(received(&mut new_received).is_empty());
-
-    // The old connection now holds v4: a later publish of v4 does nothing.
-    assert!(!service.publish(layout("timers", 4, 3)).unwrap());
-    assert!(received(&mut old_received).is_empty());
+    // The older built-in layout of timers did not replace the stored v3.
+    let timers = service.held(Some(1), vec![version("timers", 2)]);
+    assert_eq!(timers[0].layout_version, 3);
+    assert_eq!(service.held(Some(1), vec![version("lists", 0)]).len(), 1);
 }

@@ -1,8 +1,8 @@
-//! Layouts on the server: the newest layout of each of our screens, and the
-//! devices that hold an older one.
+//! Layouts on the server: the newest layout of each of our screens.
 //!
-//! The connection dispatch hands `layouts.held` of a signed-in device to the
-//! service. Nothing here decides who publishes a layout while the server runs.
+//! A device sends `layouts.held` with its A2UI catalog version and the
+//! layouts it holds, and the service answers from that alone. The server
+//! build publishes the layouts at start. Nothing about a device is kept.
 
 mod service;
 mod store;
@@ -10,5 +10,5 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-pub use service::{HeldLayouts, LayoutService, ScreenLayout, newer_for};
+pub use service::{LayoutService, ScreenLayout, built_in_layouts};
 pub use store::SqliteLayoutStore;

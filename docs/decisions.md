@@ -1373,3 +1373,9 @@ points through the question input.
 | 1262 | A layout is sent as A2UI 1.0 JSON, not Express. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
 | 1263 | The server sends newer layouts only for screens the device reported. A screen the device does not report is not sent. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
 | 1264 | The server ships no layouts of its own for now (an empty set). Tests bring their own. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+| 1265 | The device puts its A2UI catalog number (`a2ui_catalog`) in every `layouts.held` message, next to the layouts it holds. The server answers from that message alone and keeps nothing about a device: no stored catalog and no stored list of held layouts. A device never tells the server that its catalog changed. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+| 1266 | There is no live push of a changed layout. It reaches a device the next time it connects and sends `layouts.held`. This replaces decision 1259, which also pushed live. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+| 1267 | `layouts.held` is also answered for a device that is connected but not signed in yet. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+| 1268 | The table and column names of `screen_layouts` are approved as they are. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+| 1269 | The server build publishes the layouts. Layouts ship in the server build, and at start the server stores each built-in layout that is newer than the row in `screen_layouts`. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
+>>>>>>> ff5bcab (Layouts: the device sends its A2UI catalog in layouts.held, no live push, nothing kept per device, the server build publishes)

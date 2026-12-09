@@ -17,6 +17,8 @@ pub struct ScreenLayoutVersion {
 /// Device to server: the layouts this device has. Sent after `session.welcome`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 pub struct LayoutsHeld {
+    /// The A2UI catalog version of the device. `None`: it did not say.
+    pub a2ui_catalog: Option<u32>,
     /// One entry for each of our screens the device has a layout of.
     pub layouts: Vec<ScreenLayoutVersion>,
 }
@@ -51,6 +53,7 @@ mod tests {
     #[test]
     fn layout_messages_round_trip() {
         let held = LayoutsHeld {
+            a2ui_catalog: Some(2),
             layouts: vec![ScreenLayoutVersion {
                 screen: "timers".into(),
                 layout_version: 1,
@@ -58,6 +61,7 @@ mod tests {
         };
         let envelope = Envelope::new(MessageId(1), &held).unwrap();
         assert_eq!(envelope.kind, "layouts.held");
+        assert_eq!(envelope.body["a2ui_catalog"], 2);
         assert_eq!(envelope.body["layouts"][0]["layout_version"], 1);
         assert_eq!(envelope.decode::<LayoutsHeld>().unwrap().unwrap(), held);
 

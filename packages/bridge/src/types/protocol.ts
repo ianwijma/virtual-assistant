@@ -874,6 +874,10 @@ layout_version: number, };
 
 export type LayoutsHeld = { 
 /**
+ * The A2UI catalog version of the device. `None`: it did not say.
+ */
+a2ui_catalog: number | null, 
+/**
  * One entry for each of our screens the device has a layout of.
  */
 layouts: Array<ScreenLayoutVersion>, };

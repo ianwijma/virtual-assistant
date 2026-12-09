@@ -121,15 +121,22 @@ own components through a catalog. We build against A2UI version 1.0. See
 How the server sends a newer layout of one of our feature screens.
 
 - **A device reports the layouts it has** with the message
-  `layouts.held`: the screen name and layout version of each. It sends it
-  after connecting, after `session.welcome`, once it is signed in. The
-  server ignores `layouts.held` from a device that is not signed in.
+  `layouts.held`: the screen name and layout version of each, and its
+  A2UI catalog version (`a2ui_catalog`). It sends it after connecting,
+  after `session.welcome`. The server answers it also for a device that
+  is connected but not signed in yet.
+- **The server answers from that message alone** and keeps nothing about
+  a device: no stored catalog and no stored list of held layouts. A
+  device never tells the server that its catalog changed.
 - **The server keeps the newest layout of each screen** in the table
-  `screen_layouts`, one row per screen, so a layout can change while the
-  server runs. The layouts module has its own migration folder.
-- **The server sends a newer layout on connecting.** It also pushes it
-  live to connected devices that hold an older version, when a layout
-  changes while the server runs.
+  `screen_layouts`, one row per screen. The layouts module has its own
+  migration folder. The table and column names are approved.
+- **The server sends a newer layout on connecting**, in answer to
+  `layouts.held`. There is no live push: a changed layout reaches a
+  device the next time it connects and sends `layouts.held`.
+- **The server build publishes the layouts.** Layouts ship in the server
+  build. At start the server stores each built-in layout that is newer
+  than the row in `screen_layouts`.
 - **A layout version is a whole number per screen** (u32) that rises
   with each change.
 - **Each layout names the lowest A2UI catalog version it needs**
@@ -138,8 +145,7 @@ How the server sends a newer layout of one of our feature screens.
 - **A layout is sent as A2UI 1.0 JSON**, not Express.
 - **Only for screens the device reported.** A screen the device does not
   report is not sent.
-- **The server ships no layouts of its own for now:** an empty set. Tests
-  bring their own.
+- **The built-in set is empty for now.** Tests bring their own.
 
 ## Requirements from the desktop brief
 
@@ -345,9 +351,6 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
-- Reading: a device sends `layouts.held` once it is signed in, and the
-  server ignores it before that. The design says "after connecting"; a
-  device that is not signed in has no household to take layouts from.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.
@@ -362,7 +365,3 @@ first release. Each has a spoken form.
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to
   the assistant?
-- Which part publishes a new layout of one of our screens while the
-  server runs: the admin panel, a file the server watches, or a build
-  step? For now the layouts service has a `publish` function that only
-  tests call.
