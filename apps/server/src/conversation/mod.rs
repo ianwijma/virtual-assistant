@@ -42,7 +42,7 @@ pub const MAX_CONVERSATION_MEMORY: Duration = Duration::from_secs(60 * 60);
 pub const STEP_LIMIT: usize = 25;
 
 // The sentences below are fixed: decisions 1015 and 1022 in docs/decisions.md. The
-// instructions text is decision 1017 (a stand-in until the harness package) and 1021.
+// model's instructions come from the harness (decision 1205).
 
 /// Said when something goes wrong. When part of the answer was already shown, it
 /// is added to the end of that line.
