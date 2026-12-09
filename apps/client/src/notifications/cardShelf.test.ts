@@ -1,0 +1,66 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { CARD_STAY_MS, createCardShelf } from "./cardShelf";
+import { fakeNotificationFeed, sampleQuestion, sampleReminder } from "./feed";
+import { createNotificationHistory } from "./history";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function wired() {
+  const feed = fakeNotificationFeed();
+  const shelf = createCardShelf();
+  const history = createNotificationHistory();
+  feed.onDelivered(({ notification }) => {
+    history.add(notification);
+    shelf.add(notification);
+  });
+  return { feed, shelf, history };
+}
+
+test("a card leaves after 8 s and stays in the history", () => {
+  const { feed, shelf, history } = wired();
+  feed.deliver(sampleReminder);
+  expect(shelf.cards()).toHaveLength(1);
+  vi.advanceTimersByTime(CARD_STAY_MS - 1);
+  expect(shelf.cards()).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(shelf.cards()).toHaveLength(0);
+  expect(history.all()).toHaveLength(1);
+});
+
+test("a card that needs an answer stays", () => {
+  const { feed, shelf } = wired();
+  feed.deliver(sampleQuestion);
+  vi.advanceTimersByTime(CARD_STAY_MS * 5);
+  expect(shelf.cards()).toHaveLength(1);
+});
+
+test("no card leaves while the list is open; each gets 8 s after it closes", () => {
+  const { feed, shelf } = wired();
+  feed.deliver(sampleReminder);
+  vi.advanceTimersByTime(5000);
+  shelf.setListOpen(true);
+  vi.advanceTimersByTime(CARD_STAY_MS * 3);
+  expect(shelf.cards()).toHaveLength(1);
+  shelf.setListOpen(false);
+  vi.advanceTimersByTime(CARD_STAY_MS - 1);
+  expect(shelf.cards()).toHaveLength(1);
+  vi.advanceTimersByTime(1);
+  expect(shelf.cards()).toHaveLength(0);
+});
+
+test("the newest card is first, and dismiss removes one", () => {
+  const { feed, shelf } = wired();
+  feed.deliver(sampleReminder);
+  feed.deliver(sampleQuestion);
+  expect(shelf.cards().map((c) => c.notification_id)).toEqual([
+    sampleQuestion.notification_id,
+    sampleReminder.notification_id,
+  ]);
+  shelf.dismiss(sampleQuestion.notification_id);
+  expect(shelf.cards()).toHaveLength(1);
+});

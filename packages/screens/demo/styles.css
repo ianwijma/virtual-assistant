@@ -1,0 +1,5 @@
+@import "@heem/ui/styles.css";
+
+/* Tailwind does not scan packages it reaches through node_modules: name the sources. */
+@source "../src";
+@source "../../ui/src";

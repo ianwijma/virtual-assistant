@@ -1,0 +1,215 @@
+// The settings of this device, and the store they are saved in.
+// There is no settings message in the bridge yet: the view is built against
+// this store and the fake below. The shapes of a change, a refusal and an
+// outcome follow SettingWrite, RefusedSetting and SaveOutcome in
+// apps/server/src/settings/service.rs.
+
+/** A setting's value: a switch is a boolean, a choice is the word chosen. */
+export type SettingValue = boolean | string;
+
+/** A value as it is saved, with the version the server holds. */
+export type SavedSetting = {
+  setting_key: string;
+  value: SettingValue;
+  version: number;
+};
+
+/** One setting to save. */
+export type SettingChange = {
+  /** The id of the change, so a resend is recognised. */
+  change: string;
+  setting_key: string;
+  value: SettingValue;
+  /** The version the client saw. Absent when it saw no value. */
+  based_on?: number;
+};
+
+/** A change that was refused because the setting is newer than it was based on. */
+export type RefusedSetting = {
+  /** The id of the change that was refused. */
+  change: string;
+  /** What the setting is now. Absent when it has no value. */
+  current?: SettingValue;
+  /** The version now. */
+  version: number;
+};
+
+/**
+ * A change that was stored. The server returns the position the change got;
+ * the client needs the new version and the stored value, so it carries them.
+ */
+export type AppliedSetting = {
+  change: string;
+  setting_key: string;
+  value: SettingValue;
+  version: number;
+};
+
+/** What happened to a batch. Each change is judged on its own. */
+export type SaveOutcome = {
+  applied: AppliedSetting[];
+  refused: RefusedSetting[];
+  /** The ids of the changes the person may not make. */
+  denied: string[];
+};
+
+export interface SettingsStore {
+  load(): Promise<SavedSetting[]>;
+  save(changes: SettingChange[]): Promise<SaveOutcome>;
+}
+
+/** How a setting is shown: a toggle, or a segmented choice. */
+export type SettingDefinition = {
+  setting_key: string;
+  label: string;
+  description: string;
+  group_id: string;
+  choices?: { value: string; label: string }[];
+  /** What it starts as, from docs/design/technical/server/settings.md. */
+  starts_as: SettingValue;
+};
+
+export type SettingsGroupDefinition = { group_id: string; label: string };
+
+// General, Voice and Account hold settings outside this package (device name,
+// hotkey, microphone, ...), so only the two groups of these settings are here.
+export const settingsGroups: SettingsGroupDefinition[] = [
+  { group_id: "look", label: "Look" },
+  { group_id: "sound", label: "Sound" },
+];
+
+/** The desktop settings of the device table in settings.md. */
+export const settingDefinitions: SettingDefinition[] = [
+  {
+    setting_key: "light_and_dark",
+    label: "Light and dark",
+    description: "Follow the device, or always light or dark.",
+    group_id: "look",
+    choices: [
+      { value: "device", label: "Follow device" },
+      { value: "light", label: "Light" },
+      { value: "dark", label: "Dark" },
+    ],
+    starts_as: "device",
+  },
+  {
+    setting_key: "density",
+    label: "Density",
+    description: "How much room a line takes.",
+    group_id: "look",
+    choices: [
+      { value: "compact", label: "Compact" },
+      { value: "roomy", label: "Roomy" },
+    ],
+    starts_as: "compact",
+  },
+  {
+    setting_key: "glass_level",
+    label: "Glass level",
+    description: "How clear the glass is.",
+    group_id: "look",
+    choices: [
+      { value: "clear", label: "Clear" },
+      { value: "thicker", label: "Thicker" },
+      { value: "solid", label: "Solid" },
+    ],
+    starts_as: "clear",
+  },
+  {
+    setting_key: "see_through_launcher",
+    label: "See-through launcher",
+    description: "For a desktop that cannot blur what is behind the launcher.",
+    group_id: "look",
+    starts_as: false,
+  },
+  {
+    setting_key: "conversation_sounds",
+    label: "Sounds of a conversation",
+    description: "Such as the tone when an assistant starts to listen.",
+    group_id: "sound",
+    starts_as: false,
+  },
+  {
+    setting_key: "other_sounds",
+    label: "Other sounds",
+    description: "Such as a notification. A timer or alarm always rings.",
+    group_id: "sound",
+    starts_as: true,
+  },
+  {
+    setting_key: "reduced_motion",
+    label: "Reduced motion",
+    description: "Less movement on this device.",
+    group_id: "look",
+    starts_as: false,
+  },
+  {
+    setting_key: "chat_text_size",
+    label: "Chat text size",
+    description: "The size of the words in a conversation.",
+    group_id: "look",
+    choices: [
+      { value: "small", label: "Small" },
+      { value: "medium", label: "Medium" },
+      { value: "large", label: "Large" },
+    ],
+    starts_as: "medium",
+  },
+];
+
+export function startingSettings(): SavedSetting[] {
+  return settingDefinitions.map((definition) => ({
+    setting_key: definition.setting_key,
+    value: definition.starts_as,
+    version: 1,
+  }));
+}
+
+/**
+ * A store in memory. A change whose `based_on` is not the stored version is
+ * refused, with the current value. The rest are applied and bump the version.
+ * No change is ever denied here: the fake has no rules for who may change
+ * what. `setBehindTheBack` plays another device changing a setting.
+ */
+export function fakeSettingsStore(
+  initial: SavedSetting[] = startingSettings(),
+): SettingsStore & {
+  setBehindTheBack(settingKey: string, value: SettingValue): void;
+} {
+  const stored = new Map(initial.map((saved) => [saved.setting_key, saved]));
+  return {
+    async load() {
+      return [...stored.values()].map((saved) => ({ ...saved }));
+    },
+    async save(changes) {
+      const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
+      for (const change of changes) {
+        const current = stored.get(change.setting_key);
+        if (change.based_on !== current?.version) {
+          outcome.refused.push({
+            change: change.change,
+            current: current?.value,
+            version: current?.version ?? 0,
+          });
+          continue;
+        }
+        const saved = {
+          setting_key: change.setting_key,
+          value: change.value,
+          version: (current?.version ?? 0) + 1,
+        };
+        stored.set(change.setting_key, saved);
+        outcome.applied.push({ change: change.change, ...saved });
+      }
+      return outcome;
+    },
+    setBehindTheBack(settingKey, value) {
+      const current = stored.get(settingKey);
+      stored.set(settingKey, {
+        setting_key: settingKey,
+        value,
+        version: (current?.version ?? 0) + 1,
+      });
+    },
+  };
+}

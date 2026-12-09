@@ -1,5 +1,6 @@
 //! The Heem server.
 
+pub mod approvals;
 pub mod assistants;
 pub mod audit;
 pub mod bootstrap;
@@ -7,6 +8,7 @@ pub mod connection;
 pub mod conversation;
 pub mod db;
 pub mod enrolment;
+pub mod feedback;
 pub mod identity;
 pub mod mail;
 pub mod notifications;
