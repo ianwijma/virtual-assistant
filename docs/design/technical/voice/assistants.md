@@ -205,5 +205,35 @@ is used.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
+- "How long a conversation is remembered": how is a person's value for a
+  device stored? Either as the existing device value: on a personal
+  device the owner is the person, so it is already their value for that
+  device, and on a household device only an admin sets a device value.
+  Or a new table with one row per person, device and setting, with a new
+  kind of owner in the core, so a person can set it per household device
+  too. Or a table of its own in the conversation part, with the number of
+  seconds.
+  Suggested answer: the existing device value. It needs no schema change
+  and fits "Where a value lives", and a person on a household device is
+  only recognised for one conversation anyway.
+- "How long a conversation is remembered": which value wins when several
+  are set? Either device, then person, then household, for everyone, like
+  the main notification action; on a household device an admin's device
+  value then beats a recognised person's own value. Or on a personal
+  device: device, person, household, and on a household device: person,
+  device, household, which needs the device's access from the identity
+  tables. Or person, device, household, the general rule. Guests always
+  get device, then household.
+  Suggested answer: device, person, household for everyone. It is the
+  literal order in the design for a personal device and the smallest
+  change; the second option only matters if admins set household-device
+  values.
+- "How long a conversation is remembered": when does a changed value take
+  effect? Either at once: the server reads the tables on each turn and on
+  each "has stopped" check, so also a conversation already running uses
+  it. Or only for conversations started after the change. Or reloaded
+  into memory every minute, like the notification settings.
+  Suggested answer: at once. It is the simplest, and it fits "the memory
+  runs out" being judged at the moment of the next request.
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).

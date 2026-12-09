@@ -207,4 +207,72 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Approval reminders: which settings are stored, and are they on or off
+  at first? Either two settings, "after answers" and "on silence"
+  (`approval_reminder_after_answers`, `approval_reminder_on_silence`),
+  each a person's own on/off switch, on at first. Or the same two,
+  off at first. Or one setting `approval_reminders` holding both
+  switches.
+  Suggested answer: two settings, on at first. It matches the two
+  separate options in the settings design and the default in the core.
+- "How long a conversation is remembered": how is a person's value for a
+  device stored? Either as the existing device value: on a personal
+  device the owner is the person, so it is already their value for that
+  device, and on a household device only an admin sets a device value.
+  Or a new table with one row per person, device and setting, with a new
+  kind of owner in the core, so a person can set it per household device
+  too. Or a table of its own in the conversation part, with the number of
+  seconds.
+  Suggested answer: the existing device value. It needs no schema change
+  and fits "Where a value lives", and a person on a household device is
+  only recognised for one conversation anyway.
+- "How long a conversation is remembered": what is the key called and
+  in what unit? Either `conversation_memory_seconds`, a whole number of
+  seconds. Or `conversation_memory_minutes`, a whole number of minutes
+  (1 to 60). Or `conversation_memory`, a number of milliseconds.
+  Suggested answer: seconds. They allow short test values and match how
+  other durations are written, such as "8 seconds" and "30 seconds".
+- "How long a conversation is remembered": which value wins when several
+  are set? Either device, then person, then household, for everyone, like
+  the main notification action; on a household device an admin's device
+  value then beats a recognised person's own value. Or on a personal
+  device: device, person, household, and on a household device: person,
+  device, household, which needs the device's access from the identity
+  tables. Or person, device, household, the general rule. Guests always
+  get device, then household.
+  Suggested answer: device, person, household for everyone. It is the
+  literal order in the design for a personal device and the smallest
+  change; the second option only matters if admins set household-device
+  values.
+- "How long a conversation is remembered": what range is allowed, and
+  what happens to a value outside it? Either 1 to 3600 seconds, where
+  more than 3600 is read as 3600, and zero, negative or unreadable is
+  ignored (the next scope or the 2-minute default applies); saving is not
+  checked. Or the same range, but saving refuses an out-of-range value,
+  which needs a check per setting that does not exist yet. Or 30 to 3600
+  seconds, held to both ends when read.
+  Suggested answer: 1 to 3600, held when read. Saving has no check per
+  setting today, and this keeps the change inside the conversation part.
+- "How long a conversation is remembered": where do the key and its
+  order of scopes live? Either in the shared core settings (the name and
+  the order), in a small pull request merged first, so clients that work
+  from their saved copy agree with the server. Or only in the server's
+  conversation part, with no shared-interface pull request.
+  Suggested answer: in the shared core settings if the order of scopes
+  is the first or second option, because a special order belongs next to
+  the other two special keys; only in the server if it is the third.
+- "How long a conversation is remembered": when does a changed value take
+  effect? Either at once: the server reads the tables on each turn and on
+  each "has stopped" check, so also a conversation already running uses
+  it. Or only for conversations started after the change. Or reloaded
+  into memory every minute, like the notification settings.
+  Suggested answer: at once. It is the simplest, and it fits "the memory
+  runs out" being judged at the moment of the next request.
+- "How long a conversation is remembered": does a settings screen (the
+  admin panel household value, the personal settings page) belong to
+  this work? Either no: backend only, and the screen is noted as
+  follow-up work for the client and admin settings packages or as an
+  issue. Or yes: a field on the admin panel's Speech or General page in
+  the same issue.
+  Suggested answer: no. "Backend first", and the design names no page
+  for this setting.

@@ -197,4 +197,10 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-None at the moment.
+- Approval reminders: is a reminder kept in the conversation's history?
+  Either no: it is shown on the device only, not saved, and does not keep
+  the conversation alive. Or yes: saved as an assistant entry, without
+  moving the time of last activity. See [approvals](../server/approvals.md).
+  Suggested answer: no. Saving it would restart the 2 minutes of memory
+  each time, so reminding would never stop, and it breaks the order of
+  person and assistant turns.
