@@ -88,6 +88,13 @@ Status: draft.
   When it is refused or expires, the tool is not run. A turn does not
   stay open for an approval. See
   [the harness core](../harness/core.md).
+- **How the turn says it has asked.** When a tool needs an approval,
+  the assistant says that it has asked in its own words, in one more
+  request to the model without tools, and then the turn ends. The turn
+  that the answer starts tells the model the outcome (approved,
+  refused, dismissed, expired or counted as no) in a note that is not
+  kept in the conversation. When it was approved, the server runs the
+  waiting tool first and the assistant answers with its result.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
@@ -101,4 +108,10 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+Reading: when a tool needs an approval, the assistant says that it has
+asked in its own words, in one more request to the model without
+tools, and then the turn ends. The turn that the answer starts tells
+the model the outcome (approved, refused, dismissed, expired or counted
+as no) in a note that is not kept in the conversation; when it was
+approved, the server runs the waiting tool first and the assistant
+answers with its result. (under To confirm in the open questions)
