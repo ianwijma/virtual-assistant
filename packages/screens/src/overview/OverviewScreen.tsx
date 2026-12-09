@@ -14,6 +14,7 @@ import {
   TopBar,
 } from "@heem/ui";
 import type { ReactNode } from "react";
+import { NarrowPage } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
 import { kindIcons, kindWords } from "./kinds";
 import { isSnoozed, needYouCount, sortIntoSections } from "./sections";
@@ -51,7 +52,7 @@ export function OverviewScreen({
   now,
 }: OverviewScreenProps) {
   const plain = widthClass !== "narrow";
-  const sections = sortIntoSections(notifications, now);
+  const sections = sortIntoSections(notifications, now, personId);
   const quiet =
     notifications.length === 0 ||
     (sections.needsAttention.length === 0 &&
@@ -84,18 +85,16 @@ export function OverviewScreen({
     );
   };
 
-  return (
-    <div className={plain ? "p-4" : "p-3"}>
+  const list = (
+    <>
       {plain ? (
         <NotificationListHead
           icon={<Icon icon={House} />}
           title="Overview"
-          count={needYouCount(notifications)}
+          count={needYouCount(notifications, now)}
           sentence="Questions, reminders and what is running."
         />
-      ) : (
-        <TopBar title="Overview" className="mb-3" />
-      )}
+      ) : null}
       <NotificationList wide={plain}>
         <NotificationItem
           plain={plain}
@@ -124,6 +123,8 @@ export function OverviewScreen({
           </>
         )}
       </NotificationList>
-    </div>
+    </>
   );
+  if (plain) return <div className="p-4">{list}</div>;
+  return <NarrowPage bar={<TopBar title="Overview" />}>{list}</NarrowPage>;
 }

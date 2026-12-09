@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AppLayout,
   defaultBarKeys,
+  hasUnseen,
   OverviewScreen,
   Placeholder,
   screenAreas,
@@ -75,7 +76,8 @@ export function App() {
           widthClass={widthClass}
           // ?all=1 is for screenshots: the sheet opens by itself.
           startWithSheetOpen={params.get("all") === "1"}
-          dotKeys={openKey === "overview" ? [] : ["overview"]}
+          dotKeys={hasUnseen(notifications, demoPersonId) ? ["overview"] : []}
+          person={{ name: "Ian", initial: "I", accent: "tide" }}
         >
           {openKey === "overview" ? (
             <OverviewScreen

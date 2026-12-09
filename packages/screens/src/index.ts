@@ -21,6 +21,7 @@ export {
 } from "./overview/OverviewScreen";
 export {
   applyNotificationMessage,
+  hasUnseen,
   isSnoozed,
   type NotificationMessageType,
   type NotificationSections,

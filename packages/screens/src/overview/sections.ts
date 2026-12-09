@@ -42,18 +42,45 @@ export function isSnoozed(notification: Notification, now: number): boolean {
   );
 }
 
-// Within a section: a question that needs an answer first, then the newest.
-function byAttention(first: Notification, second: Notification): number {
-  if (first.needs_answer !== second.needs_answer) {
-    return first.needs_answer ? -1 : 1;
-  }
-  return second.arrived_at - first.arrived_at;
+/** Whether the person has not seen this notification yet. */
+export function isUnseen(
+  notification: Notification,
+  personId: string,
+): boolean {
+  return !notification.seen_by.includes(personId);
+}
+
+/** Whether any notification is unseen by the person: the dot on Overview. */
+export function hasUnseen(
+  notifications: Notification[],
+  personId: string,
+): boolean {
+  return notifications.some((entry) => isUnseen(entry, personId));
+}
+
+// Within a section: unseen ones stay on top, then a question that needs an
+// answer, then the newest.
+function byAttention(personId: string) {
+  return (first: Notification, second: Notification): number => {
+    const firstUnseen = isUnseen(first, personId);
+    if (firstUnseen !== isUnseen(second, personId)) {
+      return firstUnseen ? -1 : 1;
+    }
+    if (first.needs_answer !== second.needs_answer) {
+      return first.needs_answer ? -1 : 1;
+    }
+    return second.arrived_at - first.arrived_at;
+  };
 }
 
 /** How many notifications need the person: the chip "N need you". */
-export function needYouCount(notifications: Notification[]): number {
-  return notifications.filter((entry) => entry.section === "needs_attention")
-    .length;
+export function needYouCount(
+  notifications: Notification[],
+  now: number,
+): number {
+  return notifications.filter(
+    (entry) => entry.section === "needs_attention" && !isSnoozed(entry, now),
+  ).length;
 }
 
 /**
@@ -63,6 +90,7 @@ export function needYouCount(notifications: Notification[]): number {
 export function sortIntoSections(
   notifications: Notification[],
   now: number,
+  personId: string,
 ): NotificationSections {
   const needsAttention: Notification[] = [];
   const beingWorkedOn: Notification[] = [];
@@ -75,9 +103,9 @@ export function sortIntoSections(
       beingWorkedOn.push(notification);
     } else settled.push(notification);
   }
-  needsAttention.sort(byAttention);
-  beingWorkedOn.sort(byAttention);
-  settled.sort(byAttention);
+  needsAttention.sort(byAttention(personId));
+  beingWorkedOn.sort(byAttention(personId));
+  settled.sort((first, second) => second.arrived_at - first.arrived_at);
   const days: SettledDay[] = [];
   for (const notification of settled) {
     const dayLabel = settledDayLabel(notification.arrived_at, now);

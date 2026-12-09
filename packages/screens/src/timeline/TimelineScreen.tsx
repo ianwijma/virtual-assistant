@@ -1,5 +1,6 @@
 import { ClockCounterClockwise } from "@heem/assets/icons";
 import { Card, Icon, IconBox, PageHead, Timeline, TopBar } from "@heem/ui";
+import { NarrowPage, topBarOffset } from "../layout/NarrowPage";
 import type { WidthClass } from "../layout/width";
 import { buildTimelineRows, type TimelineEntry } from "./entries";
 
@@ -30,21 +31,24 @@ export function TimelineScreen({
       description={entry.text}
     />
   ));
+  if (!plain) {
+    return (
+      <NarrowPage bar={<TopBar title="Timeline" />}>
+        <Timeline rows={rows} nowOffsetTop={topBarOffset} />
+      </NarrowPage>
+    );
+  }
   return (
-    <div className={plain ? "p-4" : "p-3"}>
-      {plain ? (
-        <PageHead
-          leading={
-            <IconBox large>
-              <Icon icon={ClockCounterClockwise} />
-            </IconBox>
-          }
-          title="Timeline"
-        />
-      ) : (
-        <TopBar title="Timeline" className="mb-3" />
-      )}
-      <div className={plain ? "w-full max-w-[640px]" : undefined}>
+    <div className="p-4">
+      <PageHead
+        leading={
+          <IconBox large>
+            <Icon icon={ClockCounterClockwise} />
+          </IconBox>
+        }
+        title="Timeline"
+      />
+      <div className="w-full max-w-[640px]">
         <Timeline rows={rows} />
       </div>
     </div>

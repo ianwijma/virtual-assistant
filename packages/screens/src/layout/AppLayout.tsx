@@ -3,6 +3,7 @@ import {
   Backdrop,
   SideBar,
   type SideBarEntry,
+  type SideBarPerson,
   type TabArea,
   TabBar,
 } from "@heem/ui";
@@ -26,6 +27,8 @@ export type AppLayoutProps = {
   widthClass?: WidthClass;
   /** The all-areas sheet is open at first (narrow only). For screenshots. */
   startWithSheetOpen?: boolean;
+  /** The signed-in person, at the foot of the side bar and the rail. */
+  person?: SideBarPerson;
   /** The open area's page. */
   children: ReactNode;
 };
@@ -47,6 +50,7 @@ export function AppLayout({
   dotKeys = [],
   widthClass: widthClassProp,
   startWithSheetOpen = false,
+  person,
   children,
 }: AppLayoutProps) {
   const measured = useWidthClass();
@@ -72,7 +76,7 @@ export function AppLayout({
     }));
     return (
       <Backdrop className="relative h-dvh overflow-hidden">
-        <div className="absolute inset-0 overflow-y-auto pb-24">{children}</div>
+        <div className="absolute inset-[0px] overflow-y-auto pb-24">{children}</div>
         <div
           className={`absolute inset-x-2 bottom-3 ${editing ? "z-[6]" : "z-[3]"}`}
         >
@@ -129,6 +133,7 @@ export function AppLayout({
         rail={width === "rail"}
         className="h-full"
         selectedId={openKey}
+        person={person}
         groups={[
           {
             id: "pinned",

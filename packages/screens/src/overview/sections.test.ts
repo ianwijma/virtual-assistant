@@ -40,8 +40,21 @@ test("needs_answer comes first, then the newest", () => {
       make("ask", { needs_answer: true, arrived_at: now - 5 * hour }),
     ],
     now,
+    "ian",
   );
   expect(ids(sections.needsAttention)).toEqual(["ask", "new", "old"]);
+});
+
+test("an unseen notification stays on top until it is seen", () => {
+  const sections = sortIntoSections(
+    [
+      make("seen-ask", { needs_answer: true, seen_by: ["ian"] }),
+      make("unseen", { arrived_at: now - 5 * hour }),
+    ],
+    now,
+    "ian",
+  );
+  expect(ids(sections.needsAttention)).toEqual(["unseen", "seen-ask"]);
 });
 
 test("a snoozed notification waits in Being worked on", () => {
@@ -51,6 +64,7 @@ test("a snoozed notification waits in Being worked on", () => {
       make("awake", { snoozed_until: now - hour }),
     ],
     now,
+    "ian",
   );
   expect(ids(sections.beingWorkedOn)).toEqual(["asleep"]);
   expect(ids(sections.needsAttention)).toEqual(["awake"]);
@@ -63,6 +77,27 @@ test("Settled is grouped by day, newest first", () => {
       make("today", { section: "settled", arrived_at: now - hour }),
     ],
     now,
+    "ian",
+  );
+  expect(sections.settled.map((entry) => entry.dayLabel)).toEqual([
+    "Today",
+    "Yesterday",
+  ]);
+});
+
+test("Settled shows one group per day, even with unseen items", () => {
+  const sections = sortIntoSections(
+    [
+      make("a", {
+        section: "settled",
+        arrived_at: now - hour,
+        seen_by: ["ian"],
+      }),
+      make("b", { section: "settled", arrived_at: now - day }),
+      make("c", { section: "settled", arrived_at: now - 2 * hour }),
+    ],
+    now,
+    "ian",
   );
   expect(sections.settled.map((entry) => entry.dayLabel)).toEqual([
     "Today",
@@ -77,9 +112,16 @@ test("day labels: Today, Yesterday, then the date", () => {
 });
 
 test("need you counts Needs attention", () => {
-  expect(needYouCount([make("a", {}), make("b", { section: "settled" })])).toBe(
-    1,
-  );
+  expect(
+    needYouCount(
+      [
+        make("a", {}),
+        make("b", { section: "settled" }),
+        make("c", { snoozed_until: now + hour }),
+      ],
+      now,
+    ),
+  ).toBe(1);
 });
 
 test("the messages add, replace and remove", () => {
