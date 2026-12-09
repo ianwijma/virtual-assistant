@@ -12,7 +12,7 @@ import type { NotificationKind } from "@heem/bridge";
 import { Icon } from "@heem/ui";
 import type { ReactNode } from "react";
 
-/** The icon of a kind (decision 1171). The character is never an icon. */
+/** The icon of a kind (decision 1172). The character is never an icon. */
 export function kindIcon(kind: NotificationKind): ReactNode {
   switch (kind) {
     case "notification":
