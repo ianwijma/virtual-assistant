@@ -12,6 +12,7 @@ use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use super::Admin;
 use crate::assistants::AssistantStore;
 use crate::connection::{Command, Registry};
+use crate::conversation::AiProviders;
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
 use crate::feedback::{FeedbackService, GitHubIssues, ReportAttachments, ReportNotifier};
@@ -64,6 +65,7 @@ impl Harness {
             clock.clone(),
         ));
         let vault = Vault::open(dir.path().join("vault.json")).unwrap();
+        let vault_for_providers = vault.clone();
         let registry = Arc::new(Registry::new());
         let (commands, replies) = unbounded_channel();
         let connection = registry.register(commands);
@@ -94,6 +96,7 @@ impl Harness {
             clock,
             dir.path().to_path_buf(),
             vec!["lists".into(), "timers".into()],
+            AiProviders::new(vault_for_providers),
         );
         let actor = |person: &str, role| Actor {
             device: DeviceId("d1".into()),

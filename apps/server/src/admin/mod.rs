@@ -68,7 +68,7 @@ pub struct Admin {
     pub data_dir: PathBuf,
     /// The names of the modules the server knows.
     pub module_names: Vec<String>,
-    /// The AI providers the tests call, built from the vault.
+    /// The AI providers the tests call, shared with the conversations.
     pub providers: AiProviders,
     /// The providers whose last test failed. Kept in memory and forgotten on
     /// restart.
@@ -94,13 +94,14 @@ impl Admin {
         clock: Arc<dyn Clock>,
         data_dir: PathBuf,
         module_names: Vec<String>,
+        providers: AiProviders,
     ) -> Self {
         Self {
             identity,
             registry,
             assistants,
             settings,
-            providers: AiProviders::new(vault.clone()),
+            providers,
             failing_providers: Mutex::new(HashSet::new()),
             speech_engines: Mutex::new(None),
             vault,

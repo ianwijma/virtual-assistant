@@ -21,9 +21,11 @@ pub const LISTED_PROVIDERS: [(&str, bool); 2] = [(OPENROUTER, true), (OLLAMA, fa
 
 /// The AI providers, by the name an assistant's record gives. A provider that was
 /// put in with [`AiProviders::insert`] wins. OpenRouter is built from the vault.
+/// A clone shares the inserted providers with the original.
+#[derive(Clone)]
 pub struct AiProviders {
     vault: Vault,
-    inserted: Mutex<HashMap<String, Arc<dyn AiProvider>>>,
+    inserted: Arc<Mutex<HashMap<String, Arc<dyn AiProvider>>>>,
 }
 
 impl AiProviders {
@@ -31,7 +33,7 @@ impl AiProviders {
     pub fn new(vault: Vault) -> Self {
         Self {
             vault,
-            inserted: Mutex::new(HashMap::new()),
+            inserted: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
