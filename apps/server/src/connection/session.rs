@@ -300,6 +300,16 @@ impl Session {
         if !self.still_active()? {
             return Ok(());
         }
+        // Notification messages from a signed-in device belong to the notification service.
+        if let Some(principal) = &self.principal {
+            let actor = self
+                .state
+                .identity
+                .actor(&principal.device, principal.person.as_ref())?;
+            if self.state.notifications.handle(&actor, &envelope) {
+                return Ok(());
+            }
+        }
         match envelope.kind.as_str() {
             Ping::TYPE => self.reply(re, &Pong {}),
             CapabilitiesChanged::TYPE => {
@@ -575,6 +585,7 @@ impl Session {
         self.state
             .connections
             .set_device(self.connection, device.clone());
+        self.state.notifications.device_connected(&device);
         self.principal = Some(Principal { device, person });
     }
 
