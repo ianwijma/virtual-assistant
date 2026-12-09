@@ -257,7 +257,7 @@ export function SpeechPage(props: {
             >
               {own ? (
                 <Slider
-                  className="w-48 shrink-0"
+                  className="w-[12rem] shrink-0"
                   aria-label={`${device.deviceName} sensitivity`}
                   min={0}
                   max={1}
