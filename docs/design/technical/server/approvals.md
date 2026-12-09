@@ -108,4 +108,24 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- After an approval is given, may the waiting tool run at most once or
+  at least once when the server restarts? The step that starts the turn
+  after an answer is removed from its table as soon as it is on a queue
+  in memory. A restart while that turn waits (for the person's turn lock
+  or the model), or a turn that stops early (for example because the
+  device was revoked), loses the tool run. Options: at most once (as
+  built: the run may be lost, never doubled); at least once (keep the
+  step until the turn has run the tool, so a restart may run it twice).
+- Where does an admin approval go when a member's conversation asks for
+  it? Today it goes only to the device the member is talking on, has no
+  time limit and waits there for good, while only an admin may answer it
+  and it is never shown on a household device. No tool asks for an admin
+  approval yet. Options: to every admin's personal devices, as a
+  household item for admins; or to the admins' phones by the routing
+  fallback.
+- How does a tool say that it touches admin matters (devices, people,
+  roles or server settings), so the server always makes its approval an
+  admin matter? Today the turn always says it does not. Options: a flag
+  on the tool's description next to its approval kind; or the server
+  decides from the tool's module (for example devices, people,
+  settings).
