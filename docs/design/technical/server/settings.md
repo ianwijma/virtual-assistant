@@ -224,6 +224,7 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long settled things are kept in Notifications | household | `settled_notifications_kept_days` | `INTEGER` |
 | How long history is kept, per kind | `household_history_retention` (`history_kind`, `kept_days`) and `person_history_retention` (`person_id`, `history_kind`, `kept_days`), a row each | `kept_days` | `INTEGER`; empty is forever |
 | The feedback repository | household | `feedback_repository` | `TEXT`. See [feedback](feedback.md) |
+| The speech provider, language and voice | household (migration `18-speech-settings`) | `speech_provider`, `speech_language`, `speech_voice` | `TEXT` each |
 
 ## The four pinned areas
 
@@ -295,6 +296,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
   change with an error that says so, and what the value is now. The
   other changes of the batch are applied and the refused one is
   reported, since settings are separate.
+- **The admin panel's save is last write wins.** `settings.write`
+  carries no version. When the value changed since the panel read it, the
+  server tries once more on the newer value. A device's save through sync
+  is still refused when it is based on an old version.
 - **A change that cannot be sent yet waits, in the desktop client and the
   phone and tablet app.** It is kept on the device,
   marked "Waiting to send", and counted in the top bar. When the server

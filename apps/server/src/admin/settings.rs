@@ -117,7 +117,17 @@ impl Admin {
                         .filter(|setting| setting.scopes.contains(&owner.scope()))
                         .map(|setting| setting.key.to_string())
                         .collect(),
-                    Some(keys) => keys.clone(),
+                    // A key kept at another scope has no column here: skip it.
+                    Some(keys) => keys
+                        .iter()
+                        .filter(|key| {
+                            SETTINGS.iter().any(|setting| {
+                                setting.key == key.as_str()
+                                    && setting.scopes.contains(&owner.scope())
+                            })
+                        })
+                        .cloned()
+                        .collect(),
                 };
                 let mut pairs = Vec::new();
                 for key in keys {
@@ -161,6 +171,7 @@ impl Admin {
 #[cfg(test)]
 mod tests {
     use heem_protocol::admin::{ReadSettings, SettingOwner, SettingValue, WriteSettings};
+    use heem_protocol::ids::PersonId;
     use serde_json::json;
 
     use super::super::testing::Harness;
@@ -173,6 +184,23 @@ mod tests {
                 value,
             }],
         }
+    }
+
+    #[tokio::test]
+    async fn a_read_skips_keys_kept_at_another_scope() {
+        let harness = Harness::new();
+        harness
+            .send(
+                &harness.as_member,
+                ReadSettings {
+                    owner: SettingOwner::Person {
+                        person: PersonId("bob".into()),
+                    },
+                    setting_keys: Some(vec!["speech_voice".into()]),
+                },
+            )
+            .await;
+        assert_eq!(harness.next().body["values"], json!([]));
     }
 
     #[tokio::test]
