@@ -9,7 +9,7 @@ use heem_voice::wake::{FalseWakeLog, WakeSensitivity};
 use tokio::task::JoinHandle;
 
 use super::AppState;
-use super::notifications::{TableDirectory, stored};
+use super::notifications::TableDirectory;
 use crate::settings::SqliteSettingStore;
 use crate::summoning::{HeardBest, SqliteSummoningLog, Summoner, SummoningSettings};
 
@@ -54,20 +54,34 @@ pub fn load_wake_sensitivity(
     directory: &TableDirectory,
     target: &RwLock<WakeSensitivity>,
 ) {
-    let household = stored::<f32>(
-        settings,
-        &SettingOwner::Household,
-        WAKE_WORD_SENSITIVITY_SETTING,
-    )
-    .unwrap_or(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT);
+    let household = stored_wake_sensitivity(settings, &SettingOwner::Household)
+        .unwrap_or(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT);
     let mut loaded = WakeSensitivity::new(household);
     for device in directory.devices() {
         let owner = SettingOwner::Device(device.clone());
-        if let Some(value) = stored::<f32>(settings, &owner, WAKE_WORD_SENSITIVITY_SETTING) {
+        if let Some(value) = stored_wake_sensitivity(settings, &owner) {
             loaded.set_for_device(device, value);
         }
     }
     *target.write().unwrap() = loaded;
+}
+
+/// The wake sensitivity stored for one owner. A missing or unreadable value is `None`.
+fn stored_wake_sensitivity(settings: &SqliteSettingStore, owner: &SettingOwner) -> Option<f32> {
+    match settings.value(owner, WAKE_WORD_SENSITIVITY_SETTING) {
+        Ok(Some((value, _))) => match serde_json::from_value(value) {
+            Ok(decoded) => Some(decoded),
+            Err(error) => {
+                tracing::warn!("cannot read the setting {WAKE_WORD_SENSITIVITY_SETTING}: {error}");
+                None
+            }
+        },
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!("cannot read the setting {WAKE_WORD_SENSITIVITY_SETTING}: {error}");
+            None
+        }
+    }
 }
 
 /// Let time pass for the summoner, every 50 ms.

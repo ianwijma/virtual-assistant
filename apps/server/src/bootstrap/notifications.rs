@@ -249,7 +249,7 @@ fn weekday(day: jiff::civil::Weekday) -> heem_core::notifications::Weekday {
 }
 
 /// Read a setting and decode it. A missing or unreadable value is `None`.
-pub(super) fn stored<T: DeserializeOwned>(
+fn stored<T: DeserializeOwned>(
     settings: &SqliteSettingStore,
     owner: &SettingOwner,
     setting_key: &str,
