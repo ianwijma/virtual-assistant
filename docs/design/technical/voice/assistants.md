@@ -18,7 +18,8 @@ device. A household can have several, each a distinct character.
 
 - **There is a default household assistant.** First-run setup creates
   it, with the butterfly as its figure and the name "Heem", which an admin
-  can change later. It is made when the AI provider pane of the set-up is
+  can change later. It starts with one wake phrase, "Hey" plus its name
+  (for example "Hey Jeff"), following the name chosen in set-up. It is made when the AI provider pane of the set-up is
   saved, with the `setup.ai_provider` message; the model is left empty
   until the AI providers thread settles each provider's default. It is used by everyone and on every device, personal devices
   included, until someone customises it or makes their own. It is a
@@ -51,7 +52,12 @@ device. A household can have several, each a distinct character.
   [harness core](../harness/core.md).
 - **Its wake phrases, voice and character are stored with the
   assistant** in the database: a table of wake phrases and fields on the
-  assistant's record. They are not household settings.
+  assistant's record. They are not household settings. The tables are
+  `assistant_wake_phrases` (`assistant_id`, `phrase_number`,
+  `phrase_text`), `assistant_wake_phrase_spellings` (`spelling_number`,
+  `spelling_text`) and `assistant_figure_choices` (`option_name`,
+  `choice_name`); `voice_id` and `figure_id` are columns of
+  `assistants`.
 - **An assistant can act on another device,** such as "show it on my
   desktop" or "send this to my partner's phone". It may act on the
   speaker's own devices, on household devices and on other people's
@@ -196,10 +202,6 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
-- Which wake phrases does the default assistant start with after setup?
-  The design gives it the butterfly figure and the household's default
-  voice, but records no phrases. Not needed by "Assistant voice and
-  character", which only stores them.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).

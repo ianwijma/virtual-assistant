@@ -14,7 +14,17 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
   phrase as typed first, then its other spellings. See
   [protocol](../server/protocol.md). The household chooses the words
   and types them in; any word can be used. They are stored with the
-  assistant in the database, with its voice and its character.
+  assistant in the database, with its voice and its character. The
+  default assistant starts with one phrase, "Hey" plus its name, such as
+  "Hey Jeff", following the name chosen in set-up
+  ([assistants](assistants.md)). The line in the server's connection
+  code that fills `wake_phrases` from the assistant record belongs to
+  the "Assistant voice and character" pull request, because it needs
+  that package's store; the pull request of the contract sends an empty
+  list. When an assistant's wake phrases change, the server sends
+  `assistants.assigned` again to the connected devices of that
+  assistant. The package that adds the update, Admin backend, builds
+  it.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
 - **People can record themselves saying the wake words.** The
@@ -154,15 +164,3 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- Reading: the line in the server's connection code that fills
-  `wake_phrases` of `assistants.assigned` from the assistant record is
-  part of the "Assistant voice and character" pull request, not the
-  contract one, because it needs that package's store. The contract pull
-  request sends an empty list.
-- When an assistant's wake phrases change, are the devices that are
-  already connected sent them again? The design only says the phrases
-  come with `assistants.assigned` (decision 1212), and the store has no
-  update path yet.
-  Suggested answer: yes; the package that adds the update (Admin
-  backend) sends `assistants.assigned` again to the connected devices of
-  that assistant. Not needed by "Assistant voice and character".
