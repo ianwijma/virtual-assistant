@@ -16,6 +16,9 @@ pub const GUESTS_ALLOWED: &str = "guests_allowed";
 /// The main action of a notification: a device's value wins over the person's.
 pub const NOTIFICATION_MAIN_ACTION: &str = "notification_main_action";
 
+/// How long a conversation is remembered, in whole seconds. A device's value wins over the person's.
+pub const CONVERSATION_MEMORY_SECONDS: &str = "conversation_memory_seconds";
+
 /// Comfort setting of a household device: the volume.
 pub const VOLUME: &str = "volume";
 
@@ -92,7 +95,8 @@ pub struct SettingChanged {
 /// The value that applies, from what is kept at each scope.
 ///
 /// The most specific wins: person, then device, then household. Two keys
-/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`].
+/// differ, see [`GUESTS_ALLOWED`], [`NOTIFICATION_MAIN_ACTION`] and
+/// [`CONVERSATION_MEMORY_SECONDS`] (device, person, household).
 pub fn resolve(
     setting_key: &str,
     household: Option<&Value>,
@@ -110,7 +114,9 @@ pub fn resolve(
                 None
             }
         }
-        NOTIFICATION_MAIN_ACTION => device.or(person).or(household).cloned(),
+        NOTIFICATION_MAIN_ACTION | CONVERSATION_MEMORY_SECONDS => {
+            device.or(person).or(household).cloned()
+        }
         _ => person.or(device).or(household).cloned(),
     }
 }
@@ -158,6 +164,24 @@ mod tests {
         assert_eq!(
             resolve(NOTIFICATION_MAIN_ACTION, None, None, Some(&open)),
             Some(open)
+        );
+    }
+
+    #[test]
+    fn a_device_value_wins_over_the_person_for_conversation_memory() {
+        let (device, person, household) = (json!(600), json!(300), json!(120));
+        let key = CONVERSATION_MEMORY_SECONDS;
+        assert_eq!(
+            resolve(key, Some(&household), Some(&device), Some(&person)),
+            Some(device.clone())
+        );
+        assert_eq!(
+            resolve(key, Some(&household), None, Some(&person)),
+            Some(person)
+        );
+        assert_eq!(
+            resolve(key, Some(&household), Some(&device), None),
+            Some(device)
         );
     }
 }
