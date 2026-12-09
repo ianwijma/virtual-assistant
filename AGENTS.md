@@ -280,7 +280,11 @@ Builds and tests load the whole machine.
   alias for a renamed field, no handling of older builds or old stored
   data. Things may break during development. A reviewer does not ask
   for it.
-- Build against the fakes. Do not wait for another thread's real part.
+- Backend first. A part that builds a screen, a page or another front
+  end starts only when the backend part it needs is merged, and its
+  "Done when" is checked against the real server or core, not the mock.
+  Between backend parts, build against the fakes and do not wait for
+  another thread's real part.
 - Stored means a database table. State that must survive a restart goes
   in tables of the package's own, with its own migration folder; the event
   table only records that something happened. Memory is only for what is

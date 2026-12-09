@@ -31,8 +31,8 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 37 in all, counting the 1 that joins them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work |
-| 5 | Milestone 3: the rest of the first release | 13 | Every piece in [the first release table](design/technical/README.md#first-release) works |
+| 4 | Milestone 2: voice, and the first features | 42 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 5 | Milestone 3: the rest of the first release | 14, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
 What each part of a stage builds, what it needs and when it is done is
@@ -145,6 +145,8 @@ The message set is not designed yet, so it grows while we build.
   own, which is merged before the work that needs it.
 - Unknown fields are ignored, so a new field does not break an older
   part.
+- A front end waits for its backend: see "Backend first" under
+  [rules for working at the same time](#rules-for-working-at-the-same-time).
 
 ## Stage 3: milestone 1, the walking skeleton
 
@@ -180,18 +182,24 @@ merged.
   waits for no research), the speaker match, echo cancelling, reply
   tags, the character's state, the figure driven by the server.
 - **Server:** settings and the audit log, notifications and routing
-  with the Notifications module, approvals, timers, lists, feedback.
+  with the Notifications module, approvals, timers, lists, feedback;
+  the timer and list messages with their sync to clients; the admin
+  backend, which gives the admin pages their messages and handlers.
 - **UI:** the composed components (three threads, by group), the
   launcher, the notification cards and settings view, the A2UI renderer
   with the bundled list and timer layouts, and the shared screens in
   three threads: overview and timeline; assistant, call and chat; lists
-  and timers.
+  and timers. One wiring thread mounts the shared screens in the desktop
+  app on real notifications, conversation and settings.
 - **Providers:** Ollama, beside the OpenRouter of stage 3, and our own
   OpenRouter client in place of `genai` (decision 1190).
 - **Android:** the app shell from the same Tauri project, with an APK
   from CI; the Kotlin voice service, notifications.
-- **Admin panel:** its pages in four threads: people and devices;
-  assistants, AI and speech; logs; features.
+- **Admin panel:** its pages in five threads: people and devices;
+  assistants, AI and speech; logs; features; a member's own things.
+  One wiring thread makes the real server the panel's default; each
+  page thread wires its own pages to it. The pages wait for the admin
+  backend.
 - **Follow-ups on what is merged, so that it stores what it must:**
   voices kept, assistant voice and character, request timelines kept,
   the device store, sign-in codes kept, and the voice parts wired with
@@ -204,6 +212,8 @@ merged.
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).
 - **M2, the joined voice path:** one thread runs the real voice, figure
   and feature parts together.
+- **M2, the joined screens:** one thread runs the desktop's shared
+  screens and the admin pages together on the real server.
 - **Early hardware check, by the owner:** one local voice turn on a
   small ARM computer when one is available, and one wake with the
   screen off and one interruption on a real phone. The time to the
@@ -211,7 +221,8 @@ merged.
   [the speed target](design/technical/voice/README.md#speed-targets).
 
 Each thread checks its own work at its own interface, with fakes or a
-test client. M1, M2 and the release check the parts together.
+test client; a front end is checked against the real server or core.
+M1, the two M2 threads, M3 and the release check the parts together.
 
 ## Stage 5: milestone 3, the rest of the first release
 
@@ -228,6 +239,8 @@ test client. M1, M2 and the release check the parts together.
 - **Models and notices:** the local speech model and voice, downloaded
   during the server's first set-up, their attribution, and the
   generated Licences screen.
+- **M3, the joined release path:** one thread runs the parts of this
+  stage together on the real server, as M1 does for stage 3.
 
 ## Stage 6: the release
 
@@ -268,9 +281,12 @@ unasked.
 - **Small pull requests, often.** A thread that runs for days opens
   small pull requests often, so its work lands in parts. The owner
   merges them. Long-lived branches are what make parallel work collide.
-- **Build against the fake.** A thread does not wait for another
-  thread's real part. It uses the fake from stage 2, and the real part
-  is swapped in when it is merged.
+- **Backend first.** A thread that builds a screen, a page or another
+  front end starts only when the backend part it needs is merged, and
+  its "Done when" is checked against the real server or core, not the
+  mock. Between backend parts, a thread builds against the fake from
+  stage 2 and does not wait; the real part is swapped in when it is
+  merged.
 - **The machine is shared.** A thread checks and tests only the part it
   touched. Full builds run in CI.
 - **Design questions do not stop code.** Where a screen or card has no
@@ -321,8 +337,9 @@ pull request (1 to 13) on 1 December 2026:
 
 Assumed:
 
-- A mock bridge is enough to build screens against. The design does not
-  say so, but it follows from the UI being a presentation layer.
+- A mock bridge is enough to start a screen against. It is not enough
+  to finish one: a front end is done only against the real server or
+  core (backend first, decided on 9 December 2026).
 - The Android emulator is enough for stage 4 until a real device is
   needed for sound.
 
