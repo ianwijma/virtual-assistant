@@ -107,6 +107,11 @@ Waiting lasts until an admin decides:
   through a lost connection and a restart of the server. A device that
   loses the connection announces itself again when it is back, and takes
   over its own request.
+- **A secret waiting token shows which request is the device's own.**
+  The server gives it to the device with `signin.waiting`. The device
+  keeps it and sends it with `signin.register` when it announces itself
+  again. The server keeps only the token's hash. An announcement without
+  the token, or with a wrong one, is a new request.
 - **Approval is granted on the device's connection:** the server sends
   `signin.granted` to the waiting device. An admin can approve a request
   while its device is away; the device is then granted as soon as it
@@ -167,7 +172,8 @@ Signing in a device uses these messages, in the envelope of
   `signin.invite` with an invite code.
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
-  announcement.
+  announcement. A household device that announces itself again also
+  sends its waiting token.
 - The server answers a correct code or invite with `signin.accepted`,
   so the code boxes can show success before the last pane. The message
   is not in the protocol crate yet and is added in a small pull request
@@ -180,7 +186,8 @@ Signing in a device uses these messages, in the envelope of
   registers, and so may any signed-in device (reading, to confirm).
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
-  - `signin.waiting`, while an admin has not approved the device;
+  - `signin.waiting`, while an admin has not approved the device, with
+    the waiting token;
   - `signin.refused`, with the reason: wrong, expired, too many tries
     or `not_approved`.
 
@@ -222,14 +229,3 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Decision 1212 lets a waiting household device take over its own request
-  when it announces itself again, and be granted then if an admin approved
-  it while it was away. Today the device cannot show which request is its
-  own: `signin.waiting` carries nothing and the server makes a new device
-  id on every `signin.register`. How does a returning device prove the
-  request is its own?
-  Suggested answer: `signin.waiting` gives the device a secret waiting
-  token. The device keeps it and sends it in `signin.register` when it
-  announces itself again; the server keeps only the token's hash in the
-  waiting devices table. The two protocol fields go in a small protocol
-  pull request of their own, and the clients store the token.
