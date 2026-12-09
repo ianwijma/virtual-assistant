@@ -589,7 +589,11 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     let conversation = setup
         .conversations
         .store
-        .continue_or_start(&setup.assistant.id, Some(&person), CONVERSATION_MEMORY)
+        .continue_or_start(
+            &setup.assistant.id,
+            Some(&person),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
         .unwrap();
     let settled = SettledApproval {
         approval_id: "approval-1".to_string(),
@@ -642,7 +646,11 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
     let conversation = setup
         .conversations
         .store
-        .continue_or_start(&setup.assistant.id, Some(&person), CONVERSATION_MEMORY)
+        .continue_or_start(
+            &setup.assistant.id,
+            Some(&person),
+            DEFAULT_CONVERSATION_MEMORY,
+        )
         .unwrap();
     let settled = SettledApproval {
         approval_id: "approval-1".to_string(),
@@ -689,6 +697,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
 struct MemorySetup {
     conversations: Conversations,
     settings: SqliteSettingStore,
+    database: Database,
     clock: Arc<FakeClock>,
     assistant: crate::assistants::Assistant,
     _folder: tempfile::TempDir,
@@ -712,6 +721,7 @@ fn memory_setup() -> MemorySetup {
     providers.insert("scripted", Arc::new(ScriptedAiProvider::new(script)));
     MemorySetup {
         settings: SqliteSettingStore::new(database.clone()),
+        database: database.clone(),
         conversations: Conversations::new(
             database,
             clock.clone(),
@@ -732,6 +742,20 @@ impl MemorySetup {
             .unwrap();
     }
 
+    /// Store a text in the person's value that is not valid JSON.
+    fn set_unreadable_text(&self, person: &PersonId) {
+        self.database
+            .with(|connection| {
+                connection.execute(
+                    "INSERT INTO setting_values \
+                     (setting_scope, owner_key, setting_key, value_json, version) \
+                     VALUES ('person', ?1, ?2, 'not json', 1)",
+                    rusqlite::params![person.0, CONVERSATION_MEMORY_SECONDS],
+                )
+            })
+            .unwrap();
+    }
+
     /// The conversation the speaker would continue now, after a message was typed.
     async fn type_a_message(&self, origin: TurnOrigin) -> String {
         let typed = Typed {
@@ -744,7 +768,11 @@ impl MemorySetup {
             .await;
         self.conversations
             .store
-            .continue_or_start(&self.assistant.id, person.as_ref(), CONVERSATION_MEMORY)
+            .continue_or_start(
+                &self.assistant.id,
+                person.as_ref(),
+                DEFAULT_CONVERSATION_MEMORY,
+            )
             .unwrap()
     }
 }
@@ -815,11 +843,26 @@ async fn a_value_over_an_hour_counts_as_an_hour_and_zero_is_ignored() {
     setup.set(SettingOwner::Household, json!(0));
     assert_eq!(
         setup.conversations.memory_for(Some(&person)).unwrap(),
-        CONVERSATION_MEMORY
+        DEFAULT_CONVERSATION_MEMORY
     );
     // A zero for the person falls to the next value in line.
     setup.set(SettingOwner::Household, json!(300));
     setup.set(SettingOwner::Person(person.clone()), json!(0));
+    assert_eq!(
+        setup.conversations.memory_for(Some(&person)).unwrap(),
+        Duration::from_secs(300)
+    );
+    // So does a stored text that is not valid JSON.
+    setup
+        .database
+        .with(|connection| {
+            connection.execute(
+                "DELETE FROM setting_values WHERE setting_scope = 'person'",
+                [],
+            )
+        })
+        .unwrap();
+    setup.set_unreadable_text(&person);
     assert_eq!(
         setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(300)
