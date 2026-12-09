@@ -3,7 +3,6 @@
 //! A tool that needs an approval is not run until it is given. The server
 //! keeps the approvals and starts a new turn when one is settled.
 
-pub mod fakes;
 pub mod kinds;
 pub mod port;
 pub mod reminders;
@@ -12,7 +11,6 @@ pub mod request;
 #[cfg(test)]
 mod tests;
 
-pub use fakes::{FakeApprovalItems, FakeApprovalTurns};
 pub use kinds::{
     Answerer, ApprovalAnswer, ApprovalForm, ApprovalKind, Settlement, answer_fits_form,
     counts_as_no_when_conversation_stops, is_expired, may_answer, server_kind,

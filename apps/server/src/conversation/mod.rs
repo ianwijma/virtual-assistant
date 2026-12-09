@@ -121,6 +121,12 @@ impl Conversations {
         &self.providers
     }
 
+    /// Whether the conversation has stopped: the assistant's memory of it has
+    /// run out ([`CONVERSATION_MEMORY`] after its last entry).
+    pub fn has_stopped(&self, conversation_id: &str) -> Result<bool, PortError> {
+        self.store.has_stopped(conversation_id, CONVERSATION_MEMORY)
+    }
+
     /// Run one typed turn, from the person's words to the end of the answer.
     ///
     /// The envelopes go to `sink` as they happen. Turns of one conversation run one

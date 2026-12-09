@@ -174,7 +174,11 @@ Signing in a device uses these messages, in the envelope of
 - It then sends `signin.register` with the kind of device, its name, its
   room and its capabilities. For a household device this is its
   announcement. A household device that announces itself again also
-  sends its waiting token.
+  sends its waiting token. The app also says its form there: phone,
+  tablet or desktop. The server keeps it with the device, so it knows
+  which device is a person's phone (see
+  [notifications and routing](notifications-and-routing.md)). The
+  package "Device form at sign-in" builds it.
 - The server answers a correct code or invite with `signin.accepted`,
   so the code boxes can show success before the last pane. The message
   is not in the protocol crate yet and is added in a small pull request

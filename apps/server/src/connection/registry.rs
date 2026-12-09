@@ -85,9 +85,30 @@ impl Registry {
         }
     }
 
-    /// Forget a connection that ended.
-    pub fn remove(&self, connection: ConnectionId) {
-        self.entries.lock().unwrap().remove(&connection);
+    /// Forget a connection that ended. When it was the last connection of its
+    /// device, `on_last` is called with that device while the registry is still
+    /// locked, so a reconnect cannot slip in between. `on_last` must not call the
+    /// registry.
+    pub fn remove(&self, connection: ConnectionId, on_last: impl FnOnce(&DeviceId)) {
+        let mut entries = self.entries.lock().unwrap();
+        let Some(device) = entries.remove(&connection).and_then(|entry| entry.device) else {
+            return;
+        };
+        let still_connected = entries
+            .values()
+            .any(|entry| entry.device.as_ref() == Some(&device));
+        if !still_connected {
+            on_last(&device);
+        }
+    }
+
+    /// Send an envelope to every live connection of a device.
+    pub fn send_to_device(&self, device: &DeviceId, envelope: Envelope) {
+        for entry in self.entries.lock().unwrap().values() {
+            if entry.device.as_ref() == Some(device) {
+                let _ = entry.commands.send(Command::Send(envelope.clone()));
+            }
+        }
     }
 
     /// End every live connection of a device.

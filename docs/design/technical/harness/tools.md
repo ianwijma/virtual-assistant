@@ -74,7 +74,12 @@ Every tool call passes these, whichever backend asks.
 6. **An earlier answer** by this person for this kind of call settles
    "ask", if remembering is allowed for that risk (open, see "Remembering
    an answer").
-7. **Asking:** an approval is saved, with who may answer it.
+7. **Asking:** an approval is saved, with who may answer it. The tool's
+   description states whether it needs an approval and its kind (the
+   server may make it stricter), so the gateway asks without running it.
+   The description also says whether the tool touches admin matters
+   (devices, people, roles or server settings), and the server then makes
+   the approval an admin matter.
 8. **The tool runs,** as the person, with a time limit.
 9. **The result is cut and cleaned,** and the turn is marked if the
    result came from outside the house.

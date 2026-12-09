@@ -1,20 +1,33 @@
 //! What every request handler can reach.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use heem_core::approvals::SettledApproval;
 use heem_core::fakes::FakeLists;
+use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::PermissionCheck;
+use heem_modules::feedback::feedback_tools;
+use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
 
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use super::ServerConfig;
+use super::approvals::{ConversationApprovalTurns, NotificationApprovalItems};
+use super::notifications::{
+    HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
+};
+use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
 use crate::db::Database;
 use crate::db::event_log::SqliteEventLog;
+use crate::feedback::{FeedbackService, GitHubIssues};
 use crate::identity::{Identity, Permissions, SystemClock};
+use crate::notifications::NotificationService;
 use crate::pairing::{Announcer, DeviceInvites, SignInCodes, WaitingDevices};
 use crate::settings::{DeviceAccessOwners, SettingsService};
 use crate::vault::Vault;
@@ -66,6 +79,19 @@ pub struct AppState {
     pub conversations: Arc<Conversations>,
     /// Saves settings and undoes changes.
     pub settings: Arc<SettingsService>,
+    /// Notifications and their routing.
+    pub notifications: Arc<NotificationService>,
+    /// The household's calendar, as notifications read it. Its zone comes from settings.
+    pub notification_calendar: Arc<HouseholdCalendar>,
+    /// Bug reports and suggestions.
+    pub feedback: Arc<FeedbackService>,
+    /// Approvals and questions from the assistants.
+    pub approvals: Arc<ApprovalService>,
+    /// Which item shows which approval.
+    pub approval_items: Arc<NotificationApprovalItems>,
+    /// The settled approvals that wait for their turn to start. Taken once by the
+    /// task that starts them.
+    pub approval_turn_inbox: Arc<Mutex<Option<UnboundedReceiver<SettledApproval>>>>,
 }
 
 impl AppState {
@@ -78,7 +104,7 @@ impl AppState {
         ca_certificate_pem: &str,
         ca_certificate_fingerprint: &str,
         https_addr: SocketAddr,
-    ) -> Self {
+    ) -> Result<Self, PortError> {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let identity = Identity::new(database.clone(), clock.clone());
         let event_log = Arc::new(SqliteEventLog::new(
@@ -89,8 +115,29 @@ impl AppState {
         let permissions: Arc<dyn PermissionCheck> = Arc::new(Permissions);
         // The real lists replace the fake ones with a later package.
         let lists = Arc::new(FakeLists::new(event_log.clone(), clock.clone()));
+        let connections = Arc::new(Registry::new());
+        let notification_calendar = Arc::new(HouseholdCalendar::new());
+        let notifications = Arc::new(NotificationService::new(
+            database.clone(),
+            clock.clone(),
+            Arc::new(TableDirectory::new(database.clone())),
+            notification_calendar.clone(),
+            Arc::new(RegistryDeviceSender::new(connections.clone())),
+        )?);
+        let feedback = Arc::new(FeedbackService::new(
+            database.clone(),
+            clock.clone(),
+            Arc::new(NoReportAttachments),
+            notifications.clone(),
+            vault.clone(),
+            Arc::new(GitHubIssues::default()),
+        ));
         let mut gateway = Gateway::new(permissions.clone());
-        for tool in base_tools(lists) {
+        for tool in base_tools(lists)
+            .into_iter()
+            .chain(notification_tools(notifications.clone()))
+            .chain(feedback_tools(feedback.clone()))
+        {
             gateway.register(tool);
         }
         for tool in &config.extra_tools {
@@ -104,6 +151,19 @@ impl AppState {
             AiProviders::new(vault.clone()),
             Arc::new(gateway),
         ));
+        let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
+        let approval_items = Arc::new(NotificationApprovalItems::new(
+            database.clone(),
+            notifications.clone(),
+            identity.clone(),
+        ));
+        let approvals = Arc::new(ApprovalService::new(
+            database.clone(),
+            clock.clone(),
+            approval_items.clone(),
+            Arc::new(ConversationApprovalTurns::new(settled_sender)),
+        )?);
+        conversations.set_approval_asker(approvals.clone());
         let settings = Arc::new(SettingsService::new(
             database.clone(),
             event_log.clone(),
@@ -111,8 +171,14 @@ impl AppState {
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
-        Self {
+        Ok(Self {
             settings,
+            notifications,
+            notification_calendar,
+            feedback,
+            approvals,
+            approval_items,
+            approval_turn_inbox: Arc::new(Mutex::new(Some(settled_receiver))),
             assistants,
             conversations,
             config: Arc::new(config),
@@ -128,11 +194,11 @@ impl AppState {
             identity,
             permissions,
             waiting_devices,
-            connections: Arc::new(Registry::new()),
+            connections,
             event_log,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),
             write_lock: Arc::new(tokio::sync::Mutex::new(())),
-        }
+        })
     }
 
     /// The port the HTTPS listener is bound to.

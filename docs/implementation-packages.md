@@ -25,7 +25,7 @@ Status: agreed by the owner on 1 December 2026, with the plan.
 - **Dispatch changes.** Several backend packages add lines or hooks to
   the connection (`apps/server/src/connection`) or a route to
   `apps/server/src/bootstrap/routes.rs`, both owned by S2:
-  Notifications wired in the server, Voice wired in the server, Admin
+  Notifications wired in the server, Device form at sign-in, Voice wired in the server, Admin
   backend, Admin logs backend, Call messages, Rooms list message, Layout messages, Figure
   files to devices (hook and route), Speaker messages, Device control,
   Media sources, Clipboard, New-email notifications, Wallpapers,
@@ -491,7 +491,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-57 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+58 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -895,14 +895,35 @@ A building thread. A small backend package: the running server builds no `Notifi
 - The Notifications module's tools get the service as their sender.
 - The two other services that are built but not hooked up and send through notifications, Approvals (`apps/server/src/approvals/mod.rs`) and Feedback (`apps/server/src/feedback/mod.rs`), built in the running server the same way, with their modules' tools. The unused fakes re-exported by approvals go.
 - Small wiring pull requests for the server's start-up and the connection, which S2 owns. It lands its dispatch lines in its own pull request and rebases on whichever dispatch change landed first (see "Dispatch changes" at the top).
+- The three parts a tool needs before it can wait for an approval (decision 1223), each in a small pull request of its own:
+  - The approval check in the tool gateway (`crates/modules/src/gateway`): a tool states that it needs an approval and its kind, and the gateway asks instead of running it.
+  - The turn that follows a settled approval, in the conversation (`apps/server/src/conversation`): the answer starts a new turn, which runs the waiting tool when it was approved.
+  - The device message that approves or refuses: approve and refuse actions on a notification (`crates/protocol/src/notifications.rs`), read by the server's notifications and approvals.
 
-Owns: `apps/server/src/bootstrap` (the notifications, approvals and feedback wiring only), `apps/server/src/connection` (the notifications and approvals dispatch only).
+Owns: `apps/server/src/bootstrap` (the notifications, approvals and feedback wiring only), `apps/server/src/connection` (the notifications and approvals dispatch only), `crates/modules/src/gateway` (the approval check only), `apps/server/src/conversation` (the turn after an approval only), `crates/protocol/src/notifications.rs` (the approve and refuse actions only), `crates/core/src/ports/tool.rs` (the approval kind of a tool only).
 
 Needs: Notifications and routing, Settings and audit log, Approvals, Feedback.
 
 Done when: In a test against the real server, a notification sent with the module's tool reaches a test client as `notifications.delivered`, and an action on it comes back; a tool that needs an approval waits for the test client's answer; and a report filed through the Feedback module's tool reaches the admins as a notification.
 
 Design: [notifications-and-routing](design/technical/server/notifications-and-routing.md).
+
+### Device form at sign-in
+
+A building thread. A small backend package (decision 1224): the sign-in message does not say the device's form, and the devices table does not keep it, so the notification routing cannot find a person's phone (`phone_of` in `crates/core/src/notifications/directory.rs`).
+
+- A form field on the `signin.register` message (`Register` in `crates/protocol/src/signin.rs`): phone, tablet or desktop. The apps say it when they sign in.
+- The server keeps the form with the device, in a table. The thread chooses the shape of that table and the owner reviews it in the pull request, as the kick-off rule on tables says. It has a migration of its own and is read and written by the identity code (`apps/server/src/identity/devices.rs`).
+- The phone fallback in notification routing: the directory finds a person's phone from the kept form, so a personal notification that matches no rule goes to its owner's phone, and a household one to the phone of every admin.
+- Small pull requests for the protocol field and for the connection's handling of the sign-in, which S2 owns.
+
+Owns: `crates/protocol/src/signin.rs` (the form field only), `apps/server/src/identity` (the kept form only), `apps/server/src/connection` (the form from the sign-in only), `apps/server/migrations` (the new migration only), `crates/core/src/notifications/directory.rs` and `apps/server/src/notifications` (the phone lookup only).
+
+Needs: S2 Server, identity and pairing, Notifications and routing, Notifications wired in the server.
+
+Done when: In a test against the real server, a test client signs in as a phone and another as a desktop for the same person; a personal notification that matches no rule reaches the phone and not the desktop, and a household notification that matches no rule reaches the phone of an admin.
+
+Design: [notifications-and-routing](design/technical/server/notifications-and-routing.md), [pairing](design/technical/server/pairing.md).
 
 ### Call messages
 

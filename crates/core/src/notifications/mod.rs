@@ -12,7 +12,10 @@ pub mod routing;
 pub mod schedule;
 
 pub use directory::{Directory, MemoryDirectory};
-pub use hub::{NewNotification, NotificationError, NotificationHub, Outgoing, OutgoingMessage};
+pub use hub::{
+    DEFAULT_MORNING_MINUTE, NewNotification, NotificationError, NotificationHub, Outgoing,
+    OutgoingMessage,
+};
 pub use port::{NotificationSender, SendRequest, SendTarget};
 pub use records::{
     AnswerRecord, DeliveryRecord, HubRecords, NotificationRecord, QueuedMessage, QueuedRecord,

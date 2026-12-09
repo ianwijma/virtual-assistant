@@ -165,8 +165,12 @@ async fn a_typed_message_runs_a_tool_and_the_answer_streams() {
     let requests = setup.provider.requests();
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].model, "test-model");
-    assert_eq!(requests[0].tools.len(), 1);
-    assert_eq!(requests[0].tools[0].name, "lists.add_item");
+    assert!(
+        requests[0]
+            .tools
+            .iter()
+            .any(|tool| tool.name == "lists.add_item")
+    );
     let last = requests[1].messages.last().unwrap();
     assert_eq!(last.role, ChatRole::Tool);
     assert_eq!(last.tool_call_id.as_deref(), Some("call-1"));

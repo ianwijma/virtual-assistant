@@ -152,7 +152,10 @@ approvals and questions from an assistant. How it looks is in
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, or only into
   the history when they have no phone. A household one goes to the phone
-  of every admin and into the history.
+  of every admin and into the history. A device's form (phone, tablet or
+  desktop) is said by the app when it signs in, and the server keeps it
+  with the device. That is how the server knows a person's phone. See
+  [pairing](pairing.md#the-messages).
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to
@@ -256,6 +259,10 @@ row, and never changes the `notifications` table.
   and `notifications.delivered`, `changed` and `removed` sent to the
   devices. The shared screens in the desktop app wait for it (decision
   1201).
+- **The form of a device is a small backend package of its own,**
+  "Device form at sign-in": the form field of the sign-in message, the
+  form kept with the device, and the phone fallback in the routing
+  (decision 1226).
 
 ## Open questions
 

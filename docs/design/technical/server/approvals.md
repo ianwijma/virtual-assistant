@@ -74,15 +74,50 @@ Status: draft.
   silently as No** once the conversation stops. A personal approval is
   one that only the person the request is for may give. A household or
   admin approval, and a personal approval from background work, stays.
+- **A conversation counts as stopped when the assistant's memory of it
+  runs out.** That is two minutes after its last entry by default (the
+  setting "How long a conversation is remembered"). From then on the
+  next request starts a new conversation. This is the moment an ignored
+  personal approval counts as No and the reminders stop.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
+- **A tool says that it needs an approval.** Its description states
+  that, and of which kind. The gateway does not run such a call: it asks,
+  and the turn ends. The device answers through Notifications with an
+  approve or refuse action on the item. A question is answered with a
+  reply. See [the tool gateway](../harness/tools.md).
 - **A tool that needs an approval ends the turn.** The assistant says
   that it has asked, and the turn ends. The answer starts a new turn.
   When the approval is given, the assistant runs the tool in that turn.
   When it is refused or expires, the tool is not run. A turn does not
   stay open for an approval. See
   [the harness core](../harness/core.md).
+- **How the turn says it has asked.** When a tool needs an approval,
+  the assistant says that it has asked in its own words, in one more
+  request to the model without tools, and then the turn ends. The turn
+  that the answer starts tells the model the outcome (approved,
+  refused, dismissed, expired or counted as no) in a note that is not
+  kept in the conversation. When it was approved, the server runs the
+  waiting tool first and the assistant answers with its result.
+- **An approved step survives a restart.** The step that starts the turn
+  after an answer is kept until the tool has finished, and it runs again
+  after a restart. Nothing approved is lost; a tool that was halfway may
+  run twice.
+- **An approval whose turn can never start is settled as not run.** When
+  the turn of an approved tool cannot start any more, because the device
+  it was asked on was revoked or the assistant or the person was removed,
+  the kept step is closed and nothing runs. The person gets a
+  notification that the approved action did not happen, unless the person
+  was removed: then it is only closed.
+- **An admin approval asked in a member's conversation goes to every
+  admin** as a notification. The first answer settles it. It expires
+  like the other kinds. The person who asked only sees that it is
+  waiting. It is never shown on a household device.
+- **A tool says that it touches admin matters** in its own description,
+  next to "needs an approval": devices, people, roles or server
+  settings. The gateway reads it, and the server then makes the approval
+  an admin matter.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
