@@ -42,8 +42,9 @@ Things to know:
 - **The Android kit** is in `/workspace/tools/android-sdk`.
 - **The wasm-bindgen CLI** must match the version of the `wasm-bindgen`
   crate. Install it again at the version the workspace pins.
-- **Ollama** has no model downloaded, and the machine has no graphics
-  card, so it is slow. OpenRouter is the first provider here.
+- **Ollama** uses the small model `qwen3:1.7b`, under Apache 2.0, for
+  the Ollama check. The machine has no graphics card, so it is slow.
+  OpenRouter is the first provider here.
 - **The Rust targets** for Android and ARM64 Linux are installed on the
   pinned Rust version. `rust-toolchain.toml` names only the browser
   target, so a new Rust version gets them from the install script.

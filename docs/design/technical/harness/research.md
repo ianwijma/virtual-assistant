@@ -121,8 +121,8 @@ followed are decisions 986 to 988.
 
 | Part of the harness | Reuse or write | Why |
 |---|---|---|
-| Talking to OpenRouter and Ollama | Reuse `genai` | Already chosen (decision 972). It sends requests and streams; it has no loop and no tool runner |
-| The loop with tool calls and streaming | Write, about 700 lines (decision 986) | rig's loop (`rig-agent`) is the only close fit, but it runs tools after the model's answer, not while it writes, and brings a second model client beside `genai`. Goose's loop (`oi-kit-agent`) is an alpha, renamed in November 2026. See [the core](core.md) |
+| Talking to OpenRouter and Ollama | Our own clients behind `AiProvider` | Decision 1189. `genai` cannot set Ollama's window size or keep the model loaded per request; it also has no loop and no tool runner. OpenRouter stays on `genai` until its own client is built |
+| The loop with tool calls and streaming | Write, about 700 lines (decision 986) | rig's loop (`rig-agent`) is the only close fit, but it runs tools after the model's answer, not while it writes, and brings a second model client beside ours. Goose's loop (`oi-kit-agent`) is an alpha, renamed in November 2026. See [the core](core.md) |
 | Running a tool while the model writes | Write | None of the crates looked at does this |
 | Stopping a turn, keeping what was spoken | Write | Dropping a stream stops it in `genai` and rig alike. Cutting the history to the words played is ours alone |
 | Step limit, guard against repeated calls | Write | A few dozen lines. rig and Goose have a turn budget, but it is tied to their loop |

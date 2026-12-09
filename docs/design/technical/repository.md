@@ -295,7 +295,7 @@ building.
 | Time and schedules | `croner`, `jiff` | MIT |
 | Email | `async-imap`, `mail-parser`, `lettre` | MIT or Apache-2.0; Apache-2.0 or MIT; MIT |
 | Tailscale | the official `tailscale` crate (unfinished: no Android yet) | BSD-3-Clause |
-| AI provider clients | `genai` | MIT or Apache-2.0 |
+| AI provider clients | our own (decision 1189), so no crate and no licence of its own; `genai` (MIT or Apache-2.0) stays only until the OpenRouter client is ours | none; `genai`: MIT or Apache-2.0 |
 | MCP | `rmcp` | Apache-2.0 |
 | Logging | `tracing`, with `tracing-web` in the browser | MIT |
 | Configuration | `toml` and `serde` | MIT or Apache-2.0 |
