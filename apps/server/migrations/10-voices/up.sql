@@ -32,7 +32,7 @@ CREATE TABLE voiceprints (
 
 -- A report that a voice was taken for the wrong person. Logged with the summoning decisions.
 CREATE TABLE wrong_match_reports (
-    report_key INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER PRIMARY KEY AUTOINCREMENT,
     reported_at INTEGER NOT NULL,
     device_id TEXT NOT NULL,
     assistant_id TEXT NOT NULL,
@@ -45,7 +45,7 @@ CREATE TABLE wrong_match_reports (
 -- The wake word snippet kept with a report's notice. Removed with the notice, or
 -- after 30 days at the latest.
 CREATE TABLE wrong_match_snippets (
-    report_key INTEGER PRIMARY KEY REFERENCES wrong_match_reports (report_key) ON DELETE CASCADE,
+    report_id INTEGER PRIMARY KEY REFERENCES wrong_match_reports (report_id) ON DELETE CASCADE,
     snippet_frames BLOB NOT NULL,
     kept_until INTEGER NOT NULL
 );

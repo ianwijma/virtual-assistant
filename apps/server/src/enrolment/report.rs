@@ -40,9 +40,9 @@ pub struct WrongMatchReport {
     pub wake_word_snippet: Option<Vec<AudioFrame>>,
 }
 
-/// The key of one logged report.
+/// The id of one logged report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct WrongMatchReportKey(pub i64);
+pub struct WrongMatchReportId(pub i64);
 
 /// One line of the log. It holds the snippet kept with the notice, until the
 /// notice is removed or the snippet expires.
@@ -71,7 +71,7 @@ pub struct WrongMatchLogEntry {
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrongMatchNotice {
     /// The logged report this notice is about.
-    pub report: WrongMatchReportKey,
+    pub report: WrongMatchReportId,
     /// When it was reported.
     pub at: Timestamp,
     /// The device that heard it.
@@ -89,13 +89,13 @@ pub struct WrongMatchNotice {
 /// The log of wrong matches. It sits with the summoning decisions.
 pub trait WrongMatchLog: Send + Sync {
     /// Record one report, with its snippet when one is kept.
-    fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportKey, PortError>;
+    fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportId, PortError>;
     /// Remove a report's snippet, when its notice is removed.
-    fn remove_snippet(&self, report: WrongMatchReportKey) -> Result<(), PortError>;
-    /// Remove every snippet kept until `now` or earlier.
-    fn remove_expired_snippets(&self, now: Timestamp) -> Result<(), PortError>;
+    fn remove_snippet(&self, report: WrongMatchReportId) -> Result<(), PortError>;
+    /// Remove every snippet kept until now, on the log's own clock.
+    fn remove_expired_snippets(&self) -> Result<(), PortError>;
     /// Every report, oldest first, with the snippets still kept.
-    fn reports(&self) -> Result<Vec<(WrongMatchReportKey, WrongMatchLogEntry)>, PortError>;
+    fn reports(&self) -> Result<Vec<(WrongMatchReportId, WrongMatchLogEntry)>, PortError>;
 }
 
 /// A [`WrongMatchLog`] in the server's database.
@@ -122,7 +122,7 @@ fn delete_expired(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
 }
 
 impl WrongMatchLog for DatabaseWrongMatchLog {
-    fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportKey, PortError> {
+    fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportId, PortError> {
         let snippet = entry
             .wake_word_snippet
             .as_deref()
@@ -148,34 +148,35 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
                     entry.snippet_sent
                 ],
             )?;
-            let key = tx.last_insert_rowid();
+            let report_id = tx.last_insert_rowid();
             if let Some((frames, kept_until)) = &snippet {
                 tx.execute(
-                    "INSERT INTO wrong_match_snippets (report_key, snippet_frames, kept_until)
+                    "INSERT INTO wrong_match_snippets (report_id, snippet_frames, kept_until)
                      VALUES (?1, ?2, ?3)",
-                    params![key, frames, kept_until.0],
+                    params![report_id, frames, kept_until.0],
                 )?;
             }
             tx.commit()?;
-            Ok(WrongMatchReportKey(key))
+            Ok(WrongMatchReportId(report_id))
         })
     }
 
-    fn remove_snippet(&self, report: WrongMatchReportKey) -> Result<(), PortError> {
+    fn remove_snippet(&self, report: WrongMatchReportId) -> Result<(), PortError> {
         self.db.with(|conn| {
             conn.execute(
-                "DELETE FROM wrong_match_snippets WHERE report_key = ?1",
+                "DELETE FROM wrong_match_snippets WHERE report_id = ?1",
                 params![report.0],
             )?;
             Ok(())
         })
     }
 
-    fn remove_expired_snippets(&self, now: Timestamp) -> Result<(), PortError> {
+    fn remove_expired_snippets(&self) -> Result<(), PortError> {
+        let now = self.clock.now();
         self.db.with(|conn| delete_expired(conn, now))
     }
 
-    fn reports(&self) -> Result<Vec<(WrongMatchReportKey, WrongMatchLogEntry)>, PortError> {
+    fn reports(&self) -> Result<Vec<(WrongMatchReportId, WrongMatchLogEntry)>, PortError> {
         type Row = (
             i64,
             i64,
@@ -191,13 +192,13 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
         let rows: Vec<Row> = self.db.with(|conn| {
             delete_expired(conn, now)?;
             let mut statement = conn.prepare(
-                "SELECT r.report_key, r.reported_at, r.device_id, r.assistant_id,
+                "SELECT r.report_id, r.reported_at, r.device_id, r.assistant_id,
                         r.matched_person_id, r.report_method, r.snippet_sent,
                         s.snippet_frames, s.kept_until
                  FROM wrong_match_reports r
                  LEFT JOIN wrong_match_snippets s
-                     ON s.report_key = r.report_key AND s.kept_until > ?1
-                 ORDER BY r.report_key",
+                     ON s.report_id = r.report_id AND s.kept_until > ?1
+                 ORDER BY r.report_id",
             )?;
             statement
                 .query_map(params![now.0], |row| {
@@ -217,11 +218,21 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
         })?;
         rows.into_iter()
             .map(
-                |(key, at, device, assistant, person, method, snippet_sent, frames, kept_until)| {
+                |(
+                    report_id,
+                    at,
+                    device,
+                    assistant,
+                    person,
+                    method,
+                    snippet_sent,
+                    frames,
+                    kept_until,
+                )| {
                     let wake_word_snippet =
                         frames.map(|bytes| decode_frames(&bytes)).transpose()?;
                     Ok((
-                        WrongMatchReportKey(key),
+                        WrongMatchReportId(report_id),
                         WrongMatchLogEntry {
                             at: Timestamp(at),
                             device: DeviceId(device),

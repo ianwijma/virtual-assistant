@@ -23,7 +23,7 @@ use heem_protocol::ids::{PersonId, Timestamp};
 pub use report::{
     AdminNotices, DatabaseWrongMatchLog, RecordingAdminNotices, ReportedBy,
     SNIPPET_KEEP_MILLISECONDS, WrongMatchLog, WrongMatchLogEntry, WrongMatchNotice,
-    WrongMatchReport, WrongMatchReportKey,
+    WrongMatchReport, WrongMatchReportId,
 };
 pub use store::{DatabaseVoiceStore, EnrolmentRecording, RecordingKind, VoiceStore};
 
@@ -285,7 +285,7 @@ impl WrongMatchReporter {
                 ),
                 _ => (None, None),
             };
-        let key = self.log.record(WrongMatchLogEntry {
+        let report_id = self.log.record(WrongMatchLogEntry {
             at: report.at,
             device: report.device.clone(),
             assistant: report.assistant.clone(),
@@ -296,7 +296,7 @@ impl WrongMatchReporter {
             snippet_kept_until,
         })?;
         self.notices.send_wrong_match(WrongMatchNotice {
-            report: key,
+            report: report_id,
             at: report.at,
             device: report.device,
             assistant: report.assistant,
