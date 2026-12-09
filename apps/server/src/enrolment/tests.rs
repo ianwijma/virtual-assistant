@@ -401,13 +401,11 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
     assert_eq!(sent.len(), 2);
     assert_eq!(sent[0].report, entries[0].0);
     assert_eq!(sent[1].report, entries[1].0);
-    assert_eq!(sent[0].wake_word_snippet, Some(clip(7)));
     assert_eq!(
-        sent[0].snippet_kept_until,
+        entries[0].1.snippet_kept_until,
         Some(Timestamp(1_000 + SNIPPET_KEEP_MILLISECONDS))
     );
-    assert_eq!(sent[1].wake_word_snippet, None);
-    assert_eq!(sent[1].snippet_kept_until, None);
+    assert_eq!(entries[1].1.snippet_kept_until, None);
     assert_eq!(store.voiceprints().unwrap(), before);
 }
 

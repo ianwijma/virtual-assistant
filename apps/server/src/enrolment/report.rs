@@ -80,10 +80,6 @@ pub struct WrongMatchNotice {
     pub assistant: AssistantId,
     /// The person the device wrongly matched.
     pub matched_person: PersonId,
-    /// The wake word audio. Only when snippets are kept.
-    pub wake_word_snippet: Option<Vec<AudioFrame>>,
-    /// Until when the snippet is kept. Only when there is a snippet.
-    pub snippet_kept_until: Option<Timestamp>,
 }
 
 /// The log of wrong matches. It sits with the summoning decisions.
@@ -92,8 +88,6 @@ pub trait WrongMatchLog: Send + Sync {
     fn record(&self, entry: WrongMatchLogEntry) -> Result<WrongMatchReportId, PortError>;
     /// Remove a report's snippet, when its notice is removed.
     fn remove_snippet(&self, report: WrongMatchReportId) -> Result<(), PortError>;
-    /// Remove every snippet kept until now, on the log's own clock.
-    fn remove_expired_snippets(&self) -> Result<(), PortError>;
     /// Every report, oldest first, with the snippets still kept.
     fn reports(&self) -> Result<Vec<(WrongMatchReportId, WrongMatchLogEntry)>, PortError>;
 }
@@ -169,11 +163,6 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
             )?;
             Ok(())
         })
-    }
-
-    fn remove_expired_snippets(&self) -> Result<(), PortError> {
-        let now = self.clock.now();
-        self.db.with(|conn| delete_expired(conn, now))
     }
 
     fn reports(&self) -> Result<Vec<(WrongMatchReportId, WrongMatchLogEntry)>, PortError> {

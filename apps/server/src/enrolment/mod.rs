@@ -269,8 +269,9 @@ impl WrongMatchReporter {
         }
     }
 
-    /// Log the report and tell the admins. The snippet goes with the notice
-    /// only when `keep_snippets`, and is kept for 30 days. The conversation
+    /// Log the report and tell the admins. The snippet is stored with the
+    /// report only when `keep_snippets`, and is kept for 30 days. The notice
+    /// holds only the report's key. The conversation
     /// carries on as a guest: the answer is always `Unrecognised`.
     pub fn report_wrong_match(
         &self,
@@ -292,7 +293,7 @@ impl WrongMatchReporter {
             matched_person: report.matched_person.clone(),
             report_method: report.report_method,
             snippet_sent: wake_word_snippet.is_some(),
-            wake_word_snippet: wake_word_snippet.clone(),
+            wake_word_snippet,
             snippet_kept_until,
         })?;
         self.notices.send_wrong_match(WrongMatchNotice {
@@ -301,8 +302,6 @@ impl WrongMatchReporter {
             device: report.device,
             assistant: report.assistant,
             matched_person: report.matched_person,
-            wake_word_snippet,
-            snippet_kept_until,
         });
         Ok(SpeakerMatch::Unrecognised)
     }
