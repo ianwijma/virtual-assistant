@@ -18,12 +18,12 @@ use crate::summoning::{HeardBest, SqliteSummoningLog, Summoner, SummoningSetting
 /// `WakeWord` port takes).
 pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_sensitivity";
 
-// Provisional, used when the household has no stored value. The default is not
-// decided yet (open question).
+// Interim value (decision 1234 in docs/decisions.md), used when the household
+// has no stored value. 0.8 holds until a test in a real room.
 const WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT: f32 = 0.8;
 
-// Provisional. summoning.md leaves open how long before the close the
-// character winds down (open question).
+// Interim value (decision 1235 in docs/decisions.md): how long before the
+// close the character winds down. 5 seconds holds until it is seen on a device.
 const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
 
 /// Time passes for the summoner this often.

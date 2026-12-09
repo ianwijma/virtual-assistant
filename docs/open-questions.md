@@ -266,6 +266,7 @@ None at the moment.
    cancelling package built only the canceller in
    `crates/voice/src/echo`; the match works on recognised text, which is
    the voice loop's part. [voice]
+
 ### The harness
 
 ## 3. Later
