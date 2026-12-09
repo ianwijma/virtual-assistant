@@ -1,9 +1,8 @@
 //! Settings on the server: values kept per scope, saved as `setting.changed`
 //! events, with an audit log and undo.
 //!
-//! Not hooked up yet: a later wiring pull request builds one
-//! [`SettingsService`] in `AppState` and calls `save` for pushed
-//! `setting.changed` changes.
+//! One [`SettingsService`] is built in `AppState`. A connection calls `save`
+//! for pushed `setting.changed` changes.
 
 mod service;
 pub(crate) mod store;

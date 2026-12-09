@@ -128,7 +128,10 @@ fn a_saved_setting_reaches_a_second_device_a_stale_write_is_refused_and_undone()
             .unwrap();
         assert_eq!(third.refused.len(), 1);
         assert_eq!(third.refused[0].change, ChangeId("c4".to_string()));
-        assert_eq!(third.refused[0].current, Some(json!("ember")));
+        assert_eq!(
+            third.refused[0].current.as_ref().unwrap()["value"],
+            json!("ember")
+        );
         assert_eq!(third.applied.len(), 1);
         let ember = service
             .values()

@@ -66,7 +66,7 @@ pub struct SettingWrite {
 pub struct RefusedSetting {
     /// The change that was refused.
     pub change: ChangeId,
-    /// The value now.
+    /// What the record is now: the data of its latest event.
     pub current: Option<Value>,
     /// The version now.
     pub version: Version,
@@ -243,7 +243,7 @@ impl SettingsService {
                 Appended::Refused { current, version } => {
                     outcome.refused.push(RefusedSetting {
                         change: write.change,
-                        current: current.and_then(|data| data.get("value").cloned()),
+                        current,
                         version,
                     });
                 }
