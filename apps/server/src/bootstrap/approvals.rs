@@ -210,17 +210,25 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
     };
     let device = device.clone();
     let person = settled.request.for_person.clone();
+    let person_here = matches!(
+        state.identity.person_by_id(&person),
+        Ok(Some(found)) if !found.removed
+    );
     let (actor, known) = match (
         state.identity.actor(&device, Some(&person)),
         state.identity.device_by_id(&device),
     ) {
-        (Ok(actor), Ok(Some(known))) => (actor, known),
-        _ => {
-            // The step stays owed (open question 29): nothing is decided here.
+        (Ok(actor), Ok(Some(known))) if person_here => (actor, known),
+        // An error reading identity is not a reason to close the step.
+        (Err(_), _) | (_, Err(_)) => {
             tracing::warn!(
                 "cannot start the turn after approval {}: its step stays owed",
                 settled.approval_id
             );
+            return;
+        }
+        _ => {
+            close_unrunnable(&state, &settled, person_here);
             return;
         }
     };
@@ -239,6 +247,27 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
         .await;
     // The turn has run, with its tool when it was approved: the step is done.
     finish_turn_step(&state, &approval_id);
+}
+
+/// The turn of an approved tool can never start (the device or the person is
+/// gone). Close the step without running anything, and tell the person, when
+/// there still is one, that the approved action did not happen.
+fn close_unrunnable(state: &AppState, settled: &SettledApproval, person_here: bool) {
+    finish_turn_step(state, &settled.approval_id);
+    let Some(call) = &settled.request.waiting_tool_call else {
+        return;
+    };
+    if !person_here || settled.settlement != Settlement::Approved {
+        return;
+    }
+    state.notifications.post_to_person(
+        settled.request.for_person.clone(),
+        "An approved action did not happen",
+        &format!(
+            "You approved {}, but it could not run: the device is gone.",
+            call.tool_name
+        ),
+    );
 }
 
 /// Remove the owed step that starts the turn of this approval.

@@ -217,6 +217,29 @@ impl NotificationService {
         id
     }
 
+    /// Post a plain notification to a person, with the normal routing.
+    pub fn post_to_person(&self, person: PersonId, title: &str, body: &str) -> NotificationId {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner: NotificationOwner::Person { person },
+            kind: NotificationKind::Notification,
+            source_name: "assistant".to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: None,
+        };
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = hub.post(new, now, at);
+        let sends = self.envelopes(out);
+        self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
+        id
+    }
+
     /// Post an item that needs an answer (an approval or a question). With a
     /// `device` it goes to that device only, without the rules.
     pub fn post_answer_item(
