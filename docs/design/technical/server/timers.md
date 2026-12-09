@@ -55,3 +55,7 @@ Status: draft. Only the outline is decided.
 - Reading: "ignore three" means that "Everywhere" is not added as a
   choice of its own. A person chooses where a timer or an alarm rings, on
   this device or on another, as the design already said.
+- The Timers admin page is not designed. Built on this reading, pending
+  approval: household alarms (rename, switch on or off), and running
+  timers shown read-only.
+  Suggested answer: approve this reading.

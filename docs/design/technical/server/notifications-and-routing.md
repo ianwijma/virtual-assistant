@@ -249,4 +249,11 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-None at the moment.
+- The layout and choices of the Routing admin page are not designed.
+  Built on this reading, pending approval: a list of people; for each,
+  rules with What, When and Where as chips and How as Silently, With a
+  sound or Spoken aloud; adding and removing a rule; quiet hours from and
+  to in half-hour steps; the fallback line read-only. Household source
+  rules are not built.
+  Suggested answer: approve this reading; household source rules come as
+  a later step.

@@ -267,4 +267,15 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- The protocol has no messages yet for routing, feedback, wallpapers,
+  backups, timers, lists, email or clipboard. The admin pages for them run
+  on a typed in-memory fake (`FeaturesInterface`, in
+  `apps/web-admin/src/pages/features`). Built on this reading, pending
+  approval.
+  Suggested answer: the fake stays until each feature thread adds its
+  protocol file; then the fake is swapped for the real messages, page by
+  page.
+- The Timers admin page is not designed. Built on this reading, pending
+  approval: household alarms (rename, switch on or off), and running
+  timers shown read-only.
+  Suggested answer: approve this reading.

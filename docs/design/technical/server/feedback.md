@@ -75,3 +75,7 @@ Its repository name is hard-coded. Here it is a setting with a default.
 - Reading: "discouraged" means the setting for the feedback repository
   sits with the advanced settings and shows a warning before it is
   changed.
+- On the Feedback page, is trimming the preview (removing facts or log
+  lines) kept with the save bar before sending, or applied only when it
+  is sent? Built: kept with the save bar.
+  Suggested answer: kept with the save bar.

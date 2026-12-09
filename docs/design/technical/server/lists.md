@@ -45,3 +45,10 @@ Status: draft. Only the outline is decided.
 - A list is a household thing by default and is shared with everyone. A
   person can make one of their lists private. See
   [identity and sharing](identity-and-sharing.md).
+
+## Open questions
+
+- The Lists admin page is not designed. Built on this reading, pending
+  approval: household lists only (private lists are not shown); an admin
+  renames a list and removes an entry.
+  Suggested answer: approve this reading.

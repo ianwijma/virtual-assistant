@@ -168,3 +168,19 @@ Status: agreed.
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
+- Which steps does the wallpaper change interval have, and when does
+  removing a picture from the gallery take effect? Built: 1, 5 (the
+  default), 15 and 30 minutes, 1, 6 and 12 hours, and 1 day; removing a
+  picture waits for Save.
+  Suggested answer: approve these steps and the wait for Save.
+- Which choices does the backup auto-removal have, and when does removing
+  a copy take effect? Built: 30, 90 (the default), 180 or 365 days, or
+  Off; removing a copy waits for Save. This sets out the choices that the
+  reading above leaves open.
+  Suggested answer: approve these choices and the wait for Save.
+- How does the admin frame lay out a features page? Built on this
+  reading, pending approval: a features page hides the frame's middle
+  list column and uses one wide column, since it brings its own inner
+  list. Feedback moved from the frame's fixed list into the features
+  entry.
+  Suggested answer: approve this reading.

@@ -98,4 +98,8 @@ Verified from documentation and source code on 30 November 2026:
 
 ## Open questions
 
-None at the moment.
+- The Clipboard admin page is not designed. Built on this reading,
+  pending approval: household defaults only. The history limit is forever
+  (the default), 1 month or 1 year. Copies from a password manager are
+  synced: off. The size limit is 50 MB. No one's history is shown.
+  Suggested answer: approve this reading.
