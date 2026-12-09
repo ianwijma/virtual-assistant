@@ -976,9 +976,10 @@ A building thread.
   see or do left out: pages, list entries, fields and actions. There is
   no separate design for a member's pages.
 - The pages are filtered to the member's own things: the devices list,
-  for example, shows only their own devices. Some actions are not offered
-  to a member, among them creating and deleting certain things. Which
-  ones is decided when the package is built.
+  for example, shows only their own devices. What a member may create and
+  delete is in [web-admin](design/technical/clients/web-admin.md)
+  (decisions 1181 and 1182), and the server does the leaving-out
+  (decision 1180).
 - The purpose is that a member can set up their own things when needed,
   for example create their own assistant, also a second one. The client
   apps have no such pages (decision 69), which is why the panel offers
