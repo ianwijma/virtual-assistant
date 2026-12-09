@@ -1,0 +1,120 @@
+import { List } from "@heem/assets/icons";
+import {
+  Backdrop,
+  CallCaptionsButton,
+  CallControls,
+  CallHeader,
+  type ConversationEntry,
+  RoundButton,
+  StageColumn,
+} from "@heem/ui";
+import { useState } from "react";
+import type { CallScreenProps } from "./CallScreen";
+import { useUnfold } from "./useUnfold";
+
+export type StageScreenProps = CallScreenProps & {
+  /** The column with the conversation is shown. */
+  chatShown: boolean;
+  entries: ConversationEntry[];
+  onSend: (text: string) => void;
+  /** The app's side bar: slides in over the dimmed stage. */
+  sideBar?: React.ReactNode;
+};
+
+// The column is 30% of the window, 320 to 400, 12 in from the edges.
+const columnSpace = "calc(clamp(320px, 30%, 400px) + var(--s-3))";
+
+/**
+ * The stage, from 600 wide: it fills the window. The figure part is on the
+ * left, the glass column on the right when the chat is shown.
+ */
+export function StageScreen({
+  assistantName,
+  figure,
+  state,
+  time,
+  person,
+  muted,
+  captionsOn,
+  caption,
+  onToggleCaptions,
+  onMute,
+  onChat,
+  onEnd,
+  chatShown,
+  entries,
+  onSend,
+  sideBar,
+}: StageScreenProps) {
+  const [sideBarShown, setSideBarShown] = useState(false);
+  const figureRef = useUnfold<HTMLDivElement>();
+  return (
+    <Backdrop className="relative h-dvh w-full overflow-hidden">
+      <div
+        className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col pb-4"
+        style={{ right: chatShown ? columnSpace : "0px" }}
+      >
+        <div className="relative flex flex-none items-center gap-3 p-3">
+          {sideBar ? (
+            <RoundButton
+              size="small"
+              icon={<List />}
+              aria-label="Show the side bar"
+              onClick={() => setSideBarShown(true)}
+            />
+          ) : null}
+          <CallHeader
+            wide
+            name={assistantName}
+            state={muted ? "muted" : state}
+            time={time}
+            person={person}
+          />
+          <div className="absolute top-3 right-3">
+            <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
+          </div>
+        </div>
+        <div className="flex min-h-[0] flex-1 items-center justify-center px-3">
+          <div
+            ref={figureRef}
+            className={
+              muted
+                ? "flex max-h-full max-w-full items-center justify-center brightness-50 saturate-50 transition-[filter] duration-base"
+                : "flex max-h-full max-w-full items-center justify-center transition-[filter] duration-base"
+            }
+          >
+            {figure}
+          </div>
+        </div>
+        <CallControls
+          muted={muted}
+          chatShown={chatShown}
+          captions={captionsOn && caption ? { now: caption } : undefined}
+          onMute={onMute}
+          onChat={onChat}
+          onEnd={onEnd}
+        />
+      </div>
+      {chatShown ? (
+        <StageColumn
+          docked
+          conversation={{ entries }}
+          chatBar={{ onSend, placeholder: `Message ${assistantName}` }}
+        />
+      ) : null}
+      {sideBar && sideBarShown ? (
+        <>
+          <button
+            type="button"
+            aria-label="Hide the side bar"
+            className="absolute inset-[0px] z-10 cursor-default border-0 bg-[color-mix(in_srgb,black_40%,transparent)]"
+            onClick={() => setSideBarShown(false)}
+          />
+          <div className="absolute top-3 bottom-3 left-3 z-20 flex">
+            {sideBar}
+          </div>
+        </>
+      ) : null}
+    </Backdrop>
+  );
+}
