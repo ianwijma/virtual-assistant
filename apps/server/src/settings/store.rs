@@ -178,6 +178,51 @@ impl SqliteSettingStore {
         self.put(owner, setting_key, &cells)
     }
 
+    /// The first person or device a value refers to that is not in the database, as a
+    /// reason. The owner counts too. `None` when every reference exists.
+    pub fn missing_reference(
+        &self,
+        owner: &SettingOwner,
+        cells: &SettingCells,
+    ) -> Result<Option<String>, PortError> {
+        let mut people: Vec<&str> = Vec::new();
+        let mut devices: Vec<&str> = Vec::new();
+        match owner {
+            SettingOwner::Household => {}
+            SettingOwner::Person(person) => people.push(&person.0),
+            SettingOwner::Device(device) => devices.push(&device.0),
+        }
+        if let SettingCells::RoutingRules(rules) = cells {
+            for rule in rules {
+                if let NotificationOwner::Person { person } = &rule.owner {
+                    people.push(&person.0);
+                }
+                for target in &rule.targets {
+                    match target {
+                        RuleTarget::Device(device) => devices.push(&device.0),
+                        RuleTarget::Person(person) => people.push(&person.0),
+                    }
+                }
+            }
+        }
+        let checks = [
+            ("person", "people", "person_id", people),
+            ("device", "devices", "device_id", devices),
+        ];
+        for (kind, table, column, ids) in checks {
+            let sql = format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE {column} = ?1)");
+            for id in ids {
+                let found: bool = self
+                    .db
+                    .with(|connection| connection.query_row(&sql, params![id], |row| row.get(0)))?;
+                if !found {
+                    return Ok(Some(format!("there is no {kind} {id}")));
+                }
+            }
+        }
+        Ok(None)
+    }
+
     /// Every routing rule, in order, with its targets and windows.
     fn read_rules(&self) -> Result<Vec<RoutingRule>, PortError> {
         type RuleRow = (String, Option<String>, Option<String>, String);

@@ -220,6 +220,15 @@ impl SettingsService {
                     continue;
                 }
             };
+            // Refuse before the append: a delete racing between this check and `put` is the
+            // only gap left, as the event log is a separate port with no shared transaction.
+            if let Some(reason) = self.values.missing_reference(&write.owner, &cells)? {
+                outcome.invalid.push(InvalidSetting {
+                    reason: format!("{}: {reason}", write.setting_key),
+                    change: write.change,
+                });
+                continue;
+            }
             let data = SettingChanged {
                 owner: write.owner.clone(),
                 setting_key: write.setting_key.clone(),
@@ -310,6 +319,12 @@ impl SettingsService {
             Some(setting) => setting.cells(entry.owner.scope(), &earlier),
         }
         .map_err(UndoError::NotUndoable)?;
+        if let Some(reason) = self.values.missing_reference(&entry.owner, &cells)? {
+            return Err(UndoError::NotUndoable(format!(
+                "{}: {reason}",
+                entry.setting_key
+            )));
+        }
         let current = self.values.value(&entry.owner, &entry.setting_key)?;
         let change = ChangeId(new_id());
         let data = SettingChanged {

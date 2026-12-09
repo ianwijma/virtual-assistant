@@ -577,6 +577,45 @@ fn an_own_accent_is_refused_for_the_household_and_kept_for_a_person() {
 }
 
 #[test]
+fn a_reference_to_a_missing_device_or_person_is_invalid_and_stores_nothing() {
+    block_on(async {
+        let (service, db, actor) = admin_service();
+        let rule = json!([{
+            "rule_id": "r1", "owner": {"type": "household"}, "what": "everything",
+            "when": "always", "targets": [{"device": "gone"}], "arrival": "sound"
+        }]);
+        let outcome = service
+            .save(
+                &actor,
+                vec![
+                    write("c1", "notification_routing_rules", rule, None),
+                    SettingWrite {
+                        owner: SettingOwner::Person(PersonId("gone".to_string())),
+                        ..write("c2", "accent", accent("tide"), None)
+                    },
+                ],
+            )
+            .await
+            .unwrap();
+        assert!(outcome.applied.is_empty());
+        assert_eq!(outcome.invalid.len(), 2);
+        assert_eq!(
+            outcome.invalid[0].reason,
+            "notification_routing_rules: there is no device gone"
+        );
+        assert_eq!(outcome.invalid[1].reason, "accent: there is no person gone");
+        assert_eq!(event_count(&db), 0);
+        assert_eq!(
+            service
+                .values()
+                .value(&SettingOwner::Household, "notification_routing_rules")
+                .unwrap(),
+            None
+        );
+    });
+}
+
+#[test]
 fn glance_bar_lists_round_trip_and_are_replaced() {
     block_on(async {
         let (service, _db, actor) = admin_service();
