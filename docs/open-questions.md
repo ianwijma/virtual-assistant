@@ -234,13 +234,13 @@ the owner.
 27. Which admin page holds the field for "How long a conversation is
     remembered"?
     Suggested answer: the Speech page, in a new group "Conversation".
-    (from decision 1270, issue #198) [visual admin panel], [settings]
+    (from decision 1273, issue #198) [visual admin panel], [settings]
 
 28. What are the label and unit of that field?
     Suggested answer: the label "How long a conversation is remembered",
     a number in minutes, from 1 to 60. A preview picture is made before
     this is asked.
-    (from decision 1270, issue #198) [visual admin panel], [settings]
+    (from decision 1273, issue #198) [visual admin panel], [settings]
 
 ## 1. Now
 

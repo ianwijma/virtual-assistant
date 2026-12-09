@@ -23,7 +23,7 @@ fn save(change: &str, value: i64, based_on: Option<Version>) -> Push {
             kind: SETTING_CHANGED.to_string(),
             data: json!({
                 "owner": "household",
-                "setting_key": "household.name_shown",
+                "setting_key": "card_large_seconds",
                 "value": value,
             }),
         }],
@@ -135,6 +135,7 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
     let refused: PushResult = kitchen.ask(&save("n1", 9, None)).await;
     assert!(refused.accepted.is_empty());
     assert_eq!(refused.refused.len(), 1);
+    assert!(refused.refused[0].reason.is_some());
 
     server.shutdown().await;
 }

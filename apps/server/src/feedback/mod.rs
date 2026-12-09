@@ -21,9 +21,6 @@ pub use store::{
     StoredAttachment, StoredReport,
 };
 
-/// The household setting that holds the repository reports are sent to.
-pub const FEEDBACK_REPOSITORY_SETTING: &str = "feedback_repository";
-
 /// The repository reports go to when the setting is not set.
 pub const DEFAULT_FEEDBACK_REPOSITORY: &str = "ianwijma/virtual-assistant-feedback";
 
