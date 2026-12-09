@@ -230,7 +230,7 @@ the owner.
     (from 3. Later) [timers]
 
 29. Which package builds our own OpenRouter client, now that `genai` is
-    replaced for both providers (decision 1177)?
+    replaced for both providers (decision 1189)?
     Suggested answer: a new small building package, "OpenRouter without
     genai", that owns `crates/ai/src/openrouter`, needs "Ollama
     provider", and removes `genai` from the workspace when it is done.

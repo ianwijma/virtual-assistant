@@ -60,7 +60,7 @@ The owner made these decisions before code starts, on 1 December 2026:
 
 The agent runtime is decided (decisions 966 to 974, see
 [the harness](design/technical/harness/README.md)). Our own clients sit behind
-the `AiProvider` interface for OpenRouter and Ollama (decision 1177): the
+the `AiProvider` interface for OpenRouter and Ollama (decision 1189): the
 first working path uses OpenRouter, and stage 4 adds Ollama. Claude Code
 and Codex get an interface of their own (decision 973).
 

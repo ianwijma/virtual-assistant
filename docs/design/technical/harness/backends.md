@@ -95,7 +95,7 @@ to a model: send a prompt, receive words and tool calls as they come.
 Two forms cover the providers: the form OpenAI made common, which
 OpenRouter and Ollama speak, and Anthropic's.
 
-Both are called by our own clients behind `AiProvider` (decision 1177).
+Both are called by our own clients behind `AiProvider` (decision 1189).
 `genai` cannot set Ollama's window size or keep the model loaded per
 request. The Ollama client speaks Ollama's own chat interface; OpenRouter
 runs through `genai` until its own client is built. rig was the other

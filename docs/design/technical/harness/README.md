@@ -74,7 +74,7 @@ the tools, the gateway, the memory and the events a device receives.
 In the code that exists, the model interface is the `AiProvider` port in
 `crates/core/src/ports/ai.rs`, and a tool is the `Tool` port in
 `crates/core/src/ports/tool.rs`. The first working path uses one
-provider behind `AiProvider`, called by our own client (decision 1177, see
+provider behind `AiProvider`, called by our own client (decision 1189, see
 [AI providers](../server/ai-providers.md#the-first-working-path)). How
 the backends fit these ports is in [backends](backends.md).
 
