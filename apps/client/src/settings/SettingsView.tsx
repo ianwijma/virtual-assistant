@@ -1,0 +1,237 @@
+import { MagnifyingGlass } from "@heem/assets/icons";
+import {
+  Icon,
+  List,
+  PageHead,
+  RefusedChange,
+  SaveBar,
+  SaveDock,
+  Search,
+  Segmented,
+  Setting,
+  SettingsField,
+  SettingsGroup,
+  saveRoom,
+  Toggle,
+} from "@heem/ui";
+import { useEffect, useMemo, useState } from "react";
+import type { SettingsDraft } from "./draft";
+import {
+  type SettingDefinition,
+  type SettingsStore,
+  type SettingValue,
+  settingDefinitions,
+  settingsGroups,
+} from "./store";
+import { useSettingsDraft } from "./useSettingsDraft";
+
+export type SettingsViewProps = {
+  store: SettingsStore;
+  /**
+   * Told when the count of unsaved changes goes between none and some. The
+   * shell's close event uses it to ask Save, Discard or Stay.
+   */
+  onUnsavedChanges?: (hasUnsavedChanges: boolean) => void;
+  /** A draft to start with, for a preview. */
+  initialDraft?: SettingsDraft;
+};
+
+const matches = (text: string, search: string) =>
+  text.toLowerCase().includes(search.trim().toLowerCase());
+
+function describeValue(definition: SettingDefinition, value: SettingValue) {
+  if (typeof value === "boolean") return value ? "On" : "Off";
+  return (
+    definition.choices?.find((choice) => choice.value === value)?.label ?? value
+  );
+}
+
+/**
+ * The settings of this device: groups with a search, the group's settings,
+ * and the Save bar. The third column (the chosen setting's page) is left out
+ * for now.
+ */
+export function SettingsView({
+  store,
+  onUnsavedChanges,
+  initialDraft,
+}: SettingsViewProps) {
+  const settings = useSettingsDraft(store, initialDraft);
+  const [search, setSearch] = useState("");
+  const [chosenGroupId, setChosenGroupId] = useState(
+    settingsGroups[0].group_id,
+  );
+
+  useEffect(
+    () => onUnsavedChanges?.(settings.hasUnsavedChanges),
+    [settings.hasUnsavedChanges, onUnsavedChanges],
+  );
+
+  // A search filters on the label and the sentence of a setting.
+  const found = useMemo(
+    () =>
+      settingDefinitions.filter(
+        (definition) =>
+          !search.trim() ||
+          matches(definition.label, search) ||
+          matches(definition.description, search),
+      ),
+    [search],
+  );
+  const visibleGroups = settingsGroups.filter((group) =>
+    found.some((definition) => definition.group_id === group.group_id),
+  );
+  // While searching, every group that has a hit is shown; otherwise the chosen one.
+  const shownGroups = search.trim()
+    ? visibleGroups
+    : settingsGroups.filter((group) => group.group_id === chosenGroupId);
+
+  const shownValue = (settingKey: string): SettingValue => {
+    if (settingKey in settings.draft) return settings.draft[settingKey];
+    return (
+      settings.saved.find((saved) => saved.setting_key === settingKey)?.value ??
+      false
+    );
+  };
+
+  const line = (definition: SettingDefinition) => {
+    const value = shownValue(definition.setting_key);
+    const changed = definition.setting_key in settings.draft;
+    if (definition.choices) {
+      return (
+        <SettingsField
+          key={definition.setting_key}
+          label={definition.label}
+          changed={changed}
+          className="px-pad py-3"
+        >
+          <Segmented
+            aria-label={definition.label}
+            block
+            options={definition.choices}
+            value={String(value)}
+            onValueChange={(next) =>
+              settings.change(definition.setting_key, next)
+            }
+          />
+        </SettingsField>
+      );
+    }
+    return (
+      <Setting
+        key={definition.setting_key}
+        title={definition.label}
+        description={definition.description}
+        changed={changed}
+      >
+        <Toggle
+          aria-label={definition.label}
+          checked={value === true}
+          onCheckedChange={(next) =>
+            settings.change(definition.setting_key, next)
+          }
+        />
+      </Setting>
+    );
+  };
+
+  if (settings.loading) return null;
+
+  return (
+    <div className="relative flex h-full min-h-[0] w-full">
+      {/* First column: the groups, with the search. */}
+      <nav
+        aria-label="Settings groups"
+        className="flex w-64 flex-none flex-col gap-3 border-line border-r border-solid p-4"
+      >
+        <Search
+          aria-label="Search settings"
+          placeholder="Search settings"
+          value={search}
+          onValueChange={setSearch}
+        />
+        <List>
+          {visibleGroups.map((group) => (
+            <button
+              key={group.group_id}
+              type="button"
+              aria-current={
+                !search.trim() && group.group_id === chosenGroupId
+                  ? "true"
+                  : undefined
+              }
+              onClick={() => {
+                setSearch("");
+                setChosenGroupId(group.group_id);
+              }}
+              className={`type-body flex min-h-row w-full cursor-pointer items-center rounded-md border-0 px-pad text-left text-text ${
+                !search.trim() && group.group_id === chosenGroupId
+                  ? "bg-accent/15"
+                  : "bg-transparent"
+              }`}
+            >
+              {group.label}
+            </button>
+          ))}
+        </List>
+        {visibleGroups.length === 0 ? (
+          <p className="m-[0] type-label text-text-2">
+            <Icon icon={MagnifyingGlass} small /> No setting matches.
+          </p>
+        ) : null}
+      </nav>
+      {/* Second column: the group's settings. */}
+      <div
+        className={`flex min-w-[0] flex-1 flex-col gap-6 overflow-y-auto p-6 ${
+          settings.changeCount > 0 ? saveRoom : ""
+        }`}
+      >
+        <PageHead title="Settings" sentence="The settings of this device." />
+        {settings.refused.map((refusal) => {
+          const definition = settingDefinitions.find(
+            (candidate) =>
+              candidate.setting_key === refusal.current.setting_key,
+          );
+          if (!definition) return null;
+          return (
+            <RefusedChange
+              key={refusal.current.setting_key}
+              plain
+              icon={<Icon icon={MagnifyingGlass} small />}
+              recordName={definition.label}
+              // QUESTION: the refusal carries no name for who changed it.
+              // Suggested answer: the server adds the person or device name.
+              person="Another device"
+              yours={describeValue(definition, refusal.change.value)}
+              stands={describeValue(definition, refusal.current.value)}
+              onKeep={settings.dismissRefused}
+              // Use mine: put the person's value back in the draft, based on the new version.
+              onUseMine={() => {
+                settings.dismissRefused();
+                settings.change(
+                  refusal.current.setting_key,
+                  refusal.change.value,
+                );
+              }}
+            />
+          );
+        })}
+        {shownGroups.map((group) => (
+          <SettingsGroup key={group.group_id} heading={group.label}>
+            {found
+              .filter((definition) => definition.group_id === group.group_id)
+              .map(line)}
+          </SettingsGroup>
+        ))}
+      </div>
+      <SaveDock>
+        <SaveBar
+          changeCount={settings.changeCount}
+          saving={settings.saving}
+          onSave={settings.save}
+          onDiscard={settings.discard}
+        />
+      </SaveDock>
+    </div>
+  );
+}
