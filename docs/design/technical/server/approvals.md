@@ -94,4 +94,8 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- May the person a personal approval is for answer it at a household
+  device?
+  Suggested answer: only at the household device the approval was asked
+  on, in a conversation with them; otherwise only from their own
+  devices. Nobody else ever answers a personal approval.
