@@ -913,7 +913,7 @@ Design: [notifications-and-routing](design/technical/server/notifications-and-ro
 A building thread. A small backend package (decision 1213): the sign-in message does not say the device's form, and the devices table does not keep it, so the notification routing cannot find a person's phone (`phone_of` in `crates/core/src/notifications/directory.rs`).
 
 - A form field on the `signin.register` message (`Register` in `crates/protocol/src/signin.rs`): phone, tablet or desktop. The apps say it when they sign in.
-- The server keeps the form with the device: a column in the devices table (`apps/server/migrations/02-identity`), added by a migration of its own, read and written by the identity code (`apps/server/src/identity/devices.rs`).
+- The server keeps the form with the device, in a table. The thread chooses the shape of that table and the owner reviews it in the pull request, as the kick-off rule on tables says. It has a migration of its own and is read and written by the identity code (`apps/server/src/identity/devices.rs`).
 - The phone fallback in notification routing: the directory finds a person's phone from the kept form, so a personal notification that matches no rule goes to its owner's phone, and a household one to the phone of every admin.
 - Small pull requests for the protocol field and for the connection's handling of the sign-in, which S2 owns.
 
