@@ -82,7 +82,8 @@ impl NotificationApprovalItems {
 #[async_trait::async_trait]
 impl ApprovalItems for NotificationApprovalItems {
     async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
-        if !self.notifications_of(approval_id)?.is_empty() {
+        let linked = self.notifications_of(approval_id)?;
+        if request.kind != ApprovalKind::Admin && !linked.is_empty() {
             return Ok(());
         }
         let kind = match request.form {
@@ -98,8 +99,18 @@ impl ApprovalItems for NotificationApprovalItems {
                 .list_people()?
                 .into_iter()
                 .filter(|person| person.role == Role::Admin && !person.removed);
+            // Only an admin without a linked item gets one, so a retry after a
+            // failed link finishes the rest.
+            let served: Vec<NotificationOwner> = linked
+                .iter()
+                .filter_map(|id| self.notifications.notification(id))
+                .map(|item| item.owner)
+                .collect();
             for admin in admins {
                 let owner = NotificationOwner::Person { person: admin.id };
+                if served.contains(&owner) {
+                    continue;
+                }
                 let id =
                     self.notifications
                         .post_answer_item(owner, kind, &request.prompt_text, None);
