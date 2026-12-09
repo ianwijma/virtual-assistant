@@ -48,6 +48,8 @@ impl Tool for ListTool {
                 "required": ["list", "text"]
             }),
             risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
         }
     }
 

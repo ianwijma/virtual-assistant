@@ -40,6 +40,8 @@ impl Tool for AddListItem {
                 "required": ["list", "text"]
             }),
             risk: Risk::Change,
+            approval: None,
+            touches_admin_matters: false,
         }
     }
 
