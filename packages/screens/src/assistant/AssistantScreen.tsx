@@ -125,7 +125,7 @@ export function AssistantScreen({
               onAvatar={onAvatar}
             />
             {several ? (
-              <div className="absolute inset-y-[0px] start-4 flex items-center">
+              <div className="absolute inset-y-[0px] start-4 end-16 flex min-w-[0] items-center">
                 {nameMenu("type-body-strong text-text")}
               </div>
             ) : null}
@@ -164,7 +164,12 @@ export function AssistantScreen({
         />
       </div>
       {chatShown ? (
-        <StageColumn docked conversation={{ entries }} chatBar={{ onSend }} />
+        <StageColumn
+          docked
+          conversation={{ entries }}
+          chatBar={{ onSend }}
+          unreachable={unreachable}
+        />
       ) : null}
     </div>
   );

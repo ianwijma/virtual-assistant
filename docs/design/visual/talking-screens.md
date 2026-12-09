@@ -111,3 +111,8 @@ drawn on their pages (2 December 2026).
   stage and call pages say "Type to Juno…". Which is it?
   Suggested answer: "Type to Juno…", as on the chat bar component's own
   page and most pages; the build uses it.
+- When a person picks another assistant from the menu on the name, does
+  the conversation on screen reset? Today the lines stay, because
+  `voice.text` does not say which assistant a line belongs to.
+  Suggested answer: yes, the screen shows the chosen assistant's own
+  conversation and starts empty after a switch.

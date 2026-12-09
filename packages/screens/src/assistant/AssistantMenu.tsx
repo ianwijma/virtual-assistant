@@ -40,11 +40,12 @@ export function AssistantNameMenu({
   return (
     <MenuButton
       label="Assistants"
+      className="min-w-[0] max-w-full"
       trigger={(props: MenuTriggerProps) => (
         <button
           type="button"
           {...props}
-          className={`inline-flex min-w-[0] cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-inherit [font:inherit] ${className ?? ""}`}
+          className={`inline-flex min-w-[0] cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-inherit [font:inherit] outline-solid outline-transparent outline-focus outline-offset-focus focus-visible:outline-accent ${className ?? ""}`}
         >
           <span className="truncate">{assistantName}</span>
           <Icon icon={CaretDown} small />

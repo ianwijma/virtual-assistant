@@ -188,8 +188,8 @@ export function ChatScreen({
               onBack={() => setListShown(true)}
             />
             {several ? (
-              <div className="pointer-events-none absolute inset-[0px] flex items-center justify-center">
-                <div className="pointer-events-auto">
+              <div className="pointer-events-none absolute inset-y-[0px] start-16 end-16 flex items-center justify-center">
+                <div className="pointer-events-auto flex min-w-[0] max-w-full">
                   {nameMenu("type-body-strong text-text")}
                 </div>
               </div>
