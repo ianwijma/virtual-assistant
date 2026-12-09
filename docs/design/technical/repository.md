@@ -295,7 +295,7 @@ building.
 | Time and schedules | `croner`, `jiff` | MIT |
 | Email | `async-imap`, `mail-parser`, `lettre` | MIT or Apache-2.0; Apache-2.0 or MIT; MIT |
 | Tailscale | the official `tailscale` crate (unfinished: no Android yet) | BSD-3-Clause |
-| AI provider clients | `genai` | MIT or Apache-2.0 |
+| AI provider clients | our own (decision 1189), so no crate and no licence of its own; `genai` (MIT or Apache-2.0) stays only until the OpenRouter client is ours | none; `genai`: MIT or Apache-2.0 |
 | MCP | `rmcp` | Apache-2.0 |
 | Logging | `tracing`, with `tracing-web` in the browser | MIT |
 | Configuration | `toml` and `serde` | MIT or Apache-2.0 |
@@ -306,6 +306,10 @@ building.
 | Drawing the figure | `three` and `@pixiv/three-vrm` (TypeScript) | MIT |
 
 PostgreSQL clients are not needed.
+
+Migrations are numbered folders. A thread takes the next free number when
+it opens its pull request, and renumbers if another pull request merged
+first.
 
 Our own code, where no crate fits:
 
@@ -410,11 +414,6 @@ Assumed:
 - Safari and Firefox with a user-installed root behave as Chromium does.
 
 ## Open questions
-
-- Migrations are numbered folders. How does a thread claim a number
-  when several threads add a migration folder at the same time?
-  Suggested answer: a thread takes the next free number when it opens
-  its pull request and renumbers on rebase if another merged first.
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.

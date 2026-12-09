@@ -1654,6 +1654,8 @@ dependencies = [
  "futures",
  "genai",
  "heem-core",
+ "reqwest",
+ "serde",
  "serde_json",
  "tokio",
 ]
@@ -1755,6 +1757,7 @@ dependencies = [
  "lettre",
  "mdns-sd",
  "rcgen",
+ "reqwest",
  "rusqlite",
  "rusqlite_migration",
  "rustls",

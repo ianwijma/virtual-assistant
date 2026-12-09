@@ -80,7 +80,7 @@ overall system and these are in place.
 |---|---|
 | Feedback | Report a bug, suggest a feature |
 | Notifications | Send a notification or an announcement (a notification that arrives spoken) to a person or a device |
-| Timers and reminders | Set, list and cancel timers, alarms and reminders |
+| Timers and reminders | `set_timer`, `set_alarm`, `set_reminder`, `list_timers`, `cancel_timer`: set, list and cancel timers, alarms and reminders |
 | Lists | Add to, read and change lists; remember something on request |
 | Device control | Act on a device, such as showing something on its screen or opening an app |
 

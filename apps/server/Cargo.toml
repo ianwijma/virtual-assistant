@@ -23,6 +23,7 @@ include_dir = { workspace = true }
 lettre = { workspace = true }
 mdns-sd = { workspace = true }
 rcgen = { workspace = true }
+reqwest = { workspace = true }
 rusqlite = { workspace = true }
 rusqlite_migration = { workspace = true }
 rustls = { workspace = true }
