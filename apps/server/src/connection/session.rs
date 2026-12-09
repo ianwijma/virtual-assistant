@@ -15,6 +15,7 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
+use heem_protocol::layouts::LayoutsHeld;
 use heem_protocol::notifications::{NotificationActed, NotificationAction};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
@@ -165,6 +166,7 @@ impl Session {
     pub async fn ended(&mut self) {
         // Dropping the task stops the running turn and the queued ones.
         self.turns = None;
+        self.state.layouts.connection_closed(self.connection);
         self.cancel_waiting();
         if self.pending_grant.take().is_some() {
             self.principal = None;
@@ -343,6 +345,20 @@ impl Session {
                         self.state
                             .identity
                             .set_capabilities(&principal.device, &self.capabilities)?;
+                    }
+                }
+            }
+            // Only a signed-in device holds layouts. For others it is an unknown type.
+            LayoutsHeld::TYPE if self.principal.is_some() => {
+                if let Some(Ok(held)) = envelope.decode::<LayoutsHeld>() {
+                    let updates = self.state.layouts.held(
+                        self.connection,
+                        self.commands.clone(),
+                        self.capabilities.a2ui_catalog,
+                        held.layouts,
+                    );
+                    for update in &updates {
+                        self.send(update);
                     }
                 }
             }
