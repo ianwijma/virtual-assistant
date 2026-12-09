@@ -12,7 +12,7 @@ use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::{
     Arrival, Notification, NotificationActed, NotificationForwarded, NotificationId,
-    NotificationKind, NotificationOwner,
+    NotificationOwner,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -229,7 +229,7 @@ impl NotificationService {
     fn new_notification(&self, owner: NotificationOwner, request: &SendRequest) -> NewNotification {
         NewNotification {
             owner,
-            kind: NotificationKind::Notification,
+            kind: request.kind,
             source_name: "assistant".to_owned(),
             title: request.title.clone(),
             body: request.body.clone(),
