@@ -522,9 +522,6 @@ detail.
 74. Which four areas does a household tablet have at first? The tablet
    mockup pins Juno, Lists, Timeline and Chat, and the admin mockup shows
    another four: Overview, Timers, Lists and Assistant. [visual tablet]
-75. Which icon does the Timeline have on the bar and in All? No document
-   names one. The screens package uses ClockCounterClockwise for now.
-   [visual phone]
 
 ### The mockups
 

@@ -1277,3 +1277,4 @@ points through the question input.
 | 1166 | The Timeline is built on the device from what the device already gets: notifications, reminders and timers. There are no timeline messages in the protocol. Decided on 9 December 2026 | [mobile](design/technical/clients/mobile.md) |
 | 1167 | The work package "Notification cards and settings view" builds the row menu of a notification, with the `notifications.acted` messages. Decided on 9 December 2026 | [components](design/visual/components.md), [implementation packages](implementation-packages.md) |
 | 1168 | Until a component thread designs a card of its own, the Overview draws the assistant's card with a notification row. Decided on 9 December 2026 | [mobile](design/technical/clients/mobile.md), [components](design/visual/components.md) |
+| 1169 | The Timeline's icon, on the bar and in All, is ClockCounterClockwise: a clock with a turning arrow. Decided on 9 December 2026 | [phone](design/visual/phone.md) |
