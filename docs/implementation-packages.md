@@ -1587,7 +1587,7 @@ A building thread.
 
 Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`, `crates/protocol/src/device_control.rs`, `apps/server/src/connection` (the device control dispatch only).
 
-Needs: S3 AI and tools, S4 Desktop shell, Voice wired in the server.
+Needs: S3 AI and tools, S4 Desktop shell, Voice wired in the server, Desktop voice.
 
 Done when: Against the real server, through the module's tool, only the desktop app that was spoken to receives "open the settings" and opens its settings; a second paired device receives nothing.
 

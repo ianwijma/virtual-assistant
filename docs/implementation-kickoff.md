@@ -703,7 +703,7 @@ Using $delegate, finish only the work package "Wallpapers" in docs/implementatio
 ### Device control
 
 Start when: these are merged: S3 AI and tools, S4 Desktop shell, Voice
-wired in the server. Part of stage 5.
+wired in the server, Desktop voice. Part of stage 5.
 
 ```text
 Using $delegate, finish only the work package "Device control" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
