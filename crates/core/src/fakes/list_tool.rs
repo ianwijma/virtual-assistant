@@ -49,6 +49,7 @@ impl Tool for ListTool {
             }),
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         }
     }
 

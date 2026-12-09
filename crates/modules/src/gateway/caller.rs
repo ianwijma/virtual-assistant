@@ -61,6 +61,8 @@ pub enum ToolOutcome {
     NeedsApproval {
         /// The kind of approval the call needs.
         kind: ApprovalKind,
+        /// Whether the tool touches admin matters, as its spec says.
+        touches_admin_matters: bool,
     },
 }
 

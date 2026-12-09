@@ -60,6 +60,7 @@ impl Tool for SendTool {
             }),
             risk: Risk::Message,
             approval: None,
+            touches_admin_matters: false,
         }
     }
 
