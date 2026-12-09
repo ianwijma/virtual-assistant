@@ -264,15 +264,17 @@ first release. Each has a spoken form.
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
-- **The media player's music comes from self-hosted media servers**
-  (decision 1207). The player's front end is built in the package Cards
-  an assistant composes. "Research: media sources" comes first: it looks
-  at Plex, Jellyfin and open-source self-hostable music servers, with
-  whether each one's terms and licence allow GPLv3 and hardware that is
-  sold. The backend package "Media sources" builds the integrations the
-  research recommends, in the first release, and the player waits for
-  it. YouTube, Spotify and other platforms come after the first release
-  (reading, to confirm).
+- **The media player's music comes from self-hosted media servers, YouTube
+  and Spotify** (decisions 1207 and 1208). The player's front end is
+  built in the package Cards an assistant composes. "Research: media
+  sources" comes first: it looks at Plex, Jellyfin, open-source
+  self-hostable music servers, YouTube and Spotify, with how music
+  reaches the player from each and whether each one's terms and licence
+  allow GPLv3 and hardware that is sold. A platform whose terms forbid
+  it goes to the owner as a finding. The backend package "Media sources"
+  builds the integrations the research recommends, in the first release,
+  and the player waits for it. Other platforms come after the first
+  release (reading, to confirm).
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -304,8 +306,8 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- Reading: YouTube, Spotify and other platforms come to the media player
-  after the first release, not in it.
+- Reading: platforms other than the self-hosted servers, YouTube and
+  Spotify come to the media player after the first release, not in it.
 - To research: how music reaches the player from those servers, and
   whether their terms and licences fit (in "Research: media sources").
 

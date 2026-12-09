@@ -75,8 +75,10 @@ Status: draft. Only the outline is decided.
 - **A follow-up timers package builds snooze and the running timer as a
   "being worked on" item in Notifications.** It is a backend part, so it
   comes before the screens that show snooze and the running timer
-  (backend first, decision 1195). The sync of timers to clients is built
-  earlier, by "Timer and list messages" (decision 1196).
+  (backend first, decisions 1195 and 1209) and no longer waits for them.
+  The sync of timers to clients moves from it to "Timer and list
+  messages", which adds the timer and list protocol messages before the
+  lists and timers screens (decisions 1196 and 1209).
 
 ## Open questions
 
@@ -90,9 +92,3 @@ Status: draft. Only the outline is decided.
   the chosen time, a running timer reaches the test client as a "being
   worked on" item in Notifications, and acknowledging one ring settles
   the others. The sync itself is Timer and list messages'.
-- Reading: the follow-up timers package is a backend part, so it comes
-  before the screens that show snooze and the running timer and no
-  longer waits for them; the suggested answer above is revised to match.
-- Reading: the sync of timers to clients moves from the follow-up timers
-  package to "Timer and list messages", which adds the timer and list
-  protocol messages before the lists and timers screens (decision 1196).

@@ -304,7 +304,39 @@ unasked.
   its "Done when" is checked against the real server or core, not the
   mock. Between backend parts, a thread builds against the fake from
   stage 2 and does not wait; the real part is swapped in when it is
-  merged.
+  merged. How it is applied (decision 1209):
+  - Each admin page package wires its own pages to the real server.
+    "Admin panel on the real server" only makes the real server the
+    panel's default, so it waits for no Admin backend.
+  - The three front-end packages already merged on the mock
+    (notification cards and settings view; shared screens: overview and
+    timeline; assistant, call and chat) are not reopened. "Shared
+    screens in the desktop app" puts them on real data and checks them.
+  - "The four cards" is A2UI renderer and bundled layouts, whose catalog
+    components are the four cards. It waits for Timer and list messages.
+  - The launcher keeps the order of its actions on the device, but it
+    also shows running timers, the notification centre and the lists and
+    timers, so it waits for their backend and is checked against a test
+    server. Clipboard builds its own server part.
+  - The sync of timers moves into Timer and list messages, and Timers
+    follow-up comes before the screens that show snooze and the running
+    timer.
+  - Admin backend also carries the feedback reports' messages (list,
+    preview, send).
+- **Development fakes stay out of releases.** The desktop app's fakes
+  (the browser run, and the fake core behind `HEEM_CLIENT_FAKE` and
+  `HEEM_CLIENT_WALK`) and the admin panel's mock transport stay for
+  development builds and tests only. A release build constructs none of
+  them (decision 1210).
+- **Gaps found in review become packages.** The backend parts no package
+  built, found by the review of pull request 178, were added under the
+  "fix all" answer (decisions 1204 and 1211): the people and devices
+  messages to Admin backend, the new Admin logs backend and Call
+  messages, the admin messages of Wallpapers, Updates and backups,
+  New-email notifications and Clipboard, the bars message of Glance
+  bars, the fake inventory, and six new packages (Figure files to
+  devices, Layout messages, Speaker messages, Desktop set-up on the real
+  server, Shared screens on the phone, Admin pages: vault).
 - **The machine is shared.** A thread checks and tests only the part it
   touched. Full builds run in CI.
 - **Design questions do not stop code.** Where a screen or card has no
@@ -367,54 +399,9 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
-- Reading: the admin pages are wired to the real server inside each page
-  package, since none is merged yet. "Admin panel on the real server"
-  only makes the real server the panel's default, so it waits for no
-  Admin backend.
-- Reading: "the four cards" in the backend-first decision is A2UI
-  renderer and bundled layouts, whose catalog components are the four
-  cards. It now waits for Timer and list messages.
-- Reading: the three front-end packages already merged on the mock
-  (notification cards and settings view; shared screens: overview and
-  timeline; assistant, call and chat) are not reopened. Their check on
-  the real server is part of the "Done when" of Shared screens in the
-  desktop app.
-- Reading: Admin backend also carries the feedback reports' messages
-  (list, preview, send). Admin pages: features needs them, and Feedback
-  added none.
-- Reading: the sync of timers to clients moves from Timers follow-up to
-  Timer and list messages. Also in [timers](design/technical/server/timers.md).
-- Reading: the order of the launcher's actions is kept on the device,
-  but the launcher also shows running timers, the notification centre
-  and the lists and timers, so it waits for their backend and is
-  checked with a test server. Clipboard builds its own server part.
-- Reading: the review of pull request 178 found backend parts that no
-  package built. By decisions 1195, 1196 and 1199 they are added without
-  a new question: the people and devices messages (`devices.list`, a
-  device's page, `devices.invite_list`, the admin-issued sign-in code, a
-  person's page and role) go to Admin backend; the logs' messages and
-  the admin access log go to a new "Admin logs backend"; the call's
-  start, mute and end (decision 1191) go to a new "Call messages";
-  Wallpapers, Updates and backups, New-email notifications and Clipboard
-  each add the admin messages their pages need; Glance bars adds the
-  message that carries the bars to a device. Each package that changes
-  the connection's dispatch lands its lines in its own pull request and
-  rebases on whichever landed first.
-- Reading: "fix all in PR 178" (owner, 9 December 2026), with the aim
-  that every fake in use is covered by an upcoming task, is applied
-  without a new question where the design settles it: the fake
-  inventory in the work packages, checked by M2 The joined screens, M3
-  and Signed packages, and six new packages (Figure files to devices,
-  Layout messages, Speaker messages, Desktop set-up on the real server,
-  Shared screens on the phone, Admin pages: vault).
-- Reading: the desktop app's fakes and the admin panel's mock transport
-  stay for development builds and tests only.
-- Reading: Timers follow-up comes before the screens that show snooze
-  and the running timer, by the backend-first rule. Also in
-  [timers](design/technical/server/timers.md).
-- Reading: YouTube, Spotify and other platforms come to the media player
-  after the first release (decision 1207 settles the rest). Also in
-  [a2ui](design/technical/a2ui.md).
+- Reading: platforms other than the self-hosted servers, YouTube and
+  Spotify come to the media player after the first release (decisions
+  1207 and 1208 settle the rest). Also in [a2ui](design/technical/a2ui.md).
 - Reading: a device that is not yet registered reads the rooms list
   only once its code or invite is accepted. Also in
   [pairing](design/technical/server/pairing.md).
