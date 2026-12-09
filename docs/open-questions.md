@@ -266,7 +266,9 @@ the owner.
     go to a new "Call messages"; Wallpapers, Updates and backups,
     New-email notifications and Clipboard each add the admin messages
     their pages need; Glance bars adds the message that carries the
-    bars to a device. [packages]
+    bars to a device. Each package that changes the connection's
+    dispatch lands its lines in its own pull request and rebases on
+    whichever landed first. [packages]
 
 ## 1. Now
 

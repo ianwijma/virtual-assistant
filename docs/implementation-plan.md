@@ -373,3 +373,15 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: Launcher keeps its `Needs`. Its actions run on the device and
   need no backend part. Clipboard builds its own server part, and its
   launcher check now runs with a test server.
+- Reading: the review of pull request 178 found backend parts that no
+  package built. By decisions 1195, 1196 and 1199 they are added without
+  a new question: the people and devices messages (`devices.list`, a
+  device's page, `devices.invite_list`, the admin-issued sign-in code, a
+  person's page and role) go to Admin backend; the logs' messages and
+  the admin access log go to a new "Admin logs backend"; the call's
+  start, mute and end (decision 1191) go to a new "Call messages";
+  Wallpapers, Updates and backups, New-email notifications and Clipboard
+  each add the admin messages their pages need; Glance bars adds the
+  message that carries the bars to a device. Each package that changes
+  the connection's dispatch lands its lines in its own pull request and
+  rebases on whichever landed first.

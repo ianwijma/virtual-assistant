@@ -22,6 +22,13 @@ Status: agreed by the owner on 1 December 2026, with the plan.
   and its "Done when" is checked against the real server or core, not
   the mock. Its `Needs` line names those backend packages. Fakes stay
   for work between backend packages.
+- **Dispatch changes.** Several backend packages add lines to the
+  connection's dispatch (`apps/server/src/connection`, owned by S2):
+  Notifications wired in the server, Admin backend, Admin logs backend,
+  Call messages, Clipboard, New-email notifications, Wallpapers, and
+  Updates and backups. Each lands its dispatch lines in its own small
+  pull request and rebases on whichever landed first. There is no fixed
+  order, so the packages stay parallel.
 
 ## Stage 0: Your decisions
 
@@ -863,7 +870,7 @@ A building thread. A small backend package: the running server builds no `Notifi
 - The connection hands every message from a signed-in device to the service, and tells it when a device connects and when its last connection ends.
 - A tick about once a minute; the routing rules and quiet hours loaded from Settings.
 - The Notifications module's tools get the service as their sender.
-- Small wiring pull requests for the server's start-up and the connection, which S2 owns. Its connection pull request is the first of the backend packages that change the connection's dispatch; Admin backend, Admin logs backend and Call messages follow in that order, each rebased on the one before.
+- Small wiring pull requests for the server's start-up and the connection, which S2 owns. It lands its dispatch lines in its own pull request and rebases on whichever dispatch change landed first (see "Dispatch changes" at the top).
 
 Owns: `apps/server/src/bootstrap` (the notifications wiring only), `apps/server/src/connection` (the notifications dispatch only).
 
@@ -879,7 +886,7 @@ A building thread. The backend of the call (decision 1191): the protocol has no 
 
 - One device message each for starting, muting and ending a call, in a file of their own (`crates/protocol/src/call.rs`), in a small protocol pull request of their own.
 - Their handling on the server: starting a call opens a conversation with the device's sound; muting stops the server from taking that sound while the call stays open; ending closes the conversation and sends `voice.closed`.
-- Handed its messages by the connection through a small wiring pull request, which lands after the one of Admin logs backend and rebases on it.
+- Handed its messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `crates/protocol/src/call.rs`, `apps/server/src/voice` (the call handling only), `apps/server/src/connection` (the call dispatch only).
 
@@ -1023,7 +1030,7 @@ A building thread. The backend the admin pages need and no package owns. Checked
 - Each handler checks the permission: an admin reaches everything, a member only their own things, so Admin pages: a member's own things is filtered by the server.
 - The messages in a file of their own (`crates/protocol/src/admin.rs`), in a small protocol pull request of their own. The handlers in `apps/server/src/admin`, handed their messages by the connection through a small wiring pull request, since S2 owns the connection.
 - The logs' messages are not here: Admin logs backend adds them.
-- Its wiring pull request to the connection lands after the one of Notifications wired in the server, and rebases on it.
+- It lands its dispatch lines in its own wiring pull request and rebases on whichever dispatch change landed first.
 
 Owns: `crates/protocol/src/admin.rs`, `apps/server/src/admin`, `apps/server/src/connection` (the admin dispatch only).
 
@@ -1058,7 +1065,7 @@ A building thread. The backend of Admin pages: logs. Checked against the code on
 - Reading the audit log of settings changes, from Settings, and asking for an undo.
 - The log of admin access to other people's data: a table of its own (suggested: `admin_access_entries`), written when an admin opens another person's data, and read by the logs page.
 - Filters on each log: by time, person and device.
-- The messages in a file of their own (`crates/protocol/src/admin_logs.rs`), in a small protocol pull request of their own. The handlers in `apps/server/src/admin_logs`, handed their messages by the connection through a small wiring pull request, which lands after the one of Admin backend and rebases on it.
+- The messages in a file of their own (`crates/protocol/src/admin_logs.rs`), in a small protocol pull request of their own. The handlers in `apps/server/src/admin_logs`, handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 - A migration folder of its own for the access log.
 
 Owns: `crates/protocol/src/admin_logs.rs`, `apps/server/src/admin_logs`, `apps/server/src/access_log`, `apps/server/src/connection` (the logs dispatch only), a migration folder of its own.
@@ -1337,7 +1344,7 @@ A building thread.
 - Cleaning copied HTML.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
 
-- Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own.
+- Its protocol messages in a file of their own (`crates/protocol/src/clipboard.rs`), with the admin messages the clipboard page of Admin pages: features of milestone 3 needs: the retention setting and how much history is kept. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`, `crates/protocol/src/clipboard.rs`, `apps/server/src/connection` (the clipboard dispatch only).
 
@@ -1357,7 +1364,7 @@ A building thread.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
 
-- The admin messages the email page of Admin pages: features of milestone 3 needs: the mailboxes watched, their notification level and the kept period, set and read, with the account credential going to the vault and never sent back. In a file of their own (`crates/protocol/src/email.rs`), handed their messages by the connection through a small wiring pull request of its own.
+- The admin messages the email page of Admin pages: features of milestone 3 needs: the mailboxes watched, their notification level and the kept period, set and read, with the account credential going to the vault and never sent back. In a file of their own (`crates/protocol/src/email.rs`), handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `apps/server/src/email`, `crates/protocol/src/email.rs`, `apps/server/src/connection` (the email dispatch only).
 
@@ -1375,7 +1382,7 @@ A building thread.
 - Assigning a wallpaper to a device or person.
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
 
-- Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own.
+- Its protocol messages in a file of their own (`crates/protocol/src/wallpapers.rs`): the upload, the galleries and their pictures, and the assignment, which the wallpaper page of Admin pages: features of milestone 3 uses, and the wallpaper a device is sent. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`, `crates/protocol/src/wallpapers.rs`, `apps/server/src/connection` (the wallpapers dispatch only).
 
@@ -1526,7 +1533,7 @@ A building thread.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
 - Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
-- The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own.
+- The admin messages the backup page of Admin pages: features of milestone 3 needs: the list of database copies, and the removal settings of the copies, in a file of their own (`crates/protocol/src/update.rs`) with the update's own messages. Handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
 Owns: `apps/server/src/update`, `crates/protocol/src/update.rs`, `apps/server/src/connection` (the update dispatch only).
 
