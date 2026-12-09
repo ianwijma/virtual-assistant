@@ -473,6 +473,7 @@ fn approval_setup(script: Vec<Vec<AiEvent>>) -> ApprovalSetup {
             parameters: json!({ "type": "object" }),
             risk: Risk::Change,
             approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: false,
         },
         Ok(json!({ "watered": true })),
     ));
@@ -620,7 +621,7 @@ async fn an_approved_request_runs_the_tool_and_the_assistant_answers() {
     let calls = setup.tool.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].1, json!({ "plant": "fern" }));
-    assert!(seen(&sink).contains(&text(2, Speaker::Assistant, "Watered.", true)));
+    assert!(seen(&sink).contains(&text(1, Speaker::Assistant, "Watered.", true)));
     let requests = setup.ai.requests();
     assert_eq!(requests.len(), 1);
     assert!(
@@ -678,6 +679,7 @@ async fn the_turn_after_an_approval_takes_lines_of_its_own() {
         .await;
 
     let seen = seen(&sink);
-    assert!(seen.contains(&text(2, Speaker::Assistant, "Watered.", true)));
-    assert!(seen.contains(&text(4, Speaker::Assistant, "Done.", true)));
+    assert!(seen.contains(&text(1, Speaker::Assistant, "Watered.", true)));
+    assert!(seen.contains(&text(2, Speaker::Typed, "Thanks", true)));
+    assert!(seen.contains(&text(3, Speaker::Assistant, "Done.", true)));
 }

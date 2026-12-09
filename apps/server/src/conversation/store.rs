@@ -135,13 +135,15 @@ impl ConversationStore {
         })
     }
 
-    /// How many times the person spoke in a conversation. The device shows two
-    /// lines for each: the person's and the assistant's.
-    pub fn turns(&self, conversation: &str) -> Result<u32, PortError> {
+    /// How many lines the device shows for a conversation: one for each thing the
+    /// person typed, and one for each answer of the assistant (an entry with tool
+    /// calls is a step, not a line).
+    pub fn lines_used(&self, conversation: &str) -> Result<u32, PortError> {
         self.db.with(|connection| {
             connection.query_row(
                 "SELECT count(*) FROM conversation_entries
-                 WHERE conversation_id = ?1 AND role = 'user'",
+                 WHERE conversation_id = ?1
+                   AND (role = 'user' OR (role = 'assistant' AND tool_calls_json IS NULL))",
                 [conversation],
                 |row| row.get(0),
             )
