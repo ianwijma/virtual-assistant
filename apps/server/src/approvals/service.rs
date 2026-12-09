@@ -10,14 +10,15 @@ use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_protocol::ids::DeviceId;
 
-use super::store::{SqliteApprovalStore, StoredApproval};
+use super::store::{FollowUp, SqliteApprovalStore, StoredApproval};
 use crate::db::Database;
 use crate::identity::secrets::new_id;
 
 /// Keeps the approvals and settles them.
 ///
-/// Every settlement is stored first, then the Notifications item is settled,
-/// then a new turn is started.
+/// Every settlement is stored first, with the steps it owes: settling the
+/// Notifications item and starting a new turn. Each step is tried at once and
+/// stays owed until it succeeds.
 pub struct ApprovalService {
     store: SqliteApprovalStore,
     clock: Arc<dyn Clock>,
@@ -43,13 +44,21 @@ impl ApprovalService {
 
     /// Keep a request and post its item. Returns the approval's id.
     ///
+    /// The request is kept with the kind the server uses, which may be
+    /// stricter than the one stated. If posting the item fails, the approval
+    /// stays pending with the posting owed, and the id is still returned: the
+    /// recovery pass ([`Self::complete_owed_follow_ups`]) posts the item later.
+    ///
     /// The caller says it has asked and ends the turn.
     pub async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError> {
-        let kind = server_kind(request.kind, request.touches_admin_matters);
+        let request = ApprovalRequest {
+            kind: server_kind(request.kind, request.touches_admin_matters),
+            ..request
+        };
         let approval_id = new_id();
         self.store
-            .insert(&approval_id, kind, &request, self.clock.now())?;
-        self.items.post(&approval_id, &request, kind).await?;
+            .insert(&approval_id, &request, self.clock.now())?;
+        self.try_owed_follow_ups(&approval_id).await;
         Ok(approval_id)
     }
 
@@ -58,6 +67,11 @@ impl ApprovalService {
     /// Refused when it is already settled, when the answerer may not answer, or
     /// when the answer does not fit the form. When the time has passed, it is
     /// settled as expired and the answer is refused.
+    ///
+    /// Once the settlement is stored this returns `Ok`, even when a follow-up
+    /// (settling the item, starting the turn) failed: it stays owed and the
+    /// recovery pass completes it. A retry of the answer is refused as already
+    /// settled.
     pub async fn answer(
         &self,
         approval_id: &str,
@@ -77,7 +91,13 @@ impl ApprovalService {
                 .await?;
             return Err(PortError::refused("the approval has expired"));
         }
-        if !may_answer(stored.request.kind, &stored.request.for_person, answerer) {
+        if !may_answer(
+            stored.request.kind,
+            &stored.request.for_person,
+            &stored.request.origin,
+            answerer,
+            device,
+        ) {
             return Err(PortError::refused("this person may not answer it"));
         }
         if !answer_fits_form(stored.request.form, &answer) {
@@ -95,22 +115,25 @@ impl ApprovalService {
     }
 
     /// Settle every pending approval whose time has passed as expired.
-    /// The waiting tool is not run. Returns their ids.
-    pub async fn settle_expired(&self) -> Result<Vec<String>, PortError> {
+    /// The waiting tool is not run. Each approval is handled; a failure does
+    /// not stop the others. Only reading the list can fail the whole call.
+    pub async fn settle_expired(&self) -> Result<SettleReport, PortError> {
         let expired = self.store.list_pending_expired(self.clock.now())?;
-        self.finish_all(expired, Settlement::Expired).await
+        Ok(self.finish_all(expired, Settlement::Expired).await)
     }
 
     /// A conversation stopped. Its pending personal approvals count as No,
-    /// without a word. Returns their ids.
+    /// without a word: the item is settled and no turn is started. Each
+    /// approval is handled; a failure does not stop the others. Only reading
+    /// the list can fail the whole call.
     pub async fn conversation_stopped(
         &self,
         conversation_id: &str,
-    ) -> Result<Vec<String>, PortError> {
+    ) -> Result<SettleReport, PortError> {
         let ignored = self
             .store
             .list_pending_personal_in_conversation(conversation_id)?;
-        self.finish_all(ignored, Settlement::CountedAsNo).await
+        Ok(self.finish_all(ignored, Settlement::CountedAsNo).await)
     }
 
     /// The approvals that wait for an answer.
@@ -118,19 +141,41 @@ impl ApprovalService {
         self.store.list_pending()
     }
 
+    /// Run every follow-up that is still owed, and carry on past failures.
+    ///
+    /// Run it at start-up after a restart and from a timer. The wiring is not
+    /// built here. A step may run again after a crash, so the ports must treat
+    /// a repeated post, settle or turn for the same approval id as harmless.
+    /// Only reading the list of owed steps can fail the whole call.
+    pub async fn complete_owed_follow_ups(&self) -> Result<FollowUpReport, PortError> {
+        let owed = self.store.list_owed_follow_ups()?;
+        let mut report = FollowUpReport::default();
+        for (approval_id, follow_up) in owed {
+            match self.run_follow_up(&approval_id, follow_up).await {
+                Ok(()) => report.completed.push((approval_id, follow_up)),
+                Err(error) => report.failed.push((approval_id, follow_up, error)),
+            }
+        }
+        Ok(report)
+    }
+
     async fn finish_all(
         &self,
         approvals: Vec<StoredApproval>,
         settlement: Settlement,
-    ) -> Result<Vec<String>, PortError> {
-        let mut ids = Vec::new();
+    ) -> SettleReport {
+        let mut report = SettleReport::default();
         for stored in &approvals {
-            self.finish(stored, settlement.clone(), None, None).await?;
-            ids.push(stored.approval_id.clone());
+            match self.finish(stored, settlement.clone(), None, None).await {
+                Ok(()) => report.settled.push(stored.approval_id.clone()),
+                Err(error) => report.failed.push((stored.approval_id.clone(), error)),
+            }
         }
-        Ok(ids)
+        report
     }
 
+    /// Store the settlement with its owed follow-ups, then try them. Only a
+    /// failed store write is an error: a failed follow-up stays owed.
     async fn finish(
         &self,
         stored: &StoredApproval,
@@ -145,13 +190,69 @@ impl ApprovalService {
             settled_on,
             self.clock.now(),
         )?;
-        self.items.settle(&stored.approval_id, &settlement).await?;
-        self.turns
-            .start_turn(SettledApproval {
-                approval_id: stored.approval_id.clone(),
-                request: stored.request.clone(),
-                settlement,
-            })
-            .await
+        self.try_owed_follow_ups(&stored.approval_id).await;
+        Ok(())
     }
+
+    /// Try each step owed for this approval. A failed step stays owed.
+    async fn try_owed_follow_ups(&self, approval_id: &str) {
+        let Ok(owed) = self.store.list_owed_follow_ups() else {
+            return;
+        };
+        for (owed_id, follow_up) in owed {
+            if owed_id == approval_id {
+                let _ = self.run_follow_up(approval_id, follow_up).await;
+            }
+        }
+    }
+
+    /// Do one owed step and remove its row once it succeeded.
+    async fn run_follow_up(&self, approval_id: &str, follow_up: FollowUp) -> Result<(), PortError> {
+        let stored = self
+            .store
+            .get(approval_id)?
+            .ok_or_else(|| PortError::not_found("no such approval"))?;
+        match follow_up {
+            FollowUp::PostItem => self.items.post(approval_id, &stored.request).await?,
+            FollowUp::SettleItem => {
+                let settlement = self.stored_settlement(approval_id)?;
+                self.items.settle(approval_id, &settlement).await?;
+            }
+            FollowUp::StartTurn => {
+                let settlement = self.stored_settlement(approval_id)?;
+                self.turns
+                    .start_turn(SettledApproval {
+                        approval_id: approval_id.to_string(),
+                        request: stored.request,
+                        settlement,
+                    })
+                    .await?;
+            }
+        }
+        self.store.remove_owed_follow_up(approval_id, follow_up)
+    }
+
+    fn stored_settlement(&self, approval_id: &str) -> Result<Settlement, PortError> {
+        self.store
+            .settlement_of(approval_id)?
+            .ok_or_else(|| PortError::other("the approval has no settlement yet"))
+    }
+}
+
+/// How a batch of settlements went.
+#[derive(Debug, Default)]
+pub struct SettleReport {
+    /// The approvals whose settlement was stored.
+    pub settled: Vec<String>,
+    /// The approvals whose settlement could not be stored, with the error.
+    pub failed: Vec<(String, PortError)>,
+}
+
+/// How a pass over the owed follow-ups went.
+#[derive(Debug, Default)]
+pub struct FollowUpReport {
+    /// The steps that were done.
+    pub completed: Vec<(String, FollowUp)>,
+    /// The steps that failed and stay owed, with the error.
+    pub failed: Vec<(String, FollowUp, PortError)>,
 }

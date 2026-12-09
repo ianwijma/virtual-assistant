@@ -1,6 +1,6 @@
 //! The kinds, forms, answers and settlements of an approval, and who may answer.
 
-use heem_protocol::ids::{PersonId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 
 use super::request::ApprovalOrigin;
 
@@ -108,13 +108,31 @@ pub struct Answerer {
 }
 
 /// Whether the answerer may answer an approval of this kind.
-pub fn may_answer(kind: ApprovalKind, for_person: &PersonId, answerer: &Answerer) -> bool {
+///
+/// `origin` is where the approval was asked and `answering_device` is the
+/// device the answer comes from.
+pub fn may_answer(
+    kind: ApprovalKind,
+    for_person: &PersonId,
+    origin: &ApprovalOrigin,
+    answerer: &Answerer,
+    answering_device: &DeviceId,
+) -> bool {
     let Some(person) = &answerer.person else {
         return false;
     };
     match kind {
-        // The person may answer on a household device they talk to; nobody else may.
-        ApprovalKind::Personal => person == for_person,
+        // Reading, to confirm: see Open questions in approvals.md.
+        // Only the person it is for. At a household device only the one the
+        // approval was asked on, in a conversation with them.
+        ApprovalKind::Personal => {
+            person == for_person
+                && (!answerer.on_household_device
+                    || matches!(
+                        origin,
+                        ApprovalOrigin::Conversation { device, .. } if device == answering_device
+                    ))
+        }
         ApprovalKind::Household => true,
         ApprovalKind::Admin => answerer.is_admin && !answerer.on_household_device,
     }

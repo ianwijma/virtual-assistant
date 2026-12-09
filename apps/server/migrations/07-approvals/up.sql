@@ -50,3 +50,11 @@ CREATE TABLE approval_settlements (
     -- When it was settled, in milliseconds since 1970.
     settled_at INTEGER NOT NULL
 );
+
+-- A step after asking or settling that is still owed. A row is removed once the step is done.
+-- A restart runs the same pass that completes them.
+CREATE TABLE approval_owed_follow_ups (
+    approval_id TEXT NOT NULL REFERENCES approvals (approval_id) ON DELETE CASCADE,
+    follow_up TEXT NOT NULL CHECK (follow_up IN ('post_item', 'settle_item', 'start_turn')),
+    PRIMARY KEY (approval_id, follow_up)
+);

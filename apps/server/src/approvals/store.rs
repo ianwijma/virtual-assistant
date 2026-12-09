@@ -24,6 +24,36 @@ pub struct StoredApproval {
     pub asked_at: Timestamp,
 }
 
+/// A step after asking or settling that may still be owed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FollowUp {
+    /// Post the Notifications item.
+    PostItem,
+    /// Settle the Notifications item.
+    SettleItem,
+    /// Start the turn that follows the settlement.
+    StartTurn,
+}
+
+impl FollowUp {
+    fn text(self) -> &'static str {
+        match self {
+            FollowUp::PostItem => "post_item",
+            FollowUp::SettleItem => "settle_item",
+            FollowUp::StartTurn => "start_turn",
+        }
+    }
+
+    fn parse(name: &str) -> rusqlite::Result<Self> {
+        Ok(match name {
+            "post_item" => FollowUp::PostItem,
+            "settle_item" => FollowUp::SettleItem,
+            "start_turn" => FollowUp::StartTurn,
+            other => return Err(unknown(1, other)),
+        })
+    }
+}
+
 /// The approval tables of the database.
 pub struct SqliteApprovalStore {
     db: Database,
@@ -44,11 +74,11 @@ impl SqliteApprovalStore {
         Self { db }
     }
 
-    /// Keep a new approval, with its waiting tool call.
+    /// Keep a new approval, its waiting tool call and the owed posting of its
+    /// item, in one transaction. `request.kind` is the kind the server uses.
     pub fn insert(
         &self,
         approval_id: &str,
-        kind: ApprovalKind,
         request: &ApprovalRequest,
         asked_at: Timestamp,
     ) -> Result<(), PortError> {
@@ -72,7 +102,7 @@ impl SqliteApprovalStore {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     approval_id,
-                    kind_text(kind),
+                    kind_text(request.kind),
                     form_text(request.form),
                     request.for_person.0,
                     request.asked_by_assistant.0,
@@ -97,7 +127,43 @@ impl SqliteApprovalStore {
                     ],
                 )?;
             }
+            transaction.execute(
+                "INSERT INTO approval_owed_follow_ups (approval_id, follow_up) VALUES (?1, ?2)",
+                params![approval_id, FollowUp::PostItem.text()],
+            )?;
             transaction.commit()
+        })
+    }
+
+    /// Every follow-up that is still owed, oldest approval first.
+    pub fn list_owed_follow_ups(&self) -> Result<Vec<(String, FollowUp)>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT o.approval_id, o.follow_up FROM approval_owed_follow_ups o \
+                 JOIN approvals a ON a.approval_id = o.approval_id \
+                 ORDER BY a.asked_at, o.approval_id, o.follow_up",
+            )?;
+            statement
+                .query_map([], |row| {
+                    let name: String = row.get(1)?;
+                    Ok((row.get(0)?, FollowUp::parse(&name)?))
+                })?
+                .collect()
+        })
+    }
+
+    /// The follow-up is done: it is no longer owed.
+    pub fn remove_owed_follow_up(
+        &self,
+        approval_id: &str,
+        follow_up: FollowUp,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "DELETE FROM approval_owed_follow_ups WHERE approval_id = ?1 AND follow_up = ?2",
+                params![approval_id, follow_up.text()],
+            )?;
+            Ok(())
         })
     }
 
@@ -173,7 +239,11 @@ impl SqliteApprovalStore {
         )
     }
 
-    /// Settle an approval. Refused when it is already settled: an answer is final.
+    /// Settle an approval and owe its follow-ups, in one transaction. Refused
+    /// when it is already settled: an answer is final.
+    ///
+    /// The item is always owed a settle. A turn is owed unless the approval
+    /// counted as No, which is silent.
     pub fn settle(
         &self,
         approval_id: &str,
@@ -187,7 +257,8 @@ impl SqliteApprovalStore {
             _ => None,
         };
         let inserted = self.db.with(|connection| {
-            connection.execute(
+            let transaction = connection.transaction()?;
+            let inserted = transaction.execute(
                 "INSERT OR IGNORE INTO approval_settlements (approval_id, settlement, \
                  answer_text, settled_by_person_id, settled_on_device_id, settled_at) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -199,7 +270,23 @@ impl SqliteApprovalStore {
                     settled_on.map(|device| device.0.as_str()),
                     settled_at.0,
                 ],
-            )
+            )?;
+            if inserted == 1 {
+                transaction.execute(
+                    "INSERT INTO approval_owed_follow_ups (approval_id, follow_up) \
+                     VALUES (?1, ?2)",
+                    params![approval_id, FollowUp::SettleItem.text()],
+                )?;
+                if *settlement != Settlement::CountedAsNo {
+                    transaction.execute(
+                        "INSERT INTO approval_owed_follow_ups (approval_id, follow_up) \
+                         VALUES (?1, ?2)",
+                        params![approval_id, FollowUp::StartTurn.text()],
+                    )?;
+                }
+            }
+            transaction.commit()?;
+            Ok(inserted)
         })?;
         if inserted == 0 {
             return Err(PortError::refused("the approval is already settled"));

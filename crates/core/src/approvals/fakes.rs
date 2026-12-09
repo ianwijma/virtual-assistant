@@ -9,12 +9,12 @@ use crate::ports::PortError;
 use crate::ports::permission::Actor;
 use crate::ports::tool::{Tool, ToolContext};
 
-use super::kinds::{ApprovalKind, Settlement};
+use super::kinds::Settlement;
 use super::port::{ApprovalItems, ApprovalTurns};
 use super::request::{ApprovalOrigin, ApprovalRequest, SettledApproval};
 
-/// A posted item: the approval id, the request and the kind the server used.
-pub type PostedItem = (String, ApprovalRequest, ApprovalKind);
+/// A posted item: the approval id and the request, with the kind the server used.
+pub type PostedItem = (String, ApprovalRequest);
 
 /// An [`ApprovalItems`] that records what was posted and settled.
 #[derive(Default)]
@@ -43,16 +43,11 @@ impl FakeApprovalItems {
 #[cfg_attr(not(target_arch = "wasm32"), async_trait::async_trait)]
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl ApprovalItems for FakeApprovalItems {
-    async fn post(
-        &self,
-        approval_id: &str,
-        request: &ApprovalRequest,
-        kind: ApprovalKind,
-    ) -> Result<(), PortError> {
+    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
         self.posted
             .lock()
             .unwrap()
-            .push((approval_id.to_string(), request.clone(), kind));
+            .push((approval_id.to_string(), request.clone()));
         Ok(())
     }
 
@@ -73,6 +68,7 @@ impl ApprovalItems for FakeApprovalItems {
 pub struct FakeApprovalTurns {
     tools: Vec<Arc<dyn Tool>>,
     started: Mutex<Vec<SettledApproval>>,
+    fail_next_call: Mutex<bool>,
 }
 
 impl FakeApprovalTurns {
@@ -86,7 +82,13 @@ impl FakeApprovalTurns {
         Self {
             tools,
             started: Mutex::new(Vec::new()),
+            fail_next_call: Mutex::new(false),
         }
+    }
+
+    /// Make the next `start_turn` fail once, without recording or running anything.
+    pub fn fail_next_call(&self) {
+        *self.fail_next_call.lock().unwrap() = true;
     }
 
     /// Every settled approval a turn was started for.
@@ -99,6 +101,9 @@ impl FakeApprovalTurns {
 #[cfg_attr(target_arch = "wasm32", async_trait::async_trait(?Send))]
 impl ApprovalTurns for FakeApprovalTurns {
     async fn start_turn(&self, settled: SettledApproval) -> Result<(), PortError> {
+        if std::mem::take(&mut *self.fail_next_call.lock().unwrap()) {
+            return Err(PortError::unavailable("the turn could not be started"));
+        }
         self.started.lock().unwrap().push(settled.clone());
         if settled.settlement.runs_tool()
             && let Some(call) = &settled.request.waiting_tool_call
