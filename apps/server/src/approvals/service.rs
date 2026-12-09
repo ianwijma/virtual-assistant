@@ -28,18 +28,25 @@ pub struct ApprovalService {
 
 impl ApprovalService {
     /// A service over the database. A new one on the same database loses nothing.
+    ///
+    /// Keep one service per server process. A claim on an owed step that was
+    /// held when the process stopped died with it, so starting frees every
+    /// claim and the step runs again. The ports must already treat a repeated
+    /// step as harmless.
     pub fn new(
         db: Database,
         clock: Arc<dyn Clock>,
         items: Arc<dyn ApprovalItems>,
         turns: Arc<dyn ApprovalTurns>,
-    ) -> Self {
-        Self {
-            store: SqliteApprovalStore::new(db),
+    ) -> Result<Self, PortError> {
+        let store = SqliteApprovalStore::new(db);
+        store.release_all_claims()?;
+        Ok(Self {
+            store,
             clock,
             items,
             turns,
-        }
+        })
     }
 
     /// Keep a request and post its item. Returns the approval's id.
@@ -152,7 +159,8 @@ impl ApprovalService {
         let mut report = FollowUpReport::default();
         for (approval_id, follow_up) in owed {
             match self.run_follow_up(&approval_id, follow_up).await {
-                Ok(()) => report.completed.push((approval_id, follow_up)),
+                Ok(true) => report.completed.push((approval_id, follow_up)),
+                Ok(false) => {}
                 Err(error) => report.failed.push((approval_id, follow_up, error)),
             }
         }
@@ -206,8 +214,39 @@ impl ApprovalService {
         }
     }
 
-    /// Do one owed step and remove its row once it succeeded.
-    async fn run_follow_up(&self, approval_id: &str, follow_up: FollowUp) -> Result<(), PortError> {
+    /// Do one owed step and remove its row once it succeeded. Returns false
+    /// when the step was skipped: another worker holds it, or (for settling the
+    /// item) the item is not posted yet. A failed step releases its claim.
+    async fn run_follow_up(
+        &self,
+        approval_id: &str,
+        follow_up: FollowUp,
+    ) -> Result<bool, PortError> {
+        if follow_up == FollowUp::SettleItem
+            && self.store.is_owed(approval_id, FollowUp::PostItem)?
+        {
+            return Ok(false);
+        }
+        if !self
+            .store
+            .claim_owed_follow_up(approval_id, follow_up, self.clock.now())?
+        {
+            return Ok(false);
+        }
+        match self.do_follow_up(approval_id, follow_up).await {
+            Ok(()) => {
+                self.store.remove_owed_follow_up(approval_id, follow_up)?;
+                Ok(true)
+            }
+            Err(error) => {
+                // A failed release is left for the restart, which frees every claim.
+                let _ = self.store.release_owed_follow_up(approval_id, follow_up);
+                Err(error)
+            }
+        }
+    }
+
+    async fn do_follow_up(&self, approval_id: &str, follow_up: FollowUp) -> Result<(), PortError> {
         let stored = self
             .store
             .get(approval_id)?
@@ -229,7 +268,7 @@ impl ApprovalService {
                     .await?;
             }
         }
-        self.store.remove_owed_follow_up(approval_id, follow_up)
+        Ok(())
     }
 
     fn stored_settlement(&self, approval_id: &str) -> Result<Settlement, PortError> {

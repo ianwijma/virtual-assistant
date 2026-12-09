@@ -13,6 +13,26 @@ use super::kinds::Settlement;
 use super::port::{ApprovalItems, ApprovalTurns};
 use super::request::{ApprovalOrigin, ApprovalRequest, SettledApproval};
 
+/// A future that is pending once, then ready.
+struct YieldOnce(bool);
+
+impl std::future::Future for YieldOnce {
+    type Output = ();
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<()> {
+        if self.0 {
+            std::task::Poll::Ready(())
+        } else {
+            self.0 = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    }
+}
+
 /// A posted item: the approval id and the request, with the kind the server used.
 pub type PostedItem = (String, ApprovalRequest);
 
@@ -104,6 +124,8 @@ impl ApprovalTurns for FakeApprovalTurns {
         if std::mem::take(&mut *self.fail_next_call.lock().unwrap()) {
             return Err(PortError::unavailable("the turn could not be started"));
         }
+        // Give other tasks a turn before this one records and runs the tool.
+        YieldOnce(false).await;
         self.started.lock().unwrap().push(settled.clone());
         if settled.settlement.runs_tool()
             && let Some(call) = &settled.request.waiting_tool_call

@@ -44,7 +44,8 @@ fn setup() -> Setup {
     ));
     let tools: Vec<Arc<dyn Tool>> = vec![tool.clone()];
     let turns = Arc::new(FakeApprovalTurns::with_tools(tools));
-    let service = ApprovalService::new(db.clone(), clock.clone(), items.clone(), turns.clone());
+    let service =
+        ApprovalService::new(db.clone(), clock.clone(), items.clone(), turns.clone()).unwrap();
     Setup {
         db,
         clock,
@@ -159,7 +160,8 @@ fn pending_approval_survives_a_restart() {
         s.clock.clone(),
         s.items.clone(),
         s.turns.clone(),
-    );
+    )
+    .unwrap();
     let pending = restarted.pending().unwrap();
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].approval_id, id);
@@ -241,13 +243,49 @@ fn owed_follow_up_is_completed_after_a_failure() {
         s.clock.clone(),
         s.items.clone(),
         s.turns.clone(),
-    );
+    )
+    .unwrap();
     let report = block_on(restarted.complete_owed_follow_ups()).unwrap();
 
     assert_eq!(report.completed.len(), 1);
     assert!(report.failed.is_empty());
     assert_eq!(s.tool.calls().len(), 1);
     assert_eq!(s.items.settled(), vec![(id, Settlement::Approved)]);
+    let still_owed: i64 =
+        s.db.with(|connection| {
+            connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
+                row.get(0)
+            })
+        })
+        .unwrap();
+    assert_eq!(still_owed, 0);
+}
+
+#[test]
+fn two_concurrent_passes_start_the_turn_once() {
+    let s = setup();
+    let id = block_on(s.service.ask(request(ApprovalKind::Personal))).unwrap();
+    s.turns.fail_next_call();
+    block_on(
+        s.service
+            .answer(&id, &answerer("anna", false), &phone(), ApprovalAnswer::Yes),
+    )
+    .unwrap();
+    assert_eq!(s.tool.calls().len(), 0);
+
+    let (first, second) = block_on(async {
+        futures::join!(
+            s.service.complete_owed_follow_ups(),
+            s.service.complete_owed_follow_ups()
+        )
+    });
+
+    assert_eq!(
+        first.unwrap().completed.len() + second.unwrap().completed.len(),
+        1
+    );
+    assert_eq!(s.tool.calls().len(), 1);
+    assert_eq!(s.turns.started().len(), 1);
     let still_owed: i64 =
         s.db.with(|connection| {
             connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {

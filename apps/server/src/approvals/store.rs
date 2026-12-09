@@ -135,13 +135,15 @@ impl SqliteApprovalStore {
         })
     }
 
-    /// Every follow-up that is still owed, oldest approval first.
+    /// Every follow-up that is still owed, oldest approval first. For one
+    /// approval the order is post, settle, start the turn.
     pub fn list_owed_follow_ups(&self) -> Result<Vec<(String, FollowUp)>, PortError> {
         self.db.with(|connection| {
             let mut statement = connection.prepare(
                 "SELECT o.approval_id, o.follow_up FROM approval_owed_follow_ups o \
                  JOIN approvals a ON a.approval_id = o.approval_id \
-                 ORDER BY a.asked_at, o.approval_id, o.follow_up",
+                 ORDER BY a.asked_at, o.approval_id, \
+                 CASE o.follow_up WHEN 'post_item' THEN 0 WHEN 'settle_item' THEN 1 ELSE 2 END",
             )?;
             statement
                 .query_map([], |row| {
@@ -149,6 +151,60 @@ impl SqliteApprovalStore {
                     Ok((row.get(0)?, FollowUp::parse(&name)?))
                 })?
                 .collect()
+        })
+    }
+
+    /// Whether the step is still owed for this approval.
+    pub fn is_owed(&self, approval_id: &str, follow_up: FollowUp) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection.query_row(
+                "SELECT EXISTS (SELECT 1 FROM approval_owed_follow_ups \
+                 WHERE approval_id = ?1 AND follow_up = ?2)",
+                params![approval_id, follow_up.text()],
+                |row| row.get(0),
+            )
+        })
+    }
+
+    /// Claim an owed step for one worker. True when this call claimed it;
+    /// false when it is already claimed or no longer owed.
+    pub fn claim_owed_follow_up(
+        &self,
+        approval_id: &str,
+        follow_up: FollowUp,
+        now: Timestamp,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            let changed = connection.execute(
+                "UPDATE approval_owed_follow_ups SET claimed_at = ?3 \
+                 WHERE approval_id = ?1 AND follow_up = ?2 AND claimed_at IS NULL",
+                params![approval_id, follow_up.text(), now.0],
+            )?;
+            Ok(changed == 1)
+        })
+    }
+
+    /// Give a claim back after a failed step, so it can be tried again.
+    pub fn release_owed_follow_up(
+        &self,
+        approval_id: &str,
+        follow_up: FollowUp,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute(
+                "UPDATE approval_owed_follow_ups SET claimed_at = NULL \
+                 WHERE approval_id = ?1 AND follow_up = ?2",
+                params![approval_id, follow_up.text()],
+            )?;
+            Ok(())
+        })
+    }
+
+    /// Give back every claim.
+    pub fn release_all_claims(&self) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection.execute("UPDATE approval_owed_follow_ups SET claimed_at = NULL", [])?;
+            Ok(())
         })
     }
 

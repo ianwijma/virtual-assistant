@@ -56,5 +56,8 @@ CREATE TABLE approval_settlements (
 CREATE TABLE approval_owed_follow_ups (
     approval_id TEXT NOT NULL REFERENCES approvals (approval_id) ON DELETE CASCADE,
     follow_up TEXT NOT NULL CHECK (follow_up IN ('post_item', 'settle_item', 'start_turn')),
+    -- When a worker claimed the step, in milliseconds since 1970. Null means not claimed.
+    -- A restart clears every claim.
+    claimed_at INTEGER,
     PRIMARY KEY (approval_id, follow_up)
 );
