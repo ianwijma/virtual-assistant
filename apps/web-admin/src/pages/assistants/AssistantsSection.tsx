@@ -9,7 +9,7 @@ export type AssistantsSectionProps = {
   assistantsApi: AssistantsApi;
   aiProvidersApi: AiProvidersApi;
   speechApi: SpeechApi;
-  /** Which assistant is chosen at first; the first one when left out. */
+  /** Which assistant is chosen at first; none when left out. */
   initialChosenId?: string;
   /** Start with a new assistant open. */
   initialAdding?: boolean;
@@ -38,10 +38,9 @@ export function AssistantsSection({
     return listed;
   }, [assistantsApi, aiProvidersApi]);
 
+  // Nothing is chosen at first: the page column shows the quiet summary.
   useEffect(() => {
-    reload()
-      .then((listed) => setChosenId((now) => now ?? listed[0]?.assistantId))
-      .catch(() => {});
+    reload().catch(() => {});
   }, [reload]);
 
   const chosen = assistants.find((one) => one.assistantId === chosenId);
@@ -60,7 +59,7 @@ export function AssistantsSection({
           onAdd={() => setAdding(true)}
         />
       </div>
-      <main className="min-w-0 p-6">
+      <div className="min-w-0 p-6">
         {adding || chosen ? (
           <AssistantPage
             assistantsApi={assistantsApi}
@@ -72,17 +71,19 @@ export function AssistantsSection({
               setChosenId(kept.assistantId);
               reload().catch(() => {});
             }}
+            onDiscarded={() => setAdding(false)}
             onRemoved={(removedId) => {
               setChosenId((now) => (now === removedId ? undefined : now));
-              reload()
-                .then((listed) =>
-                  setChosenId((now) => now ?? listed[0]?.assistantId),
-                )
-                .catch(() => {});
+              reload().catch(() => {});
             }}
           />
-        ) : null}
-      </main>
+        ) : (
+          <p className="type-body m-0 text-text-2">
+            Who the household talks to. Each assistant has its own name, voice,
+            AI provider and abilities. Choose one, or add a new one.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -64,6 +64,7 @@ function ProviderOpened(props: {
   if (provider.setUpWith === "sign_in") {
     return (
       <SettingsLine>
+        <SignInRisks providerName={provider.providerName} />
         {provider.setUp ? (
           <Button
             kind="default"
@@ -74,17 +75,14 @@ function ProviderOpened(props: {
             Sign out
           </Button>
         ) : (
-          <>
-            <SignInRisks providerName={provider.providerName} />
-            <Button
-              kind="primary"
-              className="self-start"
-              waiting={working}
-              onClick={onSignIn}
-            >
-              Sign in
-            </Button>
-          </>
+          <Button
+            kind="primary"
+            className="self-start"
+            waiting={working}
+            onClick={onSignIn}
+          >
+            Sign in
+          </Button>
         )}
       </SettingsLine>
     );

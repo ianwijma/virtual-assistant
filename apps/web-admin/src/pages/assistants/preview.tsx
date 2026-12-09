@@ -16,6 +16,7 @@ const aiProvidersApi = createFakeAiProvidersApi();
 const speechApi = createFakeSpeechApi();
 
 let initialChosenId: string | undefined;
+if (state === "heem") initialChosenId = "assistant-1";
 if (state === "juno") {
   const juno = await assistantsApi.add(
     withModule(

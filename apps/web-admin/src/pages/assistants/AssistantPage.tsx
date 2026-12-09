@@ -56,6 +56,8 @@ export type AssistantPageProps = {
   /** Called with the assistant the server kept, after Save. */
   onSaved: (assistant: Assistant) => void;
   onRemoved: (assistantId: string) => void;
+  /** Called when Discard is pressed on a new draft: the draft is left. */
+  onDiscarded?: () => void;
 };
 
 const HOUSEHOLD_VOICE = "";
@@ -71,6 +73,7 @@ export function AssistantPage({
   assistant,
   onSaved,
   onRemoved,
+  onDiscarded,
 }: AssistantPageProps) {
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [modules, setModules] = useState<AssistantModule[]>([]);
@@ -109,6 +112,7 @@ export function AssistantPage({
       textToSpeech={textToSpeech}
       onSaved={onSaved}
       onRemoved={onRemoved}
+      onDiscarded={onDiscarded}
     />
   );
 }
@@ -121,6 +125,7 @@ function AssistantForm(props: {
   textToSpeech: string | undefined;
   onSaved: (assistant: Assistant) => void;
   onRemoved: (assistantId: string) => void;
+  onDiscarded?: () => void;
 }) {
   const { assistantsApi, assistant, providers, modules, textToSpeech } = props;
   const [saved, setSaved] = useState<NewAssistant>(
@@ -138,6 +143,27 @@ function AssistantForm(props: {
     { value: HOUSEHOLD_VOICE, label: "Household voice" },
     ...toOptions(voices),
   ];
+  // A stored voice the household's provider lacks stays visible, as it is.
+  if (draft.voice && !voices.some((one) => one.value === draft.voice)) {
+    voiceOptions.push({ value: draft.voice, label: draft.voice });
+  }
+  const providerOptions = usable.map((provider) => ({
+    value: provider.providerName,
+    label: provider.title,
+  }));
+  // A stored provider that is no longer set up stays visible, as it is.
+  if (
+    draft.providerName &&
+    !usable.some((one) => one.providerName === draft.providerName)
+  ) {
+    const stored = providers.find(
+      (one) => one.providerName === draft.providerName,
+    );
+    providerOptions.push({
+      value: draft.providerName,
+      label: stored?.title ?? draft.providerName,
+    });
+  }
   const changed = isDraftChanged(saved, draft);
   // A new assistant is not stored until Save, so the bar shows from the start.
   const changeCount = assistant === null ? 1 : changed ? 1 : 0;
@@ -290,14 +316,11 @@ function AssistantForm(props: {
               <SettingsLine>
                 <Select
                   label="Provider"
-                  options={usable.map((provider) => ({
-                    value: provider.providerName,
-                    label: provider.title,
-                  }))}
+                  options={providerOptions}
                   value={draft.providerName ?? undefined}
                   changed={draft.providerName !== saved.providerName}
                   onValueChange={(value) => {
-                    const provider = usable.find(
+                    const provider = providers.find(
                       (one) => one.providerName === value,
                     );
                     if (provider)
@@ -309,7 +332,7 @@ function AssistantForm(props: {
             <SettingsLine>
               <Field
                 label="Model"
-                hint="Left empty, the provider's own choice is used."
+                hint="The model this assistant uses with its provider."
                 value={draft.modelName}
                 changed={draft.modelName !== saved.modelName}
                 onValueChange={(modelName) => change({ modelName })}
@@ -396,6 +419,8 @@ function AssistantForm(props: {
           onDiscard={() => {
             setDraft(saved);
             setProblem("");
+            // A new draft was never stored, so Discard leaves it.
+            if (assistant === null) props.onDiscarded?.();
           }}
           onSave={save}
         />

@@ -146,7 +146,9 @@ export function SpeechPage(props: {
           />
           <TestLine
             onTest={async () => {
-              const heardText = await speechApi.testSpeechToText();
+              const heardText = await speechApi.testSpeechToText(
+                settings.speechToText,
+              );
               setResults((now) => ({ ...now, heardText }));
             }}
             result={
@@ -187,7 +189,14 @@ export function SpeechPage(props: {
           />
           <TestLine
             onTest={async () => {
-              await speechApi.testVoice(settings.voice, TEST_SENTENCE);
+              await speechApi.testVoice(
+                {
+                  textToSpeech: settings.textToSpeech,
+                  voice: settings.voice,
+                  language: settings.language,
+                },
+                TEST_SENTENCE,
+              );
               setResults((now) => ({ ...now, voicePlayed: true }));
             }}
             result={results.voicePlayed ? "Played." : undefined}
@@ -248,7 +257,7 @@ export function SpeechPage(props: {
             >
               {own ? (
                 <Slider
-                  className="w-40"
+                  className="w-48 shrink-0"
                   aria-label={`${device.deviceName} sensitivity`}
                   min={0}
                   max={1}

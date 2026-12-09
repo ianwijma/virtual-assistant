@@ -57,10 +57,13 @@ export interface SpeechApi {
   saveSettings(settings: SpeechSettings): Promise<SpeechSettings>;
   devices(): Promise<DeviceSensitivity[]>;
   saveDevice(device: DeviceSensitivity): Promise<DeviceSensitivity>;
-  /** Listens once and returns what was heard. */
-  testSpeechToText(): Promise<string>;
-  /** Says the text in the voice; resolves when done. */
-  testVoice(voice: string, text: string): Promise<void>;
+  /** Listens once with the chosen provider (saved or not) and returns what was heard. */
+  testSpeechToText(speechToText: string): Promise<string>;
+  /** Says the text with the chosen provider, voice and language (saved or not); resolves when done. */
+  testVoice(
+    voice: { textToSpeech: string; voice: string; language: string },
+    text: string,
+  ): Promise<void>;
   /** Waits for the wake word once; true when it woke. */
   testWakeWord(wakeSensitivity: number): Promise<boolean>;
 }
