@@ -843,6 +843,23 @@ Done when: On a desktop client cut off from a test server, one list edit and one
 
 Design: [a2ui](design/technical/a2ui.md), [lists](design/technical/server/lists.md), [timers](design/technical/server/timers.md), [phone](design/visual/phone.md).
 
+### Timers follow-up
+
+A building thread. Issue 163 holds the details.
+
+- Snooze of a ringing alarm and of a due reminder.
+- A running timer as a "being worked on" item in Notifications.
+- The sync of timers to clients.
+- Settling the other ring notifications of a timer when one is acknowledged.
+
+Owns: to be decided (open question in [timers](design/technical/server/timers.md)).
+
+Needs: Timers and reminders, Shared screens: lists and timers.
+
+Done when: to be decided (open question in [timers](design/technical/server/timers.md)).
+
+Design: [timers](design/technical/server/timers.md).
+
 ### Ollama provider
 
 A building thread.

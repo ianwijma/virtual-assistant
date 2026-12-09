@@ -307,6 +307,10 @@ building.
 
 PostgreSQL clients are not needed.
 
+Migrations are numbered folders. A thread takes the next free number when
+it opens its pull request, and renumbers if another pull request merged
+first.
+
 Our own code, where no crate fits:
 
 - the event log and sync;
@@ -410,11 +414,6 @@ Assumed:
 - Safari and Firefox with a user-installed root behave as Chromium does.
 
 ## Open questions
-
-- Migrations are numbered folders. How does a thread claim a number
-  when several threads add a migration folder at the same time?
-  Suggested answer: a thread takes the next free number when it opens
-  its pull request and renumbers on rebase if another merged first.
 
 - Reading: UniFFI is used for the Kotlin bindings if it works in the
   build. If it does not, the bindings are written by hand over JNI.

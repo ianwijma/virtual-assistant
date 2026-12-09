@@ -250,7 +250,7 @@ impl NotificationService {
     fn new_notification(&self, owner: NotificationOwner, request: &SendRequest) -> NewNotification {
         NewNotification {
             owner,
-            kind: NotificationKind::Notification,
+            kind: request.kind,
             source_name: "assistant".to_owned(),
             title: request.title.clone(),
             body: request.body.clone(),
