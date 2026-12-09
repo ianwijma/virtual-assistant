@@ -1,0 +1,514 @@
+// The features interface is not in the protocol yet. This is its shape and an
+// in-memory fake that stands in for the server: one load and one save for each
+// page. A save resolves after the fake "server" stored it; that is the
+// acknowledgement the save bar waits for.
+//
+// Every list record carries a field that ends in "Key". `countChanges` matches
+// records by it.
+
+// Routing, per person.
+
+/** How a notification arrives. */
+export type RoutingHow = "silently" | "sound" | "spoken";
+
+/** Where a rule sends: the person's own devices, household devices or another person. */
+export type RoutingTarget = {
+  targetKind: "own-devices" | "household-devices" | "person";
+  targetName: string;
+};
+
+/** One rule: what, when, where, how. */
+export type RoutingRule = {
+  ruleKey: string;
+  /** A source such as "Email", or "Everything". */
+  what: string;
+  /** "Always", or the name of a schedule. */
+  when: string;
+  where: RoutingTarget[];
+  how: RoutingHow;
+};
+
+export type PersonRouting = {
+  personName: string;
+  /** The device a notification that matches no rule goes to. */
+  fallbackDeviceName: string;
+  /** Quiet hours, as "HH:MM". */
+  quietFrom: string;
+  quietTo: string;
+  rules: RoutingRule[];
+};
+
+/** A person whose routing an admin can open. */
+export type RoutingPerson = { personEmail: string; personName: string };
+
+// Feedback.
+
+export type FeedbackKind = "bug" | "idea";
+
+export type FeedbackReport = {
+  reportKey: string;
+  kind: FeedbackKind;
+  senderName: string;
+  title: string;
+  /** "2026-12-01". */
+  sentOn: string;
+  /** The person's own words. Read-only for the admin. */
+  words: string;
+  appVersion: string;
+  platform: string;
+  deviceName: string;
+  /** Facts attached to the report that the admin may remove. */
+  attachedFacts: { factKey: string; label: string; value: string }[];
+  logLines: { lineKey: string; text: string }[];
+};
+
+export type FeedbackReports = {
+  reports: FeedbackReport[];
+  /** Without the admin's GitHub token a report cannot be sent. */
+  githubTokenSet: boolean;
+};
+
+// Wallpapers.
+
+export type WallpaperPicture = {
+  pictureKey: string;
+  src: string;
+  name: string;
+};
+
+export type WallpaperGallery = {
+  galleryKey: string;
+  name: string;
+  pictures: WallpaperPicture[];
+  /** The devices that show this gallery. */
+  deviceNames: string[];
+  /** From 1 minute to 1 day (1440). */
+  changeEveryMinutes: number;
+};
+
+export type WallpaperGalleries = {
+  galleries: WallpaperGallery[];
+  /** Every device of the household, to choose from. */
+  householdDeviceNames: string[];
+};
+
+// Backups, the copies made before updates.
+
+export type BackupCopy = {
+  copyKey: string;
+  /** "2026-11-14". */
+  madeOn: string;
+  version: string;
+  sizeMegabytes: number;
+  /** Marked for removal; the save removes it. */
+  removed: boolean;
+};
+
+export type BackupCopies = {
+  copies: BackupCopy[];
+  /** Copies older than this are removed on their own. `null` is off. */
+  autoRemoveAfterDays: number | null;
+};
+
+// Timers and alarms.
+
+export type HouseholdTimer = {
+  timerKey: string;
+  kind: "timer" | "alarm";
+  label: string;
+  personName: string;
+  deviceName: string;
+  /** What it is set for, in words: "07:00 on weekdays", "8 minutes left". */
+  setFor: string;
+  enabled: boolean;
+};
+
+export type HouseholdTimers = { timers: HouseholdTimer[] };
+
+// Lists.
+
+export type HouseholdList = {
+  listKey: string;
+  name: string;
+  entries: { entryKey: string; text: string; done: boolean }[];
+};
+
+export type HouseholdLists = { lists: HouseholdList[] };
+
+// Email.
+
+export type EmailSettings = {
+  /** The household account that sends the sign-in codes. */
+  accountAddress: string;
+  /** How long new emails are kept for household accounts. */
+  keepNewEmailsDays: number;
+};
+
+// Clipboard.
+
+export type ClipboardHistoryLimit = "forever" | "one-month" | "one-year";
+
+export type ClipboardDefaults = {
+  historyLimit: ClipboardHistoryLimit;
+  syncPasswordManagerCopies: boolean;
+  sizeLimitMegabytes: number;
+};
+
+export interface FeaturesInterface {
+  listRoutingPeople(): Promise<RoutingPerson[]>;
+  loadRouting(personEmail: string): Promise<PersonRouting>;
+  saveRouting(
+    personEmail: string,
+    routing: PersonRouting,
+  ): Promise<PersonRouting>;
+  loadFeedback(): Promise<FeedbackReports>;
+  saveFeedback(feedback: FeedbackReports): Promise<FeedbackReports>;
+  loadWallpapers(): Promise<WallpaperGalleries>;
+  saveWallpapers(wallpapers: WallpaperGalleries): Promise<WallpaperGalleries>;
+  loadBackups(): Promise<BackupCopies>;
+  saveBackups(backups: BackupCopies): Promise<BackupCopies>;
+  loadTimers(): Promise<HouseholdTimers>;
+  saveTimers(timers: HouseholdTimers): Promise<HouseholdTimers>;
+  loadLists(): Promise<HouseholdLists>;
+  saveLists(lists: HouseholdLists): Promise<HouseholdLists>;
+  loadEmail(): Promise<EmailSettings>;
+  saveEmail(email: EmailSettings): Promise<EmailSettings>;
+  loadClipboard(): Promise<ClipboardDefaults>;
+  saveClipboard(clipboard: ClipboardDefaults): Promise<ClipboardDefaults>;
+}
+
+/** A small gradient picture as a data address, so no binary file is needed. */
+export function gradientPicture(from: string, to: string): string {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+    `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/>` +
+    '</linearGradient></defs><rect width="400" height="300" fill="url(#g)"/></svg>';
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+const SEED_PEOPLE: RoutingPerson[] = [
+  { personEmail: "ian@home.example", personName: "Ian" },
+  { personEmail: "sanne@home.example", personName: "Sanne" },
+  { personEmail: "daan@home.example", personName: "Daan" },
+];
+
+const SEED_ROUTING: Record<string, PersonRouting> = {
+  "ian@home.example": {
+    personName: "Ian",
+    fallbackDeviceName: "Ian's phone",
+    quietFrom: "22:30",
+    quietTo: "07:00",
+    rules: [
+      {
+        ruleKey: "rule-1",
+        what: "Email",
+        when: "Work hours",
+        where: [
+          {
+            targetKind: "household-devices",
+            targetName: "Home-office desktop",
+          },
+        ],
+        how: "sound",
+      },
+      {
+        ruleKey: "rule-2",
+        what: "Everything",
+        when: "Always",
+        where: [{ targetKind: "own-devices", targetName: "Ian's phone" }],
+        how: "silently",
+      },
+      {
+        ruleKey: "rule-3",
+        what: "Timers",
+        when: "Always",
+        where: [
+          { targetKind: "household-devices", targetName: "Kitchen tablet" },
+          { targetKind: "person", targetName: "Sanne" },
+        ],
+        how: "spoken",
+      },
+    ],
+  },
+  "sanne@home.example": {
+    personName: "Sanne",
+    fallbackDeviceName: "Sanne's phone",
+    quietFrom: "23:00",
+    quietTo: "06:30",
+    rules: [
+      {
+        ruleKey: "rule-1",
+        what: "Everything",
+        when: "Always",
+        where: [{ targetKind: "own-devices", targetName: "Sanne's phone" }],
+        how: "sound",
+      },
+    ],
+  },
+  "daan@home.example": {
+    personName: "Daan",
+    fallbackDeviceName: "Daan's phone",
+    quietFrom: "20:00",
+    quietTo: "07:30",
+    rules: [
+      {
+        ruleKey: "rule-1",
+        what: "Messages",
+        when: "Always",
+        where: [{ targetKind: "own-devices", targetName: "Daan's tablet" }],
+        how: "sound",
+      },
+    ],
+  },
+};
+
+const SEED_FEEDBACK: FeedbackReports = {
+  githubTokenSet: false,
+  reports: [
+    {
+      reportKey: "report-1",
+      kind: "bug",
+      senderName: "Sanne",
+      title: "The kitchen tablet does not wake when I speak",
+      sentOn: "2026-12-01",
+      words:
+        "I say the wake word from the counter and nothing happens. It works from the sofa.",
+      appVersion: "0.8.2",
+      platform: "Android 15",
+      deviceName: "Kitchen tablet",
+      attachedFacts: [
+        { factKey: "fact-1", label: "Microphone", value: "Built-in, 1 of 1" },
+        { factKey: "fact-2", label: "Battery", value: "Charging, 82%" },
+      ],
+      logLines: [
+        { lineKey: "line-1", text: "12:01:04 listen: wake word score 0.31" },
+        { lineKey: "line-2", text: "12:01:09 listen: wake word score 0.28" },
+        { lineKey: "line-3", text: "12:01:15 listen: no wake word" },
+      ],
+    },
+    {
+      reportKey: "report-2",
+      kind: "idea",
+      senderName: "Daan",
+      title: "Let me pick a darker wallpaper at night",
+      sentOn: "2026-11-27",
+      words: "The wallpaper is too bright in my room in the evening.",
+      appVersion: "0.8.1",
+      platform: "Android 14",
+      deviceName: "Daan's tablet",
+      attachedFacts: [{ factKey: "fact-1", label: "Screen", value: "10 inch" }],
+      logLines: [],
+    },
+  ],
+};
+
+const SEED_WALLPAPERS: WallpaperGalleries = {
+  householdDeviceNames: [
+    "Kitchen tablet",
+    "Home-office desktop",
+    "Living-room display",
+  ],
+  galleries: [
+    {
+      galleryKey: "gallery-1",
+      name: "Family trips",
+      deviceNames: ["Kitchen tablet", "Living-room display"],
+      changeEveryMinutes: 5,
+      pictures: [
+        {
+          pictureKey: "picture-1",
+          name: "Beach at dusk",
+          src: gradientPicture("#f6a35c", "#5b3a8c"),
+        },
+        {
+          pictureKey: "picture-2",
+          name: "Mountain lake",
+          src: gradientPicture("#6fb7d6", "#1e4d5c"),
+        },
+        {
+          pictureKey: "picture-3",
+          name: "Pine forest",
+          src: gradientPicture("#8bc48a", "#1f4a2e"),
+        },
+      ],
+    },
+    {
+      galleryKey: "gallery-2",
+      name: "Calm colours",
+      deviceNames: ["Home-office desktop"],
+      changeEveryMinutes: 60,
+      pictures: [
+        {
+          pictureKey: "picture-1",
+          name: "Soft blue",
+          src: gradientPicture("#a8c8f0", "#e8f0fb"),
+        },
+        {
+          pictureKey: "picture-2",
+          name: "Soft green",
+          src: gradientPicture("#b7dcc0", "#eef8f0"),
+        },
+      ],
+    },
+  ],
+};
+
+const SEED_BACKUPS: BackupCopies = {
+  autoRemoveAfterDays: 90,
+  copies: [
+    {
+      copyKey: "copy-1",
+      madeOn: "2026-11-14",
+      version: "0.8.2",
+      sizeMegabytes: 412,
+      removed: false,
+    },
+    {
+      copyKey: "copy-2",
+      madeOn: "2026-10-02",
+      version: "0.8.1",
+      sizeMegabytes: 398,
+      removed: false,
+    },
+    {
+      copyKey: "copy-3",
+      madeOn: "2026-08-19",
+      version: "0.8.0",
+      sizeMegabytes: 371,
+      removed: false,
+    },
+  ],
+};
+
+const SEED_TIMERS: HouseholdTimers = {
+  timers: [
+    {
+      timerKey: "timer-1",
+      kind: "alarm",
+      label: "School run",
+      personName: "Sanne",
+      deviceName: "Ian's phone",
+      setFor: "07:15 on weekdays",
+      enabled: true,
+    },
+    {
+      timerKey: "timer-2",
+      kind: "timer",
+      label: "Pasta",
+      personName: "Ian",
+      deviceName: "Kitchen tablet",
+      setFor: "8 minutes left",
+      enabled: true,
+    },
+    {
+      timerKey: "timer-3",
+      kind: "alarm",
+      label: "Weekend lie-in",
+      personName: "Daan",
+      deviceName: "Daan's tablet",
+      setFor: "09:30 on Saturday",
+      enabled: false,
+    },
+  ],
+};
+
+const SEED_LISTS: HouseholdLists = {
+  lists: [
+    {
+      listKey: "list-1",
+      name: "Groceries",
+      entries: [
+        { entryKey: "entry-1", text: "Oat milk", done: false },
+        { entryKey: "entry-2", text: "Bread", done: false },
+        { entryKey: "entry-3", text: "Tomatoes", done: true },
+      ],
+    },
+    {
+      listKey: "list-2",
+      name: "Holiday packing",
+      entries: [
+        { entryKey: "entry-1", text: "Passports", done: false },
+        { entryKey: "entry-2", text: "Sun cream", done: false },
+      ],
+    },
+  ],
+};
+
+const SEED_EMAIL: EmailSettings = {
+  accountAddress: "home@family.example",
+  keepNewEmailsDays: 7,
+};
+
+const SEED_CLIPBOARD: ClipboardDefaults = {
+  historyLimit: "forever",
+  syncPasswordManagerCopies: false,
+  sizeLimitMegabytes: 50,
+};
+
+/** One stored value: load gives a copy, save stores a copy and gives it back. */
+function makeStore<T>(seed: T, settle: (stored: T) => T = (stored) => stored) {
+  let stored = structuredClone(seed);
+  return {
+    async load(): Promise<T> {
+      return structuredClone(stored);
+    },
+    async save(next: T): Promise<T> {
+      stored = settle(structuredClone(next));
+      return structuredClone(stored);
+    },
+  };
+}
+
+/** An in-memory features interface with a believable household in it. */
+export function createFakeFeaturesInterface(): FeaturesInterface {
+  const routingByEmail = new Map(
+    Object.entries(SEED_ROUTING).map(
+      ([personEmail, routing]) =>
+        [personEmail, structuredClone(routing)] as const,
+    ),
+  );
+  const feedback = makeStore(SEED_FEEDBACK);
+  const wallpapers = makeStore(SEED_WALLPAPERS);
+  // The save removes the copies that were marked.
+  const backups = makeStore(SEED_BACKUPS, (stored) => ({
+    ...stored,
+    copies: stored.copies.filter((copy) => !copy.removed),
+  }));
+  const timers = makeStore(SEED_TIMERS);
+  const lists = makeStore(SEED_LISTS);
+  const email = makeStore(SEED_EMAIL);
+  const clipboard = makeStore(SEED_CLIPBOARD);
+
+  return {
+    async listRoutingPeople() {
+      return structuredClone(SEED_PEOPLE);
+    },
+    async loadRouting(personEmail) {
+      const routing = routingByEmail.get(personEmail);
+      if (!routing) throw new Error(`No routing for ${personEmail}`);
+      return structuredClone(routing);
+    },
+    async saveRouting(personEmail, routing) {
+      if (!routingByEmail.has(personEmail)) {
+        throw new Error(`No routing for ${personEmail}`);
+      }
+      routingByEmail.set(personEmail, structuredClone(routing));
+      return structuredClone(routing);
+    },
+    loadFeedback: feedback.load,
+    saveFeedback: feedback.save,
+    loadWallpapers: wallpapers.load,
+    saveWallpapers: wallpapers.save,
+    loadBackups: backups.load,
+    saveBackups: backups.save,
+    loadTimers: timers.load,
+    saveTimers: timers.save,
+    loadLists: lists.load,
+    saveLists: lists.save,
+    loadEmail: email.load,
+    saveEmail: email.save,
+    loadClipboard: clipboard.load,
+    saveClipboard: clipboard.save,
+  };
+}
