@@ -810,7 +810,7 @@ A building thread.
 
 Owns: `apps/client/src/launcher`.
 
-Needs: S4 Desktop shell, Composed components: tools, Device store, the owner's glass choice from First build task, Timer and list messages, Timers follow-up, Notifications wired in the server, Shared screens in the desktop app.
+Needs: S4 Desktop shell, Composed components: tools, Device store, Device store wired in the client, the owner's glass choice from First build task, Timer and list messages, Timers follow-up, Notifications wired in the server, Shared screens in the desktop app.
 
 Done when: In the app with a test server, the launcher opens on its key, finds an action and runs it from the keyboard; and a timer running on the server shows on top and a notification sent to the person shows in the notification centre.
 
@@ -864,7 +864,7 @@ A building thread.
 
 Owns: `packages/ui/src/a2ui`, `packages/screens/layouts`, `crates/core/src/layouts`.
 
-Needs: S5 Core components, C2 The bridge, Device store, Design: the four cards, Design: lists and timers screens, Timer and list messages, Layout messages, Timers follow-up.
+Needs: S5 Core components, C2 The bridge, Device store, Device store wired in the client, Design: the four cards, Design: lists and timers screens, Timer and list messages, Layout messages, Timers follow-up.
 
 Done when: With a test server, the bundled list and timer layouts draw the lists and timers synced from it; with the server then cut off, they still draw from local data; and a newer layout sent by the server replaces a bundled one.
 
@@ -1049,7 +1049,7 @@ A building thread.
 
 Owns: `packages/screens/src/lists`, `packages/screens/src/timers`.
 
-Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, Timer and list messages, Timers follow-up, Shared screens in the desktop app, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store.
+Needs: A2UI renderer and bundled layouts, Lists, Timers and reminders, Timer and list messages, Timers follow-up, Shared screens in the desktop app, S4 Desktop shell, Composed components: frames and settings, Design: lists and timers screens, Device store, Device store wired in the client.
 
 Done when: On the desktop app with a test server, a list and a timer made on a second device show; a ringing alarm is snoozed and rings again at its time; cut off from the server, one list edit and one timer firing work; after reconnecting there is no duplicate item and no second ring.
 

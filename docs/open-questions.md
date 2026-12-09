@@ -231,36 +231,6 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-27. Reading: `morning_time` keeps its name on the wire, as a third
-    exception next to `volume` and `brightness` to "a setting in one
-    column is saved under its column's name" (decision 1251), since the
-    wire names of the notification settings stay (decision 1249); its
-    column is `morning_minute`. [settings]
-
-28. Under which names are the glance bar kinds and the accent saved on
-    the wire? The design gives no wire name for the glance bar kinds
-    (`device_glance_bar_kinds`), and the accent has one column at
-    household and device level but three for a person.
-    Suggested answer: the glance bar kinds are saved as
-    `glance_bar_kinds`, a list in order; the accent is saved as `accent`
-    at every level, an object with `accent_name`, and for a person also
-    `accent_own_first_colour` and `accent_own_second_colour`.
-    (from 2. Next) [settings]
-
-29. Lists, the Launcher, the A2UI renderer and other parts that keep
-    things in the device store need only Device store
-    (`docs/implementation-packages.md` lines 715, 813, 867 and 1052:
-    Lists, Launcher, A2UI renderer and bundled layouts, Shared screens:
-    lists and timers). Nothing opens that store in the app until
-    "Device store wired in the client". Do they need the wiring part
-    too? Of those four, Launcher, A2UI renderer and bundled layouts,
-    and Shared screens: lists and timers are checked in the running app
-    with a test server; Lists is checked in a test with fake devices.
-    Suggested answer: yes: every part whose "Done when" is checked in
-    the running app and keeps things in the device store also needs
-    "Device store wired in the client"; a part checked only in a test
-    against the store itself needs Device store alone.
-    (from 2. Next) [packages]
 
 ## 1. Now
 

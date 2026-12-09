@@ -221,7 +221,8 @@ merged.
   Device storage ports, a small contract pull request, comes before
   Device store. Device store comes before Lists, Shared screens: lists
   and timers, the A2UI renderer, Launcher and Clipboard. Device store wired in the client comes after
-  Device storage ports and Device store. Settings tables can come at any
+  Device storage ports and Device store, and before Launcher, the A2UI
+  renderer and Shared screens: lists and timers. Settings tables can come at any
   time: it needs only Settings and audit log. Sign-in codes kept comes before Admin pages: people and
   devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).

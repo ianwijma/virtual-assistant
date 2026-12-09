@@ -77,14 +77,17 @@ A setting is kept at one or more of three scopes:
 
 - **A setting in one column is saved under its column's name,** such as
   `density` or `card_large_seconds`. `volume` and `brightness` keep
-  those names. Reading: `morning_time` keeps its name too, since the
-  wire names of the notification settings stay, while its column is
-  `morning_minute`.
+  those names. `morning_time` keeps its name too, as a third exception,
+  since the wire names of the notification settings stay, while its
+  column is `morning_minute`.
 - **A setting in several columns is saved under one name,** as an
   object whose fields are its column names: `accent`, `night_screen`,
   `archive_old_conversations`, `pinned_glance_bar` and
-  `interruption_numbers`.
-- **A list is a list.**
+  `interruption_numbers`. The accent is saved as `accent` at every
+  level, an object with `accent_name`, and for a person also
+  `accent_own_first_colour` and `accent_own_second_colour`.
+- **A list is a list.** The glance bar kinds are saved as
+  `glance_bar_kinds`, a list in order.
 - **An empty value clears the setting** at that scope.
 - **A refused save carries a `reason`.**
 - **Not saved yet:** the four pinned areas, a person's memory time for
@@ -312,15 +315,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: `morning_time` keeps its name on the wire, as an exception
-  to "a setting in one column is saved under its column's name", since
-  the wire names of the notification settings stay; its column is
-  `morning_minute`.
-- Under which names are the glance bar kinds and the accent saved on
-  the wire? The design gives no wire name for the glance bar kinds
-  (`device_glance_bar_kinds`), and the accent has one column at
-  household and device level but three for a person.
-  Suggested answer: the glance bar kinds are saved as
-  `glance_bar_kinds`, a list in order; the accent is saved as `accent`
-  at every level, an object with `accent_name`, and for a person also
-  `accent_own_first_colour` and `accent_own_second_colour`.
+None at the moment.
