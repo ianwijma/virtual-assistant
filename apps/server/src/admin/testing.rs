@@ -45,6 +45,8 @@ pub struct Harness {
     pub as_admin: Actor,
     /// A member, on the connected device.
     pub as_member: Actor,
+    /// The time the admin handler sees.
+    pub clock: Arc<FakeClock>,
     replies: Mutex<UnboundedReceiver<Command>>,
     _dir: tempfile::TempDir,
 }
@@ -53,7 +55,8 @@ impl Harness {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let database = Database::open_in_memory().unwrap();
-        let clock: Arc<dyn Clock> = Arc::new(FakeClock::new(Timestamp(1000)));
+        let fake_clock = Arc::new(FakeClock::new(Timestamp(1000)));
+        let clock: Arc<dyn Clock> = fake_clock.clone();
         let identity = Identity::new(database.clone(), clock.clone());
         let event_log = Arc::new(SqliteEventLog::new(
             database.clone(),
@@ -65,6 +68,7 @@ impl Harness {
         let (commands, replies) = unbounded_channel();
         let connection = registry.register(commands);
         registry.set_device(connection, DeviceId("d1".into()));
+        registry.set_host(connection, "heem.local".into());
         let admin = Admin::new(
             identity.clone(),
             registry,
@@ -100,6 +104,7 @@ impl Harness {
             admin,
             as_admin: actor("ann", Role::Admin),
             as_member: actor("bob", Role::Member),
+            clock: fake_clock,
             replies: Mutex::new(replies),
             _dir: dir,
         }

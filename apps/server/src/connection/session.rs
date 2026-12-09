@@ -8,6 +8,7 @@ use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
+use heem_protocol::admin::SignInLink;
 use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
@@ -43,7 +44,7 @@ use crate::conversation::{OPENROUTER, OPENROUTER_VAULT_SECRET_NAME, TurnOrigin};
 use crate::identity::secrets::new_id;
 use crate::identity::{NewDevice, area_of_kind, normalize_email};
 use crate::mail::{MailAccount, MailSecurity, send_sign_in_code};
-use crate::pairing::codes::VALID_MS;
+use crate::pairing::codes::{EMAILED, VALID_MS};
 use crate::pairing::{LiveConnection, WaitingRequest};
 use crate::settings::SettingWrite;
 use crate::setup::{DefaultAssistantChoice, make_default_assistant};
@@ -369,6 +370,11 @@ impl Session {
             SignInCode::TYPE => {
                 if let Some(Ok(code)) = envelope.decode::<SignInCode>() {
                     self.on_sign_in_code(re, code).await?;
+                }
+            }
+            SignInLink::TYPE => {
+                if let Some(Ok(link)) = envelope.decode::<SignInLink>() {
+                    self.on_sign_in_link(re, link).await?;
                 }
             }
             SignInInvite::TYPE => {
@@ -930,7 +936,8 @@ impl Session {
                 );
                 return Ok(());
             };
-            let Some((code, number)) = self.state.sign_in_codes.issue_numbered(&email) else {
+            let Some((code, number)) = self.state.sign_in_codes.issue_numbered(&email, EMAILED)
+            else {
                 tracing::warn!("a sign-in code could not be made: too many codes are waiting");
                 self.reply(
                     re,
@@ -966,7 +973,7 @@ impl Session {
             .is_some_and(|person| !person.removed);
         if known {
             match self.mail_account() {
-                Some(account) => match self.state.sign_in_codes.issue_numbered(&email) {
+                Some(account) => match self.state.sign_in_codes.issue_numbered(&email, EMAILED) {
                     Some((code, number)) => {
                         let codes = self.state.sign_in_codes.clone();
                         tokio::spawn(async move {
@@ -1055,6 +1062,29 @@ impl Session {
         }
         self.confirmed_email = Some(email);
         self.reply(re, &SignInAccepted {});
+        Ok(())
+    }
+
+    /// Use a one-time link: a valid one is treated like an accepted code for its
+    /// person's address. Anything else is refused as a wrong code.
+    async fn on_sign_in_link(&mut self, re: MessageId, link: SignInLink) -> Result<(), PortError> {
+        self.cancel_waiting();
+        self.confirmed_email = None;
+        self.invite = None;
+        let lock = self.state.write_lock.clone();
+        let _held = lock.lock().await;
+        match self.state.admin.redeem_admin_link(&link.link_token)? {
+            Some(email) => {
+                self.confirmed_email = Some(email);
+                self.reply(re, &SignInAccepted {});
+            }
+            None => self.reply(
+                re,
+                &Refused {
+                    reason: RefusedReason::Wrong,
+                },
+            ),
+        }
         Ok(())
     }
 

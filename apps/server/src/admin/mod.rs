@@ -2,12 +2,16 @@
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
 mod assistants;
+mod codes;
+mod devices;
 mod feedback;
 mod modules;
 mod people;
 pub mod permit;
 pub mod photos;
 mod providers;
+mod quick_link;
+mod rooms;
 mod settings;
 mod setup_speech;
 mod speech;
@@ -139,10 +143,14 @@ impl Admin {
             | "people.set_role"
             | "people.remove"
             | "people.restore" => self.handle_people(actor, envelope),
-            // devices
-            // rooms
-            // signin codes
-            // admin_link
+            "devices.list"
+            | "devices.get"
+            | "devices.rename"
+            | "devices.set_room"
+            | "devices.invite_list" => self.handle_devices(actor, envelope),
+            "rooms.list" => self.handle_rooms(actor, envelope),
+            "signin.code_issue" | "signin.code_for_device" => self.handle_codes(actor, envelope),
+            "admin_link.create" => self.handle_quick_link(actor, envelope),
             _ => Ok(false),
         }
     }

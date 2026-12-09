@@ -49,6 +49,8 @@ pub type ConnectionId = u64;
 
 struct Entry {
     device: Option<DeviceId>,
+    /// The `Host` the connection was opened to, such as `heem.local` or `192.168.1.5:8443`.
+    host: Option<String>,
     commands: UnboundedSender<Command>,
 }
 
@@ -72,10 +74,28 @@ impl Registry {
             id,
             Entry {
                 device: None,
+                host: None,
                 commands,
             },
         );
         id
+    }
+
+    /// Say which host the connection was opened to.
+    pub fn set_host(&self, connection: ConnectionId, host: String) {
+        if let Some(entry) = self.entries.lock().unwrap().get_mut(&connection) {
+            entry.host = Some(host);
+        }
+    }
+
+    /// The host a live connection of this device was opened to.
+    pub fn host_of_device(&self, device: &DeviceId) -> Option<String> {
+        self.entries
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|entry| entry.device.as_ref() == Some(device))
+            .find_map(|entry| entry.host.clone())
     }
 
     /// Say which device a connection is.

@@ -1,0 +1,154 @@
+//! The quick link: a signed-in device makes a one-time link that opens the
+//! admin panel in a browser, signed in as the same person. Only the hash of
+//! the token is stored. The link works once and for two minutes. The browser
+//! sends the token as `signin.link` before it is signed in; the connection
+//! calls [`Admin::redeem_admin_link`] and treats the answer like an accepted
+//! code.
+
+use heem_core::ports::PortError;
+use heem_core::ports::permission::Actor;
+use heem_protocol::Envelope;
+use heem_protocol::admin::{AdminLinkCreated, AdminRefusedReason, CreateAdminLink};
+use heem_protocol::ids::{Credential, Timestamp};
+use rusqlite::{OptionalExtension, params};
+
+use super::Admin;
+use crate::identity::secrets::{hash_credential, new_credential};
+
+/// How long a link works: 2 minutes.
+pub const LINK_VALID_MS: i64 = 2 * 60 * 1000;
+
+impl Admin {
+    pub(super) fn handle_quick_link(
+        &self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let re = envelope.id;
+        if self.decode::<CreateAdminLink>(envelope).is_none() {
+            return Ok(true);
+        }
+        let Some(person) = &actor.person else {
+            self.deny(actor, re, "only a person's device may make a link");
+            return Ok(true);
+        };
+        let Some(host) = self.registry.host_of_device(&actor.device) else {
+            self.refuse(
+                actor,
+                re,
+                AdminRefusedReason::ServiceFailed,
+                Some("the address this device connected to is not known".to_string()),
+            );
+            return Ok(true);
+        };
+        let token = new_credential();
+        let hash = hash_credential(&token);
+        let now = self.clock.now().0;
+        let valid_until = now + LINK_VALID_MS;
+        self.database.with(|c| {
+            c.execute("DELETE FROM admin_links WHERE valid_until < ?1", [now])?;
+            c.execute(
+                "INSERT INTO admin_links
+                     (link_token_hash, person_id, issued_by_device, issued_at, valid_until)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![hash, person.0, actor.device.0, now, valid_until],
+            )
+        })?;
+        self.reply(
+            actor,
+            re,
+            &AdminLinkCreated {
+                url: format!("https://{host}/?admin_link={}", token.0),
+                valid_until: Timestamp(valid_until),
+            },
+        );
+        Ok(true)
+    }
+
+    /// Use a link's token. The link is deleted, so it works once. Gives the
+    /// email address of the person it signs in, or `None` when the token is
+    /// unknown, used, expired, or its person was removed.
+    pub fn redeem_admin_link(&self, token: &str) -> Result<Option<String>, PortError> {
+        let hash = hash_credential(&Credential(token.to_string()));
+        let now = self.clock.now().0;
+        self.database.with(|c| {
+            let tx = c.transaction()?;
+            tx.execute("DELETE FROM admin_links WHERE valid_until < ?1", [now])?;
+            let email: Option<String> = tx
+                .query_row(
+                    "SELECT p.email FROM admin_links l JOIN people p ON p.person_id = l.person_id
+                     WHERE l.link_token_hash = ?1 AND p.removed_at IS NULL",
+                    [&hash],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            tx.execute(
+                "DELETE FROM admin_links WHERE link_token_hash = ?1",
+                [&hash],
+            )?;
+            tx.commit()?;
+            Ok(email)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use heem_core::ports::permission::Role as CoreRole;
+    use heem_protocol::ids::DeviceId;
+    use heem_protocol::people::Role;
+    use heem_protocol::session::Capabilities;
+    use heem_protocol::signin::DeviceKind;
+
+    use super::*;
+    use crate::admin::testing::Harness;
+    use crate::identity::NewDevice;
+
+    #[tokio::test]
+    async fn link_works_once_and_not_after_its_time() {
+        let harness = Harness::new();
+        let identity = &harness.admin.identity;
+        identity.create_first_admin("ann@example.org").unwrap();
+        let bob = identity
+            .invite_person("bob@example.org", Role::Member)
+            .unwrap();
+        identity
+            .register_device(NewDevice {
+                id: DeviceId("d1".into()),
+                kind: DeviceKind::Personal,
+                person: Some(bob.id.clone()),
+                name: "phone".into(),
+                room: None,
+                capabilities: Capabilities::default(),
+            })
+            .unwrap();
+        let member = Actor {
+            device: DeviceId("d1".into()),
+            person: Some(bob.id.clone()),
+            role: Some(CoreRole::Member),
+        };
+
+        harness.send(&member, CreateAdminLink {}).await;
+        let created: AdminLinkCreated = harness.next().decode().unwrap().unwrap();
+        assert_eq!(created.valid_until, Timestamp(1000 + LINK_VALID_MS));
+        let token = created
+            .url
+            .strip_prefix("https://heem.local/?admin_link=")
+            .unwrap()
+            .to_string();
+
+        assert_eq!(
+            harness.admin.redeem_admin_link(&token).unwrap().as_deref(),
+            Some("bob@example.org")
+        );
+        assert_eq!(harness.admin.redeem_admin_link(&token).unwrap(), None);
+
+        // A link past its time is refused.
+        harness.send(&member, CreateAdminLink {}).await;
+        let created: AdminLinkCreated = harness.next().decode().unwrap().unwrap();
+        let token = created.url.rsplit('=').next().unwrap().to_string();
+        harness.clock.advance(LINK_VALID_MS as u64 + 1);
+        assert_eq!(harness.admin.redeem_admin_link(&token).unwrap(), None);
+        assert_eq!(harness.admin.redeem_admin_link("nonsense").unwrap(), None);
+    }
+}
