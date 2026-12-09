@@ -255,7 +255,7 @@ fn stored<T: DeserializeOwned>(
     setting_key: &str,
 ) -> Option<T> {
     match settings.value(owner, setting_key) {
-        Ok(Some((value, _))) => match serde_json::from_value(value) {
+        Ok(Some(value)) => match serde_json::from_value(value) {
             Ok(decoded) => Some(decoded),
             Err(error) => {
                 tracing::warn!("cannot read the setting {setting_key}: {error}");
