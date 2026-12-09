@@ -129,3 +129,8 @@ Status: agreed.
 - **"Notifications" stays the name of the hub** in the desktop launcher,
   and of what the Overview holds. Only the area in the phone and tablet
   app is called Overview.
+
+## Open questions
+
+- Which icon does the Timeline have on the bar and in All? No document
+  names one. The screens package uses ClockCounterClockwise for now.

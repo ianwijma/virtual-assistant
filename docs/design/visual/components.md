@@ -1082,6 +1082,13 @@ dark, built from [components.css](examples/components.css).
 
 ## Open questions
 
+- Which component is the assistant's card on top of the Overview? The
+  phone design and this page show it, but no component is named for it.
+  The screens package draws it with a notification row for now.
+- Which package builds the row menu of a notification on the Overview
+  (see "A person moves a notification by hand with a menu on the row")?
+  No work package places it, and it needs the `notifications.acted`
+  messages to go out. It is not built in the screens package.
 - Who gives the media player its items, and does a video ever have a next
   one?
 - What does the All chip open in the launcher? The launcher head page
