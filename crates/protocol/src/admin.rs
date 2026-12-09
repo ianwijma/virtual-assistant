@@ -1,0 +1,1321 @@
+//! What an admin (or a person, for their own things) does in the admin panel:
+//! assistants, AI providers, speech, modules, the vault, settings, feedback,
+//! people, devices, rooms, sign-in codes and the quick link.
+//!
+//! A refusal for lack of rights is `permission.denied`. Any other failure is
+//! `admin.refused`. A person's photo is not a message: it goes over HTTP.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::audio::AudioFrame;
+use crate::envelope::Message;
+use crate::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use crate::people::Role;
+use crate::session::Capabilities;
+use crate::signin::DeviceKind;
+
+/// A room's id. An opaque string.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
+pub struct RoomId(pub String);
+
+// ---------------------------------------------------------------------------
+// Shared types.
+// ---------------------------------------------------------------------------
+
+/// Whose an assistant is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum AssistantOwner {
+    /// The whole household's.
+    Household,
+    /// One person's.
+    Person {
+        /// The person.
+        person: PersonId,
+    },
+}
+
+/// The devices an assistant is on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum DeviceChoice {
+    /// Every device, also devices that are added later.
+    All,
+    /// Only these devices.
+    Chosen {
+        /// The devices.
+        devices: Vec<DeviceId>,
+    },
+}
+
+/// The modules an assistant has.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum ModuleChoice {
+    /// Every module, also modules that are added later.
+    All,
+    /// Only these modules.
+    Named {
+        /// The names of the modules.
+        module_names: Vec<String>,
+    },
+}
+
+/// One wake phrase of an assistant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct WakePhrase {
+    /// The ways to spell the phrase: the phrase as the household typed it
+    /// first, then its other spellings.
+    pub spellings: Vec<String>,
+}
+
+/// The figure of an assistant and the choice made for each of its options.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct FigureChoice {
+    /// The figure, for example `axolotl`.
+    pub figure_id: String,
+    /// The choice made for each option: option name to choice name.
+    pub choices: BTreeMap<String, String>,
+}
+
+/// What an admin (or the owner) fills in to make or change an assistant.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AssistantDraft {
+    /// The name of the assistant.
+    pub name: String,
+    /// The language it speaks, for example `en`.
+    pub language: String,
+    /// It serves guests.
+    pub serves_guests: bool,
+    /// Whose it is.
+    pub owner: AssistantOwner,
+    /// A person's own assistant also answers the rest of the household.
+    pub shared_with_household: bool,
+    /// The assistant's personality and purpose, part of its instructions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub personality: Option<String>,
+    /// The AI provider, for example `openrouter`.
+    pub provider_name: String,
+    /// The model at that provider.
+    pub model_name: String,
+    /// The modules it has.
+    pub modules: ModuleChoice,
+    /// The phrases that wake it, in order.
+    pub wake_phrases: Vec<WakePhrase>,
+    /// The text-to-speech voice. Absent means the household's default voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub voice_id: Option<String>,
+    /// The figure. Absent means no figure: a sound wave is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub figure: Option<FigureChoice>,
+    /// The devices it is on.
+    pub devices: DeviceChoice,
+}
+
+/// An assistant, as the server keeps it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct AssistantRecord {
+    /// The assistant's id.
+    pub assistant: AssistantId,
+    /// The name of the assistant.
+    pub name: String,
+    /// The language it speaks, for example `en`.
+    pub language: String,
+    /// It serves guests.
+    pub serves_guests: bool,
+    /// Whose it is.
+    pub owner: AssistantOwner,
+    /// A person's own assistant also answers the rest of the household.
+    pub shared_with_household: bool,
+    /// The assistant's personality and purpose, part of its instructions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub personality: Option<String>,
+    /// The AI provider, for example `openrouter`.
+    pub provider_name: String,
+    /// The model at that provider.
+    pub model_name: String,
+    /// The modules it has.
+    pub modules: ModuleChoice,
+    /// The phrases that wake it, in order.
+    pub wake_phrases: Vec<WakePhrase>,
+    /// The text-to-speech voice. Absent means the household's default voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub voice_id: Option<String>,
+    /// The figure. Absent means no figure: a sound wave is shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub figure: Option<FigureChoice>,
+    /// The devices it is on.
+    pub devices: DeviceChoice,
+}
+
+/// Whose settings are read or written.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(rename_all = "snake_case")]
+pub enum SettingOwner {
+    /// The household's.
+    Household,
+    /// One person's.
+    Person {
+        /// The person.
+        person: PersonId,
+    },
+    /// One device's.
+    Device {
+        /// The device.
+        device: DeviceId,
+    },
+}
+
+/// One setting and its value.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SettingValue {
+    /// The key of the setting.
+    pub setting_key: String,
+    /// The value, as JSON.
+    #[ts(type = "unknown")]
+    pub value: serde_json::Value,
+}
+
+/// One device, as the admin panel lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedDevice {
+    /// The id of the device.
+    pub device: DeviceId,
+    /// The name of the device.
+    pub name: String,
+    /// Whether the device is a person's or the household's.
+    pub kind: DeviceKind,
+    /// The person the device belongs to. Absent for a household device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
+    /// The name of the room the device is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room_name: Option<String>,
+    /// When the device was registered.
+    pub registered_at: Timestamp,
+    /// The device was removed and its credential cancelled.
+    pub revoked: bool,
+    /// The device is connected now.
+    pub connected: bool,
+}
+
+/// One person of the household, with everything the admin panel shows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct PersonRecord {
+    /// The id of the person.
+    pub person: PersonId,
+    /// The email address of the person.
+    pub email: String,
+    /// What the person may do.
+    pub role: Role,
+    /// The person is removed.
+    pub removed: bool,
+    /// The person has a photo. Clients fetch it with `GET /people/{person_id}/photo`.
+    pub has_photo: bool,
+    /// The devices of the person.
+    pub devices: Vec<DeviceId>,
+}
+
+/// A device invite, as the admin panel lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedInvite {
+    /// The invite code.
+    pub code: String,
+    /// How many devices may use the invite. Unlimited when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub max_devices: Option<u32>,
+    /// How many devices were added with it.
+    pub devices_added: u32,
+    /// Until when the invite works. Unlimited when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub valid_until: Option<Timestamp>,
+    /// The person who made the invite.
+    pub created_by: PersonId,
+}
+
+/// One room.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedRoom {
+    /// The id of the room.
+    pub room: RoomId,
+    /// The name of the room.
+    pub room_name: String,
+}
+
+/// One module the server knows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedModule {
+    /// The name of the module.
+    pub module_name: String,
+}
+
+/// Where an AI provider stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum ProviderState {
+    /// It needs an API key and the vault has none.
+    NotSetUp,
+    /// A key is stored, or it needs none.
+    Ready,
+    /// The last test failed.
+    Failing,
+}
+
+/// One AI provider the server can run.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedProvider {
+    /// The name of the provider, for example `openrouter`.
+    pub provider_name: String,
+    /// The provider needs an API key.
+    pub needs_key: bool,
+    /// Where the provider stands.
+    pub state: ProviderState,
+}
+
+/// What kind of report a person filed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackKind {
+    /// Something does not work.
+    BugReport,
+    /// Something that could be better.
+    Suggestion,
+}
+
+/// Where a report is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum FeedbackStatus {
+    /// Filed, and not yet sent on by an admin.
+    WaitingForReview,
+    /// The issue is being created now.
+    Sending,
+    /// Sent to GitHub, exactly once.
+    Sent,
+}
+
+/// One feedback report, as the admin panel lists it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub struct ListedReport {
+    /// The key of the report.
+    pub report_key: String,
+    /// What kind of report it is.
+    pub kind: FeedbackKind,
+    /// The title.
+    pub title: String,
+    /// The name shown in the issue.
+    pub filed_by_name: String,
+    /// When it was filed.
+    pub filed_at: Timestamp,
+    /// Where it is in its life.
+    pub status: FeedbackStatus,
+}
+
+// ---------------------------------------------------------------------------
+// Refusal.
+// ---------------------------------------------------------------------------
+
+/// Why an admin message was refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AdminRefusedReason {
+    /// There is no such assistant, person, device, report or secret.
+    NotFound,
+    /// This would leave the household without an admin.
+    LastAdmin,
+    /// This would leave the household without an assistant.
+    LastAssistant,
+    /// An admin may not do this to themselves.
+    NotToYourself,
+    /// A value is not allowed, for example an unknown provider or module.
+    InvalidValue,
+    /// The report is already sent, or is being sent.
+    AlreadySent,
+    /// The report or the repository changed after the preview was looked at.
+    ReportChanged,
+    /// The admin has not stored a GitHub token.
+    NoGitHubToken,
+    /// The issue was not created, or the provider could not be reached.
+    ServiceFailed,
+    /// The link or code is not valid, or is used or expired.
+    LinkNotValid,
+}
+
+/// Server to device: an admin message was refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AdminRefused {
+    /// Why it was refused.
+    pub reason: AdminRefusedReason,
+    /// More about the failure, when there is something to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detail: Option<String>,
+}
+
+impl Message for AdminRefused {
+    const TYPE: &'static str = "admin.refused";
+}
+
+// ---------------------------------------------------------------------------
+// Assistants.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the assistants the sender may see.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListAssistants {}
+
+impl Message for ListAssistants {
+    const TYPE: &'static str = "assistants.list";
+}
+
+/// Server to device: the assistants. Answers `assistants.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AssistantsListed {
+    /// The assistants.
+    pub assistants: Vec<AssistantRecord>,
+}
+
+impl Message for AssistantsListed {
+    const TYPE: &'static str = "assistants.listed";
+}
+
+/// Device to server: one assistant.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GetAssistant {
+    /// The assistant.
+    pub assistant: AssistantId,
+}
+
+impl Message for GetAssistant {
+    const TYPE: &'static str = "assistants.get";
+}
+
+/// Server to device: one assistant. Answers `assistants.get`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AssistantFound {
+    /// The assistant.
+    pub assistant: AssistantRecord,
+}
+
+impl Message for AssistantFound {
+    const TYPE: &'static str = "assistants.record";
+}
+
+/// Device to server: make an assistant.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct CreateAssistant {
+    /// What the assistant is like.
+    pub draft: AssistantDraft,
+}
+
+impl Message for CreateAssistant {
+    const TYPE: &'static str = "assistants.create";
+}
+
+/// Server to device: the assistant was made.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AssistantCreated {
+    /// The new assistant.
+    pub assistant: AssistantRecord,
+}
+
+impl Message for AssistantCreated {
+    const TYPE: &'static str = "assistants.created";
+}
+
+/// Device to server: replace everything an assistant is set to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ChangeAssistant {
+    /// The assistant to change.
+    pub assistant: AssistantId,
+    /// What it is like from now on.
+    pub draft: AssistantDraft,
+}
+
+impl Message for ChangeAssistant {
+    const TYPE: &'static str = "assistants.change";
+}
+
+/// Server to device: the assistant was changed. Answers `assistants.change`
+/// and `assistants.assign`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AssistantChanged {
+    /// The assistant as it is now.
+    pub assistant: AssistantRecord,
+}
+
+impl Message for AssistantChanged {
+    const TYPE: &'static str = "assistants.changed";
+}
+
+/// Device to server: remove an assistant. The last assistant is refused.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemoveAssistant {
+    /// The assistant to remove.
+    pub assistant: AssistantId,
+}
+
+impl Message for RemoveAssistant {
+    const TYPE: &'static str = "assistants.remove";
+}
+
+/// Server to device: the assistant was removed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct AssistantRemoved {}
+
+impl Message for AssistantRemoved {
+    const TYPE: &'static str = "assistants.removed";
+}
+
+/// Device to server: give an assistant to a person or the household, and put
+/// it on devices.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AssignAssistant {
+    /// The assistant.
+    pub assistant: AssistantId,
+    /// Whose it is from now on.
+    pub owner: AssistantOwner,
+    /// The devices it is on from now on.
+    pub devices: DeviceChoice,
+}
+
+impl Message for AssignAssistant {
+    const TYPE: &'static str = "assistants.assign";
+}
+
+// ---------------------------------------------------------------------------
+// AI providers.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the AI providers the server can run.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListProviders {}
+
+impl Message for ListProviders {
+    const TYPE: &'static str = "ai_providers.list";
+}
+
+/// Server to device: the AI providers. Answers `ai_providers.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ProvidersListed {
+    /// The providers.
+    pub providers: Vec<ListedProvider>,
+}
+
+impl Message for ProvidersListed {
+    const TYPE: &'static str = "ai_providers.listed";
+}
+
+/// Device to server: try a model with a one-token chat call.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TestProvider {
+    /// The provider to try.
+    pub provider_name: String,
+    /// The model to try.
+    pub model_name: String,
+}
+
+impl Message for TestProvider {
+    const TYPE: &'static str = "ai_providers.test";
+}
+
+/// Server to device: the result of the test.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ProviderTested {
+    /// The model answered.
+    pub works: bool,
+    /// What went wrong, when it did not work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub detail: Option<String>,
+}
+
+impl Message for ProviderTested {
+    const TYPE: &'static str = "ai_providers.tested";
+}
+
+// ---------------------------------------------------------------------------
+// Speech.
+// ---------------------------------------------------------------------------
+
+/// Device to server: speak a sentence with a voice.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TestVoice {
+    /// The voice.
+    pub voice_id: String,
+    /// The language of the sentence, for example `en`.
+    pub language: String,
+    /// The sentence. A fixed sentence when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sentence: Option<String>,
+}
+
+impl Message for TestVoice {
+    const TYPE: &'static str = "speech.test_voice";
+}
+
+/// Server to device: the sentence, spoken. Answers `speech.test_voice`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct VoiceTested {
+    /// The sound, in order.
+    pub frames: Vec<AudioFrame>,
+}
+
+impl Message for VoiceTested {
+    const TYPE: &'static str = "speech.voice_tested";
+}
+
+/// Device to server: transcribe a short clip the server holds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TestTranscription {
+    /// The speech-to-text provider. The household's choice when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub provider_name: Option<String>,
+    /// The language of the clip, for example `en`.
+    pub language: String,
+}
+
+impl Message for TestTranscription {
+    const TYPE: &'static str = "speech.test_transcription";
+}
+
+/// Server to device: the result of the transcription test.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct TranscriptionTested {
+    /// The provider transcribed the clip.
+    pub works: bool,
+    /// What the provider heard. Empty when it did not work.
+    pub transcript: String,
+}
+
+impl Message for TranscriptionTested {
+    const TYPE: &'static str = "speech.transcription_tested";
+}
+
+/// Device to server: the speech step of the first-run set-up. Answered with
+/// `setup.saved` or `setup.refused`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetupSpeech {
+    /// The speech provider.
+    pub provider: String,
+    /// The language, for example `en`.
+    pub language: String,
+    /// The voice.
+    pub voice: String,
+}
+
+impl Message for SetupSpeech {
+    const TYPE: &'static str = "setup.speech";
+}
+
+// ---------------------------------------------------------------------------
+// Modules.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the modules the server knows.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListModules {}
+
+impl Message for ListModules {
+    const TYPE: &'static str = "modules.list";
+}
+
+/// Server to device: the modules. Answers `modules.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ModulesListed {
+    /// The modules.
+    pub modules: Vec<ListedModule>,
+}
+
+impl Message for ModulesListed {
+    const TYPE: &'static str = "modules.listed";
+}
+
+// ---------------------------------------------------------------------------
+// Vault. No reply carries a secret's value.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the names of the stored secrets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListSecretNames {}
+
+impl Message for ListSecretNames {
+    const TYPE: &'static str = "vault.list_names";
+}
+
+/// Server to device: the names of the stored secrets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SecretNames {
+    /// The names, never the values.
+    pub secret_names: Vec<String>,
+}
+
+impl Message for SecretNames {
+    const TYPE: &'static str = "vault.names";
+}
+
+/// Device to server: store a secret, or replace it.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct SetSecret {
+    /// The name of the secret.
+    pub secret_name: String,
+    /// The value of the secret.
+    pub secret_value: String,
+}
+
+impl std::fmt::Debug for SetSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SetSecret")
+            .field("secret_name", &self.secret_name)
+            .field("secret_value", &"..")
+            .finish()
+    }
+}
+
+impl Message for SetSecret {
+    const TYPE: &'static str = "vault.set";
+}
+
+/// Server to device: the secret is stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct SecretSaved {}
+
+impl Message for SecretSaved {
+    const TYPE: &'static str = "vault.saved";
+}
+
+/// Device to server: remove a secret.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemoveSecret {
+    /// The name of the secret.
+    pub secret_name: String,
+}
+
+impl Message for RemoveSecret {
+    const TYPE: &'static str = "vault.remove";
+}
+
+/// Server to device: the secret is removed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SecretRemoved {
+    /// There was such a secret.
+    pub was_stored: bool,
+}
+
+impl Message for SecretRemoved {
+    const TYPE: &'static str = "vault.removed";
+}
+
+// ---------------------------------------------------------------------------
+// Settings.
+// ---------------------------------------------------------------------------
+
+/// Device to server: read settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReadSettings {
+    /// Whose settings.
+    pub owner: SettingOwner,
+    /// Only these keys. Every setting when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub setting_keys: Option<Vec<String>>,
+}
+
+impl Message for ReadSettings {
+    const TYPE: &'static str = "settings.read";
+}
+
+/// Server to device: the settings. Answers `settings.read`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SettingsValues {
+    /// Whose settings.
+    pub owner: SettingOwner,
+    /// The values.
+    pub values: Vec<SettingValue>,
+}
+
+impl Message for SettingsValues {
+    const TYPE: &'static str = "settings.values";
+}
+
+/// Device to server: write settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct WriteSettings {
+    /// Whose settings.
+    pub owner: SettingOwner,
+    /// The values to write.
+    pub values: Vec<SettingValue>,
+}
+
+impl Message for WriteSettings {
+    const TYPE: &'static str = "settings.write";
+}
+
+/// Server to device: the settings were written. Answers `settings.write`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SettingsWritten {
+    /// The keys the sender may not write. The rest were written.
+    pub denied: Vec<String>,
+}
+
+impl Message for SettingsWritten {
+    const TYPE: &'static str = "settings.written";
+}
+
+// ---------------------------------------------------------------------------
+// Feedback.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the feedback reports.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListReports {}
+
+impl Message for ListReports {
+    const TYPE: &'static str = "feedback.list";
+}
+
+/// Server to device: the reports. Answers `feedback.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportsListed {
+    /// The reports.
+    pub reports: Vec<ListedReport>,
+}
+
+impl Message for ReportsListed {
+    const TYPE: &'static str = "feedback.reports";
+}
+
+/// Device to server: the issue a report would become.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PreviewReport {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for PreviewReport {
+    const TYPE: &'static str = "feedback.preview";
+}
+
+/// Server to device: the issue as it will be created. Answers `feedback.preview`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportPreviewed {
+    /// The repository, as `owner/name`.
+    pub repository: String,
+    /// The issue title.
+    pub title: String,
+    /// The issue text, in Markdown.
+    pub body: String,
+    /// The revision of the report the preview was built from. Sending needs it.
+    pub review_revision: i64,
+}
+
+impl Message for ReportPreviewed {
+    const TYPE: &'static str = "feedback.previewed";
+}
+
+/// Device to server: send a report on as a GitHub issue, under the sender's
+/// own GitHub account. Refused when the report or the repository changed
+/// since the preview.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SendReport {
+    /// The key of the report.
+    pub report_key: String,
+    /// The revision from the preview.
+    pub review_revision: i64,
+    /// The repository from the preview.
+    pub previewed_repository: String,
+}
+
+impl Message for SendReport {
+    const TYPE: &'static str = "feedback.send";
+}
+
+/// Server to device: the issue was created.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct ReportSent {
+    /// The address of the issue.
+    pub issue_url: String,
+}
+
+impl Message for ReportSent {
+    const TYPE: &'static str = "feedback.sent";
+}
+
+/// Device to server: store the sender's GitHub token.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct SetGithubToken {
+    /// The token.
+    pub github_token: String,
+}
+
+impl std::fmt::Debug for SetGithubToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SetGithubToken(..)")
+    }
+}
+
+impl Message for SetGithubToken {
+    const TYPE: &'static str = "feedback.set_token";
+}
+
+/// Server to device: the token is stored.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct GithubTokenSaved {}
+
+impl Message for GithubTokenSaved {
+    const TYPE: &'static str = "feedback.token_saved";
+}
+
+/// Device to server: leave one attachment out of the issue.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemoveReportAttachment {
+    /// The key of the report.
+    pub report_key: String,
+    /// The place of the attachment in the report, from 0.
+    #[ts(type = "number")]
+    pub position: i64,
+}
+
+impl Message for RemoveReportAttachment {
+    const TYPE: &'static str = "feedback.remove_attachment";
+}
+
+/// Device to server: put a removed attachment back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RestoreReportAttachment {
+    /// The key of the report.
+    pub report_key: String,
+    /// The place of the attachment in the report, from 0.
+    #[ts(type = "number")]
+    pub position: i64,
+}
+
+impl Message for RestoreReportAttachment {
+    const TYPE: &'static str = "feedback.restore_attachment";
+}
+
+/// Device to server: leave every log line out of the issue.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemoveReportLogs {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for RemoveReportLogs {
+    const TYPE: &'static str = "feedback.remove_logs";
+}
+
+/// Device to server: put back every log line that was removed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RestoreReportLogs {
+    /// The key of the report.
+    pub report_key: String,
+}
+
+impl Message for RestoreReportLogs {
+    const TYPE: &'static str = "feedback.restore_logs";
+}
+
+/// Server to device: the attachment or the log lines were removed or put
+/// back. Look at the preview again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ReportEdited {}
+
+impl Message for ReportEdited {
+    const TYPE: &'static str = "feedback.edited";
+}
+
+// ---------------------------------------------------------------------------
+// People. The photo goes over HTTP, see `PersonRecord::has_photo`.
+// ---------------------------------------------------------------------------
+
+/// Device to server: one person.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GetPerson {
+    /// The person.
+    pub person: PersonId,
+}
+
+impl Message for GetPerson {
+    const TYPE: &'static str = "people.get";
+}
+
+/// Server to device: one person. Answers `people.get`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PersonFound {
+    /// The person.
+    pub person: PersonRecord,
+}
+
+impl Message for PersonFound {
+    const TYPE: &'static str = "people.record";
+}
+
+/// Device to server: the people who were removed.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListRemovedPeople {}
+
+impl Message for ListRemovedPeople {
+    const TYPE: &'static str = "people.list_removed";
+}
+
+/// Server to device: the removed people. Answers `people.list_removed`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemovedPeopleListed {
+    /// The removed people.
+    pub people: Vec<PersonRecord>,
+}
+
+impl Message for RemovedPeopleListed {
+    const TYPE: &'static str = "people.removed_list";
+}
+
+/// Device to server: change what a person may do. The last admin cannot be
+/// made a member.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetPersonRole {
+    /// The person.
+    pub person: PersonId,
+    /// The new role.
+    pub role: Role,
+}
+
+impl Message for SetPersonRole {
+    const TYPE: &'static str = "people.set_role";
+}
+
+/// Device to server: remove a person and close their connections. Not
+/// yourself, not the last admin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RemovePerson {
+    /// The person.
+    pub person: PersonId,
+}
+
+impl Message for RemovePerson {
+    const TYPE: &'static str = "people.remove";
+}
+
+/// Device to server: bring a removed person back.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RestorePerson {
+    /// The person.
+    pub person: PersonId,
+}
+
+impl Message for RestorePerson {
+    const TYPE: &'static str = "people.restore";
+}
+
+/// Server to device: the person was changed. Answers `people.set_role`,
+/// `people.remove` and `people.restore`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct PersonChanged {
+    /// The person as they are now.
+    pub person: PersonRecord,
+}
+
+impl Message for PersonChanged {
+    const TYPE: &'static str = "people.changed";
+}
+
+// ---------------------------------------------------------------------------
+// Devices.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the devices the sender may see.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListDevices {}
+
+impl Message for ListDevices {
+    const TYPE: &'static str = "devices.list";
+}
+
+/// Server to device: the devices. Answers `devices.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DevicesListed {
+    /// The devices.
+    pub devices: Vec<ListedDevice>,
+}
+
+impl Message for DevicesListed {
+    const TYPE: &'static str = "devices.listed";
+}
+
+/// Device to server: one device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct GetDevice {
+    /// The device.
+    pub device: DeviceId,
+}
+
+impl Message for GetDevice {
+    const TYPE: &'static str = "devices.get";
+}
+
+/// Server to device: one device. Answers `devices.get`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceFound {
+    /// The device.
+    pub device: ListedDevice,
+    /// What the device can do.
+    pub capabilities: Capabilities,
+    /// The assistants on the device.
+    pub assistants: Vec<AssistantId>,
+}
+
+impl Message for DeviceFound {
+    const TYPE: &'static str = "devices.record";
+}
+
+/// Device to server: rename a device. Answered with `devices.done`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RenameDevice {
+    /// The device.
+    pub device: DeviceId,
+    /// The new name.
+    pub name: String,
+}
+
+impl Message for RenameDevice {
+    const TYPE: &'static str = "devices.rename";
+}
+
+/// Device to server: put a device in a room. The room is found by its name,
+/// or made. Answered with `devices.done`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SetDeviceRoom {
+    /// The device.
+    pub device: DeviceId,
+    /// The name of the room. Absent takes the device out of its room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub room_name: Option<String>,
+}
+
+impl Message for SetDeviceRoom {
+    const TYPE: &'static str = "devices.set_room";
+}
+
+/// Device to server: the device invites that are still open.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListDeviceInvites {}
+
+impl Message for ListDeviceInvites {
+    const TYPE: &'static str = "devices.invite_list";
+}
+
+/// Server to device: the device invites. Answers `devices.invite_list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct DeviceInvitesListed {
+    /// The invites.
+    pub invites: Vec<ListedInvite>,
+}
+
+impl Message for DeviceInvitesListed {
+    const TYPE: &'static str = "devices.invites";
+}
+
+// ---------------------------------------------------------------------------
+// Rooms.
+// ---------------------------------------------------------------------------
+
+/// Device to server: the rooms.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct ListRooms {}
+
+impl Message for ListRooms {
+    const TYPE: &'static str = "rooms.list";
+}
+
+/// Server to device: the rooms. Answers `rooms.list`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct RoomsListed {
+    /// The rooms.
+    pub rooms: Vec<ListedRoom>,
+}
+
+impl Message for RoomsListed {
+    const TYPE: &'static str = "rooms.listed";
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in codes and the quick link.
+// ---------------------------------------------------------------------------
+
+/// Device to server: make a sign-in code for a person's email address,
+/// without sending a mail.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct IssueSignInCode {
+    /// The email address of the person.
+    pub email: String,
+}
+
+impl Message for IssueSignInCode {
+    const TYPE: &'static str = "signin.code_issue";
+}
+
+/// Device to server: make a sign-in code for the sender's own person, to sign
+/// in another device.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct IssueSignInCodeForDevice {}
+
+impl Message for IssueSignInCodeForDevice {
+    const TYPE: &'static str = "signin.code_for_device";
+}
+
+/// Server to device: the sign-in code. Answers `signin.code_issue` and
+/// `signin.code_for_device`. The code is entered with `signin.code`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct SignInCodeIssued {
+    /// The code.
+    pub code: String,
+    /// Until when the code works.
+    pub valid_until: Timestamp,
+}
+
+impl Message for SignInCodeIssued {
+    const TYPE: &'static str = "signin.code_issued";
+}
+
+/// Device to server: make a one-time link that opens the admin panel signed in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(type = "Record<string, never>")]
+pub struct CreateAdminLink {}
+
+impl Message for CreateAdminLink {
+    const TYPE: &'static str = "admin_link.create";
+}
+
+/// Server to device: the link.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+pub struct AdminLinkCreated {
+    /// The address of the admin panel with the link's token.
+    pub url: String,
+    /// Until when the link works. It works once.
+    pub valid_until: Timestamp,
+}
+
+impl Message for AdminLinkCreated {
+    const TYPE: &'static str = "admin_link.created";
+}
+
+/// Browser to server, before sign-in: use a one-time link. Answered with
+/// `signin.accepted`; the browser then registers with `signin.register`.
+#[derive(Clone, Serialize, Deserialize, TS)]
+pub struct SignInLink {
+    /// The token from the link.
+    pub link_token: String,
+}
+
+impl std::fmt::Debug for SignInLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SignInLink(..)")
+    }
+}
+
+impl Message for SignInLink {
+    const TYPE: &'static str = "signin.link";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MessageIds;
+    use crate::envelope::Envelope;
+
+    fn draft() -> AssistantDraft {
+        AssistantDraft {
+            name: "Heem".into(),
+            language: "en".into(),
+            serves_guests: true,
+            owner: AssistantOwner::Person {
+                person: PersonId("p1".into()),
+            },
+            shared_with_household: false,
+            personality: None,
+            provider_name: "ollama".into(),
+            model_name: "llama3".into(),
+            modules: ModuleChoice::Named {
+                module_names: vec!["lists".into()],
+            },
+            wake_phrases: vec![WakePhrase {
+                spellings: vec!["hey heem".into(), "hay heem".into()],
+            }],
+            voice_id: None,
+            figure: None,
+            devices: DeviceChoice::Chosen {
+                devices: vec![DeviceId("d1".into())],
+            },
+        }
+    }
+
+    #[test]
+    fn create_assistant_round_trips_with_its_tags() {
+        let message = CreateAssistant { draft: draft() };
+        let envelope = Envelope::new(MessageIds::new().next(), &message).unwrap();
+        let json = envelope.to_json().unwrap();
+        assert!(json.contains(r#""type":"assistants.create""#));
+        assert!(json.contains(r#""owner":{"type":"person","person":"p1"}"#));
+        assert!(json.contains(r#""modules":{"type":"named","module_names":["lists"]}"#));
+        let back = Envelope::from_json(&json).unwrap();
+        assert_eq!(back.decode::<CreateAssistant>().unwrap().unwrap(), message);
+        assert_eq!(CreateAssistant::TYPE, "assistants.create");
+    }
+
+    #[test]
+    fn settings_and_room_messages_round_trip() {
+        let write = WriteSettings {
+            owner: SettingOwner::Device {
+                device: DeviceId("d1".into()),
+            },
+            values: vec![SettingValue {
+                setting_key: "wake_sensitivity".into(),
+                value: serde_json::json!(0.5),
+            }],
+        };
+        let json = serde_json::to_string(&write).unwrap();
+        assert_eq!(
+            json,
+            r#"{"owner":{"type":"device","device":"d1"},"values":[{"setting_key":"wake_sensitivity","value":0.5}]}"#
+        );
+        assert_eq!(serde_json::from_str::<WriteSettings>(&json).unwrap(), write);
+
+        let room: SetDeviceRoom = serde_json::from_str(r#"{"device":"d1"}"#).unwrap();
+        assert_eq!(room.room_name, None);
+        assert_eq!(SetDeviceRoom::TYPE, "devices.set_room");
+    }
+}
