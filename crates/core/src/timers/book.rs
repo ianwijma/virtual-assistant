@@ -202,18 +202,13 @@ impl TimerBook {
 
     /// A ring notification was acknowledged. Stops the timer or alarm it
     /// belongs to and returns its id.
-    /// Only the device the ring was sent to can stop it.
-    pub fn acknowledged(
-        &mut self,
-        notification: &NotificationId,
-        device: &DeviceId,
-    ) -> Option<TimerId> {
+    /// Anyone may stop a household timer; the caller has already checked
+    /// that the notification hub accepted the acknowledge.
+    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<TimerId> {
         let timer_id = self
             .rings
             .iter()
-            .find(|ring| {
-                &ring.notification_id == notification && ring.device.as_ref() == Some(device)
-            })?
+            .find(|ring| &ring.notification_id == notification)?
             .timer_id
             .clone();
         let timer = self.timers.iter_mut().find(|timer| timer.id == timer_id)?;
@@ -289,8 +284,9 @@ mod tests {
         };
         book.rang(&timer.id, vec![ring], Timestamp(60_000), &cal);
         assert!(book.due(Timestamp(120_000)).is_empty());
+        // Any device may stop it, not only the one it rang on.
         assert_eq!(
-            book.acknowledged(&NotificationId("n1".into()), &DeviceId("kitchen".into())),
+            book.acknowledged(&NotificationId("n1".into())),
             Some(timer.id)
         );
         assert_eq!(book.timers[0].state, TimerState::Done);

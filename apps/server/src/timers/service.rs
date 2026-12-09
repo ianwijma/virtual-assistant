@@ -76,9 +76,13 @@ impl TimerService {
         self.book.lock().unwrap().device_disconnected(device);
     }
 
-    /// Watch a message from a device. An acknowledged ring stops its timer.
-    /// Never consumes the message.
-    pub fn handle(&self, actor: &Actor, envelope: &Envelope) {
+    /// Watch a message from a device. An acknowledged ring stops its timer,
+    /// from any device, once the notification hub accepted the acknowledge
+    /// (`hub_accepted`). Never consumes the message.
+    pub fn handle(&self, envelope: &Envelope, hub_accepted: bool) {
+        if !hub_accepted {
+            return;
+        }
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
             return;
         };
@@ -86,10 +90,7 @@ impl TimerService {
             return;
         }
         let mut book = self.book.lock().unwrap();
-        if book
-            .acknowledged(&acted.notification_id, &actor.device)
-            .is_some()
-        {
+        if book.acknowledged(&acted.notification_id).is_some() {
             self.save(&book);
         }
     }

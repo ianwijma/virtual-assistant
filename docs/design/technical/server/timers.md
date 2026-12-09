@@ -30,6 +30,10 @@ Status: draft. Only the outline is decided.
   If nobody was recognised, it goes to the other household devices. A
   device that holds its own copy still rings by itself when only the
   server is unreachable.
+- **"The household devices" are the household devices that are connected
+  when it rings.** The server cannot list devices that are not connected.
+  If none is connected, it goes to the device it was set on, which gets
+  it when it comes back.
 - **A reminder set when nobody was recognised** goes to the household
   devices of the device it was set on.
 - **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set
@@ -73,17 +77,6 @@ Status: draft. Only the outline is decided.
   Which package builds them?
   Suggested answer: a follow-up timers package after the Shared screens:
   lists and timers package.
-- Reading: "the household devices" are the household devices that are
-  connected when it rings. The server cannot list devices that are not
-  connected. If none is connected, it goes to the device it was set on,
-  which gets it when it comes back.
 - Reading: "ignore three" means that "Everywhere" is not added as a
   choice of its own. A person chooses where a timer or an alarm rings, on
   this device or on another, as the design already said.
-- Reading: "an alarm or a timer always rings" also means that quiet hours
-  do not hold it back, neither a person's nor a device's. A reminder
-  waits for quiet hours like any other notification.
-- Reading: a reminder is private to the person who set it, like any
-  personal item: only they see it and can cancel it. A reminder set when
-  nobody was recognised goes to the household devices, so everyone sees it
-  and can cancel it. Timers and alarms stay household things.

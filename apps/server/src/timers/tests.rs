@@ -242,8 +242,17 @@ fn acknowledging_the_ring_stops_the_timer() {
         },
     )
     .unwrap();
-    assert!(s.notifications.handle(&ann_on_kitchen, &envelope));
-    s.timers.handle(&ann_on_kitchen, &envelope);
+    // A refused acknowledge leaves it ringing.
+    s.timers.handle(&envelope, false);
+    assert_eq!(
+        block_on(s.timers.list(&ann_on_kitchen)).unwrap()[0].state,
+        TimerState::Ringing
+    );
+
+    // Anyone may stop a household timer, also from another device.
+    let other_device = actor("hall", false);
+    assert!(s.notifications.handle(&other_device, &envelope));
+    s.timers.handle(&envelope, true);
 
     // Done timers are left out of the list.
     assert!(block_on(s.timers.list(&ann_on_kitchen)).unwrap().is_empty());
