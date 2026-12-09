@@ -101,18 +101,12 @@ drawn on their pages (2 December 2026).
 - **A new conversation starts with the "New conversation" button,** or by
   itself when the person speaks or types after the earlier one is no
   longer remembered.
+- **The hint in the chat bar's field is "Message" and the assistant's
+  name,** for example "Message Juno", on every screen that has the bar.
+- **Picking another assistant from the menu on the name shows that
+  assistant's own conversation.** The screen starts empty after a switch.
 
 ## Open questions
 
 - Where does an archived conversation show, and how long after it is
   archived is it deleted?
-- Two approved pages disagree on the chat bar's hint text: the chat page
-  says "Message Juno", while the chat bar's own page and the assistant,
-  stage and call pages say "Type to Juno…". Which is it?
-  Suggested answer: "Type to Juno…", as on the chat bar component's own
-  page and most pages; the build uses it.
-- When a person picks another assistant from the menu on the name, does
-  the conversation on screen reset? Today the lines stay, because
-  `voice.text` does not say which assistant a line belongs to.
-  Suggested answer: yes, the screen shows the chosen assistant's own
-  conversation and starts empty after a switch.
