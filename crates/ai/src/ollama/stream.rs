@@ -111,20 +111,6 @@ impl ThinkFilter {
     }
 }
 
-#[cfg(test)]
-mod filter_tests {
-    use super::ThinkFilter;
-
-    #[test]
-    fn lone_closing_tag_is_dropped_and_carry_is_flushed() {
-        let mut filter = ThinkFilter::default();
-        let mut shown = filter.push("reasoning</think>Hel");
-        shown.push_str(&filter.push("lo <th"));
-        shown.push_str(&filter.finish());
-        assert_eq!(shown, "Hello <th");
-    }
-}
-
 struct State {
     response: reqwest::Response,
     buffer: Vec<u8>,
@@ -247,4 +233,18 @@ pub(super) fn events(response: reqwest::Response) -> impl futures::Stream<Item =
             }
         }
     })
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::ThinkFilter;
+
+    #[test]
+    fn lone_closing_tag_is_dropped_and_carry_is_flushed() {
+        let mut filter = ThinkFilter::default();
+        let mut shown = filter.push("reasoning</think>Hel");
+        shown.push_str(&filter.push("lo <th"));
+        shown.push_str(&filter.finish());
+        assert_eq!(shown, "Hello <th");
+    }
 }
