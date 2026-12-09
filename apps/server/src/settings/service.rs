@@ -7,7 +7,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::event_log::{Appended, EventLog, NewEvent};
 use heem_core::ports::permission::{Actor, Role};
 use heem_core::settings::{
-    COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner, record_key,
+    COMFORT_KEYS, GLANCE_BAR_LISTS, SETTING_CHANGED, SettingChanged, SettingOwner, definition,
+    record_key,
 };
 use heem_protocol::ids::{ChangeId, DeviceId, LogId, Seq, Version};
 use serde_json::Value;
@@ -81,6 +82,17 @@ pub struct SaveOutcome {
     pub refused: Vec<RefusedSetting>,
     /// The writes the actor may not make.
     pub denied: Vec<ChangeId>,
+    /// The writes whose setting or value does not fit the catalogue.
+    pub invalid: Vec<InvalidSetting>,
+}
+
+/// A write refused because the setting is unknown or the value does not fit it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InvalidSetting {
+    /// The change that was refused.
+    pub change: ChangeId,
+    /// Why, as a short sentence.
+    pub reason: String,
 }
 
 /// An undo that was done.
@@ -194,6 +206,29 @@ impl SettingsService {
                 outcome.denied.push(write.change);
                 continue;
             };
+            let cells = match definition(&write.setting_key) {
+                None => Err(format!("unknown setting {}", write.setting_key)),
+                Some(setting) => setting.cells(write.owner.scope(), &write.value),
+            };
+            let cells = match cells {
+                Ok(cells) => cells,
+                Err(reason) => {
+                    outcome.invalid.push(InvalidSetting {
+                        change: write.change,
+                        reason,
+                    });
+                    continue;
+                }
+            };
+            // Refuse before the append: a delete racing between this check and `put` is the
+            // only gap left, as the event log is a separate port with no shared transaction.
+            if let Some(reason) = self.values.missing_reference(&write.owner, &cells)? {
+                outcome.invalid.push(InvalidSetting {
+                    reason: format!("{}: {reason}", write.setting_key),
+                    change: write.change,
+                });
+                continue;
+            }
             let data = SettingChanged {
                 owner: write.owner.clone(),
                 setting_key: write.setting_key.clone(),
@@ -211,17 +246,9 @@ impl SettingsService {
             };
             match self.event_log.append(&log, event).await? {
                 Appended::Stored(seq) => {
-                    let old = self
-                        .values
-                        .value(&write.owner, &write.setting_key)?
-                        .map(|(value, _)| value);
+                    let old = self.values.value(&write.owner, &write.setting_key)?;
                     let has_earlier = old.is_some();
-                    self.values.put(
-                        &write.owner,
-                        &write.setting_key,
-                        &write.value,
-                        Version(seq.0),
-                    )?;
+                    self.values.put(&write.owner, &write.setting_key, &cells)?;
                     self.audit.record(&SettingChangeEntry {
                         setting_change_id: 0,
                         change: write.change.clone(),
@@ -287,6 +314,17 @@ impl SettingsService {
         if self.audit.is_undone(setting_change_id)? {
             return Err(UndoError::NotUndoable("it was undone already".to_owned()));
         }
+        let cells = match definition(&entry.setting_key) {
+            None => Err(format!("unknown setting {}", entry.setting_key)),
+            Some(setting) => setting.cells(entry.owner.scope(), &earlier),
+        }
+        .map_err(UndoError::NotUndoable)?;
+        if let Some(reason) = self.values.missing_reference(&entry.owner, &cells)? {
+            return Err(UndoError::NotUndoable(format!(
+                "{}: {reason}",
+                entry.setting_key
+            )));
+        }
         let current = self.values.value(&entry.owner, &entry.setting_key)?;
         let change = ChangeId(new_id());
         let data = SettingChanged {
@@ -298,7 +336,8 @@ impl SettingsService {
             change: Some(change.clone()),
             kind: SETTING_CHANGED.to_owned(),
             record_key: Some(record_key(&entry.owner, &entry.setting_key)),
-            based_on: current.as_ref().map(|(_, version)| *version),
+            // No record version check: the undo is never stale.
+            based_on: None,
             by: actor.person.clone(),
             data: serde_json::to_value(&data)
                 .map_err(|error| PortError::other(format!("setting data: {error}")))?,
@@ -309,8 +348,7 @@ impl SettingsService {
                 return Err(PortError::other("the setting changed during the undo").into());
             }
         };
-        self.values
-            .put(&entry.owner, &entry.setting_key, &earlier, Version(seq.0))?;
+        self.values.put(&entry.owner, &entry.setting_key, &cells)?;
         let undo_id = self.audit.record(&SettingChangeEntry {
             setting_change_id: 0,
             change,
@@ -319,7 +357,7 @@ impl SettingsService {
             changed_at: self.clock.now(),
             owner: entry.owner,
             setting_key: entry.setting_key,
-            old_value: current.map(|(value, _)| value),
+            old_value: current,
             new_value: earlier,
             undoable: true,
             not_undoable_reason: None,
