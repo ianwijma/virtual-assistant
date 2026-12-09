@@ -253,7 +253,8 @@ waiting_token?: string, };
 export type WaitingForApproval = { 
 /**
  * The secret the device keeps and sends with `signin.register` when it announces itself
- * again, to take over its own request. A new one comes with every `signin.waiting`.
+ * again, to take over its own request. A device that takes over its request gets the
+ * same token back.
  */
 waiting_token: string, };
 
