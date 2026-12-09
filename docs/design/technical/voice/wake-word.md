@@ -9,9 +9,22 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 
 - **The wake words belong to the assistant.** Each assistant has a list
   of them, such as "Hey Jeff", and the list comes with the assistant to
-  every device. The household chooses the words and types them in;
-  any word can be used. They are stored with the assistant in the
-  database, with its voice and its character.
+  every device. The server sends them in `assistants.assigned`, as
+  `wake_phrases` on each assistant: each phrase with its spellings, the
+  phrase as typed first, then its other spellings. See
+  [protocol](../server/protocol.md). The household chooses the words
+  and types them in; any word can be used. They are stored with the
+  assistant in the database, with its voice and its character. The
+  default assistant starts with one phrase, "Hey" plus its name, such as
+  "Hey Jeff", following the name chosen in set-up
+  ([assistants](assistants.md)). The line in the server's connection
+  code that fills `wake_phrases` from the assistant record belongs to
+  the "Assistant voice and character" pull request, because it needs
+  that package's store; the pull request of the contract sends an empty
+  list. When an assistant's wake phrases change, the server sends
+  `assistants.assigned` again to the connected devices of that
+  assistant. The package that adds the update, Admin backend, builds
+  it.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
 - **People can record themselves saying the wake words.** The

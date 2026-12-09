@@ -425,7 +425,7 @@ A building thread.
 
 - The panel's frame with the core built for the browser.
 - The first-run set-up flow: the welcome, the mail account, the first admin's code, the household, the AI provider and speech.
-- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048).
+- The default household assistant, made when the AI provider pane is saved, with `setup.ai_provider` (decision 1048). It starts with one wake phrase, "Hey" plus its name (decision 1216).
 
 Owns: `apps/web-admin` (its root, `src/frame`, `src/setup`), `apps/server/src/setup`.
 
@@ -895,7 +895,7 @@ A building thread. A small backend package: the running server builds no `Notifi
 - The Notifications module's tools get the service as their sender.
 - The two other services that are built but not hooked up and send through notifications, Approvals (`apps/server/src/approvals/mod.rs`) and Feedback (`apps/server/src/feedback/mod.rs`), built in the running server the same way, with their modules' tools. The unused fakes re-exported by approvals go.
 - Small wiring pull requests for the server's start-up and the connection, which S2 owns. It lands its dispatch lines in its own pull request and rebases on whichever dispatch change landed first (see "Dispatch changes" at the top).
-- The three parts a tool needs before it can wait for an approval (decision 1215), each in a small pull request of its own:
+- The three parts a tool needs before it can wait for an approval (decision 1223), each in a small pull request of its own:
   - The approval check in the tool gateway (`crates/modules/src/gateway`): a tool states that it needs an approval and its kind, and the gateway asks instead of running it.
   - The turn that follows a settled approval, in the conversation (`apps/server/src/conversation`): the answer starts a new turn, which runs the waiting tool when it was approved.
   - The device message that approves or refuses: approve and refuse actions on a notification (`crates/protocol/src/notifications.rs`), read by the server's notifications and approvals.
@@ -910,7 +910,7 @@ Design: [notifications-and-routing](design/technical/server/notifications-and-ro
 
 ### Device form at sign-in
 
-A building thread. A small backend package (decision 1216): the sign-in message does not say the device's form, and the devices table does not keep it, so the notification routing cannot find a person's phone (`phone_of` in `crates/core/src/notifications/directory.rs`).
+A building thread. A small backend package (decision 1224): the sign-in message does not say the device's form, and the devices table does not keep it, so the notification routing cannot find a person's phone (`phone_of` in `crates/core/src/notifications/directory.rs`).
 
 - A form field on the `signin.register` message (`Register` in `crates/protocol/src/signin.rs`): phone, tablet or desktop. The apps say it when they sign in.
 - The server keeps the form with the device, in a table. The thread chooses the shape of that table and the owner reviews it in the pull request, as the kick-off rule on tables says. It has a migration of its own and is read and written by the identity code (`apps/server/src/identity/devices.rs`).
@@ -1137,6 +1137,7 @@ Design: [mobile](design/technical/clients/mobile.md), [phone](design/visual/phon
 A building thread. The backend the admin pages need and no package owns. Checked against the code on 9 December 2026: the connection hands only the people and devices messages to a handler (`apps/server/src/connection/session.rs`), and the protocol has no message for the rest.
 
 - Assistants: create, read, change and delete, with their identity, brain and abilities, and which modules each has; and assigning an assistant to a person or a device (assistants design). Today the protocol only tells a device which assistants it has (`crates/protocol/src/assistants.rs`).
+- Wake phrases: when an assistant's wake phrases change, the server sends `assistants.assigned` again to the connected devices of that assistant (wake word design).
 - AI providers: the list of providers with their state, and a test of one. Today there is only `setup.ai_provider` at first run.
 - Speech: the speech settings (provider, language, voice, the wake word's sensitivity per device), stored through Settings, and a test of each. The first-run set-up's speech step gets its message too (`setup.speech`, stored through the same settings): `crates/protocol/src/setup.rs` has none today.
 - Modules: the list of modules, and turning one on or off.

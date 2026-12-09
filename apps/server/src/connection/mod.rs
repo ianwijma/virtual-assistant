@@ -73,17 +73,10 @@ async fn serve(state: AppState, mut socket: WebSocket) {
     state.connections.remove(connection, |device| {
         state.notifications.device_disconnected(device)
     });
-    // A grant whose write failed, and every grant still queued, is undone.
+    // A grant whose write failed, and every grant still queued, stays approved
+    // in the waiting devices table: the device is granted when it is back.
     session.ended().await;
     commands.close();
-    while let Ok(command) = commands.try_recv() {
-        if let Command::Granted {
-            message, invite, ..
-        } = command
-        {
-            session.undo_grant(&message.device, invite.as_deref()).await;
-        }
-    }
     let _ = send_bounded(&mut socket, Message::Close(None)).await;
 }
 

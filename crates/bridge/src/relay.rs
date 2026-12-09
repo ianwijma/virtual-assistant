@@ -1019,7 +1019,13 @@ mod tests {
                     .await
                     .unwrap();
                 let request = text(server.recv().await);
-                let mut waiting = Envelope::new(MessageId(1), &WaitingForApproval {}).unwrap();
+                let mut waiting = Envelope::new(
+                    MessageId(1),
+                    &WaitingForApproval {
+                        waiting_token: "token".into(),
+                    },
+                )
+                .unwrap();
                 waiting.re = Some(request.id);
                 let granted = Granted {
                     credential: Credential("new".into()),

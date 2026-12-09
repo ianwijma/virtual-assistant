@@ -170,6 +170,7 @@ impl AppState {
             clock.clone(),
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
+        let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         Ok(Self {
             settings,
             notifications,
@@ -182,7 +183,7 @@ impl AppState {
             conversations,
             config: Arc::new(config),
             device_invites: DeviceInvites::new(database.clone(), clock.clone()),
-            sign_in_codes: Arc::new(SignInCodes::new(clock.clone())),
+            sign_in_codes: Arc::new(SignInCodes::new(database.clone(), clock.clone())),
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),
@@ -192,7 +193,7 @@ impl AppState {
             clock,
             identity,
             permissions,
-            waiting_devices: Arc::new(WaitingDevices::new()),
+            waiting_devices,
             connections,
             event_log,
             announcer: Announcer::new(https_addr.port(), server_key_fingerprint),

@@ -262,7 +262,7 @@ row, and never changes the `notifications` table.
 - **The form of a device is a small backend package of its own,**
   "Device form at sign-in": the form field of the sign-in message, the
   form kept with the device, and the phone fallback in the routing
-  (decision 1218).
+  (decision 1226).
 
 ## Open questions
 

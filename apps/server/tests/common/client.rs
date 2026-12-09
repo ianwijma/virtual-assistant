@@ -202,6 +202,7 @@ impl TestClient {
             name: format!("{email} laptop"),
             room: None,
             capabilities: Capabilities::default(),
+            waiting_token: None,
         })
         .await
     }

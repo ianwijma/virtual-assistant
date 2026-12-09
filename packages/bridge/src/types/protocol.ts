@@ -243,9 +243,20 @@ room?: string,
 /**
  * What the device can do.
  */
-capabilities: Capabilities, };
+capabilities: Capabilities, 
+/**
+ * The waiting token of an earlier `signin.waiting`, when a household device announces
+ * itself again.
+ */
+waiting_token?: string, };
 
-export type WaitingForApproval = Record<string, never>;
+export type WaitingForApproval = { 
+/**
+ * The secret the device keeps and sends with `signin.register` when it announces itself
+ * again, to take over its own request. A device that takes over its request gets the
+ * same token back.
+ */
+waiting_token: string, };
 
 export type Granted = { 
 /**
@@ -459,7 +470,18 @@ assistant: AssistantId,
 /**
  * The name of the assistant.
  */
-name: string, };
+name: string, 
+/**
+ * The phrases that wake the assistant, in order.
+ */
+wake_phrases: Array<AssignedWakePhrase>, };
+
+export type AssignedWakePhrase = { 
+/**
+ * The ways to spell the phrase: the phrase as the household typed it
+ * first, then its other spellings.
+ */
+spellings: Array<string>, };
 
 export type AssistantsAssigned = { 
 /**
