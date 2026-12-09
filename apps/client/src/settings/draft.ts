@@ -129,6 +129,21 @@ export function draftAfterSave(
   return kept;
 }
 
+/**
+ * Adds the entries of a save to the ones still unanswered: a new entry
+ * replaces an older one for the same setting, the other older ones stay.
+ */
+export function mergeNotSaved(
+  older: NotSaved[],
+  added: NotSaved[],
+): NotSaved[] {
+  const addedKeys = new Set(added.map((entry) => entry.change.setting_key));
+  return [
+    ...older.filter((entry) => !addedKeys.has(entry.change.setting_key)),
+    ...added,
+  ];
+}
+
 /** The list without the one that names this setting. */
 export function dismissNotSaved(
   notSaved: NotSaved[],

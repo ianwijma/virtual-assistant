@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyOutcome,
   buildChanges,
@@ -7,6 +7,7 @@ import {
   discardDraft,
   dismissNotSaved,
   draftAfterSave,
+  mergeNotSaved,
   type NotSaved,
   type SettingsDraft,
 } from "./draft";
@@ -24,6 +25,8 @@ export function useSettingsDraft(
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [notSaved, setNotSaved] = useState<NotSaved[]>([]);
+  const [saveError, setSaveError] = useState(false);
+  const saveRunning = useRef(false);
 
   useEffect(() => {
     let current = true;
@@ -56,8 +59,12 @@ export function useSettingsDraft(
     setNotSaved([]);
   }, []);
 
-  const save = useCallback(async () => {
+  /** Resolves true when the save went through, false when it failed or was skipped. */
+  const save = useCallback(async (): Promise<boolean> => {
+    if (saveRunning.current) return false;
+    saveRunning.current = true;
     setSaving(true);
+    setSaveError(false);
     try {
       const sent = buildChanges(saved, draft);
       const outcome = await store.save(sent);
@@ -65,8 +72,14 @@ export function useSettingsDraft(
       setSaved(next.saved);
       // A change made while the save was in flight stays in the draft.
       setDraft((latest) => draftAfterSave(sent, latest));
-      setNotSaved(next.notSaved);
+      setNotSaved((before) => mergeNotSaved(before, next.notSaved));
+      return true;
+    } catch {
+      // The draft stays as it was.
+      setSaveError(true);
+      return false;
     } finally {
+      saveRunning.current = false;
       setSaving(false);
     }
   }, [store, saved, draft]);
@@ -84,6 +97,7 @@ export function useSettingsDraft(
     loading,
     saving,
     loadError,
+    saveError,
     notSaved,
     changeCount: changeCount(draft),
     /** For the shell's close event: ask Save, Discard or Stay when true. */
