@@ -59,7 +59,12 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   purpose:" with that text under it; then the heading "What the device
   you are talking through can do:" with one short sentence in plain
   words for each thing the device says it can do, such as "It has a
-  screen.", and no JSON (decision 1257). They are the same at the start
+  screen.", and no JSON (decision 1257). A device that can draw
+  described screens gets "It can draw described screens (A2UI catalog
+  version <version>)." (decision 1259). When the device lists nothing it
+  can do, the heading is left out and one sentence takes its place: "The
+  device you are talking through lists nothing it can do." (decision
+  1258). They are the same at the start
   of every turn, so the provider can cache them. The tools are
   not written into the instructions: they reach the model as its list of
   tools with each request, which the gateway builds for each turn. See
@@ -201,13 +206,4 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-- What do the model's instructions say when the device lists nothing it
-  can do? Decision 1234 gives a heading with a sentence for each thing,
-  and with nothing the heading would stand empty.
-  Suggested answer: the heading is left out and one sentence takes its
-  place: "The device you are talking through lists nothing it can do."
-- What is the sentence in the model's instructions for a device that can
-  draw described screens? The device gives its A2UI catalog version with
-  it.
-  Suggested answer: "It can draw described screens (A2UI catalog version
-  <version>)."
+None at the moment.
