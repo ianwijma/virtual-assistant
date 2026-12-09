@@ -64,10 +64,17 @@ test("an admin adds an assistant, gives it a module, and changes its provider an
   );
   expect(juno?.moduleNames).toEqual(["timers"]);
 
-  // Change its provider and voice, save.
-  await user.click(await screen.findByRole("combobox", { name: /^Provider/ }));
-  await user.click(await screen.findByRole("option", { name: "Claude" }));
-  await user.click(screen.getByRole("combobox", { name: /^Voice/ }));
+  // The new assistant started on Claude (the first provider set up) and the
+  // household voice. Change both, save.
+  expect(juno?.providerName).toBe("claude_code");
+  expect(juno?.voice).toBeNull();
+  const provider = await screen.findByRole("combobox", { name: /^Provider/ });
+  const voice = screen.getByRole("combobox", { name: /^Voice/ });
+  expect(provider.textContent).toContain("Claude");
+  expect(voice.textContent).toContain("Household voice");
+  await user.click(provider);
+  await user.click(await screen.findByRole("option", { name: "OpenRouter" }));
+  await user.click(voice);
   await user.click(await screen.findByRole("option", { name: "Amy" }));
   await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -75,7 +82,7 @@ test("an admin adds an assistant, gives it a module, and changes its provider an
     juno = (await assistantsApi.list()).find(
       (one) => one.assistantName === "Juno",
     );
-    expect(juno?.providerName).toBe("claude_code");
+    expect(juno?.providerName).toBe("openrouter");
   });
   expect(juno?.voice).toBe("amy");
   expect(juno?.moduleNames).toEqual(["timers"]);

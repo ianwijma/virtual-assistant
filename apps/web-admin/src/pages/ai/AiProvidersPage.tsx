@@ -118,6 +118,7 @@ export function AiProvidersPage({
   );
   const [keyDraft, setKeyDraft] = useState("");
   const [working, setWorking] = useState(false);
+  const [problem, setProblem] = useState("");
 
   useEffect(() => {
     let current = true;
@@ -136,22 +137,32 @@ export function AiProvidersPage({
       ),
     );
 
-  const open = (providerName: ProviderName) => {
-    setOpenedName((now) => (now === providerName ? null : providerName));
-    setKeyDraft(providerName === "ollama" ? DEFAULT_OLLAMA_ADDRESS : "");
+  const open = (provider: AiProvider) => {
+    const closing = provider.providerName === openedName;
+    setOpenedName(closing ? null : provider.providerName);
+    setProblem("");
+    // The default address is offered only where none is kept yet.
+    setKeyDraft(
+      !closing && provider.providerName === "ollama" && !provider.setUp
+        ? DEFAULT_OLLAMA_ADDRESS
+        : "",
+    );
   };
 
   const run = async (action: () => Promise<AiProvider>) => {
     setWorking(true);
+    setProblem("");
     try {
       replace(await action());
       setKeyDraft("");
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
     } finally {
       setWorking(false);
     }
   };
 
-  const changeCount = keyDraft.trim() === "" ? 0 : 1;
+  const changeCount = openedName && keyDraft.trim() !== "" ? 1 : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -167,7 +178,7 @@ export function AiProvidersPage({
               <button
                 type="button"
                 aria-expanded={isOpened}
-                onClick={() => open(provider.providerName)}
+                onClick={() => open(provider)}
                 className="flex items-center gap-3 border-0 bg-transparent px-pad py-3 text-left text-text"
               >
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -198,17 +209,18 @@ export function AiProvidersPage({
           );
         })}
       </SettingsGroup>
+      {problem ? <Banner kind="error">{problem}</Banner> : null}
       <SaveBar
         changeCount={changeCount}
         saving={working}
         onDiscard={() => setKeyDraft("")}
         onSave={() => {
           if (!openedName) return;
-          const save =
+          run(() =>
             openedName === "ollama"
-              ? aiProvidersApi.saveAddress
-              : aiProvidersApi.saveKey;
-          run(() => save(openedName, keyDraft));
+              ? aiProvidersApi.saveAddress(openedName, keyDraft)
+              : aiProvidersApi.saveKey(openedName, keyDraft),
+          );
         }}
       />
     </div>
