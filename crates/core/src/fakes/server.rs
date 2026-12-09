@@ -323,6 +323,7 @@ impl FakeServer {
                     change: change.change,
                     current: serde_json::Value::Null,
                     version: Version(0),
+                    reason: None,
                 });
                 continue;
             }
@@ -506,6 +507,7 @@ fn accept_or_refuse(result: &mut PushResult, change: ChangeId, appended: Appende
             change,
             current: current.unwrap_or(serde_json::Value::Null),
             version,
+            reason: None,
         }),
     }
 }
