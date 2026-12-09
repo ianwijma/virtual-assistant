@@ -37,6 +37,7 @@ fn list_tool_spec() -> ToolSpec {
         }),
         risk: Risk::Change,
         approval: None,
+        touches_admin_matters: false,
     }
 }
 

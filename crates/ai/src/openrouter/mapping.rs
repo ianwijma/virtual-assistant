@@ -220,6 +220,7 @@ mod tests {
                 parameters: serde_json::json!({"type": "object"}),
                 risk: Risk::Read,
                 approval: None,
+                touches_admin_matters: false,
             }],
         };
         let built = build_chat_request(&request).unwrap();

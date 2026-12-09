@@ -115,6 +115,7 @@ fn a_tool_name_with_a_double_underscore_is_refused() {
             parameters: json!({}),
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         },
         Ok(json!({})),
     ));
@@ -131,6 +132,7 @@ fn a_denied_permission_stops_the_tool() {
             parameters: json!({}),
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         },
         Ok(json!({})),
     ));
@@ -161,6 +163,7 @@ fn a_tool_that_needs_an_approval_waits_for_it() {
             parameters: json!({}),
             risk: Risk::Change,
             approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: true,
         },
         Ok(json!({})),
     ));
@@ -175,7 +178,8 @@ fn a_tool_that_needs_an_approval_waits_for_it() {
     assert_eq!(
         outcome,
         ToolOutcome::NeedsApproval {
-            kind: ApprovalKind::Personal
+            kind: ApprovalKind::Personal,
+            touches_admin_matters: true
         }
     );
     assert_eq!(outcome.for_model(), json!({ "approval": "asked" }));

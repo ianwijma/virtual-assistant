@@ -95,6 +95,7 @@ impl Tool for SetTool {
             parameters,
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         }
     }
 
@@ -162,6 +163,7 @@ impl Tool for ListTool {
             parameters: json!({ "type": "object", "properties": {} }),
             risk: Risk::Read,
             approval: None,
+            touches_admin_matters: false,
         }
     }
 
@@ -193,6 +195,7 @@ impl Tool for CancelTool {
             }),
             risk: Risk::Change,
             approval: None,
+            touches_admin_matters: false,
         }
     }
 
