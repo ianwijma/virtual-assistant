@@ -82,7 +82,6 @@ CREATE TABLE device_settings (
     card_large_seconds INTEGER CHECK (card_large_seconds >= 0),
     idle_figure_changes INTEGER CHECK (idle_figure_changes IN (0, 1)),
     conversation_close_seconds INTEGER CHECK (conversation_close_seconds >= 0),
-    conversation_memory_seconds INTEGER CHECK (conversation_memory_seconds BETWEEN 0 AND 3600),
     -- Guests and notifications.
     guests_allowed INTEGER CHECK (guests_allowed IN (0, 1)),
     notification_main_action TEXT CHECK (notification_main_action IN ('open', 'acknowledge')),
@@ -118,14 +117,6 @@ CREATE TABLE device_pinned_areas (
     pinned_kind TEXT NOT NULL CHECK (pinned_kind IN ('area', 'list', 'module_screen')),
     pinned_key TEXT NOT NULL,
     PRIMARY KEY (device_id, pin_position)
-);
-
--- How long a conversation is remembered, for one person on one device.
-CREATE TABLE person_device_conversation_memory (
-    person_id TEXT NOT NULL REFERENCES people (person_id) ON DELETE CASCADE,
-    device_id TEXT NOT NULL REFERENCES devices (device_id) ON DELETE CASCADE,
-    conversation_memory_seconds INTEGER NOT NULL CHECK (conversation_memory_seconds BETWEEN 0 AND 3600),
-    PRIMARY KEY (person_id, device_id)
 );
 
 -- How long history is kept, per kind, for the household. Empty kept_days is forever.

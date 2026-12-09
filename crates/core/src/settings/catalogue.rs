@@ -117,6 +117,7 @@ const HOUSEHOLD_PERSON_DEVICE: &[SettingScope] = &[
     SettingScope::Person,
     SettingScope::Device,
 ];
+const HOUSEHOLD_PERSON: &[SettingScope] = &[SettingScope::Household, SettingScope::Person];
 const PERSON_DEVICE: &[SettingScope] = &[SettingScope::Person, SettingScope::Device];
 
 const BUILT_IN_ACCENTS: &[&str] = &[
@@ -262,7 +263,7 @@ pub const SETTINGS: &[SettingDefinition] = &[
     ),
     single!(
         "conversation_memory_seconds",
-        HOUSEHOLD_PERSON_DEVICE,
+        HOUSEHOLD_PERSON,
         "conversation_memory_seconds",
         ColumnType::Integer {
             min: 0,

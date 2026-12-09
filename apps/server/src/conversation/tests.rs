@@ -807,10 +807,16 @@ async fn the_persons_value_beats_the_households_and_a_guest_gets_the_households(
     let person = PersonId("person-1".to_string());
     setup.set(SettingOwner::Person(person.clone()), json!(60));
     setup.set(SettingOwner::Household, json!(600));
-    // A device value is never used.
-    setup.set(
-        SettingOwner::Device(DeviceId("device-1".to_string())),
-        json!(1800),
+    // A device has no value for it: saving one is refused.
+    assert!(
+        setup
+            .settings
+            .put_value(
+                &SettingOwner::Device(DeviceId("device-1".to_string())),
+                CONVERSATION_MEMORY_SECONDS,
+                &json!(1800),
+            )
+            .is_err()
     );
     assert_eq!(
         setup.conversations.memory_for(Some(&person)).unwrap(),
