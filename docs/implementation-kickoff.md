@@ -422,6 +422,15 @@ pairing. Part of stage 4.
 Using $delegate, finish only the work package "Settings and audit log" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Settings tables
+
+Start when: these are merged: Settings and audit log. Run from the
+Device store thread, in a pull request of its own. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Settings tables" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Notifications and routing
 
 Start when: these are merged: S1 Storage and sync, S2 Server, identity and
@@ -543,13 +552,31 @@ Start when: these are merged: Voice loop. Part of stage 4.
 Using $delegate, finish only the work package "Request timelines kept" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Device storage ports
+
+Start when: these are merged: C1 Protocol and core interfaces, S1
+Storage and sync. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Device storage ports" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Device store
 
-Start when: these are merged: S1 Storage and sync, S4 Desktop shell. Part
-of stage 4.
+Start when: these are merged: S1 Storage and sync, S4 Desktop shell,
+Device storage ports. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Device store" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Device store wired in the client
+
+Start when: these are merged: Device store, S4 Desktop shell. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Device store wired in the client" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### M1 The joined path
@@ -978,8 +1005,8 @@ Using $delegate, finish only the work package "Lists" in docs/implementation-pac
 ### Launcher
 
 Start when: these are merged: S4 Desktop shell, Composed components:
-tools, Device store, Timer and list messages, Timers follow-up,
-Notifications wired in the server, Shared screens in the desktop app;
+tools, Device store, Device store wired in the client, Timer and list
+messages, Timers follow-up, Notifications wired in the server, Shared screens in the desktop app;
 and the owner's glass choice from First build task is recorded. Part of
 stage 4.
 
@@ -990,8 +1017,9 @@ Using $delegate, finish only the work package "Launcher" in docs/implementation-
 ### A2UI renderer and bundled layouts
 
 Start when: these are merged: S5 Core components, C2 The bridge, Device
-store, Design: the four cards, Design: lists and timers screens, Timer
-and list messages, Layout messages, Timers follow-up. Part of stage 4.
+store, Device store wired in the client, Design: the four cards, Design:
+lists and timers screens, Timer and list messages, Layout messages,
+Timers follow-up. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "A2UI renderer and bundled layouts" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
@@ -1052,7 +1080,8 @@ Using $delegate, finish only the work package "M2 The joined screens" in docs/im
 Start when: these are merged: A2UI renderer and bundled layouts, Lists,
 Timers and reminders, Timer and list messages, Timers follow-up, Shared
 screens in the desktop app, S4 Desktop shell, Composed components: frames and settings,
-Design: lists and timers screens, Device store. Part of stage 4.
+Design: lists and timers screens, Device store, Device store wired in the
+client. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Shared screens: lists and timers" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.

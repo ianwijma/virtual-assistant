@@ -23,7 +23,7 @@ use heem_protocol::notifications::{
 use heem_protocol::people::Role;
 use heem_protocol::session::Capabilities;
 use heem_protocol::signin::{DeviceKind, Granted, Register, WaitingForApproval};
-use heem_protocol::voice::{Speaker, Typed, VoiceText};
+use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
 use heem_server::approvals::SqliteApprovalStore;
 use heem_server::assistants::{Assistant, NewAssistant};
@@ -391,6 +391,14 @@ async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped
         })
         .await;
     admin.expect::<NotificationDelivered>().await;
+    // The asking turn is over (the device is idle again), so it writes nothing
+    // more to the conversation while the test changes it.
+    loop {
+        let (state, _) = admin.expect::<VoiceState>().await;
+        if state.state == DeviceState::Idle {
+            break;
+        }
+    }
 
     // The conversation is still remembered: nothing changes.
     heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
@@ -481,23 +489,6 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
     let mut second = TestClient::connect(&server).await;
     second.hello(None).await;
     let second_granted = second.sign_in_personal(&sink, "admin2@example.org").await;
-    // The server does not know which device is a phone: route each admin's
-    // notifications to their own device.
-    let rules = [&first_granted, &second_granted]
-        .into_iter()
-        .enumerate()
-        .map(|(index, granted)| RoutingRule {
-            rule_id: format!("to-admin-{index}"),
-            owner: NotificationOwner::Person {
-                person: granted.person.clone().unwrap(),
-            },
-            what: RuleWhat::Everything,
-            when: RuleWhen::Always,
-            targets: vec![RuleTarget::Device(granted.device.clone())],
-            arrival: Arrival::Sound,
-        })
-        .collect();
-    put_rules(&server, rules);
     let mut member = TestClient::connect(&server).await;
     member.hello(None).await;
     member.sign_in_personal(&sink, "member@example.org").await;
@@ -518,7 +509,30 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
             device: waiting.devices[0].device.clone(),
         })
         .await;
-    kitchen.expect::<Granted>().await;
+    let kitchen_granted = kitchen.expect::<Granted>().await.0;
+
+    // The server does not know which device is a phone: route each admin's
+    // notifications to their own device. The rules also name the kitchen
+    // tablet, so it would be asked too if the server did not keep an admin
+    // approval off household devices.
+    let rules = [&first_granted, &second_granted]
+        .into_iter()
+        .enumerate()
+        .map(|(index, granted)| RoutingRule {
+            rule_id: format!("to-admin-{index}"),
+            owner: NotificationOwner::Person {
+                person: granted.person.clone().unwrap(),
+            },
+            what: RuleWhat::Everything,
+            when: RuleWhen::Always,
+            targets: vec![
+                RuleTarget::Device(granted.device.clone()),
+                RuleTarget::Device(kitchen_granted.device.clone()),
+            ],
+            arrival: Arrival::Sound,
+        })
+        .collect();
+    put_rules(&server, rules);
 
     member
         .send(&Typed {
