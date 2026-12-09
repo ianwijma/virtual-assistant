@@ -29,19 +29,16 @@ const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
 /// Time passes for the summoner this often.
 const SUMMONING_TICK: Duration = Duration::from_millis(50);
 
-/// A summoner that writes its decisions to the summoning log and its false
-/// wakes to the in-memory log.
-pub fn build_summoner(
-    clock: Arc<dyn Clock>,
-    log: Arc<SqliteSummoningLog>,
-    false_wakes: Arc<FalseWakeLog>,
-) -> Summoner {
+/// A summoner that writes its decisions to the summoning log. The false wake
+/// count is answered from that table (`false_wake_count_since`). The summoner
+/// still needs a `FalseWakeLog` to record into; nothing reads this one.
+pub fn build_summoner(clock: Arc<dyn Clock>, log: Arc<SqliteSummoningLog>) -> Summoner {
     Summoner::new(
         SummoningSettings::new(WINDING_DOWN_BEFORE_MS),
         clock,
         log,
         Box::new(HeardBest),
-        false_wakes,
+        Arc::new(FalseWakeLog::default()),
     )
 }
 

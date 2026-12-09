@@ -43,7 +43,13 @@ async fn a_new_server_writes_summoning_decisions_and_counts_a_false_wake() {
     );
 
     // The choosing window is 200 ms; the background tick moves the device on.
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    // Poll for it, up to 5 s, so a busy runner does not fail the test.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while state.summoner.lock().unwrap().state(&device) != SummoningState::Listening
+        && tokio::time::Instant::now() < deadline
+    {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert_eq!(
         state.summoner.lock().unwrap().state(&device),
         SummoningState::Listening

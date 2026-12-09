@@ -11,7 +11,7 @@ use heem_core::ports::permission::PermissionCheck;
 use heem_modules::feedback::feedback_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
-use heem_voice::wake::{FalseWakeLog, WakeSensitivity};
+use heem_voice::wake::WakeSensitivity;
 
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -102,8 +102,6 @@ pub struct AppState {
     pub wrong_match_log: Arc<DatabaseWrongMatchLog>,
     /// The summoning decisions, in the `summoning_decisions` table.
     pub summoning_log: Arc<SqliteSummoningLog>,
-    /// The false wakes since the server started, in memory. The stored count is the summoning log query.
-    pub false_wakes: Arc<FalseWakeLog>,
     /// Decides whether and where an assistant answers. Time passes for it every 50 ms.
     pub summoner: Arc<Mutex<Summoner>>,
     /// How easily each device wakes. Read from the settings at start and every minute.
@@ -188,17 +186,14 @@ impl AppState {
         ));
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
         let summoning_log = Arc::new(SqliteSummoningLog::new(database.clone()));
-        let false_wakes = Arc::new(FalseWakeLog::default());
         let summoner = Arc::new(Mutex::new(build_summoner(
             clock.clone(),
             summoning_log.clone(),
-            false_wakes.clone(),
         )));
         Ok(Self {
             voice_store: Arc::new(DatabaseVoiceStore::new(database.clone())),
             wrong_match_log: Arc::new(DatabaseWrongMatchLog::new(database.clone(), clock.clone())),
             summoning_log,
-            false_wakes,
             summoner,
             wake_sensitivity: Arc::new(RwLock::new(default_wake_sensitivity())),
             settings,
