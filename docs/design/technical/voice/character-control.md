@@ -358,8 +358,16 @@ timings for every voice.
 - **A typed reply,** shown and not spoken, fires each tag when its place
   in the text is shown, and "keep listening" and "end" when the message
   is complete.
+- **An expression from a tag at the end** has no reply left to hold
+  through. When its tag sets no `hold` time, it shows for 1.5 seconds and
+  then returns to neutral over the slow time (420 ms). A tag's own `hold`
+  wins.
 - **When the person interrupts,** the tags of clauses not yet played are
-  dropped, as the clauses themselves are.
+  dropped, as the clauses themselves are. Saying "stop" counts as
+  interrupting: the tags not yet played are dropped, the character tags
+  after the answer among them. The device knows it from its own stopped
+  playback. "Keep listening" and "end" are not character tags and are not
+  affected.
 - **A clause that gets no sound,** such as when the voice fails for it,
   is treated like a clause that is never played: its character tags and
   pauses are dropped. "Keep listening" and "end" still take effect after the answer.
