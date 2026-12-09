@@ -288,16 +288,19 @@ the owner.
 
 36. Which steps does the wallpaper change interval have, and when does
     removing a picture from the gallery take effect? Built: 1, 5 (the
-    default), 15 and 30 minutes, 1, 6 and 12 hours, and 1 day; removing a
-    picture waits for Save.
-    Suggested answer: approve these steps and the wait for Save.
+    default), 15 and 30 minutes, 1, 6 and 12 hours, and 1 day. Removing a
+    picture is a change saved with the save bar; removing the whole
+    gallery is a dangerous action and acts at once.
+    Suggested answer: approve these steps, and removing a picture with the
+    save bar.
     (from Admin pages: features) [visual admin panel], [wallpapers]
 
 37. Which choices does the backup auto-removal have, and when does removing
     a copy take effect? Built: 30, 90 (the default), 180 or 365 days, or
-    Off; removing a copy waits for Save. This sets out the choices that
-    reading 4 leaves open.
-    Suggested answer: approve these choices and the wait for Save.
+    Off. Removing a copy is a dangerous action: it acts at once, after the
+    word is typed, and never goes through the save bar. This sets out the
+    choices that reading 4 leaves open.
+    Suggested answer: approve these choices.
     (from Admin pages: features) [visual admin panel], [server]
 
 38. How does the admin frame lay out a features page? Built on this
