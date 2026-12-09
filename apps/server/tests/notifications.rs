@@ -6,17 +6,20 @@ mod common;
 use std::sync::Arc;
 
 use common::client::TestClient;
-use common::{SmtpSink, start_server};
-use heem_core::fakes::ScriptedAiProvider;
+use common::{SmtpSink, start_server, start_server_with_tools};
+use heem_core::approvals::ApprovalKind;
+use heem_core::fakes::{FakeTool, ScriptedAiProvider};
 use heem_core::notifications::{RoutingRule, RuleTarget, RuleWhat, RuleWhen};
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_core::ports::permission::Risk;
+use heem_core::ports::tool::ToolSpec;
 use heem_protocol::notifications::{
-    Arrival, NotificationActed, NotificationAction, NotificationDelivered, NotificationOwner,
-    NotificationRemoved,
+    Arrival, NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
+    NotificationOwner, NotificationRemoved,
 };
 use heem_protocol::people::Role;
 use heem_protocol::signin::Granted;
-use heem_protocol::voice::Typed;
+use heem_protocol::voice::{Speaker, Typed, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
 use serde_json::{Value, json};
@@ -132,6 +135,82 @@ async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_ba
         .await;
     let (removed, _) = setup.admin.expect::<NotificationRemoved>().await;
     assert_eq!(removed.notification_id, notification_id);
+}
+
+#[tokio::test]
+async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.water_plants".to_string(),
+            module: "test".to_string(),
+            description: "Water the plants.".to_string(),
+            parameters: json!({}),
+            risk: Risk::Change,
+            approval: Some(ApprovalKind::Personal),
+        },
+        Ok(json!({ "watered": true })),
+    ));
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let text = |words: &str, stop| vec![AiEvent::Text(words.to_string()), AiEvent::Done { stop }];
+    server.state.conversations.providers().insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![
+            vec![
+                AiEvent::ToolCall(ToolCall {
+                    id: "call-1".to_string(),
+                    name: "test.water_plants".to_string(),
+                    args: json!({}),
+                }),
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            text("I have asked.", StopReason::Finished),
+            text("Watered.", StopReason::Finished),
+        ])),
+    );
+
+    admin
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Water the plants".to_string(),
+        })
+        .await;
+    // No routing rule is needed: an approval asked in a conversation goes to
+    // the device the person is talking to.
+    let (delivered, _) = admin.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.kind, NotificationKind::Approval);
+    assert!(delivered.notification.needs_answer);
+    assert!(tool.calls().is_empty());
+
+    admin
+        .send(&NotificationActed {
+            notification_id: delivered.notification.notification_id,
+            action: NotificationAction::Approve,
+        })
+        .await;
+    loop {
+        let (line, _) = admin.expect::<VoiceText>().await;
+        if line.from == Speaker::Assistant && line.append.contains("Watered.") {
+            break;
+        }
+    }
+    assert_eq!(tool.calls().len(), 1);
 }
 
 #[tokio::test]

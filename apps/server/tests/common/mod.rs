@@ -9,6 +9,7 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use heem_core::ports::tool::Tool;
 use heem_server::{RunningServer, ServerConfig, start};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
@@ -17,10 +18,19 @@ use tokio::net::{TcpListener, TcpStream};
 
 /// Start a server on a folder with free ports and without the mDNS announcement.
 pub async fn start_server(data_dir: &Path) -> RunningServer {
+    start_server_with_tools(data_dir, Vec::new()).await
+}
+
+/// Like [`start_server`], with tools added besides the modules' tools.
+pub async fn start_server_with_tools(
+    data_dir: &Path,
+    extra_tools: Vec<Arc<dyn Tool>>,
+) -> RunningServer {
     let mut config = ServerConfig::new(data_dir);
     config.https_port = 0;
     config.http_port = 0;
     config.announce_on_mdns = false;
+    config.extra_tools = extra_tools;
     start(config).await.expect("the server starts")
 }
 
