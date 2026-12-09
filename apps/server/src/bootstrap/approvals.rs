@@ -214,11 +214,16 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
         state.identity.person_by_id(&person),
         Ok(Some(found)) if !found.removed
     );
+    // Only an assistant that is known to be gone closes the step.
+    let assistant_here = !matches!(
+        state.assistants.get(&settled.request.asked_by_assistant),
+        Ok(None)
+    );
     let (actor, known) = match (
         state.identity.actor(&device, Some(&person)),
         state.identity.device_by_id(&device),
     ) {
-        (Ok(actor), Ok(Some(known))) if person_here => (actor, known),
+        (Ok(actor), Ok(Some(known))) if person_here && assistant_here => (actor, known),
         // An error reading identity is not a reason to close the step.
         (Err(_), _) | (_, Err(_)) => {
             tracing::warn!(
@@ -264,7 +269,7 @@ fn close_unrunnable(state: &AppState, settled: &SettledApproval, person_here: bo
         settled.request.for_person.clone(),
         "An approved action did not happen",
         &format!(
-            "You approved {}, but it could not run: the device is gone.",
+            "You approved {}, but it could not run any more.",
             call.tool_name
         ),
     );

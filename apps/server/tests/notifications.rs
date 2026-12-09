@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server, start_server_with_tools};
-use heem_core::approvals::ApprovalKind;
+use heem_core::approvals::{Answerer, ApprovalAnswer, ApprovalKind};
 use heem_core::fakes::{FakeTool, ScriptedAiProvider};
 use heem_core::notifications::{RoutingRule, RuleTarget, RuleWhat, RuleWhen};
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
@@ -222,6 +222,132 @@ async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
         }
     }
     assert_eq!(tool.calls().len(), 1);
+}
+
+#[tokio::test]
+async fn an_approved_tool_whose_turn_cannot_start_is_closed_and_the_person_is_told() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.water_plants".to_string(),
+            module: "test".to_string(),
+            description: "Water the plants.".to_string(),
+            parameters: json!({}),
+            risk: Risk::Change,
+            approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "watered": true })),
+    ));
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let granted = admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    server.state.conversations.providers().insert(
+        "scripted",
+        Arc::new(ScriptedAiProvider::new(vec![
+            vec![
+                AiEvent::ToolCall(ToolCall {
+                    id: "call-1".to_string(),
+                    name: "test.water_plants".to_string(),
+                    args: json!({}),
+                }),
+                AiEvent::Done {
+                    stop: StopReason::ToolCalls,
+                },
+            ],
+            vec![
+                AiEvent::Text("I have asked.".to_string()),
+                AiEvent::Done {
+                    stop: StopReason::Finished,
+                },
+            ],
+        ])),
+    );
+    admin
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Water the plants".to_string(),
+        })
+        .await;
+    admin.expect::<NotificationDelivered>().await;
+
+    // The device is revoked while the approval waits. A revoked device cannot
+    // answer, so the person's answer is given to the approvals directly.
+    server
+        .state
+        .identity
+        .revoke_device(&granted.device)
+        .unwrap();
+    let approval_id = server.state.approvals.pending().unwrap()[0]
+        .approval_id
+        .clone();
+    let answerer = Answerer {
+        person: granted.person.clone(),
+        is_admin: true,
+        on_household_device: false,
+    };
+    server
+        .state
+        .approvals
+        .answer(
+            &approval_id,
+            &answerer,
+            &granted.device,
+            ApprovalAnswer::Yes,
+        )
+        .await
+        .unwrap();
+
+    let owner = NotificationOwner::Person {
+        person: granted.person.clone().unwrap(),
+    };
+    let mut told = false;
+    for _ in 0..100 {
+        told = server
+            .state
+            .notifications
+            .list_for(&owner, granted.person.as_ref())
+            .iter()
+            .any(|item| {
+                item.kind == NotificationKind::Notification
+                    && item.title == "An approved action did not happen"
+                    && item.body.contains("test.water_plants")
+            });
+        if told {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(
+        told,
+        "the person was not told: {:?} pending {:?}",
+        server
+            .state
+            .notifications
+            .list_for(&owner, granted.person.as_ref()),
+        server.state.approvals.pending().unwrap().len()
+    );
+    assert!(tool.calls().is_empty());
+    // The step is closed: nothing is owed any more.
+    let report = server
+        .state
+        .approvals
+        .complete_owed_follow_ups()
+        .await
+        .unwrap();
+    assert!(report.completed.is_empty() && report.failed.is_empty());
 }
 
 #[tokio::test]
