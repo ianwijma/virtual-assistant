@@ -764,6 +764,8 @@ Design: [desktop](design/technical/clients/desktop.md), [desktop](design/visual/
 A building thread.
 
 - The cards at the top right and the notification list.
+- The row menu of a notification, with the `notifications.acted`
+  messages.
 - The desktop's settings view with the save bar.
 
 Owns: `apps/client/src/notifications`, `apps/client/src/settings`.
