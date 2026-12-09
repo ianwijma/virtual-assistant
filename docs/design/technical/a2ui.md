@@ -138,7 +138,7 @@ How the server sends a newer layout of one of our feature screens.
   build. At start the server stores each built-in layout that is newer
   than the row in `screen_layouts`.
 - **A layout version is a whole number per screen** (u32) that rises
-  with each change.
+  by one with each new layout.
 - **Each layout names the lowest A2UI catalog version it needs**
   (`min_a2ui_catalog`). A device whose catalog is lower does not get it
   and keeps its bundled layout.
