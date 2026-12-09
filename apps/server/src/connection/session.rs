@@ -341,7 +341,7 @@ impl Session {
             }
             Register::TYPE => {
                 if let Some(Ok(register)) = envelope.decode::<Register>() {
-                    self.on_register(re, register)?;
+                    self.on_register(re, register).await?;
                 }
             }
             InvitePerson::TYPE => {
@@ -1006,11 +1006,14 @@ impl Session {
         Ok(())
     }
 
-    fn on_register(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
+    async fn on_register(&mut self, re: MessageId, register: Register) -> Result<(), PortError> {
         // A device that is a registered device already is not registered twice.
         if self.principal.is_some() {
             return Ok(());
         }
+        // Held so an approval cannot run between reading a request and linking
+        // this connection to it, or removing it.
+        let _held = self.state.write_lock.clone().lock_owned().await;
         self.capabilities = register.capabilities.clone();
         // A new announcement replaces an earlier one of this connection.
         let earlier = self.waiting_device.clone();
@@ -1019,10 +1022,17 @@ impl Session {
             DeviceKind::Personal => self.register_personal(re, register),
             DeviceKind::Household => self.register_household(re, register),
         };
-        // A request this connection now waits as, or is being granted, stays.
+        // A request this connection now waits as, or is being granted, stays. So does
+        // one an admin already approved: its device is registered and is granted when
+        // it comes back with its token.
         if let Some(earlier) = earlier
             && self.waiting_device.as_ref() != Some(&earlier)
             && self.pending_grant.as_ref().map(|(device, _)| device) != Some(&earlier)
+            && self
+                .state
+                .waiting_devices
+                .get(&earlier)?
+                .is_some_and(|request| !request.approved)
         {
             self.state.waiting_devices.remove(&earlier)?;
         }
@@ -1037,12 +1047,17 @@ impl Session {
         };
         // A device that shows the token of its request takes that request over.
         if let Some(token) = &register.waiting_token
-            && let Some((request, waiting_token)) =
-                self.state.waiting_devices.take_over(token, live.clone())?
+            && let Some(request) = self.state.waiting_devices.take_over(token, live.clone())?
         {
             if !request.approved {
                 self.waiting_device = Some(request.device);
-                self.reply(re, &WaitingForApproval { waiting_token });
+                // The same token: a reply lost on the way strands nothing.
+                self.reply(
+                    re,
+                    &WaitingForApproval {
+                        waiting_token: token.clone(),
+                    },
+                );
                 return Ok(());
             }
             // Approved while the device was away: it gets a fresh credential.
@@ -1222,7 +1237,14 @@ impl Session {
                 self.deny(re, "the invite of this device no longer works");
                 return Ok(());
             };
-            self.state.waiting_devices.mark_approved(&request.device)?;
+            if !self.state.waiting_devices.mark_approved(&request.device)? {
+                // The request was withdrawn meanwhile: nobody can hold this device.
+                self.state
+                    .identity
+                    .undo_device_with_invite(&request.device, request.invite.as_deref())?;
+                self.deny(re, "the device is no longer waiting");
+                return Ok(());
+            }
             (request, credential, live)
         };
         // The device is granted at once when it is connected. When it is away, or
