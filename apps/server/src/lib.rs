@@ -10,6 +10,7 @@ pub mod db;
 pub mod enrolment;
 pub mod feedback;
 pub mod identity;
+pub mod layouts;
 pub mod mail;
 pub mod notifications;
 pub mod pairing;

@@ -8,6 +8,7 @@ mod envelope;
 pub mod figure;
 pub mod health;
 pub mod ids;
+pub mod layouts;
 pub mod notifications;
 pub mod people;
 pub mod permission;
