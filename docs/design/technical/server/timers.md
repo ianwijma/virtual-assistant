@@ -27,9 +27,11 @@ Status: draft. Only the outline is decided.
   fell due while it was down, once.**
 - **If the device that should ring is off or unreachable, it falls back
   like a notification.** It goes to the phone of the person who set it.
-  A reminder set when nobody was recognised goes to the household devices
-  of the device it was set on. A device that holds its own copy still
-  rings by itself when only the server is unreachable.
+  If nobody was recognised, it goes to the other household devices. A
+  device that holds its own copy still rings by itself when only the
+  server is unreachable.
+- **A reminder set when nobody was recognised** goes to the household
+  devices of the device it was set on.
 - **Module tools:** `set_timer`, `set_alarm` and `set_reminder`, one set
   tool per kind, plus `list_timers` and `cancel_timer`.
 - **The first package also lets a person stop a ringing timer or alarm**
