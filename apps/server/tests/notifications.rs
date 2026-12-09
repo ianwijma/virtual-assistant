@@ -1,0 +1,167 @@
+//! Notifications and feedback in the real server: a tool call reaches the device,
+//! and what the device does with it comes back.
+
+mod common;
+
+use std::sync::Arc;
+
+use common::client::TestClient;
+use common::{SmtpSink, start_server};
+use heem_core::fakes::ScriptedAiProvider;
+use heem_core::notifications::{RoutingRule, RuleTarget, RuleWhat, RuleWhen};
+use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
+use heem_protocol::notifications::{
+    Arrival, NotificationActed, NotificationAction, NotificationDelivered, NotificationOwner,
+    NotificationRemoved,
+};
+use heem_protocol::people::Role;
+use heem_protocol::signin::Granted;
+use heem_protocol::voice::Typed;
+use heem_server::RunningServer;
+use heem_server::assistants::{Assistant, NewAssistant};
+use serde_json::{Value, json};
+
+const ADMIN: &str = "admin@example.org";
+
+struct Setup {
+    server: RunningServer,
+    admin: TestClient,
+    admin_granted: Granted,
+    assistant: Assistant,
+    sink: SmtpSink,
+    _folder: tempfile::TempDir,
+}
+
+/// A server with a signed-in admin device and an assistant whose model calls
+/// one tool, then says it is done.
+async fn setup(tool: &str, args: Value) -> Setup {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let admin_granted = admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    let provider = Arc::new(ScriptedAiProvider::new(vec![
+        vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: tool.to_string(),
+                args,
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        vec![
+            AiEvent::Text("Done.".to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ],
+    ]));
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", provider);
+    Setup {
+        server,
+        admin,
+        admin_granted,
+        assistant,
+        sink,
+        _folder: folder,
+    }
+}
+
+/// The server does not know which device is a phone yet, so no notification is
+/// routed without a rule. Route everything of an owner to the admin's device.
+fn route_to_admin_device(setup: &Setup, owner: NotificationOwner) {
+    setup
+        .server
+        .state
+        .notifications
+        .set_rules(vec![RoutingRule {
+            rule_id: "to-admin".to_string(),
+            owner,
+            what: RuleWhat::Everything,
+            when: RuleWhen::Always,
+            targets: vec![RuleTarget::Device(setup.admin_granted.device.clone())],
+            arrival: Arrival::Sound,
+        }]);
+}
+
+#[tokio::test]
+async fn a_notification_from_the_tool_reaches_the_device_and_its_action_comes_back() {
+    let mut setup = setup(
+        "notifications.send",
+        json!({ "person": ADMIN, "title": "Bins out", "body": "Tonight" }),
+    )
+    .await;
+    let person = setup.admin_granted.person.clone().unwrap();
+    route_to_admin_device(&setup, NotificationOwner::Person { person });
+
+    setup
+        .admin
+        .send(&Typed {
+            assistant: setup.assistant.id.clone(),
+            text: "Remind me about the bins".to_string(),
+        })
+        .await;
+    let (delivered, _) = setup.admin.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.title, "Bins out");
+    assert_eq!(delivered.notification.body, "Tonight");
+
+    let notification_id = delivered.notification.notification_id.clone();
+    setup
+        .admin
+        .send(&NotificationActed {
+            notification_id: notification_id.clone(),
+            action: NotificationAction::Delete,
+        })
+        .await;
+    let (removed, _) = setup.admin.expect::<NotificationRemoved>().await;
+    assert_eq!(removed.notification_id, notification_id);
+}
+
+#[tokio::test]
+async fn a_report_filed_with_the_feedback_tool_reaches_the_admins() {
+    let mut setup = setup(
+        "feedback.report_bug",
+        json!({ "title": "The lamp stays on", "words": "I said off twice." }),
+    )
+    .await;
+
+    route_to_admin_device(&setup, NotificationOwner::Household);
+
+    // A member files the report from a second device.
+    setup
+        .admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut member = TestClient::connect(&setup.server).await;
+    member.hello(None).await;
+    member
+        .sign_in_personal(&setup.sink, "member@example.org")
+        .await;
+    member
+        .send(&Typed {
+            assistant: setup.assistant.id.clone(),
+            text: "The lamp is broken".to_string(),
+        })
+        .await;
+
+    let (delivered, _) = setup.admin.expect::<NotificationDelivered>().await;
+    assert_eq!(delivered.notification.title, "Bug report from a member");
+    assert_eq!(delivered.notification.body, "The lamp stays on");
+}
