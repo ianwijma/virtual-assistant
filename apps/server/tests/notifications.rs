@@ -157,6 +157,7 @@ async fn a_tool_that_needs_an_approval_waits_for_the_device_answer() {
             parameters: json!({}),
             risk: Risk::Change,
             approval: Some(ApprovalKind::Personal),
+            touches_admin_matters: false,
         },
         Ok(json!({ "watered": true })),
     ));

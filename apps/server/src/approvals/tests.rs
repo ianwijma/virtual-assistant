@@ -382,15 +382,20 @@ fn owed_follow_up_is_completed_after_a_failure() {
     assert_eq!(report.completed.len(), 1);
     assert!(report.failed.is_empty());
     assert_eq!(s.tool.calls().len(), 1);
-    assert_eq!(s.items.settled(), vec![(id, Settlement::Approved)]);
-    let still_owed: i64 =
-        s.db.with(|connection| {
-            connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
-                row.get(0)
-            })
+    assert_eq!(s.items.settled(), vec![(id.clone(), Settlement::Approved)]);
+    // The step that starts the turn stays until the turn has run the tool.
+    assert_eq!(owed_count(&s), 1);
+    restarted.turn_finished(&id).unwrap();
+    assert_eq!(owed_count(&s), 0);
+}
+
+fn owed_count(s: &Setup) -> i64 {
+    s.db.with(|connection| {
+        connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
+            row.get(0)
         })
-        .unwrap();
-    assert_eq!(still_owed, 0);
+    })
+    .unwrap()
 }
 
 #[test]
@@ -418,12 +423,6 @@ fn two_concurrent_passes_start_the_turn_once() {
     );
     assert_eq!(s.tool.calls().len(), 1);
     assert_eq!(s.turns.started().len(), 1);
-    let still_owed: i64 =
-        s.db.with(|connection| {
-            connection.query_row("SELECT COUNT(*) FROM approval_owed_follow_ups", [], |row| {
-                row.get(0)
-            })
-        })
-        .unwrap();
-    assert_eq!(still_owed, 0);
+    s.service.turn_finished(&id).unwrap();
+    assert_eq!(owed_count(&s), 0);
 }

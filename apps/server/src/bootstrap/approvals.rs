@@ -165,6 +165,7 @@ impl ReplySink for DeviceSink {
 pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
     let ApprovalOrigin::Conversation { device, .. } = &settled.request.origin else {
         tracing::info!("approval {} came from background work", settled.approval_id);
+        finish_turn_step(&state, &settled.approval_id);
         return;
     };
     let device = device.clone();
@@ -175,8 +176,9 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
     ) {
         (Ok(actor), Ok(Some(known))) => (actor, known),
         _ => {
+            // The step stays owed (open question 29): nothing is decided here.
             tracing::warn!(
-                "cannot start the turn after approval {}",
+                "cannot start the turn after approval {}: its step stays owed",
                 settled.approval_id
             );
             return;
@@ -190,8 +192,18 @@ pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
         connections: state.connections.clone(),
         device,
     });
+    let approval_id = settled.approval_id.clone();
     state
         .conversations
         .after_approval(origin, settled, sink)
         .await;
+    // The turn has run, with its tool when it was approved: the step is done.
+    finish_turn_step(&state, &approval_id);
+}
+
+/// Remove the owed step that starts the turn of this approval.
+fn finish_turn_step(state: &AppState, approval_id: &str) {
+    if let Err(error) = state.approvals.turn_finished(approval_id) {
+        tracing::error!("cannot finish the turn step of approval {approval_id}: {error}");
+    }
 }

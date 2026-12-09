@@ -173,6 +173,14 @@ impl ApprovalService {
         Ok(report)
     }
 
+    /// The turn after an approval has run, with its tool when it was approved.
+    /// Only now is the step that starts the turn done. A tool that was halfway
+    /// when the server stopped runs again after the restart.
+    pub fn turn_finished(&self, approval_id: &str) -> Result<(), PortError> {
+        self.store
+            .remove_owed_follow_up(approval_id, FollowUp::StartTurn)
+    }
+
     async fn finish_all(
         &self,
         approvals: Vec<StoredApproval>,
@@ -241,7 +249,12 @@ impl ApprovalService {
         }
         match self.do_follow_up(approval_id, follow_up).await {
             Ok(()) => {
-                self.store.remove_owed_follow_up(approval_id, follow_up)?;
+                // The turn is only queued. Its step stays owed, and claimed so it
+                // is not queued twice, until the turn calls `turn_finished`.
+                // After a restart the claim is gone and the step runs again.
+                if follow_up != FollowUp::StartTurn {
+                    self.store.remove_owed_follow_up(approval_id, follow_up)?;
+                }
                 Ok(true)
             }
             Err(error) => {
