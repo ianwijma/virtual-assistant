@@ -251,6 +251,12 @@ the owner.
     a conversation has stopped uses the value of the conversation's
     person. [settings], [assistants]
 
+31. Reading: when a second approval or question is asked while one is
+    still waiting, the reminder counting starts again after that turn, for
+    the count of answers and for the 30 seconds of silence. An approval
+    asked in a turn that then fails is reminded about as well.
+    (from the review of pull request #206) [approvals]
+
 ## 1. Now
 
 None at the moment.

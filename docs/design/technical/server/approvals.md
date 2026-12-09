@@ -82,6 +82,12 @@ Status: draft.
   - **The reminder at the end of every third answer is its own new
     assistant line,** saved as its own entry in the history, the same as
     the silence reminder. (Reading, to confirm.)
+  - **A second approval or question restarts the counting.** When one is
+    asked while another is still waiting, the reminder counting starts
+    again after that turn, for the count of answers and for the 30
+    seconds of silence. An approval asked in a turn that then fails is
+    reminded about as well. (Reading, to confirm, from the review of pull
+    request #206.)
   - **The reminder after silence shows as a new assistant line** on the
     device, with the next line number, and is not added to the last line.
   - **It goes to the device of the person's latest turn** in that
