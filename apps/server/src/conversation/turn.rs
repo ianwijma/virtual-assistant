@@ -20,8 +20,8 @@ use tokio::task::JoinHandle;
 use super::output::Output;
 use super::store::NewEntry;
 use super::{
-    CONVERSATION_MEMORY, Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE,
-    NOT_SHARED_SENTENCE, ReplySink, STEP_LIMIT, TurnOrigin,
+    Conversations, FAILED_SENTENCE, GUESTS_REFUSED_SENTENCE, NOT_SHARED_SENTENCE, ReplySink,
+    STEP_LIMIT, TurnOrigin,
 };
 use crate::assistants::Assistant;
 use crate::harness::instructions::instructions;
@@ -194,7 +194,7 @@ impl Conversations {
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            CONVERSATION_MEMORY,
+            self.memory_for(from.actor.person.as_ref())?,
         )?;
         let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);

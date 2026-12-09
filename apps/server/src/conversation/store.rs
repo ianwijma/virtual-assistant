@@ -133,6 +133,23 @@ impl ConversationStore {
         })
     }
 
+    /// Who spoke in the conversation (no person means a guest). None when the
+    /// conversation is unknown.
+    pub fn person_of(&self, conversation: &str) -> Result<Option<Option<PersonId>>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT person_id FROM conversations WHERE conversation_id = ?1",
+                    params![conversation],
+                    |row| {
+                        let person: Option<String> = row.get(0)?;
+                        Ok(person.map(PersonId))
+                    },
+                )
+                .optional()
+        })
+    }
+
     /// The saved entries of a conversation, as chat messages, oldest first.
     pub fn messages(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
         self.db.with(|connection| {
