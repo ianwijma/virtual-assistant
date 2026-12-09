@@ -1,4 +1,11 @@
-import { Button, Field, List, Row, SettingsGroup } from "@heem/ui";
+import {
+  Button,
+  Field,
+  List,
+  Row,
+  SettingsGroup,
+  SettingsLine,
+} from "@heem/ui";
 import { FeaturePage, type ViewProps } from "./FeaturePage";
 import type { FeaturesInterface, HouseholdLists } from "./features";
 import { useDraft } from "./useDraft";
@@ -28,11 +35,13 @@ export function ListsView({ draft, onChange }: ViewProps<HouseholdLists>) {
     <>
       {draft.lists.map((list) => (
         <SettingsGroup key={list.listKey} heading={list.name}>
-          <Field
-            label="Name"
-            value={list.name}
-            onValueChange={(name) => renameList(list.listKey, name)}
-          />
+          <SettingsLine>
+            <Field
+              label="Name"
+              value={list.name}
+              onValueChange={(name) => renameList(list.listKey, name)}
+            />
+          </SettingsLine>
           {list.entries.length === 0 ? (
             <p className="type-body text-text-2">This list is empty.</p>
           ) : (

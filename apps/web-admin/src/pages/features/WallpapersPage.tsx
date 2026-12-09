@@ -176,6 +176,11 @@ function GalleryEditor(props: {
   );
 }
 
+/** "1 device", "2 devices". */
+function counted(amount: number, noun: string): string {
+  return `${amount} ${noun}${amount === 1 ? "" : "s"}`;
+}
+
 /** The galleries on the left, the chosen gallery's page on the right. */
 export function WallpapersView({
   draft,
@@ -196,7 +201,7 @@ export function WallpapersView({
             items: draft.galleries.map((one) => ({
               id: one.galleryKey,
               title: one.name,
-              description: `${one.pictures.length} pictures · ${one.deviceNames.length} devices`,
+              description: `${counted(one.pictures.length, "picture")} · ${counted(one.deviceNames.length, "device")}`,
             })),
           },
         ]}
