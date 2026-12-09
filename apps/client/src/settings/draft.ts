@@ -1,6 +1,5 @@
 // The unsaved changes of a settings page, as plain functions.
 import type {
-  RefusedSetting,
   SavedSetting,
   SaveOutcome,
   SettingChange,
@@ -44,35 +43,96 @@ export function buildChanges(
   for (const [settingKey, value] of Object.entries(draft)) {
     const current = saved.find((setting) => setting.setting_key === settingKey);
     changes.push({
+      change: crypto.randomUUID(),
       setting_key: settingKey,
       value,
-      based_on_version: current?.version ?? 0,
+      based_on: current?.version,
     });
   }
   return changes;
 }
 
+/** A change that was not saved, and why. */
+export type NotSaved =
+  | {
+      kind: "refused";
+      /** What the person tried to save. */
+      change: SettingChange;
+      /** What the setting is now. Absent when it has no value. */
+      current?: SettingValue;
+      version: number;
+    }
+  | { kind: "denied"; change: SettingChange };
+
 /**
  * Takes the server's answer in: applied values and the current value of
- * every refused one become the saved values, and the draft is empty. The
- * refused changes are handed back so the view can show them.
+ * every refused one become the saved values. The refused and the denied
+ * changes are handed back, with what was sent, so the view can show them.
+ * The draft is not touched here: see `draftAfterSave`.
  */
 export function applyOutcome(
   saved: SavedSetting[],
-  _draft: SettingsDraft,
+  sent: SettingChange[],
   outcome: SaveOutcome,
-): { saved: SavedSetting[]; draft: SettingsDraft; refused: RefusedSetting[] } {
+): { saved: SavedSetting[]; notSaved: NotSaved[] } {
   const newest = new Map(
     saved.map((setting) => [setting.setting_key, setting]),
   );
+  const sentById = new Map(sent.map((change) => [change.change, change]));
   for (const setting of outcome.applied)
-    newest.set(setting.setting_key, setting);
+    newest.set(setting.setting_key, {
+      setting_key: setting.setting_key,
+      value: setting.value,
+      version: setting.version,
+    });
+  const notSaved: NotSaved[] = [];
   for (const refused of outcome.refused) {
-    newest.set(refused.current.setting_key, refused.current);
+    const change = sentById.get(refused.change);
+    if (!change) continue;
+    if (refused.current !== undefined) {
+      newest.set(change.setting_key, {
+        setting_key: change.setting_key,
+        value: refused.current,
+        version: refused.version,
+      });
+    }
+    notSaved.push({
+      kind: "refused",
+      change,
+      current: refused.current,
+      version: refused.version,
+    });
   }
-  return {
-    saved: [...newest.values()],
-    draft: discardDraft(),
-    refused: outcome.refused,
-  };
+  for (const id of outcome.denied) {
+    const change = sentById.get(id);
+    if (change) notSaved.push({ kind: "denied", change });
+  }
+  return { saved: [...newest.values()], notSaved };
+}
+
+/**
+ * The draft once a save is done: what was sent leaves it, but a setting that
+ * was changed again, or first changed, while the save was in flight stays.
+ */
+export function draftAfterSave(
+  sent: SettingChange[],
+  current: SettingsDraft,
+): SettingsDraft {
+  const sentValues = new Map(
+    sent.map((change) => [change.setting_key, change.value]),
+  );
+  const kept: Record<string, SettingValue> = {};
+  for (const [settingKey, value] of Object.entries(current)) {
+    if (!sentValues.has(settingKey) || sentValues.get(settingKey) !== value)
+      kept[settingKey] = value;
+  }
+  return kept;
+}
+
+/** The list without the one that names this setting. */
+export function dismissNotSaved(
+  notSaved: NotSaved[],
+  settingKey: string,
+): NotSaved[] {
+  return notSaved.filter((entry) => entry.change.setting_key !== settingKey);
 }

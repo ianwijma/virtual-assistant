@@ -1,6 +1,8 @@
 // The settings of this device, and the store they are saved in.
 // There is no settings message in the bridge yet: the view is built against
-// this store and the fake below. Names mirror apps/server/src/settings/service.rs.
+// this store and the fake below. The shapes of a change, a refusal and an
+// outcome follow SettingWrite, RefusedSetting and SaveOutcome in
+// apps/server/src/settings/service.rs.
 
 /** A setting's value: a switch is a boolean, a choice is the word chosen. */
 export type SettingValue = boolean | string;
@@ -12,24 +14,43 @@ export type SavedSetting = {
   version: number;
 };
 
-/** One setting to save, with the version the client saw. */
+/** One setting to save. */
 export type SettingChange = {
+  /** The id of the change, so a resend is recognised. */
+  change: string;
   setting_key: string;
   value: SettingValue;
-  based_on_version: number;
+  /** The version the client saw. Absent when it saw no value. */
+  based_on?: number;
 };
 
 /** A change that was refused because the setting is newer than it was based on. */
 export type RefusedSetting = {
-  change: SettingChange;
-  /** What the setting is now. */
-  current: SavedSetting;
+  /** The id of the change that was refused. */
+  change: string;
+  /** What the setting is now. Absent when it has no value. */
+  current?: SettingValue;
+  /** The version now. */
+  version: number;
+};
+
+/**
+ * A change that was stored. The server returns the position the change got;
+ * the client needs the new version and the stored value, so it carries them.
+ */
+export type AppliedSetting = {
+  change: string;
+  setting_key: string;
+  value: SettingValue;
+  version: number;
 };
 
 /** What happened to a batch. Each change is judged on its own. */
 export type SaveOutcome = {
-  applied: SavedSetting[];
+  applied: AppliedSetting[];
   refused: RefusedSetting[];
+  /** The ids of the changes the person may not make. */
+  denied: string[];
 };
 
 export interface SettingsStore {
@@ -50,12 +71,11 @@ export type SettingDefinition = {
 
 export type SettingsGroupDefinition = { group_id: string; label: string };
 
-// QUESTION: the grouping (Look, Sound, Motion) is not in the docs.
-// Suggested answer: keep it for now and let the visual design name the groups.
+// General, Voice and Account hold settings outside this package (device name,
+// hotkey, microphone, ...), so only the two groups of these settings are here.
 export const settingsGroups: SettingsGroupDefinition[] = [
   { group_id: "look", label: "Look" },
   { group_id: "sound", label: "Sound" },
-  { group_id: "motion", label: "Motion and text" },
 ];
 
 /** The desktop settings of the device table in settings.md. */
@@ -120,14 +140,14 @@ export const settingDefinitions: SettingDefinition[] = [
     setting_key: "reduced_motion",
     label: "Reduced motion",
     description: "Less movement on this device.",
-    group_id: "motion",
+    group_id: "look",
     starts_as: false,
   },
   {
     setting_key: "chat_text_size",
     label: "Chat text size",
     description: "The size of the words in a conversation.",
-    group_id: "motion",
+    group_id: "look",
     choices: [
       { value: "small", label: "Small" },
       { value: "medium", label: "Medium" },
@@ -146,9 +166,10 @@ export function startingSettings(): SavedSetting[] {
 }
 
 /**
- * A store in memory. A change whose `based_on_version` is not the stored
- * version is refused, with the current value. The rest are applied and bump
- * the version. `setBehindTheBack` plays another device changing a setting.
+ * A store in memory. A change whose `based_on` is not the stored version is
+ * refused, with the current value. The rest are applied and bump the version.
+ * No change is ever denied here: the fake has no rules for who may change
+ * what. `setBehindTheBack` plays another device changing a setting.
  */
 export function fakeSettingsStore(
   initial: SavedSetting[] = startingSettings(),
@@ -161,22 +182,24 @@ export function fakeSettingsStore(
       return [...stored.values()].map((saved) => ({ ...saved }));
     },
     async save(changes) {
-      const outcome: SaveOutcome = { applied: [], refused: [] };
+      const outcome: SaveOutcome = { applied: [], refused: [], denied: [] };
       for (const change of changes) {
         const current = stored.get(change.setting_key);
-        const version = current?.version ?? 0;
-        if (change.based_on_version !== version) {
-          if (current)
-            outcome.refused.push({ change, current: { ...current } });
+        if (change.based_on !== current?.version) {
+          outcome.refused.push({
+            change: change.change,
+            current: current?.value,
+            version: current?.version ?? 0,
+          });
           continue;
         }
         const saved = {
           setting_key: change.setting_key,
           value: change.value,
-          version: version + 1,
+          version: (current?.version ?? 0) + 1,
         };
         stored.set(change.setting_key, saved);
-        outcome.applied.push({ ...saved });
+        outcome.applied.push({ change: change.change, ...saved });
       }
       return outcome;
     },

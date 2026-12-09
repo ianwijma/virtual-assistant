@@ -12,6 +12,9 @@ export type NotificationCardsProps = {
 /**
  * The layer at the top right with the stack of cards. It never takes
  * focus, and lets every touch through except on the cards themselves.
+ * A card has no buttons (decision 601): one that needs an answer is
+ * answered or dismissed in Notifications, which calls the hook's
+ * `dismiss` to take the card away.
  */
 export function NotificationCards({
   cards,

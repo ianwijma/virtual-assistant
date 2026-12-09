@@ -79,6 +79,18 @@ Status: agreed.
   [the second desktop settings board](examples/desktop-settings-board-2.html),
   and the designs before it are on
   [the first](examples/desktop-settings-board.html).
+- **The settings groups are Look, General, Voice, Account and Sound.**
+  Look holds light and dark, density, glass level, see-through launcher,
+  reduce motion and the chat text size; Sound holds the sounds of a
+  conversation and other sounds; General, Voice and Account are as on the
+  board.
+- **A notification shows the icon of its kind,** on its card and in its
+  row in Notifications: a bell for a notification, a calendar for a
+  reminder, a shield with a tick for an approval, a speech bubble with a
+  question mark for a question, a timer for a timer, a warning sign for a
+  refused change and a sound wave for a voice match report. The icons are
+  from the Phosphor set in the assets. The character is never an icon
+  (decision 817).
 - **It appears with a very short animation.** See [motion](motion.md).
 - **It uses the compact density.** See
   [shape and spacing](shape-and-spacing.md).
@@ -198,31 +210,3 @@ clipboard item are decided as drawn. They are written out in
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
-- The desktop settings view shows the settings of the device in groups,
-  in a side bar. The chosen design (the "Three columns" board,
-  examples/desktop-settings-board-2.html) names four groups: Look
-  (accent colour, see-through, reduce motion), General (device name,
-  the hotkey Alt+Space, start at login, the server), Voice (microphone,
-  wake word) and Account (the person and the admin panel). The device
-  settings in the settings design also hold light and dark, density,
-  glass level, the sounds of a conversation, other sounds and the chat
-  text size, which the board does not place. Which group holds each of
-  these?
-  Suggested answer: Look holds light and dark, density, glass level,
-  see-through launcher, reduce motion and the chat text size; a fifth
-  group, Sound, holds the sounds of a conversation and other sounds.
-  General, Voice and Account stay as on the board.
-- A notification card at the top right, and its row in Notifications,
-  show an icon of the notification's kind. The kinds are: notification
-  (a plain message from a device or a service), reminder, approval (an
-  assistant asks to be allowed to do something), question (an assistant
-  asks the person something), timer, refused change (a setting or
-  record a person changed was refused because someone else changed it
-  first) and voice match report. The design names only the small alarm
-  icon on a snoozed one. Which icon does each kind get?
-  Suggested answer: from the Phosphor set already in the assets: a bell
-  for a notification, a calendar for a reminder, a shield with a tick
-  for an approval, a speech bubble with a question mark for a question,
-  a timer for a timer, a warning sign for a refused change and a sound
-  wave for a voice match report. The character is never used as an
-  icon (decision 817).

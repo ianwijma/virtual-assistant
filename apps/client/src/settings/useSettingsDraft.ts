@@ -5,14 +5,12 @@ import {
   changeCount,
   changeSetting,
   discardDraft,
+  dismissNotSaved,
+  draftAfterSave,
+  type NotSaved,
   type SettingsDraft,
 } from "./draft";
-import type {
-  RefusedSetting,
-  SavedSetting,
-  SettingsStore,
-  SettingValue,
-} from "./store";
+import type { SavedSetting, SettingsStore, SettingValue } from "./store";
 
 /** The saved settings, the unsaved draft over them, and save and discard. */
 export function useSettingsDraft(
@@ -24,15 +22,24 @@ export function useSettingsDraft(
   const [draft, setDraft] = useState<SettingsDraft>(initialDraft);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [refused, setRefused] = useState<RefusedSetting[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [notSaved, setNotSaved] = useState<NotSaved[]>([]);
 
   useEffect(() => {
     let current = true;
-    store.load().then((loaded) => {
-      if (!current) return;
-      setSaved(loaded);
-      setLoading(false);
-    });
+    store
+      .load()
+      .then((loaded) => {
+        if (!current) return;
+        setSaved(loaded);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (current) setLoadError(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
     return () => {
       current = false;
     };
@@ -46,36 +53,44 @@ export function useSettingsDraft(
 
   const discard = useCallback(() => {
     setDraft(discardDraft());
-    setRefused([]);
+    setNotSaved([]);
   }, []);
 
   const save = useCallback(async () => {
     setSaving(true);
     try {
-      const outcome = await store.save(buildChanges(saved, draft));
-      const next = applyOutcome(saved, draft, outcome);
+      const sent = buildChanges(saved, draft);
+      const outcome = await store.save(sent);
+      const next = applyOutcome(saved, sent, outcome);
       setSaved(next.saved);
-      setDraft(next.draft);
-      setRefused(next.refused);
+      // A change made while the save was in flight stays in the draft.
+      setDraft((latest) => draftAfterSave(sent, latest));
+      setNotSaved(next.notSaved);
     } finally {
       setSaving(false);
     }
   }, [store, saved, draft]);
 
-  const dismissRefused = useCallback(() => setRefused([]), []);
+  /** Dismisses the refusal or denial of one setting, and no other. */
+  const dismissOne = useCallback(
+    (settingKey: string) =>
+      setNotSaved((before) => dismissNotSaved(before, settingKey)),
+    [],
+  );
 
   return {
     saved,
     draft,
     loading,
     saving,
-    refused,
+    loadError,
+    notSaved,
     changeCount: changeCount(draft),
     /** For the shell's close event: ask Save, Discard or Stay when true. */
     hasUnsavedChanges: changeCount(draft) > 0,
     change,
     save,
     discard,
-    dismissRefused,
+    dismissOne,
   };
 }

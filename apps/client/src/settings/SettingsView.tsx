@@ -1,6 +1,9 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
 import {
+  Banner,
+  Button,
   Icon,
+  LeaveSheetLayer,
   List,
   PageHead,
   RefusedChange,
@@ -34,6 +37,10 @@ export type SettingsViewProps = {
   onUnsavedChanges?: (hasUnsavedChanges: boolean) => void;
   /** A draft to start with, for a preview. */
   initialDraft?: SettingsDraft;
+  /** When false, the view ignores keys (it is hidden, or the card list is open). */
+  active?: boolean;
+  /** Called when the person leaves Settings. */
+  onLeave?: () => void;
 };
 
 const matches = (text: string, search: string) =>
@@ -55,9 +62,13 @@ export function SettingsView({
   store,
   onUnsavedChanges,
   initialDraft,
+  active = true,
+  onLeave,
 }: SettingsViewProps) {
   const settings = useSettingsDraft(store, initialDraft);
   const [search, setSearch] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [leaveAfterSave, setLeaveAfterSave] = useState(false);
   const [chosenGroupId, setChosenGroupId] = useState(
     settingsGroups[0].group_id,
   );
@@ -66,6 +77,37 @@ export function SettingsView({
     () => onUnsavedChanges?.(settings.hasUnsavedChanges),
     [settings.hasUnsavedChanges, onUnsavedChanges],
   );
+
+  const { hasUnsavedChanges } = settings;
+  // Esc clears a search first, then leaves; unsaved changes ask first.
+  useEffect(() => {
+    if (!active || asking) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (search) setSearch("");
+      else if (hasUnsavedChanges) setAsking(true);
+      else onLeave?.();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [active, asking, search, hasUnsavedChanges, onLeave]);
+
+  // After a Save from the leave sheet: leave only when nothing was refused or kept back.
+  useEffect(() => {
+    if (!leaveAfterSave || settings.saving) return;
+    setLeaveAfterSave(false);
+    if (settings.notSaved.length === 0 && !hasUnsavedChanges) onLeave?.();
+  }, [
+    leaveAfterSave,
+    settings.saving,
+    settings.notSaved,
+    hasUnsavedChanges,
+    onLeave,
+  ]);
+
+  const changedLabels = settingDefinitions
+    .filter((definition) => definition.setting_key in settings.draft)
+    .map((definition) => definition.label);
 
   // A search filters on the label and the sentence of a setting.
   const found = useMemo(
@@ -136,6 +178,12 @@ export function SettingsView({
   };
 
   if (settings.loading) return null;
+  if (settings.loadError)
+    return (
+      <div className="flex h-dvh w-full flex-col">
+        <Banner kind="error">The settings could not be loaded.</Banner>
+      </div>
+    );
 
   return (
     <div className="relative flex h-dvh min-h-[0] w-full">
@@ -187,31 +235,50 @@ export function SettingsView({
         }`}
       >
         <PageHead title="Settings" sentence="The settings of this device." />
-        {settings.refused.map((refusal) => {
+        {settings.notSaved.map((entry) => {
+          const settingKey = entry.change.setting_key;
           const definition = settingDefinitions.find(
-            (candidate) =>
-              candidate.setting_key === refusal.current.setting_key,
+            (candidate) => candidate.setting_key === settingKey,
           );
           if (!definition) return null;
+          if (entry.kind === "denied") {
+            return (
+              <Banner
+                key={settingKey}
+                kind="error"
+                action={
+                  <Button
+                    size="small"
+                    onClick={() => settings.dismissOne(settingKey)}
+                  >
+                    Dismiss
+                  </Button>
+                }
+              >
+                {definition.label} was not changed. You may not change this
+                setting.
+              </Banner>
+            );
+          }
           return (
             <RefusedChange
-              key={refusal.current.setting_key}
+              key={settingKey}
               plain
               icon={<Icon icon={MagnifyingGlass} small />}
               recordName={definition.label}
-              // QUESTION: the refusal carries no name for who changed it.
-              // Suggested answer: the server adds the person or device name.
+              // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
               person="Another device"
-              yours={describeValue(definition, refusal.change.value)}
-              stands={describeValue(definition, refusal.current.value)}
-              onKeep={settings.dismissRefused}
+              yours={describeValue(definition, entry.change.value)}
+              stands={
+                entry.current === undefined
+                  ? "No value"
+                  : describeValue(definition, entry.current)
+              }
+              onKeep={() => settings.dismissOne(settingKey)}
               // Use mine: put the person's value back in the draft, based on the new version.
               onUseMine={() => {
-                settings.dismissRefused();
-                settings.change(
-                  refusal.current.setting_key,
-                  refusal.change.value,
-                );
+                settings.dismissOne(settingKey);
+                settings.change(settingKey, entry.change.value);
               }}
             />
           );
@@ -232,6 +299,21 @@ export function SettingsView({
           onDiscard={settings.discard}
         />
       </SaveDock>
+      <LeaveSheetLayer
+        open={asking}
+        changes={changedLabels}
+        onSave={async () => {
+          setAsking(false);
+          await settings.save();
+          setLeaveAfterSave(true);
+        }}
+        onDiscard={() => {
+          setAsking(false);
+          settings.discard();
+          onLeave?.();
+        }}
+        onStay={() => setAsking(false)}
+      />
     </div>
   );
 }

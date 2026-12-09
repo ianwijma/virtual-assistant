@@ -5,6 +5,8 @@ import {
   changeCount,
   changeSetting,
   discardDraft,
+  dismissNotSaved,
+  draftAfterSave,
 } from "./draft";
 import { fakeSettingsStore } from "./store";
 
@@ -14,10 +16,11 @@ test("a change is saved and the draft empties", async () => {
   const draft = changeSetting(discardDraft(), "glass_level", "solid", saved);
   expect(changeCount(draft)).toBe(1);
 
-  const outcome = await store.save(buildChanges(saved, draft));
-  const next = applyOutcome(saved, draft, outcome);
-  expect(changeCount(next.draft)).toBe(0);
-  expect(next.refused).toEqual([]);
+  const sent = buildChanges(saved, draft);
+  const outcome = await store.save(sent);
+  const next = applyOutcome(saved, sent, outcome);
+  expect(changeCount(draftAfterSave(sent, draft))).toBe(0);
+  expect(next.notSaved).toEqual([]);
 
   const reloaded = await store.load();
   expect(reloaded.find((s) => s.setting_key === "glass_level")?.value).toBe(
@@ -40,16 +43,54 @@ test("a stale change is refused with the current value, the rest applied", async
   draft = changeSetting(draft, "other_sounds", false, saved);
   store.setBehindTheBack("density", "compact-ish");
 
-  const outcome = await store.save(buildChanges(saved, draft));
+  const sent = buildChanges(saved, draft);
+  const outcome = await store.save(sent);
   expect(outcome.applied.map((s) => s.setting_key)).toEqual(["other_sounds"]);
   expect(outcome.refused).toHaveLength(1);
-  expect(outcome.refused[0].current.value).toBe("compact-ish");
+  expect(outcome.refused[0].current).toBe("compact-ish");
+  expect(outcome.denied).toEqual([]);
 
-  const next = applyOutcome(saved, draft, outcome);
-  expect(next.refused).toHaveLength(1);
+  const next = applyOutcome(saved, sent, outcome);
+  expect(next.notSaved).toHaveLength(1);
+  expect(next.notSaved[0].change.setting_key).toBe("density");
   const reloaded = await store.load();
   expect(reloaded.find((s) => s.setting_key === "density")?.value).toBe(
     "compact-ish",
   );
   expect(next.saved.find((s) => s.setting_key === "density")?.version).toBe(2);
+});
+
+test("a change made while a save is in flight survives the save", async () => {
+  const store = fakeSettingsStore();
+  const saved = await store.load();
+  let draft = changeSetting(discardDraft(), "density", "roomy", saved);
+  draft = changeSetting(draft, "glass_level", "solid", saved);
+  const sent = buildChanges(saved, draft);
+
+  // While the save is in flight: glass level changes again, a new one is added.
+  let latest = changeSetting(draft, "glass_level", "thicker", saved);
+  latest = changeSetting(latest, "other_sounds", false, saved);
+
+  expect(draftAfterSave(sent, latest)).toEqual({
+    glass_level: "thicker",
+    other_sounds: false,
+  });
+});
+
+test("dismissing one refusal keeps the others", async () => {
+  const store = fakeSettingsStore();
+  const saved = await store.load();
+  let draft = changeSetting(discardDraft(), "density", "roomy", saved);
+  draft = changeSetting(draft, "glass_level", "solid", saved);
+  store.setBehindTheBack("density", "compact-ish");
+  store.setBehindTheBack("glass_level", "thicker");
+
+  const sent = buildChanges(saved, draft);
+  const next = applyOutcome(saved, sent, await store.save(sent));
+  expect(next.notSaved).toHaveLength(2);
+
+  const left = dismissNotSaved(next.notSaved, "density");
+  expect(left.map((entry) => entry.change.setting_key)).toEqual([
+    "glass_level",
+  ]);
 });
