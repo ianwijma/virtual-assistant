@@ -200,12 +200,19 @@ Storage, network, clock and sound are filled in by each platform.
 - They are Rust interfaces (traits) that the core calls and awaits,
   written with the `async-trait` crate (MIT or Apache-2.0), with one
   small error type for all of them.
-- **Storage** is a store of keys and values with reading, writing
-  several at once and listing by the start of a key. A platform backs it
-  with SQLite or with memory. The Tauri clients (desktop, phone and
-  tablet) back it with SQLite, in a storage module of their own in
+- **Storage** is a set of typed stores, one per functionality: the sync
+  client's outbox, read positions and saved events, and the bridge's
+  sign-in details and last page. Each has a fake for tests. There is no
+  generic key-value store, except for a cache. The Tauri clients
+  (desktop, phone and tablet) back the stores with dedicated SQLite
+  tables with proper columns, in a storage module of their own in
   `apps/client/src-tauri`, so the saved copy, the outbox and the
-  positions survive a restart. The browser keeps its tab storage.
+  positions survive a restart. The browser fills the same stores in with
+  its tab storage. Each of the five stores keeps its state in a table of
+  its own on the device; nothing that must survive a restart is kept
+  only in memory in an app, and the in-memory fakes are never the store
+  of a running Tauri app. See
+  [data and sync](server/data-and-sync.md#local-first-then-sync).
 - **Network** opens the one connection, which sends and receives text and
   binary messages. Finding the server is not part of it.
 - **The clock** gives the time and a time that never runs back, and does
