@@ -99,6 +99,12 @@ Status: draft.
   after an answer is kept until the tool has finished, and it runs again
   after a restart. Nothing approved is lost; a tool that was halfway may
   run twice.
+- **An approval whose turn can never start is settled as not run.** When
+  the turn of an approved tool cannot start any more, because the device
+  it was asked on was revoked or the assistant or the person was removed,
+  the kept step is closed and nothing runs. The person gets a
+  notification that the approved action did not happen, unless the person
+  was removed: then it is only closed.
 - **An admin approval asked in a member's conversation goes to every
   admin** as a notification. The first answer settles it. It expires
   like the other kinds. The person who asked only sees that it is
@@ -120,9 +126,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- What happens to an approved tool run whose turn cannot start, for
-  example because the device it was asked on was revoked, or the
-  assistant or the person was removed? The step is kept (decision on
-  restarts) but cannot run. Options: run the turn without a device and
-  tell the person by a notification; or settle it as not run and tell
-  the person by a notification.
+None at the moment.

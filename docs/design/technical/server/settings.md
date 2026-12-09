@@ -207,7 +207,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Reading: the notification settings are stored as four settings, each
-  value JSON: `household_time_zone`, `notification_routing_rules`,
-  `quiet_hours` and `morning_time`, with the owners and shapes in the
-  table above (under To confirm in the open questions).
+None at the moment.
