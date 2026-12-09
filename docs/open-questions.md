@@ -229,6 +229,22 @@ the owner.
     reconnecting with no second ring.
     (from 3. Later) [timers]
 
+29. The Ollama provider package found that `genai` 0.7.6 cannot set the
+    window size or keep the model loaded through its Ollama adapter; it
+    does handle a tool call without an id. By decision 972 it is then
+    replaced. What replaces it, and for which providers?
+    Suggested answer: for Ollama only, our own small client for Ollama's
+    own chat interface, in `crates/ai/src/ollama`, which sets the window
+    size and how long the model stays loaded. `genai` stays for
+    OpenRouter.
+    (from the package "Ollama provider") [ai-providers], [backends]
+
+30. Which small model does the development machine use for the Ollama
+    check? The documents name none.
+    Suggested answer: `qwen3:1.7b`, under Apache 2.0. It made the tool
+    call of the check; `qwen2.5:1.5b` did not.
+    (from the package "Ollama provider") [ai-providers]
+
 ## 1. Now
 
 None at the moment.
