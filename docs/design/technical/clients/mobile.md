@@ -129,7 +129,9 @@ drawn is not yet looked into.
 The app has a settings screen for this device, with the Save bar and a
 section for dangerous actions such as a reset. At first, a person's own
 settings live in the [admin panel](web-admin.md). The app has a quick link
-that opens it already signed in, using the app's own sign-in. A household
+that opens it already signed in, using the app's own sign-in. The link is
+used once and is valid for 2 minutes; the browser then registers as a
+personal device. See [the admin panel](web-admin.md#the-admin-backend). A household
 device announces itself or uses an admin's invite, and waits for an
 admin's approval. See [pairing](../server/pairing.md).
 
@@ -160,11 +162,3 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
-- The quick link that opens the admin panel signed in: how long is it
-  valid, is it one use, and does the browser become a registered device
-  (through `signin.register`) or only get a session? Where is the panel
-  address taken from?
-  Suggested answer: one use, valid 2 minutes. Redeeming it acts like an
-  accepted code, and then the browser registers as a personal device as
-  on a normal sign-in. The address is the server's own address that the
-  device connected to.

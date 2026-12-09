@@ -95,6 +95,16 @@ The Speech page of the admin panel sets the provider and the household's
 default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
+The speech settings have these keys, each value JSON:
+`speech_provider`, `speech_language` and `speech_voice` (household);
+`wake_sensitivity` (household and device; a number from 0 to 1); and
+`interruption_timing` (household; `{pause_after_ms, reset_after_ms,
+resume_after_ms}`).
+
+The voice test speaks a fixed sentence and returns the audio. The
+transcription test transcribes a short clip that comes with the server.
+Wake sensitivity has no server test, as it needs the device's microphone.
+
 Household-level retention is a household setting too. The kinds that
 exist so far:
 
@@ -207,15 +217,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Which names and shape do the speech settings have? None are fixed
-  here.
-  Suggested answer: `speech_provider`, `speech_language` and
-  `speech_voice` (household); `wake_sensitivity` (household and device;
-  a JSON number from 0 to 1); `interruption_timing` (household; JSON
-  `{pause_after_ms, reset_after_ms, resume_after_ms}`).
-- The Admin backend package asks for "a test of each" speech setting.
-  What is tested besides the voice?
-  Suggested answer: the voice test speaks a fixed sentence and returns
-  the audio. The transcription test transcribes a bundled short clip.
-  Wake sensitivity has no server test, as it needs the device's
-  microphone.
+None at the moment.

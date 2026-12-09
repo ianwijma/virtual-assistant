@@ -42,6 +42,11 @@ devices and assistants.
   the person's accent, with their name, wherever the person is marked:
   in the chip on a household device, and beside an item they added to a
   shared list. A person without a photo shows their initial in the ring.
+  The photo is uploaded and fetched over an HTTP route of the server,
+  not in a protocol message. It is JPEG, PNG or WebP, at most 2 MB. The
+  file is kept in the server's data folder and its row in the table
+  `person_photos`. The person's record says whether a photo exists, so
+  that a client knows to fetch it.
 - **The accent** is one of the built-in ones or the person's own, a pair
   of colours. It is set per person, and wins over a device's and the
   household's. See [settings](settings.md).
@@ -76,6 +81,9 @@ local thing.
   signed in keep working.
 - A code from a device that is already signed in also works when there is
   internet, as a quick way to add a device.
+- **A code an admin issues, or that a device asks for,** is valid for 10
+  minutes, like an emailed code. A new code replaces a pending emailed
+  one for the same address, by the same rule.
 
 ## Devices
 
@@ -104,7 +112,8 @@ There are two kinds of device:
   [Notifications](notifications-and-routing.md).
 - **A new device is set up in five steps,** with the same design as the
   first-run setup. See [pairing](pairing.md).
-- **The page of a device** holds its name, its room and its kind, its
+- **The page of a device** holds its name, its room and its kind (an
+  admin changes the name and the room, never the kind), its
   vibration on a phone, the size of the chat's text, and what it is
   signed in as. The other settings of a device are in
   [settings](settings.md).
@@ -274,19 +283,11 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
-- The package says an admin sets a device's room and kind, but this
-  design says a device's kind cannot change. What is "kind" in the
-  Admin backend?
-  Suggested answer: the kind stays fixed and the design wins. Drop
-  `devices.set_kind`; the device page only shows the kind.
-- How does a person's photo travel, and what are its limits: bytes in a
-  protocol message, an HTTP route, or the "Figure files to devices"
-  mechanism? Which size and types?
-  Suggested answer: base64 in `people.set_photo` and `people.photo`;
-  JPEG, PNG or WebP; at most 2 MB; the file in the data folder and a
-  row in `person_photos`.
-- How long is a code that an admin issues, or that a device asks for,
-  valid? Does a new code replace a pending emailed one for the same
-  address?
-  Suggested answer: the same 10-minute validity and the same replace
-  rule as emailed codes.
+- Reading: the photo is uploaded with `PUT /people/{person_id}/photo`
+  and fetched with `GET /people/{person_id}/photo`, on the server's
+  HTTPS listener. The request carries `Authorization: Bearer <device
+  credential>`, which the server checks as it checks a device that
+  reconnects (the server has no other HTTP sign-in yet). A person may
+  upload their own photo, and an admin anyone's. Any active device of the
+  household may fetch it. The owner decided the HTTP route and the
+  limits; the path and the sign-in of the route are this reading.

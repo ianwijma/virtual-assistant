@@ -185,8 +185,9 @@ Signing in a device uses these messages, in the envelope of
   of its own. Until then the desktop client waits one second for a
   refusal before it moves on.
 - For the room's suggestions the device sends `rooms.list`, and the
-  server answers `rooms.listed` with the names of the household's rooms.
-  The message is added to the protocol in a small pull request of its
+  server answers `rooms.listed` with the household's rooms, each with
+  its key and its name. The household's rooms are rows of a `rooms`
+  table, so a room can exist with no device. The message is added to the protocol in a small pull request of its
   own. A device whose code or invite was accepted may ask before it
   registers, and so may any signed-in device (reading, to confirm).
 - The server answers `signin.register` with one of:
@@ -234,7 +235,13 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- Are rooms a `rooms` table (a room can exist with no device), or the
-  distinct `devices.room` names?
-  Suggested answer: the distinct names from `devices.room` for now; a
-  table when a room gets its own settings.
+- Reading: rooms are kept in two tables, `rooms` (`room_id`,
+  `room_name` unique, `created_at`) and `device_rooms` (`device_id`,
+  `room_id`). The migration copies the distinct `devices.room` names into
+  `rooms`, fills `device_rooms` and drops `devices.room`.
+  `signin.register` finds or makes the room by its name. `rooms.list`
+  answers `rooms.listed` with `rooms: [{room, room_name}]`, and an admin
+  or the owner of a personal device sets a device's room with
+  `devices.set_room {device, room_name?}` (a missing name clears it),
+  answered by `devices.done`. A room cannot be renamed or removed yet.
+  The owner decided a table; the tables and messages are this reading.
