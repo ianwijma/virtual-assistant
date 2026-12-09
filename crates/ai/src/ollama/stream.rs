@@ -61,18 +61,39 @@ impl ThinkFilter {
         rest.push_str(piece);
         let mut out = String::new();
         loop {
-            let tag = if self.inside { THINK_CLOSE } else { THINK_OPEN };
-            if let Some(at) = rest.find(tag) {
-                if !self.inside {
-                    out.push_str(&rest[..at]);
+            if self.inside {
+                if let Some(at) = rest.find(THINK_CLOSE) {
+                    rest = rest[at + THINK_CLOSE.len()..].to_string();
+                    self.inside = false;
+                    continue;
                 }
-                rest = rest[at + tag.len()..].to_string();
-                self.inside = !self.inside;
-                continue;
+            } else {
+                let open = rest.find(THINK_OPEN);
+                let close = rest.find(THINK_CLOSE);
+                match (open, close) {
+                    // A closing tag with no opening before it: drop what is
+                    // still pending up to it. Text sent earlier stays sent.
+                    (open, Some(at)) if open.is_none_or(|open| at < open) => {
+                        rest = rest[at + THINK_CLOSE.len()..].to_string();
+                        continue;
+                    }
+                    (Some(at), _) => {
+                        out.push_str(&rest[..at]);
+                        rest = rest[at + THINK_OPEN.len()..].to_string();
+                        self.inside = true;
+                        continue;
+                    }
+                    _ => {}
+                }
             }
-            let held = (1..tag.len())
+            let held = (1..THINK_CLOSE.len())
                 .rev()
-                .find(|&n| rest.ends_with(&tag[..n]))
+                .find(|&n| {
+                    rest.ends_with(&THINK_CLOSE[..n])
+                        || (!self.inside
+                            && n < THINK_OPEN.len()
+                            && rest.ends_with(&THINK_OPEN[..n]))
+                })
                 .unwrap_or(0);
             let keep_from = rest.len() - held;
             if !self.inside {
@@ -81,6 +102,26 @@ impl ThinkFilter {
             self.carry = rest[keep_from..].to_string();
             return out;
         }
+    }
+
+    /// The held-back end of the text, at the end of the answer.
+    fn finish(&mut self) -> String {
+        let carry = std::mem::take(&mut self.carry);
+        if self.inside { String::new() } else { carry }
+    }
+}
+
+#[cfg(test)]
+mod filter_tests {
+    use super::ThinkFilter;
+
+    #[test]
+    fn lone_closing_tag_is_dropped_and_carry_is_flushed() {
+        let mut filter = ThinkFilter::default();
+        let mut shown = filter.push("reasoning</think>Hel");
+        shown.push_str(&filter.push("lo <th"));
+        shown.push_str(&filter.finish());
+        assert_eq!(shown, "Hello <th");
     }
 }
 
@@ -139,6 +180,10 @@ impl State {
             }
         }
         if line.done {
+            let rest = self.filter.finish();
+            if !rest.is_empty() {
+                self.pending.push_back(AiEvent::Text(rest));
+            }
             let stop = if !self.calls.is_empty() {
                 StopReason::ToolCalls
             } else {

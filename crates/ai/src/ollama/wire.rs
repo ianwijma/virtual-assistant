@@ -79,6 +79,7 @@ pub(super) fn chat_body(
                 request.messages[..index]
                     .iter()
                     .flat_map(|earlier| &earlier.tool_calls)
+                    .rev()
                     .find(|call| &call.id == id)
                     .map(|call| call.name.clone())
             });

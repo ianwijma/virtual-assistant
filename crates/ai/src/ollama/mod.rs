@@ -23,7 +23,8 @@ pub struct OllamaProvider {
 
 impl OllamaProvider {
     /// A provider that talks to the Ollama at this address, which may be
-    /// another machine in the home network. The base URL ends with a slash.
+    /// another machine in the home network. A trailing slash on the base URL
+    /// does not matter.
     /// Ollama's own defaults apply to the window and to keeping the model loaded.
     pub fn new(base_url: String) -> Self {
         Self {
@@ -64,7 +65,7 @@ impl AiProvider for OllamaProvider {
         let body = wire::chat_body(&request, self.context_window, self.keep_alive.as_deref());
         let response = self
             .http
-            .post(format!("{}api/chat", self.base_url))
+            .post(format!("{}/api/chat", self.base_url.trim_end_matches('/')))
             .json(&body)
             .send()
             .await

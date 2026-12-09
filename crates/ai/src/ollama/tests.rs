@@ -103,7 +103,8 @@ const DONE_LINE: &str =
 #[tokio::test]
 async fn request_carries_window_and_keep_alive() {
     let (base_url, server) = fake_ollama(vec![DONE_LINE]).await;
-    let provider = OllamaProvider::new(base_url)
+    // No trailing slash: the path must still join correctly.
+    let provider = OllamaProvider::new(base_url.trim_end_matches('/').to_string())
         .with_context_window(8192)
         .with_keep_alive("30m".to_string());
     let stream = provider
