@@ -116,6 +116,30 @@ own components through a catalog. We build against A2UI version 1.0. See
   source and loads rows as needed, because A2UI's basic list draws every
   child.
 
+## Newer layouts from the server
+
+How the server sends a newer layout of one of our feature screens.
+
+- **A device reports the layouts it has** with the message
+  `layouts.held`: the screen name and layout version of each. It sends it
+  after connecting, after `session.welcome`.
+- **The server keeps the newest layout of each screen** in the table
+  `screen_layouts`, one row per screen, so a layout can change while the
+  server runs. The layouts module has its own migration folder.
+- **The server sends a newer layout on connecting.** It also pushes it
+  live to connected devices that hold an older version, when a layout
+  changes while the server runs.
+- **A layout version is a whole number per screen** (u32) that rises
+  with each change.
+- **Each layout names the lowest A2UI catalog version it needs**
+  (`min_a2ui_catalog`). A device whose catalog is lower does not get it
+  and keeps its bundled layout.
+- **A layout is sent as A2UI 1.0 JSON**, not Express.
+- **Only for screens the device reported.** A screen the device does not
+  report is not sent.
+- **The server ships no layouts of its own for now:** an empty set. Tests
+  bring their own.
+
 ## Requirements from the desktop brief
 
 - Screens we define ourselves must still meet the desktop's speed and
@@ -334,36 +358,7 @@ first release. Each has a spoken form.
   may an assistant lay them out freely or only in set arrangements?
 - How is what a person enters in a composed card checked and sent back to
   the assistant?
-- How does a device tell the server which layouts it has? Suggested
-  answer: a new message "layouts.held", sent after the welcome, in a
-  protocol file of its own for layouts. It is not a new field in the
-  hello, since that would change the session file, a shared interface.
-- Where do the server's newest layouts come from, and are they stored?
-  Suggested answer: they ship in the server build, are kept in memory and
-  are rebuilt when the server starts. No table. The alternative is a
-  `screen_layouts` table, for layouts that can change while the server
-  runs. For tests, the server config takes a set of layouts, with the
-  built-in set as the default.
-- What does "when it changes" mean for a layout the server sends?
-  Suggested answer: a layout changes only with a server update, after
-  which every device connects again, so the connect path covers it. The
-  server does not push a layout to a device that is already connected, in
-  the package "Layout messages".
-- Which type is the version of a layout? Suggested answer: a whole number
-  for each screen, one higher with each change, like the version of the
-  catalog.
-- A newer layout may use components that an older catalog does not have.
-  What does a device with an older catalog do? Suggested answer: each
-  layout names the lowest catalog it needs. A device with a lower catalog
-  is not sent it and keeps the layout it came with.
-- In which format does the server send a layout? Suggested answer: as
-  A2UI 1.0 JSON, the same format as every other described screen, not as
-  Express.
-- What does the server do for a screen the device did not report, such as
-  a screen of a new feature? Suggested answer: nothing in the package
-  "Layout messages". The server sends only newer versions of the screens
-  the device reported. New screens are handled later.
-- Which layouts does the server ship in the package "Layout messages"? None
-  exist yet; the renderer's thread writes them. Suggested answer: the
-  server ships an empty set. The test brings its own layout through the
-  server config.
+- Which part publishes a new layout of one of our screens while the
+  server runs: the admin panel, a file the server watches, or a build
+  step? For now the layouts service has a `publish` function that only
+  tests call.
