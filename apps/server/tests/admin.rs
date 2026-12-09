@@ -366,7 +366,7 @@ async fn an_admin_uses_providers_speech_vault_and_settings() {
             SettingOwner::Device {
                 device: w.admin_granted.device.clone(),
             },
-            "wake_sensitivity",
+            "wake_word_threshold",
             json!(0.5),
         ),
     ];

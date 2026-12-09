@@ -153,10 +153,11 @@ default language and voice for speech. An assistant's own language and
 voice win. See [speech to text](../voice/speech-to-text.md).
 
 The speech settings have these keys, each value JSON:
-`speech_provider`, `speech_language` and `speech_voice` (household);
-`wake_sensitivity` (household and device; a number from 0 to 1); and
-`interruption_timing` (household; `{pause_after_ms, reset_after_ms,
-resume_after_ms}`).
+`speech_provider`, `speech_language` and `speech_voice` (household; text
+columns of `household_settings`); `wake_word_threshold` (household and
+device; a number from 0 to 1); and `interruption_numbers` (household;
+`{interruption_pause_after_ms, interruption_silence_reset_ms,
+interruption_resume_after_ms}`).
 
 The voice test speaks a fixed sentence and returns the audio. The
 transcription test stores no clip. It speaks a fixed sentence with the
@@ -341,5 +342,12 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+### To confirm
+
+- Reading: the speech settings' wake word sensitivity and interruption
+  timing are the catalogue's `wake_word_threshold` and
+  `interruption_numbers` since 'Settings tables' merged; the names
+  `wake_sensitivity` and `interruption_timing` of the earlier decision
+  are replaced. `speech_provider`, `speech_language` and `speech_voice`
+  are added to the catalogue.
 

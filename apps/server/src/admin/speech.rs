@@ -108,7 +108,7 @@ impl Admin {
                     .settings
                     .values()
                     .value(&SettingOwner::Household, SPEECH_VOICE)?
-                    .and_then(|(value, _)| value.as_str().map(str::to_string))
+                    .and_then(|value| value.as_str().map(str::to_string))
                     .unwrap_or_default();
                 let voice = Voice {
                     id: voice_id,

@@ -267,6 +267,15 @@ the owner.
     the Needs line are this reading.
     (from 2. Next, Admin backend) [settings], [packages]
 
+31. Reading: the speech settings' wake word sensitivity and interruption
+    timing are the catalogue's `wake_word_threshold` and
+    `interruption_numbers` since 'Settings tables' merged; the names
+    `wake_sensitivity` and `interruption_timing` of the earlier decision
+    are replaced. `speech_provider`, `speech_language` and `speech_voice`
+    are added to the catalogue (household scope, columns of
+    `household_settings`, migration `18-speech-settings`).
+    (from 2. Next, Admin backend) [settings]
+
 ## 1. Now
 
 None at the moment.

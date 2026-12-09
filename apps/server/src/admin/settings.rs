@@ -7,7 +7,7 @@
 
 use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
-use heem_core::settings::SettingOwner as CoreOwner;
+use heem_core::settings::{SETTINGS, SettingOwner as CoreOwner};
 use heem_protocol::Envelope;
 use heem_protocol::admin::{
     ReadSettings, SettingOwner, SettingValue, SettingsValues, SettingsWritten, WriteSettings,
@@ -28,6 +28,64 @@ fn core_owner(owner: &SettingOwner) -> CoreOwner {
 }
 
 impl Admin {
+    /// Save settings from the panel, which writes over what is there: a write that was
+    /// stale is sent again once, on the version the log gave back. Returns the keys
+    /// that were not saved: denied, invalid or still stale.
+    pub(super) async fn save_over(
+        &self,
+        actor: &Actor,
+        owner: &CoreOwner,
+        values: Vec<(String, serde_json::Value)>,
+    ) -> Result<Vec<String>, PortError> {
+        let writes: Vec<SettingWrite> = values
+            .into_iter()
+            .map(|(setting_key, value)| SettingWrite {
+                change: ChangeId(new_id()),
+                owner: owner.clone(),
+                setting_key,
+                value,
+                based_on: None,
+            })
+            .collect();
+        let key_of = |change: &ChangeId, writes: &[SettingWrite]| {
+            writes
+                .iter()
+                .find(|write| &write.change == change)
+                .map(|write| write.setting_key.clone())
+        };
+        let outcome = self.settings.save(actor, writes.clone()).await?;
+        let mut not_saved: Vec<String> = outcome
+            .denied
+            .iter()
+            .chain(outcome.invalid.iter().map(|invalid| &invalid.change))
+            .filter_map(|change| key_of(change, &writes))
+            .collect();
+        let again: Vec<SettingWrite> = outcome
+            .refused
+            .iter()
+            .filter_map(|refused| {
+                let write = writes.iter().find(|write| write.change == refused.change)?;
+                Some(SettingWrite {
+                    change: ChangeId(new_id()),
+                    based_on: Some(refused.version),
+                    ..write.clone()
+                })
+            })
+            .collect();
+        if !again.is_empty() {
+            let second = self.settings.save(actor, again.clone()).await?;
+            not_saved.extend(
+                second
+                    .denied
+                    .iter()
+                    .chain(second.invalid.iter().map(|invalid| &invalid.change))
+                    .chain(second.refused.iter().map(|refused| &refused.change))
+                    .filter_map(|change| key_of(change, &again)),
+            );
+        }
+        Ok(not_saved)
+    }
+
     pub(super) async fn handle_settings(
         &self,
         actor: &Actor,
@@ -52,18 +110,21 @@ impl Admin {
                 }
                 let owner = core_owner(&message.owner);
                 let store = self.settings.values();
-                let pairs = match &message.setting_keys {
-                    None => store.values_of(&owner)?,
-                    Some(keys) => {
-                        let mut pairs = Vec::new();
-                        for key in keys {
-                            if let Some((value, _)) = store.value(&owner, key)? {
-                                pairs.push((key.clone(), value));
-                            }
-                        }
-                        pairs
-                    }
+                // Every setting the catalogue keeps at this scope, or the keys asked for.
+                let keys: Vec<String> = match &message.setting_keys {
+                    None => SETTINGS
+                        .iter()
+                        .filter(|setting| setting.scopes.contains(&owner.scope()))
+                        .map(|setting| setting.key.to_string())
+                        .collect(),
+                    Some(keys) => keys.clone(),
                 };
+                let mut pairs = Vec::new();
+                for key in keys {
+                    if let Some(value) = store.value(&owner, &key)? {
+                        pairs.push((key, value));
+                    }
+                }
                 let values = pairs
                     .into_iter()
                     .map(|(setting_key, value)| SettingValue { setting_key, value })
@@ -82,35 +143,12 @@ impl Admin {
                     return Ok(true);
                 };
                 let owner = core_owner(&message.owner);
-                let mut writes = Vec::new();
-                for value in message.values {
-                    // The panel writes over what is there: base the write on the current version.
-                    let based_on = self
-                        .settings
-                        .values()
-                        .value(&owner, &value.setting_key)?
-                        .map(|(_, version)| version);
-                    writes.push(SettingWrite {
-                        change: ChangeId(new_id()),
-                        owner: owner.clone(),
-                        setting_key: value.setting_key,
-                        value: value.value,
-                        based_on,
-                    });
-                }
-                let keys: Vec<(ChangeId, String)> = writes
-                    .iter()
-                    .map(|write| (write.change.clone(), write.setting_key.clone()))
-                    .collect();
-                let outcome = self.settings.save(actor, writes).await?;
-                let denied = keys
+                let values = message
+                    .values
                     .into_iter()
-                    .filter(|(change, _)| {
-                        outcome.denied.contains(change)
-                            || outcome.refused.iter().any(|r| &r.change == change)
-                    })
-                    .map(|(_, key)| key)
+                    .map(|value| (value.setting_key, value.value))
                     .collect();
+                let denied = self.save_over(actor, &owner, values).await?;
                 self.registry.wake_all();
                 self.reply(actor, re, &SettingsWritten { denied });
             }

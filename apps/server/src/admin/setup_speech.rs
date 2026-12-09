@@ -7,13 +7,10 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{SPEECH_LANGUAGE, SPEECH_PROVIDER, SPEECH_VOICE, SettingOwner};
 use heem_protocol::Envelope;
 use heem_protocol::admin::SetupSpeech;
-use heem_protocol::ids::ChangeId;
 use heem_protocol::setup::{SetupRefused, SetupRefusedReason, SetupSaved};
 
 use super::Admin;
 use super::permit::admin_only;
-use crate::identity::secrets::new_id;
-use crate::settings::SettingWrite;
 
 impl Admin {
     pub(super) async fn handle_setup_speech(
@@ -34,27 +31,16 @@ impl Admin {
             return Ok(true);
         }
         let owner = SettingOwner::Household;
-        let mut writes = Vec::new();
-        for (setting_key, value) in [
+        let values = [
             (SPEECH_PROVIDER, message.provider),
             (SPEECH_LANGUAGE, message.language),
             (SPEECH_VOICE, message.voice),
-        ] {
-            let based_on = self
-                .settings
-                .values()
-                .value(&owner, setting_key)?
-                .map(|(_, version)| version);
-            writes.push(SettingWrite {
-                change: ChangeId(new_id()),
-                owner: owner.clone(),
-                setting_key: setting_key.to_string(),
-                value: serde_json::Value::String(value),
-                based_on,
-            });
-        }
-        let outcome = self.settings.save(actor, writes).await?;
-        if outcome.denied.is_empty() && outcome.refused.is_empty() {
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), serde_json::Value::String(value)))
+        .collect();
+        let not_saved = self.save_over(actor, &owner, values).await?;
+        if not_saved.is_empty() {
             self.registry.wake_all();
             self.reply(actor, re, &SetupSaved {});
         } else {

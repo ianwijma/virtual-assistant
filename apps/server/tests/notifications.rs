@@ -15,7 +15,6 @@ use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::SettingOwner;
 use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
-use heem_protocol::ids::Version;
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
     NotificationKind, NotificationOwner, NotificationRemoved, Section,
@@ -112,11 +111,10 @@ fn route_to_admin_device(setup: &Setup, owner: NotificationOwner) {
 fn put_rules(server: &RunningServer, rules: Vec<RoutingRule>) {
     let state = &server.state;
     SqliteSettingStore::new(state.database.clone())
-        .put(
+        .put_value(
             &SettingOwner::Household,
             NOTIFICATION_ROUTING_RULES_SETTING,
             &serde_json::to_value(rules).unwrap(),
-            Version(1),
         )
         .unwrap();
     load_notification_settings(state);

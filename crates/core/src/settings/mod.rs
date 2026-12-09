@@ -7,6 +7,13 @@ use heem_protocol::ids::{DeviceId, PersonId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod catalogue;
+
+pub use catalogue::{
+    Cell, ColumnType, SETTINGS, SettingCells, SettingColumn, SettingDefinition, SettingShape,
+    definition,
+};
+
 /// The kind of event that carries a changed setting.
 pub const SETTING_CHANGED: &str = "setting.changed";
 
@@ -34,43 +41,17 @@ pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_S
 /// The lists on a household device's glance bars. Open to any recognised household member.
 pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
 
-/// Speech, household: the speech provider. A JSON string.
+/// The household's feedback repository, as `owner/name`.
+pub const FEEDBACK_REPOSITORY: &str = "feedback_repository";
+
+/// The household's speech provider, kept as a name.
 pub const SPEECH_PROVIDER: &str = "speech_provider";
 
-/// Speech, household: the default language. A JSON string, for example `en`.
+/// The household's speech language, a BCP 47 tag.
 pub const SPEECH_LANGUAGE: &str = "speech_language";
 
-/// Speech, household: the default voice. A JSON string.
+/// The household's speech voice, a voice id.
 pub const SPEECH_VOICE: &str = "speech_voice";
-
-/// Speech, household and device: how easily the wake word triggers. A JSON number from 0 to 1.
-/// A device's value wins over the household's.
-pub const WAKE_SENSITIVITY: &str = "wake_sensitivity";
-
-/// Speech, household: the interruption numbers. A JSON object
-/// `{pause_after_ms, reset_after_ms, resume_after_ms}`, 2000, 500 and 4000 by default.
-pub const INTERRUPTION_TIMING: &str = "interruption_timing";
-
-/// The speech settings, with the scopes each is kept at.
-pub const SPEECH_KEYS: [(&str, &[SettingScope]); 5] = [
-    (SPEECH_PROVIDER, &[SettingScope::Household]),
-    (SPEECH_LANGUAGE, &[SettingScope::Household]),
-    (SPEECH_VOICE, &[SettingScope::Household]),
-    (
-        WAKE_SENSITIVITY,
-        &[SettingScope::Household, SettingScope::Device],
-    ),
-    (INTERRUPTION_TIMING, &[SettingScope::Household]),
-];
-
-/// The default interruption numbers, as the JSON value of [`INTERRUPTION_TIMING`].
-pub fn default_interruption_timing() -> Value {
-    serde_json::json!({
-        "pause_after_ms": 2000,
-        "reset_after_ms": 500,
-        "resume_after_ms": 4000,
-    })
-}
 
 /// The three scopes a setting can be kept at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -130,7 +111,8 @@ pub struct SettingChanged {
 /// The value that applies, from what is kept at each scope.
 ///
 /// The most specific wins: person, then device, then household. Two keys
-/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`].
+/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`]. The main
+/// action has no household value, so that scope is never looked at.
 pub fn resolve(
     setting_key: &str,
     household: Option<&Value>,
@@ -148,7 +130,7 @@ pub fn resolve(
                 None
             }
         }
-        NOTIFICATION_MAIN_ACTION => device.or(person).or(household).cloned(),
+        NOTIFICATION_MAIN_ACTION => device.or(person).cloned(),
         _ => person.or(device).or(household).cloned(),
     }
 }
