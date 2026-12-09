@@ -154,6 +154,12 @@ impl Conversations {
             let shown = out.fail(FAILED_SENTENCE);
             if let Some(conversation) = conversation {
                 self.save_said(from, &conversation, &shown);
+                // An approval stored before the failure still waits: count from here.
+                if out.asked_approval
+                    && let Some(hook) = self.reminder_hook.get()
+                {
+                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                }
             }
         } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
             && let Some(sentence) =

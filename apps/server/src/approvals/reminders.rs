@@ -31,13 +31,17 @@ impl ReminderCounterStore {
         Self { db }
     }
 
-    /// Start counting from now. A conversation that already counts is left as it is.
+    /// Start counting from now, at the end of a turn that asked. A conversation
+    /// that already counts starts again: both counters restart (decision 1240).
     pub fn start(&self, conversation_id: &str, now_ms: u64) -> Result<(), PortError> {
         self.db.with(|connection| {
             connection.execute(
-                "INSERT OR IGNORE INTO approval_reminder_counters
+                "INSERT INTO approval_reminder_counters
                     (conversation_id, answers_since_reminder, last_activity_at)
-                 VALUES (?1, 0, ?2)",
+                 VALUES (?1, 0, ?2)
+                 ON CONFLICT (conversation_id) DO UPDATE SET
+                    answers_since_reminder = 0,
+                    last_activity_at = excluded.last_activity_at",
                 params![conversation_id, to_i64(now_ms)],
             )
         })?;

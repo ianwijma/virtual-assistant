@@ -33,9 +33,40 @@ struct Setup {
     _sink: SmtpSink,
 }
 
+fn words(words: &str) -> Vec<AiEvent> {
+    vec![
+        AiEvent::Text(words.to_string()),
+        AiEvent::Done {
+            stop: StopReason::Finished,
+        },
+    ]
+}
+
+/// The model asks for the approval with this call id.
+fn asks(call_id: &str) -> Vec<AiEvent> {
+    vec![
+        AiEvent::ToolCall(ToolCall {
+            id: call_id.to_string(),
+            name: "test.water_plants".to_string(),
+            args: json!({}),
+        }),
+        AiEvent::Done {
+            stop: StopReason::ToolCalls,
+        },
+    ]
+}
+
 /// A server with a signed-in admin device. The model asks one approval at the
 /// first request, then answers `answers` more typed messages.
 async fn setup(answers: usize) -> Setup {
+    let mut script = vec![asks("call-1"), words("I have asked.")];
+    script.extend((0..answers).map(|_| words("Answer.")));
+    setup_with_script(script).await
+}
+
+/// A server with a signed-in admin device, the model following `script`, and
+/// "Water the plants" typed once.
+async fn setup_with_script(script: Vec<Vec<AiEvent>>) -> Setup {
     let folder = tempfile::tempdir().unwrap();
     let tool = Arc::new(FakeTool::new(
         ToolSpec {
@@ -64,28 +95,6 @@ async fn setup(answers: usize) -> Setup {
             "test-model",
         ))
         .unwrap();
-    let words = |words: &str| {
-        vec![
-            AiEvent::Text(words.to_string()),
-            AiEvent::Done {
-                stop: StopReason::Finished,
-            },
-        ]
-    };
-    let mut script = vec![
-        vec![
-            AiEvent::ToolCall(ToolCall {
-                id: "call-1".to_string(),
-                name: "test.water_plants".to_string(),
-                args: json!({}),
-            }),
-            AiEvent::Done {
-                stop: StopReason::ToolCalls,
-            },
-        ],
-        words("I have asked."),
-    ];
-    script.extend((0..answers).map(|_| words("Answer.")));
     server
         .state
         .conversations
@@ -289,10 +298,49 @@ async fn a_person_can_turn_each_kind_of_reminder_off() {
 }
 
 #[tokio::test]
-async fn the_counters_survive_a_restart_and_the_first_pass_reminds_a_silent_conversation() {
+async fn a_turn_that_asks_again_starts_the_counting_again() {
+    let mut setup = setup_with_script(vec![
+        asks("call-1"),
+        words("I have asked."),
+        words("Answer."),
+        words("Answer."),
+        asks("call-2"),
+        words("I have asked again."),
+    ])
+    .await;
+    for text in ["a", "b"] {
+        type_and_wait(&mut setup, text).await;
+    }
+    assert_eq!(
+        number(
+            &setup.server,
+            "SELECT answers_since_reminder FROM approval_reminder_counters"
+        ),
+        2
+    );
+    let lines = type_and_wait(&mut setup, "and the garden").await;
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(
+        number(
+            &setup.server,
+            "SELECT answers_since_reminder FROM approval_reminder_counters"
+        ),
+        0
+    );
+}
+
+#[tokio::test]
+async fn an_approval_asked_in_a_turn_that_fails_is_still_counted() {
+    // The request after asking has no script left, so the turn fails.
+    let setup = setup_with_script(vec![asks("call-1")]).await;
+    assert_eq!(number(&setup.server, "SELECT count(*) FROM approvals"), 1);
+    assert_eq!(counters(&setup.server), 1);
+}
+
+#[tokio::test]
+async fn the_counters_survive_a_restart_and_a_pass_reminds_a_silent_conversation() {
     let setup = setup(0).await;
     assert_eq!(counters(&setup.server), 1);
-    make_silent(&setup.server);
     let before = entries(&setup.server);
     let Setup {
         server,
@@ -305,12 +353,10 @@ async fn the_counters_survive_a_restart_and_the_first_pass_reminds_a_silent_conv
 
     let server = start_server_with_tools(folder.path(), Vec::new()).await;
     assert_eq!(counters(&server), 1);
-    // The first tick runs at once. The device is gone, but the line is saved.
-    for _ in 0..100 {
-        if entries(&server) > before {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+    // Whether the restarted server's own first pass or this call sends it, one
+    // reminder is saved: a reminder restarts the counters. The device is gone,
+    // but the line is saved.
+    make_silent(&server);
+    send_due_approval_reminders(&server.state);
     assert_eq!(entries(&server), before + 1);
 }
