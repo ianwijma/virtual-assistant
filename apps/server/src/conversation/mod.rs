@@ -19,7 +19,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
