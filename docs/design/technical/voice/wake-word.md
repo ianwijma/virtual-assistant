@@ -129,15 +129,14 @@ The keyword detector planned for later does not use this training.
 ## Measuring wakes
 
 - A false wake is a wake after which nothing was said, or which the
-  person cancelled. [Summoning](summoning.md) reports each one to the
-  wake word's false wake log, which counts them per device, with the
-  causes "nothing said" and "cancelled". The summoning log stays the
-  stored record: the count is worked out from it (reason `false_wake`),
-  and the false wake log keeps nothing of its own.
+  person cancelled. [Summoning](summoning.md) logs each one in the
+  summoning log with the reason `false_wake`. The count per device is
+  worked out from that log by a query in the summoning module. Nothing
+  else keeps a count.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and
-  the false wake log does not count it.
+  it is not counted.
 - A missed wake cannot be seen by the system. A person reports one with
   "that should have woken you" in [feedback](../server/feedback.md).
 - The target is less than one false wake per device per day.
