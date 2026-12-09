@@ -137,43 +137,38 @@ the owner.
     the design already says, so nothing changed there. [glass], [desktop],
     [clients]
 
-14. Reading: "ignore three" means that "Everywhere" is not added as a
-    choice of its own. A person chooses where a timer or an alarm rings,
-    on this device or on another, as the design already said. [timers],
-    [visual lists and timers]
-
-15. Reading: an admin's own assistant is a personal assistant like any
+14. Reading: an admin's own assistant is a personal assistant like any
     other. It answers only the admin unless they share it with the
     household, and it is never a guest assistant. Only a household
     assistant can be a guest assistant. [assistants]
 
-16. Reading: "I want to support resizing in the future" means that the
+15. Reading: "I want to support resizing in the future" means that the
     person can resize the desktop's set-up and chat window later. It is
     not built or tested in S4. [desktop]
 
-17. Reading: "the desktop set-up has no microphone toggle" holds for the
+16. Reading: "the desktop set-up has no microphone toggle" holds for the
     desktop only. The pane list covers phones and tablets too, and the
     microphone stays on their last pane until their threads decide
     otherwise. [pairing]
 
-18. Reading: a follow-up window that ends with nothing said, in silence
+17. Reading: a follow-up window that ends with nothing said, in silence
     or after sound that held no words, is logged by summoning with the
     one existing reason "follow_up_timed_out", and is never a false
     wake. No second reason is added. [summoning], [wake word]
 
-19. Reading: decision 1131's "each wake word wakes at most once per
+18. Reading: decision 1131's "each wake word wakes at most once per
     turn" is kept per assistant: when one assistant has two wake phrases
     and both are said in one turn, the assistant wakes once, since both
     phrases call the same assistant. [wake word]
 
-20. No protocol message lists the existing rooms, so the desktop set-up
+19. No protocol message lists the existing rooms, so the desktop set-up
     suggests rooms from a local fake list. Which message gives a device
     the rooms?
     Suggested answer: a rooms list in the protocol, in a small pull
     request of its own; S4 keeps the local list until then.
     (from S4 Desktop shell) [pairing]
 
-21. At exactly 520 wide, does a settings group lay its fields in two
+20. At exactly 520 wide, does a settings group lay its fields in two
     columns or in one? The design says two columns "only while it is 520
     wide or more", so exactly 520 is two columns. The approved page's
     style has `max-width: 520px`, which includes 520, so at exactly 520
@@ -184,7 +179,7 @@ the owner.
     with it, so that one column is shown only below 520.
     (from 6. Visual design, Tokens and components) [components]
 
-22. When does a wrong word typed to confirm a dangerous action show as
+21. When does a wrong word typed to confirm a dangerous action show as
     wrong? Built for now: only once as many letters are typed as the word
     has, or more, and it is not the word; a shorter start such as "Re"
     shows nothing. The check uses the typed text as it is. The approved
@@ -195,7 +190,7 @@ the owner.
     or more; a shorter start such as 'Re' shows nothing.
     (from 6. Visual design, Tokens and components) [components]
 
-23. The wake word interface takes sensitivity as the lowest match score
+22. The wake word interface takes sensitivity as the lowest match score
     that wakes, from 0 to 1, so a higher value wakes less often. The
     Speech page shows a sensitivity slider, where a person expects higher
     to wake more easily. How does the slider's value map to the stored
@@ -204,7 +199,7 @@ the owner.
     easily, and the stored threshold is one minus the slider value.
     (from 2. Next) [wake word]
 
-24. The design counts a wake that the person cancelled as a false wake.
+23. The design counts a wake that the person cancelled as a false wake.
     Summoning has no cancel path yet, so that kind is never reported to
     the false wake log. When is it added?
     Suggested answer: when the summoning design gets its cancel event; the
@@ -212,27 +207,27 @@ the owner.
     (from 2. Next) [summoning], [wake word]
 
 
-25. Reading: the character tags and pauses of a clause that gets no sound,
+24. Reading: the character tags and pauses of a clause that gets no sound,
     such as when the voice fails for it, are dropped, like the tags of a
     clause that is never played. "Keep listening" and "end" still take effect
     after the answer. [character-control]
 
-26. Reading: each subject keeps its state in its own tables, which are the
+25. Reading: each subject keeps its state in its own tables, which are the
     store; the event log records each change and carries it to devices,
     written in the same transaction. This is the owner's loose answer on
     whether the events table is the only store. [data]
 
-27. After a restart, does the server ring a timer, alarm or reminder that
-    fell due while it was down?
-    Suggested answer: after a restart the server rings each timer, alarm
-    or reminder that fell due while it was down, once.
-    (from the review of the storage plan) [timers]
-
-28. Migrations are numbered folders. How does a thread claim a number
-    when several threads add a migration folder at the same time?
-    Suggested answer: a thread takes the next free number when it opens
-    its pull request and renumbers on rebase if another merged first.
-    (from the review of the storage plan) [repository]
+26. The follow-up timers package (snooze, the running timer as a "being
+    worked on" item, the sync of timers to clients) has no recorded
+    "Owns" and "Done when" in the work packages. What are they?
+    Suggested answer: Owns the folders of the Timers and reminders
+    package (`crates/core/src/timers`, `apps/server/src/timers`,
+    `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
+    when: a snoozed ring and a snoozed reminder return at the chosen
+    time, a running timer shows under being worked on in Notifications,
+    and a timer changed while the server is out of reach syncs after
+    reconnecting with no second ring.
+    (from 3. Later) [timers]
 
 ## 1. Now
 

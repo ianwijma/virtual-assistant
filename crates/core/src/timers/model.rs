@@ -1,0 +1,133 @@
+//! What a timer, an alarm and a reminder are.
+
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::NotificationId;
+
+use crate::notifications::schedule::Weekday;
+
+/// A timer's id. An opaque string made by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct TimerId(pub String);
+
+/// What kind of thing is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerKind {
+    /// Counts down, then rings on a device until stopped.
+    Timer,
+    /// Rings on a device at a set time until stopped.
+    Alarm,
+    /// A notification at a set time, routed by the person's rules.
+    Reminder,
+}
+
+impl TimerKind {
+    /// The name stored and shown.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimerKind::Timer => "timer",
+            TimerKind::Alarm => "alarm",
+            TimerKind::Reminder => "reminder",
+        }
+    }
+
+    /// The kind with this name.
+    pub fn parse(name: &str) -> Option<TimerKind> {
+        match name {
+            "timer" => Some(TimerKind::Timer),
+            "alarm" => Some(TimerKind::Alarm),
+            "reminder" => Some(TimerKind::Reminder),
+            _ => None,
+        }
+    }
+}
+
+/// Where a timer is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimerState {
+    /// Waiting for its time.
+    Running,
+    /// Rang, and nobody has stopped it yet.
+    Ringing,
+    /// Finished.
+    Done,
+}
+
+impl TimerState {
+    /// The name stored and shown.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimerState::Running => "running",
+            TimerState::Ringing => "ringing",
+            TimerState::Done => "done",
+        }
+    }
+
+    /// The state with this name.
+    pub fn parse(name: &str) -> Option<TimerState> {
+        match name {
+            "running" => Some(TimerState::Running),
+            "ringing" => Some(TimerState::Ringing),
+            "done" => Some(TimerState::Done),
+            _ => None,
+        }
+    }
+}
+
+/// A timer, alarm or reminder.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Timer {
+    /// Its id.
+    pub id: TimerId,
+    /// What kind it is.
+    pub kind: TimerKind,
+    /// What it is called. May be empty.
+    pub label: String,
+    /// The person who set it, when known.
+    pub set_by: Option<PersonId>,
+    /// The device it was set on.
+    pub set_on: DeviceId,
+    /// The device it rings on. None for a reminder.
+    pub ring_on: Option<DeviceId>,
+    /// How long a timer counts down, in milliseconds.
+    pub duration_ms: Option<u64>,
+    /// The local time of an alarm or reminder, in minutes since midnight.
+    pub minute_of_day: Option<u16>,
+    /// The weekdays an alarm or reminder repeats on. Empty: it does not repeat.
+    pub repeat_days: Vec<Weekday>,
+    /// Where it is in its life.
+    pub state: TimerState,
+    /// When it rings next. None when it will not ring again.
+    pub next_due_at: Option<Timestamp>,
+    /// When it was set.
+    pub created_at: Timestamp,
+}
+
+/// What a tool asks for, parsed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewTimer {
+    /// What kind to set.
+    pub kind: TimerKind,
+    /// What it is called.
+    pub label: String,
+    /// How long a timer counts down, in milliseconds.
+    pub duration_ms: Option<u64>,
+    /// The local time of an alarm or reminder, in minutes since midnight.
+    pub minute_of_day: Option<u16>,
+    /// The weekdays it repeats on. Empty: it does not repeat.
+    pub repeat_days: Vec<Weekday>,
+    /// The device to ring on, as a name or an id. None: where it was set.
+    pub ring_on: Option<DeviceId>,
+}
+
+/// One ring of a timer: the notification that was sent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RingRecord {
+    /// The timer that rang.
+    pub timer_id: TimerId,
+    /// The notification that carried the ring.
+    pub notification_id: NotificationId,
+    /// The device it was sent to. None when it went to a person.
+    pub device: Option<DeviceId>,
+    /// When it rang.
+    pub rang_at: Timestamp,
+}

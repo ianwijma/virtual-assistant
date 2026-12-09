@@ -101,7 +101,8 @@ an approved screen counts as approved with it.
 - **While home cannot be reached the area shows the banner.** A timer
   keeps running, a changed one carries "Waiting to send" as its second
   line, and the top bar shows the chip that counts the waiting changes.
-- **"Rings on" offers this device and the other devices.** See
+- **"Rings on" offers this device and the other devices.** "Everywhere"
+  is not a choice of its own. See
   [timers](../technical/server/timers.md).
 - **At tablet width the timers area is a page beside the side bar:** the
   title, one sentence, the primary "New" button at the top right, and the
@@ -114,9 +115,3 @@ an approved screen counts as approved with it.
   from its end where the window is too narrow.
 - **A new timer in the launcher is the same form in place of the list,**
   with Enter Start and Esc Back in the foot.
-
-## Open questions
-
-- Reading: "ignore three" means that "Everywhere" is not added as a
-  choice of its own. A person chooses where a timer or an alarm rings, on
-  this device or on another, as the design already said.
