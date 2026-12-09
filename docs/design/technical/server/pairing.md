@@ -166,7 +166,8 @@ Signing in a device uses these messages, in the envelope of
   announcement. The app also says its form there: phone, tablet or
   desktop. The server keeps it with the device, so it knows which device
   is a person's phone (see
-  [notifications and routing](notifications-and-routing.md)).
+  [notifications and routing](notifications-and-routing.md)). The
+  package "Device form at sign-in" builds it.
 - The server answers a correct code or invite with `signin.accepted`,
   so the code boxes can show success before the last pane. The message
   is not in the protocol crate yet and is added in a small pull request

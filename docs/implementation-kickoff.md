@@ -728,7 +728,7 @@ Using $delegate, finish only the work package "Updates and backups" in docs/impl
 
 ## Wave 6
 
-26 threads. Some start later than this wave; their "Start when" line
+27 threads. Some start later than this wave; their "Start when" line
 holds.
 
 ### Voice wired in the server
@@ -785,6 +785,16 @@ audit log, Approvals, Feedback. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Notifications wired in the server" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Device form at sign-in
+
+Start when: these are merged: S2 Server, identity and pairing,
+Notifications and routing, Notifications wired in the server. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Device form at sign-in" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### Figure files to devices

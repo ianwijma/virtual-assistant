@@ -108,10 +108,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-Reading: when a tool needs an approval, the assistant says that it has
-asked in its own words, in one more request to the model without
-tools, and then the turn ends. The turn that the answer starts tells
-the model the outcome (approved, refused, dismissed, expired or counted
-as no) in a note that is not kept in the conversation; when it was
-approved, the server runs the waiting tool first and the assistant
-answers with its result. (under To confirm in the open questions)
+None at the moment.
