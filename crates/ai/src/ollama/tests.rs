@@ -6,9 +6,10 @@ use heem_core::ports::ai::{
 };
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
 
 use super::{DEFAULT_BASE_URL, OllamaProvider};
 
@@ -46,8 +47,8 @@ fn request(model: &str, messages: Vec<ChatMessage>) -> AiRequest {
     }
 }
 
-/// Read one HTTP request and return its request line.
-async fn read_request_line(socket: &mut tokio::net::TcpStream) -> String {
+/// Read one HTTP request and return its request line and body.
+async fn read_request(socket: &mut tokio::net::TcpStream) -> (String, String) {
     let mut buffer = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
@@ -70,33 +71,63 @@ async fn read_request_line(socket: &mut tokio::net::TcpStream) -> String {
             })
             .unwrap_or(0);
         if buffer.len() >= end + 4 + length {
-            return head.lines().next().unwrap_or_default().to_string();
+            let body = String::from_utf8_lossy(&buffer[end + 4..end + 4 + length]).to_string();
+            return (head.lines().next().unwrap_or_default().to_string(), body);
         }
     }
 }
 
-#[tokio::test]
-async fn tool_call_without_id_gets_one() {
+/// A fake Ollama that answers one request with these NDJSON lines. It
+/// returns the request line and the body it got.
+async fn fake_ollama(lines: Vec<&'static str>) -> (String, JoinHandle<(String, String)>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let server = tokio::spawn(async move {
         let (mut socket, _) = listener.accept().await.unwrap();
-        let request_line = read_request_line(&mut socket).await;
-        let body = concat!(
-            r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lists__add_item","arguments":{"list":"shopping","text":"eggs"}}}]},"done":false}"#,
-            "\n",
-            r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}"#,
-            "\n",
-        );
+        let received = read_request(&mut socket).await;
+        let body: String = lines.iter().map(|line| format!("{line}\n")).collect();
         let response = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nConnection: close\r\n\r\n{body}"
         );
         socket.write_all(response.as_bytes()).await.unwrap();
         socket.shutdown().await.unwrap();
-        request_line
+        received
     });
+    (format!("http://{addr}/"), server)
+}
 
-    let provider = OllamaProvider::new(format!("http://{addr}/"));
+const TOOL_CALL_LINE: &str = r#"{"model":"m","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"lists.add_item","arguments":{"list":"shopping","text":"eggs"}}}]},"done":false}"#;
+const DONE_LINE: &str =
+    r#"{"model":"m","message":{"role":"assistant","content":""},"done":true,"done_reason":"stop"}"#;
+
+#[tokio::test]
+async fn request_carries_window_and_keep_alive() {
+    let (base_url, server) = fake_ollama(vec![DONE_LINE]).await;
+    let provider = OllamaProvider::new(base_url)
+        .with_context_window(8192)
+        .with_keep_alive("30m".to_string());
+    let stream = provider
+        .stream(request("m", vec![message(ChatRole::User, "Hello")]))
+        .await
+        .unwrap();
+    let _: Vec<AiEvent> = stream.collect().await;
+
+    let (request_line, body) = server.await.unwrap();
+    assert!(
+        request_line.starts_with("POST /api/chat"),
+        "unexpected request line: {request_line}"
+    );
+    let body: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(body["options"]["num_ctx"], 8192);
+    assert_eq!(body["keep_alive"], "30m");
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["tools"][0]["function"]["name"], "lists.add_item");
+}
+
+#[tokio::test]
+async fn tool_call_without_id_gets_one() {
+    let (base_url, server) = fake_ollama(vec![TOOL_CALL_LINE, DONE_LINE]).await;
+    let provider = OllamaProvider::new(base_url);
     let stream = provider
         .stream(request(
             "m",
@@ -105,12 +136,8 @@ async fn tool_call_without_id_gets_one() {
         .await
         .unwrap();
     let events: Vec<AiEvent> = stream.collect().await;
+    server.await.unwrap();
 
-    let request_line = server.await.unwrap();
-    assert!(
-        request_line.starts_with("POST /api/chat"),
-        "unexpected request line: {request_line}"
-    );
     assert_eq!(events.len(), 2, "unexpected events: {events:?}");
     match &events[0] {
         AiEvent::ToolCall(call) => {
@@ -128,6 +155,41 @@ async fn tool_call_without_id_gets_one() {
     );
 }
 
+#[tokio::test]
+async fn thinking_stays_out_of_the_text() {
+    let (base_url, server) = fake_ollama(vec![
+        r#"{"message":{"role":"assistant","content":"","thinking":"secret"},"done":false}"#,
+        r#"{"message":{"role":"assistant","content":"<think>hidden</think>Hello"},"done":false}"#,
+        r#"{"message":{"role":"assistant","content":" there"},"done":false}"#,
+        DONE_LINE,
+    ])
+    .await;
+    let provider = OllamaProvider::new(base_url);
+    let stream = provider
+        .stream(request("m", vec![message(ChatRole::User, "Hi")]))
+        .await
+        .unwrap();
+    let events: Vec<AiEvent> = stream.collect().await;
+    server.await.unwrap();
+
+    let text: String = events
+        .iter()
+        .filter_map(|event| match event {
+            AiEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(text, "Hello there");
+    assert!(!format!("{events:?}").contains("secret"));
+    assert!(!format!("{events:?}").contains("hidden"));
+    assert_eq!(
+        events.last(),
+        Some(&AiEvent::Done {
+            stop: StopReason::Finished
+        })
+    );
+}
+
 async fn collect_turn(provider: &OllamaProvider, request: AiRequest) -> Vec<AiEvent> {
     tokio::time::timeout(Duration::from_secs(300), async {
         let stream = provider.stream(request).await.expect("the stream starts");
@@ -137,13 +199,17 @@ async fn collect_turn(provider: &OllamaProvider, request: AiRequest) -> Vec<AiEv
     .expect("the turn finished within 300 seconds")
 }
 
+fn live_base_url() -> String {
+    std::env::var("HEEM_OLLAMA_BASE_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.to_string())
+}
+
 #[tokio::test]
 #[ignore = "calls a local Ollama; needs HEEM_OLLAMA_MODEL"]
 async fn live_ollama_adds_an_item_to_the_list() {
     let model = std::env::var("HEEM_OLLAMA_MODEL").expect("HEEM_OLLAMA_MODEL is set");
-    let base_url =
-        std::env::var("HEEM_OLLAMA_BASE_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.to_string());
-    let provider = OllamaProvider::new(base_url);
+    let provider = OllamaProvider::new(live_base_url())
+        .with_context_window(8192)
+        .with_keep_alive("30m".into());
 
     let mut messages = vec![
         message(
@@ -199,4 +265,40 @@ async fn live_ollama_adds_an_item_to_the_list() {
     assert!(events.contains(&AiEvent::Done {
         stop: StopReason::Finished
     }));
+}
+
+/// Posts the same long prompt twice and prints how much of it Ollama had to
+/// read again. It bypasses the provider, because `AiEvent` has no place for
+/// these numbers.
+#[tokio::test]
+#[ignore = "calls a local Ollama; needs HEEM_OLLAMA_MODEL"]
+async fn live_ollama_keeps_the_prompt_start() {
+    let model = std::env::var("HEEM_OLLAMA_MODEL").expect("HEEM_OLLAMA_MODEL is set");
+    let paragraph = "The household rules: shoes stay by the door, the shopping list lives in \
+        the kitchen, bins go out on Tuesday evening, quiet hours start at ten, and guests \
+        are always offered something to drink. ";
+    let system = paragraph.repeat(1500 / paragraph.split_whitespace().count());
+    let body = json!({
+        "model": model,
+        "stream": false,
+        "keep_alive": "30m",
+        "options": { "num_ctx": 8192 },
+        "messages": [
+            { "role": "system", "content": system },
+            { "role": "user", "content": "Say OK." }
+        ]
+    });
+    let http = reqwest::Client::new();
+    let url = format!("{}api/chat", live_base_url());
+    for attempt in 1..=2 {
+        let response = http.post(&url).json(&body).send().await.unwrap();
+        assert!(response.status().is_success(), "{}", response.status());
+        let answer: Value = response.json().await.unwrap();
+        println!(
+            "request {attempt}: prompt_eval_count={} prompt_eval_duration={} prompt_eval_cached_count={}",
+            answer["prompt_eval_count"],
+            answer["prompt_eval_duration"],
+            answer["prompt_eval_cached_count"],
+        );
+    }
 }

@@ -1654,6 +1654,8 @@ dependencies = [
  "futures",
  "genai",
  "heem-core",
+ "reqwest",
+ "serde",
  "serde_json",
  "tokio",
 ]
