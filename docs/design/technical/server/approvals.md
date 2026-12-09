@@ -96,4 +96,16 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- Which package builds the three parts an approval needs before a tool
+  can wait for one in the running server? (a) The approval check in the
+  tool gateway: `crates/modules/src/gateway/mod.rs` leaves it for later
+  (check 6), and a tool cannot yet say that it needs an approval. (b)
+  Starting the turn that follows a settled approval: the conversation
+  service can only start a turn from typed text, so `ApprovalTurns` has
+  nothing to call. (c) A device message that answers an approval:
+  `NotificationAction` in `crates/protocol/src/notifications.rs` has no
+  approve or refuse. The package "Notifications wired in the server"
+  needs all three for its test that a tool waits for an approval, but
+  names none of them. Options: this package builds all three, each in a
+  small pull request of its own; or a new backend package "Approvals in
+  the turn loop" builds them and the test moves there.

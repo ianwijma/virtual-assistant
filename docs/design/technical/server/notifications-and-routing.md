@@ -260,3 +260,12 @@ row, and never changes the `notifications` table.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
+- How does the server know which device is a person's phone? The routing
+  fallback sends a personal notification to its owner's phone, and a
+  household one to the phone of every admin, but the devices table
+  (`device_kind` is only personal or household) and the sign-in messages
+  do not say what kind of device it is. Until this is settled, a
+  notification that matches no rule goes only into the history. Options:
+  the app says its form (phone, tablet, desktop) when it signs in, and
+  the server keeps it with the device; or the person picks their phone
+  in their notification settings.
