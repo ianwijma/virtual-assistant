@@ -115,6 +115,24 @@ impl ConversationStore {
         })
     }
 
+    /// Whether the conversation has stopped: its last entry is older than
+    /// `memory`, so the next request would start a new one (the same rule as
+    /// [`Self::continue_or_start`]). An unknown conversation counts as stopped.
+    pub fn has_stopped(&self, conversation: &str, memory: Duration) -> Result<bool, PortError> {
+        let now = self.clock.now().0;
+        let oldest = now.saturating_sub(i64::try_from(memory.as_millis()).unwrap_or(i64::MAX));
+        self.db.with(|connection| {
+            let last_active_at: Option<i64> = connection
+                .query_row(
+                    "SELECT last_active_at FROM conversations WHERE conversation_id = ?1",
+                    params![conversation],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            Ok(last_active_at.is_none_or(|last| last < oldest))
+        })
+    }
+
     /// The saved entries of a conversation, as chat messages, oldest first.
     pub fn messages(&self, conversation: &str) -> Result<Vec<ChatMessage>, PortError> {
         self.db.with(|connection| {

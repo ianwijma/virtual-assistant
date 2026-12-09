@@ -15,6 +15,7 @@ use std::time::Duration;
 use axum::Router;
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
+use heem_core::approvals::ApprovalOrigin;
 use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
@@ -246,9 +247,51 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             if let Err(error) = state.approvals.settle_expired().await {
                 tracing::error!("cannot settle the expired approvals: {error}");
             }
+            settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
         }
     })
+}
+
+/// A conversation that has stopped counts its ignored personal approvals as No.
+/// Public so a test can run the step at once.
+pub async fn settle_ignored_approvals_of_stopped_conversations(state: &AppState) {
+    let pending = match state.approvals.pending() {
+        Ok(pending) => pending,
+        Err(error) => {
+            tracing::error!("cannot read the pending approvals: {error}");
+            return;
+        }
+    };
+    let mut conversations: Vec<String> = pending
+        .into_iter()
+        .filter_map(|approval| match approval.request.origin {
+            ApprovalOrigin::Conversation {
+                conversation_id, ..
+            } => Some(conversation_id),
+            ApprovalOrigin::Background => None,
+        })
+        .collect();
+    conversations.sort();
+    conversations.dedup();
+    for conversation_id in conversations {
+        match state.conversations.has_stopped(&conversation_id) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(error) => {
+                tracing::error!("cannot tell if conversation {conversation_id} stopped: {error}");
+                continue;
+            }
+        }
+        match state.approvals.conversation_stopped(&conversation_id).await {
+            Ok(report) => {
+                for (approval_id, error) in report.failed {
+                    tracing::error!("approval {approval_id} cannot count as no: {error}");
+                }
+            }
+            Err(error) => tracing::error!("cannot settle the ignored approvals: {error}"),
+        }
+    }
 }
 
 /// Do the steps after asking or settling an approval that are still owed.

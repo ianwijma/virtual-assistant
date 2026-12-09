@@ -360,6 +360,53 @@ fn assert_nothing_owed(server: &RunningServer) {
     assert!(owed.is_empty(), "steps still owed: {owed:?}");
 }
 
+#[tokio::test]
+async fn an_ignored_personal_approval_counts_as_no_once_its_conversation_stopped() {
+    let tool = water_plants_tool(ApprovalKind::Personal);
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", water_plants_script());
+    admin
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Water the plants".to_string(),
+        })
+        .await;
+    admin.expect::<NotificationDelivered>().await;
+
+    // The conversation is still remembered: nothing changes.
+    heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
+    assert_eq!(server.state.approvals.pending().unwrap().len(), 1);
+
+    // Its last entry is older than the memory: the ignored approval counts as No.
+    server
+        .state
+        .database
+        .with(|connection| connection.execute("UPDATE conversations SET last_active_at = 0", []))
+        .unwrap();
+    heem_server::bootstrap::settle_ignored_approvals_of_stopped_conversations(&server.state).await;
+    assert!(server.state.approvals.pending().unwrap().is_empty());
+    assert!(tool.calls().is_empty());
+}
+
 /// The tool of the approval tests, with the model script that calls it once.
 fn water_plants_tool(approval: ApprovalKind) -> Arc<FakeTool> {
     Arc::new(FakeTool::new(
