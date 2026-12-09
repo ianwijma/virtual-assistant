@@ -373,16 +373,18 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
         .unwrap();
     let before = store.voiceprints().unwrap();
 
+    let server_clock = Arc::new(FakeClock::new(Timestamp(1_000)));
     let log = Arc::new(DatabaseWrongMatchLog::new(
         Database::open_in_memory().unwrap(),
-        Arc::new(FakeClock::new(Timestamp(1_000))),
+        server_clock.clone(),
     ));
     let notices = Arc::new(RecordingAdminNotices::new());
-    let reporter = WrongMatchReporter::new(log.clone(), notices.clone());
+    let reporter = WrongMatchReporter::new(log.clone(), notices.clone(), server_clock);
 
-    let kept = reporter
-        .report_wrong_match(report(Some(clip(7))), true)
-        .unwrap();
+    // The report carries a device time far from the server's: it is ignored.
+    let mut wrong_clock = report(Some(clip(7)));
+    wrong_clock.at = Timestamp(999_999_999);
+    let kept = reporter.report_wrong_match(wrong_clock, true).unwrap();
     let dropped = reporter
         .report_wrong_match(report(Some(clip(7))), false)
         .unwrap();
@@ -434,7 +436,8 @@ async fn voices_and_reports_survive_a_restart() {
                 .unwrap();
         }
         let log = Arc::new(DatabaseWrongMatchLog::new(db, clock.clone()));
-        let reporter = WrongMatchReporter::new(log, Arc::new(RecordingAdminNotices::new()));
+        let reporter =
+            WrongMatchReporter::new(log, Arc::new(RecordingAdminNotices::new()), clock.clone());
         for at in [t0, t1] {
             let mut wrong = report(Some(clip(7)));
             wrong.at = Timestamp(at);

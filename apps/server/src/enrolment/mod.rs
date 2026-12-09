@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_core::ports::speaker_match::{SpeakerMatch, SpeakerMatcher, Voiceprint};
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{PersonId, Timestamp};
@@ -251,12 +252,21 @@ impl Enrolment {
 pub struct WrongMatchReporter {
     log: Arc<dyn WrongMatchLog>,
     notices: Arc<dyn AdminNotices>,
+    clock: Arc<dyn Clock>,
 }
 
 impl WrongMatchReporter {
-    /// A reporter over a log and the admin notices.
-    pub fn new(log: Arc<dyn WrongMatchLog>, notices: Arc<dyn AdminNotices>) -> Self {
-        Self { log, notices }
+    /// A reporter over a log, the admin notices and the server's clock.
+    pub fn new(
+        log: Arc<dyn WrongMatchLog>,
+        notices: Arc<dyn AdminNotices>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            log,
+            notices,
+            clock,
+        }
     }
 
     /// Log the report and tell the admins. The snippet goes with the notice
@@ -271,7 +281,7 @@ impl WrongMatchReporter {
             match (&report.wake_word_snippet, keep_snippets) {
                 (Some(snippet), true) => (
                     Some(snippet.clone()),
-                    Some(Timestamp(report.at.0 + SNIPPET_KEEP_MILLISECONDS)),
+                    Some(Timestamp(self.clock.now().0 + SNIPPET_KEEP_MILLISECONDS)),
                 ),
                 _ => (None, None),
             };
