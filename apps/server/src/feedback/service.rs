@@ -254,17 +254,16 @@ impl FeedbackService {
             .map_err(|error| FeedbackError::Store(PortError::other(error.to_string())))
     }
 
-    /// The name shown for the person who files: the part of their email before
-    /// the `@` (people have no name yet, and the issue is public). `Guest` when unknown.
-    /// Which name the issue shows is an open question with the owner; this is the one place to change it.
+    /// The name shown for the person who files. People have no name yet and the
+    /// issue is public, so no part of the email address is used: an identified
+    /// person is "a member", anyone else "a guest".
     fn display_name(&self, actor: &Actor) -> String {
-        actor
+        let known = actor
             .person
             .as_ref()
             .and_then(|id| self.identity.person_by_id(id).ok().flatten())
-            .and_then(|person| person.email.split('@').next().map(str::to_string))
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "Guest".to_string())
+            .is_some();
+        if known { "a member" } else { "a guest" }.to_string()
     }
 
     /// The repository reports go to: the household setting, or the default.

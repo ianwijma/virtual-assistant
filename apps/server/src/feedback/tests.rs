@@ -230,7 +230,7 @@ fn filed_report_reaches_every_admin() {
         assert_eq!(delivered.len(), 1, "{admin_phone}");
         let notification = &delivered[0].notification;
         assert_eq!(notification.owner, NotificationOwner::Household);
-        assert_eq!(notification.title, "Bug report from Guest");
+        assert_eq!(notification.title, "Bug report from a guest");
         assert_eq!(notification.body, "Lights");
     }
     assert!(inboxes.delivered("sam-phone").is_empty());
@@ -289,10 +289,11 @@ fn send_creates_issue_equal_to_preview() {
     let preview = feedback.preview(&key, &admin()).unwrap();
     assert_eq!(preview.repository, "ianwijma/virtual-assistant-feedback");
     assert!(!preview.body.contains("App version"));
-    assert!(preview.body.contains("| From sam\n"));
+    assert!(preview.body.contains("| From a member\n"));
+    assert!(!preview.body.contains("sam@"));
     assert!(!preview.body.contains(&sam.person.as_ref().unwrap().0));
     assert!(!preview.body.contains("sam-phone"));
-    assert!(preview.body.starts_with("Bug | Tablet | From sam\n"));
+    assert!(preview.body.starts_with("Bug | Tablet | From a member\n"));
     assert!(preview.body.contains("Platform: linux"));
     assert!(!preview.body.contains("line one"));
     assert!(preview.body.contains("line two"));

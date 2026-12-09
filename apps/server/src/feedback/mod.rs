@@ -6,7 +6,8 @@
 //! This module is not hooked up yet. The later wiring pull request needs to:
 //!
 //! - build one [`FeedbackService`] in `AppState`, with a real
-//!   [`ReportAttachments`] (the source of facts and logs is not decided) and
+//!   [`ReportAttachments`] (the app sends its facts and logs with the report;
+//!   the server adds its own log lines) and
 //!   [`GitHubIssues`];
 //! - give `heem_modules::feedback::feedback_tools` the service as its filer.
 
