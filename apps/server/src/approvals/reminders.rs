@@ -32,7 +32,7 @@ impl ReminderCounterStore {
     }
 
     /// Start counting from now, at the end of a turn that asked. A conversation
-    /// that already counts starts again: both counters restart (decision 1275).
+    /// that already counts starts again: both counters restart (decision 1278).
     pub fn start(&self, conversation_id: &str, now_ms: u64) -> Result<(), PortError> {
         self.db.with(|connection| {
             connection.execute(
