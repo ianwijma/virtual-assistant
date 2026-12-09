@@ -7,7 +7,7 @@ use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Decision, Owner, Risk};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
-use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
+use heem_protocol::assistants::{AssignedAssistant, AssignedWakePhrase, AssistantsAssigned};
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -556,7 +556,13 @@ impl Session {
             .map(|assistant| AssignedAssistant {
                 assistant: assistant.id,
                 name: assistant.name,
-                wake_phrases: Vec::new(),
+                wake_phrases: assistant
+                    .wake_phrases
+                    .iter()
+                    .map(|phrase| AssignedWakePhrase {
+                        spellings: phrase.spellings(),
+                    })
+                    .collect(),
             })
             .collect();
         self.send(&AssistantsAssigned { assistants });

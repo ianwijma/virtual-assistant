@@ -44,6 +44,15 @@ pub struct AssistantWakePhrase {
     pub other_spellings: Vec<String>,
 }
 
+impl AssistantWakePhrase {
+    /// The phrase as typed first, then its other spellings.
+    pub fn spellings(&self) -> Vec<String> {
+        let mut spellings = vec![self.phrase.clone()];
+        spellings.extend(self.other_spellings.iter().cloned());
+        spellings
+    }
+}
+
 /// The figure of an assistant and the choice made for each of its options.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AssistantFigure {
@@ -394,14 +403,13 @@ impl AssistantStore {
             .into_iter()
             .flat_map(|assistant| {
                 let id = assistant.id;
-                assistant.wake_phrases.into_iter().map(move |wake_phrase| {
-                    let mut spellings = vec![wake_phrase.phrase];
-                    spellings.extend(wake_phrase.other_spellings);
-                    WakePhrase {
+                assistant
+                    .wake_phrases
+                    .into_iter()
+                    .map(move |wake_phrase| WakePhrase {
                         assistant: id.clone(),
-                        spellings,
-                    }
-                })
+                        spellings: wake_phrase.spellings(),
+                    })
             })
             .collect())
     }
