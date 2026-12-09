@@ -108,11 +108,20 @@ impl LayoutService {
     ) -> Vec<LayoutUpdate> {
         // Held across the insert below, so a `publish` cannot slip in between.
         let newest = self.inner.newest.lock().unwrap();
-        let updates = newer_for(&newest, &layouts, a2ui_catalog);
-        let mut versions: HashMap<String, u32> = layouts
-            .into_iter()
-            .map(|version| (version.screen, version.layout_version))
+        // One entry per screen: the highest version the device reported.
+        let mut versions: HashMap<String, u32> = HashMap::new();
+        for version in layouts {
+            let held = versions.entry(version.screen).or_insert(0);
+            *held = (*held).max(version.layout_version);
+        }
+        let reported: Vec<ScreenLayoutVersion> = versions
+            .iter()
+            .map(|(screen, layout_version)| ScreenLayoutVersion {
+                screen: screen.clone(),
+                layout_version: *layout_version,
+            })
             .collect();
+        let updates = newer_for(&newest, &reported, a2ui_catalog);
         for update in &updates {
             versions.insert(update.screen.clone(), update.layout_version);
         }
@@ -125,6 +134,13 @@ impl LayoutService {
             },
         );
         updates
+    }
+
+    /// The device's A2UI catalog version changed: later pushes use the new one.
+    pub fn catalog_changed(&self, connection: ConnectionId, a2ui_catalog: Option<u32>) {
+        if let Some(entry) = self.inner.held.lock().unwrap().get_mut(&connection) {
+            entry.a2ui_catalog = a2ui_catalog;
+        }
     }
 
     /// A connection ended.

@@ -122,7 +122,8 @@ How the server sends a newer layout of one of our feature screens.
 
 - **A device reports the layouts it has** with the message
   `layouts.held`: the screen name and layout version of each. It sends it
-  after connecting, after `session.welcome`.
+  after connecting, after `session.welcome`, once it is signed in. The
+  server ignores `layouts.held` from a device that is not signed in.
 - **The server keeps the newest layout of each screen** in the table
   `screen_layouts`, one row per screen, so a layout can change while the
   server runs. The layouts module has its own migration folder.
@@ -344,6 +345,9 @@ first release. Each has a spoken form.
   feature screens ship inside those client builds, and the client keeps
   any newer layout the server sends. The admin panel stores nothing in
   the browser.
+- Reading: a device sends `layouts.held` once it is signed in, and the
+  server ignores it before that. The design says "after connecting"; a
+  device that is not signed in has no household to take layouts from.
 - Can a model repair a screen well enough from one mistake per round,
   with no line number on a checking mistake? This is tried with a real
   model when the cards are built.

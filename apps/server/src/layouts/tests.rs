@@ -54,6 +54,33 @@ fn received(commands: &mut UnboundedReceiver<Command>) -> Vec<LayoutUpdate> {
 }
 
 #[test]
+fn held_with_a_screen_twice_sends_one_update_and_a_catalog_change_is_used() {
+    let service = LayoutService::new(Database::open_in_memory().unwrap()).unwrap();
+    assert!(service.publish(layout("timers", 3, 2)).unwrap());
+
+    let (commands, mut received_updates) = unbounded_channel();
+    let updates = service.held(
+        1,
+        commands,
+        Some(2),
+        vec![version("timers", 1), version("timers", 2)],
+    );
+    assert_eq!(updates.len(), 1);
+
+    // The device's catalog drops below the next layout's floor: no push.
+    service.catalog_changed(1, Some(1));
+    assert!(service.publish(layout("timers", 4, 2)).unwrap());
+    assert!(received(&mut received_updates).is_empty());
+
+    // It rises again: the next publish reaches it.
+    service.catalog_changed(1, Some(2));
+    assert!(service.publish(layout("timers", 5, 2)).unwrap());
+    let pushed = received(&mut received_updates);
+    assert_eq!(pushed.len(), 1);
+    assert_eq!(pushed[0].layout_version, 5);
+}
+
+#[test]
 fn publish_keeps_only_a_higher_version_and_pushes_to_older_holders() {
     let db = Database::open_in_memory().unwrap();
     let service = LayoutService::new(db.clone()).unwrap();
