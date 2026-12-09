@@ -63,7 +63,8 @@ Status: draft.
   person, true or false and on by default: `approval_reminder_after_answers`
   and `approval_reminder_on_silence`.
   1. at the end of an answer, every so often and not with every message.
-     It comes at the end of the third answer after the turn that asked;
+     It comes at the end of the third answer after the turn that asked,
+     and then after every third answer;
   2. by itself, when there has been silence for a while or no reply. It
      starts from 30 seconds of silence, counted from the end of the
      turn that asked.
@@ -81,13 +82,12 @@ Status: draft.
     not keep the conversation alive.
   - **The reminder at the end of every third answer is its own new
     assistant line,** saved as its own entry in the history, the same as
-    the silence reminder. (Reading, to confirm.)
-  - **A second approval or question restarts the counting.** When one is
-    asked while another is still waiting, the reminder counting starts
-    again after that turn, for the count of answers and for the 30
-    seconds of silence. An approval asked in a turn that then fails is
-    reminded about as well. (Reading, to confirm, from the review of pull
-    request #206.)
+    the silence reminder.
+  - **Every turn that asks restarts the counting.** When an approval or
+    question is asked while another is still waiting, the reminder
+    counting starts again after that turn, for the count of answers and
+    for the 30 seconds of silence. An approval asked in a turn that then
+    fails is reminded about as well.
   - **The reminder after silence shows as a new assistant line** on the
     device, with the next line number, and is not added to the last line.
   - **It goes to the device of the person's latest turn** in that
