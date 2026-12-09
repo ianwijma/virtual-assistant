@@ -231,9 +231,28 @@ impl Session {
             } => {
                 // Only the connection that waits as this device may become it.
                 if self.waiting_device.as_ref() != Some(&message.device) {
-                    // A stale grant: the request stays approved, and the device
-                    // gets a fresh credential when it announces itself again.
-                    Ok(())
+                    // A stale grant: this connection announced itself again without
+                    // the token. When another connection took the request over, it
+                    // stays approved and that device is granted when it announces
+                    // itself again. When nobody holds it, nobody can claim the device:
+                    // the registration and the request are undone.
+                    let _held = self.state.write_lock.clone().lock_owned().await;
+                    let waiting = &self.state.waiting_devices;
+                    if waiting.live_connection(&message.device).is_some() {
+                        Ok(())
+                    } else {
+                        waiting
+                            .remove(&message.device)
+                            .and_then(|removed| match removed {
+                                Some(_) => {
+                                    tracing::info!("a grant nobody holds is undone");
+                                    self.state
+                                        .identity
+                                        .undo_device_with_invite(&message.device, invite.as_deref())
+                                }
+                                None => Ok(()),
+                            })
+                    }
                 } else {
                     self.waiting_device = None;
                     // Recorded first, so the request stays stored (approved) unless
