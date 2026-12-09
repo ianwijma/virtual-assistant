@@ -229,6 +229,11 @@ the owner.
     reconnecting with no second ring.
     (from 3. Later) [timers]
 
+27. Reading: the AI providers page has no list column, like Speech and
+    Feedback. [visual admin panel] and [admin panel] name pages without a
+    list column with "such as Speech or Feedback", and AI providers is read
+    as one of them. [admin panel], [visual admin panel]
+
 ## 1. Now
 
 None at the moment.

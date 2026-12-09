@@ -113,7 +113,7 @@ The layout follows the width of the screen, like every client. See
 [the clients](README.md). On a wide screen it has three columns: a side
 bar of destinations with a search field, a plain list of what the chosen
 destination holds, and the page of the chosen item. A destination with no
-list of items, such as Speech or Feedback, has two. On a narrower screen
+list of items, such as Speech, Feedback or AI providers, has two. On a narrower screen
 fewer columns are in view, and at the width of a phone the destinations
 are a plain list under the search field.
 
@@ -268,6 +268,10 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
+- Reading: the AI providers page has no list column, like Speech and
+  Feedback. [The visual design](../../visual/admin-panel.md) and this
+  file name pages without a list column with "such as Speech or Feedback",
+  and AI providers is read as one of them.
 - Where do the interruption numbers that
   [settings](../server/settings.md) says only an admin changes (2000 ms,
   500 ms and 4000 ms) go later, and how do they relate to the silence

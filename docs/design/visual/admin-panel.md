@@ -32,7 +32,7 @@ Status: agreed.
   one wide list.
 - **A destination without a list of items has two columns.** For
   Speech or Feedback, the second column is left out and the page takes
-  the room.
+  the room. The AI providers page is one of them.
 - **It shows the accent of the person signed in,** and the household's
   before anyone is signed in.
 - **The audit log offers Undo for every change that can be undone,** also
@@ -166,5 +166,9 @@ Status: agreed.
 
 ## Open questions
 
+- Reading: the AI providers page has no list column, like Speech and
+  Feedback. This page and [the admin panel](../technical/clients/web-admin.md)
+  name pages without a list column with "such as Speech or Feedback", and
+  AI providers is read as one of them.
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
