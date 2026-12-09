@@ -101,12 +101,16 @@ it ends by waiting for an admin's approval.
    and can then name its room and assign assistants to it.
 5. The server gives the device its credential, as for a personal device.
 
-Waiting lasts as long as the connection:
+Waiting lasts until an admin decides:
 
-- **The request lives with the connection.** A device that loses the
-  connection announces itself again when it is back.
-- **Approval is granted on the open connection:** the server sends
-  `signin.granted` to the waiting device.
+- **The request is stored until an admin approves or refuses it,** also
+  through a lost connection and a restart of the server. A device that
+  loses the connection announces itself again when it is back, and takes
+  over its own request.
+- **Approval is granted on the device's connection:** the server sends
+  `signin.granted` to the waiting device. An admin can approve a request
+  while its device is away; the device is then granted as soon as it
+  announces itself again.
 - **An invite is counted as used when the device is approved,** not when
   it is entered.
 - **A device that an admin does not approve** is told with
@@ -218,13 +222,3 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
-- The package Sign-in codes kept stores the household devices waiting
-  for approval in a table, so a restart loses none. Decision 996 and the
-  pairing design say the request lives only as long as the connection.
-  What happens to a stored request while its device is not connected?
-  Suggested answer: the request stays in its table until an admin
-  approves or refuses it, also through a lost connection and a restart of
-  the server. A device that announces itself again takes over its own
-  request. An admin can approve a request while its device is away; the
-  device is then granted (`signin.granted`) as soon as it announces
-  itself again. (from 2. Next)
