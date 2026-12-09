@@ -77,6 +77,11 @@ Status: draft.
 - **A tool that needs an approval is not run until the approval is
   given.** The assistant asks first. The answer can come at once or
   later, and when it comes the assistant runs the tool.
+- **A tool says that it needs an approval.** Its description states
+  that, and of which kind. The gateway does not run such a call: it asks,
+  and the turn ends. The device answers through Notifications with an
+  approve or refuse action on the item. A question is answered with a
+  reply. See [the tool gateway](../harness/tools.md).
 - **A tool that needs an approval ends the turn.** The assistant says
   that it has asked, and the turn ends. The answer starts a new turn.
   When the approval is given, the assistant runs the tool in that turn.
@@ -96,16 +101,4 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- Which package builds the three parts an approval needs before a tool
-  can wait for one in the running server? (a) The approval check in the
-  tool gateway: `crates/modules/src/gateway/mod.rs` leaves it for later
-  (check 6), and a tool cannot yet say that it needs an approval. (b)
-  Starting the turn that follows a settled approval: the conversation
-  service can only start a turn from typed text, so `ApprovalTurns` has
-  nothing to call. (c) A device message that answers an approval:
-  `NotificationAction` in `crates/protocol/src/notifications.rs` has no
-  approve or refuse. The package "Notifications wired in the server"
-  needs all three for its test that a tool waits for an approval, but
-  names none of them. Options: this package builds all three, each in a
-  small pull request of its own; or a new backend package "Approvals in
-  the turn loop" builds them and the test moves there.
+None at the moment.

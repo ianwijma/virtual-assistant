@@ -895,8 +895,12 @@ A building thread. A small backend package: the running server builds no `Notifi
 - The Notifications module's tools get the service as their sender.
 - The two other services that are built but not hooked up and send through notifications, Approvals (`apps/server/src/approvals/mod.rs`) and Feedback (`apps/server/src/feedback/mod.rs`), built in the running server the same way, with their modules' tools. The unused fakes re-exported by approvals go.
 - Small wiring pull requests for the server's start-up and the connection, which S2 owns. It lands its dispatch lines in its own pull request and rebases on whichever dispatch change landed first (see "Dispatch changes" at the top).
+- The three parts a tool needs before it can wait for an approval (decision 1212), each in a small pull request of its own:
+  - The approval check in the tool gateway (`crates/modules/src/gateway`): a tool states that it needs an approval and its kind, and the gateway asks instead of running it.
+  - The turn that follows a settled approval, in the conversation (`apps/server/src/conversation`): the answer starts a new turn, which runs the waiting tool when it was approved.
+  - The device message that approves or refuses: approve and refuse actions on a notification (`crates/protocol/src/notifications.rs`), read by the server's notifications and approvals.
 
-Owns: `apps/server/src/bootstrap` (the notifications, approvals and feedback wiring only), `apps/server/src/connection` (the notifications and approvals dispatch only).
+Owns: `apps/server/src/bootstrap` (the notifications, approvals and feedback wiring only), `apps/server/src/connection` (the notifications and approvals dispatch only), `crates/modules/src/gateway` (the approval check only), `apps/server/src/conversation` (the turn after an approval only), `crates/protocol/src/notifications.rs` (the approve and refuse actions only), `crates/core/src/ports/tool.rs` (the approval kind of a tool only).
 
 Needs: Notifications and routing, Settings and audit log, Approvals, Feedback.
 

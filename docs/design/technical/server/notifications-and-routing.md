@@ -150,7 +150,10 @@ approvals and questions from an assistant. How it looks is in
 - **There is always a fallback.** A notification that matches no rule is
   never lost. A personal one goes to its owner's phone, or only into
   the history when they have no phone. A household one goes to the phone
-  of every admin and into the history.
+  of every admin and into the history. A device's form (phone, tablet or
+  desktop) is said by the app when it signs in, and the server keeps it
+  with the device. That is how the server knows a person's phone. See
+  [pairing](pairing.md#the-messages).
 - **Quiet hours exist per person and per device.** What holds a
   notification back are the quiet hours of the person whose device it
   arrives on, next to the device's own. A notification a rule hands to
@@ -260,12 +263,3 @@ row, and never changes the `notifications` table.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
-- How does the server know which device is a person's phone? The routing
-  fallback sends a personal notification to its owner's phone, and a
-  household one to the phone of every admin, but the devices table
-  (`device_kind` is only personal or household) and the sign-in messages
-  do not say what kind of device it is. Until this is settled, a
-  notification that matches no rule goes only into the history. Options:
-  the app says its form (phone, tablet, desktop) when it signs in, and
-  the server keeps it with the device; or the person picks their phone
-  in their notification settings.
