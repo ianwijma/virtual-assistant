@@ -68,6 +68,11 @@ impl Output {
         });
     }
 
+    /// Put the assistant's words on this line, for a turn with no typed line.
+    pub(super) fn assistant_on_line(&mut self, line: u32) {
+        self.assistant_line = line;
+    }
+
     fn assistant_text(&self, append: String, done: bool) {
         self.send(&VoiceText {
             line: self.assistant_line,

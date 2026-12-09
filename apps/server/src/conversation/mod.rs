@@ -9,9 +9,11 @@ mod tests;
 mod turn;
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use heem_core::approvals::{ApprovalOrigin, ApprovalRequest, SettledApproval};
+use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_modules::Gateway;
@@ -59,6 +61,14 @@ pub trait ReplySink: Send + Sync {
     fn events_changed(&self) {}
 }
 
+/// Where a tool call that needs an approval is asked. The server wires it to the
+/// approvals once both exist.
+#[async_trait::async_trait]
+pub trait ApprovalAsker: Send + Sync {
+    /// Ask. The answer is the approval's id.
+    async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError>;
+}
+
 /// Who spoke, and from what device.
 #[derive(Clone, Debug)]
 pub struct TurnOrigin {
@@ -78,6 +88,7 @@ pub struct Conversations {
     gateway: Arc<Gateway>,
     store: ConversationStore,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
+    approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
 }
 
 impl Conversations {
@@ -95,7 +106,14 @@ impl Conversations {
             gateway,
             store: ConversationStore::new(db, clock),
             locks: Mutex::new(HashMap::new()),
+            approval_asker: OnceLock::new(),
         }
+    }
+
+    /// Where calls that need an approval are asked. Without one, such a call
+    /// is refused. Set once; a second call changes nothing.
+    pub fn set_approval_asker(&self, asker: Arc<dyn ApprovalAsker>) {
+        let _ = self.approval_asker.set(asker);
     }
 
     /// The AI providers. A test puts a fake one in here.
@@ -112,5 +130,34 @@ impl Conversations {
         let lock = self.locks.lock().unwrap().entry(key).or_default().clone();
         let _one_at_a_time = lock.lock().await;
         self.run_turn(&from, &typed, sink).await;
+    }
+
+    /// Run the turn that follows a settled approval, in the conversation the
+    /// approval was asked in. There is no typed line. It waits for the turn of the
+    /// same person and assistant that may still be running.
+    pub async fn after_approval(
+        &self,
+        from: TurnOrigin,
+        settled: SettledApproval,
+        sink: Arc<dyn ReplySink>,
+    ) {
+        let ApprovalOrigin::Conversation {
+            conversation_id, ..
+        } = &settled.request.origin
+        else {
+            tracing::info!(
+                "approval {} was asked in the background: no turn follows",
+                settled.approval_id
+            );
+            return;
+        };
+        let key = (
+            settled.request.asked_by_assistant.clone(),
+            from.actor.person.clone(),
+        );
+        let lock = self.locks.lock().unwrap().entry(key).or_default().clone();
+        let _one_at_a_time = lock.lock().await;
+        self.run_approval_turn(&from, &settled, conversation_id, sink)
+            .await;
     }
 }
