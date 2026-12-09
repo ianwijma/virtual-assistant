@@ -4,7 +4,8 @@
 use std::sync::{Arc, RwLock};
 
 use heem_core::notifications::{
-    Directory, FixedOffsetCalendar, LocalCalendar, LocalTime, RoutingRule, WeeklySchedule,
+    DEFAULT_MORNING_MINUTE, Directory, FixedOffsetCalendar, LocalCalendar, LocalTime, RoutingRule,
+    WeeklySchedule,
 };
 use heem_core::settings::SettingOwner;
 use heem_protocol::Envelope;
@@ -31,9 +32,6 @@ pub const QUIET_HOURS_SETTING: &str = "quiet_hours";
 
 /// The person setting that holds the morning time, as the minute of the day.
 pub const MORNING_TIME_SETTING: &str = "morning_time";
-
-/// The morning time when a person has none: 08:00.
-const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
 
 /// Sends to a device through the live connections.
 pub struct RegistryDeviceSender {

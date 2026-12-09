@@ -157,7 +157,7 @@ pub struct NotificationHub {
 }
 
 /// The morning time of a person who has not set one: 08:00.
-const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
+pub const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
 
 impl NotificationHub {
     /// A hub with no notifications. `next_id` makes the id of each new one.
