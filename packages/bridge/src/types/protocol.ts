@@ -243,9 +243,20 @@ room?: string,
 /**
  * What the device can do.
  */
-capabilities: Capabilities, };
+capabilities: Capabilities, 
+/**
+ * The waiting token of an earlier `signin.waiting`, when a household device announces
+ * itself again.
+ */
+waiting_token?: string, };
 
-export type WaitingForApproval = Record<string, never>;
+export type WaitingForApproval = { 
+/**
+ * The secret the device keeps and sends with `signin.register` when it announces itself
+ * again, to take over its own request. A device that takes over its request gets the
+ * same token back.
+ */
+waiting_token: string, };
 
 export type Granted = { 
 /**

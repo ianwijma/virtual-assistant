@@ -1032,7 +1032,12 @@ impl Session {
                     connection: self.commands.clone(),
                 });
                 self.waiting_device = Some(device);
-                self.reply(re, &WaitingForApproval {});
+                self.reply(
+                    re,
+                    &WaitingForApproval {
+                        waiting_token: String::new(),
+                    },
+                );
                 Ok(())
             }
         }

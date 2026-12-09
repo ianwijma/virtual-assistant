@@ -256,6 +256,7 @@ pub async fn reference_conversation() -> Result<ReferenceRun, PortError> {
             name: "Desk".to_string(),
             room: None,
             capabilities: capabilities(),
+            waiting_token: None,
         })
         .await?;
     server.handle_pending().await?;

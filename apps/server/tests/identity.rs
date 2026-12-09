@@ -303,6 +303,7 @@ async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
         name: "Tablet".to_string(),
         room: None,
         capabilities: Capabilities::default(),
+        waiting_token: None,
     };
     let register_id = tablet.send(&register).await;
     let (_, _) = tablet.expect::<WaitingForApproval>().await;
@@ -339,6 +340,7 @@ async fn a_household_device_waits_for_approval_and_can_be_revoked() {
             name: "Kitchen tablet".to_string(),
             room: Some("Kitchen".to_string()),
             capabilities: Capabilities::default(),
+            waiting_token: None,
         })
         .await;
     // While it waits it gets no household data.
