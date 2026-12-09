@@ -1,22 +1,42 @@
-import { Bell, Envelope, Sparkle, Timer } from "@heem/assets/icons";
+import {
+  Bell,
+  Calendar,
+  ChatCircle,
+  QuestionMark,
+  ShieldCheck,
+  Timer,
+  Warning,
+  Waveform,
+} from "@heem/assets/icons";
 import type { NotificationKind } from "@heem/bridge";
 import { Icon } from "@heem/ui";
 import type { ReactNode } from "react";
 
-/** The icon of a kind. */
+/** The icon of a kind (decision 1167). The character is never an icon. */
 export function kindIcon(kind: NotificationKind): ReactNode {
   switch (kind) {
+    case "notification":
+      return <Icon icon={Bell} />;
+    case "reminder":
+      return <Icon icon={Calendar} />;
+    case "approval":
+      return <Icon icon={ShieldCheck} />;
+    case "question":
+      // Phosphor has no speech bubble with a question mark: lay one over it.
+      return (
+        <span className="relative flex">
+          <Icon icon={ChatCircle} />
+          <span className="absolute inset-[0] flex items-center justify-center">
+            <Icon icon={QuestionMark} style={{ width: "50%", height: "50%" }} />
+          </span>
+        </span>
+      );
     case "timer":
       return <Icon icon={Timer} />;
-    case "approval":
-    case "question":
-      return <Icon icon={Sparkle} />;
-    case "notification":
-      return <Icon icon={Envelope} />;
-    default:
-      // QUESTION: reminder, refused_change and voice_match_report share the
-      // bell until the visual design names an icon for each.
-      return <Icon icon={Bell} />;
+    case "refused_change":
+      return <Icon icon={Warning} />;
+    case "voice_match_report":
+      return <Icon icon={Waveform} />;
   }
 }
 

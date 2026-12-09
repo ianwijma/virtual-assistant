@@ -1,5 +1,7 @@
 import { MagnifyingGlass } from "@heem/assets/icons";
 import {
+  Banner,
+  Button,
   Icon,
   List,
   PageHead,
@@ -136,6 +138,12 @@ export function SettingsView({
   };
 
   if (settings.loading) return null;
+  if (settings.loadError)
+    return (
+      <div className="flex h-dvh w-full flex-col">
+        <Banner kind="error">The settings could not be loaded.</Banner>
+      </div>
+    );
 
   return (
     <div className="relative flex h-dvh min-h-[0] w-full">
@@ -187,31 +195,50 @@ export function SettingsView({
         }`}
       >
         <PageHead title="Settings" sentence="The settings of this device." />
-        {settings.refused.map((refusal) => {
+        {settings.notSaved.map((entry) => {
+          const settingKey = entry.change.setting_key;
           const definition = settingDefinitions.find(
-            (candidate) =>
-              candidate.setting_key === refusal.current.setting_key,
+            (candidate) => candidate.setting_key === settingKey,
           );
           if (!definition) return null;
+          if (entry.kind === "denied") {
+            return (
+              <Banner
+                key={settingKey}
+                kind="error"
+                action={
+                  <Button
+                    size="small"
+                    onClick={() => settings.dismissOne(settingKey)}
+                  >
+                    Dismiss
+                  </Button>
+                }
+              >
+                {definition.label} was not changed. You may not change this
+                setting.
+              </Banner>
+            );
+          }
           return (
             <RefusedChange
-              key={refusal.current.setting_key}
+              key={settingKey}
               plain
               icon={<Icon icon={MagnifyingGlass} small />}
               recordName={definition.label}
-              // QUESTION: the refusal carries no name for who changed it.
-              // Suggested answer: the server adds the person or device name.
+              // The refusal has no name yet: https://github.com/ianwijma/virtual-assistant/issues/158
               person="Another device"
-              yours={describeValue(definition, refusal.change.value)}
-              stands={describeValue(definition, refusal.current.value)}
-              onKeep={settings.dismissRefused}
+              yours={describeValue(definition, entry.change.value)}
+              stands={
+                entry.current === undefined
+                  ? "No value"
+                  : describeValue(definition, entry.current)
+              }
+              onKeep={() => settings.dismissOne(settingKey)}
               // Use mine: put the person's value back in the draft, based on the new version.
               onUseMine={() => {
-                settings.dismissRefused();
-                settings.change(
-                  refusal.current.setting_key,
-                  refusal.change.value,
-                );
+                settings.dismissOne(settingKey);
+                settings.change(settingKey, entry.change.value);
               }}
             />
           );

@@ -1,4 +1,4 @@
-import type { Notification } from "@heem/bridge";
+import type { Notification, NotificationId } from "@heem/bridge";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createCardShelf } from "./cardShelf";
 import type { NotificationFeed } from "./feed";
@@ -11,6 +11,8 @@ export type NotificationCards = {
   history: readonly Notification[];
   /** Tell the shelf the stack is open: no card leaves meanwhile. */
   setListOpen(open: boolean): void;
+  /** Remove a card now, such as one that needs an answer. */
+  dismiss(id: NotificationId): void;
 };
 
 /** Feed -> shelf and history -> React state. */
@@ -33,5 +35,10 @@ export function useNotificationCards(
 
   const cards = useSyncExternalStore(shelf.subscribe, shelf.cards);
   const kept = useSyncExternalStore(history.subscribe, history.all);
-  return { cards, history: kept, setListOpen: shelf.setListOpen };
+  return {
+    cards,
+    history: kept,
+    setListOpen: shelf.setListOpen,
+    dismiss: shelf.dismiss,
+  };
 }
