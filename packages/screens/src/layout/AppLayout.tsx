@@ -76,7 +76,7 @@ export function AppLayout({
     }));
     return (
       <Backdrop className="relative h-dvh overflow-hidden">
-        <div className="absolute inset-[0px] overflow-y-auto pb-24">
+        <div className="absolute inset-[0px] overflow-y-auto pb-[calc(var(--s-16)+var(--s-8))]">
           {children}
         </div>
         <div
@@ -169,7 +169,7 @@ export function AppLayout({
           onOpen(areaKey);
         }}
       />
-      <div className="min-w-0 flex-1 overflow-y-auto rounded-lg bg-bg">
+      <div className="min-w-[0] flex-1 overflow-y-auto rounded-lg bg-bg">
         {children}
       </div>
     </Backdrop>

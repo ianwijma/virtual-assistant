@@ -4,7 +4,7 @@
  */
 export function Placeholder({ name }: { name: string }) {
   return (
-    <div className="flex min-h-48 items-center justify-center p-6 type-heading text-text-2">
+    <div className="flex min-h-[calc(var(--s-16)*3)] items-center justify-center p-6 type-heading text-text-2">
       {name}
     </div>
   );
