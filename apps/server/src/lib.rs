@@ -9,6 +9,7 @@ pub mod conversation;
 pub mod db;
 pub mod enrolment;
 pub mod feedback;
+pub mod harness;
 pub mod identity;
 pub mod layouts;
 pub mod mail;

@@ -11,7 +11,7 @@ pub(crate) mod store;
 mod tests;
 
 pub use service::{
-    DeviceAccessOwners, DeviceOwners, RefusedSetting, SaveOutcome, SettingWrite, SettingsService,
-    UndoError, UndoOutcome,
+    DeviceAccessOwners, DeviceOwners, InvalidSetting, RefusedSetting, SaveOutcome, SettingWrite,
+    SettingsService, UndoError, UndoOutcome,
 };
 pub use store::SqliteSettingStore;

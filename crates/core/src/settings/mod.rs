@@ -7,6 +7,13 @@ use heem_protocol::ids::{DeviceId, PersonId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod catalogue;
+
+pub use catalogue::{
+    Cell, ColumnType, SETTINGS, SettingCells, SettingColumn, SettingDefinition, SettingShape,
+    definition,
+};
+
 /// The kind of event that carries a changed setting.
 pub const SETTING_CHANGED: &str = "setting.changed";
 
@@ -33,6 +40,9 @@ pub const COMFORT_KEYS: [&str; 4] = [VOLUME, BRIGHTNESS, CHAT_TEXT_SIZE, NIGHT_S
 
 /// The lists on a household device's glance bars. Open to any recognised household member.
 pub const GLANCE_BAR_LISTS: &str = "glance_bar_lists";
+
+/// The household's feedback repository, as `owner/name`.
+pub const FEEDBACK_REPOSITORY: &str = "feedback_repository";
 
 /// The three scopes a setting can be kept at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -92,7 +102,8 @@ pub struct SettingChanged {
 /// The value that applies, from what is kept at each scope.
 ///
 /// The most specific wins: person, then device, then household. Two keys
-/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`].
+/// differ, see [`GUESTS_ALLOWED`] and [`NOTIFICATION_MAIN_ACTION`]. The main
+/// action has no household value, so that scope is never looked at.
 pub fn resolve(
     setting_key: &str,
     household: Option<&Value>,
@@ -110,7 +121,7 @@ pub fn resolve(
                 None
             }
         }
-        NOTIFICATION_MAIN_ACTION => device.or(person).or(household).cloned(),
+        NOTIFICATION_MAIN_ACTION => device.or(person).cloned(),
         _ => person.or(device).or(household).cloned(),
     }
 }
