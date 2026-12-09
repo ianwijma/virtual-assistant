@@ -673,6 +673,7 @@ A building thread.
 - Its module.
 - The real list interface behind the tool of S3.
 - Lists and their entries, with the tick memory, are stored in database tables (suggested: `lists` and `list_entries`), and each change is also an event in the owner's log.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 Owns: `crates/core/src/lists`, `apps/server/src/lists`, `crates/modules/src/lists`.
 
@@ -1153,6 +1154,7 @@ A building thread.
 - Search, pins and sending to another device.
 - Cleaning copied HTML.
 - History and pins are stored in a database table (suggested: `clipboard_items`) with a full-text index (FTS5, trigram); the retention limit is a setting. The device's own index is kept in the device store (Device store).
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 Owns: `crates/core/src/clipboard`, `apps/server/src/clipboard`, `apps/client/src/clipboard`.
 
@@ -1171,6 +1173,7 @@ A building thread.
 - A reply sent over SMTP only after it is read back and approved.
 - A turn that has read an email is marked; from then on a tool that sends a message, spends money or touches security needs an approval.
 - The text of each new email is stored in a database table (suggested: `emails`) and removed after the kept period, a week by default. The account credential is in the vault. That a turn read an email is stored with the conversation entry.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 Owns: `apps/server/src/email`.
 
@@ -1187,6 +1190,7 @@ A building thread.
 - Galleries, upload and scaled copies.
 - Assigning a wallpaper to a device or person.
 - Galleries, pictures and assignments are stored in the database (suggested: `wallpaper_galleries` and `wallpaper_pictures`, assignments as settings); the scaled pictures are files in the data folder.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 Owns: `crates/core/src/wallpapers`, `apps/server/src/wallpapers`.
 
@@ -1335,6 +1339,7 @@ A building thread.
 - The database copies are files in the data folder, and their list (date, version, size) is read from the folder, not stored. An ignored version is a setting.
 - Rolling back the program and the database when the new version fails to start.
 - Tested with a test signing key and two throwaway signed candidates. The real release key comes in Signed packages.
+- Once its protocol file exists, the thread replaces the in-memory fake of its admin page in `apps/web-admin/src/pages/features` with the real messages.
 
 Owns: `apps/server/src/update`.
 

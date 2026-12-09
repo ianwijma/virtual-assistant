@@ -157,6 +157,12 @@ are a plain list under the search field.
   and how often the pictures change: every 5 minutes at first, set per
   gallery from one minute to a day. See
   [wallpapers](../server/wallpapers.md).
+- **The pages of the features** (routing, feedback, wallpapers, backups,
+  timers, lists, email and clipboard) are in
+  `apps/web-admin/src/pages/features`. Until the protocol has the
+  messages of a feature, its page runs on a typed in-memory fake
+  (`FeaturesInterface`). The thread that adds the protocol file of a
+  feature replaces the fake of its page with the real messages.
 
 ## The request timeline
 
@@ -267,15 +273,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-- The protocol has no messages yet for routing, feedback, wallpapers,
-  backups, timers, lists, email or clipboard. The admin pages for them run
-  on a typed in-memory fake (`FeaturesInterface`, in
-  `apps/web-admin/src/pages/features`). Built on this reading, pending
-  approval.
-  Suggested answer: the fake stays until each feature thread adds its
-  protocol file; then the fake is swapped for the real messages, page by
-  page.
-- The Timers admin page is not designed. Built on this reading, pending
-  approval: household alarms (rename, switch on or off), and running
-  timers shown read-only.
-  Suggested answer: approve this reading.
+- Reading: the feature pages in the admin panel hold the configuration of
+  a feature; they do not give access to the feature itself (its timers,
+  list entries, emails or clipboard history).
+- The Timers admin page is not designed. A page built on this reading
+  stays in pull request #168 as a placeholder: household alarms (rename,
+  switch on or off), and running timers shown read-only.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.

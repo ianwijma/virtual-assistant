@@ -117,7 +117,14 @@ Status: agreed.
   the time, and a label marks each day.
 - **The gallery of pictures is a grid with an add tile at its end;** the
   devices that use it show as chips, and removing a gallery is among the
-  dangerous actions at the end of its page.
+  dangerous actions at the end of its page and acts at once. Removing one
+  picture is a change saved with the save bar. The interval at which the
+  pictures change has the steps 1, 5 (the default), 15 and 30 minutes,
+  1, 6 and 12 hours, and 1 day.
+- **Leaving a page with unsaved changes asks first.** A page tells the
+  frame of its unsaved changes through its `onUnsavedChanges` prop. The
+  frame (S6 Admin panel) shows the leave sheet before it switches to
+  another destination in the side bar.
 - **The page of an assistant has the character card beside its
   settings,** which stays in view while they scroll.
 - **The list of assistants may show a still picture of each figure.**
@@ -144,7 +151,9 @@ Status: agreed.
 - **A backup overview lists the database copies made before updates:**
   when each was made, for which version, and its size. An admin removes
   a copy there. A copy is removed by itself after 90 days; an admin can
-  set another period, or switch the removal off. See
+  set another period (30, 90, 180 or 365 days), or switch the removal
+  off. Removing one copy by hand is a dangerous action: it acts at once,
+  after the word is typed, and never goes through the save bar. See
   [the server](../technical/server/README.md#installing-and-updating).
 - **Signing in to a vendor's subscription, Claude or Codex, warns** that
   shared household use can lead to the vendor closing the account.
@@ -168,30 +177,11 @@ Status: agreed.
 
 - Reading: an admin can set after how long the database copies made
   before updates are removed, and can switch that removal off.
-- Which steps does the wallpaper change interval have, and when does
-  removing a picture from the gallery take effect? Built: 1, 5 (the
-  default), 15 and 30 minutes, 1, 6 and 12 hours, and 1 day. Removing a
-  picture is a change saved with the save bar; removing the whole
-  gallery is a dangerous action and acts at once.
-  Suggested answer: approve these steps, and removing a picture with the
-  save bar.
-- Which choices does the backup auto-removal have, and when does removing
-  a copy take effect? Built: 30, 90 (the default), 180 or 365 days, or
-  Off. Removing a copy is a dangerous action: it acts at once, after the
-  word is typed, and never goes through the save bar. This sets out the
-  choices that the reading above leaves open.
-  Suggested answer: approve these choices.
 - How does the admin frame lay out a features page? Built on this
-  reading, pending approval: a features page hides the frame's middle
-  list column and uses one wide column, since it brings its own inner
-  list. Feedback moved from the frame's fixed list into the features
-  entry.
-  Suggested answer: approve this reading.
-- The admin frame has no way for a page to tell it there are unsaved
-  changes, so clicking another destination in the side bar drops a
-  features page's draft without asking, although the design says leaving
-  with changes asks first. Each features page already takes an optional
-  `onUnsavedChanges` prop. How does the frame learn of them?
-  Suggested answer: the frame (owned by S6 Admin panel) uses that prop and
-  shows the leave sheet before it switches destination. This is done as a
-  small pull request of its own for the frame.
+  reading: a features page hides the frame's middle list column and uses
+  one wide column, since it brings its own inner list. Feedback moved from
+  the frame's fixed list into the features entry.
+  Feedback (owner, 2026-12-09): the feature pages in the admin panel were
+  meant as the configuration of a feature, not as access to the feature
+  itself. Do feature configurations or settings live elsewhere now? See
+  the reading in [web-admin](../technical/clients/web-admin.md#open-questions).

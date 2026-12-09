@@ -91,8 +91,11 @@ requires Modern Authentication (OAuth2) for IMAP.
 
 ## Open questions
 
-- The Email admin page is not designed. Built on this reading, pending
-  approval: the household's sending mail account, read-only, and how long
-  new emails of the household's accounts are kept: 1 day, 1 week (the
-  default), 1 month or 3 months.
-  Suggested answer: approve this reading.
+- The Email admin page is not designed. A page built on a reading stays
+  in pull request #168 as a placeholder: the household's sending mail
+  account, read-only, and how long new emails of the household's accounts
+  are kept: 1 day, 1 week (the default), 1 month or 3 months.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.

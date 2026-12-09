@@ -87,7 +87,10 @@ Status: draft. Only the outline is decided.
   a running timer shows under being worked on in Notifications, and a
   timer changed while the server is out of reach syncs after reconnecting
   with no second ring.
-- The Timers admin page is not designed. Built on this reading, pending
-  approval: household alarms (rename, switch on or off), and running
-  timers shown read-only.
-  Suggested answer: approve this reading.
+- The Timers admin page is not designed. A page built on a reading stays
+  in pull request #168 as a placeholder: household alarms (rename, switch
+  on or off), and running timers shown read-only.
+  Feedback (owner, 2026-12-09): design it before implementing, using
+  existing components and existing views as examples. The page is
+  reworked after the design is approved. This is design work for a design
+  thread the owner starts.

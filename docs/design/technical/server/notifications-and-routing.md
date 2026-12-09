@@ -182,6 +182,11 @@ approvals and questions from an assistant. How it looks is in
   [modules](../modules/README.md).
 - An admin can view and change a person's routing, to help when
   notifications do not arrive.
+- **The Routing admin page** is a list of people. For each person it shows
+  their rules, with What, When and Where as chips and How as Silently,
+  With a sound or Spoken aloud. An admin adds and removes a rule, and sets
+  quiet hours from and to in half-hour steps. The fallback line is
+  read-only. Household source rules come as a later step.
 - The system does not rely on guessing the nearest device, because that is
   unreliable.
 
@@ -250,14 +255,6 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
-- The layout and choices of the Routing admin page are not designed.
-  Built on this reading, pending approval: a list of people; for each,
-  rules with What, When and Where as chips and How as Silently, With a
-  sound or Spoken aloud; adding and removing a rule; quiet hours from and
-  to in half-hour steps; the fallback line read-only. Household source
-  rules are not built.
-  Suggested answer: approve this reading; household source rules come as
-  a later step.
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
