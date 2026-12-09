@@ -1552,7 +1552,7 @@ impl Session {
                     change: change.change.clone(),
                     current: serde_json::Value::Null,
                     version: Version(0),
-                    reason: None,
+                    reason: Some("not a setting change".to_string()),
                 };
                 match serde_json::from_value::<SettingChanged>(change.data) {
                     Ok(data) => writes.push(SettingWrite {
@@ -1583,7 +1583,16 @@ impl Session {
                     change,
                     current: serde_json::Value::Null,
                     version: Version(0),
-                    reason: None,
+                    reason: Some("you may not change this setting".to_string()),
+                });
+            }
+            // An unknown setting or a value of the wrong type says why.
+            for invalid in outcome.invalid {
+                result.refused.push(RefusedChange {
+                    change: invalid.change,
+                    current: serde_json::Value::Null,
+                    version: Version(0),
+                    reason: Some(invalid.reason),
                 });
             }
             result
