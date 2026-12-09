@@ -463,14 +463,6 @@ Start when: these are merged: S3 AI and tools. Part of stage 4.
 Using $delegate, finish only the work package "Ollama provider" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
-### OpenRouter without genai
-
-Start when: these are merged: Ollama provider. Part of stage 4.
-
-```text
-Using $delegate, finish only the work package "OpenRouter without genai" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
-```
-
 ### Claude Code and Codex
 
 Start when: these are merged: S3 AI and tools, Research: agent runtime,
@@ -517,7 +509,15 @@ Using $delegate, finish only the work package "Sign-in codes kept" in docs/imple
 
 ## Wave 5
 
-22 threads.
+23 threads.
+
+### OpenRouter without genai
+
+Start when: these are merged: Ollama provider. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "OpenRouter without genai" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
 
 ### Voices kept
 
