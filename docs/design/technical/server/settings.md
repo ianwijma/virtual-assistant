@@ -316,3 +316,11 @@ hand is not worth it. See [described screens](../a2ui.md).
   to "a setting in one column is saved under its column's name", since
   the wire names of the notification settings stay; its column is
   `morning_minute`.
+- Under which names are the glance bar kinds and the accent saved on
+  the wire? The design gives no wire name for the glance bar kinds
+  (`device_glance_bar_kinds`), and the accent has one column at
+  household and device level but three for a person.
+  Suggested answer: the glance bar kinds are saved as
+  `glance_bar_kinds`, a list in order; the accent is saved as `accent`
+  at every level, an object with `accent_name`, and for a person also
+  `accent_own_first_colour` and `accent_own_second_colour`.

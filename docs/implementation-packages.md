@@ -613,7 +613,7 @@ A building thread.
 - The three scopes and which wins.
 - Saving a batch and refusing stale fields.
 - Every change logged, with undo.
-- Every value is stored in the database in tables of its own (now one table per scope with a column per setting, see Settings tables), and each change is also an event in its log. The audit log is a table too (suggested: `setting_changes`: who, when, the key, the old and the new value, and whether it can be undone).
+- Every value is stored in the database in tables of its own (one table per scope with a column per setting, built in Settings tables), and each change is also an event in its log. The audit log is a table too (suggested: `setting_changes`: who, when, the key, the old and the new value, and whether it can be undone).
 - Routing rules, quiet hours, morning time, wake sensitivity per device, a tablet's comfort settings, the choice of glance bars and the four areas are settings.
 
 Owns: `crates/core/src/settings`, `apps/server/src/settings`, `apps/server/src/audit`.
@@ -626,7 +626,7 @@ Design: [settings](design/technical/server/settings.md).
 
 ### Settings tables
 
-A building thread, run from the Device store thread in a pull request of its own. Follow-up to Settings and audit log: its values are kept in `setting_values`, a table of keys and JSON values, and the owner wants well-defined tables (decisions 1239 to 1245 and 1248).
+A building thread, run from the Device store thread in a pull request of its own. Follow-up to Settings and audit log: its values are kept in `setting_values`, a table of keys and JSON values, and the owner wants well-defined tables (decisions 1239 to 1245 and 1248 to 1251).
 
 - `setting_values` is replaced by `household_settings`, `person_settings` and `device_settings`, one row per owner with a typed column per setting, and row tables for settings that are lists, such as `device_glance_bar_lists`.
 - Every designed setting in [settings](design/technical/server/settings.md#the-settings) gets its column now, not only the ones built today, as listed in [the columns](design/technical/server/settings.md#the-columns).
@@ -641,7 +641,7 @@ Owns: `apps/server/src/settings`, `crates/core/src/settings` (the setting keys a
 
 Needs: Settings and audit log.
 
-Done when: The settings tests pass on tables with proper columns, a test shows that a save with an unknown setting or a value of the wrong type is refused with a reason, and no key-value settings table is left.
+Done when: The settings tests pass on tables with proper columns, a test shows that a save with an unknown setting or a value of the wrong type is refused with a reason, the four notification settings save and read back through their tables with their wire shape unchanged, and no key-value settings table is left.
 
 Design: [settings](design/technical/server/settings.md).
 

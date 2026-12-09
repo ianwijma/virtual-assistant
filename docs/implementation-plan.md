@@ -220,7 +220,9 @@ merged.
   before M2. Request timelines kept comes before Admin pages: logs.
   Device storage ports, a small contract pull request, comes before
   Device store. Device store comes before Lists, Shared screens: lists
-  and timers, the A2UI renderer, Launcher and Clipboard. Sign-in codes kept comes before Admin pages: people and
+  and timers, the A2UI renderer, Launcher and Clipboard. Device store wired in the client comes after
+  Device storage ports and Device store. Settings tables can come at any
+  time: it needs only Settings and audit log. Sign-in codes kept comes before Admin pages: people and
   devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).
 - **M2, the joined voice path:** one thread runs the real voice, figure
