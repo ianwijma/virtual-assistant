@@ -7,7 +7,7 @@ use heem_protocol::session::{Capabilities, CharacterView};
 
 use crate::assistants::Assistant;
 
-// Suggested wording, waiting for the owner's approval (QUESTION in the harness instructions thread).
+// The wording is decision 1234 (docs/design/technical/harness/core.md).
 const PERSONALITY_HEADING: &str = "Your personality and purpose:";
 const DEVICE_HEADING: &str = "What the device you are talking through can do:";
 const DEVICE_LISTS_NOTHING: &str = "The device you are talking through lists nothing it can do.";
