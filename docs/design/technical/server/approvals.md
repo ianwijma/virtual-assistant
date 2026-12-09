@@ -126,4 +126,12 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-None at the moment.
+- When does a conversation count as stopped, so that an ignored personal
+  approval asked in it counts silently as No (decision 527) and the
+  reminders stop? Closing a conversation does not end its memory
+  (decision 543), and the design names no other moment.
+  Suggested answer: when the assistant's memory of it runs out, two
+  minutes after its last entry by default (the setting 'How long a
+  conversation is remembered'); from then on the next request starts a
+  new conversation.
+  (from 1. Now)
