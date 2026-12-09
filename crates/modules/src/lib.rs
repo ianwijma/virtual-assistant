@@ -8,6 +8,7 @@ use heem_core::ports::tool::Tool;
 pub mod add_list_item;
 pub mod gateway;
 pub mod notifications;
+pub mod timers;
 
 pub use add_list_item::AddListItem;
 pub use gateway::{AssistantModules, Caller, Gateway, ToolOutcome};
