@@ -156,3 +156,10 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- The protocol has no message to start, mute or end a call, so the
+  shared screens keep these in the app for now: the app passes in a
+  callback for each. Should the protocol get device messages for
+  starting, muting and ending a call?
+  Suggested answer: yes, one device message each, added in the protocol
+  crate in a small pull request of its own. Until then the screens take
+  callbacks.
