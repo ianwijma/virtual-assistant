@@ -19,6 +19,7 @@ use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
+pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
 
@@ -220,7 +221,9 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
 /// How often the notification settings are read again and time passes for notifications.
 const NOTIFICATION_TICK: Duration = Duration::from_secs(60);
 
-fn load_notification_settings(state: &AppState) {
+/// Read the notification settings into the running server. Done at start and
+/// every minute; public so a test can store a setting and load it at once.
+pub fn load_notification_settings(state: &AppState) {
     notifications::load_notification_settings(
         &SqliteSettingStore::new(state.database.clone()),
         &state.notifications,

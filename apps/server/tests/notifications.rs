@@ -13,6 +13,8 @@ use heem_core::notifications::{RoutingRule, RuleTarget, RuleWhat, RuleWhen};
 use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
+use heem_core::settings::SettingOwner;
+use heem_protocol::ids::Version;
 use heem_protocol::notifications::{
     Arrival, NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
     NotificationOwner, NotificationRemoved,
@@ -22,6 +24,8 @@ use heem_protocol::signin::Granted;
 use heem_protocol::voice::{Speaker, Typed, VoiceText};
 use heem_server::RunningServer;
 use heem_server::assistants::{Assistant, NewAssistant};
+use heem_server::bootstrap::{NOTIFICATION_ROUTING_RULES_SETTING, load_notification_settings};
+use heem_server::settings::SqliteSettingStore;
 use serde_json::{Value, json};
 
 const ADMIN: &str = "admin@example.org";
@@ -90,18 +94,24 @@ async fn setup(tool: &str, args: Value) -> Setup {
 /// The server does not know which device is a phone yet, so no notification is
 /// routed without a rule. Route everything of an owner to the admin's device.
 fn route_to_admin_device(setup: &Setup, owner: NotificationOwner) {
-    setup
-        .server
-        .state
-        .notifications
-        .set_rules(vec![RoutingRule {
-            rule_id: "to-admin".to_string(),
-            owner,
-            what: RuleWhat::Everything,
-            when: RuleWhen::Always,
-            targets: vec![RuleTarget::Device(setup.admin_granted.device.clone())],
-            arrival: Arrival::Sound,
-        }]);
+    let rules = vec![RoutingRule {
+        rule_id: "to-admin".to_string(),
+        owner,
+        what: RuleWhat::Everything,
+        when: RuleWhen::Always,
+        targets: vec![RuleTarget::Device(setup.admin_granted.device.clone())],
+        arrival: Arrival::Sound,
+    }];
+    let state = &setup.server.state;
+    SqliteSettingStore::new(state.database.clone())
+        .put(
+            &SettingOwner::Household,
+            NOTIFICATION_ROUTING_RULES_SETTING,
+            &serde_json::to_value(rules).unwrap(),
+            Version(1),
+        )
+        .unwrap();
+    load_notification_settings(state);
 }
 
 #[tokio::test]
