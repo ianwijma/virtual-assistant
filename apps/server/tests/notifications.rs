@@ -540,7 +540,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
             text: "Water the plants".to_string(),
         })
         .await;
-    let (first, _)= admin.expect::<NotificationDelivered>().await;
+    let (first, _) = admin.expect::<NotificationDelivered>().await;
     let (other, _) = second.expect::<NotificationDelivered>().await;
     assert_eq!(first.notification.kind, NotificationKind::Approval);
     assert_eq!(other.notification.kind, NotificationKind::Approval);
