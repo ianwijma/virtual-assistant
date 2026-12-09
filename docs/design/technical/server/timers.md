@@ -70,13 +70,20 @@ Status: draft. Only the outline is decided.
 - "Stop" and "snooze" work without the wake word while one rings. See
   [summoning](../voice/summoning.md).
 
+- **"Everywhere" is not a choice of its own.** A person chooses where a
+  timer or an alarm rings: on this device or on another.
+- **A follow-up timers package builds snooze, the running timer as a
+  "being worked on" item in Notifications, and the sync of timers to
+  clients.** It comes after the package Shared screens: lists and timers.
+
 ## Open questions
 
-- Snooze, a running timer as a "being worked on" item in Notifications,
-  and the sync of timers to clients are built in a follow-up package.
-  Which package builds them?
-  Suggested answer: a follow-up timers package after the Shared screens:
-  lists and timers package.
-- Reading: "ignore three" means that "Everywhere" is not added as a
-  choice of its own. A person chooses where a timer or an alarm rings, on
-  this device or on another, as the design already said.
+- The follow-up timers package has no recorded "Owns" and "Done when" in
+  the work packages. What are they?
+  Suggested answer: Owns the folders of the Timers and reminders package
+  (`crates/core/src/timers`, `apps/server/src/timers`,
+  `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
+  when: a snoozed ring and a snoozed reminder return at the chosen time,
+  a running timer shows under being worked on in Notifications, and a
+  timer changed while the server is out of reach syncs after reconnecting
+  with no second ring.
