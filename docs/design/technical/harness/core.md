@@ -53,10 +53,14 @@ from any state: interrupted ──► stop the model, stop the tools, keep what 
   can do, and the assistant's personality and purpose, a text of the
   assistant record (see [assistants](../voice/assistants.md)). A kitchen
   assistant that talks like a well-known chef gets that in its
-  instructions. Until the harness package writes the real text, the
-  instructions are a short fixed one with the name, that it is a home
-  assistant that answers briefly, what the device can do, and the
-  personality text when the assistant has one. The tools are
+  instructions. The words are: a first line "You are <name>, a home
+  assistant. Answer briefly."; then, when the assistant record has a
+  personality and purpose text, the heading "Your personality and
+  purpose:" with that text under it; then the heading "What the device
+  you are talking through can do:" with one short sentence in plain
+  words for each thing the device says it can do, such as "It has a
+  screen.", and no JSON (decision 1257). They are the same at the start
+  of every turn, so the provider can cache them. The tools are
   not written into the instructions: they reach the model as its list of
   tools with each request, which the gateway builds for each turn. See
   [tools](tools.md).
@@ -197,12 +201,4 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-- What are the words of the model's instructions? This design names what
-  they hold, not the wording.
-  Suggested answer: a first line "You are <name>, a home assistant.
-  Answer briefly."; then, when the assistant record has a personality
-  and purpose text, the heading "Your personality and purpose:" with
-  that text under it; then the heading "What the device you are talking
-  through can do:" with one short sentence for each thing the device
-  says it can do, such as "It has a screen." or "It has a microphone.",
-  in place of the JSON of the stand-in text.
+None at the moment.
