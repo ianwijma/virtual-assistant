@@ -613,7 +613,7 @@ A building thread.
 - The three scopes and which wins.
 - Saving a batch and refusing stale fields.
 - Every change logged, with undo.
-- Every value is stored in the database in tables of its own (suggested: `setting_values` with scope, owner, key, value and version), and each change is also an event in its log. The audit log is a table too (suggested: `setting_changes`: who, when, the key, the old and the new value, and whether it can be undone).
+- Every value is stored in the database in tables of its own (now one table per scope with a column per setting, see Settings tables), and each change is also an event in its log. The audit log is a table too (suggested: `setting_changes`: who, when, the key, the old and the new value, and whether it can be undone).
 - Routing rules, quiet hours, morning time, wake sensitivity per device, a tablet's comfort settings, the choice of glance bars and the four areas are settings.
 
 Owns: `crates/core/src/settings`, `apps/server/src/settings`, `apps/server/src/audit`.
@@ -621,6 +621,26 @@ Owns: `crates/core/src/settings`, `apps/server/src/settings`, `apps/server/src/a
 Needs: S1 Storage and sync, S2 Server, identity and pairing.
 
 Done when: A setting saved by a test client reaches a second fake device, a stale field is refused, and the change is undone from the audit log.
+
+Design: [settings](design/technical/server/settings.md).
+
+### Settings tables
+
+A building thread, run from the Device store thread in a pull request of its own. Follow-up to Settings and audit log: its values are kept in `setting_values`, a table of keys and JSON values, and the owner wants well-defined tables (decisions 1239 to 1245 and 1248).
+
+- `setting_values` is replaced by `household_settings`, `person_settings` and `device_settings`, one row per owner with a typed column per setting, and row tables for settings that are lists, such as `device_glance_bar_lists`.
+- Every designed setting in [settings](design/technical/server/settings.md#the-settings) gets its column now, not only the ones built today, as listed in [the columns](design/technical/server/settings.md#the-columns).
+- A save with an unknown setting or a value of the wrong type is refused with a reason, and the device is told.
+- `notification_main_action` has no household value.
+- The audit log `setting_changes` keeps its old and new values as JSON.
+- A new migration folder drops `setting_values` and makes the new tables; `06-settings` is not edited. The owner reviews the table and column names in the pull request.
+- The four notification settings of decision 1231 (`household_time_zone`, `notification_routing_rules`, `quiet_hours`, `morning_time`) get their columns and row tables once their shapes are confirmed (see the open questions of [settings](design/technical/server/settings.md#open-questions)).
+
+Owns: `apps/server/src/settings`, `crates/core/src/settings` (the setting keys and their types), a new migration folder of its own, the lines of `apps/server/src/feedback` that read the feedback repository setting, and the lines of `apps/server/src/bootstrap/notifications.rs` that read the notification settings.
+
+Needs: Settings and audit log.
+
+Done when: The settings tests pass on tables with proper columns, a test shows that a save with an unknown setting or a value of the wrong type is refused with a reason, and no key-value settings table is left.
 
 Design: [settings](design/technical/server/settings.md).
 
@@ -1374,20 +1394,55 @@ Done when: In a test, a request's timeline is read back in full from the databas
 
 Design: [voice](design/technical/voice/README.md).
 
+### Device storage ports
+
+A building thread, with one small contract pull request. Follow-up to C1 Protocol and core interfaces and S1 Storage and sync: the core's `Storage` port is a generic store of keys and values, and the owner wants dedicated tables per functionality (decisions 1236, 1237 and 1246).
+
+- The key-value `Storage` port in `crates/core/src/ports` is replaced by five typed stores: the outbox, the read positions, the saved events, the bridge's sign-in details and the bridge's last page.
+- Each typed store has a fake for tests in `crates/core/src/fakes`. A fake is never the store of a running app; nothing that must survive a restart is kept only in memory.
+- The sync client, the bridge's relay and the browser's tab storage move onto the typed stores.
+- The `MemoryStorage` fake, the reference conversation and the tests that use the port (`apps/server/tests/joined_path`, `crates/core/tests/fakes.rs`) move onto the typed stores (decision 1247).
+
+Owns: `crates/core/src/ports` (the storage port), `crates/core/src/fakes` (its fakes), and only the lines of `crates/core/src/sync`, `crates/bridge`, `crates/bridge-wasm`, `apps/server/tests/joined_path` and `crates/core/tests/fakes.rs` that use the port.
+
+Needs: C1 Protocol and core interfaces, S1 Storage and sync.
+
+Done when: The existing sync tests and the reference conversation pass on the typed stores, and no key-value `Storage` port is left.
+
+Design: [repository](design/technical/repository.md), [data-and-sync](design/technical/server/data-and-sync.md).
+
 ### Device store
 
 A building thread. Follow-up to Storage and sync and Desktop shell: no device has a store that survives a restart.
 
-- A SQLite `Storage` for the Tauri clients (desktop, and phone and tablet), so the saved copy, the outbox and the read positions survive a restart.
-- A migration folder of its own on the device. The table name is a suggestion the thread may change, for example `stored_values`.
+- Dedicated SQLite tables per functionality, with proper columns, behind the typed stores of Device storage ports, for the Tauri clients (desktop, and phone and tablet), so the saved copy, the outbox and the read positions survive a restart. Each typed store keeps its state in a table of its own. There is no generic key-value table.
+- Pull request 179 is this package. It stays a draft until Device storage ports is merged; it keeps its SQLite set-up, migrations loader and restart test, and drops the `stored_values` table and its migration.
+- A migration folder of its own on the device. The thread chooses the table names, and the owner reviews them in the pull request.
 - The browser keeps its tab storage.
-- What the Launcher and the Clipboard keep on the device is kept in this store.
+- What the Launcher and the Clipboard keep on the device goes in this store, in tables of their own, not in rows of a shared table.
 
 Owns: `apps/client/src-tauri/src/storage`.
 
-Needs: S1 Storage and sync, S4 Desktop shell.
+Needs: S1 Storage and sync, S4 Desktop shell, Device storage ports.
 
-Done when: In a test, values and an outbox written through the store are read back after the store is closed and opened again, and the sync client catches up from its saved position.
+Done when: In a test, what is written through each typed store, the outbox among it, is read back after the store is closed and opened again, and the sync client catches up from its saved position.
+
+Design: [repository](design/technical/repository.md), [data-and-sync](design/technical/server/data-and-sync.md).
+
+### Device store wired in the client
+
+A building thread. Follow-up to Device store: the store exists but nothing opens it.
+
+- The app opens the device store in its data folder at start.
+- The app builds its core with the sync client, which it does not have today (it builds only `FakeCore` or `RelayCore`).
+- The app hands the store's typed stores to the core.
+- The dead-code allowance in the storage module is removed.
+
+Owns: the lines in `apps/client/src-tauri` (`src/main.rs` and the app set-up) that build the core with the sync client, open the store and hand it to the core, and the dead-code allowance line in `apps/client/src-tauri/src/storage/mod.rs`.
+
+Needs: Device store, S4 Desktop shell.
+
+Done when: The desktop app is closed and started again, and its saved copy and outbox are still there, checked in a test against the real store.
 
 Design: [repository](design/technical/repository.md), [data-and-sync](design/technical/server/data-and-sync.md).
 

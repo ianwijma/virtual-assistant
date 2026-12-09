@@ -43,6 +43,24 @@ bar. See [settings](settings.md).
 that copy was last brought up to date. The client works from it while
 home cannot be reached.
 
+On the Tauri clients the saved copy, the outbox and the read positions are
+kept in the device store (SQLite, `apps/client/src-tauri/src/storage`),
+which the app opens in its data folder at start. The app builds its core
+with the sync client and hands it the device store's typed stores.
+
+**On a device, each functionality keeps dedicated tables with proper
+columns.** The core's storage ports are five typed stores: the sync
+client's outbox, read positions and saved events, and the bridge's
+sign-in details and last page. Each keeps its state in a table of its
+own on the device. There is no generic key-value table; a generic
+key-value store is allowed only for a cache.
+
+**Nothing that must survive a restart is kept only in memory in an
+app.** The in-memory fakes exist for tests only and are never the store
+of a running Tauri app. The browser fills the same typed stores in with
+its tab storage, and the small page-only `sessionStorage` keys in the
+bridge and the admin panel stay.
+
 ## The sync model
 
 - One append-only event log per person, with sequence numbers.

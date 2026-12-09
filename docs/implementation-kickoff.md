@@ -422,6 +422,15 @@ pairing. Part of stage 4.
 Using $delegate, finish only the work package "Settings and audit log" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Settings tables
+
+Start when: these are merged: Settings and audit log. Run from the
+Device store thread, in a pull request of its own. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Settings tables" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Notifications and routing
 
 Start when: these are merged: S1 Storage and sync, S2 Server, identity and
@@ -543,13 +552,31 @@ Start when: these are merged: Voice loop. Part of stage 4.
 Using $delegate, finish only the work package "Request timelines kept" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
+### Device storage ports
+
+Start when: these are merged: C1 Protocol and core interfaces, S1
+Storage and sync. Part of stage 4.
+
+```text
+Using $delegate, finish only the work package "Device storage ports" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
 ### Device store
 
-Start when: these are merged: S1 Storage and sync, S4 Desktop shell. Part
-of stage 4.
+Start when: these are merged: S1 Storage and sync, S4 Desktop shell,
+Device storage ports. Part of stage 4.
 
 ```text
 Using $delegate, finish only the work package "Device store" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
+```
+
+### Device store wired in the client
+
+Start when: these are merged: Device store, S4 Desktop shell. Part of
+stage 4.
+
+```text
+Using $delegate, finish only the work package "Device store wired in the client" in docs/implementation-packages.md by the rules in docs/implementation-kickoff.md, until its "Done when" holds and its pull request is ready for the owner to review; start nothing outside it, and decide nothing the documents do not record.
 ```
 
 ### M1 The joined path

@@ -212,12 +212,15 @@ merged.
   backend.
 - **Follow-ups on what is merged, so that it stores what it must:**
   voices kept, assistant voice and character, request timelines kept,
-  the device store, sign-in codes kept, and the voice parts wired with
-  their stores. All six land before the release. Voices kept, Assistant
+  the device storage ports, the device store, the device store wired in
+  the client, sign-in codes kept, the voice parts wired with their
+  stores, and the settings tables, with a column for every designed
+  setting. All nine land before the release. Voices kept, Assistant
   voice and character, and Voice parts wired with their stores come
-  before M2. Request timelines kept comes before Admin pages: logs. Device
-  store comes before Lists, Shared screens: lists and timers, the A2UI
-  renderer, Launcher and Clipboard. Sign-in codes kept comes before Admin pages: people and
+  before M2. Request timelines kept comes before Admin pages: logs.
+  Device storage ports, a small contract pull request, comes before
+  Device store. Device store comes before Lists, Shared screens: lists
+  and timers, the A2UI renderer, Launcher and Clipboard. Sign-in codes kept comes before Admin pages: people and
   devices. See
   [stored means a database table](implementation-kickoff.md#rules-for-a-building-thread).
 - **M2, the joined voice path:** one thread runs the real voice, figure
