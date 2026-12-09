@@ -245,7 +245,7 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
     () => features.loadWallpapers(),
     (wallpapers) => features.saveWallpapers(wallpapers),
   );
-  const { applyToBoth } = state;
+  const { applyToBoth, showProblem } = state;
   return (
     <FeaturePage
       path={["Wallpapers"]}
@@ -260,13 +260,15 @@ export function WallpapersPage(props: PageProps<FeaturesInterface>) {
           onChange={onChange}
           onRemoveGallery={(galleryKey) => {
             // Acts at once: the save bar does not count it.
-            void features.removeWallpaperGallery(galleryKey).then(() =>
-              applyToBoth((value) => ({
-                ...value,
-                galleries: value.galleries.filter(
-                  (one) => one.galleryKey !== galleryKey,
-                ),
-              })),
+            features.removeWallpaperGallery(galleryKey).then(
+              () =>
+                applyToBoth((value) => ({
+                  ...value,
+                  galleries: value.galleries.filter(
+                    (one) => one.galleryKey !== galleryKey,
+                  ),
+                })),
+              showProblem,
             );
           }}
         />

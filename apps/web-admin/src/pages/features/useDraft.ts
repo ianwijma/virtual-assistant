@@ -22,6 +22,8 @@ export type DraftState<T> = {
    * count it and other unsaved edits stay.
    */
   applyToBoth: (change: (value: T) => T) => void;
+  /** Shows what went wrong with an action that acts at once, in the page banner. */
+  showProblem: (error: unknown) => void;
 };
 
 /** The field that names a list record: the first one whose name ends in "Key". */
@@ -78,7 +80,7 @@ function wordsOf(error: unknown): string {
 /** The state of one draft, as the controller hands it out. */
 export type DraftSnapshot<T> = Omit<
   DraftState<T>,
-  "setDraft" | "save" | "discard" | "applyToBoth"
+  "setDraft" | "save" | "discard" | "applyToBoth" | "showProblem"
 >;
 
 /**
@@ -166,6 +168,9 @@ export function createDraftController<T extends object>(
         draft: change(structuredClone(draft)),
       });
     },
+    showProblem(error: unknown): void {
+      set({ problem: wordsOf(error) });
+    },
   };
 }
 
@@ -204,5 +209,6 @@ export function useDraft<T extends object>(
     save: controller.save,
     discard: controller.discard,
     applyToBoth: controller.applyToBoth,
+    showProblem: controller.showProblem,
   };
 }

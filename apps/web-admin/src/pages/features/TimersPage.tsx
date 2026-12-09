@@ -8,7 +8,19 @@ import type {
 import { useDraft } from "./useDraft";
 
 /** The household's timers and alarms: switch an alarm on or off, rename it. */
-export function TimersView({ draft, onChange }: ViewProps<HouseholdTimers>) {
+export function TimersView({
+  draft,
+  onChange,
+  saved,
+}: ViewProps<HouseholdTimers> & {
+  /** What the server holds: the accessible names use the saved labels. */
+  saved?: HouseholdTimers;
+}) {
+  // A label being typed (or cleared) does not rename the controls.
+  const nameOf = (alarm: HouseholdTimer) =>
+    saved?.timers.find((one) => one.timerKey === alarm.timerKey)?.label ||
+    alarm.label ||
+    alarm.setFor;
   const changeTimer = (timerKey: string, change: Partial<HouseholdTimer>) =>
     onChange({
       timers: draft.timers.map((timer) =>
@@ -33,7 +45,7 @@ export function TimersView({ draft, onChange }: ViewProps<HouseholdTimers>) {
                 dimmed={!alarm.enabled}
                 title={
                   <Field
-                    aria-label={`Name of the alarm ${alarm.label}`}
+                    aria-label={`Name of the alarm ${nameOf(alarm)}`}
                     value={alarm.label}
                     onValueChange={(label) =>
                       changeTimer(alarm.timerKey, { label })
@@ -43,7 +55,7 @@ export function TimersView({ draft, onChange }: ViewProps<HouseholdTimers>) {
                 description={`${alarm.setFor}, ${alarm.personName} on ${alarm.deviceName}`}
                 end={
                   <Toggle
-                    aria-label={`Alarm ${alarm.label}`}
+                    aria-label={`Alarm ${nameOf(alarm)}`}
                     checked={alarm.enabled}
                     onCheckedChange={(enabled) =>
                       changeTimer(alarm.timerKey, { enabled })
@@ -88,7 +100,9 @@ export function TimersPage(props: PageProps<FeaturesInterface>) {
       state={state}
       onUnsavedChanges={onUnsavedChanges}
     >
-      {(draft, onChange) => <TimersView draft={draft} onChange={onChange} />}
+      {(draft, onChange) => (
+        <TimersView draft={draft} onChange={onChange} saved={state.saved} />
+      )}
     </FeaturePage>
   );
 }

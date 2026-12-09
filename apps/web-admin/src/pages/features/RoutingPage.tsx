@@ -1,4 +1,5 @@
 import {
+  Banner,
   Button,
   Chip,
   List,
@@ -219,10 +220,23 @@ function RoutingBody(
 export function RoutingPage(props: PageProps<FeaturesInterface>) {
   const { features, onUnsavedChanges } = props;
   const [people, setPeople] = useState<RoutingPerson[]>();
+  const [problem, setProblem] = useState("");
   useEffect(() => {
-    features.listRoutingPeople().then(setPeople);
+    features
+      .listRoutingPeople()
+      .then(setPeople, (error: unknown) =>
+        setProblem(
+          error instanceof Error
+            ? error.message
+            : "Could not load the people. Try again.",
+        ),
+      );
   }, [features]);
-  if (people === undefined || people.length === 0) return null;
+  if (problem) return <Banner kind="error">{problem}</Banner>;
+  if (people === undefined) return null;
+  if (people.length === 0) {
+    return <p className="type-body text-text-2">No people yet.</p>;
+  }
   return (
     <RoutingBody
       features={features}

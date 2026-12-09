@@ -97,7 +97,7 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
     () => features.loadBackups(),
     (backups) => features.saveBackups(backups),
   );
-  const { applyToBoth } = state;
+  const { applyToBoth, showProblem } = state;
   return (
     <FeaturePage
       path={["Backups"]}
@@ -111,11 +111,15 @@ export function BackupsPage(props: PageProps<FeaturesInterface>) {
           draft={draft}
           onChange={onChange}
           onRemoveCopy={(copyKey) => {
-            void features.removeBackupCopy(copyKey).then(() =>
-              applyToBoth((value) => ({
-                ...value,
-                copies: value.copies.filter((copy) => copy.copyKey !== copyKey),
-              })),
+            features.removeBackupCopy(copyKey).then(
+              () =>
+                applyToBoth((value) => ({
+                  ...value,
+                  copies: value.copies.filter(
+                    (copy) => copy.copyKey !== copyKey,
+                  ),
+                })),
+              showProblem,
             );
           }}
         />
