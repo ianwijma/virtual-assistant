@@ -313,8 +313,7 @@ None at the moment.
    member reaches their own page from a "Profile" entry or the side bar
    foot. b) Shown, listing only themselves. c) Shown read-only with the
    whole household (name, photo and accent are household-readable). The
-   question how the panel learns the role and the server's
-   `people.list` rule depend on it.
+   The server's `people.list` rule depends on it.
    [admin panel] [identity]
 39. Household assistants for a member (needs preview): rule 1000 lets a
    member change household things, while the roles table says the admin
