@@ -255,6 +255,15 @@ The first rules of the permission check:
 - **A member may do everything with their own things,** and may read and
   change the household's things, except the household's settings,
   people, roles, devices and galleries, which only an admin changes.
+  A member creates only their own assistants and their own settings,
+  with no cap on their own assistants, and no people, household devices,
+  invites, galleries or household assistants. A member may delete their
+  own assistants and remove their own devices, and not themselves, other
+  people or household things. Removed things of their own are not shown
+  to a member and only an admin restores them. A member may turn on any
+  module for their own assistant. A member gets no code for a new device
+  in the admin panel; that comes only from the client apps. The server
+  sends a member only what they may see.
 - **A guest,** who is no known person, may read and change the
   household's things that a member may, and nothing of a person's.
 - **The area of a change comes from its kind.** The key of a record
@@ -283,14 +292,6 @@ Admin pages: a member's own things. The same questions sit in
   roles, devices and galleries, while the roles table says the admin
   manages assistants. a) Hidden. b) Shown read-only. c) Shown and
   changeable, as the rule reads.
-- What may a member not create? a) Only own assistants and own settings
-  may be created; not people, household devices, invites, galleries or
-  household assistants. b) As a), and also no new assistant beyond a cap above one.
-  Suggested answer: a). It matches the rule above and decision 1095.
-- What may a member not delete? a) May delete own assistants and remove
-  own devices; not themselves, other people or household things. b) May
-  remove own devices only. c) Nothing except signing out this browser.
-  Suggested answer: a). A member does everything with their own things.
 - The role field on a member's own page (needs preview): a) shown
   read-only, or b) hidden?
   Suggested answer: a). The person page holds the role; only changing it
@@ -298,8 +299,6 @@ Admin pages: a member's own things. The same questions sit in
 - The People destination for a member (needs preview): a) hidden; the
   member reaches their own page from a "Profile" entry. b) Shown, listing
   only themselves. c) Shown read-only with the whole household.
-- Does a member get "a code for a new device" on their own page? a) Yes,
-  on own devices. b) No, only from the client apps.
 - AI providers, Speech and the AI command-line tool pages for a member
   (needs preview): a) hidden, b) shown read-only, or c) the member may
   connect their own provider account for own assistants.

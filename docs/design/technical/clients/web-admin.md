@@ -68,14 +68,28 @@ state of the screen, and every visit loads from the server.
   is left out: pages, list entries, fields and actions. There is no
   separate design for a member's pages (decision 1093). The pages are
   filtered to the member's own things: the devices list, for example,
-  shows only their own devices. Some actions are not offered to a member,
-  among them creating and deleting certain things. The purpose is that a
+  shows only their own devices. The leaving-out is done by the server
+  only: it sends a member only what they may see, and the panel holds no
+  access table of its own. The panel hides only the actions that the
+  server would refuse. A member creates only their own assistants and
+  their own settings, and no cap is set on their own assistants; they do
+  not create people, household devices, invites, galleries or household
+  assistants. A member may delete their own assistants and remove their
+  own devices, and not themselves, other people or household things. A
+  member does not see or restore removed things of their own; restoring
+  is for an admin only. The panel does not offer a member a code for a
+  new device; that comes only from the client apps. A member may turn on
+  any module for their own assistant. The backup overview is hidden from
+  a member. The settings search finds only the settings that the member
+  can reach. Reading, to confirm: the role is stored with the person and
+  comes with the session: the server tells the panel the signed-in
+  person's role when the session starts (in the session welcome), and the
+  panel does not guess it from a refused request. The purpose is that a
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
   own settings live in the admin panel at first (decisions 69, 1094 and
-  1095). The list of what a member may not create or delete is drawn up
-  when the package "Admin pages: a member's own things" is built.
+  1095).
 - **Each signed-in browser is a personal device** in the devices list,
   named after the browser, so it can be removed.
 - **A sign-out in the panel** clears the stored sign-in and removes that
@@ -269,38 +283,25 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- How does the panel learn the role? a) Keep inferring it: `people.list`
-  refused means a member. b) Add `role` to `session.welcome`, in a small
-  protocol pull request. c) Add a read of one's own person (name, photo,
-  email, role), which the own profile page needs anyway.
-  Suggested answer: c). The profile page needs the data, and one message
-  gives the role too; a) mixes errors with roles.
-- Where does the leaving-out of forbidden parts live? a) One access table
-  in `pages/member`; each sibling page reads a viewer context and hides
-  parts. b) Each sibling page decides its own member view. c) The server
-  sends only what is allowed; the client hides actions only.
-  Suggested answer: a), plus server filtering for data. One list to
-  review, and the server already checks permissions.
+- Reading: the role is stored with the person and comes with the
+  session: the server tells the panel the signed-in person's role when
+  the session starts (in the session welcome), and the panel does not
+  guess it from a refused request. (From the owner's answer on how the
+  panel learns the role: "The first person's role should be in a session
+  or somewhere stored, or known like a admin should have the admin role.
+  That's how we know which role a user has.")
 - Where do the member's fake fixtures live? a) In
   `pages/member/fakeMember.ts`, plugged into `setup/fakeServer.ts` by the
   wiring pull request. b) In `setup/fakeServer.ts`, by the owner of that
   package.
-  Suggested answer: a). It keeps the data in the owned folder.
+  Owner's feedback: why is a separate member fixture needed; is the data
+  for these pages not already there through the packages this one needs,
+  or is the Needs line wrong? Note: with the leaving-out now on the
+  server only, the fake server would have to answer as a member.
 - Where does a member land after sign-in? (needs preview) a) Their own
   person page. b) Their Assistants list. c) Their Devices list.
   Suggested answer: a). An admin lands on People; the member's equivalent
   is their own entry.
-- What may a member not create? a) Only own assistants and own settings
-  may be created; not people, household devices, invites, galleries or
-  household assistants. b) As a), and also no new assistant beyond a cap above one.
-  Suggested answer: a). It matches rule 1000 and decision 1095.
-- What may a member not delete? a) May delete own assistants and remove
-  own devices; not themselves, other people or household things. b) May
-  remove own devices only. c) Nothing except signing out this browser.
-  Suggested answer: a). Rule 1000: a member does everything with their
-  own things.
-- Does a member see removed own things (soft-deleted) and restore them?
-  a) No, restore is admin only. b) Yes, own things only.
 - The People destination for a member (needs preview): a) hidden; the
   member reaches their own page from a "Profile" entry or the side bar
   foot. b) Shown, listing only themselves. c) Shown read-only with the
@@ -313,14 +314,10 @@ Admin pages: a member's own things.
   hidden, or b) shown read-only, in their own group?
   Suggested answer: a). The decided example says "only their own
   devices".
-- Does a member get "a code for a new device" on their own page? a) Yes,
-  on own devices. b) No, only from the client apps.
 - Household assistants for a member (needs preview): rule 1000 lets a
   member change household things, while the roles table says the admin
   manages assistants. a) Hidden. b) Shown read-only. c) Shown and
   changeable, as rule 1000 reads.
-- Modules on a member's own assistant: a) any module, b) only modules the
-  admin has allowed for members, or c) a fixed personal set?
 - Guest setting on a member's own assistant (needs preview): a) left out,
   since an own assistant is never a guest, or b) shown?
   Suggested answer: a), once the reading that an own assistant is never a
@@ -337,9 +334,3 @@ Admin pages: a member's own things.
   data.
 - Wallpaper galleries for a member (needs preview): a) hidden, b)
   read-only, or c) read-only, and the member may add pictures?
-- Backup overview for a member: a) hidden, or b) read-only?
-  Suggested answer: a). Backups are the server's, which the admin
-  manages.
-- Settings search for a member: a) finds only settings the member can
-  reach, or b) finds all, then says "only an admin"?
-  Suggested answer: a). Decision 1093: forbidden parts are left out.
