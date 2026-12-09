@@ -8,7 +8,7 @@ use heem_core::ports::event_log::EventLog;
 use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
-use heem_protocol::assistants::{AssignedAssistant, AssignedWakePhrase, AssistantsAssigned};
+use heem_protocol::assistants::AssistantsAssigned;
 use heem_protocol::devices::{
     ApproveDevice, CreateDeviceInvite, DeviceDone, DeviceInviteCreated, ListWaitingDevices,
     RevokeDevice, WaitingDevices, WithdrawDeviceInvite,
@@ -633,23 +633,7 @@ impl Session {
         let Some(principal) = &self.principal else {
             return Ok(());
         };
-        let assistants = self
-            .state
-            .assistants
-            .for_device(&principal.device)?
-            .into_iter()
-            .map(|assistant| AssignedAssistant {
-                assistant: assistant.id,
-                name: assistant.name,
-                wake_phrases: assistant
-                    .wake_phrases
-                    .iter()
-                    .map(|phrase| AssignedWakePhrase {
-                        spellings: phrase.spellings(),
-                    })
-                    .collect(),
-            })
-            .collect();
+        let assistants = self.state.assistants.assigned_to(&principal.device)?;
         self.send(&AssistantsAssigned { assistants });
         Ok(())
     }

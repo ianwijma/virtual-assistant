@@ -1,6 +1,7 @@
 //! The admin panel's messages. `connection` hands every message of a signed-in
 //! device to [`Admin::handle`]; each area adds its arm and its own file.
 
+mod assistants;
 mod feedback;
 mod modules;
 pub mod permit;
@@ -95,7 +96,8 @@ impl Admin {
     /// Handle an admin message. `false` means it is not one.
     pub async fn handle(&self, actor: &Actor, envelope: &Envelope) -> Result<bool, PortError> {
         match envelope.kind.as_str() {
-            // assistants
+            "assistants.list" | "assistants.get" | "assistants.create" | "assistants.change"
+            | "assistants.remove" | "assistants.assign" => self.handle_assistants(actor, envelope),
             // ai_providers
             // speech
             // setup.speech
@@ -117,6 +119,11 @@ impl Admin {
             // admin_link
             _ => Ok(false),
         }
+    }
+
+    /// The next id for a message the server sends on its own.
+    fn next_id(&self) -> MessageId {
+        self.ids.lock().unwrap().next()
     }
 
     /// Send a reply to the device that asked.

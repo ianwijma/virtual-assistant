@@ -86,6 +86,45 @@ fn voice_character_and_wake_phrases_survive_a_reopen() {
 }
 
 #[test]
+fn update_replaces_every_field_and_part() {
+    let store = store();
+    let made = store
+        .create(NewAssistant {
+            wake_phrases: vec![AssistantWakePhrase {
+                phrase: "hey a".into(),
+                other_spellings: vec!["hay a".into()],
+            }],
+            ..NewAssistant::default_household("A", "openrouter", "m")
+        })
+        .unwrap();
+    let new = NewAssistant {
+        name: "B".into(),
+        owner: Some(PersonId("ann".into())),
+        shared_with_household: true,
+        devices: AssistantDevices::Named(BTreeSet::from([DeviceId("d1".into())])),
+        modules: AssistantModules::Named(BTreeSet::from(["lists".to_string()])),
+        wake_phrases: vec![AssistantWakePhrase {
+            phrase: "hey b".into(),
+            other_spellings: vec![],
+        }],
+        voice_id: Some("voice".into()),
+        figure: Some(AssistantFigure {
+            figure_id: "axolotl".into(),
+            choices: BTreeMap::from([("colour".to_string(), "pink".to_string())]),
+        }),
+        ..NewAssistant::default_household("B", "openrouter", "m")
+    };
+    let updated = store.update(&made.id, new).unwrap().unwrap();
+    assert_eq!(store.get(&made.id).unwrap(), Some(updated));
+    assert!(
+        store
+            .update(&AssistantId("none".into()), NewAssistant::from(made))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
 fn the_last_assistant_cannot_be_removed() {
     let store = store();
     let first = store

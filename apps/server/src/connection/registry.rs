@@ -1,6 +1,6 @@
 //! The live connections, so that other parts can reach them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -109,6 +109,16 @@ impl Registry {
                 let _ = entry.commands.send(Command::Send(envelope.clone()));
             }
         }
+    }
+
+    /// The devices that have a live connection.
+    pub fn connected_devices(&self) -> BTreeSet<DeviceId> {
+        self.entries
+            .lock()
+            .unwrap()
+            .values()
+            .filter_map(|entry| entry.device.clone())
+            .collect()
     }
 
     /// End every live connection of a device.
