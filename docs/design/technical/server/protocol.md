@@ -119,7 +119,9 @@ with four fields:
   the assistant, in order, each as `{ spellings }`: the phrase as the
   household typed it first, then its other spellings. The server sends
   it after `signin.granted`, after a household device is approved, and
-  after `session.welcome` for a hello with a valid credential.
+  after `session.welcome` for a hello with a valid credential. When an
+  assistant's wake phrases change, the server sends it again to the
+  connected devices of that assistant.
 
 - `session.page_location { location }`: the page tells its own core where
   the page is, for example the step of the first set-up. It stays between

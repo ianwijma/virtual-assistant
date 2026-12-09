@@ -271,8 +271,6 @@ None at the moment.
    `crates/voice/src/echo`; the match works on recognised text, which is
    the voice loop's part. [voice]
 
-### The server
-
 ### The harness
 
 ## 3. Later
