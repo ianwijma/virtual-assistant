@@ -146,16 +146,15 @@ impl Conversations {
     /// time, so a change takes effect at once. The person's value is used, then
     /// the household's (a device has none; the order is in
     /// `heem_core::settings::resolve`). A value that is not a whole number of
-    /// at least 1, or a stored text that is not valid JSON, is ignored, and the
-    /// next value in line is used; above an hour counts as an hour. With no
+    /// at least 1 (the column also holds 0) is ignored, and the next value in
+    /// line is used; above an hour counts as an hour. With no
     /// usable value it is [`DEFAULT_CONVERSATION_MEMORY`]. Only a database
     /// error is returned as the error.
     fn memory_for(&self, person: Option<&PersonId>) -> Result<Duration, PortError> {
         let read = |owner: SettingOwner| -> Result<Option<Value>, PortError> {
             Ok(self
                 .settings
-                .readable_value(&owner, CONVERSATION_MEMORY_SECONDS)?
-                .map(|(value, _version)| value)
+                .value(&owner, CONVERSATION_MEMORY_SECONDS)?
                 .filter(|value| value.as_u64().is_some_and(|seconds| seconds >= 1)))
         };
         let household = read(SettingOwner::Household)?;

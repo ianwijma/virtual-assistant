@@ -1,0 +1,903 @@
+//! The catalogue of settings: for each wire key, the scopes it is kept at and
+//! the typed columns (or rows) that hold it.
+//!
+//! The source is `docs/design/technical/server/settings.md`, "The columns". The
+//! server's tables are built to match. Pure logic: no input or output.
+
+use serde_json::{Number, Value};
+
+use super::SettingScope;
+use crate::notifications::{RoutingRule, RuleWhen, WeeklySchedule};
+
+/// The type of one column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ColumnType {
+    /// A JSON bool, kept as `INTEGER` 0 or 1.
+    Switch,
+    /// A JSON string, one of these.
+    Choice(&'static [&'static str]),
+    /// A JSON string, free: an id, an IANA zone, a BCP 47 tag, a repository.
+    Text,
+    /// A JSON string `HH:MM`, from 00:00 to 23:59.
+    TimeOfDay,
+    /// A JSON string `#RRGGBB`.
+    Colour,
+    /// A JSON integer.
+    Integer {
+        /// The lowest value.
+        min: i64,
+        /// The highest value, if there is one.
+        max: Option<i64>,
+    },
+    /// A JSON number.
+    Real {
+        /// The lowest value.
+        min: f64,
+        /// The highest value.
+        max: f64,
+    },
+}
+
+/// One column of a scope table.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingColumn {
+    /// The column name.
+    pub name: &'static str,
+    /// What it holds.
+    pub column_type: ColumnType,
+}
+
+/// How a setting is kept.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SettingShape {
+    /// Columns on the scope table (`household_settings`, `person_settings`, `device_settings`).
+    Columns(&'static [SettingColumn]),
+    /// Rows in a table of its own, keyed by `device_id` and a position. Device scope only.
+    List {
+        /// The table.
+        table: &'static str,
+        /// The column with the position, from 1.
+        position_column: &'static str,
+        /// The column with the value.
+        value_column: &'static str,
+        /// What the value is.
+        value_type: ColumnType,
+        /// The most rows.
+        max_rows: usize,
+    },
+    /// The household's routing rules: rows in the rule tables. Household scope only.
+    RoutingRules,
+    /// A weekly schedule: a row per weekday a window holds. Person and device scope.
+    QuietHours,
+}
+
+/// One setting: its wire key, where it is kept and how.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SettingDefinition {
+    /// The key on the wire.
+    pub key: &'static str,
+    /// The scopes it can be kept at.
+    pub scopes: &'static [SettingScope],
+    /// The columns or rows.
+    pub shape: SettingShape,
+}
+
+/// One stored value, as the database holds it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cell {
+    /// Not set.
+    Null,
+    /// An integer, or a switch as 0 or 1.
+    Integer(i64),
+    /// A real number.
+    Real(f64),
+    /// Text.
+    Text(String),
+}
+
+/// A checked value, ready to store.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingCells {
+    /// One cell for every column of the setting, in the catalogue's order.
+    Columns(Vec<(&'static str, Cell)>),
+    /// One cell per row, in order. Positions are 1 to n.
+    List(Vec<Cell>),
+    /// The routing rules, in order. Empty clears them.
+    RoutingRules(Vec<RoutingRule>),
+    /// A weekly schedule. No windows clears it.
+    QuietHours(WeeklySchedule),
+}
+
+const HOUSEHOLD: &[SettingScope] = &[SettingScope::Household];
+const PERSON: &[SettingScope] = &[SettingScope::Person];
+const DEVICE: &[SettingScope] = &[SettingScope::Device];
+const HOUSEHOLD_DEVICE: &[SettingScope] = &[SettingScope::Household, SettingScope::Device];
+const HOUSEHOLD_PERSON_DEVICE: &[SettingScope] = &[
+    SettingScope::Household,
+    SettingScope::Person,
+    SettingScope::Device,
+];
+const PERSON_DEVICE: &[SettingScope] = &[SettingScope::Person, SettingScope::Device];
+
+const BUILT_IN_ACCENTS: &[&str] = &[
+    "tide", "ember", "aurora", "moss", "blossom", "cherry", "graphite",
+];
+const PERSON_ACCENTS: &[&str] = &[
+    "tide", "ember", "aurora", "moss", "blossom", "cherry", "graphite", "own",
+];
+/// The accent at a household or a device: a built-in name only.
+const BUILT_IN_ACCENT_COLUMNS: &[SettingColumn] = &[SettingColumn {
+    name: "accent_name",
+    column_type: ColumnType::Choice(BUILT_IN_ACCENTS),
+}];
+const MINUTE_OF_DAY: ColumnType = ColumnType::Integer {
+    min: 0,
+    max: Some(1439),
+};
+const LIGHT_AND_DARK: &[&str] = &[
+    "follow_device",
+    "light",
+    "dark",
+    "time_of_day",
+    "room_light",
+];
+const NIGHT_SCREENS: &[&str] = &["clock", "figure_asleep"];
+const DENSITIES: &[&str] = &["compact", "roomy"];
+const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
+const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
+const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
+const PINNED_GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
+const GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
+const MAIN_ACTIONS: &[&str] = &["open", "acknowledge"];
+
+const COUNT: ColumnType = ColumnType::Integer { min: 0, max: None };
+const PERCENT: ColumnType = ColumnType::Integer {
+    min: 0,
+    max: Some(100),
+};
+
+const fn column(name: &'static str, column_type: ColumnType) -> SettingColumn {
+    SettingColumn { name, column_type }
+}
+
+/// A setting kept in one column, under the key of its column.
+macro_rules! single {
+    ($key:literal, $scopes:expr, $column:literal, $ty:expr) => {
+        SettingDefinition {
+            key: $key,
+            scopes: $scopes,
+            shape: SettingShape::Columns(&[column($column, $ty)]),
+        }
+    };
+}
+
+/// Every setting that has a wire key.
+pub const SETTINGS: &[SettingDefinition] = &[
+    SettingDefinition {
+        key: "accent",
+        scopes: HOUSEHOLD_PERSON_DEVICE,
+        shape: SettingShape::Columns(&[
+            column("accent_name", ColumnType::Choice(PERSON_ACCENTS)),
+            column("accent_own_first_colour", ColumnType::Colour),
+            column("accent_own_second_colour", ColumnType::Colour),
+        ]),
+    },
+    single!(
+        "light_and_dark",
+        DEVICE,
+        "light_and_dark",
+        ColumnType::Choice(LIGHT_AND_DARK)
+    ),
+    SettingDefinition {
+        key: "night_screen",
+        scopes: DEVICE,
+        shape: SettingShape::Columns(&[
+            column("night_screen", ColumnType::Choice(NIGHT_SCREENS)),
+            column("night_starts_at", ColumnType::TimeOfDay),
+            column("night_ends_at", ColumnType::TimeOfDay),
+        ]),
+    },
+    single!("density", DEVICE, "density", ColumnType::Choice(DENSITIES)),
+    single!(
+        "glass_level",
+        DEVICE,
+        "glass_level",
+        ColumnType::Choice(GLASS_LEVELS)
+    ),
+    single!(
+        "see_through_launcher",
+        DEVICE,
+        "see_through_launcher",
+        ColumnType::Switch
+    ),
+    single!(
+        "conversation_sounds",
+        DEVICE,
+        "conversation_sounds",
+        ColumnType::Switch
+    ),
+    single!("other_sounds", DEVICE, "other_sounds", ColumnType::Switch),
+    single!(
+        "vibration",
+        DEVICE,
+        "vibration",
+        ColumnType::Choice(VIBRATIONS)
+    ),
+    single!(
+        "reduced_motion",
+        DEVICE,
+        "reduced_motion",
+        ColumnType::Switch
+    ),
+    single!(
+        "chat_text_size",
+        DEVICE,
+        "chat_text_size",
+        ColumnType::Choice(TEXT_SIZES)
+    ),
+    single!(
+        "call_text_line",
+        DEVICE,
+        "call_text_line",
+        ColumnType::Switch
+    ),
+    single!("opening_screen", DEVICE, "opening_screen", ColumnType::Text),
+    single!(
+        "card_large_seconds",
+        HOUSEHOLD_DEVICE,
+        "card_large_seconds",
+        COUNT
+    ),
+    single!(
+        "idle_figure_changes",
+        HOUSEHOLD_DEVICE,
+        "idle_figure_changes",
+        ColumnType::Switch
+    ),
+    single!(
+        "conversation_close_seconds",
+        HOUSEHOLD_DEVICE,
+        "conversation_close_seconds",
+        COUNT
+    ),
+    single!(
+        "conversation_memory_seconds",
+        HOUSEHOLD_PERSON_DEVICE,
+        "conversation_memory_seconds",
+        ColumnType::Integer {
+            min: 0,
+            max: Some(3600)
+        }
+    ),
+    SettingDefinition {
+        key: "archive_old_conversations",
+        scopes: HOUSEHOLD,
+        shape: SettingShape::Columns(&[
+            column("archive_old_conversations", ColumnType::Switch),
+            column("archive_after_days", COUNT),
+            column("delete_archived_after_days", COUNT),
+        ]),
+    },
+    single!(
+        "approval_reminder_after_answers",
+        PERSON,
+        "approval_reminder_after_answers",
+        COUNT
+    ),
+    single!(
+        "approval_reminder_after_silence_seconds",
+        PERSON,
+        "approval_reminder_after_silence_seconds",
+        COUNT
+    ),
+    single!("volume", DEVICE, "volume_percent", PERCENT),
+    single!("brightness", DEVICE, "brightness_percent", PERCENT),
+    single!(
+        "guests_allowed",
+        HOUSEHOLD_DEVICE,
+        "guests_allowed",
+        ColumnType::Switch
+    ),
+    single!(
+        "any_browser_reaches_guest_assistant",
+        HOUSEHOLD,
+        "any_browser_reaches_guest_assistant",
+        ColumnType::Switch
+    ),
+    single!(
+        "wallpaper_gallery_id",
+        HOUSEHOLD_DEVICE,
+        "wallpaper_gallery_id",
+        ColumnType::Text
+    ),
+    SettingDefinition {
+        key: "pinned_glance_bar",
+        scopes: HOUSEHOLD_DEVICE,
+        shape: SettingShape::Columns(&[
+            column(
+                "pinned_glance_bar_kind",
+                ColumnType::Choice(PINNED_GLANCE_BAR_KINDS),
+            ),
+            column("pinned_glance_bar_list_id", ColumnType::Text),
+        ]),
+    },
+    SettingDefinition {
+        key: "glance_bar_lists",
+        scopes: DEVICE,
+        shape: SettingShape::List {
+            table: "device_glance_bar_lists",
+            position_column: "list_position",
+            value_column: "list_id",
+            value_type: ColumnType::Text,
+            max_rows: 2,
+        },
+    },
+    SettingDefinition {
+        key: "glance_bar_kinds",
+        scopes: DEVICE,
+        shape: SettingShape::List {
+            table: "device_glance_bar_kinds",
+            position_column: "kind_position",
+            value_column: "glance_bar_kind",
+            value_type: ColumnType::Choice(GLANCE_BAR_KINDS),
+            max_rows: 3,
+        },
+    },
+    single!(
+        "keep_wrong_match_snippets",
+        HOUSEHOLD,
+        "keep_wrong_match_snippets",
+        ColumnType::Switch
+    ),
+    single!(
+        "notification_main_action",
+        PERSON_DEVICE,
+        "notification_main_action",
+        ColumnType::Choice(MAIN_ACTIONS)
+    ),
+    single!(
+        "household_time_zone",
+        HOUSEHOLD,
+        "household_time_zone",
+        ColumnType::Text
+    ),
+    single!("morning_time", PERSON, "morning_minute", MINUTE_OF_DAY),
+    SettingDefinition {
+        key: "notification_routing_rules",
+        scopes: HOUSEHOLD,
+        shape: SettingShape::RoutingRules,
+    },
+    SettingDefinition {
+        key: "quiet_hours",
+        scopes: PERSON_DEVICE,
+        shape: SettingShape::QuietHours,
+    },
+    single!(
+        "chat_history_advanced_mode",
+        PERSON,
+        "chat_history_advanced_mode",
+        ColumnType::Switch
+    ),
+    single!(
+        "wake_word_threshold",
+        HOUSEHOLD_DEVICE,
+        "wake_word_threshold",
+        ColumnType::Real { min: 0.0, max: 1.0 }
+    ),
+    SettingDefinition {
+        key: "interruption_numbers",
+        scopes: HOUSEHOLD,
+        shape: SettingShape::Columns(&[
+            column("interruption_pause_after_ms", COUNT),
+            column("interruption_silence_reset_ms", COUNT),
+            column("interruption_resume_after_ms", COUNT),
+        ]),
+    },
+    single!(
+        "interface_language",
+        HOUSEHOLD_DEVICE,
+        "interface_language",
+        ColumnType::Text
+    ),
+    single!(
+        "settled_notifications_kept_days",
+        HOUSEHOLD,
+        "settled_notifications_kept_days",
+        COUNT
+    ),
+    single!(
+        "feedback_repository",
+        HOUSEHOLD,
+        "feedback_repository",
+        ColumnType::Text
+    ),
+];
+
+/// The definition of a setting, by its wire key.
+pub fn definition(setting_key: &str) -> Option<&'static SettingDefinition> {
+    SETTINGS
+        .iter()
+        .find(|definition| definition.key == setting_key)
+}
+
+fn scope_name(scope: SettingScope) -> &'static str {
+    match scope {
+        SettingScope::Household => "household",
+        SettingScope::Person => "person",
+        SettingScope::Device => "device",
+    }
+}
+
+impl ColumnType {
+    /// What a value of this type looks like, as a phrase after "must be".
+    fn expected(&self) -> String {
+        match self {
+            ColumnType::Switch => "true or false".to_string(),
+            ColumnType::Choice(names) => format!("one of {}", names.join(", ")),
+            ColumnType::Text => "text".to_string(),
+            ColumnType::TimeOfDay => "a time of day as HH:MM".to_string(),
+            ColumnType::Colour => "a colour as #RRGGBB".to_string(),
+            ColumnType::Integer {
+                min,
+                max: Some(max),
+            } => {
+                format!("a whole number from {min} to {max}")
+            }
+            ColumnType::Integer { min, max: None } => {
+                format!("a whole number of {min} or more")
+            }
+            ColumnType::Real { min, max } => format!("a number from {min} to {max}"),
+        }
+    }
+
+    /// Check one JSON value against this type and turn it into a cell.
+    fn cell(&self, label: &str, value: &Value) -> Result<Cell, String> {
+        let wrong = || Err(format!("{label} must be {}", self.expected()));
+        match self {
+            ColumnType::Switch => match value {
+                Value::Bool(on) => Ok(Cell::Integer(i64::from(*on))),
+                _ => wrong(),
+            },
+            ColumnType::Choice(names) => match value.as_str() {
+                Some(text) if names.contains(&text) => Ok(Cell::Text(text.to_string())),
+                _ => wrong(),
+            },
+            ColumnType::Text => match value.as_str() {
+                Some(text) if !text.is_empty() => Ok(Cell::Text(text.to_string())),
+                _ => wrong(),
+            },
+            ColumnType::TimeOfDay => match value.as_str() {
+                Some(text) if is_time_of_day(text) => Ok(Cell::Text(text.to_string())),
+                _ => wrong(),
+            },
+            ColumnType::Colour => match value.as_str() {
+                Some(text) if is_colour(text) => Ok(Cell::Text(text.to_string())),
+                _ => wrong(),
+            },
+            ColumnType::Integer { min, max } => match value.as_i64() {
+                Some(number) if number >= *min && max.is_none_or(|max| number <= max) => {
+                    Ok(Cell::Integer(number))
+                }
+                _ => wrong(),
+            },
+            ColumnType::Real { min, max } => match value.as_f64() {
+                Some(number) if number >= *min && number <= *max => Ok(Cell::Real(number)),
+                _ => wrong(),
+            },
+        }
+    }
+
+    /// The JSON value of a stored cell. `None` for a null or a cell of the wrong kind.
+    fn value(&self, cell: &Cell) -> Option<Value> {
+        match (self, cell) {
+            (_, Cell::Null) => None,
+            (ColumnType::Switch, Cell::Integer(number)) => Some(Value::Bool(*number != 0)),
+            (ColumnType::Integer { .. }, Cell::Integer(number)) => Some(Value::from(*number)),
+            (ColumnType::Real { .. }, Cell::Real(number)) => {
+                Number::from_f64(*number).map(Value::Number)
+            }
+            (ColumnType::Real { .. }, Cell::Integer(number)) => {
+                Number::from_f64(*number as f64).map(Value::Number)
+            }
+            (
+                ColumnType::Choice(_)
+                | ColumnType::Text
+                | ColumnType::TimeOfDay
+                | ColumnType::Colour,
+                Cell::Text(text),
+            ) => Some(Value::String(text.clone())),
+            _ => None,
+        }
+    }
+}
+
+fn is_time_of_day(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 5
+        && bytes[2] == b':'
+        && [0, 1, 3, 4].iter().all(|&i| bytes[i].is_ascii_digit())
+        && text[..2].parse::<u32>().is_ok_and(|hours| hours < 24)
+        && text[3..].parse::<u32>().is_ok_and(|minutes| minutes < 60)
+}
+
+fn is_colour(text: &str) -> bool {
+    text.len() == 7
+        && text.starts_with('#')
+        && text[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Refuse a schedule with a minute past the end of the day, a window with no weekday,
+/// or the same weekday and start minute twice. No windows at all is refused unless
+/// `may_be_empty`.
+fn check_schedule(key: &str, schedule: &WeeklySchedule, may_be_empty: bool) -> Result<(), String> {
+    if schedule.windows.is_empty() && !may_be_empty {
+        return Err(format!("{key} has a schedule with no windows"));
+    }
+    let late = schedule
+        .windows
+        .iter()
+        .any(|window| window.start_minute > 1439 || window.end_minute > 1439);
+    if late {
+        return Err(format!("{key} has a minute after 1439"));
+    }
+    if schedule
+        .windows
+        .iter()
+        .any(|window| window.weekdays.is_empty())
+    {
+        return Err(format!("{key} has a window with no weekday"));
+    }
+    let mut starts = Vec::new();
+    for window in &schedule.windows {
+        for weekday in &window.weekdays {
+            let start = (*weekday, window.start_minute);
+            if starts.contains(&start) {
+                return Err(format!(
+                    "{key} has two windows starting at the same minute on one weekday"
+                ));
+            }
+            starts.push(start);
+        }
+    }
+    Ok(())
+}
+
+impl SettingDefinition {
+    /// The columns this setting has at a scope, on the scope's table. Empty for
+    /// a setting kept in rows. The accent is the one setting whose columns differ
+    /// by scope: only a person may have an own accent.
+    pub fn columns_at(&self, scope: SettingScope) -> &'static [SettingColumn] {
+        match self.shape {
+            SettingShape::Columns(_) if self.key == "accent" && scope != SettingScope::Person => {
+                BUILT_IN_ACCENT_COLUMNS
+            }
+            SettingShape::Columns(columns) => columns,
+            _ => &[],
+        }
+    }
+
+    /// Check a value against this setting at a scope. `Err` is a short English sentence.
+    ///
+    /// JSON `null` clears the setting: every column null, or no rows.
+    pub fn cells(&self, scope: SettingScope, value: &Value) -> Result<SettingCells, String> {
+        if !self.scopes.contains(&scope) {
+            return Err(format!(
+                "{} is not kept for a {}",
+                self.key,
+                scope_name(scope)
+            ));
+        }
+        match self.shape {
+            SettingShape::Columns(all_columns) => {
+                let columns = self.columns_at(scope);
+                if value.is_null() {
+                    return Ok(SettingCells::Columns(
+                        columns.iter().map(|c| (c.name, Cell::Null)).collect(),
+                    ));
+                }
+                if let [only] = all_columns {
+                    let cell = only.column_type.cell(self.key, value)?;
+                    return Ok(SettingCells::Columns(vec![(only.name, cell)]));
+                }
+                let Some(fields) = value.as_object() else {
+                    let names: Vec<&str> = columns.iter().map(|c| c.name).collect();
+                    return Err(format!(
+                        "{} must be an object with fields from {}",
+                        self.key,
+                        names.join(", ")
+                    ));
+                };
+                if let Some(unknown) = fields
+                    .keys()
+                    .find(|field| !columns.iter().any(|c| c.name == field.as_str()))
+                {
+                    return Err(format!("{} has no field {unknown}", self.key));
+                }
+                let mut cells = Vec::with_capacity(columns.len());
+                for column in columns {
+                    let cell = match fields.get(column.name) {
+                        None | Some(Value::Null) => Cell::Null,
+                        Some(field) => column
+                            .column_type
+                            .cell(&format!("{}.{}", self.key, column.name), field)?,
+                    };
+                    cells.push((column.name, cell));
+                }
+                if cells.iter().all(|(_, cell)| *cell == Cell::Null) {
+                    return Err(format!("{} needs at least one field", self.key));
+                }
+                Ok(SettingCells::Columns(cells))
+            }
+            SettingShape::List {
+                value_type,
+                max_rows,
+                ..
+            } => {
+                if value.is_null() {
+                    return Ok(SettingCells::List(Vec::new()));
+                }
+                let Some(entries) = value.as_array() else {
+                    return Err(format!("{} must be a list", self.key));
+                };
+                if entries.len() > max_rows {
+                    return Err(format!("{} must have at most {max_rows} entries", self.key));
+                }
+                let cells = entries
+                    .iter()
+                    .map(|entry| value_type.cell(self.key, entry))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if cells
+                    .iter()
+                    .enumerate()
+                    .any(|(index, cell)| cells[..index].contains(cell))
+                {
+                    return Err(format!("{} list entries must be unique", self.key));
+                }
+                Ok(SettingCells::List(cells))
+            }
+            SettingShape::RoutingRules => {
+                if value.is_null() {
+                    return Ok(SettingCells::RoutingRules(Vec::new()));
+                }
+                let rules: Vec<RoutingRule> = serde_json::from_value(value.clone())
+                    .map_err(|error| format!("{} is not a list of rules: {error}", self.key))?;
+                for (index, rule) in rules.iter().enumerate() {
+                    if rules[..index].iter().any(|r| r.rule_id == rule.rule_id) {
+                        return Err(format!("{} has the rule {} twice", self.key, rule.rule_id));
+                    }
+                    if let RuleWhen::Schedule(schedule) = &rule.when {
+                        check_schedule(self.key, schedule, false)?;
+                    }
+                }
+                Ok(SettingCells::RoutingRules(rules))
+            }
+            SettingShape::QuietHours => {
+                if value.is_null() {
+                    return Ok(SettingCells::QuietHours(WeeklySchedule::default()));
+                }
+                let schedule: WeeklySchedule = serde_json::from_value(value.clone())
+                    .map_err(|error| format!("{} is not a weekly schedule: {error}", self.key))?;
+                check_schedule(self.key, &schedule, true)?;
+                Ok(SettingCells::QuietHours(schedule))
+            }
+        }
+    }
+
+    /// The JSON value from stored cells. `None` when every cell is null or there are no rows.
+    pub fn value_from(&self, cells: &SettingCells) -> Option<Value> {
+        match (&self.shape, cells) {
+            (SettingShape::Columns(columns), SettingCells::Columns(cells)) => {
+                let mut fields = serde_json::Map::new();
+                for (name, cell) in cells {
+                    let Some(column) = columns.iter().find(|c| c.name == *name) else {
+                        continue;
+                    };
+                    if let Some(value) = column.column_type.value(cell) {
+                        fields.insert(column.name.to_string(), value);
+                    }
+                }
+                if fields.is_empty() {
+                    None
+                } else if let [only] = columns {
+                    fields.remove(only.name)
+                } else {
+                    Some(Value::Object(fields))
+                }
+            }
+            (SettingShape::List { value_type, .. }, SettingCells::List(cells)) => {
+                if cells.is_empty() {
+                    return None;
+                }
+                Some(Value::Array(
+                    cells.iter().filter_map(|c| value_type.value(c)).collect(),
+                ))
+            }
+            (SettingShape::RoutingRules, SettingCells::RoutingRules(rules)) => {
+                if rules.is_empty() {
+                    None
+                } else {
+                    serde_json::to_value(rules).ok()
+                }
+            }
+            (SettingShape::QuietHours, SettingCells::QuietHours(schedule)) => {
+                if schedule.windows.is_empty() {
+                    None
+                } else {
+                    serde_json::to_value(schedule).ok()
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn cells(key: &str, scope: SettingScope, value: Value) -> Result<SettingCells, String> {
+        definition(key).unwrap().cells(scope, &value)
+    }
+
+    #[test]
+    fn an_unknown_key_has_no_definition() {
+        assert!(definition("household.name_shown").is_none());
+    }
+
+    #[test]
+    fn volume_is_a_whole_number_from_0_to_100() {
+        assert!(cells("volume", SettingScope::Device, json!(40)).is_ok());
+        let error = cells("volume", SettingScope::Device, json!(101)).unwrap_err();
+        assert_eq!(error, "volume must be a whole number from 0 to 100");
+        assert!(cells("volume", SettingScope::Device, json!("loud")).is_err());
+    }
+
+    #[test]
+    fn night_screen_round_trips() {
+        let value =
+            json!({"night_screen": "clock", "night_starts_at": "22:00", "night_ends_at": "07:00"});
+        let def = definition("night_screen").unwrap();
+        let stored = def.cells(SettingScope::Device, &value).unwrap();
+        assert_eq!(def.value_from(&stored), Some(value));
+    }
+
+    #[test]
+    fn glance_bar_lists_hold_at_most_two() {
+        let scope = SettingScope::Device;
+        assert!(cells("glance_bar_lists", scope, json!(["a", "b", "c"])).is_err());
+        let two = definition("glance_bar_lists")
+            .unwrap()
+            .cells(scope, &json!(["a", "b"]))
+            .unwrap();
+        assert_eq!(
+            definition("glance_bar_lists").unwrap().value_from(&two),
+            Some(json!(["a", "b"]))
+        );
+    }
+
+    #[test]
+    fn the_main_action_has_no_household_value() {
+        let error = cells(
+            "notification_main_action",
+            SettingScope::Household,
+            json!("open"),
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "notification_main_action is not kept for a household"
+        );
+    }
+
+    #[test]
+    fn only_a_person_may_have_an_own_accent() {
+        let own = json!({"accent_name": "own", "accent_own_first_colour": "#112233"});
+        assert!(cells("accent", SettingScope::Person, own.clone()).is_ok());
+        for scope in [SettingScope::Household, SettingScope::Device] {
+            assert!(cells("accent", scope, json!({"accent_name": "own"})).is_err());
+            assert!(cells("accent", scope, own.clone()).is_err());
+            assert!(cells("accent", scope, json!({"accent_name": "moss"})).is_ok());
+        }
+    }
+
+    #[test]
+    fn routing_rules_and_quiet_hours_are_checked_against_the_core_types() {
+        let schedule = json!({"windows": [
+            {"weekdays": ["monday", "tuesday"], "start_minute": 1320, "end_minute": 420}
+        ]});
+        let rules = json!([{
+            "rule_id": "r1", "owner": {"type": "household"}, "what": "everything",
+            "when": {"schedule": schedule}, "targets": [{"device": "a"}], "arrival": "sound"
+        }]);
+        assert!(cells("notification_routing_rules", SettingScope::Household, rules).is_ok());
+        assert!(cells("quiet_hours", SettingScope::Person, schedule).is_ok());
+        let late = json!({"windows": [
+            {"weekdays": ["monday"], "start_minute": 0, "end_minute": 1440}
+        ]});
+        assert!(cells("quiet_hours", SettingScope::Device, late).is_err());
+        assert!(cells("quiet_hours", SettingScope::Device, json!("always")).is_err());
+        assert!(cells("quiet_hours", SettingScope::Household, json!(null)).is_err());
+    }
+
+    #[test]
+    fn repeated_or_empty_windows_and_repeated_list_entries_are_refused() {
+        let rule = |when: Value| {
+            json!([{
+                "rule_id": "r1", "owner": {"type": "household"}, "what": "everything",
+                "when": when, "targets": [{"device": "a"}], "arrival": "sound"
+            }])
+        };
+        let window = |weekdays: Value, start: u32| json!({"weekdays": weekdays, "start_minute": start, "end_minute": 100});
+        let rules = SettingScope::Household;
+        // The same weekday and start minute twice, across windows.
+        let twice = json!({"windows": [window(json!(["monday"]), 60), window(json!(["monday", "friday"]), 60)]});
+        assert!(cells("quiet_hours", SettingScope::Person, twice.clone()).is_err());
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": twice}))
+            )
+            .is_err()
+        );
+        // Another start minute on the same weekday is fine.
+        let apart =
+            json!({"windows": [window(json!(["monday"]), 60), window(json!(["monday"]), 90)]});
+        assert!(cells("quiet_hours", SettingScope::Person, apart).is_ok());
+        // An empty schedule is refused in a rule, and a window with no weekday anywhere.
+        let none = json!({"windows": []});
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": none.clone()}))
+            )
+            .is_err()
+        );
+        let no_days = json!({"windows": [window(json!([]), 60)]});
+        assert!(cells("quiet_hours", SettingScope::Person, no_days.clone()).is_err());
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": no_days}))
+            )
+            .is_err()
+        );
+        // No windows in quiet hours means none, and "always" is unchanged.
+        assert!(cells("quiet_hours", SettingScope::Person, none).is_ok());
+        assert!(cells("notification_routing_rules", rules, rule(json!("always"))).is_ok());
+        // A list kind twice.
+        let device = SettingScope::Device;
+        assert!(cells("glance_bar_kinds", device, json!(["alarms", "alarms"])).is_err());
+        assert!(cells("glance_bar_kinds", device, json!(["alarms", "list"])).is_ok());
+        assert!(cells("glance_bar_lists", device, json!(["a", "a"])).is_err());
+    }
+
+    #[test]
+    fn keys_and_columns_are_unique() {
+        for (index, setting) in SETTINGS.iter().enumerate() {
+            assert!(
+                SETTINGS[..index]
+                    .iter()
+                    .all(|other| other.key != setting.key)
+            );
+        }
+        for scope in [
+            SettingScope::Household,
+            SettingScope::Person,
+            SettingScope::Device,
+        ] {
+            let mut names = Vec::new();
+            for setting in SETTINGS.iter().filter(|s| s.scopes.contains(&scope)) {
+                names.extend(setting.columns_at(scope).iter().map(|c| c.name));
+            }
+            let count = names.len();
+            names.sort_unstable();
+            names.dedup();
+            assert_eq!(names.len(), count, "a column name twice at {scope:?}");
+        }
+    }
+}
