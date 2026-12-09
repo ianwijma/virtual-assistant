@@ -231,21 +231,6 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-27. The design says an empty value clears a setting (settings design,
-    "How a setting is named and shaped on the wire"). Does "empty" mean
-    `null` only? Today only `null` clears; an empty text `""` or an
-    empty object `{}` is refused as a wrong value.
-    Suggested answer: `null` only. An empty text or an empty object is
-    not a valid value and is refused with a reason.
-    (from 2. Next) [settings]
-
-28. The design says a refused save carries a `reason`, but a save
-    refused because it was based on an old version carries none.
-    Suggested answer: a save refused for an unknown setting or a value
-    that does not fit carries a `reason`; a save refused as based on an
-    old version carries none, since the device already handles that
-    case by its kind. (from 2. Next) [settings], [protocol]
-
 ## 1. Now
 
 None at the moment.

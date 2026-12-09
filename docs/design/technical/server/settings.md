@@ -88,8 +88,17 @@ A setting is kept at one or more of three scopes:
   `accent_own_first_colour` and `accent_own_second_colour`.
 - **A list is a list.** The glance bar kinds are saved as
   `glance_bar_kinds`, a list in order.
-- **An empty value clears the setting** at that scope.
-- **A refused save carries a `reason`.**
+- **`null` clears the setting** at that scope, and only `null`. An empty
+  text or an empty object is not a valid value and is refused with a
+  reason.
+- **A refused save carries a `reason`** when it is refused for an
+  unknown setting or a value that does not fit. A save refused as based
+  on an old version carries none, since the device already handles that
+  case by its kind.
+- **Also refused with a reason:** a save that names a person or device
+  that does not exist, a schedule with no window or a window with no
+  weekday, a repeated weekday and start minute in one schedule, and a
+  repeated entry in a list.
 - **Not saved yet:** the four pinned areas, a person's memory time for
   one device and history retention have their tables, but no save.
 
@@ -315,14 +324,4 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- The design says an empty value clears a setting. Does "empty" mean
-  `null` only? Today only `null` clears; an empty text `""` or an empty
-  object `{}` is refused as a wrong value.
-  Suggested answer: `null` only. An empty text or an empty object is
-  not a valid value and is refused with a reason.
-- The design says a refused save carries a `reason`, but a save refused
-  because it was based on an old version carries none.
-  Suggested answer: a save refused for an unknown setting or a value
-  that does not fit carries a `reason`; a save refused as based on an
-  old version carries none, since the device already handles that case
-  by its kind.
+None at the moment.
