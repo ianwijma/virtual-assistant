@@ -1010,8 +1010,8 @@ A building thread.
 - The pages are filtered to the member's own things: the devices list,
   for example, shows only their own devices. What a member may create and
   delete is in [web-admin](design/technical/clients/web-admin.md)
-  (decisions 1199 and 1200), and the server does the leaving-out
-  (decision 1198).
+  (decisions 1200 and 1201), and the server does the leaving-out
+  (decision 1199).
 - The purpose is that a member can set up their own things when needed,
   for example create their own assistant, also a second one. The client
   apps have no such pages (decision 69), which is why the panel offers

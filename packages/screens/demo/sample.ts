@@ -85,8 +85,7 @@ export const sampleNotifications: Notification[] = [
   }),
 ];
 
-/** The recorded session: the notifications arrive, one message each. */
-export const sampleSteps: Step[] = sampleNotifications.map((entry, index) => ({
+const notificationSteps: Step[] = sampleNotifications.map((entry, index) => ({
   step: "server",
   envelope: {
     type: "notifications.delivered",
@@ -94,3 +93,85 @@ export const sampleSteps: Step[] = sampleNotifications.map((entry, index) => ({
     body: { notification: entry, arrival: "silent", owner_only: false },
   },
 }));
+
+type VoiceStep = { type: "voice.text" | "voice.state"; body: object };
+
+// A short chat: two things heard, two answers, for the assistant and the chat.
+const voiceSteps: VoiceStep[] = [
+  { type: "voice.state", body: { state: "listening" } },
+  {
+    type: "voice.text",
+    body: {
+      line: 1,
+      from: "heard",
+      append: "Add milk to the shopping list",
+      done: true,
+    },
+  },
+  { type: "voice.state", body: { state: "thinking" } },
+  {
+    type: "voice.text",
+    body: {
+      line: 2,
+      from: "assistant",
+      append: "Done. Milk is on the shopping list. Anything else?",
+      done: true,
+    },
+  },
+  {
+    type: "voice.text",
+    body: {
+      line: 3,
+      from: "heard",
+      append: "Set a timer for the pasta, ten minutes",
+      done: true,
+    },
+  },
+  {
+    type: "voice.text",
+    body: {
+      line: 4,
+      from: "assistant",
+      append: "The pasta timer is set for ten minutes.",
+      done: true,
+    },
+  },
+  { type: "voice.state", body: { state: "listening" } },
+];
+
+/** The recorded session: the notifications arrive, then the short chat. */
+export const sampleSteps: Step[] = [
+  ...notificationSteps,
+  ...(voiceSteps.map((voice, index) => ({
+    step: "server",
+    envelope: {
+      type: voice.type,
+      id: notificationSteps.length + index + 1,
+      body: voice.body,
+    },
+  })) as Step[]),
+];
+
+/** The assistant's chats, newest first, for the chat screen's list. */
+export const sampleConversations = [
+  {
+    conversationId: "c4",
+    title: "Pasta and the shopping list",
+    lastAt: demoStart,
+  },
+  {
+    conversationId: "c3",
+    title: "Dinner ideas for Friday",
+    lastAt: demoStart - 3 * hour,
+  },
+  {
+    conversationId: "c2",
+    title: "Bins and the school run",
+    lastAt: demoStart - day - hour,
+  },
+  {
+    conversationId: "c1",
+    title: "Cinema tickets",
+    lastAt: demoStart - day - 5 * hour,
+  },
+];
