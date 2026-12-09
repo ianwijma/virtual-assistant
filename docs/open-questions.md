@@ -357,7 +357,7 @@ None at the moment.
    member reaches their own page from a "Profile" entry or the side bar
    foot. b) Shown, listing only themselves. c) Shown read-only with the
    whole household (name, photo and accent are household-readable). The
-   the question how the panel learns the role and the server's
+   question how the panel learns the role and the server's
    `people.list` rule depend on it.
    [admin panel] [identity]
 47. Does a member get "a code for a new device" on their own page, from a
