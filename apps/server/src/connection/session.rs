@@ -447,6 +447,10 @@ impl Session {
         else {
             return Ok(false);
         };
+        // A settled approval's notification is handled as any other.
+        if !self.state.approvals.is_pending(&approval_id)? {
+            return Ok(false);
+        }
         let on_household_device = self
             .state
             .identity

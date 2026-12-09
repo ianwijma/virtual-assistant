@@ -143,6 +143,12 @@ impl ApprovalService {
         Ok(self.finish_all(ignored, Settlement::CountedAsNo).await)
     }
 
+    /// Whether the approval exists and has no settlement yet.
+    pub fn is_pending(&self, approval_id: &str) -> Result<bool, PortError> {
+        Ok(self.store.get(approval_id)?.is_some()
+            && self.store.settlement_of(approval_id)?.is_none())
+    }
+
     /// The approvals that wait for an answer.
     pub fn pending(&self) -> Result<Vec<StoredApproval>, PortError> {
         self.store.list_pending()
