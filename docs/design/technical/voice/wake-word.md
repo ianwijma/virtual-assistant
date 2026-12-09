@@ -151,3 +151,13 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
+- Which message tells a device the wake phrases of its assistants, and
+  in what shape? `assistants.assigned` carries only
+  `{ assistant, name }` today (decision 1080), and no document gives the
+  phrases a message.
+  Suggested answer: `assistants.assigned` gains a `wake_phrases` field
+  on each assigned assistant: a list of phrases, each with its spellings
+  as a list of text. The protocol change and the server wiring that
+  fills it from the assistant record go in a small pull request of their
+  own, merged before "Assistant voice and character", which then adds
+  the fake-device test.

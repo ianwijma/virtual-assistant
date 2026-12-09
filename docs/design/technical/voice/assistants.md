@@ -196,6 +196,10 @@ is used.
   It answers only the admin unless they share it with the household, and
   it is never a guest assistant. Only a household assistant can be a guest
   assistant.
+- Which wake phrases does the default assistant start with after setup?
+  The design gives it the butterfly figure and the household's default
+  voice, but records no phrases. Not needed by "Assistant voice and
+  character", which only stores them.
 - Where does an archived conversation show, and how long after it is
   archived is it deleted? See [the talking
   screens](../../visual/talking-screens.md).
