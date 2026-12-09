@@ -12,7 +12,6 @@ use heem_protocol::Envelope;
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::{DeviceState, Typed, VoiceState};
 use heem_server::assistants::NewAssistant;
-use heem_server::harness::instructions::instructions;
 
 fn finished_turn(words: &str) -> Vec<AiEvent> {
     vec![
@@ -31,7 +30,17 @@ async fn a_turn_carries_the_harness_instructions_with_the_assistants_personality
     let mut client = TestClient::connect(&server).await;
     client.hello(None).await;
     client.set_mail_account(&sink).await;
-    client.sign_in_personal(&sink, "admin@example.org").await;
+    client
+        .sign_in_personal_with(
+            &sink,
+            "admin@example.org",
+            Capabilities {
+                screen: true,
+                microphone: true,
+                ..Capabilities::default()
+            },
+        )
+        .await;
     let assistant = server
         .state
         .assistants
@@ -69,16 +78,19 @@ async fn a_turn_carries_the_harness_instructions_with_the_assistants_personality
 
     let requests = provider.requests();
     assert_eq!(requests.len(), 2);
-    // The test client says hello with no capabilities.
-    let expected = instructions(&assistant, &Capabilities::default());
     for request in &requests {
         let first = &request.messages[0];
         assert_eq!(first.role, ChatRole::System);
-        assert_eq!(first.text, expected);
-        assert!(!first.text.contains("Device capabilities:"));
+        let text = &first.text;
+        assert!(text.starts_with("You are Heem, a home assistant. Answer briefly."));
+        assert!(text.contains(
+            "Your personality and purpose:\nYou talk like a famous chef and help in the kitchen."
+        ));
+        assert!(text.contains("What the device you are talking through can do:"));
+        assert!(text.contains("It has a screen."));
+        assert!(text.contains("It has a microphone."));
+        assert!(!text.contains("lists nothing"));
+        assert!(!text.contains("Device capabilities:"));
     }
-    assert!(expected.contains(
-        "Your personality and purpose:\nYou talk like a famous chef and help in the kitchen."
-    ));
     assert_eq!(requests[0].messages[0].text, requests[1].messages[0].text);
 }
