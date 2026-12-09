@@ -126,10 +126,11 @@ async fn wake_sensitivity_comes_from_settings() {
         .unwrap();
     load_voice_settings(state);
 
-    let sensitivity = state.wake_sensitivity.read().unwrap();
-    assert_eq!(sensitivity.for_device(&kitchen), 0.9);
-    assert_eq!(sensitivity.for_device(&hall), 0.6);
-    drop(sensitivity);
+    {
+        let sensitivity = state.wake_sensitivity.read().unwrap();
+        assert_eq!(sensitivity.for_device(&kitchen), 0.9);
+        assert_eq!(sensitivity.for_device(&hall), 0.6);
+    }
 
     server.shutdown().await;
 }
