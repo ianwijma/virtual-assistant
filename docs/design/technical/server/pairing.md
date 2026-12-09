@@ -83,7 +83,8 @@ On the desktop:
 
 Steps 2 and 3 can be replaced by a code or QR code from a device where the
 person is already signed in, or by a code an admin issues. Both also work
-without internet.
+without internet. Like an emailed code, each is accepted only after
+`signin.email` on the same connection.
 
 ## A household device
 
@@ -245,9 +246,7 @@ real homes.
   `devices.set_room {device, room_name?}` (a missing name clears it),
   answered by `devices.done`. A room cannot be renamed or removed yet.
   The owner decided a table; the tables and messages are this reading.
-- Must an admin-issued or from-a-device sign-in code be preceded by
-  `signin.email`? Built so: the code is accepted only after
-  `signin.email` on the same connection, and that message sends a mail,
-  although the codes are called "offline". Suggested answer: such codes
-  are accepted without `signin.email` first; the wrong-try count sits on
-  the code row.
+- Reading: an admin-issued or from-device code is still entered after
+  `signin.email`, so it does not work without a mail being sent; the word
+  "offline" in docs/design/technical/server/pairing.md (and the Admin
+  backend package) then needs another wording.

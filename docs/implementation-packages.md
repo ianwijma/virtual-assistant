@@ -1440,6 +1440,23 @@ Done when: In a test against the real server, a test client streams recorded spe
 
 Design: [voice](design/technical/voice/README.md), [reply-tags](design/technical/voice/reply-tags.md), [speaker-identification](design/technical/voice/speaker-identification.md), [protocol](design/technical/server/protocol.md).
 
+### Speech engines in the server
+
+A building thread. A backend package: the running server builds no speech engine (text to speech or speech to text), so the voice test and the transcription test of Admin backend fail outside tests (`apps/server/src/bootstrap/state.rs`).
+
+- The server's start-up builds the speech engines of S8 Speech parts from the household's speech settings (`speech_provider`, `speech_language`, `speech_voice`), with the provider's key read from the vault.
+- The engines are handed to the admin handlers of Admin backend, so its voice test and transcription test run on the real engines.
+- A change to a speech setting takes effect on the engines without a restart.
+- A small wiring pull request for the server's start-up, which S2 owns; it rebases on whichever dispatch change landed first.
+
+Owns: `apps/server/src/bootstrap` (the speech engines wiring only), `apps/server/src/admin` (handing the engines to the handlers only).
+
+Needs: S2 Server, identity and pairing, S8 Speech parts, Settings and audit log, Admin backend.
+
+Done when: In a test against the real server started on an empty database, an admin's test client saves a speech setting and the voice test returns audio from the real engine, and the transcription test of recorded speech returns its text; neither fails for want of an engine.
+
+Design: [settings](design/technical/server/settings.md), [voice](design/technical/voice/README.md), [ai-providers](design/technical/server/ai-providers.md).
+
 ### Desktop voice
 
 A building thread. A device package: the desktop app never turns on the `device-sound` feature of `crates/voice`, so it has no microphone or speaker.
@@ -1845,6 +1862,7 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Notifications service not hooked up | `apps/server/src/notifications/mod.rs` | Notifications wired in the server |
 | Approvals service not hooked up, with unused re-exported fakes | `apps/server/src/approvals/mod.rs`, `approvals/fakes.rs` | Notifications wired in the server |
 | Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server |
+| No speech engine (text to speech, speech to text) built in the running server | `apps/server/src/bootstrap/state.rs` | Speech engines in the server |
 | Summoner not built in the running server | `apps/server/src/summoning` | Voice parts wired with their stores |
 | Test page served in place of the admin build | `apps/server/src/bootstrap/routes.rs` | Admin panel on the real server |
 | Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |

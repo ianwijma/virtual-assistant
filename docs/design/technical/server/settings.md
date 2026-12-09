@@ -130,7 +130,7 @@ exist so far:
 
 | Setting of | Who may change it |
 |---|---|
-| The household | An admin |
+| The household | An admin, who is also the only one who may read household-scope settings through the admin settings messages |
 | A person | That person. What an admin may change for someone else is in [identity and sharing](identity-and-sharing.md) |
 | A personal device | The person it belongs to, and an admin. See [identity and sharing](identity-and-sharing.md) |
 | A household device: its comfort settings (`volume`, `brightness`, `chat_text_size`, `night_screen`) | Anyone at the tablet |
@@ -145,6 +145,12 @@ exist so far:
 - **The lists on a tablet's glance bars are the key** `glance_bar_lists`.
   An admin or any identified person of the household may save it, from
   any device.
+- **Through the admin settings messages a member reads and writes only
+  their own person scope and their own devices.** The household scope is
+  read and written by an admin only.
+- **The speech engines are built in the running server** by the package
+  Speech engines in the server, so that the speech tests of the admin
+  panel work outside tests.
 - **A guest changes no setting by voice.** Only the comfort settings at a
   tablet, by touch, are open to anyone.
 - **One exception:** any recognised household member, not a guest, may
@@ -217,13 +223,5 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- May a member read household-scope settings through the admin settings
-  messages? This file says who may change a household setting, not who
-  may read one. Built admin-only for now. Suggested answer: admin only; a
-  member reads and writes only their own person scope and their own
-  devices.
-- Which package wires the speech engines into the running server? The
-  voice test and the transcription test need them, and the server builds
-  none, so both fail outside tests. Suggested answer: "Voice wired in the
-  server" also builds the engines in the server's start-up and hands them
-  to the admin handlers.
+None at the moment.
+

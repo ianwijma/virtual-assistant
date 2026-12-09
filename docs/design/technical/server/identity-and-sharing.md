@@ -83,7 +83,8 @@ local thing.
   internet, as a quick way to add a device.
 - **A code an admin issues, or that a device asks for,** is valid for 10
   minutes, like an emailed code. A new code replaces a pending emailed
-  one for the same address, by the same rule.
+  one for the same address, by the same rule. Like an emailed code, it is
+  accepted only after `signin.email` on the same connection.
 
 ## Devices
 
@@ -291,9 +292,8 @@ The settings model is in [settings](settings.md).
   upload their own photo, and an admin anyone's. Any active device of the
   household may fetch it. The owner decided the HTTP route and the
   limits; the path and the sign-in of the route are this reading.
-- Must an admin-issued or from-a-device sign-in code be preceded by
-  `signin.email`? Built so: the code is accepted only after
-  `signin.email` on the same connection, and that message sends a mail,
-  although this design calls these codes "offline". Suggested answer:
-  such codes are accepted without `signin.email` first; the wrong-try
-  count sits on the code row.
+- Reading: an admin-issued or from-device code is still entered after
+  `signin.email`, so it does not work without a mail being sent; the word
+  "offline" in
+  [pairing](pairing.md) and in the Admin backend package then needs
+  another wording.
