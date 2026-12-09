@@ -295,6 +295,14 @@ first release. Each has a spoken form.
 
 ## Open questions
 
+- What does the media player of the composed cards play in the first
+  release, and where does the media come from? No work package builds a
+  media backend.
+  Suggested answer: it plays audio or video from a web address the card
+  names, from the web or the server's data folder; there is no media
+  library of our own in the first release, and Cards an assistant
+  composes builds the player.
+
 - Reading: lists and timers work in full while the server cannot be
   reached, in the clients that store data: the desktop client and the
   phone and tablet app. A running timer keeps running on the device, a

@@ -73,9 +73,10 @@ Status: draft. Only the outline is decided.
 - **"Everywhere" is not a choice of its own.** A person chooses where a
   timer or an alarm rings: on this device or on another.
 - **A follow-up timers package builds snooze and the running timer as a
-  "being worked on" item in Notifications.** It comes after the package
-  Shared screens: lists and timers. The sync of timers to clients is
-  built earlier, by "Timer and list messages" (decision 1196).
+  "being worked on" item in Notifications.** It is a backend part, so it
+  comes before the screens that show snooze and the running timer
+  (backend first, decision 1195). The sync of timers to clients is built
+  earlier, by "Timer and list messages" (decision 1196).
 
 ## Open questions
 
@@ -83,12 +84,15 @@ Status: draft. Only the outline is decided.
   the work packages. What are they?
   Suggested answer: Owns the folders of the Timers and reminders package
   (`crates/core/src/timers`, `apps/server/src/timers`,
-  `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
-  when: a snoozed ring and a snoozed reminder return at the chosen time,
-  a running timer shows under being worked on in Notifications, and a
-  snoozed ring set while the server is out of reach rings once, with no
-  second ring after reconnecting. The sync itself is Timer and list
-  messages'.
+  `crates/modules/src/timers`); the screens are Shared screens: lists
+  and timers'. Done when: in a test against the real server, a test
+  client snoozes a ringing alarm and a due reminder and each returns at
+  the chosen time, a running timer reaches the test client as a "being
+  worked on" item in Notifications, and acknowledging one ring settles
+  the others. The sync itself is Timer and list messages'.
+- Reading: the follow-up timers package is a backend part, so it comes
+  before the screens that show snooze and the running timer and no
+  longer waits for them; the suggested answer above is revised to match.
 - Reading: the sync of timers to clients moves from the follow-up timers
   package to "Timer and list messages", which adds the timer and list
   protocol messages before the lists and timers screens (decision 1196).
