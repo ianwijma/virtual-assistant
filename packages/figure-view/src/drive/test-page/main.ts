@@ -52,6 +52,8 @@ async function start() {
   const stop = () => {
     stream.stop();
     player.stopSpeech();
+    // The server answers a stop with idle; the recording no longer sends it.
+    player.setVoiceState({ state: "idle" });
   };
   stopButton.addEventListener("click", stop);
   stopButton.disabled = false;
