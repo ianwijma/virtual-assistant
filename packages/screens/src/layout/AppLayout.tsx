@@ -162,7 +162,9 @@ export function AppLayout({
           onOpen(areaKey);
         }}
       />
-      <div className="min-w-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="min-w-0 flex-1 overflow-y-auto rounded-lg bg-bg">
+        {children}
+      </div>
     </Backdrop>
   );
 }

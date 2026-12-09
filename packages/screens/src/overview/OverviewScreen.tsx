@@ -11,6 +11,7 @@ import {
   NotificationSection,
   RowTime,
   SnoozedLine,
+  TopBar,
 } from "@heem/ui";
 import type { ReactNode } from "react";
 import type { WidthClass } from "../layout/width";
@@ -92,7 +93,9 @@ export function OverviewScreen({
           count={needYouCount(notifications)}
           sentence="Questions, reminders and what is running."
         />
-      ) : null}
+      ) : (
+        <TopBar title="Overview" className="mb-3" />
+      )}
       <NotificationList wide={plain}>
         <NotificationItem
           plain={plain}

@@ -1,5 +1,5 @@
 import { ClockCounterClockwise } from "@heem/assets/icons";
-import { Card, Icon, IconBox, PageHead, Timeline } from "@heem/ui";
+import { Card, Icon, IconBox, PageHead, Timeline, TopBar } from "@heem/ui";
 import type { WidthClass } from "../layout/width";
 import { buildTimelineRows, type TimelineEntry } from "./entries";
 
@@ -41,7 +41,9 @@ export function TimelineScreen({
           }
           title="Timeline"
         />
-      ) : null}
+      ) : (
+        <TopBar title="Timeline" className="mb-3" />
+      )}
       <div className={plain ? "w-full max-w-[640px]" : undefined}>
         <Timeline rows={rows} />
       </div>
