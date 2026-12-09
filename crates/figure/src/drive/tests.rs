@@ -1,0 +1,380 @@
+//! The drive tests, on the axolotl fixture with two tags added.
+
+use heem_protocol::character::{TagEvent, TagMoment};
+use heem_protocol::figure::Pose;
+use heem_protocol::voice::{DeviceState, VoiceState};
+
+use super::{FigureDriver, FigureReference};
+use crate::error::FigureError;
+use crate::package::fixtures::{MANIFEST, axolotl_zip};
+use crate::package::{FigurePackage, MANIFEST_FILE, write_zip};
+
+const DT: f32 = 1.0 / 30.0;
+const RATE: f32 = 22_050.0;
+
+const TAGS: &str = r#"
+[[tag]]
+name = "smile"
+kind = "expression"
+expression = "smile"
+
+[[tag]]
+name = "nod"
+kind = "gesture"
+clip = "clips/nod.vrma"
+"#;
+
+/// The fixture package with a `smile` expression tag and a `nod` gesture tag.
+fn driver() -> FigureDriver {
+    let package = FigurePackage::from_zip(&axolotl_zip()).unwrap();
+    let mut files = vec![
+        (
+            MANIFEST_FILE.to_string(),
+            format!("{MANIFEST}{TAGS}").into_bytes(),
+        ),
+        ("axolotl.vrm".to_string(), package.model.clone()),
+        (
+            "clips/nod.vrma".to_string(),
+            package.clips["clips/think.vrma"].clone(),
+        ),
+    ];
+    for (path, bytes) in &package.clips {
+        files.push((path.clone(), bytes.clone()));
+    }
+    FigureDriver::from_zip(&write_zip(&files).unwrap(), 7).unwrap()
+}
+
+fn voice_state(state: DeviceState) -> VoiceState {
+    VoiceState {
+        state,
+        muted: false,
+        winding_down: false,
+        notification_arrived: false,
+    }
+}
+
+fn in_clause(tag: &str, seconds: f64) -> TagEvent {
+    TagEvent {
+        tag: tag.to_string(),
+        value: None,
+        moment: TagMoment::InClause {
+            clause: 0,
+            clause_start_sample: (seconds * f64::from(RATE)) as u64,
+            at_ms: 0,
+        },
+    }
+}
+
+fn weight(pose: &Pose, name: &str) -> f32 {
+    pose.expressions
+        .iter()
+        .find(|e| e.name == name)
+        .map_or(0.0, |e| e.weight)
+}
+
+/// Runs the driver from `from` to `to` seconds of speech, returning the last pose.
+fn speak_until(figure: &mut FigureDriver, from: f64, to: f64) -> Pose {
+    let mut pose = figure.step(DT, Some(from));
+    let mut position = from;
+    while position < to {
+        position += f64::from(DT);
+        pose = figure.step(DT, Some(position));
+    }
+    pose
+}
+
+#[test]
+fn the_figure_state_follows_the_voice_state_and_the_eyes_move() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Listening));
+    let mut listening = figure.step(DT, None);
+    for _ in 0..15 {
+        listening = figure.step(DT, None);
+    }
+    assert_eq!(figure.status().figure_state, "listening");
+    figure.set_voice_state(&voice_state(DeviceState::Thinking));
+    let mut thinking = listening.clone();
+    for _ in 0..15 {
+        thinking = figure.step(DT, None);
+    }
+    assert_eq!(figure.status().figure_state, "thinking");
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.step(DT, None);
+    assert_eq!(figure.status().figure_state, "speaking");
+    assert!(listening.look_at.is_some());
+    assert!(thinking.look_at.is_some());
+    assert_ne!(listening.look_at, thinking.look_at);
+}
+
+#[test]
+fn a_tag_fires_in_its_clause_and_ends_with_the_reply() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(in_clause("smile", 1.0));
+    figure.add_tag_event(in_clause("nod", 1.5));
+
+    let before = speak_until(&mut figure, 0.0, 0.9);
+    assert!(weight(&before, "smile") < 0.01);
+    let after = speak_until(&mut figure, 0.9, 1.3);
+    assert!(
+        weight(&after, "smile") > 0.9,
+        "smile is {}",
+        weight(&after, "smile")
+    );
+    assert_eq!(figure.status().gesture, None);
+    speak_until(&mut figure, 1.3, 1.6);
+    assert_eq!(figure.status().gesture.as_deref(), Some("nod"));
+    // The nod is computed on the head: its rotation differs from a figure that did not nod.
+    let mut control = driver();
+    control.set_voice_state(&voice_state(DeviceState::Speaking));
+    control.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    control.add_tag_event(in_clause("smile", 1.0));
+    speak_until(&mut control, 0.0, 0.9);
+    speak_until(&mut control, 0.9, 1.3);
+    speak_until(&mut control, 1.3, 1.6);
+    let nodding = speak_until(&mut figure, 1.6, 1.8);
+    let plain = speak_until(&mut control, 1.6, 1.8);
+    assert_ne!(rotation(&nodding, "head"), rotation(&plain, "head"));
+
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    let mut pose = figure.step(DT, None);
+    for _ in 0..18 {
+        pose = figure.step(DT, None);
+    }
+    assert!(
+        weight(&pose, "smile") < 0.05,
+        "smile is {}",
+        weight(&pose, "smile")
+    );
+}
+
+const AXOLOTL_ZIP: &[u8] = include_bytes!("../../../../figures/axolotl/package/axolotl.zip");
+const BEE_ZIP: &[u8] = include_bytes!("../../../../figures/bee/package/bee.zip");
+
+fn reference(id: &str, options: &[(&str, &str)]) -> FigureReference {
+    FigureReference {
+        id: id.to_string(),
+        version: "0".to_string(),
+        hash: "fake-hash".to_string(),
+        options: options
+            .iter()
+            .map(|(name, choice)| (name.to_string(), choice.to_string()))
+            .collect(),
+    }
+}
+
+#[test]
+fn the_character_record_picks_the_choices_and_the_figure() {
+    let default = FigureDriver::for_character(BEE_ZIP, &reference("bee", &[]), 1).unwrap();
+    let chosen =
+        FigureDriver::for_character(BEE_ZIP, &reference("bee", &[("kind", "honey")]), 1).unwrap();
+    assert_ne!(default.hidden_parts(), chosen.hidden_parts());
+    let wrong = FigureDriver::for_character(BEE_ZIP, &reference("axolotl", &[]), 1);
+    assert!(matches!(wrong, Err(FigureError::Manifest(_))));
+}
+
+/// Speaks `tag` at 0.5 s with the real axolotl and returns the pose at 1.0 s.
+fn axolotl_pose_after(tag: Option<&str>, shown_parts: Option<Vec<String>>) -> (Pose, FigureDriver) {
+    let mut figure = FigureDriver::from_zip(AXOLOTL_ZIP, 3).unwrap();
+    if let Some(parts) = shown_parts {
+        figure.set_shown_parts(parts);
+    }
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    if let Some(tag) = tag {
+        figure.add_tag_event(in_clause(tag, 0.5));
+    }
+    let pose = speak_until(&mut figure, 0.0, 1.0);
+    (pose, figure)
+}
+
+fn rotation(pose: &Pose, bone: &str) -> Option<[f32; 4]> {
+    pose.bones
+        .iter()
+        .find(|b| b.bone == bone)
+        .map(|b| b.rotation)
+}
+
+#[test]
+fn a_tag_that_sets_a_driver_moves_the_gills() {
+    let (with_tag, _) = axolotl_pose_after(Some("surprised"), None);
+    let (without_tag, _) = axolotl_pose_after(None, None);
+    let flared = rotation(&with_tag, "gill-top.L.1").unwrap();
+    let resting = rotation(&without_tag, "gill-top.L.1").unwrap();
+    assert_ne!(flared, resting);
+}
+
+#[test]
+fn a_tag_leaves_the_drivers_it_does_not_set_alone() {
+    let (with_tag, mut figure) = axolotl_pose_after(Some("sad"), None);
+    let (without_tag, mut control) = axolotl_pose_after(None, None);
+    let later_tag = speak_until(&mut figure, 1.0, 1.4);
+    let later_control = speak_until(&mut control, 1.0, 1.4);
+    let tail = |pose: &Pose| rotation(pose, "tail.1").unwrap();
+    for (tagged, plain) in [(&with_tag, &without_tag), (&later_tag, &later_control)] {
+        for (a, b) in tail(tagged).iter().zip(tail(plain)) {
+            assert!((a - b).abs() < 1e-4, "tail differs: {a} {b}");
+        }
+    }
+    assert_ne!(
+        rotation(&with_tag, "gill-top.L.1"),
+        rotation(&without_tag, "gill-top.L.1")
+    );
+}
+
+#[test]
+fn a_part_tag_sets_its_drivers_for_its_hold_time() {
+    let (with_tag, mut figure) = axolotl_pose_after(Some("flare-gills"), None);
+    let (without_tag, _) = axolotl_pose_after(None, None);
+    assert_ne!(
+        rotation(&with_tag, "gill-top.L.1"),
+        rotation(&without_tag, "gill-top.L.1")
+    );
+    // The hold is 1.5 s from 0.5 s: by 3.0 s it is gone.
+    let later = speak_until(&mut figure, 1.0, 3.0);
+    let (control, _) = {
+        let (_, mut control) = axolotl_pose_after(None, None);
+        let pose = speak_until(&mut control, 1.0, 3.0);
+        (pose, control)
+    };
+    assert_eq!(
+        rotation(&later, "gill-top.L.1"),
+        rotation(&control, "gill-top.L.1")
+    );
+}
+
+#[test]
+fn a_tag_that_needs_a_part_that_is_not_shown_takes_its_fallback() {
+    let (_, shown) = axolotl_pose_after(Some("think"), None);
+    assert_eq!(shown.status().expression.as_deref(), Some("think"));
+    let (_, head_only) = axolotl_pose_after(Some("think"), Some(Vec::new()));
+    assert_eq!(head_only.status().expression.as_deref(), Some("smile"));
+}
+
+#[test]
+fn tag_moments_count_in_the_stream_rate_not_the_sample_rate() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    // The browser resampled the speech to 48000 Hz; the stream is at 22050 Hz.
+    figure.set_speech(vec![0.0; 3 * 48_000], 48_000.0);
+    figure.set_tag_sample_rate(RATE);
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::InClause {
+            clause: 1,
+            clause_start_sample: 22_050,
+            at_ms: 0,
+        },
+    });
+    let before = speak_until(&mut figure, 0.0, 0.9);
+    assert!(weight(&before, "smile") < 0.01);
+    let after = speak_until(&mut figure, 0.9, 1.3);
+    assert!(weight(&after, "smile") > 0.9);
+}
+
+#[test]
+fn the_fixed_table_is_tried_for_a_tag_without_a_working_fallback() {
+    use super::tags::{TagDef, TagTable};
+    use std::collections::BTreeSet;
+
+    let tag = |name: &str, needs: &[&str]| TagDef {
+        name: name.to_string(),
+        kind: "expression".to_string(),
+        expression: Some(name.to_string()),
+        weight: 1.0,
+        hold: None,
+        clip: None,
+        computed: None,
+        fallback: None,
+        set: Default::default(),
+        needs: needs.iter().map(|part| part.to_string()).collect(),
+        showable: false,
+    };
+    let table = TagTable::new(
+        vec![tag("laugh", &["arms"]), tag("smile", &[])],
+        &BTreeSet::new(),
+        BTreeSet::new(),
+    );
+    assert_eq!(
+        table.resolve("laugh").map(|t| t.name.as_str()),
+        Some("smile")
+    );
+    assert!(table.resolve("wave").is_none());
+}
+
+#[test]
+fn a_tag_between_replies_does_not_carry_over() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    figure.add_tag_event(in_clause("smile", 1.0));
+    assert_eq!(figure.status().queued_tags, 0);
+}
+
+#[test]
+fn tags_of_an_abandoned_reply_do_not_carry_over() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Thinking));
+    figure.add_tag_event(in_clause("smile", 1.0));
+    assert_eq!(figure.status().queued_tags, 1);
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(figure.status().queued_tags, 0);
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    assert_eq!(figure.status().queued_tags, 0);
+}
+
+#[test]
+fn stopped_playback_drops_the_tags_after_the_answer() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(in_clause("smile", 1.0));
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AfterAnswer,
+    });
+    assert_eq!(figure.status().queued_tags, 2);
+    figure.speech_playback_stopped();
+    assert_eq!(figure.status().queued_tags, 0);
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    speak_until(&mut figure, 0.0, 0.5);
+    assert_eq!(figure.status().expression, None);
+}
+
+#[test]
+fn stop_wins_when_the_server_goes_idle_first() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(TagEvent {
+        tag: "smile".to_string(),
+        value: None,
+        moment: TagMoment::AfterAnswer,
+    });
+    figure.set_voice_state(&voice_state(DeviceState::Idle));
+    assert_eq!(figure.status().expression.as_deref(), Some("smile"));
+    figure.speech_playback_stopped();
+    assert_eq!(figure.status().expression, None);
+}
+
+#[test]
+fn talking_over_the_reply_drops_the_queued_tags() {
+    let mut figure = driver();
+    figure.set_voice_state(&voice_state(DeviceState::Speaking));
+    figure.set_speech(vec![0.0; (3.0 * RATE) as usize], RATE);
+    figure.add_tag_event(in_clause("smile", 1.0));
+    assert_eq!(figure.status().queued_tags, 1);
+    figure.set_voice_state(&voice_state(DeviceState::Listening));
+    assert_eq!(figure.status().queued_tags, 0);
+    let pose = speak_until(&mut figure, 0.0, 1.5);
+    // The listening clip may show a smile of its own: compare with a figure that had no tag.
+    let mut control = driver();
+    control.set_voice_state(&voice_state(DeviceState::Speaking));
+    control.set_voice_state(&voice_state(DeviceState::Listening));
+    let control_pose = speak_until(&mut control, 0.0, 1.5);
+    assert_eq!(weight(&pose, "smile"), weight(&control_pose, "smile"));
+    assert_eq!(figure.status().expression, None);
+}
