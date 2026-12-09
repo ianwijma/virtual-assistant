@@ -95,12 +95,10 @@ to a model: send a prompt, receive words and tool calls as they come.
 Two forms cover the providers: the form OpenAI made common, which
 OpenRouter and Ollama speak, and Anthropic's.
 
-A library saves writing these. `genai` is used behind `AiProvider`
-(decision 847, and the
-[starting list of crates](../repository.md#the-starting-list-of-crates)).
-It is kept for OpenRouter and Ollama. It is replaced only if the Ollama
-provider package shows that it cannot set the window size, keep the
-model loaded, or handle tool calls without an id. rig was the other
+Both are called by our own clients behind `AiProvider` (decision 1177).
+`genai` cannot set Ollama's window size or keep the model loaded per
+request. The Ollama client speaks Ollama's own chat interface; OpenRouter
+runs through `genai` until its own client is built. rig was the other
 candidate; it changed its main interface in a recent version.
 
 What each provider needs, as found in the code of others:

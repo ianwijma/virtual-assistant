@@ -22,13 +22,14 @@ Providers supported from day one:
 
 ### The first working path
 
-The first working path uses one provider, OpenRouter or Ollama, called
-with `genai` behind the `AiProvider` interface. The agent runtime is
-the server's own [harness](../harness/README.md). `genai` behind
-`AiProvider` is kept for OpenRouter and Ollama, and is replaced only if
-the Ollama provider package shows that it cannot set the window size,
-keep the model loaded, or handle tool calls without an id. Claude Code
-and Codex run behind their own interface, beside `AiProvider`, see
+The first working path uses one provider, OpenRouter or Ollama, behind
+the `AiProvider` interface. The agent runtime is the server's own
+[harness](../harness/README.md). Both providers are called by our own
+clients, not by `genai`: `genai` cannot set Ollama's window size or keep
+the model loaded per request. The Ollama client speaks Ollama's own chat
+interface and lives in `crates/ai/src/ollama`. OpenRouter runs through
+`genai` until its own client is built. Claude Code and Codex run behind
+their own interface, beside `AiProvider`, see
 [harness backends](../harness/backends.md).
 
 ## What the model is told about the device
@@ -125,15 +126,8 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-- The Ollama provider package found that `genai` 0.7.6 cannot set the
-  window size or keep the model loaded through its Ollama adapter; it
-  does handle a tool call without an id. By decision 972 it is then
-  replaced. What replaces it, and for which providers?
-  Suggested answer: for Ollama only, our own small client for Ollama's
-  own chat interface, in `crates/ai/src/ollama`, which sets the window
-  size and how long the model stays loaded. `genai` stays for
-  OpenRouter.
-  Feedback from the owner: first compare three options for both
-  OpenRouter and Ollama: build our own, keep `genai` as it is, or copy
-  the source of `genai` into this repository and fix it there, with
-  upstream ignored from then on.
+- Which package builds our own OpenRouter client, now that `genai` is
+  replaced for both providers (decision 1177)?
+  Suggested answer: a new small building package, "OpenRouter without
+  genai", that owns `crates/ai/src/openrouter`, needs "Ollama
+  provider", and removes `genai` from the workspace when it is done.

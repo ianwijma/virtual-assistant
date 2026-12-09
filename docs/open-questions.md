@@ -229,19 +229,12 @@ the owner.
     reconnecting with no second ring.
     (from 3. Later) [timers]
 
-29. The Ollama provider package found that `genai` 0.7.6 cannot set the
-    window size or keep the model loaded through its Ollama adapter; it
-    does handle a tool call without an id. By decision 972 it is then
-    replaced. What replaces it, and for which providers?
-    Suggested answer: for Ollama only, our own small client for Ollama's
-    own chat interface, in `crates/ai/src/ollama`, which sets the window
-    size and how long the model stays loaded. `genai` stays for
-    OpenRouter.
-    Feedback from the owner: first compare three options for both
-    OpenRouter and Ollama: build our own, keep `genai` as it is, or copy
-    the source of `genai` into this repository and fix it there, with
-    upstream ignored from then on.
-    (from the package "Ollama provider") [ai-providers], [backends]
+29. Which package builds our own OpenRouter client, now that `genai` is
+    replaced for both providers (decision 1177)?
+    Suggested answer: a new small building package, "OpenRouter without
+    genai", that owns `crates/ai/src/openrouter`, needs "Ollama
+    provider", and removes `genai` from the workspace when it is done.
+    (from the package "Ollama provider") [ai-providers]
 
 ## 1. Now
 
