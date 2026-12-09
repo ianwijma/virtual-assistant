@@ -1,12 +1,20 @@
 //! Reminders while a person keeps talking with an assistant that waits for an approval.
 //!
-//! They live in memory only. Reminding stops when the conversation stops.
+//! The server stores the counters. Reminding stops when the conversation stops.
 
 /// An answer end that reminds: every third one. The number is settled while building.
 pub const REMIND_EVERY_ANSWERS: u32 = 3;
 
 /// Silence that reminds, in milliseconds. The number is settled while building.
 pub const REMIND_AFTER_SILENCE_MS: u64 = 30_000;
+
+/// What a reminder says when an approval is waiting.
+pub const APPROVAL_REMINDER_SENTENCE: &str =
+    "Hey, I'm still waiting for approval or denial of this request.";
+
+/// What a reminder says when only a question is waiting.
+pub const QUESTION_REMINDER_SENTENCE: &str =
+    "Hey, I'm still waiting for your answer to my question.";
 
 /// Which reminders are on. Both are set per person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +53,29 @@ impl ReminderTracker {
             answers_since_reminder: 0,
             last_activity_ms: now_ms,
         }
+    }
+
+    /// A tracker that goes on from counts that were stored.
+    pub fn from_counts(
+        options: ReminderOptions,
+        answers_since_reminder: u32,
+        last_activity_ms: u64,
+    ) -> Self {
+        Self {
+            options,
+            answers_since_reminder,
+            last_activity_ms,
+        }
+    }
+
+    /// Answers of the assistant since the last reminder.
+    pub fn answers_since_reminder(&self) -> u32 {
+        self.answers_since_reminder
+    }
+
+    /// When the last answer end, person's message or reminder was, in milliseconds.
+    pub fn last_activity_ms(&self) -> u64 {
+        self.last_activity_ms
     }
 
     /// An answer of the assistant has ended. True when it should remind.

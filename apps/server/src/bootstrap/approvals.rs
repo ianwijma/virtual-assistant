@@ -7,8 +7,12 @@ use heem_core::approvals::{
     ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest, ApprovalTurns,
     SettledApproval, Settlement,
 };
+use heem_core::approvals::{ReminderOptions, ReminderTracker};
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
+use heem_core::settings::SettingOwner;
 use heem_protocol::Envelope;
+use heem_protocol::ids::PersonId;
 use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
 use heem_protocol::people::Role;
 use rusqlite::{OptionalExtension, params};
@@ -16,11 +20,16 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use super::AppState;
 use crate::approvals::ApprovalService;
+use crate::approvals::reminders::{
+    APPROVAL_REMINDER_AFTER_ANSWERS_SETTING, APPROVAL_REMINDER_ON_SILENCE_SETTING,
+    ReminderCounterStore, reminder_sentence,
+};
 use crate::connection::Registry;
-use crate::conversation::{ApprovalAsker, ReplySink, TurnOrigin};
+use crate::conversation::{ApprovalAsker, ReminderHook, ReplySink, TurnOrigin};
 use crate::db::Database;
 use crate::identity::Identity;
 use crate::notifications::NotificationService;
+use crate::settings::SqliteSettingStore;
 
 /// The Notifications items of the approvals. The link from an approval to its
 /// item is kept in the `approval_notifications` table.
@@ -198,6 +207,210 @@ impl ReplySink for DeviceSink {
 
     fn events_changed(&self) {
         self.connections.wake_all();
+    }
+}
+
+/// Counts the answers and the silence of conversations that wait for an answer,
+/// and says when to remind. The counters are in the table `approval_reminder_counters`.
+pub struct ApprovalReminders {
+    approvals: Arc<ApprovalService>,
+    identity: Identity,
+    settings: SqliteSettingStore,
+    counters: ReminderCounterStore,
+    clock: Arc<dyn Clock>,
+}
+
+impl ApprovalReminders {
+    /// Reminders over the approvals. Each person's two settings are read on every
+    /// call, so a change holds at once.
+    pub fn new(
+        db: Database,
+        approvals: Arc<ApprovalService>,
+        identity: Identity,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            approvals,
+            identity,
+            settings: SqliteSettingStore::new(db.clone()),
+            counters: ReminderCounterStore::new(db),
+            clock,
+        }
+    }
+
+    fn now_ms(&self) -> u64 {
+        u64::try_from(self.clock.now().0).unwrap_or(0)
+    }
+
+    /// A person setting that is a boolean, on when missing or not a boolean.
+    fn person_flag(&self, person: &PersonId, key: &str) -> bool {
+        match self
+            .settings
+            .value(&SettingOwner::Person(person.clone()), key)
+        {
+            Ok(found) => found
+                .and_then(|(value, _version)| value.as_bool())
+                .unwrap_or(true),
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the setting {key}");
+                true
+            }
+        }
+    }
+
+    fn options(&self, person: &PersonId) -> ReminderOptions {
+        ReminderOptions {
+            after_answers: self.person_flag(person, APPROVAL_REMINDER_AFTER_ANSWERS_SETTING),
+            on_silence: self.person_flag(person, APPROVAL_REMINDER_ON_SILENCE_SETTING),
+        }
+    }
+
+    /// What the person may still answer in the conversation, as the sentence that
+    /// reminds. None when nothing is left; then the counters are removed.
+    fn sentence_or_forget(
+        &self,
+        conversation_id: &str,
+        person: Option<&PersonId>,
+    ) -> Option<&'static str> {
+        let sentence = person.and_then(|person| {
+            let pending = match self.approvals.pending() {
+                Ok(pending) => pending,
+                Err(error) => {
+                    tracing::warn!(%error, "cannot read the pending approvals to remind");
+                    return None;
+                }
+            };
+            let is_admin = matches!(
+                self.identity.person_by_id(person),
+                Ok(Some(found)) if found.role == Role::Admin && !found.removed
+            );
+            reminder_sentence(&pending, conversation_id, person, is_admin)
+        });
+        if sentence.is_none()
+            && let Err(error) = self.counters.delete(conversation_id)
+        {
+            tracing::warn!(%error, "cannot remove the reminder counters");
+        }
+        sentence
+    }
+
+    /// Run `step` on the counters of the conversation and write them back. True
+    /// when it says to remind.
+    fn count(
+        &self,
+        conversation_id: &str,
+        person: &PersonId,
+        step: impl FnOnce(&mut ReminderTracker, u64) -> bool,
+    ) -> bool {
+        let now = self.now_ms();
+        let result = self
+            .counters
+            .get(conversation_id, self.options(person))
+            .and_then(|found| {
+                let Some(mut tracker) = found else {
+                    return Ok(false);
+                };
+                let fires = step(&mut tracker, now);
+                self.counters.put(conversation_id, &tracker)?;
+                Ok(fires)
+            });
+        result.unwrap_or_else(|error| {
+            tracing::warn!(%error, "cannot count the reminders");
+            false
+        })
+    }
+}
+
+impl ReminderHook for ApprovalReminders {
+    fn person_spoke(&self, conversation_id: &str) {
+        let result = self
+            .counters
+            .get(conversation_id, ReminderOptions::default())
+            .and_then(|found| match found {
+                Some(mut tracker) => {
+                    tracker.person_spoke(self.now_ms());
+                    self.counters.put(conversation_id, &tracker)
+                }
+                None => Ok(()),
+            });
+        if let Err(error) = result {
+            tracing::warn!(%error, "cannot restart the silence");
+        }
+    }
+
+    fn turn_ended(
+        &self,
+        conversation_id: &str,
+        person: Option<&PersonId>,
+        asked_approval: bool,
+    ) -> Option<&'static str> {
+        let sentence = self.sentence_or_forget(conversation_id, person)?;
+        let person = person?;
+        if asked_approval {
+            // The turn that asked is not counted as an answer.
+            if let Err(error) = self.counters.start(conversation_id, self.now_ms()) {
+                tracing::warn!(%error, "cannot start the reminder counters");
+            }
+            return None;
+        }
+        self.count(conversation_id, person, |tracker, now| {
+            tracker.answer_ended(now)
+        })
+        .then_some(sentence)
+    }
+
+    fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str> {
+        let sentence = self.sentence_or_forget(conversation_id, person)?;
+        let person = person?;
+        self.count(conversation_id, person, |tracker, now| tracker.tick(now))
+            .then_some(sentence)
+    }
+}
+
+/// The reminder step that runs every few seconds, and once at start: a
+/// conversation that stopped loses its counters, and one that is silent gets its
+/// reminder. Public so a test can run the step at once.
+pub fn send_due_approval_reminders(state: &AppState) {
+    let counters = ReminderCounterStore::new(state.database.clone());
+    let counted = match counters.list() {
+        Ok(counted) => counted,
+        Err(error) => {
+            tracing::error!("cannot read the reminder counters: {error}");
+            return;
+        }
+    };
+    for conversation_id in counted {
+        match state.conversations.has_stopped(&conversation_id) {
+            Ok(false) => {}
+            Ok(true) => {
+                if let Err(error) = counters.delete(&conversation_id) {
+                    tracing::error!("cannot remove the reminder counters: {error}");
+                }
+                continue;
+            }
+            Err(error) => {
+                tracing::error!("cannot tell if conversation {conversation_id} stopped: {error}");
+                continue;
+            }
+        }
+        let device = match state
+            .conversations
+            .speaker_and_last_device(&conversation_id)
+        {
+            Ok(Some((_, device))) => device,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::error!("cannot find the device to remind on: {error}");
+                continue;
+            }
+        };
+        let sink = Arc::new(DeviceSink {
+            connections: state.connections.clone(),
+            device,
+        });
+        state
+            .conversations
+            .send_silence_reminder(&conversation_id, sink);
     }
 }
 
