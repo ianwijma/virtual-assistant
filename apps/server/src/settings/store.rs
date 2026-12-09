@@ -380,7 +380,7 @@ impl SqliteSettingStore {
                 };
                 let delete = format!("DELETE FROM {table} WHERE {key_column} = ?1");
                 let insert = format!(
-                    "INSERT OR IGNORE INTO {table} ({key_column}, weekday, start_minute, end_minute) \
+                    "INSERT INTO {table} ({key_column}, weekday, start_minute, end_minute) \
                      VALUES (?1, ?2, ?3, ?4)"
                 );
                 self.db.with(|connection| {
@@ -437,7 +437,7 @@ impl SqliteSettingStore {
                 if let RuleWhen::Schedule(schedule) = &rule.when {
                     insert_windows(
                         &transaction,
-                        "INSERT OR IGNORE INTO notification_routing_rule_windows \
+                        "INSERT INTO notification_routing_rule_windows \
                          (rule_id, weekday, start_minute, end_minute) VALUES (?1, ?2, ?3, ?4)",
                         &rule.rule_id,
                         schedule,

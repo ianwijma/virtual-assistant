@@ -147,7 +147,7 @@ const GLASS_LEVELS: &[&str] = &["clear", "thicker", "solid"];
 const VIBRATIONS: &[&str] = &["on", "off_in_conversation", "off"];
 const TEXT_SIZES: &[&str] = &["small", "medium", "large"];
 const PINNED_GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
-const GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "lists"];
+const GLANCE_BAR_KINDS: &[&str] = &["alarms", "urgent_items", "list"];
 const MAIN_ACTIONS: &[&str] = &["open", "acknowledge"];
 
 const COUNT: ColumnType = ColumnType::Integer { min: 0, max: None };
@@ -526,14 +526,38 @@ fn is_colour(text: &str) -> bool {
         && text[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// Refuse a schedule with a minute past the end of the day.
-fn check_minutes(key: &str, schedule: &WeeklySchedule) -> Result<(), String> {
+/// Refuse a schedule with a minute past the end of the day, a window with no weekday,
+/// or the same weekday and start minute twice. No windows at all is refused unless
+/// `may_be_empty`.
+fn check_schedule(key: &str, schedule: &WeeklySchedule, may_be_empty: bool) -> Result<(), String> {
+    if schedule.windows.is_empty() && !may_be_empty {
+        return Err(format!("{key} has a schedule with no windows"));
+    }
     let late = schedule
         .windows
         .iter()
         .any(|window| window.start_minute > 1439 || window.end_minute > 1439);
     if late {
         return Err(format!("{key} has a minute after 1439"));
+    }
+    if schedule
+        .windows
+        .iter()
+        .any(|window| window.weekdays.is_empty())
+    {
+        return Err(format!("{key} has a window with no weekday"));
+    }
+    let mut starts = Vec::new();
+    for window in &schedule.windows {
+        for weekday in &window.weekdays {
+            let start = (*weekday, window.start_minute);
+            if starts.contains(&start) {
+                return Err(format!(
+                    "{key} has two windows starting at the same minute on one weekday"
+                ));
+            }
+            starts.push(start);
+        }
     }
     Ok(())
 }
@@ -618,11 +642,18 @@ impl SettingDefinition {
                 if entries.len() > max_rows {
                     return Err(format!("{} must have at most {max_rows} entries", self.key));
                 }
-                entries
+                let cells = entries
                     .iter()
                     .map(|entry| value_type.cell(self.key, entry))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map(SettingCells::List)
+                    .collect::<Result<Vec<_>, _>>()?;
+                if cells
+                    .iter()
+                    .enumerate()
+                    .any(|(index, cell)| cells[..index].contains(cell))
+                {
+                    return Err(format!("{} list entries must be unique", self.key));
+                }
+                Ok(SettingCells::List(cells))
             }
             SettingShape::RoutingRules => {
                 if value.is_null() {
@@ -635,7 +666,7 @@ impl SettingDefinition {
                         return Err(format!("{} has the rule {} twice", self.key, rule.rule_id));
                     }
                     if let RuleWhen::Schedule(schedule) = &rule.when {
-                        check_minutes(self.key, schedule)?;
+                        check_schedule(self.key, schedule, false)?;
                     }
                 }
                 Ok(SettingCells::RoutingRules(rules))
@@ -646,7 +677,7 @@ impl SettingDefinition {
                 }
                 let schedule: WeeklySchedule = serde_json::from_value(value.clone())
                     .map_err(|error| format!("{} is not a weekly schedule: {error}", self.key))?;
-                check_minutes(self.key, &schedule)?;
+                check_schedule(self.key, &schedule, true)?;
                 Ok(SettingCells::QuietHours(schedule))
             }
         }
@@ -788,6 +819,61 @@ mod tests {
         assert!(cells("quiet_hours", SettingScope::Device, late).is_err());
         assert!(cells("quiet_hours", SettingScope::Device, json!("always")).is_err());
         assert!(cells("quiet_hours", SettingScope::Household, json!(null)).is_err());
+    }
+
+    #[test]
+    fn repeated_or_empty_windows_and_repeated_list_entries_are_refused() {
+        let rule = |when: Value| {
+            json!([{
+                "rule_id": "r1", "owner": {"type": "household"}, "what": "everything",
+                "when": when, "targets": [{"device": "a"}], "arrival": "sound"
+            }])
+        };
+        let window = |weekdays: Value, start: u32| json!({"weekdays": weekdays, "start_minute": start, "end_minute": 100});
+        let rules = SettingScope::Household;
+        // The same weekday and start minute twice, across windows.
+        let twice = json!({"windows": [window(json!(["monday"]), 60), window(json!(["monday", "friday"]), 60)]});
+        assert!(cells("quiet_hours", SettingScope::Person, twice.clone()).is_err());
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": twice}))
+            )
+            .is_err()
+        );
+        // Another start minute on the same weekday is fine.
+        let apart =
+            json!({"windows": [window(json!(["monday"]), 60), window(json!(["monday"]), 90)]});
+        assert!(cells("quiet_hours", SettingScope::Person, apart).is_ok());
+        // An empty schedule is refused in a rule, and a window with no weekday anywhere.
+        let none = json!({"windows": []});
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": none.clone()}))
+            )
+            .is_err()
+        );
+        let no_days = json!({"windows": [window(json!([]), 60)]});
+        assert!(cells("quiet_hours", SettingScope::Person, no_days.clone()).is_err());
+        assert!(
+            cells(
+                "notification_routing_rules",
+                rules,
+                rule(json!({"schedule": no_days}))
+            )
+            .is_err()
+        );
+        // No windows in quiet hours means none, and "always" is unchanged.
+        assert!(cells("quiet_hours", SettingScope::Person, none).is_ok());
+        assert!(cells("notification_routing_rules", rules, rule(json!("always"))).is_ok());
+        // A list kind twice.
+        let device = SettingScope::Device;
+        assert!(cells("glance_bar_kinds", device, json!(["alarms", "alarms"])).is_err());
+        assert!(cells("glance_bar_kinds", device, json!(["alarms", "list"])).is_ok());
+        assert!(cells("glance_bar_lists", device, json!(["a", "a"])).is_err());
     }
 
     #[test]

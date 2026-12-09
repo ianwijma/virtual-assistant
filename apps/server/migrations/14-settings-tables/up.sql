@@ -107,7 +107,7 @@ CREATE TABLE device_glance_bar_lists (
 CREATE TABLE device_glance_bar_kinds (
     device_id TEXT NOT NULL REFERENCES devices (device_id) ON DELETE CASCADE,
     kind_position INTEGER NOT NULL CHECK (kind_position >= 1),
-    glance_bar_kind TEXT NOT NULL CHECK (glance_bar_kind IN ('alarms', 'urgent_items', 'lists')),
+    glance_bar_kind TEXT NOT NULL CHECK (glance_bar_kind IN ('alarms', 'urgent_items', 'list')),
     PRIMARY KEY (device_id, kind_position)
 );
 
