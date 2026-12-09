@@ -187,6 +187,14 @@ silence follows a false interruption the answer goes on. The numbers
 - More than one way of counting tokens: the model's own count, and a
   rough estimate for what is newer.
 
+## Who builds it
+
+- **The work package "Harness instructions" writes the model's real
+  instructions** as this design describes, with the assistant's
+  personality and purpose (decision 1021), in place of the fixed text of
+  decision 1017. It is a stage 4 package, and M2 The joined screens waits
+  for it (decision 1205).
+
 ## Open questions
 
 None at the moment.

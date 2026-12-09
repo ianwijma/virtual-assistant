@@ -56,7 +56,8 @@ On the desktop:
 
 - **The room is a typed field with suggestions** of the existing rooms
   as the person types, so that devices in one room are grouped. A new
-  room can be typed and is added.
+  room can be typed and is added. The suggestions come from the server's
+  rooms list (`rooms.list`, see [the messages](#the-messages)).
 - **There is no microphone toggle.** The device checks for a microphone
   when a person starts talking to the assistant. See
   [the desktop client](../clients/desktop.md#the-set-up-and-chat-window).
@@ -168,6 +169,11 @@ Signing in a device uses these messages, in the envelope of
   is not in the protocol crate yet and is added in a small pull request
   of its own. Until then the desktop client waits one second for a
   refusal before it moves on.
+- For the room's suggestions the device sends `rooms.list`, and the
+  server answers `rooms.listed` with the names of the household's rooms.
+  The message is added to the protocol in a small pull request of its
+  own. A device whose code or invite was accepted may ask before it
+  registers, and so may any signed-in device (reading, to confirm).
 - The server answers `signin.register` with one of:
   - `signin.granted`, with the credential, the device and the person;
   - `signin.waiting`, while an admin has not approved the device;
@@ -209,8 +215,6 @@ real homes.
   desktop only. The pane list covers phones and tablets too, and the
   microphone stays on their last pane until their threads decide
   otherwise.
-- No protocol message lists the existing rooms, so the desktop set-up
-  suggests rooms from a local fake list. Which message gives a device the
-  rooms?
-  Suggested answer: a rooms list in the protocol, in a small pull request
-  of its own; S4 keeps the local list until then.
+- Reading: a device that is not yet registered may read the rooms list
+  only once its code or invite is accepted, so a stranger on the network
+  does not see the household's room names.

@@ -247,6 +247,13 @@ row, and never changes the `notifications` table.
 - **`notification_forwarded_sources`** holds the source of a forwarded
   notification.
 - The code handles one reply and one snooze per notification for now.
+- **The running server hooks up the notifications service** in a small
+  backend package of its own, "Notifications wired in the server": one
+  service in the server, every message of a signed-in device handed to
+  it, a tick about once a minute, rules and quiet hours from Settings,
+  and `notifications.delivered`, `changed` and `removed` sent to the
+  devices. The shared screens in the desktop app wait for it (decision
+  1201).
 
 ## Open questions
 

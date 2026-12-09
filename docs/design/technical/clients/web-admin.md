@@ -27,6 +27,13 @@ fulfils "a screen for every setting".
 - The household device invites, and the devices waiting for approval.
 - The wallpaper galleries. See [wallpapers](../server/wallpapers.md).
 - The installing of, and signing in to, a vendor's AI command-line tool.
+- The [vault](../server/vault.md): the names of the stored secrets, and
+  setting, replacing or removing a secret. A stored secret is never
+  shown back.
+
+The feature pages land in two steps (decision 1202): routing, feedback,
+timers and lists in milestone 2; wallpapers, the backup overview, email
+and clipboard in milestone 3, once their backends are merged.
 
 ## What it keeps in the browser
 

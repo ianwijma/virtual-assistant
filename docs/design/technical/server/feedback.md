@@ -57,6 +57,9 @@ release.
   repository. An admin can change it, but this is discouraged: reports
   help most when they all arrive in one place. The setting sits with the
   advanced settings and shows a warning before it is changed.
+- **The feedback reports' admin messages** (list, preview, send) are
+  built by the "Admin backend" work package, since the admin features
+  page needs them and the Feedback package added none (decision 1209).
 
 ## What exists to draw on
 

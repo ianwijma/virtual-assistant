@@ -32,6 +32,9 @@ Status: draft. Only the outline is decided.
 - **An AI provider's API key reaches the vault in the first set-up.**
   `setup.ai_provider` carries the key, and the server stores it in the
   vault. This is built in M1, the joined path.
+- **The admin panel lists the names of the stored secrets, and can set,
+  replace or remove a secret.** It never shows a stored secret back: the
+  server sends no secret to the panel (decision 1203).
 - **Encrypting the secrets comes later,** together with the vault for
   sealed data and the password manager. The vault is built so that
   encryption can be added without a painful migration.

@@ -72,9 +72,13 @@ Status: draft. Only the outline is decided.
 
 - **"Everywhere" is not a choice of its own.** A person chooses where a
   timer or an alarm rings: on this device or on another.
-- **A follow-up timers package builds snooze, the running timer as a
-  "being worked on" item in Notifications, and the sync of timers to
-  clients.** It comes after the package Shared screens: lists and timers.
+- **A follow-up timers package builds snooze and the running timer as a
+  "being worked on" item in Notifications.** It is a backend part, so it
+  comes before the screens that show snooze and the running timer
+  (backend first, decisions 1195 and 1209) and no longer waits for them.
+  The sync of timers to clients moves from it to "Timer and list
+  messages", which adds the timer and list protocol messages before the
+  lists and timers screens (decisions 1196 and 1209).
 
 ## Open questions
 
@@ -82,8 +86,9 @@ Status: draft. Only the outline is decided.
   the work packages. What are they?
   Suggested answer: Owns the folders of the Timers and reminders package
   (`crates/core/src/timers`, `apps/server/src/timers`,
-  `crates/modules/src/timers`) and `packages/screens/src/timers`. Done
-  when: a snoozed ring and a snoozed reminder return at the chosen time,
-  a running timer shows under being worked on in Notifications, and a
-  timer changed while the server is out of reach syncs after reconnecting
-  with no second ring.
+  `crates/modules/src/timers`); the screens are Shared screens: lists
+  and timers'. Done when: in a test against the real server, a test
+  client snoozes a ringing alarm and a due reminder and each returns at
+  the chosen time, a running timer reaches the test client as a "being
+  worked on" item in Notifications, and acknowledging one ring settles
+  the others. The sync itself is Timer and list messages'.
