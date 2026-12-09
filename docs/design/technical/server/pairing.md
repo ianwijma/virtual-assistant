@@ -222,3 +222,14 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- Decision 1212 lets a waiting household device take over its own request
+  when it announces itself again, and be granted then if an admin approved
+  it while it was away. Today the device cannot show which request is its
+  own: `signin.waiting` carries nothing and the server makes a new device
+  id on every `signin.register`. How does a returning device prove the
+  request is its own?
+  Suggested answer: `signin.waiting` gives the device a secret waiting
+  token. The device keeps it and sends it in `signin.register` when it
+  announces itself again; the server keeps only the token's hash in the
+  waiting devices table. The two protocol fields go in a small protocol
+  pull request of their own, and the clients store the token.
