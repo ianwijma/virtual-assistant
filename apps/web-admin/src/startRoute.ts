@@ -37,7 +37,8 @@ export type Route =
   | { screen: "offline" }
   | { screen: "check" }
   | { screen: "people" }
-  | { screen: "person"; id: string };
+  | { screen: "person"; id: string }
+  | { screen: "feature"; name: string };
 
 /**
  * The one place that decides where the admin panel starts.
@@ -77,6 +78,12 @@ export function startRoute(input: StartInput): Route {
   const location = input.location ?? "";
   if (location.startsWith("people/") && location.length > "people/".length) {
     return { screen: "person", id: location.slice("people/".length) };
+  }
+  if (
+    location.startsWith("features/") &&
+    location.length > "features/".length
+  ) {
+    return { screen: "feature", name: location.slice("features/".length) };
   }
   return { screen: "people" };
 }

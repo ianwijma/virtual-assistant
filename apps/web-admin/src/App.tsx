@@ -133,6 +133,7 @@ export function App(props: { bridge: Bridge }) {
       return <Refusing bridge={bridge} device={device} />;
     case "people":
     case "person":
+    case "feature":
       return (
         <Frame
           bridge={bridge}
@@ -140,6 +141,7 @@ export function App(props: { bridge: Bridge }) {
             householdName,
             device,
             personId: route.screen === "person" ? route.id : undefined,
+            featureName: route.screen === "feature" ? route.name : undefined,
           }}
         />
       );

@@ -129,6 +129,8 @@ export type Opened = {
   device?: string;
   /** After a reload: the person whose page was open. */
   personId?: string;
+  /** After a reload: the features page that was open, by its key. */
+  featureName?: string;
   /** What the set-up learned; only right after the set-up. */
   household?: Household;
 };
