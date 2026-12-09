@@ -75,6 +75,4 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-- Reading: "discouraged" means the setting for the feedback repository
-  sits with the advanced settings and shows a warning before it is
-  changed.
+None at the moment.
