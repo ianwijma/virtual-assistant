@@ -59,8 +59,8 @@ The owner made these decisions before code starts, on 1 December 2026:
 - the plan itself.
 
 The agent runtime is decided (decisions 966 to 974, see
-[the harness](design/technical/harness/README.md)). `genai` stays behind
-the `AiProvider` interface for OpenRouter and Ollama (decision 972): the
+[the harness](design/technical/harness/README.md)). Our own clients sit behind
+the `AiProvider` interface for OpenRouter and Ollama (decision 1189): the
 first working path uses OpenRouter, and stage 4 adds Ollama. Claude Code
 and Codex get an interface of their own (decision 973).
 
@@ -186,7 +186,8 @@ merged.
   with the bundled list and timer layouts, and the shared screens in
   three threads: overview and timeline; assistant, call and chat; lists
   and timers.
-- **Providers:** Ollama, beside the OpenRouter of stage 3.
+- **Providers:** Ollama, beside the OpenRouter of stage 3, and our own
+  OpenRouter client in place of `genai` (decision 1190).
 - **Android:** the app shell from the same Tauri project, with an APK
   from CI; the Kotlin voice service, notifications.
 - **Admin panel:** its pages in four threads: people and devices;
