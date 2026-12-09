@@ -63,8 +63,10 @@ approvals and questions from an assistant. How it looks is in
 - **An approval that expired** stays in the settled section, marked
   expired. See [approvals](approvals.md).
 - **A report of a wrong voice match** gives an item to the admins only,
-  with a short snippet of the wake word to listen to, unless an admin
-  has switched the keeping of snippets off. An admin can
+  that refers to the stored report by its key, unless an admin
+  has switched the keeping of snippets off. The snippet of the wake word
+  is read from the stored report when an admin listens. Removing the
+  item removes the snippet. An admin can
   forward it to a person as a request to train their voice. See
   [speaker identification](../voice/speaker-identification.md).
 
@@ -260,7 +262,7 @@ row, and never changes the `notifications` table.
 - **The form of a device is a small backend package of its own,**
   "Device form at sign-in": the form field of the sign-in message, the
   form kept with the device, and the phone fallback in the routing
-  (decision 1215).
+  (decision 1218).
 
 ## Open questions
 
