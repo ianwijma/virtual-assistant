@@ -471,7 +471,9 @@ rules above hold for all of them. Each is drawn on its page in
   right-clicked: Snooze until later, Mark as settled, and Move to..., which
   lists the three sections. "Snooze until later" and Ctrl+L are the one
   snooze action, until tomorrow morning. A menu that opens inside a glass
-  column has a solid ground, so it can be read.
+  column has a solid ground, so it can be read. The work package
+  "Notification cards and settings view" builds this menu, with the
+  `notifications.acted` messages.
 - **A refused change is a large card in Needs attention:** "Milk was not
   changed. Sam changed it first, so Sam's value stands." It shows the two
   values "Yours" and "Stands" side by side and the buttons "Keep Sam's" and
@@ -1085,10 +1087,8 @@ dark, built from [components.css](examples/components.css).
 - Which component is the assistant's card on top of the Overview? The
   phone design and this page show it, but no component is named for it.
   The screens package draws it with a notification row for now.
-- Which package builds the row menu of a notification on the Overview
-  (see "A person moves a notification by hand with a menu on the row")?
-  No work package places it, and it needs the `notifications.acted`
-  messages to go out. It is not built in the screens package.
+  Feedback (owner, 2026-12-09): keep the notification row for now; a
+  component thread designs the card.
 - Who gives the media player its items, and does a video ever have a next
   one?
 - What does the All chip open in the launcher? The launcher head page

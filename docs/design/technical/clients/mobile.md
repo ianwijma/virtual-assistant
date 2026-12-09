@@ -34,6 +34,10 @@ which screen it opens on, in the settings of the app on that device.
 | Timeline | Everything of today in one stream, newest first |
 | Chat | The conversation with an assistant as text |
 
+- **The device builds the Timeline itself** from what it already gets:
+  notifications, reminders and timers. There are no timeline messages in
+  the protocol.
+
 - **The bar has four buttons that the person sets, and one fixed
   "All" button.** The fixed button opens a sheet with every area: the
   lists, the clipboard, the settings and any module added later. An
@@ -146,12 +150,9 @@ dependency under the GPL that lacks such a permission. See
 
 ## Open questions
 
-- What feeds the Timeline? No design file or protocol message says which
-  kinds of entry it shows or how a device gets them; there is only
-  "everything of today in one stream". The screens package takes the
-  entries as input and its demo fills them from notifications and sample
-  reminders.
 - Which component is the assistant's card on top of the Overview? The
   phone design and the components page show it, but no component is
   named for it. The screens package draws it with a notification row for
   now.
+  Feedback (owner, 2026-12-09): keep the notification row for now; a
+  component thread designs the card.
