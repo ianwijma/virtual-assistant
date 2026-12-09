@@ -264,6 +264,11 @@ first release. Each has a spoken form.
   in [components](../visual/components.md#email-card). The media player can
   hold several items in a row, such as the tracks of an album. Previous and
   Next move between them.
+- **The media player's music comes from self-hosted media servers**
+  (reading, to confirm): Plex, Jellyfin and open-source self-hostable
+  music servers, through integrations on the server that a research
+  package picks first. YouTube, Spotify and other platforms come after
+  the first release.
 - **A notification is the same card as any other,** placed by the width
   of the screen. See
   [notifications and routing](server/notifications-and-routing.md).
@@ -295,13 +300,18 @@ first release. Each has a spoken form.
 
 ## Open questions
 
-- What does the media player of the composed cards play in the first
-  release, and where does the media come from? No work package builds a
-  media backend.
-  Suggested answer: it plays audio or video from a web address the card
-  names, from the web or the server's data folder; there is no media
-  library of our own in the first release, and Cards an assistant
-  composes builds the player.
+- Reading: the owner's dictated answer on the media player (9 December
+  2026, loose and partly misheard) is read as: the player has a front
+  end and a back end. The front end stays in the package Cards an
+  assistant composes. "Research: media sources" finds how music reaches
+  the player from self-hosted media servers (Plex, Jellyfin, and
+  open-source self-hostable music servers), including whether each
+  one's terms and licence allow GPLv3 and hardware that is sold.
+  "Media sources" builds the integrations the research recommends, in
+  the first release, and the player waits for it. YouTube, Spotify and
+  other platforms come after the first release.
+- To research: how music reaches the player from those servers, and
+  whether their terms and licences fit (in "Research: media sources").
 
 - Reading: lists and timers work in full while the server cannot be
   reached, in the clients that store data: the desktop client and the

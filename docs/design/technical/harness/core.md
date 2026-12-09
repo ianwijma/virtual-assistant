@@ -187,13 +187,14 @@ silence follows a false interruption the answer goes on. The numbers
 - More than one way of counting tokens: the model's own count, and a
   rough estimate for what is newer.
 
+## Who builds it
+
+- **The work package "Harness instructions" writes the model's real
+  instructions** as this design describes, with the assistant's
+  personality and purpose (decision 1021), in place of the fixed text of
+  decision 1017. It is a stage 4 package, and M2 The joined screens waits
+  for it (decision 1205).
+
 ## Open questions
 
-- No work package writes the model's instructions that decision 1017
-  waits for: the running server uses a fixed stand-in text. Which
-  package builds them, and when?
-  Suggested answer: a building package "Harness instructions" in stage
-  4 writes the model's instructions as this design describes, with the
-  assistant's personality and purpose (decision 1021), in place of the
-  fixed text; it needs S3 AI and tools and Assistant voice and
-  character, and M2 The joined screens waits for it.
+None at the moment.

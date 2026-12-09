@@ -302,24 +302,19 @@ the owner.
     suggested answer of question 26 is revised to match. [timers],
     [packages]
 
-37. No package writes the harness's model instructions that decision
-    1017 waits for: the running server uses a fixed stand-in text
-    (`apps/server/src/conversation/turn.rs`). Which package builds them,
-    and when?
-    Suggested answer: a building package "Harness instructions" in
-    stage 4 writes the model's instructions as the harness core design
-    describes, with the assistant's personality and purpose (decision
-    1021), in place of the fixed text; it needs S3 AI and tools and
-    Assistant voice and character, and M2 The joined screens waits for
-    it. (from 2. Next) [packages], [harness core]
-
-38. What does the media player of the composed cards play in the first
-    release, and where does the media come from? No package builds a
-    media backend.
-    Suggested answer: it plays audio or video from a web address the
-    card names, from the web or the server's data folder; there is no
-    media library of our own in the first release, and Cards an
-    assistant composes builds the player. (from 2. Next) [a2ui]
+37. Reading: the owner's dictated answer on the media player of the
+    composed cards (9 December 2026, loose and partly misheard) is read
+    as: the player has a front end and a back end. The front end stays
+    in the existing package Cards an assistant composes. A research
+    package "Research: media sources" finds how music reaches the player
+    from self-hosted media servers (Plex, Jellyfin, and open-source
+    self-hostable music servers), including whether each one's terms and
+    licence allow GPLv3 and hardware that is sold. A backend package
+    "Media sources" builds the integrations the research recommends, in
+    the first release, and the player's package waits for it. YouTube,
+    Spotify and other platforms come after the first release. The
+    earlier suggestion (a web address the card names, no media library)
+    was not approved. [a2ui], [packages]
 
 ## 1. Now
 
@@ -329,19 +324,19 @@ None at the moment.
 
 ### Described screens
 
-39. Which base components does the catalog hold at the first release, and
+38. Which base components does the catalog hold at the first release, and
    may an assistant lay them out freely or only in set arrangements?
    [a2ui]
-40. How is what a person enters in a composed card checked and sent back to
+39. How is what a person enters in a composed card checked and sent back to
    the assistant? [a2ui]
 
 ### Clients
 
-41. The advanced line of a conversation shows "Tools: ..." (decision 675),
+40. The advanced line of a conversation shows "Tools: ..." (decision 675),
    while a device is not told that a tool is called (decision 883). Which
    holds: is the line dropped, or does the server tell a device which
    tools ran, for a person who has the advanced mode on? [protocol]
-42. Which component is the assistant's card on top of the Overview? The
+41. Which component is the assistant's card on top of the Overview? The
    phone design and the components page show it, but no component is
    named for it. The screens package draws it with a notification row for
    now. [mobile] [components]
@@ -350,7 +345,7 @@ None at the moment.
 
 ### Speech
 
-43. While the device speaks, "stop" needs a stricter match, and text
+42. While the device speaks, "stop" needs a stricter match, and text
    that matches the reply being spoken is ignored (decision 723). How
    strict is that match, and which package builds it? The Echo
    cancelling package built only the canceller in
@@ -365,13 +360,13 @@ None at the moment.
 
 ### Data and settings
 
-44. Sealed data and a password manager, after the first release: data
+43. Sealed data and a password manager, after the first release: data
    only a person's own devices can read, with a recovery sheet and a
    recovery copy. The earlier answers on this are decisions 122 to 139.
    [vault]
-45. How often is a ping sent, and after how long without an answer does a
+44. How often is a ping sent, and after how long without an answer does a
    connection count as lost? [protocol]
-46. Where does an archived conversation show, and how long after it is
+45. Where does an archived conversation show, and how long after it is
    archived is it deleted? [assistants], [talking screens]
 
 ### Identity and guests
@@ -379,15 +374,15 @@ None at the moment.
 
 ### Voice and the character
 
-47. Which default strictness replaces the interim one after a test in a
+46. Which default strictness replaces the interim one after a test in a
    real room? Until then it is 0.6. Set during the build, after that test. [speaker identification]
-48. How long before a conversation closes does the character start
+47. How long before a conversation closes does the character start
    winding down? The design says "shortly before". For now the server
    takes the time as a setting with no default. [summoning]
-49. How long are the rows of the summoning log kept, and is speech
+48. How long are the rows of the summoning log kept, and is speech
    without a wake word on an idle device stored at all? Every event is
    now one row, and nothing is deleted. [summoning]
-50. Who sets the time after which a conversation on a personal device
+49. Who sets the time after which a conversation on a personal device
    closes? The design says the close time is set by an admin, since
    household devices are managed by admins (summoning.md:143). Personal
    devices now close too, and the text does not say who sets their time.
@@ -396,32 +391,32 @@ None at the moment.
 
 ### The harness and memory
 
-51. After the first release: may an assistant search a person's past
+50. After the first release: may an assistant search a person's past
    conversations, and is a short summary of each kept for that? The text
    itself is kept already. [harness memory]
-52. After the first release: does "remember this for me" go to memory
+51. After the first release: does "remember this for me" go to memory
    instead of a list entry, and are the entries kept that way before then
    moved into memory? [harness memory]
-53. Is there a memory of the household, who may add to it, and may guests
+52. Is there a memory of the household, who may add to it, and may guests
    hear it? [harness memory]
-54. Does an assistant say when it uses something it remembered, such as
+53. Does an assistant say when it uses something it remembered, such as
    "you told me last week"? Is there a switch to turn memory off for a
    person? [harness memory]
-55. After the first release: may a household install outside tool
+54. After the first release: may a household install outside tool
    servers at all, and is it enough that only an admin may? [harness
    tools]
-56. May a person have an answer remembered ("always allow this"), and for
+55. May a person have an answer remembered ("always allow this"), and for
    which risks? [harness tools]
-57. After the first release: may a household add skills, and who may: an
+56. After the first release: may a household add skills, and who may: an
    admin only, or a person for their own assistant? [harness skills]
-58. Skills with scripts: are they wanted at all, given that they need a
+57. Skills with scripts: are they wanted at all, given that they need a
    closed place to run and an admin's approval for each? [harness
    skills]
-59. After the first release: is a fast model put in front of a slow one,
+58. After the first release: is a fast model put in front of a slow one,
    so that a subscription can be used for speech without waiting for it?
    This would change decision 80, since an assistant would use two
    providers. [harness voice]
-60. Is there a limit to what one person, or one piece of background work,
+59. Is there a limit to what one person, or one piece of background work,
    may use of the AI in a day, and who sets it? [harness voice]
 
 ### Clients
@@ -429,16 +424,16 @@ None at the moment.
 
 ### Described screens, tokens and the repository
 
-61. Where the translations live, when a second language is added. English
+60. Where the translations live, when a second language is added. English
     is the only language at first, so this is not worked out now. The
     strings could sit in one folder at the root with a text direction for
     each language, or in each crate and app that uses them. The owner does
     not want this worked out before a second language is added.
     [repository]
-62. Which web address does the project use? heem.com, heem.app, heem.nl
+61. Which web address does the project use? heem.com, heem.app, heem.nl
     and heem.dev are taken. A prefix is likely, such as getheem.com.
     [visual identity], [repository]
-63. How does the core wait, for a time-out or the next ping, without a
+62. How does the core wait, for a time-out or the next ping, without a
     clock of its own: with a timer the platform provides, or with a tick
     the platform calls? [repository]
 
@@ -473,7 +468,7 @@ product, not a complete study.
 
 ### Data and settings
 
-64. Whether audio on the same connection is fast enough, or needs a
+63. Whether audio on the same connection is fast enough, or needs a
     separate audio connection, and whether JSON is fast enough for sync of
     large histories, or a compact sync format is needed. To be measured
     when the first devices exist. [protocol]
@@ -486,7 +481,7 @@ product, not a complete study.
 
 ### Voice and the character
 
-65. Which small model finds the wake word in a stream, after the first
+64. Which small model finds the wake word in a stream, after the first
     release, and is its licence fit for hardware that is sold? The first
     release finds the wake word in a transcript, so this is not needed
     before it. The design plans the keyword spotting of sherpa-onnx with
@@ -497,17 +492,25 @@ product, not a complete study.
 
 ### The harness
 
-66. How a local model on a small box fares with our own loop, and whether
+65. How a local model on a small box fares with our own loop, and whether
     Ollama keeps the start of a prompt ready between requests. Measured
     in the package "Ollama provider". [harness backends]
-67. Which share of what a household says the fast path can handle. Home
+66. Which share of what a household says the fast path can handle. Home
     Assistant publishes no number. Only needed if the fast path is
     wanted. [harness voice]
-68. How fast a small box reads the kept memories at the start of a
+67. How fast a small box reads the kept memories at the start of a
     conversation, and whether searching by words is enough in Dutch.
     [harness memory]
 
 ### Clients
+
+68. How does music reach the media player of the composed cards from
+    self-hosted media servers: Plex, Jellyfin, and open-source
+    self-hostable music servers? Which can be integrated, through which
+    interface, and do each one's terms and licence allow GPLv3 and
+    hardware that is sold? Done in the package "Research: media
+    sources"; its recommendation is built by "Media sources". YouTube,
+    Spotify and other platforms come after the first release. [a2ui]
 
 ### Described screens, tokens and the repository
 

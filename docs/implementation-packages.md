@@ -22,13 +22,16 @@ Status: agreed by the owner on 1 December 2026, with the plan.
   and its "Done when" is checked against the real server or core, not
   the mock. Its `Needs` line names those backend packages. Fakes stay
   for work between backend packages.
-- **Dispatch changes.** Several backend packages add lines to the
-  connection's dispatch (`apps/server/src/connection`, owned by S2):
-  Notifications wired in the server, Admin backend, Admin logs backend,
-  Call messages, Clipboard, New-email notifications, Wallpapers,
-  Updates and backups, and Claude Code and Codex. Each lands its dispatch lines in its own small
-  pull request and rebases on whichever landed first. There is no fixed
-  order, so the packages stay parallel.
+- **Dispatch changes.** Several backend packages add lines or hooks to
+  the connection (`apps/server/src/connection`) or a route to
+  `apps/server/src/bootstrap/routes.rs`, both owned by S2:
+  Notifications wired in the server, Voice wired in the server, Admin
+  backend, Admin logs backend, Call messages, Layout messages, Figure
+  files to devices (hook and route), Speaker messages, Device control,
+  Media sources, Clipboard, New-email notifications, Wallpapers,
+  Updates and backups, and Claude Code and Codex. Each lands its lines
+  in its own small pull request and rebases on whichever landed first.
+  There is no fixed order, so the packages stay parallel.
 
 ## Stage 0: Your decisions
 
@@ -488,7 +491,7 @@ Design: [implementation-plan](implementation-plan.md).
 
 ## Stage 4: Milestone 2: voice and the first features
 
-51 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
+54 threads and 1 check by you. Ends when: a person talks and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server.
 
 ### Voice loop
 
@@ -818,7 +821,9 @@ A building thread. The backend of a layout the server sends: the protocol names 
 - The message that sends a device a newer layout of one of our own screens, with its name and version, in a file of its own (`crates/protocol/src/layouts.rs`).
 - The server keeps the newest layout of each screen and sends it to a device that has an older one, on connecting and when it changes, from `apps/server/src/layouts`.
 
-Owns: `crates/protocol/src/layouts.rs`, `apps/server/src/layouts`.
+- Sending the layouts on connect needs a hook in the connection, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+
+Owns: `crates/protocol/src/layouts.rs`, `apps/server/src/layouts`, `apps/server/src/connection` (the layouts hook only).
 
 Needs: S2 Server, identity and pairing, S1 Storage and sync.
 
@@ -909,7 +914,7 @@ A building thread. The backend of the call (decision 1191): the protocol has no 
 
 Owns: `crates/protocol/src/call.rs`, `apps/server/src/voice` (the call handling only), `apps/server/src/connection` (the call dispatch only).
 
-Needs: Voice loop, Summoning, S2 Server, identity and pairing.
+Needs: Voice loop, Summoning, S2 Server, identity and pairing, Voice wired in the server.
 
 Done when: In a test against the real server, a test client starts a call and is answered; while it is muted its sound reaches no turn; unmuted it is heard again; and ending the call closes the conversation with `voice.closed`.
 
@@ -924,7 +929,9 @@ A building thread. A backend package: the server names an assistant's figure by 
 - The three figures that ship in the app are used without a fetch.
 - The message in a file of its own (`crates/protocol/src/figure_files.rs`); the server part in `apps/server/src/figures`; the device side in `crates/core/src/figures`.
 
-Owns: `crates/protocol/src/figure_files.rs`, `apps/server/src/figures`, `crates/core/src/figures`.
+- Telling a device its figures on connect needs a hook in the connection, and serving the zip needs an HTTPS route in S2's `apps/server/src/bootstrap/routes.rs`; both by small wiring pull requests of their own, which rebase on whichever dispatch change landed first.
+
+Owns: `crates/protocol/src/figure_files.rs`, `apps/server/src/figures`, `crates/core/src/figures`, `apps/server/src/connection` (the figures hook only), `apps/server/src/bootstrap` (the figure route only).
 
 Needs: S2 Server, identity and pairing, S7 Figure, Assistant voice and character, Device store.
 
@@ -949,7 +956,7 @@ A building thread. A wiring package: `@heem/screens` is used only by its own dem
 
 Owns: `apps/client/src/screens`.
 
-Needs: Shared screens: overview and timeline, Shared screens: assistant, call and chat, Notification cards and settings view, M1 The joined path, Notifications and routing, Settings and audit log, Device store, Notifications wired in the server, Call messages, Timer and list messages, Reply tags and character state, Figure driven by the server, Figure files to devices, Admin backend.
+Needs: Shared screens: overview and timeline, Shared screens: assistant, call and chat, Notification cards and settings view, M1 The joined path, Notifications and routing, Settings and audit log, Device store, Notifications wired in the server, Call messages, Timer and list messages, Reply tags and character state, Figure driven by the server, Figure files to devices, Admin backend, Voice wired in the server, Desktop voice.
 
 Done when: On the desktop app with a test server, a notification sent with the Notifications module's tool shows on the Overview and as a card and is answered from its row menu; a timer set on a second device shows on the Timeline; text typed in Chat gets the assistant's reply; a call is started, muted, unmuted and ended, with the assistant's own figure moving to the reply; a person's uploaded photo shows; a setting changed in the settings view reaches a second device; and the release build constructs none of the app's fakes.
 
@@ -1062,10 +1069,11 @@ A building thread.
 - The Kotlin service that keeps the microphone and the connection alive.
 - Bindings to the core with UniFFI, or by hand over JNI.
 - Notifications on Android.
+- The phone's and the tablet's microphone and speaker, with echo cancelling, sending audio frames to the server over the connection of Voice wired in the server and playing the reply; the Android counterpart of Desktop voice.
 
 Owns: The voice service's Kotlin package in `apps/client/src-tauri/gen/android`, `crates/bridge/src/uniffi`.
 
-Needs: Android shell, Voice loop, Wake word, Summoning, Voice parts wired with their stores, Notifications wired in the server.
+Needs: Android shell, Voice loop, Wake word, Summoning, Voice parts wired with their stores, Notifications wired in the server, Voice wired in the server, Echo cancelling.
 
 Done when: On the emulator, with recorded sound fed to its microphone, a recorded wake word starts a request against a test server while the screen is off, through the summoner the running server builds; and a notification sent with the module's tool shows as an Android notification.
 
@@ -1352,12 +1360,13 @@ A building thread. Follow-up to S2 Server, identity and pairing: its sign-in cod
 - Every emailed sign-in code stored in a database table until it is used or runs out. The same table holds the codes an admin issues, which Admin pages: people and devices adds.
 - The same limits as today: 10 minutes, and the tries allowed.
 - A migration folder of its own. The table name is a suggestion the thread may change, for example `sign_in_codes`; the owner reviews it in the pull request.
+- The household devices waiting for an admin's approval, today held only in memory (`WaitingDevices` in `apps/server/src/bootstrap/state.rs`), stored in a table of their own (for example `waiting_devices`), so a restart loses none.
 
-Owns: `apps/server/src/pairing/codes.rs`, a migration folder of its own.
+Owns: `apps/server/src/pairing/codes.rs`, `apps/server/src/pairing` (the waiting devices store only), a migration folder of its own.
 
 Needs: S2 Server, identity and pairing.
 
-Done when: In a test, a code made, then the database closed and opened again, still signs in once, and a used code and a code past its time do not.
+Done when: In a test, a code made, then the database closed and opened again, still signs in once, and a used code and a code past its time do not; and a household device waiting for approval is still waiting after the server is started again.
 
 Design: [identity-and-sharing](design/technical/server/identity-and-sharing.md#signing-in), [pairing](design/technical/server/pairing.md).
 
@@ -1377,6 +1386,55 @@ Done when: In a test, the server started on a new database writes a summoning de
 
 Design: [summoning](design/technical/voice/summoning.md), [speaker-identification](design/technical/voice/speaker-identification.md).
 
+### Voice wired in the server
+
+A building thread. A backend package: the running server builds none of the voice session, the reply tags or the enrolment (`apps/server/src/bootstrap/state.rs`), and the connection routes only typed text from the voice messages, with no audio frames (`apps/server/src/connection/session.rs`).
+
+- The voice session of Voice loop, the reply tags and character state of Reply tags and character state, and the enrolment of Speaker match built in the running server, with the summoner and stores of Voice parts wired with their stores.
+- The connection carries a device's audio frames to the voice session and the reply's audio frames, text, state and character tags back, and hands the enrolment messages to the enrolment.
+- Small wiring pull requests for the server's start-up and the connection, which S2 owns; each rebases on whichever dispatch change landed first.
+
+Owns: `apps/server/src/bootstrap` (the voice session, tags and enrolment wiring only), `apps/server/src/connection` (the audio frames and the voice and enrolment dispatch only).
+
+Needs: Voice loop, Reply tags and character state, Speaker match, Voice parts wired with their stores, S2 Server, identity and pairing.
+
+Done when: In a test against the real server, a test client streams recorded speech with the wake word as audio frames over the connection and gets the reply as audio frames with its text, state and character tags; "stop" sent while it plays interrupts it; and an enrolment made over the connection is kept after the server is started again.
+
+Design: [voice](design/technical/voice/README.md), [reply-tags](design/technical/voice/reply-tags.md), [speaker-identification](design/technical/voice/speaker-identification.md), [protocol](design/technical/server/protocol.md).
+
+### Desktop voice
+
+A building thread. A device package: the desktop app never turns on the `device-sound` feature of `crates/voice`, so it has no microphone or speaker.
+
+- The microphone and the speaker in the desktop app, through `device-sound` of `crates/voice`, with the playback position.
+- Echo cancelling (Echo cancelling) between the reply that plays and the microphone.
+- The audio frames to and from the server over the app's connection, on Voice wired in the server.
+- A small wiring pull request to S4's `src-tauri` for the app's start-up.
+
+Owns: `apps/client/src-tauri/src/voice`.
+
+Needs: S4 Desktop shell, S8 Speech parts, Echo cancelling, Voice wired in the server.
+
+Done when: On the desktop app with a test server, recorded speech played into the microphone with the wake word gets the assistant's reply on the speaker; the reply's own sound does not wake it again; and "stop" said while it plays interrupts it.
+
+Design: [desktop](design/technical/clients/desktop.md), [voice](design/technical/voice/README.md).
+
+### Harness instructions
+
+A building thread. The model's real instructions, in place of the fixed text of decision 1017 that the running server uses (`apps/server/src/conversation/turn.rs`) (decision 1205).
+
+- The model's instructions as the harness core design describes, with the assistant's personality and purpose from its record (decision 1021).
+- Kept the same at the start of every turn, so the provider can cache them.
+- A small pull request to S3's `apps/server/src/conversation` to use them.
+
+Owns: `apps/server/src/harness` (the instructions only).
+
+Needs: S3 AI and tools, Assistant voice and character.
+
+Done when: In a test against the real server, a turn's instructions follow the harness core design and carry the assistant's personality and purpose, and the fixed stand-in text is gone.
+
+Design: [harness core](design/technical/harness/core.md), [assistants](design/technical/voice/assistants.md).
+
 ### Speaker messages
 
 A building thread. A backend package: Speaker match is server-side only, and no message tells a household device who was recognised or carries a wrong-match report back (`crates/protocol/src/voice.rs` has none; `VoiceMatchReport` is only a notification kind).
@@ -1385,9 +1443,11 @@ A building thread. A backend package: Speaker match is server-side only, and no 
 - The wrong-match report a person sends with a touch on the chip, stored with its wake word snippet by Voices kept.
 - In a file of its own (`crates/protocol/src/speaker.rs`); the handling in the enrolment module, through a small pull request there, since Speaker match and Voices kept own it.
 
-Owns: `crates/protocol/src/speaker.rs`, `apps/server/src/enrolment` (the speaker messages only).
+- The wrong-match report reaches the server through the connection's dispatch, added by a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
 
-Needs: Speaker match, Voices kept, Voice parts wired with their stores, Admin backend.
+Owns: `crates/protocol/src/speaker.rs`, `apps/server/src/enrolment` (the speaker messages only), `apps/server/src/connection` (the speaker dispatch only).
+
+Needs: Speaker match, Voices kept, Voice parts wired with their stores, Voice wired in the server, Admin backend.
 
 Done when: In a test against the real server, a recorded voice of an enrolled person makes a test household device get that person's name and photo, an unknown voice makes it get the guest state, and a wrong-match report from the device is stored with its snippet.
 
@@ -1403,7 +1463,7 @@ A building thread.
 
 Owns: `apps/server/tests/joined_voice`.
 
-Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists, Voices kept, Assistant voice and character, Voice parts wired with their stores.
+Needs: M1 The joined path, Voice loop, Summoning, Wake word, Speaker match, Echo cancelling, Figure driven by the server, Notifications and routing, Timers and reminders, Lists, Voices kept, Assistant voice and character, Voice parts wired with their stores, Voice wired in the server, Desktop voice.
 
 Done when: On the desktop client with a test server, a recorded voice says the wake word, is recognised, sets a timer and adds a list item; the figure answers, "stop" interrupts it, the timer rings and the item shows on a second device.
 
@@ -1419,7 +1479,7 @@ A building thread. M2 The joined voice path joins the voice only; this joins the
 
 Owns: `apps/server/tests/joined_screens`.
 
-Needs: M1 The joined path, Shared screens in the desktop app, Shared screens: lists and timers, A2UI renderer and bundled layouts, Admin panel on the real server, Admin pages: people and devices, Admin pages: assistants, AI and speech, Admin pages: logs, Admin pages: features, Admin pages: a member's own things, Admin pages: vault, Timer and list messages, Timers follow-up, Admin backend, Admin logs backend, Notifications wired in the server, Call messages, Figure files to devices, Layout messages, Desktop set-up on the real server, Shared screens on the phone, Launcher.
+Needs: M1 The joined path, Shared screens in the desktop app, Shared screens: lists and timers, A2UI renderer and bundled layouts, Admin panel on the real server, Admin pages: people and devices, Admin pages: assistants, AI and speech, Admin pages: logs, Admin pages: features, Admin pages: a member's own things, Admin pages: vault, Timer and list messages, Timers follow-up, Admin backend, Admin logs backend, Notifications wired in the server, Call messages, Figure files to devices, Layout messages, Desktop set-up on the real server, Shared screens on the phone, Launcher, Harness instructions, Voice wired in the server, Desktop voice.
 
 Done when: On the desktop app, the phone on the emulator and the admin panel with a test server started on an empty database: the desktop finds the server over mDNS and pairs; an admin adds an assistant in the panel, gives it a module and assigns it, and the desktop shows it with its own figure; a notification sent with the module's tool shows on the Overview, as a card and in the launcher, and is answered; a typed turn in Chat gets its reply; a list item and a timer made on their screens show on the phone and the timer rings and is snoozed; a setting changed in the desktop's settings view shows in the audit log on the logs page; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of milestone 2 in [the fake inventory](#the-fake-inventory).
 
@@ -1441,7 +1501,7 @@ Design: [voice](design/technical/voice/README.md#speed-targets), [mobile](design
 
 ## Stage 5: Milestone 3: the rest of the first release
 
-15 threads. Ends when: every piece in the first release table works, joined on the real server.
+17 threads, one of them research. Ends when: every piece in the first release table works, joined on the real server.
 
 ### Clipboard
 
@@ -1523,12 +1583,13 @@ A building thread.
 
 - The module with which an assistant acts on a device.
 - Window control on the Linux desktop.
+- The message that carries a command such as "open the settings" from the server to one device, in a file of its own (`crates/protocol/src/device_control.rs`), sent through the connection by a small wiring pull request of its own, which rebases on whichever dispatch change landed first. The protocol has no such message today.
 
-Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`.
+Owns: `crates/modules/src/device`, `apps/client/src-tauri/src/windows`, `crates/protocol/src/device_control.rs`, `apps/server/src/connection` (the device control dispatch only).
 
-Needs: S3 AI and tools, S4 Desktop shell.
+Needs: S3 AI and tools, S4 Desktop shell, Voice wired in the server.
 
-Done when: Through the module's tool, only the fake device that was spoken to receives "open the settings", and in a test desktop session the desktop client opens its settings on that command.
+Done when: Against the real server, through the module's tool, only the desktop app that was spoken to receives "open the settings" and opens its settings; a second paired device receives nothing.
 
 Design: [modules](design/technical/modules/README.md), [desktop](design/technical/clients/desktop.md).
 
@@ -1574,15 +1635,46 @@ A building thread.
 - The rest of the catalogue: notification card, email card, approval prompt, device and person pickers, settings fields, feedback preview, media player.
 - Sending what a person enters back to the assistant.
 - Its protocol and server side first, in a file of its own (`crates/protocol/src/a2ui.rs`): the message that carries a composed card in a conversation, and the message that returns what a person enters, handled in `apps/server/src/a2ui`. The front end of the cards follows once that is merged, by the backend-first rule.
-- The media player's playback: what it plays and where the media comes from is an open question in [a2ui](design/technical/a2ui.md).
+- The media player's front end, playing what Media sources serves (reading, to confirm).
 
 Owns: `apps/server/src/a2ui`, `packages/ui/src/a2ui/cards`, `crates/protocol/src/a2ui.rs`.
 
-Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
+Needs: S3 AI and tools, A2UI renderer and bundled layouts, Shared screens in the desktop app, New-email notifications, Feedback, Approvals, Media sources, Research: a2ui-express, Design: the four cards, the owner's answers to the two [a2ui] questions under "Described screens" in the open questions list.
 
-Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant.
+Done when: From a recorded model reply, the server checks and compiles a card while it streams, the desktop app draws it in Chat, and what a person enters in it comes back to the assistant; and a media player card plays a track from a source of Media sources.
 
 Design: [a2ui](design/technical/a2ui.md), [open-questions](open-questions.md).
+
+### Research: media sources
+
+A research thread. The back end of the media player starts with research (reading, to confirm).
+
+- How music reaches the media player from self-hosted media servers: Plex, Jellyfin, and open-source self-hostable music servers. Which can be integrated, and through which interface.
+- Whether each one's terms and licence allow GPLv3 and hardware that is sold.
+- YouTube, Spotify and other platforms are out of scope: they come after the first release.
+- A report, mostly visual, ending with a recommendation; the choice is put to the owner.
+
+Needs: Nothing.
+
+Done when: The owner has chosen which sources Media sources builds, and the choice is in the a2ui design.
+
+Design: [a2ui](design/technical/a2ui.md), [licensing-and-hardware](design/technical/licensing-and-hardware.md).
+
+### Media sources
+
+A building thread. The back end of the media player (reading, to confirm).
+
+- The integrations the research recommends, in the first release: an admin connects a media server, its credential goes to the vault, and an assistant can find and play its music.
+- The messages that list and stream a source's tracks to a device, in a file of their own (`crates/protocol/src/media.rs`), handled in `apps/server/src/media` and handed their messages by the connection through a small wiring pull request of its own, which rebases on whichever dispatch change landed first.
+- The tool with which an assistant finds music and puts it in a media player card.
+
+Owns: `crates/protocol/src/media.rs`, `apps/server/src/media`, `crates/modules/src/media`, `apps/server/src/connection` (the media dispatch only).
+
+Needs: Research: media sources, Admin backend, S3 AI and tools.
+
+Done when: Against a test instance of each recommended media server, an admin's test client connects it, an assistant's tool finds a track, and a test device streams it.
+
+Design: [a2ui](design/technical/a2ui.md), [vault](design/technical/server/vault.md), [modules](design/technical/modules/README.md).
 
 ### Claude Code and Codex
 
@@ -1698,7 +1790,7 @@ A building thread. Joins the parts of milestone 3 on the real server, in the man
 
 Owns: `apps/server/tests/joined_release`.
 
-Needs: M2 The joined voice path, M2 The joined screens, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3.
+Needs: M2 The joined voice path, M2 The joined screens, Media sources, Clipboard, New-email notifications, Wallpapers, Glance bars, Device control, Household tablet, Linux glue, Cards an assistant composes, Claude Code and Codex, Cloud speech, Tailscale, Updates and backups, Models and notices, Admin pages: features of milestone 3.
 
 Done when: With a test server started on an empty database: text copied on the desktop is found in the launcher and sent to a second device; an email to the test mail server arrives as a notification; a wallpaper assigned to the desktop shows; the idle tablet shows the next alarm on its glance bars; "open the settings" said to the desktop opens its settings; a card an assistant composes draws in Chat and sends what a person enters back; and no fake, mock or fixture is constructed by a shipped program outside tests, stories and the demo, checked against every row of [the fake inventory](#the-fake-inventory).
 
@@ -1717,7 +1809,12 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Feedback service not hooked up | `apps/server/src/feedback/mod.rs` | Notifications wired in the server |
 | Summoner not built in the running server | `apps/server/src/summoning` | Voice parts wired with their stores |
 | Test page served in place of the admin build | `apps/server/src/bootstrap/routes.rs` | Admin panel on the real server |
-| Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Open question on the harness package (see the plan) |
+| Fixed model instructions (decision 1017) | `apps/server/src/conversation/turn.rs` | Harness instructions |
+| Voice session, reply tags and enrolment not built in the running server; no audio frames on the connection | `apps/server/src/bootstrap/state.rs`, `apps/server/src/connection/session.rs` | Voice wired in the server |
+| No microphone or speaker in the desktop app (`device-sound` of `crates/voice` unused) | `apps/client/src-tauri` | Desktop voice |
+| No microphone or speaker on the phone and the tablet | `apps/client/src-tauri/gen/android` | Android voice service |
+| Household devices waiting for approval held only in memory | `apps/server/src/bootstrap/state.rs` (`WaitingDevices`) | Sign-in codes kept |
+| Sign-in codes held only in memory | `apps/server/src/pairing/codes.rs` | Sign-in codes kept |
 | Fake core and reference conversation behind `HEEM_CLIENT_FAKE` and `HEEM_CLIENT_WALK` | `apps/client/src-tauri/src/fake_core.rs`, `main.rs`; `crates/core/src/fakes/reference.rs` | Shared screens in the desktop app |
 | Browser run: fake core, fake feed, samples, recorded reference conversation | `apps/client/src/bridge.ts`, `fakeCore.ts`, `notifications/feed.ts`, `App.tsx`; `packages/bridge/src/types/reference-conversation.ts` | Shared screens in the desktop app (development builds only) |
 | Fake settings store | `apps/client/src/settings/store.ts` | Shared screens in the desktop app |
@@ -1726,7 +1823,6 @@ Every fake, mock, fixture or stand-in that a running program or a shipped screen
 | Mock server transport as the panel's default | `apps/web-admin/src/frame/bridge.ts`, `setup/fakeServer.ts` | Admin panel on the real server |
 | Fake assistant maker of the set-up | `apps/web-admin/src/setup/assistants.ts` | Admin panel on the real server |
 | People from set-up data in the frame | `apps/web-admin/src/frame/Frame.tsx` | Admin panel on the real server |
-| Default assistant name "Heem" | `apps/web-admin/src/setup/assistants.ts` | Its existing open question |
 | Drawn photo stand-in for every person | `packages/ui/src/core/avatar/Avatar.tsx` | Admin backend (photos) and Shared screens in the desktop app |
 | Glass trial app with generated rows | `apps/glass-trial` | Not part of the release; issue 30 tracks its removal |
 

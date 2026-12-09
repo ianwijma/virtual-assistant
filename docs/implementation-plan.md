@@ -31,8 +31,8 @@ Status: agreed by the owner on 1 December 2026.
 | 1 | The set-up | 1 | An empty workspace builds and CI is green |
 | 2 | The contracts, the first build task, the research, the designs | 3 contract threads, two at once at first; the first build task beside the set-up; 4 research; 4 design | Shared types and interfaces are merged, each with a fake |
 | 3 | Milestone 1: the walking skeleton | 8, then 1 that joins them | On a new server the first admin is set up, a paired desktop sends typed text, an assistant calls a tool and the reply shows |
-| 4 | Milestone 2: voice, and the first features | 51 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
-| 5 | Milestone 3: the rest of the first release | 15, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
+| 4 | Milestone 2: voice, and the first features | 54 in all, counting the 2 that join them, up to about 15 at once; 1 check by the owner | A person talks to the assistant and the figure answers; notifications, timers and lists work, on the screens and in the admin panel against the real server |
+| 5 | Milestone 3: the rest of the first release | 17, with 1 research thread, counting the 1 that joins them | Every piece in [the first release table](design/technical/README.md#first-release) works, joined on the real server |
 | 6 | The release | 3, one after another, and the owner's run | Builds are published, and the release pull request from `develop` into `main` is ready; the owner merges it |
 
 What each part of a stage builds, what it needs and when it is done is
@@ -186,7 +186,9 @@ merged.
   the notifications service wired in the running server; the call's
   start, mute and end messages; the logs' messages for the admin panel;
   figure files sent to devices; the speaker messages for a household
-  device; layouts the server sends;
+  device; layouts the server sends; the voice session, reply tags and
+  enrolment wired in the running server with audio frames on the
+  connection; the model's real instructions;
   the timer and list messages with their sync to clients; the admin
   backend, which gives the admin pages their messages and handlers.
 - **UI:** the composed components (three threads, by group), the
@@ -195,7 +197,9 @@ merged.
   three threads: overview and timeline; assistant, call and chat; lists
   and timers. Wiring threads mount the shared screens in the desktop
   app on real notifications, conversation and settings, and on the
-  phone, and put the desktop set-up on real mDNS and rooms.
+  phone, and put the desktop set-up on real mDNS and rooms. A device
+  thread gives the desktop app its microphone, speaker and echo
+  cancelling.
 - **Providers:** Ollama, beside the OpenRouter of stage 3, and our own
   OpenRouter client in place of `genai` (decision 1190).
 - **Android:** the app shell from the same Tauri project, with an APK
@@ -245,6 +249,9 @@ no shipped program constructs a fake, against
   to the two open questions on the catalogue and on entered input.
 - **Admin panel:** the features pages whose backend is built in this
   stage: wallpapers, backups, email and clipboard.
+- **Media:** a research thread on music from self-hosted media servers,
+  then a backend thread that builds the chosen integrations for the
+  cards' media player.
 - **Providers:** Claude Code and Codex, the cloud speech services.
 - **Running it:** Tailscale, updates and backups.
 - **Models and notices:** the local speech model and voice, downloaded
@@ -405,12 +412,11 @@ Each is also in [the open questions list](open-questions.md).
 - Reading: Timers follow-up comes before the screens that show snooze
   and the running timer, by the backend-first rule. Also in
   [timers](design/technical/server/timers.md).
-- No package writes the harness's model instructions that decision 1017
-  waits for. Suggested answer: a stage 4 package "Harness instructions"
-  writes them, and M2 The joined screens waits for it. Also in
-  [harness core](design/technical/harness/core.md).
-- What does the media player of the composed cards play, and from
-  where? Suggested answer: audio or video from a web address the card
-  names, with no media library of our own in the first release; Cards
-  an assistant composes builds it. Also in
+- Reading: the media player of the composed cards has a front end, in
+  Cards an assistant composes, and a back end: "Research: media
+  sources" finds how music reaches it from self-hosted media servers
+  (Plex, Jellyfin, open-source self-hostable music servers) and whether
+  their terms fit GPLv3 and hardware that is sold; "Media sources"
+  builds what it recommends, in the first release. YouTube, Spotify and
+  other platforms come after the first release. Also in
   [a2ui](design/technical/a2ui.md).
