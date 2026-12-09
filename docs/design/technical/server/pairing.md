@@ -218,3 +218,13 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- The package Sign-in codes kept stores the household devices waiting
+  for approval in a table, so a restart loses none. Decision 996 and the
+  pairing design say the request lives only as long as the connection.
+  What happens to a stored request while its device is not connected?
+  Suggested answer: the request stays in its table until an admin
+  approves or refuses it, also through a lost connection and a restart of
+  the server. A device that announces itself again takes over its own
+  request. An admin can approve a request while its device is away; the
+  device is then granted (`signin.granted`) as soon as it announces
+  itself again. (from 2. Next)
