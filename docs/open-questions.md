@@ -241,6 +241,15 @@ the owner.
     contract one, because it needs that package's store. The contract
     pull request sends an empty list. [wake word]
 
+29. When an assistant's wake phrases change, are the devices that are
+    already connected sent them again? The design only says the phrases
+    come with `assistants.assigned` (decision 1212), and the store has no
+    update path yet.
+    Suggested answer: yes; the package that adds the update (Admin
+    backend) sends `assistants.assigned` again to the connected devices
+    of that assistant. Not needed by "Assistant voice and character".
+    (from 2. Next) [wake word]
+
 ## 1. Now
 
 None at the moment.

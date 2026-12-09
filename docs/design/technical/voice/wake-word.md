@@ -159,3 +159,10 @@ The keyword detector planned for later does not use this training.
   part of the "Assistant voice and character" pull request, not the
   contract one, because it needs that package's store. The contract pull
   request sends an empty list.
+- When an assistant's wake phrases change, are the devices that are
+  already connected sent them again? The design only says the phrases
+  come with `assistants.assigned` (decision 1212), and the store has no
+  update path yet.
+  Suggested answer: yes; the package that adds the update (Admin
+  backend) sends `assistants.assigned` again to the connected devices of
+  that assistant. Not needed by "Assistant voice and character".
