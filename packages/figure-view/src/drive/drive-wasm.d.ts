@@ -1,0 +1,44 @@
+// Adds `DriveHandle` to the types of `#heem-figure-wasm` (declared in
+// `../wasm-module.d.ts`). This file is a module, so the declaration below
+// merges with that one instead of replacing it.
+export {};
+
+declare module "#heem-figure-wasm" {
+  /** One figure driven by the server's voice state, tags and speech. */
+  export class DriveHandle {
+    constructor(packageBytes: Uint8Array, seed: number);
+    /**
+     * The figure of an assistant's character record. `figureJson` is a
+     * `FigureReference` as JSON. Throws when the package is another figure.
+     */
+    static forCharacter(
+      packageBytes: Uint8Array,
+      figureJson: string,
+      seed: number,
+    ): DriveHandle;
+    /** The parts of the figure the device shows, such as `arms`. */
+    setShownParts(parts: string[]): void;
+    modelBytes(): Uint8Array;
+    /** The optional meshes to hide: those the chosen choices do not show. */
+    hiddenParts(): string[];
+    stateNames(): string[];
+    /** A `VoiceState` as JSON. */
+    setVoiceState(json: string): void;
+    /** A `TagEvent` as JSON. */
+    addTagEvent(json: string): void;
+    setSpeech(samples: Float32Array, sampleRate: number): void;
+    /**
+     * The sample rate of the stream, which tag moments count in. Call it
+     * after `setSpeech` when the samples were resampled.
+     */
+    setTagSampleRate(sampleRate: number): void;
+    /** The device cut its playback short: tags not yet played are dropped. */
+    speechPlaybackStopped(): void;
+    clearSpeech(): void;
+    /** `audioPosition` in seconds; below 0 means no sound. Returns a Pose as JSON. */
+    step(dt: number, audioPosition: number): string;
+    /** A `DriveStatus` as JSON. */
+    status(): string;
+    free(): void;
+  }
+}
