@@ -470,7 +470,18 @@ assistant: AssistantId,
 /**
  * The name of the assistant.
  */
-name: string, };
+name: string, 
+/**
+ * The phrases that wake the assistant, in order.
+ */
+wake_phrases: Array<AssignedWakePhrase>, };
+
+export type AssignedWakePhrase = { 
+/**
+ * The ways to spell the phrase: the phrase as the household typed it
+ * first, then its other spellings.
+ */
+spellings: Array<string>, };
 
 export type AssistantsAssigned = { 
 /**
