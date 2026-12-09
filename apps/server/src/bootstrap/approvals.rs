@@ -1,0 +1,197 @@
+//! The parts that join approvals to the rest of the server: the items in
+//! Notifications, the turn that follows an answer and the asker for the turn loop.
+
+use std::sync::Arc;
+
+use heem_core::approvals::{
+    ApprovalForm, ApprovalItems, ApprovalKind, ApprovalOrigin, ApprovalRequest, ApprovalTurns,
+    SettledApproval, Settlement,
+};
+use heem_core::ports::PortError;
+use heem_protocol::Envelope;
+use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
+use rusqlite::{OptionalExtension, params};
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::AppState;
+use crate::approvals::ApprovalService;
+use crate::connection::Registry;
+use crate::conversation::{ApprovalAsker, ReplySink, TurnOrigin};
+use crate::db::Database;
+use crate::notifications::NotificationService;
+
+/// The Notifications items of the approvals. The link from an approval to its
+/// item is kept in the `approval_notifications` table.
+pub struct NotificationApprovalItems {
+    db: Database,
+    notifications: Arc<NotificationService>,
+}
+
+impl NotificationApprovalItems {
+    /// Items over the notification service.
+    pub fn new(db: Database, notifications: Arc<NotificationService>) -> Self {
+        Self { db, notifications }
+    }
+
+    /// The approval an item shows, if it shows one.
+    pub fn approval_of(&self, notification_id: &NotificationId) -> Option<String> {
+        let result = self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT approval_id FROM approval_notifications WHERE notification_id = ?1",
+                    params![notification_id.0],
+                    |row| row.get(0),
+                )
+                .optional()
+        });
+        result.unwrap_or_else(|error| {
+            tracing::error!("cannot read the approval of an item: {error}");
+            None
+        })
+    }
+
+    fn notification_of(&self, approval_id: &str) -> Result<Option<NotificationId>, PortError> {
+        self.db.with(|connection| {
+            connection
+                .query_row(
+                    "SELECT notification_id FROM approval_notifications WHERE approval_id = ?1",
+                    params![approval_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map(|found| found.map(NotificationId))
+        })
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalItems for NotificationApprovalItems {
+    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
+        if self.notification_of(approval_id)?.is_some() {
+            return Ok(());
+        }
+        let owner = match request.kind {
+            ApprovalKind::Household => NotificationOwner::Household,
+            ApprovalKind::Personal | ApprovalKind::Admin => NotificationOwner::Person {
+                person: request.for_person.clone(),
+            },
+        };
+        let kind = match request.form {
+            ApprovalForm::Approval => NotificationKind::Approval,
+            ApprovalForm::Question => NotificationKind::Question,
+        };
+        // Asked in a conversation: it arrives on the device the person talks to.
+        let device = match &request.origin {
+            ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
+            ApprovalOrigin::Background => None,
+        };
+        let id = self
+            .notifications
+            .post_answer_item(owner, kind, &request.prompt_text, device);
+        self.db.with(|connection| {
+            connection.execute(
+                "INSERT OR IGNORE INTO approval_notifications (approval_id, notification_id) \
+                 VALUES (?1, ?2)",
+                params![approval_id, id.0],
+            )
+        })?;
+        Ok(())
+    }
+
+    async fn settle(&self, approval_id: &str, settlement: &Settlement) -> Result<(), PortError> {
+        let Some(id) = self.notification_of(approval_id)? else {
+            tracing::warn!("no item to settle for approval {approval_id}");
+            return Ok(());
+        };
+        let (text, remove) = match settlement {
+            Settlement::Approved => ("Approved", false),
+            Settlement::Refused => ("Refused", false),
+            Settlement::Answered(text) => (text.as_str(), false),
+            Settlement::Dismissed => ("Dismissed", true),
+            Settlement::Expired => ("Expired", false),
+            Settlement::CountedAsNo => ("Counted as no", false),
+        };
+        self.notifications.settle_item(&id, text, remove);
+        Ok(())
+    }
+}
+
+/// Hands a settled approval to the task that starts its turn. The channel
+/// breaks the cycle between the conversations and the approvals.
+pub struct ConversationApprovalTurns {
+    sender: UnboundedSender<SettledApproval>,
+}
+
+impl ConversationApprovalTurns {
+    /// Turns that send over `sender`.
+    pub fn new(sender: UnboundedSender<SettledApproval>) -> Self {
+        Self { sender }
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalTurns for ConversationApprovalTurns {
+    async fn start_turn(&self, settled: SettledApproval) -> Result<(), PortError> {
+        self.sender
+            .send(settled)
+            .map_err(|_| PortError::unavailable("the server is stopping"))
+    }
+}
+
+#[async_trait::async_trait]
+impl ApprovalAsker for ApprovalService {
+    async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError> {
+        ApprovalService::ask(self, request).await
+    }
+}
+
+/// Sends a turn's messages to one device through the live connections.
+struct DeviceSink {
+    connections: Arc<Registry>,
+    device: heem_protocol::ids::DeviceId,
+}
+
+impl ReplySink for DeviceSink {
+    fn send(&self, envelope: Envelope) {
+        self.connections.send_to_device(&self.device, envelope);
+    }
+
+    fn events_changed(&self) {
+        self.connections.wake_all();
+    }
+}
+
+/// Start the turn that follows a settled approval, in the conversation it was asked in.
+pub async fn run_approval_turn(state: AppState, settled: SettledApproval) {
+    let ApprovalOrigin::Conversation { device, .. } = &settled.request.origin else {
+        tracing::info!("approval {} came from background work", settled.approval_id);
+        return;
+    };
+    let device = device.clone();
+    let person = settled.request.for_person.clone();
+    let (actor, known) = match (
+        state.identity.actor(&device, Some(&person)),
+        state.identity.device_by_id(&device),
+    ) {
+        (Ok(actor), Ok(Some(known))) => (actor, known),
+        _ => {
+            tracing::warn!(
+                "cannot start the turn after approval {}",
+                settled.approval_id
+            );
+            return;
+        }
+    };
+    let origin = TurnOrigin {
+        actor,
+        capabilities: known.capabilities,
+    };
+    let sink = Arc::new(DeviceSink {
+        connections: state.connections.clone(),
+        device,
+    });
+    state
+        .conversations
+        .after_approval(origin, settled, sink)
+        .await;
+}

@@ -11,8 +11,8 @@ use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::Actor;
 use heem_protocol::ids::{DeviceId, PersonId};
 use heem_protocol::notifications::{
-    Arrival, Notification, NotificationActed, NotificationForwarded, NotificationId,
-    NotificationKind, NotificationOwner,
+    Arrival, Notification, NotificationActed, NotificationAction, NotificationForwarded,
+    NotificationId, NotificationKind, NotificationOwner, Section,
 };
 use heem_protocol::permission::PermissionDenied;
 use heem_protocol::{Envelope, Message, MessageId, MessageIds};
@@ -203,6 +203,76 @@ impl NotificationService {
         self.send_all(out);
         self.save(&hub);
         id
+    }
+
+    /// Post an item that needs an answer (an approval or a question). With a
+    /// `device` it goes to that device only, without the rules.
+    pub fn post_answer_item(
+        &self,
+        owner: NotificationOwner,
+        kind: NotificationKind,
+        title: &str,
+        device: Option<DeviceId>,
+    ) -> NotificationId {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner,
+            kind,
+            source_name: "assistant".to_owned(),
+            title: title.to_owned(),
+            body: String::new(),
+            needs_answer: true,
+            forwarded_from: None,
+            arrival_override: None,
+        };
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = match device {
+            Some(device) => hub.post_to_device(new, device, Arrival::Sound, now, at),
+            None => hub.post(new, now, at),
+        };
+        self.send_all(out);
+        self.save(&hub);
+        id
+    }
+
+    /// Move an item to settled with `outcome_text` as its answer, or delete it
+    /// when `remove` is set. An item that is gone or already settled is left alone.
+    pub fn settle_item(&self, id: &NotificationId, outcome_text: &str, remove: bool) {
+        let now = self.clock.now();
+        let mut hub = self.hub.lock().unwrap();
+        let Some(item) = hub.notification(id) else {
+            return;
+        };
+        if item.section == Section::Settled {
+            return;
+        }
+        // The owner may always act on their own item.
+        let owner = match &item.owner {
+            NotificationOwner::Person { person } => Some(person.clone()),
+            NotificationOwner::Household => None,
+        };
+        let action = if remove {
+            NotificationAction::Delete
+        } else {
+            NotificationAction::Reply {
+                text: outcome_text.to_owned(),
+            }
+        };
+        match hub.act(
+            &DeviceId(String::new()),
+            owner.as_ref(),
+            id,
+            action,
+            now,
+            self.calendar.as_ref(),
+        ) {
+            Ok(out) => {
+                self.send_all(out);
+                self.save(&hub);
+            }
+            Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
+        }
     }
 
     /// The notifications of an owner, for the list `viewer` sees.

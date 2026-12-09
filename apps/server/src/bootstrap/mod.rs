@@ -1,5 +1,6 @@
 //! Starting the server: its data folder, certificates, vault and listeners.
 
+mod approvals;
 mod notifications;
 mod routes;
 mod state;
@@ -177,7 +178,11 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
         .map_err(|e| StartError::Io("HTTP listener".to_string(), e))?
         .handle(http_handle.clone());
 
-    let background_tasks = vec![spawn_notification_ticks(state.clone())];
+    let background_tasks = vec![
+        spawn_notification_ticks(state.clone()),
+        spawn_approval_turns(state.clone()),
+    ];
+    complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
         spawn_listener(
             "HTTPS",
@@ -224,7 +229,8 @@ fn load_notification_settings(state: &AppState) {
     );
 }
 
-/// Every minute: read the settings again, then let time pass for notifications.
+/// Every minute: read the settings again, let time pass for notifications, and
+/// settle the approvals that ran out of time.
 fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(NOTIFICATION_TICK);
@@ -234,6 +240,35 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             interval.tick().await;
             load_notification_settings(&state);
             state.notifications.tick();
+            if let Err(error) = state.approvals.settle_expired().await {
+                tracing::error!("cannot settle the expired approvals: {error}");
+            }
+            complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// Do the steps after asking or settling an approval that are still owed.
+async fn complete_owed_approval_follow_ups(state: &AppState) {
+    match state.approvals.complete_owed_follow_ups().await {
+        Ok(report) => {
+            for (approval_id, follow_up, error) in report.failed {
+                tracing::error!("approval {approval_id} step {follow_up:?} failed: {error}");
+            }
+        }
+        Err(error) => tracing::error!("cannot read the owed approval steps: {error}"),
+    }
+}
+
+/// Start the turn of each approval that gets settled, one task for each.
+fn spawn_approval_turns(state: AppState) -> JoinHandle<()> {
+    let inbox = state.approval_turn_inbox.lock().unwrap().take();
+    tokio::spawn(async move {
+        let Some(mut inbox) = inbox else {
+            return;
+        };
+        while let Some(settled) = inbox.recv().await {
+            tokio::spawn(approvals::run_approval_turn(state.clone(), settled));
         }
     })
 }

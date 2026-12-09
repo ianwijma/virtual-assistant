@@ -1,8 +1,9 @@
 //! What every request handler can reach.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use heem_core::approvals::SettledApproval;
 use heem_core::fakes::FakeLists;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -11,10 +12,14 @@ use heem_modules::feedback::feedback_tools;
 use heem_modules::notifications::tools as notification_tools;
 use heem_modules::{Gateway, base_tools};
 
+use tokio::sync::mpsc::UnboundedReceiver;
+
 use super::ServerConfig;
+use super::approvals::{ConversationApprovalTurns, NotificationApprovalItems};
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
+use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
 use crate::conversation::{AiProviders, Conversations};
@@ -80,6 +85,13 @@ pub struct AppState {
     pub notification_calendar: Arc<HouseholdCalendar>,
     /// Bug reports and suggestions.
     pub feedback: Arc<FeedbackService>,
+    /// Approvals and questions from the assistants.
+    pub approvals: Arc<ApprovalService>,
+    /// Which item shows which approval.
+    pub approval_items: Arc<NotificationApprovalItems>,
+    /// The settled approvals that wait for their turn to start. Taken once by the
+    /// task that starts them.
+    pub approval_turn_inbox: Arc<Mutex<Option<UnboundedReceiver<SettledApproval>>>>,
 }
 
 impl AppState {
@@ -139,6 +151,18 @@ impl AppState {
             AiProviders::new(vault.clone()),
             Arc::new(gateway),
         ));
+        let (settled_sender, settled_receiver) = tokio::sync::mpsc::unbounded_channel();
+        let approval_items = Arc::new(NotificationApprovalItems::new(
+            database.clone(),
+            notifications.clone(),
+        ));
+        let approvals = Arc::new(ApprovalService::new(
+            database.clone(),
+            clock.clone(),
+            approval_items.clone(),
+            Arc::new(ConversationApprovalTurns::new(settled_sender)),
+        )?);
+        conversations.set_approval_asker(approvals.clone());
         let settings = Arc::new(SettingsService::new(
             database.clone(),
             event_log.clone(),
@@ -150,6 +174,9 @@ impl AppState {
             notifications,
             notification_calendar,
             feedback,
+            approvals,
+            approval_items,
+            approval_turn_inbox: Arc::new(Mutex::new(Some(settled_receiver))),
             assistants,
             conversations,
             config: Arc::new(config),
