@@ -20,6 +20,7 @@ use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
+pub use approvals::send_due_approval_reminders;
 pub use notifications::NOTIFICATION_ROUTING_RULES_SETTING;
 pub use routes::{http_router, https_router};
 pub use state::AppState;
@@ -183,6 +184,7 @@ pub async fn start(config: ServerConfig) -> Result<RunningServer, StartError> {
     let background_tasks = vec![
         spawn_notification_ticks(state.clone()),
         spawn_approval_turns(state.clone()),
+        spawn_approval_reminder_ticks(state.clone()),
     ];
     complete_owed_approval_follow_ups(&state).await;
     let tasks = vec![
@@ -249,6 +251,21 @@ fn spawn_notification_ticks(state: AppState) -> JoinHandle<()> {
             }
             settle_ignored_approvals_of_stopped_conversations(&state).await;
             complete_owed_approval_follow_ups(&state).await;
+        }
+    })
+}
+
+/// How often the approval reminders look at the silence.
+const APPROVAL_REMINDER_TICK: Duration = Duration::from_secs(5);
+
+/// Every few seconds, and at once at start: remind the conversations that are
+/// silent, and forget the ones that stopped or have nothing left to answer.
+fn spawn_approval_reminder_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(APPROVAL_REMINDER_TICK);
+        loop {
+            interval.tick().await;
+            send_due_approval_reminders(&state);
         }
     })
 }

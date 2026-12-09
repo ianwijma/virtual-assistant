@@ -2,6 +2,7 @@
 //!
 //! The service is built in `bootstrap/state.rs`, and its ports in `bootstrap/approvals.rs`.
 
+pub mod reminders;
 mod service;
 mod store;
 

@@ -25,6 +25,9 @@ A setting is kept at one or more of three scopes:
 - **The main action of a notification is the other exception.** A value
   set for a device wins over the person's on that device. See
   [notifications and routing](notifications-and-routing.md).
+- **How long a conversation is remembered is the third exception.** It is
+  kept per person, with no value for a device. See
+  [below](#how-long-a-conversation-is-remembered).
 - **Most settings have one scope only.** The table below says which.
 - **A person's value applies where that person is the one using the
   device.** On a personal device that is always. On a household device
@@ -126,10 +129,10 @@ stored, at which scope and what it starts as.
 | How long a card that was asked for stays large | Household, device | 10 seconds | |
 | Whether the idle figure changes by itself | Household, device | Off | When on, it changes every 10 to 15 minutes |
 | How long until a conversation closes | Household, device | 30 seconds | Between 20 and 30 seconds in the design. One setting for the whole server, and each device can differ from it |
-| How long a conversation is remembered | Household, person, device | 2 minutes | Up to one hour for now. A person can set it for themselves and for one device. The most specific wins: the person's value for the device, then the person's, then the household's. Guests follow the household's, or the device's. See [assistants](../voice/assistants.md) |
+| How long a conversation is remembered | Household, person | 2 minutes | Key `conversation_memory_seconds`, a whole number of seconds, from 1 second to 1 hour. See [How long a conversation is remembered](#how-long-a-conversation-is-remembered) and [assistants](../voice/assistants.md) |
 | Archive old conversations | Household | Off | Only an admin can switch it on, and it holds for the whole household. A conversation not touched for a month, or for a time that can be set, is archived first and deleted later. See [assistants](../voice/assistants.md) |
-| A reminder that an approval is waiting, at the end of an answer | Person | | An option that can be switched off. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
-| A reminder that an approval is waiting, after silence | Person | | An option that can be switched off. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, at the end of an answer | Person | On | Key `approval_reminder_after_answers`, true or false. Starts from the end of every third answer; the number is settled while building. See [approvals](approvals.md) |
+| A reminder that an approval is waiting, after silence | Person | On | Key `approval_reminder_on_silence`, true or false. Starts from 30 seconds of silence; the number is settled while building. See [approvals](approvals.md) |
 | Volume and brightness of a tablet | Device | | Part of a tablet's comfort settings |
 | Guests allowed | Household, device | Allowed | Either switch refuses guests. See [identity and sharing](identity-and-sharing.md) |
 | Any browser may reach the guest assistant | Household | Off | A voice page is set up before use, until an admin allows any browser. See [pairing](pairing.md) |
@@ -172,6 +175,33 @@ exist so far:
 | How long settled things are kept in Notifications | Household, a month at first | [notifications and routing](notifications-and-routing.md) |
 | How long history is kept, per kind | Household, and a person for their own | [data and sync](data-and-sync.md) |
 
+## How long a conversation is remembered
+
+- **The key is `conversation_memory_seconds`,** a whole number of seconds.
+- **It is set per person.** The person's value is used, then the
+  household's, then the 2-minute default. There is no value for a device,
+  so a device setting never has to be taken into account.
+- **A guest, or a speaker who is not recognised, gets the household's
+  value.** The server's own check that a conversation has stopped uses the
+  value of the conversation's person.
+- **The key and its order live in the shared core** (`heem-core`), next to
+  the other settings with a special order, so that clients that work from
+  their saved copy agree with the server.
+- **The range is 1 second to 1 hour.** A value above 1 hour is read as 1
+  hour. Zero, a negative or an unreadable value is ignored, and the next
+  value in line, or the 2-minute default, is used. Saving is not checked.
+- **A changed value takes effect at once.** The server reads it at each
+  message and at each "has stopped" check, so a running conversation
+  uses it too.
+- **A field for the household value in the admin panel** belongs to the
+  work on the setting (issue #198, which stays open until the field is
+  built). It is built on the server part and checked against the real
+  server.
+- **The server part goes in first.** The field is a later pull request,
+  because the admin panel cannot save a setting yet: it waits for the
+  Admin backend package and for the Speech page pull requests #175 and
+  #177.
+
 ### The columns
 
 Each setting above, with its table, column and type. `household`,
@@ -200,10 +230,10 @@ that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
 | How long a card that was asked for stays large | household, device | `card_large_seconds` | `INTEGER` |
 | Whether the idle figure changes by itself | household, device | `idle_figure_changes` | switch |
 | How long until a conversation closes | household, device | `conversation_close_seconds` | `INTEGER` |
-| How long a conversation is remembered | household, person, device; a person's value for one device in `person_device_conversation_memory` (`person_id`, `device_id`, `conversation_memory_seconds`) | `conversation_memory_seconds` | `INTEGER`, at most 3600 |
+| How long a conversation is remembered | household, person | `conversation_memory_seconds` | `INTEGER`, 1 to 3600 when read |
 | Archive old conversations | household | `archive_old_conversations`; `archive_after_days`, `delete_archived_after_days` | switch; `INTEGER` each |
-| A reminder that an approval is waiting, at the end of an answer | person | `approval_reminder_after_answers` | `INTEGER`, every so many answers; empty or 0 is off |
-| A reminder that an approval is waiting, after silence | person | `approval_reminder_after_silence_seconds` | `INTEGER`; empty or 0 is off |
+| A reminder that an approval is waiting, at the end of every third answer | person | `approval_reminder_after_answers` | switch, on by default |
+| A reminder that an approval is waiting, after silence | person | `approval_reminder_on_silence` | switch, on by default |
 | Volume and brightness of a tablet | device | `volume_percent`, `brightness_percent` | `INTEGER` 0 to 100 each |
 | Guests allowed | household, device | `guests_allowed` | switch |
 | Any browser may reach the guest assistant | household | `any_browser_reaches_guest_assistant` | switch |
@@ -347,6 +377,13 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
+- Which admin page holds that field?
+  Suggested answer: the Speech page, in a new group "Conversation".
+- What are the label and unit of that field?
+  Suggested answer: the label "How long a conversation is remembered", a
+  number in minutes, from 1 to 60. A preview picture is made before this
+  is asked.
+
 ### To confirm
 
 - Reading: the speech settings' wake word sensitivity and interruption
@@ -355,4 +392,3 @@ hand is not worth it. See [described screens](../a2ui.md).
   `wake_sensitivity` and `interruption_timing` of the earlier decision
   are replaced. `speech_provider`, `speech_language` and `speech_voice`
   are added to the catalogue.
-
