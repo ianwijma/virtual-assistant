@@ -1,0 +1,85 @@
+//! The voice parts in the running server: the summoner, the voice stores and the wake sensitivity.
+
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use heem_core::ports::clock::Clock;
+use heem_core::settings::SettingOwner;
+use heem_voice::wake::{FalseWakeLog, WakeSensitivity};
+use tokio::task::JoinHandle;
+
+use super::AppState;
+use super::notifications::{TableDirectory, stored};
+use crate::settings::SqliteSettingStore;
+use crate::summoning::{HeardBest, SqliteSummoningLog, Summoner, SummoningSettings};
+
+/// The household and device setting that holds the wake word sensitivity, as a
+/// JSON number from 0 to 1: the lowest match score that wakes (the value the
+/// `WakeWord` port takes).
+pub const WAKE_WORD_SENSITIVITY_SETTING: &str = "wake_word_sensitivity";
+
+// Provisional, used when the household has no stored value. The default is not
+// decided yet (open question).
+const WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT: f32 = 0.8;
+
+// Provisional. summoning.md leaves open how long before the close the
+// character winds down (open question).
+const WINDING_DOWN_BEFORE_MS: u64 = 5_000;
+
+/// Time passes for the summoner this often.
+const SUMMONING_TICK: Duration = Duration::from_millis(50);
+
+/// A summoner that writes its decisions to the summoning log and its false
+/// wakes to the in-memory log.
+pub fn build_summoner(
+    clock: Arc<dyn Clock>,
+    log: Arc<SqliteSummoningLog>,
+    false_wakes: Arc<FalseWakeLog>,
+) -> Summoner {
+    Summoner::new(
+        SummoningSettings::new(WINDING_DOWN_BEFORE_MS),
+        clock,
+        log,
+        Box::new(HeardBest),
+        false_wakes,
+    )
+}
+
+/// The wake sensitivity before any setting is read.
+pub fn default_wake_sensitivity() -> WakeSensitivity {
+    WakeSensitivity::new(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT)
+}
+
+/// Read the household value and each device's own value from the settings, and
+/// replace what `target` holds.
+pub fn load_wake_sensitivity(
+    settings: &SqliteSettingStore,
+    directory: &TableDirectory,
+    target: &RwLock<WakeSensitivity>,
+) {
+    let household = stored::<f32>(
+        settings,
+        &SettingOwner::Household,
+        WAKE_WORD_SENSITIVITY_SETTING,
+    )
+    .unwrap_or(WAKE_SENSITIVITY_HOUSEHOLD_DEFAULT);
+    let mut loaded = WakeSensitivity::new(household);
+    for device in directory.devices() {
+        let owner = SettingOwner::Device(device.clone());
+        if let Some(value) = stored::<f32>(settings, &owner, WAKE_WORD_SENSITIVITY_SETTING) {
+            loaded.set_for_device(device, value);
+        }
+    }
+    *target.write().unwrap() = loaded;
+}
+
+/// Let time pass for the summoner, every 50 ms.
+pub fn spawn_summoning_ticks(state: AppState) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(SUMMONING_TICK);
+        loop {
+            interval.tick().await;
+            state.summoner.lock().unwrap().tick();
+        }
+    })
+}
