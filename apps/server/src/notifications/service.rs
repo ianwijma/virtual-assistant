@@ -184,6 +184,27 @@ impl NotificationService {
         self.hub.lock().unwrap().set_device_quiet(device, schedule);
     }
 
+    /// Post a notification of the household. With no rule it reaches every admin.
+    pub fn post_to_household(&self, source_name: &str, title: &str, body: &str) -> NotificationId {
+        let now = self.clock.now();
+        let at = self.calendar.local_time(now);
+        let new = NewNotification {
+            owner: NotificationOwner::Household,
+            kind: NotificationKind::Notification,
+            source_name: source_name.to_owned(),
+            title: title.to_owned(),
+            body: body.to_owned(),
+            needs_answer: false,
+            forwarded_from: None,
+            arrival_override: None,
+        };
+        let mut hub = self.hub.lock().unwrap();
+        let (id, out) = hub.post(new, now, at);
+        self.send_all(out);
+        self.save(&hub);
+        id
+    }
+
     /// The notifications of an owner, for the list `viewer` sees.
     pub fn list_for(
         &self,
