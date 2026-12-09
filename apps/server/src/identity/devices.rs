@@ -81,7 +81,12 @@ fn insert_device(
             now
         ],
     )?;
-    if let Some(room) = device.room.as_deref() {
+    if let Some(room) = device
+        .room
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+    {
         super::rooms::put_device_in_room(c, &device.id.0, Some(room), now)?;
     }
     Ok(inserted)

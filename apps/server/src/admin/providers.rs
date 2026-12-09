@@ -85,7 +85,8 @@ impl Admin {
     fn provider_state(&self, name: &str, needs_key: bool) -> ProviderState {
         if self.failing_providers.lock().unwrap().contains(name) {
             ProviderState::Failing
-        } else if needs_key && !self.providers.has_key(name) {
+        } else if !self.providers.is_supported(name) || (needs_key && !self.providers.has_key(name))
+        {
             ProviderState::NotSetUp
         } else {
             ProviderState::Ready
@@ -161,7 +162,7 @@ mod tests {
         assert_eq!(harness.next().kind, "permission.denied");
 
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["not_set_up", "ready"]));
+        assert_eq!(states(&harness.next()), json!(["not_set_up", "not_set_up"]));
 
         harness
             .send(
@@ -174,7 +175,7 @@ mod tests {
             .await;
         harness.next();
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
+        assert_eq!(states(&harness.next()), json!(["ready", "not_set_up"]));
 
         harness.admin.providers.insert(
             "openrouter",
@@ -191,7 +192,7 @@ mod tests {
         assert_eq!(tested.body["works"], false);
         assert_eq!(tested.body["detail"], "bad model");
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["failing", "ready"]));
+        assert_eq!(states(&harness.next()), json!(["failing", "not_set_up"]));
 
         harness.admin.providers.insert(
             "openrouter",
@@ -205,6 +206,6 @@ mod tests {
         harness.send(&harness.as_admin, test()).await;
         assert_eq!(harness.next().body["works"], true);
         harness.send(&harness.as_admin, ListProviders {}).await;
-        assert_eq!(states(&harness.next()), json!(["ready", "ready"]));
+        assert_eq!(states(&harness.next()), json!(["ready", "not_set_up"]));
     }
 }

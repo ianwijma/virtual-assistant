@@ -9,7 +9,7 @@ use heem_core::ports::PortError;
 use heem_core::ports::permission::Actor;
 use heem_protocol::Envelope;
 use heem_protocol::admin::{AdminLinkCreated, AdminRefusedReason, CreateAdminLink};
-use heem_protocol::ids::{Credential, Timestamp};
+use heem_protocol::ids::{Credential, PersonId, Timestamp};
 use rusqlite::{OptionalExtension, params};
 
 use super::Admin;
@@ -71,13 +71,12 @@ impl Admin {
     pub fn redeem_admin_link(&self, token: &str) -> Result<Option<String>, PortError> {
         let hash = hash_credential(&Credential(token.to_string()));
         let now = self.clock.now().0;
-        self.database.with(|c| {
+        let person_id: Option<String> = self.database.with(|c| {
             let tx = c.transaction()?;
             tx.execute("DELETE FROM admin_links WHERE valid_until < ?1", [now])?;
-            let email: Option<String> = tx
+            let person_id: Option<String> = tx
                 .query_row(
-                    "SELECT p.email FROM admin_links l JOIN people p ON p.person_id = l.person_id
-                     WHERE l.link_token_hash = ?1 AND p.removed_at IS NULL",
+                    "SELECT person_id FROM admin_links WHERE link_token_hash = ?1",
                     [&hash],
                     |row| row.get(0),
                 )
@@ -87,8 +86,16 @@ impl Admin {
                 [&hash],
             )?;
             tx.commit()?;
-            Ok(email)
-        })
+            Ok(person_id)
+        })?;
+        let Some(person_id) = person_id else {
+            return Ok(None);
+        };
+        Ok(self
+            .identity
+            .person_by_id(&PersonId(person_id))?
+            .filter(|person| !person.removed)
+            .map(|person| person.email))
     }
 }
 

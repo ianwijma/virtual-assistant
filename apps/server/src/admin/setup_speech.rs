@@ -54,7 +54,7 @@ impl Admin {
             });
         }
         let outcome = self.settings.save(actor, writes).await?;
-        if outcome.denied.is_empty() {
+        if outcome.denied.is_empty() && outcome.refused.is_empty() {
             self.registry.wake_all();
             self.reply(actor, re, &SetupSaved {});
         } else {

@@ -105,7 +105,10 @@ impl Admin {
                 let outcome = self.settings.save(actor, writes).await?;
                 let denied = keys
                     .into_iter()
-                    .filter(|(change, _)| outcome.denied.contains(change))
+                    .filter(|(change, _)| {
+                        outcome.denied.contains(change)
+                            || outcome.refused.iter().any(|r| &r.change == change)
+                    })
                     .map(|(_, key)| key)
                     .collect();
                 self.registry.wake_all();

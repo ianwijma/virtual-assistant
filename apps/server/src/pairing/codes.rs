@@ -51,8 +51,7 @@ impl SignInCodes {
         self.issue_numbered(email, EMAILED).map(|(code, _)| code)
     }
 
-    /// Make a new code for an address. It replaces an earlier one of the same
-    /// source. Every expired entry (locked ones too) is dropped first. `None`
+    /// Make a new code for an address. It replaces a pending one of any source. Every expired entry (locked ones too) is dropped first. `None`
     /// when the table is still full after that, or the address is too long: no
     /// code is made. The number names this issuance, for [`Self::forget_code`].
     pub fn issue_numbered(&self, email: &str, source: &str) -> Option<(String, u64)> {
@@ -76,10 +75,7 @@ impl SignInCodes {
             if addresses as usize >= MAX_ENTRIES && !has_row {
                 return Ok(None);
             }
-            tx.execute(
-                "DELETE FROM sign_in_codes WHERE email = ?1 AND sign_in_code_source = ?2",
-                params![email, source],
-            )?;
+            tx.execute("DELETE FROM sign_in_codes WHERE email = ?1", [email])?;
             let code = six_digits();
             tx.execute(
                 "INSERT INTO sign_in_codes
@@ -285,6 +281,18 @@ mod tests {
         assert_ne!(second, third);
         codes.forget_code("a@example.org", third);
         assert_eq!(rows(&codes, None), 0);
+    }
+
+    #[test]
+    fn a_new_code_replaces_a_pending_one_of_another_source() {
+        let (_, codes) = codes();
+        let (old, _) = codes.issue_numbered("a@example.org", EMAILED).unwrap();
+        let (new, _) = codes.issue_numbered("a@example.org", ADMIN_ISSUED).unwrap();
+        assert_eq!(rows(&codes, None), 1);
+        if old != new {
+            assert!(!codes.check("a@example.org", &old));
+        }
+        assert!(codes.check("a@example.org", &new));
     }
 
     #[test]

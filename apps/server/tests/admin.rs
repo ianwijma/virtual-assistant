@@ -466,18 +466,18 @@ async fn an_admin_manages_people_devices_codes_photos_and_the_quick_link() {
     let _: DeviceInvitesListed = w.admin.ask(&ListDeviceInvites {}).await;
 
     // An admin-issued code signs a third client in, and no mail is sent.
-    let issued: SignInCodeIssued = w
-        .admin
-        .ask(&IssueSignInCode {
-            email: MEMBER_EMAIL.to_string(),
-        })
-        .await;
     let mut third = TestClient::connect(&w.server).await;
     third.hello(None).await;
     // The server needs `signin.email` first on a connection, so a mail goes out
-    // too; the admin-issued code is the one entered.
+    // too. The admin issues after it: a new code replaces the pending one.
     let _: CodeSent = third
         .ask(&SignInEmail {
+            email: MEMBER_EMAIL.to_string(),
+        })
+        .await;
+    let issued: SignInCodeIssued = w
+        .admin
+        .ask(&IssueSignInCode {
             email: MEMBER_EMAIL.to_string(),
         })
         .await;

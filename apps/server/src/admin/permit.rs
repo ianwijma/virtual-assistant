@@ -29,7 +29,7 @@ pub fn admin_or_own_device(
         return Ok(false);
     };
     Ok(identity
-        .device_by_id(device)?
+        .device_record(device)?
         .is_some_and(|device| device.person.as_ref() == Some(person)))
 }
 
