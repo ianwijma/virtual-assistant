@@ -201,4 +201,13 @@ silence follows a false interruption the answer goes on. The numbers
 
 ## Open questions
 
-None at the moment.
+- What do the model's instructions say when the device lists nothing it
+  can do? Decision 1234 gives a heading with a sentence for each thing,
+  and with nothing the heading would stand empty.
+  Suggested answer: the heading is left out and one sentence takes its
+  place: "The device you are talking through lists nothing it can do."
+- What is the sentence in the model's instructions for a device that can
+  draw described screens? The device gives its A2UI catalog version with
+  it.
+  Suggested answer: "It can draw described screens (A2UI catalog version
+  <version>)."
