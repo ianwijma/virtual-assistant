@@ -161,9 +161,9 @@ The keyword detector planned for later does not use this training.
   easily, and the stored threshold is one minus the slider value.
 - The design counts a wake that the person cancelled as a false wake.
   [Summoning](summoning.md) has no cancel path yet, so that kind is never
-  reported to the false wake log. When is it added?
+  recorded as a false wake in the summoning log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
-  false wake log already takes the "cancelled" cause.
+  summoning log then records it as a false wake.
 - Which default wake word sensitivity replaces the interim one after a
   test in a real room? Until then it is 0.8. Set during the build, after
   that test.

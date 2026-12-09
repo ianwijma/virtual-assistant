@@ -189,10 +189,10 @@ the owner.
     (from 2. Next) [wake word]
 
 21. The design counts a wake that the person cancelled as a false wake.
-    Summoning has no cancel path yet, so that kind is never reported to
-    the false wake log. When is it added?
+    Summoning has no cancel path yet, so that kind is never recorded as
+    a false wake in the summoning log. When is it added?
     Suggested answer: when the summoning design gets its cancel event; the
-    false wake log already takes the "cancelled" cause.
+    summoning log then records it as a false wake.
     (from 2. Next) [summoning], [wake word]
 
 
