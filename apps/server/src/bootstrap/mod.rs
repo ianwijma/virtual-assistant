@@ -8,11 +8,13 @@ use std::fmt;
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
+use heem_core::ports::tool::Tool;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::task::JoinHandle;
 
@@ -25,7 +27,7 @@ use crate::tls::{self, TlsError};
 use crate::vault::{Vault, VaultError};
 
 /// How the server is started.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServerConfig {
     /// The folder that holds the database, the vault and the certificates.
     pub data_dir: PathBuf,
@@ -38,6 +40,21 @@ pub struct ServerConfig {
     /// The folder with the admin panel's build. When set, the HTTPS listener
     /// serves it; otherwise it serves the test page.
     pub admin_dir: Option<PathBuf>,
+    /// Tools added at start-up, besides the modules' tools. Used by tests.
+    pub extra_tools: Vec<Arc<dyn Tool>>,
+}
+
+impl fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("data_dir", &self.data_dir)
+            .field("https_port", &self.https_port)
+            .field("http_port", &self.http_port)
+            .field("announce_on_mdns", &self.announce_on_mdns)
+            .field("admin_dir", &self.admin_dir)
+            .field("extra_tools", &self.extra_tools.len())
+            .finish()
+    }
 }
 
 impl ServerConfig {
@@ -50,6 +67,7 @@ impl ServerConfig {
             http_port: 80,
             announce_on_mdns: true,
             admin_dir: None,
+            extra_tools: Vec::new(),
         }
     }
 }

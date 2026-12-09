@@ -46,6 +46,7 @@ async fn tool_call_then_answer() {
             "required": ["list", "text"]
         }),
         risk: Risk::Read,
+        approval: None,
     }];
     let mut messages = vec![
         message(

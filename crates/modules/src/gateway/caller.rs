@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use heem_core::approvals::ApprovalKind;
 use heem_core::ports::permission::Actor;
 use heem_protocol::ids::AssistantId;
 use heem_protocol::session::Capabilities;
@@ -56,6 +57,11 @@ pub enum ToolOutcome {
         /// What went wrong, in one line.
         reason: String,
     },
+    /// The tool needs an approval of this kind first, and it did not run.
+    NeedsApproval {
+        /// The kind of approval the call needs.
+        kind: ApprovalKind,
+    },
 }
 
 impl ToolOutcome {
@@ -64,6 +70,7 @@ impl ToolOutcome {
         match self {
             Self::Done(value) => value.clone(),
             Self::Refused { reason } | Self::Failed { reason } => json!({ "error": reason }),
+            Self::NeedsApproval { .. } => json!({ "approval": "asked" }),
         }
     }
 }

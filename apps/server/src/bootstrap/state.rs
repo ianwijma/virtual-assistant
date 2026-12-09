@@ -128,6 +128,9 @@ impl AppState {
         {
             gateway.register(tool);
         }
+        for tool in &config.extra_tools {
+            gateway.register(tool.clone());
+        }
         let assistants = Arc::new(AssistantStore::new(database.clone(), clock.clone()));
         let conversations = Arc::new(Conversations::new(
             database.clone(),
