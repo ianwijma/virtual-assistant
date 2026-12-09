@@ -10,7 +10,7 @@ CREATE TABLE feedback_reports (
     words TEXT NOT NULL,
     -- Null when the voice was not recognised: a guest.
     filed_by_person_key TEXT,
-    -- The name shown in the issue. `Guest` when nobody is known.
+    -- The name shown in the issue. `a guest` when nobody is known.
     filed_by_name TEXT NOT NULL,
     filed_from_device_key TEXT NOT NULL,
     -- When it was filed, in milliseconds since 1970.
@@ -40,5 +40,7 @@ CREATE TABLE feedback_attachments (
     removed_by_person_key TEXT,
     -- When it was removed, in milliseconds since 1970.
     removed_at INTEGER,
+    -- 1 when "remove all logs" removed the line, so its undo puts back only those.
+    removed_with_all_logs INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (report_key, attachment_position)
 );

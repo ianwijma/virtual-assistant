@@ -301,26 +301,31 @@ fn send_creates_issue_equal_to_preview() {
 
     // No token: refused, and the report still waits.
     assert!(matches!(
-        block_on(feedback.send(&key, revision, &admin())),
+        block_on(feedback.send(&key, revision, &preview.repository, &admin())),
         Err(FeedbackError::NoGitHubToken)
     ));
     // A member may not send.
     let member = actor("sam-phone", Some("sam"), Some(Role::Member));
     assert!(matches!(
-        block_on(feedback.send(&key, revision, &member)),
+        block_on(feedback.send(&key, revision, &preview.repository, &member)),
         Err(FeedbackError::NotAnAdmin)
     ));
 
     feedback.set_github_token(&admin(), "test-token").unwrap();
     // A stale revision is refused, and nothing is created.
     assert!(matches!(
-        block_on(feedback.send(&key, revision - 1, &admin())),
+        block_on(feedback.send(&key, revision - 1, &preview.repository, &admin())),
+        Err(FeedbackError::ReportChanged)
+    ));
+    // A repository other than the one the preview showed is refused too.
+    assert!(matches!(
+        block_on(feedback.send(&key, revision, "someone/else", &admin())),
         Err(FeedbackError::ReportChanged)
     ));
     // A tracker error leaves the report waiting.
     *tracker.fail.lock().unwrap() = true;
     assert!(matches!(
-        block_on(feedback.send(&key, revision, &admin())),
+        block_on(feedback.send(&key, revision, &preview.repository, &admin())),
         Err(FeedbackError::Tracker(_))
     ));
     assert_eq!(
@@ -329,7 +334,7 @@ fn send_creates_issue_equal_to_preview() {
     );
     *tracker.fail.lock().unwrap() = false;
 
-    let sent = block_on(feedback.send(&key, revision, &admin())).unwrap();
+    let sent = block_on(feedback.send(&key, revision, &preview.repository, &admin())).unwrap();
     assert_eq!(sent.number, 7);
     assert_eq!(
         *tracker.created.lock().unwrap(),
@@ -345,10 +350,14 @@ fn send_creates_issue_equal_to_preview() {
         ReportStatus::Sent
     );
     assert!(matches!(
-        block_on(feedback.send(&key, revision, &admin())),
+        block_on(feedback.send(&key, revision, &preview.repository, &admin())),
         Err(FeedbackError::AlreadySent)
     ));
     assert_eq!(tracker.created.lock().unwrap().len(), 1);
+    // A sent report can no longer be edited.
+    let (fact, _) = first_positions(&feedback, &key);
+    assert!(feedback.remove_attachment(&key, fact, &admin()).is_err());
+    assert!(feedback.undo_removal(&key, fact, &admin()).is_err());
 }
 
 #[test]
@@ -402,6 +411,29 @@ fn remove_all_logs_is_undone_in_one_step() {
     assert!(restored.review_revision > removed.review_revision);
 }
 
+#[test]
+fn undo_remove_all_logs_keeps_a_line_removed_earlier() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let (_, log) = first_positions(&feedback, &key);
+    // "line one" is removed on its own first, as it may hold a secret.
+    feedback.remove_attachment(&key, log, &admin()).unwrap();
+    feedback.remove_all_logs(&key, &admin()).unwrap();
+    feedback.undo_remove_all_logs(&key, &admin()).unwrap();
+
+    let body = feedback.preview(&key, &admin()).unwrap().body;
+    assert!(!body.contains("line one"));
+    assert!(body.contains("line two"));
+}
+
 #[tokio::test]
 #[ignore = "creates an issue on GitHub; needs HEEM_TEST_GITHUB_TOKEN"]
 async fn live_send_creates_and_closes_a_github_issue() {
@@ -421,7 +453,7 @@ async fn live_send_creates_and_closes_a_github_issue() {
 
     let preview = feedback.preview(&key, &admin()).unwrap();
     let sent = feedback
-        .send(&key, preview.review_revision, &admin())
+        .send(&key, preview.review_revision, &preview.repository, &admin())
         .await
         .unwrap();
     let issue = github

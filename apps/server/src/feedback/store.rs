@@ -257,8 +257,11 @@ impl SqliteFeedbackStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let changed = transaction.execute(
-                "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4 \
-                 WHERE report_key = ?1 AND attachment_position = ?2",
+                "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4, \
+                 removed_with_all_logs = 0 \
+                 WHERE report_key = ?1 AND attachment_position = ?2 \
+                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
+                             AND report_status = 'waiting_for_review')",
                 params![report_key, position, removed_by_person_key, removed_at],
             )?;
             if changed > 0 {
@@ -279,7 +282,8 @@ impl SqliteFeedbackStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
-                "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3 \
+                "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3, \
+                 removed_with_all_logs = 1 \
                  WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
                 params![report_key, removed_by_person_key, removed_at],
             )?;
@@ -293,8 +297,11 @@ impl SqliteFeedbackStore {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             let changed = transaction.execute(
-                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
-                 WHERE report_key = ?1 AND attachment_position = ?2",
+                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL, \
+                 removed_with_all_logs = 0 \
+                 WHERE report_key = ?1 AND attachment_position = ?2 \
+                 AND EXISTS (SELECT 1 FROM feedback_reports WHERE report_key = ?1 \
+                             AND report_status = 'waiting_for_review')",
                 params![report_key, position],
             )?;
             if changed > 0 {
@@ -305,13 +312,15 @@ impl SqliteFeedbackStore {
         })
     }
 
-    /// Put every removed log line of a report back.
+    /// Put back the log lines "remove all logs" removed. A line removed on its own
+    /// before stays removed.
     pub fn undo_remove_all_logs(&self, report_key: &str) -> Result<(), PortError> {
         self.db.with(|connection| {
             let transaction = connection.transaction()?;
             transaction.execute(
-                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
-                 WHERE report_key = ?1 AND attachment_kind = 'log_line'",
+                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL, \
+                 removed_with_all_logs = 0 \
+                 WHERE report_key = ?1 AND removed_with_all_logs = 1",
                 params![report_key],
             )?;
             bump_revision(&transaction, report_key)?;

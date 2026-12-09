@@ -190,11 +190,13 @@ impl FeedbackService {
     }
 
     /// Create the issue under the admin's own GitHub account. Once only. Refused when the
-    /// report changed since the preview with `review_revision` was looked at.
+    /// report changed, or the repository setting changed, since the preview with
+    /// `review_revision` and `previewed_repository` was looked at.
     pub async fn send(
         &self,
         report_key: &str,
         review_revision: i64,
+        previewed_repository: &str,
         admin: &Actor,
     ) -> Result<SentIssue, FeedbackError> {
         let person = admin_person(admin)?;
@@ -209,14 +211,17 @@ impl FeedbackService {
         if report.status != ReportStatus::WaitingForReview {
             return Err(FeedbackError::AlreadySent);
         }
-        if report.review_revision != review_revision {
+        let repository = self.repository()?;
+        if report.review_revision != review_revision || repository != previewed_repository {
             return Err(FeedbackError::ReportChanged);
         }
         // One statement takes the report: a second send finds it no longer waiting.
         if !self.store.claim_for_sending(report_key, review_revision)? {
             return Err(FeedbackError::AlreadySent);
         }
-        let result = self.send_claimed(&report, &person, &token).await;
+        let result = self
+            .send_claimed(&report, &repository, &person, &token)
+            .await;
         if result.is_err() {
             self.store.release_claim(report_key)?;
         }
@@ -226,11 +231,11 @@ impl FeedbackService {
     async fn send_claimed(
         &self,
         report: &StoredReport,
+        repository: &str,
         person: &str,
         token: &str,
     ) -> Result<SentIssue, FeedbackError> {
-        let repository = self.repository()?;
-        let preview = build_preview(report, &repository);
+        let preview = build_preview(report, repository);
         let issue = self
             .tracker
             .create_issue(&preview.repository, token, &preview.title, &preview.body)
