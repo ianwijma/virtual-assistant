@@ -1,8 +1,9 @@
 //! Reporting a wrong match: the log, and the notice to the admins.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use heem_core::ports::PortError;
+use heem_core::ports::clock::Clock;
 use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 use rusqlite::{Connection, params};
@@ -98,14 +99,17 @@ pub trait WrongMatchLog: Send + Sync {
 }
 
 /// A [`WrongMatchLog`] in the server's database.
+/// A snippet is never read past its `kept_until` on the server's clock: every
+/// read and every new report first removes the expired ones.
 pub struct DatabaseWrongMatchLog {
     db: Database,
+    clock: Arc<dyn Clock>,
 }
 
 impl DatabaseWrongMatchLog {
-    /// A log over the database.
-    pub fn new(db: Database) -> Self {
-        Self { db }
+    /// A log over the database, with the server's clock.
+    pub fn new(db: Database, clock: Arc<dyn Clock>) -> Self {
+        Self { db, clock }
     }
 }
 
@@ -124,12 +128,13 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
             .as_deref()
             .zip(entry.snippet_kept_until)
             .map(|(frames, kept_until)| (encode_frames(frames), kept_until));
+        let now = self.clock.now();
         self.db.with(|conn| {
             let tx = conn.transaction()?;
-            delete_expired(&tx, entry.at)?;
+            delete_expired(&tx, now)?;
             tx.execute(
                 "INSERT INTO wrong_match_reports
-                    (reported_at, device_key, assistant_key, matched_person_key, report_method, snippet_sent)
+                    (reported_at, device_id, assistant_id, matched_person_id, report_method, snippet_sent)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     entry.at.0,
@@ -182,17 +187,20 @@ impl WrongMatchLog for DatabaseWrongMatchLog {
             Option<Vec<u8>>,
             Option<i64>,
         );
+        let now = self.clock.now();
         let rows: Vec<Row> = self.db.with(|conn| {
+            delete_expired(conn, now)?;
             let mut statement = conn.prepare(
-                "SELECT r.report_key, r.reported_at, r.device_key, r.assistant_key,
-                        r.matched_person_key, r.report_method, r.snippet_sent,
+                "SELECT r.report_key, r.reported_at, r.device_id, r.assistant_id,
+                        r.matched_person_id, r.report_method, r.snippet_sent,
                         s.snippet_frames, s.kept_until
                  FROM wrong_match_reports r
-                 LEFT JOIN wrong_match_snippets s ON s.report_key = r.report_key
+                 LEFT JOIN wrong_match_snippets s
+                     ON s.report_key = r.report_key AND s.kept_until > ?1
                  ORDER BY r.report_key",
             )?;
             statement
-                .query_map([], |row| {
+                .query_map(params![now.0], |row| {
                     Ok((
                         row.get(0)?,
                         row.get(1)?,

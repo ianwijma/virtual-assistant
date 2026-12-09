@@ -7,6 +7,8 @@ use heem_protocol::audio::AudioFrame;
 use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
 
 use super::*;
+use heem_core::fakes::FakeClock;
+
 use crate::db::Database;
 
 /// A matcher whose "embedding" is the first sample of the first frame.
@@ -373,6 +375,7 @@ async fn wrong_match_report_is_logged_and_sent_and_changes_no_voiceprint() {
 
     let log = Arc::new(DatabaseWrongMatchLog::new(
         Database::open_in_memory().unwrap(),
+        Arc::new(FakeClock::new(Timestamp(1_000))),
     ));
     let notices = Arc::new(RecordingAdminNotices::new());
     let reporter = WrongMatchReporter::new(log.clone(), notices.clone());
@@ -412,6 +415,7 @@ async fn voices_and_reports_survive_a_restart() {
     let path = dir.path().join("heem.db");
     let t0 = 1_000;
     let t1 = t0 + 1_000;
+    let clock = Arc::new(FakeClock::new(Timestamp(t0)));
 
     // First run: enrol A and B, make two reports with snippets.
     {
@@ -429,11 +433,12 @@ async fn voices_and_reports_survive_a_restart() {
                 .await
                 .unwrap();
         }
-        let log = Arc::new(DatabaseWrongMatchLog::new(db));
+        let log = Arc::new(DatabaseWrongMatchLog::new(db, clock.clone()));
         let reporter = WrongMatchReporter::new(log, Arc::new(RecordingAdminNotices::new()));
         for at in [t0, t1] {
             let mut wrong = report(Some(clip(7)));
             wrong.at = Timestamp(at);
+            clock.set(Timestamp(at));
             reporter.report_wrong_match(wrong, true).unwrap();
         }
     }
@@ -443,15 +448,18 @@ async fn voices_and_reports_survive_a_restart() {
         let db = Database::open(&path).unwrap();
         let store = Arc::new(DatabaseVoiceStore::new(db.clone()));
         let enrolment = Enrolment::new(store, Arc::new(FirstSampleMatcher));
-        let log = DatabaseWrongMatchLog::new(db);
+        let log = DatabaseWrongMatchLog::new(db, clock.clone());
         assert_eq!(
             enrolment.identify(&clip(100), 0.5).await,
             SpeakerMatch::Person(person("ana"))
         );
-        assert_eq!(log.reports().unwrap().len(), 2);
+        let reports = log.reports().unwrap();
+        assert_eq!(reports.len(), 2);
+        assert!(reports.iter().all(|(_, r)| r.wake_word_snippet.is_some()));
 
-        log.remove_expired_snippets(Timestamp(t0 + SNIPPET_KEEP_MILLISECONDS))
-            .unwrap();
+        // The clock passes 30 days after the first report, with no new report:
+        // the read itself leaves the old snippet out.
+        clock.set(Timestamp(t0 + SNIPPET_KEEP_MILLISECONDS));
         let reports = log.reports().unwrap();
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0].1.wake_word_snippet, None);

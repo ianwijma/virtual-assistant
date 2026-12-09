@@ -3,13 +3,13 @@
 -- attempt is their highest number.
 CREATE TABLE voice_enrolment_attempts (
     attempt_number INTEGER PRIMARY KEY AUTOINCREMENT,
-    person_key TEXT NOT NULL
+    person_id TEXT NOT NULL
 );
-CREATE INDEX voice_enrolment_attempts_person ON voice_enrolment_attempts (person_key);
+CREATE INDEX voice_enrolment_attempts_person ON voice_enrolment_attempts (person_id);
 
 -- The recordings a person made when enrolling, kept to make the voiceprint again.
 CREATE TABLE voice_recordings (
-    person_key TEXT NOT NULL,
+    person_id TEXT NOT NULL,
     recording_position INTEGER NOT NULL,
     -- The attempt that kept these recordings.
     attempt_number INTEGER NOT NULL,
@@ -19,13 +19,13 @@ CREATE TABLE voice_recordings (
     sentence_id INTEGER,
     -- The audio frames, encoded by the enrolment module.
     audio_frames BLOB NOT NULL,
-    PRIMARY KEY (person_key, recording_position),
+    PRIMARY KEY (person_id, recording_position),
     CHECK ((wake_word IS NULL) <> (sentence_id IS NULL))
 );
 
 -- One voiceprint per person, made by the speaker matcher.
 CREATE TABLE voiceprints (
-    person_key TEXT PRIMARY KEY,
+    person_id TEXT PRIMARY KEY,
     -- The matcher's own bytes.
     voiceprint_bytes BLOB NOT NULL
 );
@@ -34,9 +34,9 @@ CREATE TABLE voiceprints (
 CREATE TABLE wrong_match_reports (
     report_key INTEGER PRIMARY KEY AUTOINCREMENT,
     reported_at INTEGER NOT NULL,
-    device_key TEXT NOT NULL,
-    assistant_key TEXT NOT NULL,
-    matched_person_key TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    assistant_id TEXT NOT NULL,
+    matched_person_id TEXT NOT NULL,
     report_method TEXT NOT NULL CHECK (report_method IN ('touch', 'spoken')),
     -- 1 when a snippet went with the notice. Stays 1 after the snippet is removed.
     snippet_sent INTEGER NOT NULL

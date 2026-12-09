@@ -122,7 +122,7 @@ impl VoiceStore for DatabaseVoiceStore {
     fn begin_enrolment(&self, person: &PersonId) -> Result<u64, PortError> {
         self.db.with(|conn| {
             conn.execute(
-                "INSERT INTO voice_enrolment_attempts (person_key) VALUES (?1)",
+                "INSERT INTO voice_enrolment_attempts (person_id) VALUES (?1)",
                 params![person.0],
             )?;
             Ok(conn.last_insert_rowid() as u64)
@@ -143,7 +143,7 @@ impl VoiceStore for DatabaseVoiceStore {
         self.db.with(|conn| {
             let tx = conn.transaction()?;
             let current: Option<i64> = tx.query_row(
-                "SELECT MAX(attempt_number) FROM voice_enrolment_attempts WHERE person_key = ?1",
+                "SELECT MAX(attempt_number) FROM voice_enrolment_attempts WHERE person_id = ?1",
                 params![person.0],
                 |row| row.get(0),
             )?;
@@ -151,7 +151,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 return Ok(false);
             }
             tx.execute(
-                "DELETE FROM voice_recordings WHERE person_key = ?1",
+                "DELETE FROM voice_recordings WHERE person_id = ?1",
                 params![person.0],
             )?;
             for (position, (recording, audio_frames)) in recordings.iter().zip(&encoded).enumerate()
@@ -162,7 +162,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 };
                 tx.execute(
                     "INSERT INTO voice_recordings
-                        (person_key, recording_position, attempt_number, wake_word, sentence_id, audio_frames)
+                        (person_id, recording_position, attempt_number, wake_word, sentence_id, audio_frames)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         person.0,
@@ -175,11 +175,11 @@ impl VoiceStore for DatabaseVoiceStore {
                 )?;
             }
             tx.execute(
-                "INSERT OR REPLACE INTO voiceprints (person_key, voiceprint_bytes) VALUES (?1, ?2)",
+                "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
                 params![person.0, voiceprint.data],
             )?;
             tx.execute(
-                "DELETE FROM voice_enrolment_attempts WHERE person_key = ?1 AND attempt_number < ?2",
+                "DELETE FROM voice_enrolment_attempts WHERE person_id = ?1 AND attempt_number < ?2",
                 params![person.0, attempt as i64],
             )?;
             tx.commit()?;
@@ -202,7 +202,7 @@ impl VoiceStore for DatabaseVoiceStore {
         let rows: Vec<Row> = self.db.with(|conn| {
             let mut statement = conn.prepare(
                 "SELECT attempt_number, wake_word, sentence_id, audio_frames
-                 FROM voice_recordings WHERE person_key = ?1 ORDER BY recording_position",
+                 FROM voice_recordings WHERE person_id = ?1 ORDER BY recording_position",
             )?;
             statement
                 .query_map(params![person.0], |row| {
@@ -237,7 +237,7 @@ impl VoiceStore for DatabaseVoiceStore {
             let tx = conn.transaction()?;
             let current: bool = tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM voice_recordings
-                                WHERE person_key = ?1 AND attempt_number = ?2)",
+                                WHERE person_id = ?1 AND attempt_number = ?2)",
                 params![voiceprint.person.0, version as i64],
                 |row| row.get(0),
             )?;
@@ -245,7 +245,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 return Ok(false);
             }
             tx.execute(
-                "INSERT OR REPLACE INTO voiceprints (person_key, voiceprint_bytes) VALUES (?1, ?2)",
+                "INSERT OR REPLACE INTO voiceprints (person_id, voiceprint_bytes) VALUES (?1, ?2)",
                 params![voiceprint.person.0, voiceprint.data],
             )?;
             tx.commit()?;
@@ -256,7 +256,7 @@ impl VoiceStore for DatabaseVoiceStore {
     fn voiceprint(&self, person: &PersonId) -> Result<Option<Voiceprint>, PortError> {
         self.db.with(|conn| {
             conn.query_row(
-                "SELECT voiceprint_bytes FROM voiceprints WHERE person_key = ?1",
+                "SELECT voiceprint_bytes FROM voiceprints WHERE person_id = ?1",
                 params![person.0],
                 |row| row.get::<_, Vec<u8>>(0),
             )
@@ -273,7 +273,7 @@ impl VoiceStore for DatabaseVoiceStore {
     fn voiceprints(&self) -> Result<Vec<Voiceprint>, PortError> {
         self.db.with(|conn| {
             let mut statement = conn.prepare(
-                "SELECT person_key, voiceprint_bytes FROM voiceprints ORDER BY person_key",
+                "SELECT person_id, voiceprint_bytes FROM voiceprints ORDER BY person_id",
             )?;
             statement
                 .query_map([], |row| {
@@ -288,8 +288,8 @@ impl VoiceStore for DatabaseVoiceStore {
 
     fn people_with_recordings(&self) -> Result<Vec<PersonId>, PortError> {
         self.db.with(|conn| {
-            let mut statement = conn
-                .prepare("SELECT DISTINCT person_key FROM voice_recordings ORDER BY person_key")?;
+            let mut statement =
+                conn.prepare("SELECT DISTINCT person_id FROM voice_recordings ORDER BY person_id")?;
             statement
                 .query_map([], |row| Ok(PersonId(row.get(0)?)))?
                 .collect()
@@ -305,7 +305,7 @@ impl VoiceStore for DatabaseVoiceStore {
                 "voice_enrolment_attempts",
             ] {
                 tx.execute(
-                    &format!("DELETE FROM {table} WHERE person_key = ?1"),
+                    &format!("DELETE FROM {table} WHERE person_id = ?1"),
                     params![person.0],
                 )?;
             }
