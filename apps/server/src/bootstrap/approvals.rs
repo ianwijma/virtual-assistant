@@ -248,9 +248,7 @@ impl ApprovalReminders {
             .settings
             .value(&SettingOwner::Person(person.clone()), key)
         {
-            Ok(found) => found
-                .and_then(|(value, _version)| value.as_bool())
-                .unwrap_or(true),
+            Ok(found) => found.and_then(|value| value.as_bool()).unwrap_or(true),
             Err(error) => {
                 tracing::warn!(%error, "cannot read the setting {key}");
                 true

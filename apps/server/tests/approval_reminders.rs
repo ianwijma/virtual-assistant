@@ -14,7 +14,6 @@ use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::SettingOwner;
 use heem_protocol::Envelope;
-use heem_protocol::ids::Version;
 use heem_protocol::signin::Granted;
 use heem_protocol::voice::{DeviceState, Speaker, Typed, VoiceState, VoiceText};
 use heem_server::RunningServer;
@@ -279,12 +278,7 @@ async fn a_person_can_turn_each_kind_of_reminder_off() {
         "approval_reminder_on_silence",
     ] {
         settings
-            .put(
-                &SettingOwner::Person(person.clone()),
-                key,
-                &json!(false),
-                Version(1),
-            )
+            .put_value(&SettingOwner::Person(person.clone()), key, &json!(false))
             .unwrap();
     }
     for text in ["a", "b", "c"] {
