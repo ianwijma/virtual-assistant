@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use common::client::TestClient;
 use common::{SmtpSink, start_server};
+use heem_protocol::health::{Ping, Pong};
 use heem_protocol::layouts::{LayoutUpdate, LayoutsHeld, ScreenLayoutVersion};
 use heem_protocol::session::{Capabilities, CapabilitiesChanged};
 use heem_server::RunningServer;
@@ -89,6 +90,10 @@ async fn a_published_layout_reaches_a_connected_device_at_once() {
     let server = start_server(folder.path()).await;
     let mut device = screen_device(&server).await;
     hold_timers(&mut device, 1).await;
+    // The server handles messages in order: once the pong is back, it has
+    // handled `layouts.held`, and nothing newer existed to send.
+    let _: Pong = device.ask(&Ping {}).await;
+    assert!(!device.has_seen::<LayoutUpdate>());
 
     server.state.layouts.publish(timers_layout(3)).unwrap();
 

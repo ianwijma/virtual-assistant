@@ -341,6 +341,9 @@ impl Session {
             CapabilitiesChanged::TYPE => {
                 if let Some(Ok(changed)) = envelope.decode::<CapabilitiesChanged>() {
                     self.capabilities = changed.capabilities;
+                    self.state
+                        .layouts
+                        .catalog_changed(self.connection, self.capabilities.a2ui_catalog);
                     if let Some(principal) = &self.principal {
                         self.state
                             .identity
