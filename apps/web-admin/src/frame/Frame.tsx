@@ -111,15 +111,19 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     );
   }, [bridge, destination, known, personId, detailVisible]);
 
-  // A features page is kept as "features/<page key>".
+  // A features page is kept as "features/<page key>". Another destination
+  // without a kept place of its own yet clears it back to "people", so a
+  // reload does not return to a features page left earlier.
   const keptFeature = FEATURE_PAGES.find(
     (page) => page.title === destination,
   )?.name;
   useEffect(() => {
-    if (keptFeature !== undefined) {
-      keepPageLocation(bridge, `features/${keptFeature}`);
-    }
-  }, [bridge, keptFeature]);
+    if (destination === "People") return;
+    keepPageLocation(
+      bridge,
+      keptFeature === undefined ? "people" : `features/${keptFeature}`,
+    );
+  }, [bridge, destination, keptFeature]);
 
   // The real server lists the people; the mock keeps what the set-up learned.
   // A person of the stored page that is gone falls back to the first one.
