@@ -102,7 +102,8 @@ The speech settings have these keys, each value JSON:
 resume_after_ms}`).
 
 The voice test speaks a fixed sentence and returns the audio. The
-transcription test transcribes a short clip that comes with the server.
+transcription test stores no clip. It speaks a fixed sentence with the
+household's voice and transcribes that audio.
 Wake sensitivity has no server test, as it needs the device's microphone.
 
 Household-level retention is a household setting too. The kinds that
