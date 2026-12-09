@@ -723,7 +723,10 @@ impl NotificationHub {
             return;
         }
         let snoozed = notification.snoozed_until.is_some_and(|until| until > now);
-        if snoozed || self.hold_back(&delivery.device, at) {
+        // A timer or alarm always rings, quiet hours or not (design: server/timers.md).
+        let quiet =
+            notification.kind != NotificationKind::Timer && self.hold_back(&delivery.device, at);
+        if snoozed || quiet {
             self.held.push(delivery);
             return;
         }
@@ -1084,6 +1087,31 @@ mod tests {
             hub.notification(&id).unwrap().snoozed_until,
             Some(Timestamp(next_morning))
         );
+    }
+
+    #[test]
+    fn a_timer_rings_through_quiet_hours_but_a_notification_is_held() {
+        let mut hub = hub();
+        hub.set_device_quiet(device("ian-phone"), quiet_at_night());
+        let mut timer = new_notification(ian(), "timers");
+        timer.kind = NotificationKind::Timer;
+        let (_, out) = hub.post_to_device(
+            timer,
+            device("ian-phone"),
+            Arrival::Spoken,
+            Timestamp(1),
+            at(Weekday::Monday, 23),
+        );
+        assert_eq!(out.len(), 1);
+        assert!(matches!(out[0].message, OutgoingMessage::Delivered(_)));
+        let (_, out) = hub.post_to_device(
+            new_notification(ian(), "email"),
+            device("ian-phone"),
+            Arrival::Spoken,
+            Timestamp(2),
+            at(Weekday::Monday, 23),
+        );
+        assert!(out.is_empty());
     }
 
     #[test]
