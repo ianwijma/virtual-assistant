@@ -349,3 +349,50 @@ Each is also in [the open questions list](open-questions.md).
 
 - Reading: threads may merge their own pull requests later, when the
   owner says so. Until then the owner reviews and merges each one.
+- Reading: the admin pages are wired to the real server inside each page
+  package, since none is merged yet. "Admin panel on the real server"
+  only makes the real server the panel's default, so it waits for no
+  Admin backend.
+- Reading: "the four cards" in the backend-first decision is A2UI
+  renderer and bundled layouts, whose catalog components are the four
+  cards. It now waits for Timer and list messages.
+- Reading: the three front-end packages already merged on the mock
+  (notification cards and settings view; shared screens: overview and
+  timeline; assistant, call and chat) are not reopened. Their check on
+  the real server is part of the "Done when" of Shared screens in the
+  desktop app.
+- Reading: Admin backend also carries the feedback reports' messages
+  (list, preview, send). Admin pages: features needs them, and Feedback
+  added none.
+- Reading: the sync of timers to clients moves from Timers follow-up to
+  Timer and list messages. Also in [timers](design/technical/server/timers.md).
+- Reading: Launcher keeps its `Needs`. Its actions run on the device and
+  need no backend part. Clipboard builds its own server part, and its
+  launcher check now runs with a test server.
+- The running server does not hook up the notifications service: it
+  builds no `NotificationService` and sends no `notifications.delivered`,
+  `changed` or `removed` (`apps/server/src/notifications/mod.rs`). No
+  package owns that wiring, and Shared screens in the desktop app needs
+  it. Who builds it?
+  Suggested answer: a small backend package "Notifications wired in the
+  server", owning `apps/server/src/bootstrap` (the notifications wiring
+  only) and the connection's notifications dispatch, needing
+  Notifications and routing and Settings and audit log. Done when: a
+  notification sent with the module's tool reaches a test client as
+  `notifications.delivered`, and an action on it comes back. Also in
+  [notifications and routing](design/technical/server/notifications-and-routing.md).
+- The features page also shows wallpapers, the backup overview, email
+  and clipboard, whose backends are milestone 3 packages. Under backend
+  first, how do those pages land?
+  Suggested answer: Admin pages: features finishes with the routing,
+  feedback, timers and lists pages on the real server. A follow-up
+  package "Admin pages: features of milestone 3", owning the same folder
+  after Features is merged, adds the wallpaper, backup, email and
+  clipboard pages once Wallpapers, Updates and backups, New-email
+  notifications and Clipboard are merged. Also in
+  [web-admin](design/technical/clients/web-admin.md).
+- What may the admin panel do with the vault through Admin backend?
+  Suggested answer: list the names of the stored secrets and when each
+  was set, set or replace a secret, and remove one. A secret is never
+  sent back to the panel. Also in [vault](design/technical/server/vault.md)
+  and [web-admin](design/technical/clients/web-admin.md).

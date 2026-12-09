@@ -87,3 +87,6 @@ Status: draft. Only the outline is decided.
   a running timer shows under being worked on in Notifications, and a
   timer changed while the server is out of reach syncs after reconnecting
   with no second ring.
+- Reading: the sync of timers to clients moves from the follow-up timers
+  package to "Timer and list messages", which adds the timer and list
+  protocol messages before the lists and timers screens (decision 1196).

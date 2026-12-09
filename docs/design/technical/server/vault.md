@@ -49,6 +49,11 @@ without sealed data.
 
 ## Open questions
 
+- What may the admin panel do with the vault through Admin backend?
+  Suggested answer: list the names of the stored secrets and when each
+  was set, set or replace a secret, and remove one. A secret is never
+  sent back to the panel.
+
 - Sealed data and a password manager, after the first release: data
   only a person's own devices can read, with a recovery sheet and a
   recovery copy. The earlier answers on this are decisions 122 to 139.

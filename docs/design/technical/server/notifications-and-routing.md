@@ -250,6 +250,18 @@ row, and never changes the `notifications` table.
 
 ## Open questions
 
+- The running server does not hook up the notifications service: it
+  builds no `NotificationService` and sends no `notifications.delivered`,
+  `changed` or `removed` (`apps/server/src/notifications/mod.rs`). No
+  work package owns that wiring, and Shared screens in the desktop app
+  needs it. Who builds it?
+  Suggested answer: a small backend package "Notifications wired in the
+  server", owning `apps/server/src/bootstrap` (the notifications wiring
+  only) and the connection's notifications dispatch, needing
+  Notifications and routing and Settings and audit log. Done when: a
+  notification sent with the module's tool reaches a test client as
+  `notifications.delivered`, and an action on it comes back.
+
 - Reading: "an alarm or a timer always rings" also means that quiet hours
   do not hold it back, neither a person's nor a device's. A reminder
   waits for quiet hours like any other notification.
