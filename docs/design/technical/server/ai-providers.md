@@ -133,7 +133,7 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
   own chat interface, in `crates/ai/src/ollama`, which sets the window
   size and how long the model stays loaded. `genai` stays for
   OpenRouter.
-- Which small model does the development machine use for the Ollama
-  check? The documents name none.
-  Suggested answer: `qwen3:1.7b`, under Apache 2.0. It made the tool
-  call of the check; `qwen2.5:1.5b` did not.
+  Feedback from the owner: first compare three options for both
+  OpenRouter and Ollama: build our own, keep `genai` as it is, or copy
+  the source of `genai` into this repository and fix it there, with
+  upstream ignored from then on.
