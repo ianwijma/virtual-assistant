@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use heem_protocol::ids::{DeviceId, Timestamp};
+use heem_protocol::ids::{DeviceId, PersonId, Timestamp};
 use heem_protocol::notifications::NotificationId;
 
 use crate::notifications::schedule::LocalCalendar;
@@ -31,6 +31,14 @@ impl std::fmt::Display for TimerError {
 }
 
 impl std::error::Error for TimerError {}
+
+/// Whether `person` may see and cancel the timer.
+fn can_see(timer: &Timer, person: Option<&PersonId>) -> bool {
+    match (timer.kind, &timer.set_by) {
+        (TimerKind::Reminder, Some(owner)) => person == Some(owner),
+        _ => true,
+    }
+}
 
 /// Makes a fresh id.
 type IdSource = Box<dyn FnMut() -> String + Send>;
@@ -89,7 +97,7 @@ impl TimerBook {
                 }
             }
         }
-        let next_due_at = first_due(&new, now, cal);
+        let next_due_at = first_due(&new, now, cal)?;
         let ring_on = match new.kind {
             TimerKind::Reminder => None,
             _ => Some(new.ring_on.unwrap_or_else(|| actor.device.clone())),
@@ -116,9 +124,16 @@ impl TimerBook {
         Ok(timer)
     }
 
-    /// Every timer, soonest first.
-    pub fn list(&self) -> Vec<Timer> {
-        let mut timers = self.timers.clone();
+    /// Every timer that is running or ringing and that `person` may see,
+    /// soonest first. Timers and alarms are the household's. A reminder is
+    /// private to the person who set it, unless nobody was recognised.
+    pub fn list(&self, person: Option<&PersonId>) -> Vec<Timer> {
+        let mut timers: Vec<Timer> = self
+            .timers
+            .iter()
+            .filter(|timer| timer.state != TimerState::Done && can_see(timer, person))
+            .cloned()
+            .collect();
         timers.sort_by(|a, b| {
             // None (not due again) sorts last.
             let key = |t: &Timer| (t.next_due_at.is_none(), t.next_due_at, t.id.clone());
@@ -128,9 +143,10 @@ impl TimerBook {
     }
 
     /// Remove a timer and its rings.
-    pub fn cancel(&mut self, id: &TimerId) -> Result<(), TimerError> {
+    pub fn cancel(&mut self, id: &TimerId, person: Option<&PersonId>) -> Result<(), TimerError> {
         let before = self.timers.len();
-        self.timers.retain(|timer| &timer.id != id);
+        self.timers
+            .retain(|timer| !(&timer.id == id && can_see(timer, person)));
         if self.timers.len() == before {
             return Err(TimerError::NotFound);
         }
@@ -186,11 +202,18 @@ impl TimerBook {
 
     /// A ring notification was acknowledged. Stops the timer or alarm it
     /// belongs to and returns its id.
-    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<TimerId> {
+    /// Only the device the ring was sent to can stop it.
+    pub fn acknowledged(
+        &mut self,
+        notification: &NotificationId,
+        device: &DeviceId,
+    ) -> Option<TimerId> {
         let timer_id = self
             .rings
             .iter()
-            .find(|ring| &ring.notification_id == notification)?
+            .find(|ring| {
+                &ring.notification_id == notification && ring.device.as_ref() == Some(device)
+            })?
             .timer_id
             .clone();
         let timer = self.timers.iter_mut().find(|timer| timer.id == timer_id)?;
@@ -267,9 +290,10 @@ mod tests {
         book.rang(&timer.id, vec![ring], Timestamp(60_000), &cal);
         assert!(book.due(Timestamp(120_000)).is_empty());
         assert_eq!(
-            book.acknowledged(&NotificationId("n1".into())),
+            book.acknowledged(&NotificationId("n1".into()), &DeviceId("kitchen".into())),
             Some(timer.id)
         );
-        assert_eq!(book.list()[0].state, TimerState::Done);
+        assert_eq!(book.timers[0].state, TimerState::Done);
+        assert!(book.list(None).is_empty());
     }
 }

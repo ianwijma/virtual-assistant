@@ -4,6 +4,7 @@ use heem_protocol::ids::Timestamp;
 
 use crate::notifications::schedule::{LocalCalendar, Weekday};
 
+use super::book::TimerError;
 use super::model::{NewTimer, TimerKind};
 
 const DAY_MS: i64 = 86_400_000;
@@ -20,16 +21,24 @@ fn next_occurrence(after: Timestamp, minute_of_day: u16, cal: &dyn LocalCalendar
 }
 
 /// When a new timer is first due.
-pub fn first_due(new: &NewTimer, now: Timestamp, cal: &dyn LocalCalendar) -> Timestamp {
+pub fn first_due(
+    new: &NewTimer,
+    now: Timestamp,
+    cal: &dyn LocalCalendar,
+) -> Result<Timestamp, TimerError> {
     match new.kind {
-        TimerKind::Timer => Timestamp(now.0 + new.duration_ms.unwrap_or(0) as i64),
+        TimerKind::Timer => i64::try_from(new.duration_ms.unwrap_or(0))
+            .ok()
+            .and_then(|ms| now.0.checked_add(ms))
+            .map(Timestamp)
+            .ok_or_else(|| TimerError::Invalid("that duration is too long".into())),
         TimerKind::Alarm | TimerKind::Reminder => {
             let minute = new.minute_of_day.unwrap_or(0);
-            if new.repeat_days.is_empty() {
+            Ok(if new.repeat_days.is_empty() {
                 next_occurrence(now, minute, cal)
             } else {
                 next_repeat(minute, &new.repeat_days, now, cal)
-            }
+            })
         }
     }
 }

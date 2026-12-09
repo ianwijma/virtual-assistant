@@ -245,8 +245,32 @@ fn acknowledging_the_ring_stops_the_timer() {
     assert!(s.notifications.handle(&ann_on_kitchen, &envelope));
     s.timers.handle(&ann_on_kitchen, &envelope);
 
-    let listed = block_on(s.timers.list(&ann_on_kitchen)).unwrap();
-    assert_eq!(listed[0].state, TimerState::Done);
+    // Done timers are left out of the list.
+    assert!(block_on(s.timers.list(&ann_on_kitchen)).unwrap().is_empty());
+}
+
+#[test]
+fn a_reminder_is_private_to_the_person_who_set_it() {
+    let s = setup();
+    let ann_on_kitchen = actor("kitchen", true);
+    let guest = actor("kitchen", false);
+    let tools = heem_modules::timers::tools(s.timers.clone());
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec().name == "timers.set_reminder")
+        .unwrap();
+    let ctx = ToolContext {
+        actor: ann_on_kitchen.clone(),
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    };
+    let set = block_on(tool.call(&ctx, json!({ "time": "07:30", "text": "pills" }))).unwrap();
+    let id = heem_core::timers::TimerId(set["id"].as_str().unwrap().to_owned());
+
+    assert!(block_on(s.timers.list(&guest)).unwrap().is_empty());
+    assert!(block_on(s.timers.cancel(&guest, &id)).is_err());
+    assert_eq!(block_on(s.timers.list(&ann_on_kitchen)).unwrap().len(), 1);
+    assert!(block_on(s.timers.cancel(&ann_on_kitchen, &id)).is_ok());
 }
 
 #[test]

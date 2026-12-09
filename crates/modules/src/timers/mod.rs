@@ -108,10 +108,13 @@ impl Tool for SetTool {
                             "the argument `duration_seconds` is missing or not a positive whole number",
                         )
                     })?;
+                let duration_ms = seconds.checked_mul(1000).ok_or_else(|| {
+                    PortError::other("the argument `duration_seconds` is too large")
+                })?;
                 NewTimer {
                     kind: TimerKind::Timer,
                     label: text(&args, "label"),
-                    duration_ms: Some(seconds.saturating_mul(1000)),
+                    duration_ms: Some(duration_ms),
                     minute_of_day: None,
                     repeat_days: Vec::new(),
                     ring_on: device(&args),
@@ -263,6 +266,7 @@ fn describe(timer: &Timer) -> Value {
         "label": timer.label,
         "due_at": timer.next_due_at.map(|at| at.0),
         "ring_on": timer.ring_on.as_ref().map(|device| device.0.clone()),
+        "state": timer.state.as_str(),
     })
 }
 
@@ -332,6 +336,7 @@ mod tests {
         .unwrap();
         assert_eq!(result["kind"], "alarm");
         assert_eq!(result["due_at"], 1000);
+        assert_eq!(result["state"], "running");
         let requests = recording.requests.lock().unwrap();
         assert_eq!(requests[0].minute_of_day, Some(450));
         assert_eq!(
@@ -342,6 +347,8 @@ mod tests {
 
         let error = block_on(find("timers.set_timer").call(&ctx, json!({}))).unwrap_err();
         assert!(error.to_string().contains("duration_seconds"));
+        let too_large = json!({ "duration_seconds": u64::MAX });
+        assert!(block_on(find("timers.set_timer").call(&ctx, too_large)).is_err());
         assert_eq!(recording.requests.lock().unwrap().len(), 1);
     }
 }

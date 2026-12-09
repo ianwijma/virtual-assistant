@@ -1,5 +1,6 @@
 //! The timer service: the book, joined to the clock, the directory and the notifications.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use heem_core::notifications::{
@@ -30,6 +31,7 @@ pub struct TimerService {
     directory: Arc<dyn Directory>,
     calendar: Arc<dyn LocalCalendar>,
     notifications: Arc<dyn NotificationSender>,
+    ticking: AtomicBool,
 }
 
 impl TimerService {
@@ -52,6 +54,7 @@ impl TimerService {
             directory,
             calendar,
             notifications,
+            ticking: AtomicBool::new(false),
         })
     }
 
@@ -75,7 +78,7 @@ impl TimerService {
 
     /// Watch a message from a device. An acknowledged ring stops its timer.
     /// Never consumes the message.
-    pub fn handle(&self, _actor: &Actor, envelope: &Envelope) {
+    pub fn handle(&self, actor: &Actor, envelope: &Envelope) {
         let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
             return;
         };
@@ -83,13 +86,25 @@ impl TimerService {
             return;
         }
         let mut book = self.book.lock().unwrap();
-        if book.acknowledged(&acted.notification_id).is_some() {
+        if book
+            .acknowledged(&acted.notification_id, &actor.device)
+            .is_some()
+        {
             self.save(&book);
         }
     }
 
     /// Let time pass: ring what is due. The server calls this about once a second.
     pub async fn tick(&self) {
+        // A tick that overlaps another would ring the same timers twice.
+        if self
+            .ticking
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+        let _guard = TickGuard(&self.ticking);
         let now = self.clock.now();
         let plans: Vec<(Timer, RingPlan)> = {
             let book = self.book.lock().unwrap();
@@ -134,10 +149,23 @@ impl TimerService {
                     Err(error) => tracing::error!("cannot ring timer {}: {error}", timer.id.0),
                 }
             }
+            if rings.is_empty() {
+                // Nothing was sent: it stays due and the next tick tries again.
+                continue;
+            }
             let mut book = self.book.lock().unwrap();
             book.rang(&timer.id, rings, now, self.calendar.as_ref());
             self.save(&book);
         }
+    }
+}
+
+/// Clears the ticking flag when a tick ends, however it ends.
+struct TickGuard<'a>(&'a AtomicBool);
+
+impl Drop for TickGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
     }
 }
 
@@ -186,13 +214,13 @@ impl Timers for TimerService {
         Ok(timer)
     }
 
-    async fn list(&self, _actor: &Actor) -> Result<Vec<Timer>, PortError> {
-        Ok(self.book.lock().unwrap().list())
+    async fn list(&self, actor: &Actor) -> Result<Vec<Timer>, PortError> {
+        Ok(self.book.lock().unwrap().list(actor.person.as_ref()))
     }
 
-    async fn cancel(&self, _actor: &Actor, id: &TimerId) -> Result<(), PortError> {
+    async fn cancel(&self, actor: &Actor, id: &TimerId) -> Result<(), PortError> {
         let mut book = self.book.lock().unwrap();
-        book.cancel(id).map_err(port_error)?;
+        book.cancel(id, actor.person.as_ref()).map_err(port_error)?;
         self.save(&book);
         Ok(())
     }
