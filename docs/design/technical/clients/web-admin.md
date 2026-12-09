@@ -81,10 +81,10 @@ state of the screen, and every visit loads from the server.
   new device; that comes only from the client apps. A member may turn on
   any module for their own assistant. The backup overview is hidden from
   a member. The settings search finds only the settings that the member
-  can reach. Reading, to confirm: the role is stored with the person and
-  comes with the session: the server tells the panel the signed-in
-  person's role when the session starts (in the session welcome), and the
-  panel does not guess it from a refused request. The purpose is that a
+  can reach. The role comes from the server when the session starts. The
+  panel may know the role and shapes what it shows from it, while the
+  server stays the judge: an action that a person may not do is refused
+  by the server and shown as an error. The purpose is that a
   member can set up their own things when needed, for example create
   their own assistant, also a second one. The client apps have no such
   pages, because their settings are for the device only and a person's
@@ -283,21 +283,13 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- Reading: the role is stored with the person and comes with the
-  session: the server tells the panel the signed-in person's role when
-  the session starts (in the session welcome), and the panel does not
-  guess it from a refused request. (From the owner's answer on how the
-  panel learns the role: "The first person's role should be in a session
-  or somewhere stored, or known like a admin should have the admin role.
-  That's how we know which role a user has.")
 - Where do the member's fake fixtures live? a) In
   `pages/member/fakeMember.ts`, plugged into `setup/fakeServer.ts` by the
   wiring pull request. b) In `setup/fakeServer.ts`, by the owner of that
   package.
-  Owner's feedback: why is a separate member fixture needed; is the data
-  for these pages not already there through the packages this one needs,
-  or is the Needs line wrong? Note: with the leaving-out now on the
-  server only, the fake server would have to answer as a member.
+  Owner's feedback: stop building this feature for now. The back end must
+  be in place first, before the front end; the owner does not want mock
+  data everywhere. The plan is to be revisited.
 - Where does a member land after sign-in? (needs preview) a) Their own
   person page. b) Their Assistants list. c) Their Devices list.
   Suggested answer: a). An admin lands on People; the member's equivalent
@@ -334,3 +326,9 @@ Admin pages: a member's own things.
   data.
 - Wallpaper galleries for a member (needs preview): a) hidden, b)
   read-only, or c) read-only, and the member may add pictures?
+- Reading: the package "Admin pages: a member's own things" is paused
+  until the server side for a member (the role with the session, and the
+  server leaving out what a member may not see) is built, and the
+  implementation plan is revisited for building the back end before the
+  front end instead of against mock data. Whether this holds for other
+  admin pages packages too is not said.

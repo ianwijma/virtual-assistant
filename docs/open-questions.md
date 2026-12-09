@@ -231,14 +231,12 @@ the owner.
 
 Admin pages: a member's own things (a reading, then suggested answers):
 
-27. Reading: the role is stored with the person and comes with the
-    session: the server tells the panel the signed-in person's role when
-    the session starts (in the session welcome), and the panel does not
-    guess it from a refused request. This is how the owner's dictated
-    answer on how the panel learns the role was understood: "The first
-    person's role should be in a session or somewhere stored, or known
-    like a admin should have the admin role. That's how we know which
-    role a user has." [admin panel]
+27. Reading: the package "Admin pages: a member's own things" is paused
+    until the server side for a member (the role with the session, and
+    the server leaving out what a member may not see) is built, and the
+    implementation plan is revisited for building the back end before the
+    front end instead of against mock data. Whether this holds for other
+    admin pages packages too is not said. [admin panel]
 
 28. Where does a member land after sign-in? (needs preview) a) Their own
     person page (profile). b) Their Assistants list. c) Their Devices
@@ -307,10 +305,9 @@ None at the moment.
    `pages/member/fakeMember.ts`, plugged into `setup/fakeServer.ts` by
    the wiring pull request. b) In `setup/fakeServer.ts`, by the owner of
    that package.
-   Owner's feedback: why is a separate member fixture needed; is the data
-   for these pages not already there through the packages this one needs,
-   or is the Needs line wrong? Note: with the leaving-out now on the
-   server only, the fake server would have to answer as a member.
+   Owner's feedback: stop building this feature for now. The back end must
+   be in place first, before the front end; the owner does not want mock
+   data everywhere. The plan is to be revisited.
    [admin panel]
 38. The People destination for a member (needs preview): a) hidden; the
    member reaches their own page from a "Profile" entry or the side bar

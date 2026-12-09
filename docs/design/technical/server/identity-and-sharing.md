@@ -263,7 +263,10 @@ The first rules of the permission check:
   to a member and only an admin restores them. A member may turn on any
   module for their own assistant. A member gets no code for a new device
   in the admin panel; that comes only from the client apps. The server
-  sends a member only what they may see.
+  sends a member only what they may see. The role comes from the server
+  when the session starts; a client may know it and shape what it shows
+  from it, while the server stays the judge and refuses an action a
+  person may not do, which the client shows as an error.
 - **A guest,** who is no known person, may read and change the
   household's things that a member may, and nothing of a person's.
 - **The area of a change comes from its kind.** The key of a record
