@@ -235,17 +235,11 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-28. Which message tells a device the wake phrases of its assistants, and
-    in what shape? `assistants.assigned` carries only
-    `{ assistant, name }` today (decision 1080), and no document gives
-    the phrases a message.
-    Suggested answer: `assistants.assigned` gains a `wake_phrases` field
-    on each assigned assistant: a list of phrases, each with its
-    spellings as a list of text. The protocol change and the server
-    wiring that fills it from the assistant record go in a small pull
-    request of their own, merged before "Assistant voice and character",
-    which then adds the fake-device test.
-    (from 1. Now) [wake word], [protocol], [packages]
+28. Reading: the line in the server's connection code that fills
+    `wake_phrases` of `assistants.assigned` from the assistant record is
+    part of the "Assistant voice and character" pull request, not the
+    contract one, because it needs that package's store. The contract
+    pull request sends an empty list. [wake word]
 
 ## 1. Now
 

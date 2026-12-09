@@ -9,8 +9,11 @@ Status: draft. There is no wake word model for now: the wake word is looked for 
 
 - **The wake words belong to the assistant.** Each assistant has a list
   of them, such as "Hey Jeff", and the list comes with the assistant to
-  every device. The household chooses the words and types them in;
-  any word can be used. They are stored with the assistant in the
+  every device. The server sends them in `assistants.assigned`, as
+  `wake_phrases` on each assistant: each phrase with its spellings, the
+  phrase as typed first, then its other spellings. See
+  [protocol](../server/protocol.md). The household chooses the words
+  and types them in; any word can be used. They are stored with the assistant in the
   database, with its voice and its character.
 - **The list can hold other spellings of the same word,** for when an
   accent makes the usual one fail.
@@ -151,13 +154,8 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
-- Which message tells a device the wake phrases of its assistants, and
-  in what shape? `assistants.assigned` carries only
-  `{ assistant, name }` today (decision 1080), and no document gives the
-  phrases a message.
-  Suggested answer: `assistants.assigned` gains a `wake_phrases` field
-  on each assigned assistant: a list of phrases, each with its spellings
-  as a list of text. The protocol change and the server wiring that
-  fills it from the assistant record go in a small pull request of their
-  own, merged before "Assistant voice and character", which then adds
-  the fake-device test.
+- Reading: the line in the server's connection code that fills
+  `wake_phrases` of `assistants.assigned` from the assistant record is
+  part of the "Assistant voice and character" pull request, not the
+  contract one, because it needs that package's store. The contract pull
+  request sends an empty list.

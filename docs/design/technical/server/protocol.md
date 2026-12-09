@@ -327,13 +327,3 @@ components that its version knows.
   while a device is not told that a tool is called (decision 883). Which
   holds: is the line dropped, or does the server tell a device which
   tools ran, for a person who has the advanced mode on?
-- Which message tells a device the wake phrases of its assistants, and
-  in what shape? `assistants.assigned` carries only
-  `{ assistant, name }` today (decision 1080), and no document gives the
-  phrases a message.
-  Suggested answer: `assistants.assigned` gains a `wake_phrases` field
-  on each assigned assistant: a list of phrases, each with its spellings
-  as a list of text. The protocol change and the server wiring that
-  fills it from the assistant record go in a small pull request of their
-  own, merged before "Assistant voice and character", which then adds
-  the fake-device test.
