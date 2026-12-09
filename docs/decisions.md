@@ -1378,4 +1378,3 @@ points through the question input.
 | 1267 | `layouts.held` is also answered for a device that is connected but not signed in yet. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
 | 1268 | The table and column names of `screen_layouts` are approved as they are. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
 | 1269 | The server build publishes the layouts. Layouts ship in the server build, and at start the server stores each built-in layout that is newer than the row in `screen_layouts`. Decided on 10 December 2026 | [A2UI](design/technical/a2ui.md) |
->>>>>>> ff5bcab (Layouts: the device sends its A2UI catalog in layouts.held, no live push, nothing kept per device, the server build publishes)
