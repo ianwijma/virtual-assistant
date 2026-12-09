@@ -150,6 +150,7 @@ impl FakeCore {
                     assistants: vec![AssignedAssistant {
                         assistant: AssistantId("assistant-1".to_owned()),
                         name: "Heem".to_owned(),
+                        wake_phrases: Vec::new(),
                     }],
                 },
             );

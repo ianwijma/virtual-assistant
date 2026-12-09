@@ -556,6 +556,7 @@ impl Session {
             .map(|assistant| AssignedAssistant {
                 assistant: assistant.id,
                 name: assistant.name,
+                wake_phrases: Vec::new(),
             })
             .collect();
         self.send(&AssistantsAssigned { assistants });

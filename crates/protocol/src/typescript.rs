@@ -119,6 +119,7 @@ pub fn protocol_ts() -> String {
     o.message::<devices::WithdrawDeviceInvite>();
     // Assistants.
     o.plain::<assistants::AssignedAssistant>();
+    o.plain::<assistants::AssignedWakePhrase>();
     o.message::<assistants::AssistantsAssigned>();
     // Permission.
     o.message::<permission::PermissionDenied>();
