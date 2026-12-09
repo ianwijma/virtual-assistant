@@ -212,8 +212,9 @@ A shortcut also mutes the microphone for the assistant.
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
 - How long before a conversation closes does the character start winding
-  down? The design says "shortly before". For now the server takes the
-  time as a setting with no default.
+  down? The design says "shortly before". For now the summoner takes the
+  time as a setting with no default, and the server wiring passes 5
+  seconds.
 - How long are the rows of the summoning log kept, and is speech without
   a wake word on an idle device stored at all? Every event is now one
   row, and nothing is deleted.

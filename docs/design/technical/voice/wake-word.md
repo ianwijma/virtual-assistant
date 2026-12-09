@@ -164,3 +164,7 @@ The keyword detector planned for later does not use this training.
   reported to the false wake log. When is it added?
   Suggested answer: when the summoning design gets its cancel event; the
   false wake log already takes the "cancelled" cause.
+- Which wake word sensitivity does the household start with, before an
+  admin sets one? The settings table gives no default. For now the
+  server wiring uses 0.8 as the lowest match score that wakes, the value
+  the tests use.
