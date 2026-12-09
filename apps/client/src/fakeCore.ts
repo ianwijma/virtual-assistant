@@ -154,7 +154,9 @@ export function createFakeCoreTransport(steps: Step[]): Transport {
           send("signin.granted", credential, sent.id);
           // The real server names the device's assistants right after the grant.
           send("assistants.assigned", {
-            assistants: [{ assistant: "assistant-1", name: "Heem" }],
+            assistants: [
+              { assistant: "assistant-1", name: "Heem", wake_phrases: [] },
+            ],
           });
         }
         break;

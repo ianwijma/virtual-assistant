@@ -114,8 +114,10 @@ with four fields:
   `session.capabilities`. The record is described under
   [the list of capabilities](#the-capability-record-on-the-wire).
 - `assistants.assigned` tells a device which assistants it has. It
-  carries a list of `{ assistant, name }`, with no character field for
-  now. The server sends it after `signin.granted`, after a household
+  carries a list of `{ assistant, name, wake_phrases }`, with no
+  character field for now. `wake_phrases` lists the phrases that wake
+  the assistant, in order, each as `{ spellings }`: the phrase as the
+  household typed it first, then its other spellings. The server sends it after `signin.granted`, after a household
   device is approved, and after `session.welcome` for a hello with a valid
   credential.
 
