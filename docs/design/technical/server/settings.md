@@ -114,8 +114,7 @@ exist so far:
   so a device setting never has to be taken into account.
 - **A guest, or a speaker who is not recognised, gets the household's
   value.** The server's own check that a conversation has stopped uses the
-  value of the conversation's person. This is a reading of the owner's
-  answer, to be confirmed.
+  value of the conversation's person.
 - **The key and its order live in the shared core** (`heem-core`), next to
   the other settings with a special order, so that clients that work from
   their saved copy agree with the server.
@@ -244,6 +243,3 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
-- Reading: with the setting per person, a guest or a speaker who is not
-  recognised gets the household's value, and the server's own check that a
-  conversation has stopped uses the value of the conversation's person.
