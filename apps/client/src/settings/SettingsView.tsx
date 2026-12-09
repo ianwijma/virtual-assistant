@@ -138,7 +138,7 @@ export function SettingsView({
   if (settings.loading) return null;
 
   return (
-    <div className="relative flex h-full min-h-[0] w-full">
+    <div className="relative flex h-dvh min-h-[0] w-full">
       {/* First column: the groups, with the search. */}
       <nav
         aria-label="Settings groups"
