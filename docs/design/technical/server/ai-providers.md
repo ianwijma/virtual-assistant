@@ -28,7 +28,9 @@ the `AiProvider` interface. The agent runtime is the server's own
 clients, not by `genai`: `genai` cannot set Ollama's window size or keep
 the model loaded per request. The Ollama client speaks Ollama's own chat
 interface and lives in `crates/ai/src/ollama`. OpenRouter runs through
-`genai` until its own client is built. Claude Code and Codex run behind
+`genai` until its own client is built. That client is built by the package
+"OpenRouter without genai", which also removes `genai` from the workspace
+(decision 1190). Claude Code and Codex run behind
 their own interface, beside `AiProvider`, see
 [harness backends](../harness/backends.md).
 
@@ -126,8 +128,4 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-- Which package builds our own OpenRouter client, now that `genai` is
-  replaced for both providers (decision 1189)?
-  Suggested answer: a new small building package, "OpenRouter without
-  genai", that owns `crates/ai/src/openrouter`, needs "Ollama
-  provider", and removes `genai` from the workspace when it is done.
+None at the moment.

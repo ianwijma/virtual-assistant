@@ -875,6 +875,21 @@ Done when: The tool call of S3's check runs through Ollama on the development ma
 
 Design: [ai-providers](design/technical/server/ai-providers.md), [development-machine](development-machine.md).
 
+### OpenRouter without genai
+
+A building thread.
+
+- Our own client for OpenRouter behind the same `AiProvider` interface, in the form the "OpenRouter" row of the backends table asks: usage asked for, a model's thinking sent back as it came, prompt-keeping markers for the models that take them, and the serving company steered.
+- `genai` removed from the workspace: its line and its `preserve_order` comment in the root `Cargo.toml`, and any licence note in `deny.toml` or `scripts/check-licences.ts` that only it needed.
+
+Owns: `crates/ai/src/openrouter`.
+
+Needs: Ollama provider.
+
+Done when: The tool call of S3's check runs through our own OpenRouter client, and `genai` is no longer in `Cargo.lock`.
+
+Design: [ai-providers](design/technical/server/ai-providers.md), [backends](design/technical/harness/backends.md).
+
 ### Android shell
 
 A building thread.

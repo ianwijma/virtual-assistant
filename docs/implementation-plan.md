@@ -186,7 +186,8 @@ merged.
   with the bundled list and timer layouts, and the shared screens in
   three threads: overview and timeline; assistant, call and chat; lists
   and timers.
-- **Providers:** Ollama, beside the OpenRouter of stage 3.
+- **Providers:** Ollama, beside the OpenRouter of stage 3, and our own
+  OpenRouter client in place of `genai` (decision 1190).
 - **Android:** the app shell from the same Tauri project, with an APK
   from CI; the Kotlin voice service, notifications.
 - **Admin panel:** its pages in four threads: people and devices;
