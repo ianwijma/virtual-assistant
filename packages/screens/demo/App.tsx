@@ -76,6 +76,13 @@ export function App() {
   const conversation = useConversation(bridge, "juno");
   const call = useCall();
   const [assistantChat, setAssistantChat] = useState(false);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  // Picking an area from the stage folds the call: it keeps running.
+  const [callFolded, setCallFolded] = useState(false);
+  const startCall = () => {
+    setCallFolded(false);
+    call.startCall();
+  };
   useEffect(() => {
     bridge.play();
     return () => bridge.close();
@@ -108,7 +115,10 @@ export function App() {
         face,
         name: assistantName,
         state: callState,
-        onUnfold: () => setOpenKey("assistant"),
+        onUnfold: () => {
+          setCallFolded(false);
+          setOpenKey("assistant");
+        },
         onMute: call.toggleMute,
         onEnd: call.endCall,
       }
@@ -129,7 +139,10 @@ export function App() {
           })),
         },
       ]}
-      onSelect={setOpenKey}
+      onSelect={(key) => {
+        setCallFolded(key !== "assistant");
+        setOpenKey(key);
+      }}
     />
   );
   const callProps = {
@@ -141,8 +154,10 @@ export function App() {
     muted: call.muted,
     onMute: call.toggleMute,
     onEnd: call.endCall,
+    captionsOn,
+    onToggleCaptions: () => setCaptionsOn((on) => !on),
   } as const;
-  const stageOn = call.callOn && widthClass !== "narrow";
+  const stageOn = call.callOn && !callFolded && widthClass !== "narrow";
 
   return (
     <div
@@ -187,7 +202,7 @@ export function App() {
                 now={now}
               />
             ) : openKey === "assistant" ? (
-              call.callOn ? (
+              call.callOn && widthClass === "narrow" ? (
                 <CallScreen {...callProps} onChat={() => setOpenKey("chat")} />
               ) : (
                 <AssistantScreen
@@ -197,7 +212,7 @@ export function App() {
                   avatar={<Avatar size={32}>I</Avatar>}
                   figure={figure}
                   widthClass={widthClass}
-                  onStartCall={call.startCall}
+                  onStartCall={startCall}
                   chatShown={assistantChat}
                   onToggleChat={() => setAssistantChat((shown) => !shown)}
                   entries={conversation.entries}
@@ -215,7 +230,7 @@ export function App() {
                 openConversationId="c4"
                 onSend={conversation.sendTyped}
                 onCall={() => {
-                  call.startCall();
+                  startCall();
                   setOpenKey("assistant");
                 }}
                 foldedCall={foldedCall}
