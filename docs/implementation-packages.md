@@ -933,6 +933,7 @@ A building thread.
 - The log of summoning decisions, with the reason for each.
 - The log of admin access to other people's data.
 - The audit log of settings changes, with undo.
+- This package adds the protocol messages for reading the audit log and asking for an undo, in a small protocol pull request of its own. The Settings and audit log package does not add them.
 - It reads the request timelines from the database (Request timelines kept), the summoning log from `summoning_decisions` and the audit log from Settings. The admin access log is a database table (suggested: `admin_access_entries`) written by the server part of this package.
 
 Owns: `apps/web-admin/src/pages/logs`, `apps/server/src/access_log`.
