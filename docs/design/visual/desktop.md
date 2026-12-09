@@ -79,6 +79,24 @@ Status: agreed.
   [the second desktop settings board](examples/desktop-settings-board-2.html),
   and the designs before it are on
   [the first](examples/desktop-settings-board.html).
+- **The settings groups are Look, General, Voice, Account and Sound.**
+  Look holds light and dark, density, glass level, see-through launcher,
+  reduce motion and the chat text size; Sound holds the sounds of a
+  conversation and other sounds; General, Voice and Account are as on the
+  board.
+- **A change the server denies leaves the unsaved changes.** The person
+  may not change that setting, such as a setting of the household for
+  someone who is not an admin. Its control goes back to the value before,
+  and a banner above the settings says "<name of the setting> was not
+  changed. You may not change this setting." with Dismiss. The other
+  changes of the save are saved.
+- **A notification shows the icon of its kind,** on its card and in its
+  row in Notifications: a bell for a notification, a calendar for a
+  reminder, a shield with a tick for an approval, a speech bubble with a
+  question mark for a question, a timer for a timer, a warning sign for a
+  refused change and a sound wave for a voice match report. The icons are
+  from the Phosphor set in the assets. The character is never an icon
+  (decision 817).
 - **It appears with a very short animation.** See [motion](motion.md).
 - **It uses the compact density.** See
   [shape and spacing](shape-and-spacing.md).

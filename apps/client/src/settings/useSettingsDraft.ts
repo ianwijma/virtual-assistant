@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  applyOutcome,
+  buildChanges,
+  changeCount,
+  changeSetting,
+  discardDraft,
+  dismissNotSaved,
+  draftAfterSave,
+  mergeNotSaved,
+  type NotSaved,
+  type SettingsDraft,
+} from "./draft";
+import type { SavedSetting, SettingsStore, SettingValue } from "./store";
+
+/** The saved settings, the unsaved draft over them, and save and discard. */
+export function useSettingsDraft(
+  store: SettingsStore,
+  /** A draft to start with, for a preview. */
+  initialDraft: SettingsDraft = {},
+) {
+  const [saved, setSaved] = useState<SavedSetting[]>([]);
+  const [draft, setDraft] = useState<SettingsDraft>(initialDraft);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [notSaved, setNotSaved] = useState<NotSaved[]>([]);
+  const [saveError, setSaveError] = useState(false);
+  const saveRunning = useRef(false);
+
+  useEffect(() => {
+    let current = true;
+    store
+      .load()
+      .then((loaded) => {
+        if (!current) return;
+        setSaved(loaded);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (current) setLoadError(true);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [store]);
+
+  const change = useCallback(
+    (settingKey: string, value: SettingValue) =>
+      setDraft((before) => changeSetting(before, settingKey, value, saved)),
+    [saved],
+  );
+
+  const discard = useCallback(() => {
+    setDraft(discardDraft());
+    setNotSaved([]);
+  }, []);
+
+  /** Resolves true when the save went through, false when it failed or was skipped. */
+  const save = useCallback(async (): Promise<boolean> => {
+    if (saveRunning.current) return false;
+    saveRunning.current = true;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      const sent = buildChanges(saved, draft);
+      const outcome = await store.save(sent);
+      const next = applyOutcome(saved, sent, outcome);
+      setSaved(next.saved);
+      // A change made while the save was in flight stays in the draft.
+      setDraft((latest) => draftAfterSave(sent, latest));
+      setNotSaved((before) => mergeNotSaved(before, next.notSaved));
+      return true;
+    } catch {
+      // The draft stays as it was.
+      setSaveError(true);
+      return false;
+    } finally {
+      saveRunning.current = false;
+      setSaving(false);
+    }
+  }, [store, saved, draft]);
+
+  /** Dismisses the refusal or denial of one setting, and no other. */
+  const dismissOne = useCallback(
+    (settingKey: string) =>
+      setNotSaved((before) => dismissNotSaved(before, settingKey)),
+    [],
+  );
+
+  return {
+    saved,
+    draft,
+    loading,
+    saving,
+    loadError,
+    saveError,
+    notSaved,
+    changeCount: changeCount(draft),
+    /** For the shell's close event: ask Save, Discard or Stay when true. */
+    hasUnsavedChanges: changeCount(draft) > 0,
+    change,
+    save,
+    discard,
+    dismissOne,
+  };
+}
