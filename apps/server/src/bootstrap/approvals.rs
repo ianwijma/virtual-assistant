@@ -10,6 +10,7 @@ use heem_core::approvals::{
 use heem_core::ports::PortError;
 use heem_protocol::Envelope;
 use heem_protocol::notifications::{NotificationId, NotificationKind, NotificationOwner};
+use heem_protocol::people::Role;
 use rusqlite::{OptionalExtension, params};
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -18,6 +19,7 @@ use crate::approvals::ApprovalService;
 use crate::connection::Registry;
 use crate::conversation::{ApprovalAsker, ReplySink, TurnOrigin};
 use crate::db::Database;
+use crate::identity::Identity;
 use crate::notifications::NotificationService;
 
 /// The Notifications items of the approvals. The link from an approval to its
@@ -25,12 +27,17 @@ use crate::notifications::NotificationService;
 pub struct NotificationApprovalItems {
     db: Database,
     notifications: Arc<NotificationService>,
+    identity: Identity,
 }
 
 impl NotificationApprovalItems {
-    /// Items over the notification service.
-    pub fn new(db: Database, notifications: Arc<NotificationService>) -> Self {
-        Self { db, notifications }
+    /// Items over the notification service. The identity tells who the admins are.
+    pub fn new(db: Database, notifications: Arc<NotificationService>, identity: Identity) -> Self {
+        Self {
+            db,
+            notifications,
+            identity,
+        }
     }
 
     /// The approval an item shows, if it shows one.
@@ -50,44 +57,17 @@ impl NotificationApprovalItems {
         })
     }
 
-    fn notification_of(&self, approval_id: &str) -> Result<Option<NotificationId>, PortError> {
+    fn notifications_of(&self, approval_id: &str) -> Result<Vec<NotificationId>, PortError> {
         self.db.with(|connection| {
-            connection
-                .query_row(
-                    "SELECT notification_id FROM approval_notifications WHERE approval_id = ?1",
-                    params![approval_id],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map(|found| found.map(NotificationId))
+            let mut statement = connection.prepare(
+                "SELECT notification_id FROM approval_notifications WHERE approval_id = ?1",
+            )?;
+            let rows = statement.query_map(params![approval_id], |row| row.get(0))?;
+            rows.map(|row| row.map(NotificationId)).collect()
         })
     }
-}
 
-#[async_trait::async_trait]
-impl ApprovalItems for NotificationApprovalItems {
-    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
-        if self.notification_of(approval_id)?.is_some() {
-            return Ok(());
-        }
-        let owner = match request.kind {
-            ApprovalKind::Household => NotificationOwner::Household,
-            ApprovalKind::Personal | ApprovalKind::Admin => NotificationOwner::Person {
-                person: request.for_person.clone(),
-            },
-        };
-        let kind = match request.form {
-            ApprovalForm::Approval => NotificationKind::Approval,
-            ApprovalForm::Question => NotificationKind::Question,
-        };
-        // Asked in a conversation: it arrives on the device the person talks to.
-        let device = match &request.origin {
-            ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
-            ApprovalOrigin::Background => None,
-        };
-        let id = self
-            .notifications
-            .post_answer_item(owner, kind, &request.prompt_text, device);
+    fn link(&self, approval_id: &str, id: &NotificationId) -> Result<(), PortError> {
         self.db.with(|connection| {
             connection.execute(
                 "INSERT OR IGNORE INTO approval_notifications (approval_id, notification_id) \
@@ -97,12 +77,59 @@ impl ApprovalItems for NotificationApprovalItems {
         })?;
         Ok(())
     }
+}
+
+#[async_trait::async_trait]
+impl ApprovalItems for NotificationApprovalItems {
+    async fn post(&self, approval_id: &str, request: &ApprovalRequest) -> Result<(), PortError> {
+        if !self.notifications_of(approval_id)?.is_empty() {
+            return Ok(());
+        }
+        let kind = match request.form {
+            ApprovalForm::Approval => NotificationKind::Approval,
+            ApprovalForm::Question => NotificationKind::Question,
+        };
+        if request.kind == ApprovalKind::Admin {
+            // An admin matter goes to every admin, following the routing, and
+            // never to a household device. The first answer settles all of them.
+            // The asker only has the assistant's words that it has asked.
+            let admins = self
+                .identity
+                .list_people()?
+                .into_iter()
+                .filter(|person| person.role == Role::Admin && !person.removed);
+            for admin in admins {
+                let owner = NotificationOwner::Person { person: admin.id };
+                let id =
+                    self.notifications
+                        .post_answer_item(owner, kind, &request.prompt_text, None);
+                self.link(approval_id, &id)?;
+            }
+            return Ok(());
+        }
+        let owner = match request.kind {
+            ApprovalKind::Household => NotificationOwner::Household,
+            ApprovalKind::Personal | ApprovalKind::Admin => NotificationOwner::Person {
+                person: request.for_person.clone(),
+            },
+        };
+        // Asked in a conversation: it arrives on the device the person talks to.
+        let device = match &request.origin {
+            ApprovalOrigin::Conversation { device, .. } => Some(device.clone()),
+            ApprovalOrigin::Background => None,
+        };
+        let id = self
+            .notifications
+            .post_answer_item(owner, kind, &request.prompt_text, device);
+        self.link(approval_id, &id)
+    }
 
     async fn settle(&self, approval_id: &str, settlement: &Settlement) -> Result<(), PortError> {
-        let Some(id) = self.notification_of(approval_id)? else {
+        let ids = self.notifications_of(approval_id)?;
+        if ids.is_empty() {
             tracing::warn!("no item to settle for approval {approval_id}");
             return Ok(());
-        };
+        }
         let (text, remove) = match settlement {
             Settlement::Approved => ("Approved", false),
             Settlement::Refused => ("Refused", false),
@@ -111,7 +138,9 @@ impl ApprovalItems for NotificationApprovalItems {
             Settlement::Expired => ("Expired", false),
             Settlement::CountedAsNo => ("Counted as no", false),
         };
-        self.notifications.settle_item(&id, text, remove);
+        for id in &ids {
+            self.notifications.settle_item(id, text, remove);
+        }
         Ok(())
     }
 }

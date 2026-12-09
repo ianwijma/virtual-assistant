@@ -155,6 +155,7 @@ impl AppState {
         let approval_items = Arc::new(NotificationApprovalItems::new(
             database.clone(),
             notifications.clone(),
+            identity.clone(),
         ));
         let approvals = Arc::new(ApprovalService::new(
             database.clone(),
