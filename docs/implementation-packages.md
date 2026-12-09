@@ -989,7 +989,7 @@ A building thread.
 
 Owns: `apps/web-admin/src/pages/member`.
 
-Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools.
+Needs: M1 The joined path, S6 Admin panel, Composed components: frames and settings, Composed components: tools, Admin pages: people and devices, Admin pages: assistants, AI and speech, Admin pages: logs, Admin pages: features.
 
 Done when: Against the mock, a member who is not an admin signs in to the panel, sees the admin pages with what they may not reach left out, changes their own things, and cannot see or change anything of another person.
 

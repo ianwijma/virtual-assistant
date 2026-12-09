@@ -269,13 +269,6 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 Admin pages: a member's own things.
 
-- Order of work: the pages this package reuses are not built. a) Add the
-  four sibling Admin pages packages to `Needs` and start after they
-  merge. b) Build now: routing, the refusal removal, own profile and own
-  devices in `pages/member`, and fold them in later. c) Build only the
-  wiring now and the page filtering after the siblings.
-  Suggested answer: a). Decision 1093 says the same pages, so building
-  them separately now means duplicate pages.
 - How does the panel learn the role? a) Keep inferring it: `people.list`
   refused means a member. b) Add `role` to `session.welcome`, in a small
   protocol pull request. c) Add a read of one's own person (name, photo,
