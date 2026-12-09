@@ -76,7 +76,9 @@ export function AppLayout({
     }));
     return (
       <Backdrop className="relative h-dvh overflow-hidden">
-        <div className="absolute inset-[0px] overflow-y-auto pb-24">{children}</div>
+        <div className="absolute inset-[0px] overflow-y-auto pb-24">
+          {children}
+        </div>
         <div
           className={`absolute inset-x-2 bottom-3 ${editing ? "z-[6]" : "z-[3]"}`}
         >
