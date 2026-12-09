@@ -210,3 +210,15 @@ clipboard item are decided as drawn. They are written out in
 - What does the All chip open in the launcher? The launcher head page
   asks whether it is every area, as in the all-areas sheet. Drawn on
   [the launcher head page](components/composed/launcher-head.html).
+- When a person saves in the desktop settings view, the server can deny
+  a change: the person is not allowed to change that setting. This
+  happens, for example, when someone who is not an admin changes a
+  setting of the household, or a setting of a household device that
+  only an admin may change in the admin panel (see "Who may change
+  what" in the settings design). A denied change is not saved; the
+  other changes of the same save are. The design says how a refused
+  change shows (someone else changed it first) but not how a denied
+  one shows. How does the settings view show a denied change?
+  Suggested answer: the change leaves the list of unsaved changes and
+  a banner above the settings says "<name of the setting> was not
+  changed. You may not change this setting."
