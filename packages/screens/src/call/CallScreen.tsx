@@ -56,7 +56,7 @@ export function CallScreen({
           time={time}
           person={person}
         />
-        <div className="absolute top-0 right-3">
+        <div className="absolute top-[0px] right-3">
           <CallCaptionsButton on={captionsOn} onClick={onToggleCaptions} />
         </div>
       </div>

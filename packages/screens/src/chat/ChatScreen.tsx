@@ -169,9 +169,9 @@ export function ChatScreen({
   }
 
   return (
-    <div className="absolute inset-[0px] flex gap-3 p-3">
+    <div className="flex h-full min-h-[0] gap-3 p-3">
       {list("h-full")}
-      <div className="flex min-w-[0] flex-1 flex-col gap-2">
+      <div className="flex min-h-[0] min-w-[0] flex-1 flex-col gap-2">
         {folded}
         <div className="type-heading flex flex-none items-center gap-1 px-2 py-1">
           {assistantName}

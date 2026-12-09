@@ -97,9 +97,11 @@ export function AssistantScreen({
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div
-        className="absolute top-0 bottom-0 left-0 flex flex-col items-center gap-5 p-3"
+        className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col items-center gap-5 p-3"
         style={{
-          right: chatShown ? "calc(clamp(320px, 30%, 400px) + var(--s-3))" : 0,
+          right: chatShown
+            ? "calc(clamp(320px, 30%, 400px) + var(--s-3))"
+            : "0px",
         }}
       >
         <div className="flex w-full flex-none items-center gap-1 type-heading text-text">

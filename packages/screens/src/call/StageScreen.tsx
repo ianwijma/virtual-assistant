@@ -1,5 +1,6 @@
 import { List } from "@heem/assets/icons";
 import {
+  Backdrop,
   CallCaptionsButton,
   CallControls,
   CallHeader,
@@ -50,10 +51,10 @@ export function StageScreen({
   const [sideBarShown, setSideBarShown] = useState(false);
   const figureRef = useUnfold<HTMLDivElement>();
   return (
-    <div className="relative h-dvh w-full overflow-hidden">
+    <Backdrop className="relative h-dvh w-full overflow-hidden">
       <div
-        className="absolute top-0 bottom-0 left-0 flex flex-col pb-4"
-        style={{ right: chatShown ? columnSpace : 0 }}
+        className="absolute top-[0px] bottom-[0px] left-[0px] flex flex-col pb-4"
+        style={{ right: chatShown ? columnSpace : "0px" }}
       >
         <div className="relative flex flex-none items-center gap-3 p-3">
           {sideBar ? (
@@ -112,6 +113,6 @@ export function StageScreen({
           </div>
         </>
       ) : null}
-    </div>
+    </Backdrop>
   );
 }
