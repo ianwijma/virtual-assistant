@@ -292,7 +292,7 @@ Admin pages: a member's own things.
   is their own entry.
 - What may a member not create? a) Only own assistants and own settings
   may be created; not people, household devices, invites, galleries or
-  household assistants. b) As a), and also no new assistant beyond a cap.
+  household assistants. b) As a), and also no new assistant beyond a cap above one.
   Suggested answer: a). It matches rule 1000 and decision 1095.
 - What may a member not delete? a) May delete own assistants and remove
   own devices; not themselves, other people or household things. b) May

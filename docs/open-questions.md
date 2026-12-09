@@ -270,7 +270,7 @@ Admin pages: a member's own things (suggested answers):
 33. What may a member not create? a) Create only own assistants and own
     settings; not people, household devices, invites, galleries or
     household assistants. b) As a), and also no new assistant beyond a
-    cap.
+    cap above one.
     Suggested answer: a). It matches rule 1000 and decision 1095 ("also a
     second one").
     (from 2. Next, Admin pages: a member's own things) [admin panel],
@@ -357,7 +357,8 @@ None at the moment.
    member reaches their own page from a "Profile" entry or the side bar
    foot. b) Shown, listing only themselves. c) Shown read-only with the
    whole household (name, photo and accent are household-readable). The
-   role question (29) and the server's `people.list` rule depend on it.
+   the question how the panel learns the role and the server's
+   `people.list` rule depend on it.
    [admin panel] [identity]
 47. Does a member get "a code for a new device" on their own page, from a
    signed-in device? a) Yes, on own devices. b) No, only from the client

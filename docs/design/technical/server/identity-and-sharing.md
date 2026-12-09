@@ -285,7 +285,7 @@ Admin pages: a member's own things. The same questions sit in
   changeable, as the rule reads.
 - What may a member not create? a) Only own assistants and own settings
   may be created; not people, household devices, invites, galleries or
-  household assistants. b) As a), and also no new assistant beyond a cap.
+  household assistants. b) As a), and also no new assistant beyond a cap above one.
   Suggested answer: a). It matches the rule above and decision 1095.
 - What may a member not delete? a) May delete own assistants and remove
   own devices; not themselves, other people or household things. b) May
@@ -298,6 +298,8 @@ Admin pages: a member's own things. The same questions sit in
 - The People destination for a member (needs preview): a) hidden; the
   member reaches their own page from a "Profile" entry. b) Shown, listing
   only themselves. c) Shown read-only with the whole household.
+- Does a member get "a code for a new device" on their own page? a) Yes,
+  on own devices. b) No, only from the client apps.
 - AI providers, Speech and the AI command-line tool pages for a member
   (needs preview): a) hidden, b) shown read-only, or c) the member may
   connect their own provider account for own assistants.
