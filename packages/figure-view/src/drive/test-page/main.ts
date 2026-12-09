@@ -15,6 +15,7 @@ function element<T extends HTMLElement>(id: string): T {
 const canvas = element<HTMLCanvasElement>("stage");
 const statusLine = element<HTMLDivElement>("status");
 const playButton = element<HTMLButtonElement>("play");
+const stopButton = element<HTMLButtonElement>("stop");
 
 async function start() {
   const params = new URLSearchParams(location.search);
@@ -45,6 +46,22 @@ async function start() {
   };
   playButton.addEventListener("click", play);
   playButton.disabled = false;
+
+  // Stop cuts the speech and feeds no more of the recorded reply, so the
+  // figure plays no further tags and goes back to idle.
+  const stop = () => {
+    stream.stop();
+    player.stopSpeech();
+  };
+  stopButton.addEventListener("click", stop);
+  stopButton.disabled = false;
+  // `?stopAt=<seconds>` does the same without a click, for captures.
+  const stopAt = Number(params.get("stopAt"));
+  if (params.has("stopAt") && Number.isFinite(stopAt)) {
+    setInterval(() => {
+      if (started && stream.elapsedSeconds() >= stopAt) stop();
+    }, 10);
+  }
 
   setInterval(() => {
     const who = `assistant ${assistantName} | figure ${figure.id}`;
