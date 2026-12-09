@@ -52,6 +52,35 @@ Status: draft. Only the outline is decided.
   fell due while it was down?
   Suggested answer: after a restart the server rings each timer, alarm or
   reminder that fell due while it was down, once.
+- How does a ringing timer, alarm or reminder reach a device? Option A: as
+  a notification with its own kind (timer or reminder), by adding a kind
+  to the notification send request. Option B: as its own protocol
+  messages, such as "timers.ringing" and "timers.stopped", next to a
+  notification. Option C: for the first build, as a plain notification
+  with the send request as it is, and the kind comes later.
+  Suggested answer: A.
+- How does an alarm or reminder say when it repeats? Option A: weekdays
+  plus a time of day, stored as one row per weekday. Option B: a fixed
+  choice of daily, weekdays or weekly. Option C: a standard repeat rule
+  as text (RRULE).
+  Suggested answer: A.
+- Which tools does the timers module give an assistant? Option A: three
+  tools, "set_timer", "list_timers" and "cancel_timer", where the set tool
+  takes the kind (timer, alarm or reminder) as a parameter. Option B: one
+  set tool per kind ("set_timer", "set_alarm", "set_reminder"), plus list
+  and cancel.
+  Suggested answer: A.
+- A reminder is set when nobody was recognised. Who gets it? Option A: the
+  household devices of the device it was set on. Option B: it is refused,
+  and the assistant says it does not know who is asking. Option C: the
+  phones of the admins, by the household notification rule.
+  Suggested answer: A.
+- What is in the first timers package? Option A: only setting, listing,
+  cancelling and ringing. A running timer as a "being worked on" item, the
+  stop and snooze buttons and the sync to clients go to a follow-up,
+  tracked by an issue and an open question. Option B: the package also
+  lets a person stop a ringing timer by acknowledging its notification.
+  Suggested answer: A.
 - Reading: "ignore three" means that "Everywhere" is not added as a
   choice of its own. A person chooses where a timer or an alarm rings, on
   this device or on another, as the design already said.
