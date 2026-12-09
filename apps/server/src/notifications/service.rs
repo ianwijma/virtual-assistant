@@ -32,11 +32,17 @@ pub trait DeviceSender: Send + Sync {
 
 /// Notifications for the server: one hub, and the glue around it.
 ///
-/// Lock order: the connection registry lock may be held while the hub lock is
-/// taken (a disconnect), so nothing here may call into the registry while it
-/// holds the hub lock. Every method builds its envelopes under the hub lock,
-/// drops the guard, and only then sends them.
+/// Lock order: `send_order` -> hub, `send_order` -> registry, and registry ->
+/// hub (a disconnect runs `device_disconnected` under the registry lock).
+/// Every method that sends takes `send_order` first, then the hub lock, builds
+/// its envelopes, drops the hub guard, sends through the registry, and only
+/// then drops `send_order`. So two calls reach a device in the order they built
+/// their messages. The hub lock is never held while taking the registry lock,
+/// and `device_disconnected` takes only the hub lock, never `send_order`.
+/// `device_connected` is called by the session, never under the registry lock.
 pub struct NotificationService {
+    /// Held from building to sending, so messages to one device keep their order.
+    send_order: Mutex<()>,
     hub: Mutex<NotificationHub>,
     store: SqliteNotificationStore,
     clock: Arc<dyn Clock>,
@@ -66,6 +72,7 @@ impl NotificationService {
         // Random ids: an id is never used twice, also not after a delete and a restart.
         let next_id = Box::new(new_id);
         Ok(Self {
+            send_order: Mutex::new(()),
             hub: Mutex::new(NotificationHub::restore(
                 directory.clone(),
                 next_id,
@@ -97,6 +104,7 @@ impl NotificationService {
                 Ok(message) => {
                     let now = self.clock.now();
                     let at = self.calendar.local_time(now);
+                    let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
                     let (_, out) = hub.forward(&actor.device, message, now, at);
                     let sends = self.envelopes(out);
@@ -112,6 +120,7 @@ impl NotificationService {
             match decoded {
                 Ok(message) => {
                     let now = self.clock.now();
+                    let _order = self.send_order.lock().unwrap();
                     let mut hub = self.hub.lock().unwrap();
                     let result = hub.act(
                         &actor.device,
@@ -146,6 +155,7 @@ impl NotificationService {
     pub fn device_connected(&self, device: &DeviceId) {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let out = hub.device_connected(device, now, at);
         let sends = self.envelopes(out);
@@ -154,7 +164,8 @@ impl NotificationService {
         self.send_envelopes(sends);
     }
 
-    /// A device disconnected.
+    /// A device disconnected. Called under the registry lock: takes only the
+    /// hub lock, never `send_order`.
     pub fn device_disconnected(&self, device: &DeviceId) {
         self.hub.lock().unwrap().device_disconnected(device);
     }
@@ -163,6 +174,7 @@ impl NotificationService {
     pub fn tick(&self) {
         let now = self.clock.now();
         let at = self.calendar.local_time(now);
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let out = hub.tick(now, at);
         let sends = self.envelopes(out);
@@ -208,6 +220,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
         };
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = hub.post(new, now, at);
         let sends = self.envelopes(out);
@@ -231,6 +244,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
         };
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = hub.post(new, now, at);
         let sends = self.envelopes(out);
@@ -261,6 +275,7 @@ impl NotificationService {
             forwarded_from: None,
             arrival_override: None,
         };
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = match device {
             Some(device) => hub.post_to_device(new, device, Arrival::Sound, now, at),
@@ -277,6 +292,7 @@ impl NotificationService {
     /// when `remove` is set. An item that is gone or already settled is left alone.
     pub fn settle_item(&self, id: &NotificationId, outcome_text: &str, remove: bool) {
         let now = self.clock.now();
+        let _order = self.send_order.lock().unwrap();
         let mut hub = self.hub.lock().unwrap();
         let Some(item) = hub.notification(id) else {
             return;
@@ -399,6 +415,7 @@ impl NotificationSender for NotificationService {
                     PortError::not_found(format!("there is nobody called {name}"))
                 })?;
                 let new = self.new_notification(NotificationOwner::Person { person }, &request);
+                let _order = self.send_order.lock().unwrap();
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post(new, now, at);
                 let sends = self.envelopes(out);
@@ -421,6 +438,7 @@ impl NotificationSender for NotificationService {
                     Arrival::Sound
                 };
                 let new = self.new_notification(owner, &request);
+                let _order = self.send_order.lock().unwrap();
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post_to_device(new, device, arrival, now, at);
                 let sends = self.envelopes(out);
