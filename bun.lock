@@ -128,6 +128,24 @@
     "packages/screens": {
       "name": "@heem/screens",
       "version": "0.0.0",
+      "dependencies": {
+        "@heem/assets": "workspace:*",
+        "@heem/bridge": "workspace:*",
+        "@heem/ui": "workspace:*",
+      },
+      "devDependencies": {
+        "@tailwindcss/vite": "catalog:",
+        "@types/react": "catalog:",
+        "@types/react-dom": "catalog:",
+        "@vitejs/plugin-react": "catalog:",
+        "react": "catalog:",
+        "react-dom": "catalog:",
+        "tailwindcss": "catalog:",
+        "vite": "catalog:",
+      },
+      "peerDependencies": {
+        "react": "catalog:",
+      },
     },
     "packages/tokens": {
       "name": "@heem/tokens",
