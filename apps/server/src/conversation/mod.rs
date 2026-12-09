@@ -19,7 +19,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, PersonId};
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
@@ -74,6 +74,26 @@ pub trait ApprovalAsker: Send + Sync {
     async fn ask(&self, request: ApprovalRequest) -> Result<String, PortError>;
 }
 
+/// Where the reminders about waiting approvals are counted. The server wires it
+/// to the approvals once both exist. Each call is plain and quick, and a failure is
+/// logged inside: it never fails a turn. A reminder is a fixed sentence.
+pub trait ReminderHook: Send + Sync {
+    /// The person typed in the conversation: the silence starts again.
+    fn person_spoke(&self, conversation_id: &str);
+
+    /// A turn ended without failing. `asked_approval` is true when it asked one.
+    /// Returns the sentence to say, when the end of this answer reminds.
+    fn turn_ended(
+        &self,
+        conversation_id: &str,
+        person: Option<&PersonId>,
+        asked_approval: bool,
+    ) -> Option<&'static str>;
+
+    /// Time has passed. Returns the sentence to say, when the silence reminds.
+    fn tick(&self, conversation_id: &str, person: Option<&PersonId>) -> Option<&'static str>;
+}
+
 /// Who spoke, and from what device.
 #[derive(Clone, Debug)]
 pub struct TurnOrigin {
@@ -95,6 +115,7 @@ pub struct Conversations {
     settings: SqliteSettingStore,
     locks: Mutex<HashMap<SpeakerKey, Arc<tokio::sync::Mutex<()>>>>,
     approval_asker: OnceLock<Arc<dyn ApprovalAsker>>,
+    reminder_hook: OnceLock<Arc<dyn ReminderHook>>,
 }
 
 impl Conversations {
@@ -114,6 +135,98 @@ impl Conversations {
             store: ConversationStore::new(db, clock),
             locks: Mutex::new(HashMap::new()),
             approval_asker: OnceLock::new(),
+            reminder_hook: OnceLock::new(),
+        }
+    }
+
+    /// Where the approval reminders are counted. Without one, nothing reminds.
+    /// Set once; a second call changes nothing.
+    pub fn set_reminder_hook(&self, hook: Arc<dyn ReminderHook>) {
+        let _ = self.reminder_hook.set(hook);
+    }
+
+    /// The person (none for a guest) of a conversation and the device of its
+    /// latest entry. None when the conversation is unknown or has no entry.
+    pub fn speaker_and_last_device(
+        &self,
+        conversation_id: &str,
+    ) -> Result<Option<(Option<PersonId>, DeviceId)>, PortError> {
+        self.store.speaker_and_last_device(conversation_id)
+    }
+
+    /// Remind after silence, when the counters say so: a new assistant line, saved
+    /// without moving the conversation's last-active time and sent to the device of
+    /// the latest turn. Sending is best effort. When a turn of the same person and
+    /// assistant is running, nothing happens: the next tick tries again.
+    pub fn send_silence_reminder(&self, conversation_id: &str, sink: Arc<dyn ReplySink>) {
+        let Some(hook) = self.reminder_hook.get() else {
+            return;
+        };
+        let found = (|| {
+            Ok::<_, PortError>((
+                self.store.speaker(conversation_id)?,
+                self.store.speaker_and_last_device(conversation_id)?,
+            ))
+        })();
+        let (Some((assistant, person)), Some((_, device))) = (match found {
+            Ok(pair) => pair,
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the conversation to remind");
+                return;
+            }
+        }) else {
+            return;
+        };
+        let lock = self
+            .locks
+            .lock()
+            .unwrap()
+            .entry((assistant, person.clone()))
+            .or_default()
+            .clone();
+        let Ok(_one_at_a_time) = lock.try_lock() else {
+            return;
+        };
+        let Some(sentence) = hook.tick(conversation_id, person.as_ref()) else {
+            return;
+        };
+        if let Some(line) = self.save_reminder(conversation_id, &device, sentence) {
+            output::Output::new(sink).reminder_line(line, sentence);
+        }
+    }
+
+    /// Save a reminder as the assistant's next line and return the line number.
+    /// It is not saved as an active entry: see `ConversationStore::append_reminder`.
+    fn save_reminder(
+        &self,
+        conversation_id: &str,
+        device: &DeviceId,
+        sentence: &str,
+    ) -> Option<u32> {
+        let line = match self.store.lines_used(conversation_id) {
+            Ok(used) => used + 1,
+            Err(error) => {
+                tracing::warn!(%error, "cannot number a reminder");
+                return None;
+            }
+        };
+        let saved = self.store.append_reminder(
+            conversation_id,
+            store::NewEntry {
+                role: heem_core::ports::ai::ChatRole::Assistant,
+                text: sentence.to_string(),
+                tool_calls: Vec::new(),
+                tool_call_id: None,
+                device: device.clone(),
+                was_typed: true,
+            },
+        );
+        match saved {
+            Ok(()) => Some(line),
+            Err(error) => {
+                tracing::warn!(%error, "a reminder was not saved");
+                None
+            }
         }
     }
 

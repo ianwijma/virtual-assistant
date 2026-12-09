@@ -137,7 +137,20 @@ impl Conversations {
             let shown = out.fail(FAILED_SENTENCE);
             if let Some(conversation) = conversation {
                 self.save_said(from, &conversation, &shown);
+                // An approval stored before the failure still waits: count from here.
+                if out.asked_approval
+                    && let Some(hook) = self.reminder_hook.get()
+                {
+                    let _ = hook.turn_ended(&conversation, from.actor.person.as_ref(), true);
+                }
             }
+        } else if let (Some(conversation), Some(hook)) = (&conversation, self.reminder_hook.get())
+            && let Some(sentence) =
+                hook.turn_ended(conversation, from.actor.person.as_ref(), out.asked_approval)
+            && let Some(line) = self.save_reminder(conversation, &from.actor.device, sentence)
+        {
+            // Its own new line, right after the answer.
+            out.reminder_text(line, sentence);
         }
         out.state(DeviceState::Idle);
     }
@@ -196,6 +209,9 @@ impl Conversations {
             from.actor.person.as_ref(),
             self.memory_for(from.actor.person.as_ref())?,
         )?;
+        if let Some(hook) = self.reminder_hook.get() {
+            hook.person_spoke(&conversation);
+        }
         let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);
         out.state(DeviceState::Thinking);
@@ -418,6 +434,7 @@ impl Conversations {
                         match asked {
                             Ok(()) => {
                                 tools_off = true;
+                                out.asked_approval = true;
                                 outcome.for_model()
                             }
                             Err(reason) => json!({ "error": reason }),

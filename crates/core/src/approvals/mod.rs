@@ -17,6 +17,7 @@ pub use kinds::{
 };
 pub use port::{ApprovalItems, ApprovalTurns};
 pub use reminders::{
-    REMIND_AFTER_SILENCE_MS, REMIND_EVERY_ANSWERS, ReminderOptions, ReminderTracker,
+    APPROVAL_REMINDER_SENTENCE, QUESTION_REMINDER_SENTENCE, REMIND_AFTER_SILENCE_MS,
+    REMIND_EVERY_ANSWERS, ReminderOptions, ReminderTracker,
 };
 pub use request::{ApprovalOrigin, ApprovalRequest, SettledApproval, WaitingToolCall};
