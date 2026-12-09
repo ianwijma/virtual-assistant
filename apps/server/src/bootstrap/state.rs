@@ -19,6 +19,7 @@ use super::approvals::{ConversationApprovalTurns, NotificationApprovalItems};
 use super::notifications::{
     HouseholdCalendar, NoReportAttachments, RegistryDeviceSender, TableDirectory,
 };
+use crate::admin::Admin;
 use crate::approvals::ApprovalService;
 use crate::assistants::AssistantStore;
 use crate::connection::Registry;
@@ -79,6 +80,8 @@ pub struct AppState {
     pub conversations: Arc<Conversations>,
     /// Saves settings and undoes changes.
     pub settings: Arc<SettingsService>,
+    /// The admin panel's messages.
+    pub admin: Arc<Admin>,
     /// Notifications and their routing.
     pub notifications: Arc<NotificationService>,
     /// The household's calendar, as notifications read it. Its zone comes from settings.
@@ -171,7 +174,23 @@ impl AppState {
             Arc::new(DeviceAccessOwners::new(Arc::new(identity.clone()))),
         ));
         let waiting_devices = Arc::new(WaitingDevices::new(database.clone(), clock.clone()));
+        let sign_in_codes = Arc::new(SignInCodes::new(database.clone(), clock.clone()));
+        let device_invites = DeviceInvites::new(database.clone(), clock.clone());
+        let admin = Arc::new(Admin::new(
+            identity.clone(),
+            connections.clone(),
+            assistants.clone(),
+            settings.clone(),
+            vault.clone(),
+            feedback.clone(),
+            sign_in_codes.clone(),
+            device_invites.clone(),
+            database.clone(),
+            clock.clone(),
+            config.data_dir.clone(),
+        ));
         Ok(Self {
+            admin,
             settings,
             notifications,
             notification_calendar,
@@ -182,8 +201,8 @@ impl AppState {
             assistants,
             conversations,
             config: Arc::new(config),
-            device_invites: DeviceInvites::new(database.clone(), clock.clone()),
-            sign_in_codes: Arc::new(SignInCodes::new(database.clone(), clock.clone())),
+            device_invites,
+            sign_in_codes,
             database,
             vault,
             server_key_fingerprint: server_key_fingerprint.into(),
