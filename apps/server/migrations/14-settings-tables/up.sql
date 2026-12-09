@@ -45,10 +45,10 @@ CREATE TABLE person_settings (
     accent_name TEXT CHECK (accent_name IN ('tide', 'ember', 'aurora', 'moss', 'blossom', 'cherry', 'graphite', 'own')),
     accent_own_first_colour TEXT CHECK (accent_own_first_colour GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'),
     accent_own_second_colour TEXT CHECK (accent_own_second_colour GLOB '#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]'),
-    -- Conversations and approvals. A reminder is a switch, on when not set.
+    -- Conversations and approvals. An empty or 0 reminder is off.
     conversation_memory_seconds INTEGER CHECK (conversation_memory_seconds BETWEEN 0 AND 3600),
-    approval_reminder_after_answers INTEGER CHECK (approval_reminder_after_answers IN (0, 1)),
-    approval_reminder_on_silence INTEGER CHECK (approval_reminder_on_silence IN (0, 1)),
+    approval_reminder_after_answers INTEGER CHECK (approval_reminder_after_answers >= 0),
+    approval_reminder_after_silence_seconds INTEGER CHECK (approval_reminder_after_silence_seconds >= 0),
     -- Notifications and chat. The morning time is a minute of the day.
     notification_main_action TEXT CHECK (notification_main_action IN ('open', 'acknowledge')),
     morning_minute INTEGER CHECK (morning_minute BETWEEN 0 AND 1439),
