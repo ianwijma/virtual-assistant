@@ -60,7 +60,19 @@ impl Gateway {
     }
 
     /// Run one tool call. The checks run again here: showing a tool is not allowing it.
+    ///
+    /// A tool that needs an approval does not run: the outcome is `NeedsApproval`.
     pub async fn call(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
+        self.run(caller, call, false).await
+    }
+
+    /// Run one tool call whose approval was given. Checks 2, 3 and 4 run again,
+    /// and the tool runs even when it needs an approval.
+    pub async fn call_approved(&self, caller: &Caller, call: &ToolCall) -> ToolOutcome {
+        self.run(caller, call, true).await
+    }
+
+    async fn run(&self, caller: &Caller, call: &ToolCall, approved: bool) -> ToolOutcome {
         let Some(tool) = self.tools.get(&call.name) else {
             return ToolOutcome::Failed {
                 reason: format!("there is no tool {}", call.name),
@@ -70,7 +82,11 @@ impl Gateway {
         if let Err(reason) = self.check(caller, &spec).await {
             return ToolOutcome::Refused { reason };
         }
-        // Later checks go here: approval (6), time limit (7).
+        // Check 6: the approval.
+        if let (Some(kind), false) = (spec.approval, approved) {
+            return ToolOutcome::NeedsApproval { kind };
+        }
+        // The time limit (7) comes later.
         let ctx = ToolContext {
             actor: caller.actor.clone(),
             assistant: caller.assistant.clone(),

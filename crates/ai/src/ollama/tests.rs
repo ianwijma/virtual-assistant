@@ -36,6 +36,7 @@ fn list_tool_spec() -> ToolSpec {
             "required": ["list", "text"]
         }),
         risk: Risk::Change,
+        approval: None,
     }
 }
 

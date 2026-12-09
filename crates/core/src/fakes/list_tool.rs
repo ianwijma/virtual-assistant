@@ -48,6 +48,7 @@ impl Tool for ListTool {
                 "required": ["list", "text"]
             }),
             risk: Risk::Change,
+            approval: None,
         }
     }
 

@@ -219,6 +219,7 @@ mod tests {
                 description: "Add an item".to_owned(),
                 parameters: serde_json::json!({"type": "object"}),
                 risk: Risk::Read,
+                approval: None,
             }],
         };
         let built = build_chat_request(&request).unwrap();

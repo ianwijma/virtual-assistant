@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use futures::executor::block_on;
+use heem_core::approvals::ApprovalKind;
 use heem_core::fakes::{FakeClock, FakeLists, FakePermissionCheck, FakeTool, MemoryEventLog};
 use heem_core::ports::lists::Lists;
 use heem_core::ports::permission::{Action, Actor, Decision, PermissionCheck, Risk, Role};
@@ -113,6 +114,7 @@ fn a_tool_name_with_a_double_underscore_is_refused() {
             description: String::new(),
             parameters: json!({}),
             risk: Risk::Change,
+            approval: None,
         },
         Ok(json!({})),
     ));
@@ -128,6 +130,7 @@ fn a_denied_permission_stops_the_tool() {
             description: String::new(),
             parameters: json!({}),
             risk: Risk::Change,
+            approval: None,
         },
         Ok(json!({})),
     ));
@@ -146,6 +149,41 @@ fn a_denied_permission_stops_the_tool() {
         }
     );
     assert!(tool.calls().is_empty());
+}
+
+#[test]
+fn a_tool_that_needs_an_approval_waits_for_it() {
+    let tool = Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "lists.fake".to_string(),
+            module: "lists".to_string(),
+            description: String::new(),
+            parameters: json!({}),
+            risk: Risk::Change,
+            approval: Some(ApprovalKind::Personal),
+        },
+        Ok(json!({})),
+    ));
+    let mut gateway = Gateway::new(Arc::new(FakePermissionCheck::allow_all()));
+    gateway.register(tool.clone());
+    let member = caller(Some("person-1"), lists_module(), false);
+    let call = ToolCall {
+        name: "lists.fake".to_string(),
+        ..add_call("shopping")
+    };
+    let outcome = block_on(gateway.call(&member, &call));
+    assert_eq!(
+        outcome,
+        ToolOutcome::NeedsApproval {
+            kind: ApprovalKind::Personal
+        }
+    );
+    assert_eq!(outcome.for_model(), json!({ "approval": "asked" }));
+    assert!(tool.calls().is_empty());
+
+    let outcome = block_on(gateway.call_approved(&member, &call));
+    assert!(matches!(outcome, ToolOutcome::Done(_)), "{outcome:?}");
+    assert_eq!(tool.calls().len(), 1);
 }
 
 #[test]

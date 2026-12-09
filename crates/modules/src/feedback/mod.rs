@@ -91,6 +91,7 @@ impl Tool for FileTool {
                 "required": ["title", "words"]
             }),
             risk: Risk::Message,
+            approval: None,
         }
     }
 

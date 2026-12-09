@@ -182,6 +182,7 @@ fn tool_records_calls() {
         description: "Add an item".into(),
         parameters: json!({}),
         risk: Risk::Change,
+        approval: None,
     };
     let tool = FakeTool::new(spec, Ok(json!({ "ok": true })));
     let ctx = ToolContext {

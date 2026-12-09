@@ -59,6 +59,7 @@ impl Tool for SendTool {
                 "required": ["title"]
             }),
             risk: Risk::Message,
+            approval: None,
         }
     }
 

@@ -39,6 +39,7 @@ fn setup() -> Setup {
             description: "Clear a list.".to_string(),
             parameters: json!({}),
             risk: Risk::Change,
+            approval: None,
         },
         Ok(json!({"cleared": true})),
     ));
