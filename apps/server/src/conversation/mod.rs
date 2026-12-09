@@ -19,7 +19,7 @@ use heem_core::ports::permission::Actor;
 use heem_core::settings::{CONVERSATION_MEMORY_SECONDS, SettingOwner, resolve};
 use heem_modules::Gateway;
 use heem_protocol::Envelope;
-use heem_protocol::ids::{AssistantId, DeviceId, PersonId};
+use heem_protocol::ids::{AssistantId, PersonId};
 use heem_protocol::session::Capabilities;
 use heem_protocol::voice::Typed;
 use serde_json::Value;
@@ -132,46 +132,47 @@ impl Conversations {
     /// run out (the setting's time after its last entry, read now; see
     /// [`Self::memory_for`]). An unknown conversation counts as stopped.
     pub fn has_stopped(&self, conversation_id: &str) -> Result<bool, PortError> {
-        let Some((person, device)) = self.store.speaker_and_last_device(conversation_id)? else {
+        let Some(person) = self.store.person_of(conversation_id)? else {
             return Ok(true);
         };
-        self.store
-            .has_stopped(conversation_id, self.memory_for(person.as_ref(), &device))
+        let memory = self.memory_for(person.as_ref())?;
+        self.store.has_stopped(conversation_id, memory)
     }
 
-    /// How long a conversation is remembered for this speaker on this device.
+    /// How long a conversation is remembered for this person (none for a guest
+    /// or a speaker who is not recognised: the household's value).
     ///
     /// The setting `conversation_memory_seconds` is read from the tables each
-    /// time, so a change takes effect at once. A value that is not a whole
-    /// number of at least 1 is ignored, and the next value in line is used (the
-    /// order is in `heem_core::settings::resolve`); above an hour counts as an
-    /// hour. With no usable value it is [`CONVERSATION_MEMORY`]. A value that
-    /// cannot be read is logged and skipped, it never fails a turn.
-    fn memory_for(&self, person: Option<&PersonId>, device: &DeviceId) -> Duration {
-        let read = |owner: SettingOwner| -> Option<Value> {
-            match self.settings.value(&owner, CONVERSATION_MEMORY_SECONDS) {
-                Ok(found) => found
-                    .map(|(value, _version)| value)
-                    .filter(|value| value.as_u64().is_some_and(|seconds| seconds >= 1)),
-                Err(error) => {
-                    tracing::warn!(%error, "could not read how long a conversation is remembered");
-                    None
-                }
-            }
+    /// time, so a change takes effect at once. The person's value is used, then
+    /// the household's (a device has none; the order is in
+    /// `heem_core::settings::resolve`). A value that is not a whole number of
+    /// at least 1 is ignored, and the next value in line is used; above an hour
+    /// counts as an hour. With no usable value it is [`CONVERSATION_MEMORY`].
+    /// A value that cannot be read (a database error) is returned as the error:
+    /// it is not a bad value.
+    fn memory_for(&self, person: Option<&PersonId>) -> Result<Duration, PortError> {
+        let read = |owner: SettingOwner| -> Result<Option<Value>, PortError> {
+            Ok(self
+                .settings
+                .value(&owner, CONVERSATION_MEMORY_SECONDS)?
+                .map(|(value, _version)| value)
+                .filter(|value| value.as_u64().is_some_and(|seconds| seconds >= 1)))
         };
-        let household = read(SettingOwner::Household);
-        let device = read(SettingOwner::Device(device.clone()));
-        let person = person.and_then(|person| read(SettingOwner::Person(person.clone())));
-        resolve(
+        let household = read(SettingOwner::Household)?;
+        let person = match person {
+            Some(person) => read(SettingOwner::Person(person.clone()))?,
+            None => None,
+        };
+        Ok(resolve(
             CONVERSATION_MEMORY_SECONDS,
             household.as_ref(),
-            device.as_ref(),
+            None,
             person.as_ref(),
         )
         .and_then(|value| value.as_u64())
         .map_or(CONVERSATION_MEMORY, |seconds| {
             Duration::from_secs(seconds).min(MAX_CONVERSATION_MEMORY)
-        })
+        }))
     }
 
     /// Run one typed turn, from the person's words to the end of the answer.

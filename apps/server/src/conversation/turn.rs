@@ -211,7 +211,7 @@ impl Conversations {
         let conversation = self.store.continue_or_start(
             &assistant.id,
             from.actor.person.as_ref(),
-            self.memory_for(from.actor.person.as_ref(), &from.actor.device),
+            self.memory_for(from.actor.person.as_ref())?,
         )?;
         let line = self.store.lines_used(&conversation)? + 1;
         out.typed_line(line, &typed.text);

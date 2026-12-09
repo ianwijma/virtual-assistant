@@ -774,52 +774,54 @@ async fn a_household_value_keeps_the_conversation_past_the_default() {
 }
 
 #[tokio::test]
-async fn a_device_value_beats_the_persons_and_a_guest_uses_it_too() {
+async fn the_persons_value_beats_the_households_and_a_guest_gets_the_households() {
     let setup = memory_setup();
     let person = PersonId("person-1".to_string());
-    let device = DeviceId("device-1".to_string());
     setup.set(SettingOwner::Person(person.clone()), json!(60));
-    setup.set(SettingOwner::Device(device.clone()), json!(600));
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person), &device),
-        Duration::from_secs(600)
+    setup.set(SettingOwner::Household, json!(600));
+    // A device value is never used.
+    setup.set(
+        SettingOwner::Device(DeviceId("device-1".to_string())),
+        json!(1800),
     );
     assert_eq!(
-        setup.conversations.memory_for(None, &device),
-        Duration::from_secs(600)
-    );
-    let other_device = DeviceId("device-2".to_string());
-    assert_eq!(
-        setup.conversations.memory_for(Some(&person), &other_device),
+        setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(60)
     );
+    assert_eq!(
+        setup.conversations.memory_for(None).unwrap(),
+        Duration::from_secs(600)
+    );
 
-    let conversation = setup.type_a_message(guest_origin()).await;
-    setup.clock.advance(5 * 60 * 1000);
-    assert!(!setup.conversations.has_stopped(&conversation).unwrap());
+    // The has-stopped check uses the conversation's person: 2 minutes is past
+    // the person's 60 seconds, but within the household's 600.
+    let known = setup.type_a_message(person_origin()).await;
+    let guest = setup.type_a_message(guest_origin()).await;
+    setup.clock.advance(2 * 60 * 1000);
+    assert!(setup.conversations.has_stopped(&known).unwrap());
+    assert!(!setup.conversations.has_stopped(&guest).unwrap());
 }
 
 #[tokio::test]
 async fn a_value_over_an_hour_counts_as_an_hour_and_zero_is_ignored() {
     let setup = memory_setup();
     let person = PersonId("person-1".to_string());
-    let device = DeviceId("device-1".to_string());
     setup.set(SettingOwner::Household, json!(7200));
     assert_eq!(
-        setup.conversations.memory_for(Some(&person), &device),
+        setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(3600)
     );
 
     setup.set(SettingOwner::Household, json!(0));
     assert_eq!(
-        setup.conversations.memory_for(Some(&person), &device),
+        setup.conversations.memory_for(Some(&person)).unwrap(),
         CONVERSATION_MEMORY
     );
-    // A zero on the device falls to the next value in line.
+    // A zero for the person falls to the next value in line.
     setup.set(SettingOwner::Household, json!(300));
-    setup.set(SettingOwner::Device(device.clone()), json!(0));
+    setup.set(SettingOwner::Person(person.clone()), json!(0));
     assert_eq!(
-        setup.conversations.memory_for(Some(&person), &device),
+        setup.conversations.memory_for(Some(&person)).unwrap(),
         Duration::from_secs(300)
     );
 }
