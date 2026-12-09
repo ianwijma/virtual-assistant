@@ -1,0 +1,379 @@
+//! Feedback against fakes, and once against the real GitHub.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use futures::executor::block_on;
+use heem_core::fakes::FakeClock;
+use heem_core::notifications::{FixedOffsetCalendar, MemoryDirectory};
+use heem_core::ports::PortError;
+use heem_core::ports::permission::{Actor, Role};
+use heem_core::ports::tool::ToolContext;
+use heem_modules::feedback::feedback_tools;
+use heem_protocol::Envelope;
+use heem_protocol::ids::{AssistantId, DeviceId, PersonId, Timestamp};
+use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
+use serde_json::json;
+
+use super::{
+    FeedbackError, FeedbackService, GitHubIssues, IssueTracker, ReportAttachments, ReportNotifier,
+    ReportStatus, SentIssue, StoredAttachment,
+};
+use crate::db::Database;
+use crate::identity::Identity;
+use crate::notifications::{DeviceSender, NotificationService};
+use crate::vault::Vault;
+
+fn person(name: &str) -> PersonId {
+    PersonId(name.to_owned())
+}
+
+fn device(name: &str) -> DeviceId {
+    DeviceId(name.to_owned())
+}
+
+fn actor(device_name: &str, person_name: Option<&str>, role: Option<Role>) -> Actor {
+    Actor {
+        device: device(device_name),
+        person: person_name.map(person),
+        role,
+    }
+}
+
+fn admin() -> Actor {
+    actor("ian-phone", Some("ian"), Some(Role::Admin))
+}
+
+fn context(actor: Actor) -> ToolContext {
+    ToolContext {
+        actor,
+        assistant: AssistantId("assistant-1".to_owned()),
+        capabilities: Default::default(),
+    }
+}
+
+/// Fake devices: one inbox of envelopes each.
+#[derive(Default)]
+struct Inboxes {
+    inboxes: Mutex<HashMap<DeviceId, Vec<Envelope>>>,
+}
+
+impl DeviceSender for Inboxes {
+    fn send(&self, device: &DeviceId, envelope: Envelope) {
+        self.inboxes
+            .lock()
+            .unwrap()
+            .entry(device.clone())
+            .or_default()
+            .push(envelope);
+    }
+}
+
+impl Inboxes {
+    fn delivered(&self, device_name: &str) -> Vec<NotificationDelivered> {
+        self.inboxes
+            .lock()
+            .unwrap()
+            .get(&device(device_name))
+            .into_iter()
+            .flatten()
+            .filter_map(|envelope| envelope.decode::<NotificationDelivered>())
+            .map(|decoded| decoded.unwrap())
+            .collect()
+    }
+}
+
+/// Facts and logs that do not come from anywhere.
+struct FakeAttachments;
+
+impl ReportAttachments for FakeAttachments {
+    fn facts(&self, _actor: &Actor) -> Vec<(String, String)> {
+        vec![
+            ("App version".to_owned(), "1.0.0".to_owned()),
+            ("Platform".to_owned(), "linux".to_owned()),
+        ]
+    }
+
+    fn recent_logs(&self, _actor: &Actor) -> Vec<String> {
+        vec!["line one".to_owned(), "line two".to_owned()]
+    }
+}
+
+struct NoNotifier;
+
+impl ReportNotifier for NoNotifier {
+    fn report_filed(&self, _title: &str, _body: &str) {}
+}
+
+#[derive(Default)]
+struct RecordingTracker {
+    created: Mutex<Vec<(String, String, String, String)>>,
+    fail: Mutex<bool>,
+}
+
+#[async_trait::async_trait]
+impl IssueTracker for RecordingTracker {
+    async fn create_issue(
+        &self,
+        repository: &str,
+        token: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<SentIssue, PortError> {
+        if *self.fail.lock().unwrap() {
+            return Err(PortError::unavailable("no internet"));
+        }
+        self.created.lock().unwrap().push((
+            repository.to_owned(),
+            token.to_owned(),
+            title.to_owned(),
+            body.to_owned(),
+        ));
+        Ok(SentIssue {
+            number: 7,
+            url: "https://github.com/x/y/issues/7".to_owned(),
+        })
+    }
+}
+
+/// A member called sam, as the identity tables have it. Person ids are random.
+fn sam(db: &Database) -> Actor {
+    let identity = Identity::new(db.clone(), Arc::new(FakeClock::new(Timestamp(1_000_000))));
+    let person = identity
+        .invite_person("sam@example.org", heem_protocol::people::Role::Member)
+        .unwrap();
+    Actor {
+        device: device("sam-phone"),
+        person: Some(person.id),
+        role: Some(Role::Member),
+    }
+}
+
+fn service(
+    db: Database,
+    notifier: Arc<dyn ReportNotifier>,
+    tracker: Arc<dyn IssueTracker>,
+    directory: &tempfile::TempDir,
+) -> FeedbackService {
+    FeedbackService::new(
+        db,
+        Arc::new(FakeClock::new(Timestamp(1_000_000))),
+        Arc::new(FakeAttachments),
+        notifier,
+        Vault::open(directory.path().join("vault.json")).unwrap(),
+        tracker,
+    )
+}
+
+#[test]
+fn filed_report_reaches_every_admin() {
+    let directory = MemoryDirectory::new()
+        .add_person(person("ian"), "Ian", true)
+        .add_person(person("ana"), "Ana", true)
+        .add_person(person("sam"), "Sam", false)
+        .add_device(
+            device("ian-phone"),
+            "Ian's phone",
+            Some(person("ian")),
+            true,
+        )
+        .add_device(
+            device("ana-phone"),
+            "Ana's phone",
+            Some(person("ana")),
+            true,
+        )
+        .add_device(
+            device("sam-phone"),
+            "Sam's phone",
+            Some(person("sam")),
+            true,
+        );
+    let inboxes = Arc::new(Inboxes::default());
+    let notifications = Arc::new(
+        NotificationService::new(
+            Database::open_in_memory().unwrap(),
+            Arc::new(FakeClock::new(Timestamp(1_000_000))),
+            Arc::new(directory),
+            Arc::new(FixedOffsetCalendar { offset_minutes: 0 }),
+            inboxes.clone(),
+        )
+        .unwrap(),
+    );
+    for name in ["ian-phone", "ana-phone", "sam-phone"] {
+        notifications.device_connected(&device(name));
+    }
+    let vault_dir = tempfile::tempdir().unwrap();
+    let feedback = Arc::new(service(
+        Database::open_in_memory().unwrap(),
+        notifications,
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+
+    let tools = feedback_tools(feedback.clone());
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec().name == "feedback.report_bug")
+        .unwrap();
+    let guest = context(actor("tablet", None, None));
+    let result = block_on(tool.call(
+        &guest,
+        json!({ "title": "Lights", "words": "They stay on" }),
+    ))
+    .unwrap();
+    assert_eq!(result["status"], "waiting_for_review");
+
+    for admin_phone in ["ian-phone", "ana-phone"] {
+        let delivered = inboxes.delivered(admin_phone);
+        assert_eq!(delivered.len(), 1, "{admin_phone}");
+        let notification = &delivered[0].notification;
+        assert_eq!(notification.owner, NotificationOwner::Household);
+        assert_eq!(notification.title, "Bug report from Guest");
+        assert_eq!(notification.body, "Lights");
+    }
+    assert!(inboxes.delivered("sam-phone").is_empty());
+
+    let stored = feedback.reports().unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].status, ReportStatus::WaitingForReview);
+}
+
+/// File a report through the module tool, and return its key.
+fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str) -> String {
+    let tools = feedback_tools(feedback.clone());
+    let tool = tools
+        .iter()
+        .find(|tool| tool.spec().name == "feedback.report_bug")
+        .unwrap();
+    let member = context(filer.clone());
+    let result =
+        block_on(tool.call(&member, json!({ "title": title, "words": "It breaks." }))).unwrap();
+    result["report_key"].as_str().unwrap().to_owned()
+}
+
+/// The positions of the first fact and the first log line.
+fn first_positions(feedback: &FeedbackService, key: &str) -> (i64, i64) {
+    let report = feedback.report(key).unwrap().unwrap();
+    let position_of = |wanted_fact: bool| {
+        report
+            .attachments
+            .iter()
+            .find(|attachment: &&StoredAttachment| {
+                matches!(attachment.content, super::AttachmentContent::Fact { .. }) == wanted_fact
+            })
+            .unwrap()
+            .position
+    };
+    (position_of(true), position_of(false))
+}
+
+#[test]
+fn send_creates_issue_equal_to_preview() {
+    let tracker = Arc::new(RecordingTracker::default());
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        tracker.clone(),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+
+    let (fact, log) = first_positions(&feedback, &key);
+    feedback.remove_attachment(&key, fact, &admin()).unwrap();
+    feedback.remove_attachment(&key, log, &admin()).unwrap();
+    let preview = feedback.preview(&key).unwrap();
+    assert_eq!(preview.repository, "ianwijma/virtual-assistant-feedback");
+    assert!(!preview.body.contains("App version"));
+    assert!(preview.body.contains("| sam\n"));
+    assert!(!preview.body.contains(&sam.person.as_ref().unwrap().0));
+    assert!(preview.body.contains("Platform: linux"));
+    assert!(!preview.body.contains("line one"));
+    assert!(preview.body.contains("line two"));
+
+    // No token: refused, and the report still waits.
+    assert!(matches!(
+        block_on(feedback.send(&key, &admin())),
+        Err(FeedbackError::NoGitHubToken)
+    ));
+    // A member may not send.
+    let member = actor("sam-phone", Some("sam"), Some(Role::Member));
+    assert!(matches!(
+        block_on(feedback.send(&key, &member)),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+
+    feedback.set_github_token(&admin(), "test-token").unwrap();
+    // A tracker error leaves the report waiting.
+    *tracker.fail.lock().unwrap() = true;
+    assert!(matches!(
+        block_on(feedback.send(&key, &admin())),
+        Err(FeedbackError::Tracker(_))
+    ));
+    assert_eq!(
+        feedback.report(&key).unwrap().unwrap().status,
+        ReportStatus::WaitingForReview
+    );
+    *tracker.fail.lock().unwrap() = false;
+
+    let sent = block_on(feedback.send(&key, &admin())).unwrap();
+    assert_eq!(sent.number, 7);
+    assert_eq!(
+        *tracker.created.lock().unwrap(),
+        vec![(
+            preview.repository.clone(),
+            "test-token".to_owned(),
+            preview.title.clone(),
+            preview.body.clone()
+        )]
+    );
+    assert_eq!(
+        feedback.report(&key).unwrap().unwrap().status,
+        ReportStatus::Sent
+    );
+    assert!(matches!(
+        block_on(feedback.send(&key, &admin())),
+        Err(FeedbackError::AlreadySent)
+    ));
+    assert_eq!(tracker.created.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "creates an issue on GitHub; needs HEEM_TEST_GITHUB_TOKEN"]
+async fn live_send_creates_and_closes_a_github_issue() {
+    let token = std::env::var("HEEM_TEST_GITHUB_TOKEN").expect("HEEM_TEST_GITHUB_TOKEN is set");
+    let vault_dir = tempfile::tempdir().unwrap();
+    let github = Arc::new(GitHubIssues::default());
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        github.clone(),
+        &vault_dir,
+    ));
+    feedback.set_github_token(&admin(), &token).unwrap();
+    let key = file_through_tool(&feedback, &sam, "[test] Feedback work package");
+
+    let preview = feedback.preview(&key).unwrap();
+    let sent = feedback.send(&key, &admin()).await.unwrap();
+    let issue = github
+        .get_issue(&preview.repository, &token, sent.number)
+        .await;
+    // Close first, so a failed comparison leaves no open issue behind.
+    let closed = github
+        .close_issue(&preview.repository, &token, sent.number)
+        .await;
+    let issue = issue.unwrap();
+    assert_eq!(issue.title, preview.title);
+    assert_eq!(issue.body.trim_end(), preview.body.trim_end());
+    closed.unwrap();
+    let after = github
+        .get_issue(&preview.repository, &token, sent.number)
+        .await
+        .unwrap();
+    assert_eq!(after.state, "closed");
+}

@@ -1,0 +1,337 @@
+//! The reports and their attachments, kept in `feedback_reports` and `feedback_attachments`.
+
+use heem_core::ports::PortError;
+use heem_modules::feedback::ReportKind;
+use rusqlite::{OptionalExtension, Row, params};
+
+use crate::db::Database;
+
+/// Where a report is in its life.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReportStatus {
+    /// Filed, and not yet sent on by an admin.
+    WaitingForReview,
+    /// Sent to GitHub, exactly once.
+    Sent,
+}
+
+impl ReportStatus {
+    fn from_column(text: &str) -> Self {
+        if text == "sent" {
+            Self::Sent
+        } else {
+            Self::WaitingForReview
+        }
+    }
+}
+
+fn kind_column(kind: ReportKind) -> &'static str {
+    match kind {
+        ReportKind::BugReport => "bug_report",
+        ReportKind::Suggestion => "suggestion",
+    }
+}
+
+fn kind_from_column(text: &str) -> ReportKind {
+    if text == "suggestion" {
+        ReportKind::Suggestion
+    } else {
+        ReportKind::BugReport
+    }
+}
+
+/// What the server attached to a report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AttachmentContent {
+    /// A fact such as the app version.
+    Fact {
+        /// The name of the fact.
+        label: String,
+        /// Its value.
+        value: String,
+    },
+    /// One line of the recent logs.
+    LogLine(String),
+}
+
+/// One attachment of a report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredAttachment {
+    /// The place in the report, from 0.
+    pub position: i64,
+    /// What it holds.
+    pub content: AttachmentContent,
+    /// Whether an admin removed it. It is then left out of the issue.
+    pub removed: bool,
+}
+
+/// A report as stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredReport {
+    /// The key.
+    pub report_key: String,
+    /// What kind of report it is.
+    pub kind: ReportKind,
+    /// The title.
+    pub title: String,
+    /// The person's own words.
+    pub words: String,
+    /// The person, none for a guest.
+    pub filed_by_person_key: Option<String>,
+    /// The name shown in the issue.
+    pub filed_by_name: String,
+    /// The device it was filed from.
+    pub filed_from_device_key: String,
+    /// When it was filed, in milliseconds since 1970.
+    pub filed_at: i64,
+    /// Where it is in its life.
+    pub status: ReportStatus,
+    /// The attachments, in order.
+    pub attachments: Vec<StoredAttachment>,
+}
+
+/// A report in a list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReportSummary {
+    /// The key.
+    pub report_key: String,
+    /// What kind of report it is.
+    pub kind: ReportKind,
+    /// The title.
+    pub title: String,
+    /// The name shown in the issue.
+    pub filed_by_name: String,
+    /// When it was filed, in milliseconds since 1970.
+    pub filed_at: i64,
+    /// Where it is in its life.
+    pub status: ReportStatus,
+}
+
+/// The issue a report was sent as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SentIssue {
+    /// The issue number.
+    pub number: u64,
+    /// The address of the issue.
+    pub url: String,
+}
+
+/// A report to store.
+pub struct NewReport<'a> {
+    pub report_key: &'a str,
+    pub kind: ReportKind,
+    pub title: &'a str,
+    pub words: &'a str,
+    pub filed_by_person_key: Option<&'a str>,
+    pub filed_by_name: &'a str,
+    pub filed_from_device_key: &'a str,
+    pub filed_at: i64,
+}
+
+/// The two tables.
+pub struct SqliteFeedbackStore {
+    db: Database,
+}
+
+impl SqliteFeedbackStore {
+    /// A store over the database.
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Store a report with its attachments, waiting for review.
+    pub fn insert(
+        &self,
+        report: &NewReport<'_>,
+        attachments: &[AttachmentContent],
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "INSERT INTO feedback_reports \
+                 (report_key, report_kind, title, words, filed_by_person_key, filed_by_name, \
+                  filed_from_device_key, filed_at, report_status) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'waiting_for_review')",
+                params![
+                    report.report_key,
+                    kind_column(report.kind),
+                    report.title,
+                    report.words,
+                    report.filed_by_person_key,
+                    report.filed_by_name,
+                    report.filed_from_device_key,
+                    report.filed_at,
+                ],
+            )?;
+            for (position, attachment) in attachments.iter().enumerate() {
+                let (kind, label, text) = match attachment {
+                    AttachmentContent::Fact { label, value } => ("fact", Some(label), value),
+                    AttachmentContent::LogLine(line) => ("log_line", None, line),
+                };
+                transaction.execute(
+                    "INSERT INTO feedback_attachments \
+                     (report_key, attachment_position, attachment_kind, fact_label, attachment_text) \
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![report.report_key, position as i64, kind, label, text],
+                )?;
+            }
+            transaction.commit()
+        })
+    }
+
+    /// Every report, the newest first.
+    pub fn summaries(&self) -> Result<Vec<ReportSummary>, PortError> {
+        self.db.with(|connection| {
+            let mut statement = connection.prepare(
+                "SELECT report_key, report_kind, title, filed_by_name, filed_at, report_status \
+                 FROM feedback_reports ORDER BY filed_at DESC, report_key",
+            )?;
+            statement
+                .query_map([], |row| {
+                    Ok(ReportSummary {
+                        report_key: row.get(0)?,
+                        kind: kind_from_column(&row.get::<_, String>(1)?),
+                        title: row.get(2)?,
+                        filed_by_name: row.get(3)?,
+                        filed_at: row.get(4)?,
+                        status: ReportStatus::from_column(&row.get::<_, String>(5)?),
+                    })
+                })?
+                .collect()
+        })
+    }
+
+    /// One report with its attachments.
+    pub fn report(&self, report_key: &str) -> Result<Option<StoredReport>, PortError> {
+        self.db.with(|connection| {
+            let found = connection
+                .query_row(
+                    "SELECT report_key, report_kind, title, words, filed_by_person_key, \
+                     filed_by_name, filed_from_device_key, filed_at, report_status \
+                     FROM feedback_reports WHERE report_key = ?1",
+                    params![report_key],
+                    |row| {
+                        Ok(StoredReport {
+                            report_key: row.get(0)?,
+                            kind: kind_from_column(&row.get::<_, String>(1)?),
+                            title: row.get(2)?,
+                            words: row.get(3)?,
+                            filed_by_person_key: row.get(4)?,
+                            filed_by_name: row.get(5)?,
+                            filed_from_device_key: row.get(6)?,
+                            filed_at: row.get(7)?,
+                            status: ReportStatus::from_column(&row.get::<_, String>(8)?),
+                            attachments: Vec::new(),
+                        })
+                    },
+                )
+                .optional()?;
+            let Some(mut report) = found else {
+                return Ok(None);
+            };
+            let mut statement = connection.prepare(
+                "SELECT attachment_position, attachment_kind, fact_label, attachment_text, \
+                 removed_at FROM feedback_attachments WHERE report_key = ?1 \
+                 ORDER BY attachment_position",
+            )?;
+            report.attachments = statement
+                .query_map(params![report_key], attachment_from_row)?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(Some(report))
+        })
+    }
+
+    /// Mark one attachment removed. Returns whether it exists.
+    pub fn remove_attachment(
+        &self,
+        report_key: &str,
+        position: i64,
+        removed_by_person_key: &str,
+        removed_at: i64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4 \
+                     WHERE report_key = ?1 AND attachment_position = ?2",
+                    params![report_key, position, removed_by_person_key, removed_at],
+                )
+                .map(|changed| changed > 0)
+        })
+    }
+
+    /// Mark every log line of a report removed.
+    pub fn remove_all_logs(
+        &self,
+        report_key: &str,
+        removed_by_person_key: &str,
+        removed_at: i64,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3 \
+                     WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
+                    params![report_key, removed_by_person_key, removed_at],
+                )
+                .map(|_| ())
+        })
+    }
+
+    /// Put a removed attachment back. Returns whether it exists.
+    pub fn undo_removal(&self, report_key: &str, position: i64) -> Result<bool, PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
+                     WHERE report_key = ?1 AND attachment_position = ?2",
+                    params![report_key, position],
+                )
+                .map(|changed| changed > 0)
+        })
+    }
+
+    /// Record that a report was sent as an issue.
+    pub fn mark_sent(
+        &self,
+        report_key: &str,
+        sent_by_person_key: &str,
+        sent_at: i64,
+        repository: &str,
+        issue: &SentIssue,
+    ) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_reports SET report_status = 'sent', sent_by_person_key = ?2, \
+                     sent_at = ?3, issue_number = ?4, issue_url = ?5, issue_repository = ?6 \
+                     WHERE report_key = ?1",
+                    params![
+                        report_key,
+                        sent_by_person_key,
+                        sent_at,
+                        issue.number as i64,
+                        issue.url,
+                        repository
+                    ],
+                )
+                .map(|_| ())
+        })
+    }
+}
+
+fn attachment_from_row(row: &Row<'_>) -> rusqlite::Result<StoredAttachment> {
+    let kind: String = row.get(1)?;
+    let label: Option<String> = row.get(2)?;
+    let text: String = row.get(3)?;
+    let content = match (kind.as_str(), label) {
+        ("fact", Some(label)) => AttachmentContent::Fact { label, value: text },
+        _ => AttachmentContent::LogLine(text),
+    };
+    let removed_at: Option<i64> = row.get(4)?;
+    Ok(StoredAttachment {
+        position: row.get(0)?,
+        content,
+        removed: removed_at.is_some(),
+    })
+}
