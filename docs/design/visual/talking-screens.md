@@ -47,6 +47,9 @@ drawn on their pages (2 December 2026).
   and hides it again. A household tablet has no side bar on the stage.
 - **The stage behind the slid-in side bar is dimmed,** as behind a sheet.
   A touch outside the side bar, or the button, hides it.
+- **On a wide screen (600 and up), picking another area in the side bar
+  during a call folds the call.** The call keeps running, folded, and the
+  picked area shows. Unfolding the call returns to the stage.
 - **The assistant screen at a medium and a wide width is the figure
   alone,** as on the phone: the figure large in the room beside the side
   bar, its name and state, and the one line on how to start. A Chat
