@@ -32,6 +32,9 @@ pub const QUIET_HOURS_SETTING: &str = "quiet_hours";
 /// The person setting that holds the morning time, as the minute of the day.
 pub const MORNING_TIME_SETTING: &str = "morning_time";
 
+/// The morning time when a person has none: 08:00.
+const DEFAULT_MORNING_MINUTE: u16 = 8 * 60;
+
 /// Sends to a device through the live connections.
 pub struct RegistryDeviceSender {
     connections: Arc<Registry>,
@@ -284,27 +287,25 @@ pub fn load_notification_settings(
     );
     calendar.set_zone(zone.as_deref());
 
-    if let Some(rules) = stored::<Vec<RoutingRule>>(
+    // A removed or unreadable setting goes back to its default, so removing a
+    // value takes effect without a restart.
+    let rules = stored::<Vec<RoutingRule>>(
         settings,
         &SettingOwner::Household,
         NOTIFICATION_ROUTING_RULES_SETTING,
-    ) {
-        service.set_rules(rules);
-    }
+    );
+    service.set_rules(rules.unwrap_or_default());
     for person in directory.people() {
         let owner = SettingOwner::Person(person.clone());
-        if let Some(schedule) = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING) {
-            service.set_person_quiet(person.clone(), schedule);
-        }
-        if let Some(minute) = stored::<u16>(settings, &owner, MORNING_TIME_SETTING) {
-            service.set_person_morning(person, minute);
-        }
+        let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
+        service.set_person_quiet(person.clone(), schedule.unwrap_or_default());
+        let minute = stored::<u16>(settings, &owner, MORNING_TIME_SETTING);
+        service.set_person_morning(person, minute.unwrap_or(DEFAULT_MORNING_MINUTE));
     }
     for device in directory.devices() {
         let owner = SettingOwner::Device(device.clone());
-        if let Some(schedule) = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING) {
-            service.set_device_quiet(device, schedule);
-        }
+        let schedule = stored::<WeeklySchedule>(settings, &owner, QUIET_HOURS_SETTING);
+        service.set_device_quiet(device, schedule.unwrap_or_default());
     }
 }
 
