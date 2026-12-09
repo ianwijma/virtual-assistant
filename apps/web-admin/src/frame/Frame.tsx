@@ -1,5 +1,4 @@
 import {
-  Chat,
   Cpu,
   Desktop,
   Microphone,
@@ -23,7 +22,8 @@ import {
   Row,
   Search,
 } from "@heem/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createFakeFeaturesInterface, FEATURE_PAGES } from "../pages/features";
 import {
   keepPageLocation,
   listPeopleOnServer,
@@ -43,7 +43,11 @@ const DESTINATIONS = [
     summary: "What the assistants think with.",
   },
   { name: "Speech", icon: Microphone, summary: "Listening and talking." },
-  { name: "Feedback", icon: Chat, summary: "Tell us what to improve." },
+  ...FEATURE_PAGES.map((page) => ({
+    name: page.title,
+    icon: page.icon,
+    summary: page.summary,
+  })),
 ];
 
 const PHONE_QUERY = "(max-width: 599px)";
@@ -143,15 +147,24 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
     <Banner kind="error">{signOutProblem}</Banner>
   ) : null;
   const shown = DESTINATIONS.find((one) => one.name === destination);
+  // The features pages run against their fake until the protocol has them.
+  const features = useMemo(() => createFakeFeaturesInterface(), []);
+  // A features page brings its own list: the frame shows it in one wide column.
+  const featurePage = FEATURE_PAGES.find((page) => page.title === destination);
   // With two columns the third level (a person) turns the side bar into a rail.
   const [deep, setDeep] = useState(true);
   const rail =
     narrow && deep && destination === "People" && person !== undefined;
   const showDestinations = phone ? level === "destinations" : true;
-  const showList = phone ? level === "list" : true;
-  const showPage = phone ? level === "page" : !narrow || rail;
+  const showList = featurePage ? false : phone ? level === "list" : true;
+  const showPage = featurePage
+    ? !phone || level !== "destinations"
+    : phone
+      ? level === "page"
+      : !narrow || rail;
   let columns = "grid-cols-[15rem_18rem_1fr]";
   if (phone) columns = "grid-cols-1";
+  else if (featurePage) columns = "grid-cols-[15rem_1fr]";
   else if (rail) columns = "grid-cols-[4rem_14rem_1fr]";
   else if (narrow) columns = "grid-cols-[15rem_1fr]";
 
@@ -264,14 +277,16 @@ export function Frame(props: { bridge: Bridge; opened: Opened }) {
           <BackLink
             className="self-start"
             onClick={() => {
-              setLevel("list");
+              setLevel(featurePage ? "destinations" : "list");
               setDeep(false);
             }}
           >
             Back
           </BackLink>
         ) : null}
-        {destination === "People" && person ? (
+        {featurePage ? (
+          <featurePage.Page features={features} />
+        ) : destination === "People" && person ? (
           <>
             <Path parts={["People", person.name]} />
             <h1 className="type-title">{person.name}</h1>
