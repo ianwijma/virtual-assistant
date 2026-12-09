@@ -322,6 +322,50 @@ async fn a_waiting_device_that_is_revoked_is_told_and_closed() {
 }
 
 #[tokio::test]
+async fn a_device_approved_while_away_is_granted_when_it_returns_with_its_token() {
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server(folder.path()).await;
+    let sink = SmtpSink::start().await;
+    let (mut admin, _) = first_admin(&server, &sink).await;
+    let register = |waiting_token: Option<String>| Register {
+        kind: DeviceKind::Household,
+        name: "Tablet".to_string(),
+        room: None,
+        capabilities: Capabilities::default(),
+        waiting_token,
+    };
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let waiting: WaitingForApproval = tablet.ask(&register(None)).await;
+    drop(tablet);
+    // Let the server see the connection go.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    let listed: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    assert_eq!(listed.devices.len(), 1);
+    let device = listed.devices[0].device.clone();
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: device.clone(),
+        })
+        .await;
+
+    // A wrong token is a new request, never someone else's.
+    let mut stranger = TestClient::connect(&server).await;
+    stranger.hello(None).await;
+    let _: WaitingForApproval = stranger.ask(&register(Some("wrong".to_string()))).await;
+
+    let mut tablet = TestClient::connect(&server).await;
+    tablet.hello(None).await;
+    let granted: Granted = tablet
+        .ask(&register(Some(waiting.waiting_token.clone())))
+        .await;
+    assert_eq!(granted.device, device);
+
+    server.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_household_device_waits_for_approval_and_can_be_revoked() {
     let folder = tempfile::tempdir().unwrap();
     let server = start_server(folder.path()).await;
