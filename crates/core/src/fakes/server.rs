@@ -256,7 +256,12 @@ impl FakeServer {
                 Some(id),
             )
         } else {
-            self.send(&WaitingForApproval {}, Some(id))
+            self.send(
+                &WaitingForApproval {
+                    waiting_token: "token".into(),
+                },
+                Some(id),
+            )
         }
     }
 

@@ -134,7 +134,9 @@ impl FakeCore {
             );
         } else if kind == DeviceKind::Household {
             // The fake has no admin, so the device stays waiting.
-            answer(ui, envelope, &WaitingForApproval {});
+            answer(ui, envelope, &WaitingForApproval {
+                    waiting_token: "token".into(),
+                });
         } else {
             answer(ui, envelope, &self.granted);
             // The real server names the device's assistants right after the grant.

@@ -83,6 +83,11 @@ pub struct Register {
     pub room: Option<String>,
     /// What the device can do.
     pub capabilities: Capabilities,
+    /// The waiting token of an earlier `signin.waiting`, when a household device announces
+    /// itself again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waiting_token: Option<String>,
 }
 
 impl Message for Register {
@@ -91,8 +96,11 @@ impl Message for Register {
 
 /// Server to device: waiting for an admin to approve the device.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(type = "Record<string, never>")]
-pub struct WaitingForApproval {}
+pub struct WaitingForApproval {
+    /// The secret the device keeps and sends with `signin.register` when it announces itself
+    /// again, to take over its own request. A new one comes with every `signin.waiting`.
+    pub waiting_token: String,
+}
 
 impl Message for WaitingForApproval {
     const TYPE: &'static str = "signin.waiting";

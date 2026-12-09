@@ -60,6 +60,7 @@ async fn a_saved_setting_reaches_a_second_device_a_stale_field_is_refused_and_un
             name: "Kitchen tablet".to_string(),
             room: None,
             capabilities: Capabilities::default(),
+            waiting_token: None,
         })
         .await;
     let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
