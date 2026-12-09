@@ -245,3 +245,9 @@ real homes.
   `devices.set_room {device, room_name?}` (a missing name clears it),
   answered by `devices.done`. A room cannot be renamed or removed yet.
   The owner decided a table; the tables and messages are this reading.
+- Must an admin-issued or from-a-device sign-in code be preceded by
+  `signin.email`? Built so: the code is accepted only after
+  `signin.email` on the same connection, and that message sends a mail,
+  although the codes are called "offline". Suggested answer: such codes
+  are accepted without `signin.email` first; the wrong-try count sits on
+  the code row.

@@ -217,4 +217,13 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- May a member read household-scope settings through the admin settings
+  messages? This file says who may change a household setting, not who
+  may read one. Built admin-only for now. Suggested answer: admin only; a
+  member reads and writes only their own person scope and their own
+  devices.
+- Which package wires the speech engines into the running server? The
+  voice test and the transcription test need them, and the server builds
+  none, so both fail outside tests. Suggested answer: "Voice wired in the
+  server" also builds the engines in the server's start-up and hands them
+  to the admin handlers.

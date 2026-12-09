@@ -291,3 +291,9 @@ The settings model is in [settings](settings.md).
   upload their own photo, and an admin anyone's. Any active device of the
   household may fetch it. The owner decided the HTTP route and the
   limits; the path and the sign-in of the route are this reading.
+- Must an admin-issued or from-a-device sign-in code be preceded by
+  `signin.email`? Built so: the code is accepted only after
+  `signin.email` on the same connection, and that message sends a mail,
+  although this design calls these codes "offline". Suggested answer:
+  such codes are accepted without `signin.email` first; the wrong-try
+  count sits on the code row.
