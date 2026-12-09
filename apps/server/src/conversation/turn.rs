@@ -24,24 +24,7 @@ use super::{
     STEP_LIMIT, TurnOrigin,
 };
 use crate::assistants::Assistant;
-
-// The instructions text is a stand-in until the harness package writes the real
-// one (decisions 1017 and 1021). The fixed sentences are decisions 1015 and 1022.
-/// The start of the system prompt. It is the same every turn, so the model's
-/// provider can cache it. What differs comes after it.
-fn system_prompt(assistant: &Assistant, from: &TurnOrigin) -> Result<String, PortError> {
-    let capabilities = serde_json::to_string(&from.capabilities)
-        .map_err(|error| PortError::other(format!("capabilities: {error}")))?;
-    let personality = assistant
-        .personality
-        .as_ref()
-        .map(|text| format!(" {text}"))
-        .unwrap_or_default();
-    Ok(format!(
-        "You are {}, a home assistant. Answer briefly.{personality} Device capabilities: {capabilities}",
-        assistant.name
-    ))
-}
+use crate::harness::instructions::instructions;
 
 fn chat(role: ChatRole, text: &str) -> ChatMessage {
     ChatMessage {
@@ -240,7 +223,10 @@ impl Conversations {
         )?;
         *saved_in = Some(conversation.clone());
 
-        let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
         messages.extend(remembered);
         messages.push(chat(ChatRole::User, &typed.text));
         self.run_steps(from, &assistant, &conversation, messages, out)
@@ -266,7 +252,10 @@ impl Conversations {
         *saved_in = Some(conversation.to_string());
 
         let remembered = self.store.messages(conversation)?;
-        let mut messages = vec![chat(ChatRole::System, &system_prompt(&assistant, from)?)];
+        let mut messages = vec![chat(
+            ChatRole::System,
+            &instructions(&assistant, &from.capabilities),
+        )];
         messages.extend(remembered);
         // The note is not kept in the conversation: only this turn tells the model.
         messages.push(chat(ChatRole::System, &settlement_note(settled)));
