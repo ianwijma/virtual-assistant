@@ -14,15 +14,18 @@ use heem_core::ports::ai::{AiEvent, StopReason, ToolCall};
 use heem_core::ports::permission::Risk;
 use heem_core::ports::tool::ToolSpec;
 use heem_core::settings::SettingOwner;
+use heem_protocol::devices::{ApproveDevice, DeviceDone, ListWaitingDevices, WaitingDevices};
 use heem_protocol::ids::Version;
 use heem_protocol::notifications::{
-    Arrival, NotificationActed, NotificationAction, NotificationDelivered, NotificationKind,
-    NotificationOwner, NotificationRemoved,
+    Arrival, NotificationActed, NotificationAction, NotificationChanged, NotificationDelivered,
+    NotificationKind, NotificationOwner, NotificationRemoved, Section,
 };
 use heem_protocol::people::Role;
-use heem_protocol::signin::Granted;
+use heem_protocol::session::Capabilities;
+use heem_protocol::signin::{DeviceKind, Granted, Register, WaitingForApproval};
 use heem_protocol::voice::{Speaker, Typed, VoiceText};
 use heem_server::RunningServer;
+use heem_server::approvals::SqliteApprovalStore;
 use heem_server::assistants::{Assistant, NewAssistant};
 use heem_server::bootstrap::{NOTIFICATION_ROUTING_RULES_SETTING, load_notification_settings};
 use heem_server::settings::SqliteSettingStore;
@@ -102,7 +105,12 @@ fn route_to_admin_device(setup: &Setup, owner: NotificationOwner) {
         targets: vec![RuleTarget::Device(setup.admin_granted.device.clone())],
         arrival: Arrival::Sound,
     }];
-    let state = &setup.server.state;
+    put_rules(&setup.server, rules);
+}
+
+/// Save routing rules and load them into the running server.
+fn put_rules(server: &RunningServer, rules: Vec<RoutingRule>) {
+    let state = &server.state;
     SqliteSettingStore::new(state.database.clone())
         .put(
             &SettingOwner::Household,
@@ -340,14 +348,256 @@ async fn an_approved_tool_whose_turn_cannot_start_is_closed_and_the_person_is_to
         server.state.approvals.pending().unwrap().len()
     );
     assert!(tool.calls().is_empty());
-    // The step is closed: nothing is owed any more.
-    let report = server
+    assert_nothing_owed(&server);
+}
+
+/// Every step is closed: the table of owed steps is empty (a claimed step
+/// counts as owed here, unlike for `complete_owed_follow_ups`).
+fn assert_nothing_owed(server: &RunningServer) {
+    let owed = SqliteApprovalStore::new(server.state.database.clone())
+        .list_owed_follow_ups()
+        .unwrap();
+    assert!(owed.is_empty(), "steps still owed: {owed:?}");
+}
+
+/// The tool of the approval tests, with the model script that calls it once.
+fn water_plants_tool(approval: ApprovalKind) -> Arc<FakeTool> {
+    Arc::new(FakeTool::new(
+        ToolSpec {
+            name: "test.water_plants".to_string(),
+            module: "test".to_string(),
+            description: "Water the plants.".to_string(),
+            parameters: json!({}),
+            risk: Risk::Change,
+            approval: Some(approval),
+            touches_admin_matters: false,
+        },
+        Ok(json!({ "watered": true })),
+    ))
+}
+
+fn water_plants_script() -> Arc<ScriptedAiProvider> {
+    let text = |words: &str| {
+        vec![
+            AiEvent::Text(words.to_string()),
+            AiEvent::Done {
+                stop: StopReason::Finished,
+            },
+        ]
+    };
+    Arc::new(ScriptedAiProvider::new(vec![
+        vec![
+            AiEvent::ToolCall(ToolCall {
+                id: "call-1".to_string(),
+                name: "test.water_plants".to_string(),
+                args: json!({}),
+            }),
+            AiEvent::Done {
+                stop: StopReason::ToolCalls,
+            },
+        ],
+        text("I have asked."),
+        text("Watered."),
+    ]))
+}
+
+#[tokio::test]
+async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_for_both() {
+    let tool = water_plants_tool(ApprovalKind::Admin);
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let first_granted = admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", water_plants_script());
+
+    // A second admin, a member, and a signed-in household device.
+    admin.invite_person("admin2@example.org", Role::Admin).await;
+    admin
+        .invite_person("member@example.org", Role::Member)
+        .await;
+    let mut second = TestClient::connect(&server).await;
+    second.hello(None).await;
+    let second_granted = second.sign_in_personal(&sink, "admin2@example.org").await;
+    // The server does not know which device is a phone: route each admin's
+    // notifications to their own device.
+    let rules = [&first_granted, &second_granted]
+        .into_iter()
+        .enumerate()
+        .map(|(index, granted)| RoutingRule {
+            rule_id: format!("to-admin-{index}"),
+            owner: NotificationOwner::Person {
+                person: granted.person.clone().unwrap(),
+            },
+            what: RuleWhat::Everything,
+            when: RuleWhen::Always,
+            targets: vec![RuleTarget::Device(granted.device.clone())],
+            arrival: Arrival::Sound,
+        })
+        .collect();
+    put_rules(&server, rules);
+    let mut member = TestClient::connect(&server).await;
+    member.hello(None).await;
+    member.sign_in_personal(&sink, "member@example.org").await;
+    let mut kitchen = TestClient::connect(&server).await;
+    kitchen.hello(None).await;
+    let _: WaitingForApproval = kitchen
+        .ask(&Register {
+            kind: DeviceKind::Household,
+            name: "Kitchen tablet".to_string(),
+            room: None,
+            capabilities: Capabilities::default(),
+        })
+        .await;
+    let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
+    let _: DeviceDone = admin
+        .ask(&ApproveDevice {
+            device: waiting.devices[0].device.clone(),
+        })
+        .await;
+    kitchen.expect::<Granted>().await;
+
+    member
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Water the plants".to_string(),
+        })
+        .await;
+    let (first, _) = admin.expect::<NotificationDelivered>().await;
+    let (other, _) = second.expect::<NotificationDelivered>().await;
+    assert_eq!(first.notification.kind, NotificationKind::Approval);
+    assert_eq!(other.notification.kind, NotificationKind::Approval);
+    // Each admin has an item of their own.
+    assert_ne!(
+        first.notification.notification_id,
+        other.notification.notification_id
+    );
+    assert!(tool.calls().is_empty());
+
+    admin
+        .send(&NotificationActed {
+            notification_id: first.notification.notification_id.clone(),
+            action: NotificationAction::Approve,
+        })
+        .await;
+    let (changed, _) = second.expect::<NotificationChanged>().await;
+    assert_eq!(
+        changed.notification.notification_id,
+        other.notification.notification_id
+    );
+    assert_eq!(changed.notification.section, Section::Settled);
+
+    // The household device is never asked.
+    let waited = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        kitchen.expect::<NotificationDelivered>(),
+    )
+    .await;
+    assert!(waited.is_err(), "a household device got a delivery");
+    assert!(!kitchen.has_seen::<NotificationDelivered>());
+}
+
+#[tokio::test]
+async fn an_approved_step_is_closed_as_not_run_when_the_assistant_was_removed() {
+    let tool = water_plants_tool(ApprovalKind::Personal);
+    let folder = tempfile::tempdir().unwrap();
+    let server = start_server_with_tools(folder.path(), vec![tool.clone()]).await;
+    let sink = SmtpSink::start().await;
+    let mut admin = TestClient::connect(&server).await;
+    admin.hello(None).await;
+    admin.set_mail_account(&sink).await;
+    let granted = admin.sign_in_personal(&sink, ADMIN).await;
+    let assistant = server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Heem",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    // A second assistant stays: the last one cannot be removed.
+    server
+        .state
+        .assistants
+        .create(NewAssistant::default_household(
+            "Spare",
+            "scripted",
+            "test-model",
+        ))
+        .unwrap();
+    server
+        .state
+        .conversations
+        .providers()
+        .insert("scripted", water_plants_script());
+    admin
+        .send(&Typed {
+            assistant: assistant.id.clone(),
+            text: "Water the plants".to_string(),
+        })
+        .await;
+    admin.expect::<NotificationDelivered>().await;
+
+    assert!(server.state.assistants.remove(&assistant.id).unwrap());
+    let approval_id = server.state.approvals.pending().unwrap()[0]
+        .approval_id
+        .clone();
+    let answerer = Answerer {
+        person: granted.person.clone(),
+        is_admin: true,
+        on_household_device: false,
+    };
+    server
         .state
         .approvals
-        .complete_owed_follow_ups()
+        .answer(
+            &approval_id,
+            &answerer,
+            &granted.device,
+            ApprovalAnswer::Yes,
+        )
         .await
         .unwrap();
-    assert!(report.completed.is_empty() && report.failed.is_empty());
+
+    let owner = NotificationOwner::Person {
+        person: granted.person.clone().unwrap(),
+    };
+    let mut told = false;
+    for _ in 0..100 {
+        told = server
+            .state
+            .notifications
+            .list_for(&owner, granted.person.as_ref())
+            .iter()
+            .any(|item| {
+                item.kind == NotificationKind::Notification
+                    && item.title == "An approved action did not happen"
+                    && item.body.contains("test.water_plants")
+            });
+        if told {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(told, "the person was not told");
+    assert!(tool.calls().is_empty());
+    assert_nothing_owed(&server);
 }
 
 #[tokio::test]
