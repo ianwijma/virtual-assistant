@@ -16,8 +16,8 @@ use heem_protocol::notifications::{NotificationDelivered, NotificationOwner};
 use serde_json::json;
 
 use super::{
-    FeedbackError, FeedbackService, GitHubIssues, IssueTracker, ReportAttachments, ReportNotifier,
-    ReportStatus, SentIssue, StoredAttachment,
+    DEVICE_TYPE_FACT_LABEL, FeedbackError, FeedbackService, GitHubIssues, IssueTracker,
+    ReportAttachments, ReportNotifier, ReportStatus, SentIssue, StoredAttachment,
 };
 use crate::db::Database;
 use crate::identity::Identity;
@@ -91,6 +91,7 @@ impl ReportAttachments for FakeAttachments {
         vec![
             ("App version".to_owned(), "1.0.0".to_owned()),
             ("Platform".to_owned(), "linux".to_owned()),
+            (DEVICE_TYPE_FACT_LABEL.to_owned(), "Tablet".to_owned()),
         ]
     }
 
@@ -234,7 +235,7 @@ fn filed_report_reaches_every_admin() {
     }
     assert!(inboxes.delivered("sam-phone").is_empty());
 
-    let stored = feedback.reports().unwrap();
+    let stored = feedback.reports(&admin()).unwrap();
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].status, ReportStatus::WaitingForReview);
 }
@@ -254,7 +255,7 @@ fn file_through_tool(feedback: &Arc<FeedbackService>, filer: &Actor, title: &str
 
 /// The positions of the first fact and the first log line.
 fn first_positions(feedback: &FeedbackService, key: &str) -> (i64, i64) {
-    let report = feedback.report(key).unwrap().unwrap();
+    let report = feedback.report(key, &admin()).unwrap().unwrap();
     let position_of = |wanted_fact: bool| {
         report
             .attachments
@@ -285,41 +286,49 @@ fn send_creates_issue_equal_to_preview() {
     let (fact, log) = first_positions(&feedback, &key);
     feedback.remove_attachment(&key, fact, &admin()).unwrap();
     feedback.remove_attachment(&key, log, &admin()).unwrap();
-    let preview = feedback.preview(&key).unwrap();
+    let preview = feedback.preview(&key, &admin()).unwrap();
     assert_eq!(preview.repository, "ianwijma/virtual-assistant-feedback");
     assert!(!preview.body.contains("App version"));
-    assert!(preview.body.contains("| sam\n"));
+    assert!(preview.body.contains("| From sam\n"));
     assert!(!preview.body.contains(&sam.person.as_ref().unwrap().0));
+    assert!(!preview.body.contains("sam-phone"));
+    assert!(preview.body.starts_with("Bug | Tablet | From sam\n"));
     assert!(preview.body.contains("Platform: linux"));
     assert!(!preview.body.contains("line one"));
     assert!(preview.body.contains("line two"));
+    let revision = preview.review_revision;
 
     // No token: refused, and the report still waits.
     assert!(matches!(
-        block_on(feedback.send(&key, &admin())),
+        block_on(feedback.send(&key, revision, &admin())),
         Err(FeedbackError::NoGitHubToken)
     ));
     // A member may not send.
     let member = actor("sam-phone", Some("sam"), Some(Role::Member));
     assert!(matches!(
-        block_on(feedback.send(&key, &member)),
+        block_on(feedback.send(&key, revision, &member)),
         Err(FeedbackError::NotAnAdmin)
     ));
 
     feedback.set_github_token(&admin(), "test-token").unwrap();
+    // A stale revision is refused, and nothing is created.
+    assert!(matches!(
+        block_on(feedback.send(&key, revision - 1, &admin())),
+        Err(FeedbackError::ReportChanged)
+    ));
     // A tracker error leaves the report waiting.
     *tracker.fail.lock().unwrap() = true;
     assert!(matches!(
-        block_on(feedback.send(&key, &admin())),
+        block_on(feedback.send(&key, revision, &admin())),
         Err(FeedbackError::Tracker(_))
     ));
     assert_eq!(
-        feedback.report(&key).unwrap().unwrap().status,
+        feedback.report(&key, &admin()).unwrap().unwrap().status,
         ReportStatus::WaitingForReview
     );
     *tracker.fail.lock().unwrap() = false;
 
-    let sent = block_on(feedback.send(&key, &admin())).unwrap();
+    let sent = block_on(feedback.send(&key, revision, &admin())).unwrap();
     assert_eq!(sent.number, 7);
     assert_eq!(
         *tracker.created.lock().unwrap(),
@@ -331,14 +340,65 @@ fn send_creates_issue_equal_to_preview() {
         )]
     );
     assert_eq!(
-        feedback.report(&key).unwrap().unwrap().status,
+        feedback.report(&key, &admin()).unwrap().unwrap().status,
         ReportStatus::Sent
     );
     assert!(matches!(
-        block_on(feedback.send(&key, &admin())),
+        block_on(feedback.send(&key, revision, &admin())),
         Err(FeedbackError::AlreadySent)
     ));
     assert_eq!(tracker.created.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn only_an_admin_may_undo_or_preview() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let (fact, _) = first_positions(&feedback, &key);
+    feedback.remove_attachment(&key, fact, &admin()).unwrap();
+
+    assert!(matches!(
+        feedback.undo_removal(&key, fact, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+    assert!(matches!(
+        feedback.preview(&key, &sam),
+        Err(FeedbackError::NotAnAdmin)
+    ));
+}
+
+#[test]
+fn remove_all_logs_is_undone_in_one_step() {
+    let vault_dir = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sam = sam(&db);
+    let feedback = Arc::new(service(
+        db,
+        Arc::new(NoNotifier),
+        Arc::new(RecordingTracker::default()),
+        &vault_dir,
+    ));
+    let key = file_through_tool(&feedback, &sam, "Crash");
+    let before = feedback.preview(&key, &admin()).unwrap();
+    assert!(before.body.contains("line one"));
+
+    feedback.remove_all_logs(&key, &admin()).unwrap();
+    let removed = feedback.preview(&key, &admin()).unwrap();
+    assert!(!removed.body.contains("line one"));
+    assert!(removed.review_revision > before.review_revision);
+
+    feedback.undo_remove_all_logs(&key, &admin()).unwrap();
+    let restored = feedback.preview(&key, &admin()).unwrap();
+    assert!(restored.body.contains("line one") && restored.body.contains("line two"));
+    assert!(restored.review_revision > removed.review_revision);
 }
 
 #[tokio::test]
@@ -358,8 +418,11 @@ async fn live_send_creates_and_closes_a_github_issue() {
     feedback.set_github_token(&admin(), &token).unwrap();
     let key = file_through_tool(&feedback, &sam, "[test] Feedback work package");
 
-    let preview = feedback.preview(&key).unwrap();
-    let sent = feedback.send(&key, &admin()).await.unwrap();
+    let preview = feedback.preview(&key, &admin()).unwrap();
+    let sent = feedback
+        .send(&key, preview.review_revision, &admin())
+        .await
+        .unwrap();
     let issue = github
         .get_issue(&preview.repository, &token, sent.number)
         .await;

@@ -19,7 +19,7 @@ mod store;
 mod tests;
 
 pub use github::{GitHubIssue, GitHubIssues, IssueTracker};
-pub use preview::{IssuePreview, build_preview};
+pub use preview::{DEVICE_TYPE_FACT_LABEL, IssuePreview, build_preview};
 pub use service::{FeedbackError, FeedbackService, ReportAttachments, ReportNotifier};
 pub use store::{
     AttachmentContent, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,

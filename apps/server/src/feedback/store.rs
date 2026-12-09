@@ -11,16 +11,18 @@ use crate::db::Database;
 pub enum ReportStatus {
     /// Filed, and not yet sent on by an admin.
     WaitingForReview,
+    /// The issue is being created now.
+    Sending,
     /// Sent to GitHub, exactly once.
     Sent,
 }
 
 impl ReportStatus {
     fn from_column(text: &str) -> Self {
-        if text == "sent" {
-            Self::Sent
-        } else {
-            Self::WaitingForReview
+        match text {
+            "sent" => Self::Sent,
+            "sending" => Self::Sending,
+            _ => Self::WaitingForReview,
         }
     }
 }
@@ -86,6 +88,8 @@ pub struct StoredReport {
     pub filed_at: i64,
     /// Where it is in its life.
     pub status: ReportStatus,
+    /// Goes up on every removal and undo.
+    pub review_revision: i64,
     /// The attachments, in order.
     pub attachments: Vec<StoredAttachment>,
 }
@@ -207,8 +211,8 @@ impl SqliteFeedbackStore {
             let found = connection
                 .query_row(
                     "SELECT report_key, report_kind, title, words, filed_by_person_key, \
-                     filed_by_name, filed_from_device_key, filed_at, report_status \
-                     FROM feedback_reports WHERE report_key = ?1",
+                     filed_by_name, filed_from_device_key, filed_at, report_status, \
+                     review_revision FROM feedback_reports WHERE report_key = ?1",
                     params![report_key],
                     |row| {
                         Ok(StoredReport {
@@ -221,6 +225,7 @@ impl SqliteFeedbackStore {
                             filed_from_device_key: row.get(6)?,
                             filed_at: row.get(7)?,
                             status: ReportStatus::from_column(&row.get::<_, String>(8)?),
+                            review_revision: row.get(9)?,
                             attachments: Vec::new(),
                         })
                     },
@@ -250,13 +255,17 @@ impl SqliteFeedbackStore {
         removed_at: i64,
     ) -> Result<bool, PortError> {
         self.db.with(|connection| {
-            connection
-                .execute(
-                    "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4 \
-                     WHERE report_key = ?1 AND attachment_position = ?2",
-                    params![report_key, position, removed_by_person_key, removed_at],
-                )
-                .map(|changed| changed > 0)
+            let transaction = connection.transaction()?;
+            let changed = transaction.execute(
+                "UPDATE feedback_attachments SET removed_by_person_key = ?3, removed_at = ?4 \
+                 WHERE report_key = ?1 AND attachment_position = ?2",
+                params![report_key, position, removed_by_person_key, removed_at],
+            )?;
+            if changed > 0 {
+                bump_revision(&transaction, report_key)?;
+            }
+            transaction.commit()?;
+            Ok(changed > 0)
         })
     }
 
@@ -268,26 +277,77 @@ impl SqliteFeedbackStore {
         removed_at: i64,
     ) -> Result<(), PortError> {
         self.db.with(|connection| {
-            connection
-                .execute(
-                    "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3 \
-                     WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
-                    params![report_key, removed_by_person_key, removed_at],
-                )
-                .map(|_| ())
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "UPDATE feedback_attachments SET removed_by_person_key = ?2, removed_at = ?3 \
+                 WHERE report_key = ?1 AND attachment_kind = 'log_line' AND removed_at IS NULL",
+                params![report_key, removed_by_person_key, removed_at],
+            )?;
+            bump_revision(&transaction, report_key)?;
+            transaction.commit()
         })
     }
 
     /// Put a removed attachment back. Returns whether it exists.
     pub fn undo_removal(&self, report_key: &str, position: i64) -> Result<bool, PortError> {
         self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            let changed = transaction.execute(
+                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
+                 WHERE report_key = ?1 AND attachment_position = ?2",
+                params![report_key, position],
+            )?;
+            if changed > 0 {
+                bump_revision(&transaction, report_key)?;
+            }
+            transaction.commit()?;
+            Ok(changed > 0)
+        })
+    }
+
+    /// Put every removed log line of a report back.
+    pub fn undo_remove_all_logs(&self, report_key: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            let transaction = connection.transaction()?;
+            transaction.execute(
+                "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
+                 WHERE report_key = ?1 AND attachment_kind = 'log_line'",
+                params![report_key],
+            )?;
+            bump_revision(&transaction, report_key)?;
+            transaction.commit()
+        })
+    }
+
+    /// Take the report for sending: only when it waits for review and its revision is
+    /// the one the admin looked at. Returns whether it was taken.
+    pub fn claim_for_sending(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+    ) -> Result<bool, PortError> {
+        self.db.with(|connection| {
             connection
                 .execute(
-                    "UPDATE feedback_attachments SET removed_by_person_key = NULL, removed_at = NULL \
-                     WHERE report_key = ?1 AND attachment_position = ?2",
-                    params![report_key, position],
+                    "UPDATE feedback_reports SET report_status = 'sending' \
+                     WHERE report_key = ?1 AND report_status = 'waiting_for_review' \
+                     AND review_revision = ?2",
+                    params![report_key, review_revision],
                 )
                 .map(|changed| changed > 0)
+        })
+    }
+
+    /// Give a report taken for sending back to review, after the issue was not created.
+    pub fn release_claim(&self, report_key: &str) -> Result<(), PortError> {
+        self.db.with(|connection| {
+            connection
+                .execute(
+                    "UPDATE feedback_reports SET report_status = 'waiting_for_review' \
+                     WHERE report_key = ?1 AND report_status = 'sending'",
+                    params![report_key],
+                )
+                .map(|_| ())
         })
     }
 
@@ -318,6 +378,19 @@ impl SqliteFeedbackStore {
                 .map(|_| ())
         })
     }
+}
+
+fn bump_revision(
+    transaction: &rusqlite::Transaction<'_>,
+    report_key: &str,
+) -> rusqlite::Result<()> {
+    transaction
+        .execute(
+            "UPDATE feedback_reports SET review_revision = review_revision + 1 \
+             WHERE report_key = ?1",
+            params![report_key],
+        )
+        .map(|_| ())
 }
 
 fn attachment_from_row(row: &Row<'_>) -> rusqlite::Result<StoredAttachment> {

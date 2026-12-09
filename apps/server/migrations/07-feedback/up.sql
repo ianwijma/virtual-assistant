@@ -15,7 +15,12 @@ CREATE TABLE feedback_reports (
     filed_from_device_key TEXT NOT NULL,
     -- When it was filed, in milliseconds since 1970.
     filed_at INTEGER NOT NULL,
-    report_status TEXT NOT NULL CHECK (report_status IN ('waiting_for_review', 'sent')),
+    -- `sending` is held while the issue is being created, so a report is sent once.
+    report_status TEXT NOT NULL
+        CHECK (report_status IN ('waiting_for_review', 'sending', 'sent')),
+    -- Goes up on every removal and undo, so a preview the admin looked at can be
+    -- told from a changed report.
+    review_revision INTEGER NOT NULL DEFAULT 0,
     sent_by_person_key TEXT,
     sent_at INTEGER,
     issue_number INTEGER,

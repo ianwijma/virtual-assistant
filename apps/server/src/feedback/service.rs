@@ -1,8 +1,7 @@
 //! The feedback service: keeps reports, tells the admins and sends a report on as an issue.
 
-use std::collections::HashSet;
 use std::fmt;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
@@ -53,6 +52,8 @@ pub enum FeedbackError {
     NotAnAdmin,
     /// The report is already sent, or is being sent.
     AlreadySent,
+    /// The report changed after the preview was looked at.
+    ReportChanged,
     /// The admin has not stored a GitHub token.
     NoGitHubToken,
     /// The tracker refused or could not be reached. The report waits for review.
@@ -67,6 +68,7 @@ impl fmt::Display for FeedbackError {
             Self::NotFound => write!(f, "there is no such report"),
             Self::NotAnAdmin => write!(f, "only an admin may do this"),
             Self::AlreadySent => write!(f, "the report is already sent"),
+            Self::ReportChanged => write!(f, "the report changed; look at the preview again"),
             Self::NoGitHubToken => write!(f, "the admin has no GitHub token"),
             Self::Tracker(error) => write!(f, "the issue was not created: {error}"),
             Self::Store(error) => write!(f, "feedback storage: {error}"),
@@ -92,8 +94,6 @@ pub struct FeedbackService {
     notifier: Arc<dyn ReportNotifier>,
     vault: Vault,
     tracker: Arc<dyn IssueTracker>,
-    // Reports that are being sent now: a second send must not start.
-    sending: Mutex<HashSet<String>>,
 }
 
 impl FeedbackService {
@@ -115,18 +115,23 @@ impl FeedbackService {
             notifier,
             vault,
             tracker,
-            sending: Mutex::new(HashSet::new()),
         }
     }
 
-    /// Every report, the newest first.
-    pub fn reports(&self) -> Result<Vec<ReportSummary>, PortError> {
-        self.store.summaries()
+    /// Every report, the newest first. Admins only.
+    pub fn reports(&self, admin: &Actor) -> Result<Vec<ReportSummary>, FeedbackError> {
+        admin_person(admin)?;
+        Ok(self.store.summaries()?)
     }
 
-    /// One report with its attachments.
-    pub fn report(&self, report_key: &str) -> Result<Option<StoredReport>, PortError> {
-        self.store.report(report_key)
+    /// One report with its attachments. Admins only.
+    pub fn report(
+        &self,
+        report_key: &str,
+        admin: &Actor,
+    ) -> Result<Option<StoredReport>, FeedbackError> {
+        admin_person(admin)?;
+        Ok(self.store.report(report_key)?)
     }
 
     /// Leave one attachment out of the issue.
@@ -152,13 +157,31 @@ impl FeedbackService {
     }
 
     /// Put a removed attachment back.
-    pub fn undo_removal(&self, report_key: &str, position: i64) -> Result<(), FeedbackError> {
+    pub fn undo_removal(
+        &self,
+        report_key: &str,
+        position: i64,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        admin_person(admin)?;
         let found = self.store.undo_removal(report_key, position)?;
         found.then_some(()).ok_or(FeedbackError::NotFound)
     }
 
-    /// The issue as it will be created, from what is not removed.
-    pub fn preview(&self, report_key: &str) -> Result<IssuePreview, FeedbackError> {
+    /// Put back every log line that was removed.
+    pub fn undo_remove_all_logs(
+        &self,
+        report_key: &str,
+        admin: &Actor,
+    ) -> Result<(), FeedbackError> {
+        admin_person(admin)?;
+        self.store.undo_remove_all_logs(report_key)?;
+        Ok(())
+    }
+
+    /// The issue as it will be created, from what is not removed. Admins only.
+    pub fn preview(&self, report_key: &str, admin: &Actor) -> Result<IssuePreview, FeedbackError> {
+        admin_person(admin)?;
         let report = self
             .store
             .report(report_key)?
@@ -166,8 +189,14 @@ impl FeedbackService {
         Ok(build_preview(&report, &self.repository()?))
     }
 
-    /// Create the issue under the admin's own GitHub account. Once only.
-    pub async fn send(&self, report_key: &str, admin: &Actor) -> Result<SentIssue, FeedbackError> {
+    /// Create the issue under the admin's own GitHub account. Once only. Refused when the
+    /// report changed since the preview with `review_revision` was looked at.
+    pub async fn send(
+        &self,
+        report_key: &str,
+        review_revision: i64,
+        admin: &Actor,
+    ) -> Result<SentIssue, FeedbackError> {
         let person = admin_person(admin)?;
         let token = self
             .vault
@@ -177,18 +206,24 @@ impl FeedbackService {
             .store
             .report(report_key)?
             .ok_or(FeedbackError::NotFound)?;
-        if report.status == ReportStatus::Sent {
+        if report.status != ReportStatus::WaitingForReview {
             return Err(FeedbackError::AlreadySent);
         }
-        if !self.sending.lock().unwrap().insert(report_key.to_string()) {
+        if report.review_revision != review_revision {
+            return Err(FeedbackError::ReportChanged);
+        }
+        // One statement takes the report: a second send finds it no longer waiting.
+        if !self.store.claim_for_sending(report_key, review_revision)? {
             return Err(FeedbackError::AlreadySent);
         }
-        let result = self.send_unguarded(&report, &person, &token).await;
-        self.sending.lock().unwrap().remove(report_key);
+        let result = self.send_claimed(&report, &person, &token).await;
+        if result.is_err() {
+            self.store.release_claim(report_key)?;
+        }
         result
     }
 
-    async fn send_unguarded(
+    async fn send_claimed(
         &self,
         report: &StoredReport,
         person: &str,
@@ -221,6 +256,7 @@ impl FeedbackService {
 
     /// The name shown for the person who files: the part of their email before
     /// the `@` (people have no name yet, and the issue is public). `Guest` when unknown.
+    /// Which name the issue shows is an open question with the owner; this is the one place to change it.
     fn display_name(&self, actor: &Actor) -> String {
         actor
             .person
