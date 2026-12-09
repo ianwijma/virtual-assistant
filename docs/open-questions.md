@@ -231,44 +231,11 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
-27. The owner's rule (decisions 1236, 1239 and 1240: no key-value
-    store, typed columns in `household_settings`, `person_settings` and
-    `device_settings`, lists in tables with a row each) also holds for
-    the four notification settings that decision 1231 keeps as JSON
-    values: `household_time_zone`, `morning_time`,
-    `notification_routing_rules` and `quiet_hours`. Their shapes were
-    not put to the owner. Which columns and tables do they get? And in
-    which tables do a person's own accent colours live?
-    Suggested answer (a): decision 1231 is replaced in its storage part
-    (each value JSON); the keys and the shapes on the wire stay.
-    `household_time_zone`: `household_settings.household_time_zone`
-    `TEXT`, an IANA name; empty or unknown means UTC. This replaces the
-    `time_zone` column of decision 1248. `morning_time`:
-    `person_settings.morning_minute` `INTEGER` 0 to 1439, the minute of
-    the day (08:00 is 480), as the code reads it; the earlier row
-    `morning_time` `TEXT` `HH:MM` is dropped, since the code and the
-    quiet hours count in minutes. `notification_routing_rules`: a table
-    `notification_routing_rules` (`rule_id` `TEXT` key, `rule_position`
-    `INTEGER`, `owner_person_id` `TEXT`, empty for the household's,
-    `source_name` `TEXT`, empty for everything, `arrival` `TEXT`:
-    `silent`, `sound`, `spoken`), a table
-    `notification_routing_rule_targets` (`rule_id`, `target_position`
-    `INTEGER`, `target_device_id` `TEXT`, `target_person_id` `TEXT`,
-    exactly one of the two set), and a table
-    `notification_routing_rule_windows` (`rule_id`, `weekday` `TEXT`
-    `monday` to `sunday`, `start_minute` and `end_minute` `INTEGER`);
-    a rule with no window rows holds always. `quiet_hours`: tables
-    `person_quiet_hours_windows` (`person_id`, `weekday`,
-    `start_minute`, `end_minute`) and `device_quiet_hours_windows`
-    (`device_id`, `weekday`, `start_minute`, `end_minute`), one row per
-    weekday a window holds; an end that is not after the start runs
-    past midnight.
-    Suggested answer (b): a person's own accent colours
-    (`accent_own_first_colour`, `accent_own_second_colour`) exist in
-    `person_settings` only, since the design says "a person's own";
-    `household_settings` and `device_settings` keep `accent_name` with
-    the seven built-in names only.
-    (from 2. Next) [settings], [notifications]
+27. Reading: `morning_time` keeps its name on the wire, as a third
+    exception next to `volume` and `brightness` to "a setting in one
+    column is saved under its column's name" (decision 1251), since the
+    wire names of the notification settings stay (decision 1249); its
+    column is `morning_minute`. [settings]
 
 ## 1. Now
 

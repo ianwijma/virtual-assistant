@@ -73,6 +73,23 @@ A setting is kept at one or more of three scopes:
   history of changes, not a store of current values. See
   [the audit log](#the-audit-log).
 
+### How a setting is named and shaped on the wire
+
+- **A setting in one column is saved under its column's name,** such as
+  `density` or `card_large_seconds`. `volume` and `brightness` keep
+  those names. Reading: `morning_time` keeps its name too, since the
+  wire names of the notification settings stay, while its column is
+  `morning_minute`.
+- **A setting in several columns is saved under one name,** as an
+  object whose fields are its column names: `accent`, `night_screen`,
+  `archive_old_conversations`, `pinned_glance_bar` and
+  `interruption_numbers`.
+- **A list is a list.**
+- **An empty value clears the setting** at that scope.
+- **A refused save carries a `reason`.**
+- **Not saved yet:** the four pinned areas, a person's memory time for
+  one device and history retention have their tables, but no save.
+
 ## The settings
 
 The look of each is in the visual design. This table says what is
@@ -109,10 +126,10 @@ stored, at which scope and what it starts as.
 | The kinds of glance bar, their order and the chosen lists | Device | Alarms and urgent items | Which kinds a tablet shows, in which order, and which one or two lists it shows. Only household lists can be chosen, and a recognised household member may also change the lists by voice. See [glance bars](glance-bars.md) |
 | Keeping the snippets of wrong voice matches | Household | On | An admin can switch it off. Snippets are kept 30 days at most. See [speaker identification](../voice/speaker-identification.md) |
 | The main action of a notification | Person, device | Open | Open or acknowledge. There is no household value. Kept for the person first. It can also be set per device, which then wins on that device. See [notifications and routing](notifications-and-routing.md) |
-| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Stored as `household_time_zone`, a JSON string with an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
-| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Stored as `morning_time`, a JSON number: the minute of the day, so 08:00 is 480. See [notifications and routing](notifications-and-routing.md) |
-| The notification routing rules | Household | None | Stored as `notification_routing_rules`, a JSON list of rules. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
-| Quiet hours | Person, device | None | Stored as `quiet_hours`, a JSON weekly schedule: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
+| The household time zone | Household | | Work hours and quiet hours in routing rules use this time. Saved as `household_time_zone`, an IANA name such as `Europe/Amsterdam`; a missing or unknown name means UTC. See [notifications and routing](notifications-and-routing.md) |
+| A person's morning time | Person | 08:00 | The time "tomorrow morning" means for a snooze. Saved as `morning_time`, a number: the minute of the day, so 08:00 is 480. Stored in the column `morning_minute`. See [notifications and routing](notifications-and-routing.md) |
+| The notification routing rules | Household | None | Saved as `notification_routing_rules`, a list of rules, and stored in the tables `notification_routing_rules`, `notification_routing_rule_targets` and `notification_routing_rule_windows`. A rule has `rule_id`, `owner`, `what` (`"everything"` or `{"source": {"source_name": ...}}`), `when` (`"always"` or `{"schedule": <weekly schedule>}`), `targets` (a list of `{"device": id}` or `{"person": id}`) and `arrival`. See [notifications and routing](notifications-and-routing.md) |
+| Quiet hours | Person, device | None | Saved as `quiet_hours`, a weekly schedule, and stored in the tables `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds: `{"windows": [{"weekdays": ["monday", ...], "start_minute": 1320, "end_minute": 420}]}`. Weekdays are lower case; minutes are of the day; an end that is not after the start runs past midnight. See [notifications and routing](notifications-and-routing.md) |
 | The advanced mode of the chat's history | Person | Off | Shows that a screen was composed and which tools were used. See [A2UI](../a2ui.md) |
 | Wake word sensitivity | Household, device | | On the Speech page of the admin panel. One per device, since rooms differ, with a household default. See [wake word](../voice/wake-word.md) |
 | Interruption numbers | Household | 2000 ms, 500 ms, 4000 ms | On the Speech page of the admin panel, changed by an admin only. The speech pauses after 2000 ms of the person's speech, a silence longer than 500 ms resets that count, and once paused 4000 ms without words makes the answer go on. The server reads them when a voice session starts. See [the core](../harness/core.md#interrupting) |
@@ -137,13 +154,12 @@ Each setting above, with its table, column and type. `household`,
 `person` and `device` stand for `household_settings`, `person_settings`
 and `device_settings`. Every column may be empty: empty means not set at
 that scope. A switch is `INTEGER` 0 or 1. A time of day is `TEXT`
-`HH:MM`. The rows marked "not decided" are the four notification
-settings of decision 1231; their columns wait for the open question
-below.
+`HH:MM`. A minute of the day is `INTEGER` 0 to 1439. A weekday is
+`TEXT` `monday` to `sunday`.
 
 | Setting | Table | Column | Type |
 |---|---|---|---|
-| Accent | household, person, device | `accent_name`; `accent_own_first_colour`, `accent_own_second_colour` | `TEXT`: one of the seven built-in names, or `own`; `TEXT` `#RRGGBB` each |
+| Accent | household, device; person | `accent_name`; in person only also `accent_own_first_colour`, `accent_own_second_colour` | household and device: `TEXT`, one of the seven built-in names; person: `TEXT`, one of the seven or `own`, and `TEXT` `#RRGGBB` for each own colour |
 | Light and dark | device | `light_and_dark` | `TEXT`: `follow_device`, `light`, `dark`, `time_of_day`, `room_light` |
 | How dark a tablet gets, and its hours | device | `night_screen`; `night_starts_at`, `night_ends_at` | `TEXT`: `clock`, `figure_asleep`; `TEXT` `HH:MM` each |
 | Density | device | `density` | `TEXT`: `compact`, `roomy` |
@@ -173,10 +189,10 @@ below.
 | The chosen lists of the glance bars | `device_glance_bar_lists`, a row each, two at most | `device_id`, `list_position`, `list_id` | `TEXT`; `INTEGER`; `TEXT` |
 | Keeping the snippets of wrong voice matches | household | `keep_wrong_match_snippets` | switch |
 | The main action of a notification | person, device | `notification_main_action` | `TEXT`: `open`, `acknowledge` |
-| The household time zone | household | not decided | not decided; today the JSON setting `household_time_zone`, an IANA name |
-| A person's morning time | person | not decided | not decided; today the JSON setting `morning_time`, a minute of the day |
-| The notification routing rules | household | not decided | not decided; today the JSON setting `notification_routing_rules`, a list of rules |
-| Quiet hours | person, device | not decided | not decided; today the JSON setting `quiet_hours`, a weekly schedule |
+| The household time zone | household | `household_time_zone` | `TEXT`, an IANA name; empty or unknown is UTC |
+| A person's morning time | person | `morning_minute` | `INTEGER`, a minute of the day |
+| The notification routing rules | `notification_routing_rules`, a row per rule; `notification_routing_rule_targets`, a row per target; `notification_routing_rule_windows`, a row per weekday a window holds | rules: `rule_id`, `rule_position`, `owner_person_id`, `source_name`, `arrival`; targets: `rule_id`, `target_position`, `target_device_id`, `target_person_id`; windows: `rule_id`, `weekday`, `start_minute`, `end_minute` | rules: `TEXT` key, `INTEGER`, `TEXT` (empty for the household's), `TEXT` (empty for everything), `TEXT`: `silent`, `sound`, `spoken`; targets: `TEXT`, `INTEGER`, `TEXT`, `TEXT`, exactly one of the two set; windows: `TEXT`, weekday, minute, minute. A rule with no windows holds always |
+| Quiet hours | `person_quiet_hours_windows` and `device_quiet_hours_windows`, a row per weekday a window holds | `person_id` or `device_id`, `weekday`, `start_minute`, `end_minute` | `TEXT`, weekday, minute, minute; an end that is not after the start runs past midnight |
 | The advanced mode of the chat's history | person | `chat_history_advanced_mode` | switch |
 | Wake word sensitivity | household, device | `wake_word_threshold` | `REAL` 0 to 1, the lowest match score that wakes |
 | Interruption numbers | household | `interruption_pause_after_ms`, `interruption_silence_reset_ms`, `interruption_resume_after_ms` | `INTEGER` each |
@@ -296,24 +312,7 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-- Which columns and tables do the four notification settings of
-  decision 1231 get (`household_time_zone`, `morning_time`,
-  `notification_routing_rules`, `quiet_hours`), and in which tables do
-  a person's own accent colours live?
-  Suggested answer (a): decision 1231 is replaced in its storage part;
-  the keys and shapes on the wire stay.
-  `household_settings.household_time_zone` `TEXT` (IANA name, empty or
-  unknown is UTC), replacing the `time_zone` column;
-  `person_settings.morning_minute` `INTEGER` 0 to 1439, as the code
-  reads it, replacing `morning_time` `TEXT` `HH:MM`; tables
-  `notification_routing_rules` (`rule_id`, `rule_position`,
-  `owner_person_id`, `source_name`, `arrival`),
-  `notification_routing_rule_targets` (`rule_id`, `target_position`,
-  `target_device_id`, `target_person_id`) and
-  `notification_routing_rule_windows` (`rule_id`, `weekday`,
-  `start_minute`, `end_minute`; no rows means always); tables
-  `person_quiet_hours_windows` and `device_quiet_hours_windows` (owner,
-  `weekday`, `start_minute`, `end_minute`), a row per weekday.
-  Suggested answer (b): the own accent colours exist in
-  `person_settings` only; household and device keep `accent_name` with
-  the seven built-in names.
+- Reading: `morning_time` keeps its name on the wire, as an exception
+  to "a setting in one column is saved under its column's name", since
+  the wire names of the notification settings stay; its column is
+  `morning_minute`.

@@ -634,7 +634,8 @@ A building thread, run from the Device store thread in a pull request of its own
 - `notification_main_action` has no household value.
 - The audit log `setting_changes` keeps its old and new values as JSON.
 - A new migration folder drops `setting_values` and makes the new tables; `06-settings` is not edited. The owner reviews the table and column names in the pull request.
-- The four notification settings of decision 1231 (`household_time_zone`, `notification_routing_rules`, `quiet_hours`, `morning_time`) get their columns and row tables once their shapes are confirmed (see the open questions of [settings](design/technical/server/settings.md#open-questions)).
+- The four notification settings (`household_time_zone`, `notification_routing_rules`, `quiet_hours`, `morning_time`) move from JSON values into the columns and row tables listed in [the columns](design/technical/server/settings.md#the-columns); their names and shapes on the wire stay (decision 1249).
+- Settings are named and shaped on the wire as [settings](design/technical/server/settings.md#how-a-setting-is-named-and-shaped-on-the-wire) says (decision 1251).
 
 Owns: `apps/server/src/settings`, `crates/core/src/settings` (the setting keys and their types), a new migration folder of its own, the lines of `apps/server/src/feedback` that read the feedback repository setting, and the lines of `apps/server/src/bootstrap/notifications.rs` that read the notification settings.
 
