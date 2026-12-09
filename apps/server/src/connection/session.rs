@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use heem_core::approvals::{Answerer, ApprovalAnswer};
 use heem_core::ports::PortError;
 use heem_core::ports::event_log::EventLog;
-use heem_core::ports::permission::{Action, Decision, Owner, Risk};
+use heem_core::ports::permission::{Action, Actor, Decision, Owner, Risk, Role as CheckRole};
 use heem_core::settings::{SETTING_CHANGED, SettingChanged};
 use heem_core::sync::{Positions, SyncSession};
 use heem_protocol::assistants::{AssignedAssistant, AssistantsAssigned};
@@ -14,6 +15,7 @@ use heem_protocol::devices::{
 };
 use heem_protocol::health::{Ping, Pong};
 use heem_protocol::ids::{DeviceId, LogId, PersonId, Version};
+use heem_protocol::notifications::{NotificationActed, NotificationAction};
 use heem_protocol::people::{
     InvitePerson, ListPeople, ListedPerson, PeopleListed, PersonInvited, Role as WireRole,
 };
@@ -306,6 +308,9 @@ impl Session {
                 .state
                 .identity
                 .actor(&principal.device, principal.person.as_ref())?;
+            if self.answer_approval(&actor, &envelope).await? {
+                return Ok(());
+            }
             if self.state.notifications.handle(&actor, &envelope) {
                 return Ok(());
             }
@@ -415,6 +420,53 @@ impl Session {
             _ => {}
         }
         Ok(())
+    }
+
+    /// An answer on a notification that shows an approval goes to the approvals.
+    /// Returns true when the message was handled here. A refused answer is
+    /// logged and answered with `permission.denied`.
+    async fn answer_approval(
+        &mut self,
+        actor: &Actor,
+        envelope: &Envelope,
+    ) -> Result<bool, PortError> {
+        let Some(Ok(acted)) = envelope.decode::<NotificationActed>() else {
+            return Ok(false);
+        };
+        let answer = match acted.action {
+            NotificationAction::Approve => ApprovalAnswer::Yes,
+            NotificationAction::Refuse => ApprovalAnswer::No,
+            NotificationAction::Reply { text } => ApprovalAnswer::Text(text),
+            NotificationAction::Delete => ApprovalAnswer::Dismiss,
+            _ => return Ok(false),
+        };
+        let Some(approval_id) = self
+            .state
+            .approval_items
+            .approval_of(&acted.notification_id)
+        else {
+            return Ok(false);
+        };
+        let on_household_device = self
+            .state
+            .identity
+            .device_by_id(&actor.device)?
+            .is_some_and(|device| device.kind == DeviceKind::Household);
+        let answerer = Answerer {
+            person: actor.person.clone(),
+            is_admin: actor.role == Some(CheckRole::Admin),
+            on_household_device,
+        };
+        if let Err(error) = self
+            .state
+            .approvals
+            .answer(&approval_id, &answerer, &actor.device, answer)
+            .await
+        {
+            tracing::warn!("approval answer refused: {error}");
+            self.deny(envelope.id, &error.to_string());
+        }
+        Ok(true)
     }
 
     /// Start a typed turn. It runs in its own task, so the reply streams and the
