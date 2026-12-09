@@ -207,4 +207,15 @@ hand is not worth it. See [described screens](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Which names and shape do the speech settings have? None are fixed
+  here.
+  Suggested answer: `speech_provider`, `speech_language` and
+  `speech_voice` (household); `wake_sensitivity` (household and device;
+  a JSON number from 0 to 1); `interruption_timing` (household; JSON
+  `{pause_after_ms, reset_after_ms, resume_after_ms}`).
+- The Admin backend package asks for "a test of each" speech setting.
+  What is tested besides the voice?
+  Suggested answer: the voice test speaks a fixed sentence and returns
+  the audio. The transcription test transcribes a bundled short clip.
+  Wake sensitivity has no server test, as it needs the device's
+  microphone.

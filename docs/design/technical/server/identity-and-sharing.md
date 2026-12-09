@@ -274,3 +274,19 @@ The settings model is in [settings](settings.md).
   is unlocked. Where a computer holds several accounts, the passcode is
   asked at each unlock, unless a person chooses to keep their account
   unlocked, which is off by default.
+- The package says an admin sets a device's room and kind, but this
+  design says a device's kind cannot change. What is "kind" in the
+  Admin backend?
+  Suggested answer: the kind stays fixed and the design wins. Drop
+  `devices.set_kind`; the device page only shows the kind.
+- How does a person's photo travel, and what are its limits: bytes in a
+  protocol message, an HTTP route, or the "Figure files to devices"
+  mechanism? Which size and types?
+  Suggested answer: base64 in `people.set_photo` and `people.photo`;
+  JPEG, PNG or WebP; at most 2 MB; the file in the data folder and a
+  row in `person_photos`.
+- How long is a code that an admin issues, or that a device asks for,
+  valid? Does a new code replace a pending emailed one for the same
+  address?
+  Suggested answer: the same 10-minute validity and the same replace
+  rule as emailed codes.

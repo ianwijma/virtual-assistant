@@ -274,4 +274,40 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- The Owns line of the Admin backend package covers only `admin.rs`,
+  `admin/` and the dispatch, but the handlers need small functions
+  inside merged modules (assistants, identity, pairing, vault, the
+  settings keys in `crates/core`, the modules gateway, providers). May
+  the thread add them there, or must all SQL live in `admin/`?
+  Suggested answer: allow small additions in those modules, each inside
+  the pull request of the chunk that needs it; the `lib.rs` and
+  bootstrap lines go in the wiring pull request. Writing raw SQL
+  against other modules' tables from `admin/` would break "a module
+  keeps its own tables".
+- Where do the messages of the Admin backend live? The package puts
+  them all in `admin.rs`, but it calls `setup.speech`, which is missing
+  from `setup.rs`, and the redeem message `signin.link` is a sign-in
+  message. Are all in `admin.rs` with their dotted names, or
+  `setup.speech` in `setup.rs` and `signin.link` and `signin.code_*` in
+  `signin.rs`?
+  Suggested answer: all structs in `admin.rs`, the dotted names by area
+  kept; no edits to the protocol files of S2.
+- The quick link that opens the admin panel signed in: how long is it
+  valid, is it one use, and does the browser become a registered device
+  (through `signin.register`) or only get a session? Where is the panel
+  address taken from?
+  Suggested answer: one use, valid 2 minutes. Redeeming it acts like an
+  accepted code, and then the browser registers as a personal device as
+  on a normal sign-in. The address is the server's own address that the
+  device connected to.
+- Which providers does the provider list hold, and what are their
+  states? The docs define none.
+  Suggested answer: the list holds the supported providers (OpenRouter
+  and Ollama). The state is `not_set_up` (it needs a key and none is in
+  the vault), `ready` (a key is stored, or none is needed) or `failing`
+  (the last test failed, kept in memory). A test is a one-token chat
+  call to the chosen model.
+- The package says an admin sets a device's room and kind, but the
+  design says a device's kind cannot change. What is "kind" here?
+  Suggested answer: the kind stays fixed and the design wins. Drop
+  `devices.set_kind`; the device page only shows the kind.

@@ -75,4 +75,9 @@ Its repository name is hard-coded. Here it is a setting with a default.
 
 ## Open questions
 
-None at the moment.
+- Are removing one attachment, or all logs, before sending in scope of
+  the Admin backend? The service has them, but the package lists only
+  list, preview and send.
+  Suggested answer: add `feedback.remove_attachment` and
+  `feedback.remove_logs` and their undo; it is cheap, as the service
+  exists.

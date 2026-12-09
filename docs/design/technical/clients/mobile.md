@@ -160,3 +160,11 @@ dependency under the GPL that lacks such a permission. See
   now.
   Feedback (owner, 2026-12-09): keep the notification row for now; a
   component thread designs the card.
+- The quick link that opens the admin panel signed in: how long is it
+  valid, is it one use, and does the browser become a registered device
+  (through `signin.register`) or only get a session? Where is the panel
+  address taken from?
+  Suggested answer: one use, valid 2 minutes. Redeeming it acts like an
+  accepted code, and then the browser registers as a personal device as
+  on a normal sign-in. The address is the server's own address that the
+  device connected to.

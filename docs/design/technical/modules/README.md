@@ -112,4 +112,9 @@ its list of modules.
 
 ## Open questions
 
-None at the moment.
+- Is a module switched on or off for the whole household (a new
+  `module_switches` table, and the gateway skips an off module for every
+  assistant), or per assistant (the existing `assistant_modules`)? May a
+  member see the list?
+  Suggested answer: a household-wide switch, admin only. The
+  per-assistant choice stays in the assistant.

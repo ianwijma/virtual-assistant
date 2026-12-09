@@ -128,4 +128,10 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- Which providers does the provider list hold, and what are their
+  states? The docs define none.
+  Suggested answer: the list holds the supported providers (OpenRouter
+  and Ollama). The state is `not_set_up` (it needs a key and none is in
+  the vault), `ready` (a key is stored, or none is needed) or `failing`
+  (the last test failed, kept in memory). A test is a one-token chat
+  call to the chosen model.

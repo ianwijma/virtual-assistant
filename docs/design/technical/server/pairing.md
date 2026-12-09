@@ -234,3 +234,7 @@ real homes.
 - Reading: a device that is not yet registered may read the rooms list
   only once its code or invite is accepted, so a stranger on the network
   does not see the household's room names.
+- Are rooms a `rooms` table (a room can exist with no device), or the
+  distinct `devices.room` names?
+  Suggested answer: the distinct names from `devices.room` for now; a
+  table when a room gets its own settings.
