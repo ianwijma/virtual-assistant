@@ -1,0 +1,142 @@
+//! Where a ring goes.
+
+use std::collections::HashSet;
+
+use heem_protocol::ids::{DeviceId, PersonId};
+
+use crate::notifications::directory::Directory;
+
+use super::model::{Timer, TimerKind};
+
+/// Who a ring is sent to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RingPlan {
+    /// These devices, one notification each.
+    Devices(Vec<DeviceId>),
+    /// A person, routed by their rules.
+    Person(PersonId),
+}
+
+/// The connected household devices, sorted, leaving out `except`.
+fn household_devices(
+    connected: &HashSet<DeviceId>,
+    directory: &dyn Directory,
+    except: Option<&DeviceId>,
+) -> Vec<DeviceId> {
+    let mut devices: Vec<DeviceId> = connected
+        .iter()
+        .filter(|device| directory.is_household_device(device) && Some(*device) != except)
+        .cloned()
+        .collect();
+    devices.sort();
+    devices
+}
+
+/// Decide where a timer that is due rings.
+///
+/// Household devices are the connected ones: the directory cannot list the rest.
+/// When there is none, the ring goes to the device it was set for, where it queues.
+pub fn plan_ring(
+    timer: &Timer,
+    connected: &HashSet<DeviceId>,
+    directory: &dyn Directory,
+) -> RingPlan {
+    if timer.kind == TimerKind::Reminder {
+        if let Some(person) = &timer.set_by {
+            return RingPlan::Person(person.clone());
+        }
+        let devices = household_devices(connected, directory, None);
+        return RingPlan::Devices(if devices.is_empty() {
+            vec![timer.set_on.clone()]
+        } else {
+            devices
+        });
+    }
+    let ring_on = timer
+        .ring_on
+        .clone()
+        .unwrap_or_else(|| timer.set_on.clone());
+    if connected.contains(&ring_on) {
+        return RingPlan::Devices(vec![ring_on]);
+    }
+    if let Some(phone) = timer
+        .set_by
+        .as_ref()
+        .and_then(|person| directory.phone_of(person))
+    {
+        return RingPlan::Devices(vec![phone]);
+    }
+    let devices = household_devices(connected, directory, Some(&ring_on));
+    RingPlan::Devices(if devices.is_empty() {
+        vec![ring_on]
+    } else {
+        devices
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notifications::directory::MemoryDirectory;
+    use heem_protocol::ids::Timestamp;
+
+    use super::super::model::TimerState;
+
+    fn device(name: &str) -> DeviceId {
+        DeviceId(name.to_owned())
+    }
+
+    fn directory() -> MemoryDirectory {
+        MemoryDirectory::new()
+            .add_person(PersonId("ann".into()), "Ann", true)
+            .add_device(device("kitchen"), "Kitchen", None, false)
+            .add_device(device("hall"), "Hall", None, false)
+            .add_device(
+                device("ann-phone"),
+                "Ann's phone",
+                Some(PersonId("ann".into())),
+                true,
+            )
+    }
+
+    fn timer(set_by: Option<&str>) -> Timer {
+        Timer {
+            id: super::super::model::TimerId("t1".into()),
+            kind: TimerKind::Timer,
+            label: String::new(),
+            set_by: set_by.map(|p| PersonId(p.into())),
+            set_on: device("kitchen"),
+            ring_on: Some(device("kitchen")),
+            duration_ms: Some(60_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            state: TimerState::Running,
+            next_due_at: Some(Timestamp(60_000)),
+            created_at: Timestamp(0),
+        }
+    }
+
+    fn connected(names: &[&str]) -> HashSet<DeviceId> {
+        names.iter().map(|n| device(n)).collect()
+    }
+
+    #[test]
+    fn rings_where_it_was_set_when_connected() {
+        let plan = plan_ring(&timer(Some("ann")), &connected(&["kitchen"]), &directory());
+        assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
+    }
+
+    #[test]
+    fn away_goes_to_the_phone_of_the_person() {
+        let plan = plan_ring(&timer(Some("ann")), &connected(&["hall"]), &directory());
+        assert_eq!(plan, RingPlan::Devices(vec![device("ann-phone")]));
+    }
+
+    #[test]
+    fn away_with_nobody_goes_to_the_other_household_devices() {
+        let plan = plan_ring(&timer(None), &connected(&["hall"]), &directory());
+        assert_eq!(plan, RingPlan::Devices(vec![device("hall")]));
+        let plan = plan_ring(&timer(None), &connected(&[]), &directory());
+        assert_eq!(plan, RingPlan::Devices(vec![device("kitchen")]));
+    }
+}

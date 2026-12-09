@@ -1,0 +1,275 @@
+//! The timers that are set, and what happens to them. No input or output.
+
+use std::collections::HashSet;
+
+use heem_protocol::ids::{DeviceId, Timestamp};
+use heem_protocol::notifications::NotificationId;
+
+use crate::notifications::schedule::LocalCalendar;
+use crate::ports::permission::Actor;
+
+use super::model::{NewTimer, RingRecord, Timer, TimerId, TimerKind, TimerState};
+use super::records::TimerRecords;
+use super::schedule::{first_due, next_repeat};
+
+/// Why a request about a timer was refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TimerError {
+    /// There is no such timer.
+    NotFound,
+    /// The request does not make sense. The text says why.
+    Invalid(String),
+}
+
+impl std::fmt::Display for TimerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            TimerError::NotFound => f.write_str("no such timer"),
+            TimerError::Invalid(reason) => f.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for TimerError {}
+
+/// Makes a fresh id.
+type IdSource = Box<dyn FnMut() -> String + Send>;
+
+/// Every timer, alarm and reminder. The server feeds it what happens and saves it.
+pub struct TimerBook {
+    next_id: IdSource,
+    timers: Vec<Timer>,
+    rings: Vec<RingRecord>,
+    connected: HashSet<DeviceId>,
+}
+
+impl TimerBook {
+    /// An empty book.
+    pub fn new(next_id: IdSource) -> Self {
+        Self::restore(next_id, TimerRecords::default())
+    }
+
+    /// A book with what was saved.
+    pub fn restore(next_id: IdSource, records: TimerRecords) -> Self {
+        Self {
+            next_id,
+            timers: records.timers,
+            rings: records.rings,
+            connected: HashSet::new(),
+        }
+    }
+
+    /// Everything, to save.
+    pub fn export(&self) -> TimerRecords {
+        TimerRecords {
+            timers: self.timers.clone(),
+            rings: self.rings.clone(),
+        }
+    }
+
+    /// Set a timer, alarm or reminder.
+    pub fn set(
+        &mut self,
+        actor: &Actor,
+        new: NewTimer,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) -> Result<Timer, TimerError> {
+        match new.kind {
+            TimerKind::Timer => {
+                if new.duration_ms.is_none_or(|ms| ms == 0) {
+                    return Err(TimerError::Invalid("a timer needs a duration".into()));
+                }
+            }
+            TimerKind::Alarm | TimerKind::Reminder => {
+                if new.minute_of_day.is_none_or(|minute| minute >= 1440) {
+                    return Err(TimerError::Invalid(
+                        "an alarm or reminder needs a time of day".into(),
+                    ));
+                }
+            }
+        }
+        let next_due_at = first_due(&new, now, cal);
+        let ring_on = match new.kind {
+            TimerKind::Reminder => None,
+            _ => Some(new.ring_on.unwrap_or_else(|| actor.device.clone())),
+        };
+        let timer = Timer {
+            id: TimerId((self.next_id)()),
+            kind: new.kind,
+            label: new.label,
+            set_by: actor.person.clone(),
+            set_on: actor.device.clone(),
+            ring_on,
+            duration_ms: new.duration_ms.filter(|_| new.kind == TimerKind::Timer),
+            minute_of_day: new.minute_of_day.filter(|_| new.kind != TimerKind::Timer),
+            repeat_days: if new.kind == TimerKind::Timer {
+                Vec::new()
+            } else {
+                new.repeat_days
+            },
+            state: TimerState::Running,
+            next_due_at: Some(next_due_at),
+            created_at: now,
+        };
+        self.timers.push(timer.clone());
+        Ok(timer)
+    }
+
+    /// Every timer, soonest first.
+    pub fn list(&self) -> Vec<Timer> {
+        let mut timers = self.timers.clone();
+        timers.sort_by(|a, b| {
+            // None (not due again) sorts last.
+            let key = |t: &Timer| (t.next_due_at.is_none(), t.next_due_at, t.id.clone());
+            key(a).cmp(&key(b))
+        });
+        timers
+    }
+
+    /// Remove a timer and its rings.
+    pub fn cancel(&mut self, id: &TimerId) -> Result<(), TimerError> {
+        let before = self.timers.len();
+        self.timers.retain(|timer| &timer.id != id);
+        if self.timers.len() == before {
+            return Err(TimerError::NotFound);
+        }
+        self.rings.retain(|ring| &ring.timer_id != id);
+        Ok(())
+    }
+
+    /// The timers that are due. Those that fell due while the server was
+    /// down are among them, and ring once.
+    pub fn due(&self, now: Timestamp) -> Vec<Timer> {
+        self.timers
+            .iter()
+            .filter(|timer| timer.next_due_at.is_some_and(|at| at <= now))
+            .cloned()
+            .collect()
+    }
+
+    /// Record that a timer rang, and work out what comes next.
+    pub fn rang(
+        &mut self,
+        id: &TimerId,
+        rings: Vec<RingRecord>,
+        now: Timestamp,
+        cal: &dyn LocalCalendar,
+    ) {
+        let Some(timer) = self.timers.iter_mut().find(|timer| &timer.id == id) else {
+            return;
+        };
+        let repeats = !timer.repeat_days.is_empty();
+        let is_reminder = timer.kind == TimerKind::Reminder;
+        match (repeats, timer.minute_of_day) {
+            (true, Some(minute)) => {
+                timer.state = if is_reminder {
+                    TimerState::Running
+                } else {
+                    TimerState::Ringing
+                };
+                timer.next_due_at = Some(next_repeat(minute, &timer.repeat_days, now, cal));
+            }
+            _ => {
+                timer.state = if is_reminder {
+                    TimerState::Done
+                } else {
+                    TimerState::Ringing
+                };
+                timer.next_due_at = None;
+            }
+        }
+        // Only the latest ring of a timer can be stopped.
+        self.rings.retain(|ring| &ring.timer_id != id);
+        self.rings.extend(rings);
+    }
+
+    /// A ring notification was acknowledged. Stops the timer or alarm it
+    /// belongs to and returns its id.
+    pub fn acknowledged(&mut self, notification: &NotificationId) -> Option<TimerId> {
+        let timer_id = self
+            .rings
+            .iter()
+            .find(|ring| &ring.notification_id == notification)?
+            .timer_id
+            .clone();
+        let timer = self.timers.iter_mut().find(|timer| timer.id == timer_id)?;
+        if timer.state != TimerState::Ringing || timer.kind == TimerKind::Reminder {
+            return None;
+        }
+        timer.state = if timer.repeat_days.is_empty() {
+            TimerState::Done
+        } else {
+            TimerState::Running
+        };
+        Some(timer_id)
+    }
+
+    /// A device connected.
+    pub fn device_connected(&mut self, device: &DeviceId) {
+        self.connected.insert(device.clone());
+    }
+
+    /// A device disconnected.
+    pub fn device_disconnected(&mut self, device: &DeviceId) {
+        self.connected.remove(device);
+    }
+
+    /// The devices that are connected now.
+    pub fn connected(&self) -> &HashSet<DeviceId> {
+        &self.connected
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notifications::schedule::FixedOffsetCalendar;
+    use heem_protocol::ids::PersonId;
+
+    fn book() -> TimerBook {
+        let mut n = 0;
+        TimerBook::new(Box::new(move || {
+            n += 1;
+            format!("t{n}")
+        }))
+    }
+
+    fn actor() -> Actor {
+        Actor {
+            device: DeviceId("kitchen".into()),
+            person: Some(PersonId("ann".into())),
+            role: None,
+        }
+    }
+
+    #[test]
+    fn a_timer_rings_once_and_stops_on_acknowledge() {
+        let cal = FixedOffsetCalendar { offset_minutes: 0 };
+        let mut book = book();
+        let new = NewTimer {
+            kind: TimerKind::Timer,
+            label: String::new(),
+            duration_ms: Some(60_000),
+            minute_of_day: None,
+            repeat_days: Vec::new(),
+            ring_on: None,
+        };
+        let timer = book.set(&actor(), new, Timestamp(0), &cal).unwrap();
+        assert!(book.due(Timestamp(59_999)).is_empty());
+        assert_eq!(book.due(Timestamp(60_000)).len(), 1);
+        let ring = RingRecord {
+            timer_id: timer.id.clone(),
+            notification_id: NotificationId("n1".into()),
+            device: Some(DeviceId("kitchen".into())),
+            rang_at: Timestamp(60_000),
+        };
+        book.rang(&timer.id, vec![ring], Timestamp(60_000), &cal);
+        assert!(book.due(Timestamp(120_000)).is_empty());
+        assert_eq!(
+            book.acknowledged(&NotificationId("n1".into())),
+            Some(timer.id)
+        );
+        assert_eq!(book.list()[0].state, TimerState::Done);
+    }
+}
