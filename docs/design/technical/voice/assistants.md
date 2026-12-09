@@ -201,3 +201,13 @@ is used.
   screens](../../visual/talking-screens.md).
 - The open questions on long-term memory and on a long conversation are
   in [harness memory](../harness/memory.md#open-questions).
+- What does a new assistant start with when an admin adds one on the
+  admin panel?
+  Suggested answer: it opens as a draft that is stored only when saved
+  with the Save bar. It starts with a blank name, no modules, the
+  household voice, English, the butterfly figure, the first AI provider
+  that is set up, and household scope.
+- Does the Speech page also hold the interruption numbers that
+  [settings](../server/settings.md) says only an admin changes, and how do
+  they relate to the silence timings per assistant in the table above?
+  See [the admin panel](../clients/web-admin.md#open-questions).

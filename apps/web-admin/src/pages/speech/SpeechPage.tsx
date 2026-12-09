@@ -1,0 +1,303 @@
+import {
+  Button,
+  PageHead,
+  SaveBar,
+  SaveDock,
+  Select,
+  Setting,
+  SettingsField,
+  SettingsGroup,
+  SettingsLine,
+  Slider,
+  Toggle,
+} from "@heem/ui";
+import { useEffect, useState } from "react";
+import {
+  LANGUAGES,
+  SPEECH_TO_TEXT,
+  type SpeechApi,
+  type SpeechChoice,
+  TEXT_TO_SPEECH,
+  VOICES,
+} from "./api";
+import {
+  changedDevices,
+  type SpeechDraft,
+  speechChangeCount,
+  withDeviceSensitivity,
+  withTextToSpeech,
+} from "./speechDraft";
+
+/** What the three Test buttons found; for the preview it may start filled. */
+export type SpeechResults = {
+  heardText?: string;
+  voicePlayed?: boolean;
+  wakeWoke?: boolean;
+};
+
+const TEST_SENTENCE = "Hello, I am your assistant.";
+
+const toOptions = (choices: readonly SpeechChoice[]) =>
+  choices.map((choice) => ({ value: choice.value, label: choice.title }));
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+/** A Test button with its result line next to it. */
+function TestLine(props: { onTest: () => Promise<void>; result?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const run = async () => {
+    setBusy(true);
+    setProblem("");
+    try {
+      await props.onTest();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex min-w-[0] items-center gap-3">
+      <Button size="small" waiting={busy} onClick={run}>
+        Test
+      </Button>
+      <span className="type-body min-w-[0] text-text-2">
+        {problem || props.result}
+      </span>
+    </div>
+  );
+}
+
+/** The speech page: listening, talking and the wake word, saved with the Save bar. */
+export function SpeechPage(props: {
+  speechApi: SpeechApi;
+  /** For the preview only: a draft that differs from the saved settings. */
+  initialDraft?: SpeechDraft;
+  /** For the preview only: test results already shown. */
+  initialResults?: SpeechResults;
+}) {
+  const { speechApi } = props;
+  const [saved, setSaved] = useState<SpeechDraft | undefined>();
+  const [draft, setDraft] = useState<SpeechDraft | undefined>();
+  const [results, setResults] = useState<SpeechResults>(
+    props.initialResults ?? {},
+  );
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+
+  useEffect(() => {
+    let current = true;
+    Promise.all([speechApi.settings(), speechApi.devices()]).then(
+      ([settings, devices]) => {
+        if (!current) return;
+        const loaded = { settings, devices };
+        setSaved(loaded);
+        setDraft(props.initialDraft ?? loaded);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [speechApi, props.initialDraft]);
+
+  if (!saved || !draft) return null;
+  const { settings, devices } = draft;
+  const changeCount = speechChangeCount(saved, draft);
+
+  const setSettings = (next: SpeechDraft["settings"]) =>
+    setDraft({ ...draft, settings: next });
+
+  const save = async () => {
+    setSaving(true);
+    setProblem("");
+    try {
+      const savedSettings = await speechApi.saveSettings(settings);
+      for (const device of changedDevices(saved.devices, devices)) {
+        await speechApi.saveDevice(device);
+      }
+      setSaved({ settings: savedSettings, devices });
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const voices = VOICES[settings.textToSpeech] ?? [];
+
+  return (
+    <div className="relative flex min-w-[0] flex-col gap-4 px-pad pb-24">
+      <PageHead
+        title="Speech"
+        sentence="How the assistant listens and talks. Each assistant can use its own voice and language."
+      />
+
+      <SettingsGroup heading="Listening">
+        <SettingsLine>
+          <Select
+            label="Speech to text"
+            options={toOptions(SPEECH_TO_TEXT)}
+            value={settings.speechToText}
+            changed={settings.speechToText !== saved.settings.speechToText}
+            onValueChange={(speechToText) =>
+              setSettings({ ...settings, speechToText })
+            }
+          />
+          <TestLine
+            onTest={async () => {
+              const heardText = await speechApi.testSpeechToText();
+              setResults((now) => ({ ...now, heardText }));
+            }}
+            result={
+              results.heardText ? `Heard: “${results.heardText}”` : undefined
+            }
+          />
+        </SettingsLine>
+      </SettingsGroup>
+
+      <SettingsGroup heading="Talking">
+        <SettingsLine>
+          <Select
+            label="Text to speech"
+            options={toOptions(TEXT_TO_SPEECH)}
+            value={settings.textToSpeech}
+            changed={settings.textToSpeech !== saved.settings.textToSpeech}
+            onValueChange={(provider) =>
+              setSettings(withTextToSpeech(settings, provider))
+            }
+          />
+        </SettingsLine>
+        <SettingsLine>
+          <Select
+            label="Household voice"
+            options={toOptions(voices)}
+            value={settings.voice}
+            changed={settings.voice !== saved.settings.voice}
+            onValueChange={(voice) => setSettings({ ...settings, voice })}
+          />
+        </SettingsLine>
+        <SettingsLine>
+          <Select
+            label="Language"
+            options={toOptions(LANGUAGES)}
+            value={settings.language}
+            changed={settings.language !== saved.settings.language}
+            onValueChange={(language) => setSettings({ ...settings, language })}
+          />
+          <TestLine
+            onTest={async () => {
+              await speechApi.testVoice(settings.voice, TEST_SENTENCE);
+              setResults((now) => ({ ...now, voicePlayed: true }));
+            }}
+            result={results.voicePlayed ? "Played." : undefined}
+          />
+        </SettingsLine>
+      </SettingsGroup>
+
+      <SettingsGroup heading="Wake word">
+        <SettingsLine>
+          <SettingsField
+            label="Household sensitivity"
+            changed={
+              settings.wakeSensitivity !== saved.settings.wakeSensitivity
+            }
+          >
+            <Slider
+              aria-label="Household sensitivity"
+              min={0}
+              max={1}
+              step={0.05}
+              format={percent}
+              value={settings.wakeSensitivity}
+              onValueChange={(wakeSensitivity) =>
+                setSettings({ ...settings, wakeSensitivity })
+              }
+            />
+            <span className="type-label flex justify-between text-text-3">
+              <span>Wakes less easily</span>
+              <span>Wakes more easily</span>
+            </span>
+          </SettingsField>
+          <TestLine
+            onTest={async () => {
+              const wakeWoke = await speechApi.testWakeWord(
+                settings.wakeSensitivity,
+              );
+              setResults((now) => ({ ...now, wakeWoke }));
+            }}
+            result={
+              results.wakeWoke === undefined
+                ? undefined
+                : results.wakeWoke
+                  ? "Woke."
+                  : "Did not wake."
+            }
+          />
+        </SettingsLine>
+        {devices.map((device) => {
+          const own = device.wakeSensitivity !== null;
+          return (
+            <Setting
+              key={device.deviceName}
+              title={device.deviceName}
+              description={
+                own ? percent(device.wakeSensitivity ?? 0) : "Household default"
+              }
+              changed={changedDevices(saved.devices, [device]).length > 0}
+            >
+              {own ? (
+                <Slider
+                  className="w-40"
+                  aria-label={`${device.deviceName} sensitivity`}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  format={percent}
+                  value={device.wakeSensitivity ?? 0}
+                  onValueChange={(value) =>
+                    setDraft({
+                      ...draft,
+                      devices: withDeviceSensitivity(
+                        devices,
+                        device.deviceName,
+                        value,
+                      ),
+                    })
+                  }
+                />
+              ) : null}
+              <Toggle
+                aria-label={`Own sensitivity for ${device.deviceName}`}
+                checked={own}
+                onCheckedChange={(on) =>
+                  setDraft({
+                    ...draft,
+                    devices: withDeviceSensitivity(
+                      devices,
+                      device.deviceName,
+                      on ? settings.wakeSensitivity : null,
+                    ),
+                  })
+                }
+              />
+            </Setting>
+          );
+        })}
+      </SettingsGroup>
+
+      {problem ? (
+        <p className="type-body m-[0] text-danger">{problem}</p>
+      ) : null}
+
+      <SaveDock>
+        <SaveBar
+          changeCount={changeCount}
+          saving={saving}
+          onDiscard={() => setDraft(saved)}
+          onSave={save}
+        />
+      </SaveDock>
+    </div>
+  );
+}

@@ -125,4 +125,6 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-None at the moment.
+- How is Ollama set up on the AI providers page?
+  Suggested answer: by its address on the home network, with
+  http://localhost:11434 filled in.

@@ -267,4 +267,8 @@ Browsers need HTTPS. See [networking](../server/networking.md).
 
 ## Open questions
 
-None at the moment.
+- Does the Speech page also hold the interruption numbers that
+  [settings](../server/settings.md) says only an admin changes (2000 ms,
+  500 ms and 4000 ms), and how do they relate to the silence timings of
+  each assistant (250 ms and 600 ms, set per assistant, see
+  [assistants](../voice/assistants.md#settings-of-an-assistant))?

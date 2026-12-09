@@ -44,8 +44,7 @@ export interface AssistantsApi {
   remove(assistantId: string): Promise<void>;
 }
 
-export const LAST_ASSISTANT =
-  "The last remaining assistant cannot be removed.";
+export const LAST_ASSISTANT = "The last remaining assistant cannot be removed.";
 
 const MODULES: AssistantModule[] = [
   {

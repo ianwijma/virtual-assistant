@@ -1,0 +1,29 @@
+import { expect, test } from "vitest";
+import { createFakeSpeechApi } from "./api";
+import { changedDevices, withTextToSpeech } from "./speechDraft";
+
+test("changing the text-to-speech provider resets the voice to its first", async () => {
+  const settings = await createFakeSpeechApi().settings();
+  const changed = withTextToSpeech({ ...settings, voice: "amy" }, "kokoro");
+  expect(changed.textToSpeech).toBe("kokoro");
+  expect(changed.voice).toBe("heart");
+});
+
+test("saved settings and devices come back from the fake", async () => {
+  const api = createFakeSpeechApi();
+  const settings = await api.settings();
+  await api.saveSettings({ ...settings, wakeSensitivity: 0.8 });
+  expect((await api.settings()).wakeSensitivity).toBe(0.8);
+
+  const saved = await api.devices();
+  const draft = saved.map((device) => ({ ...device, wakeSensitivity: 0.2 }));
+  const changed = changedDevices(saved, draft);
+  expect(changed.map((device) => device.deviceName)).toEqual([
+    "Kitchen tablet",
+    "Living room speaker",
+  ]);
+  for (const device of changed) await api.saveDevice(device);
+  expect((await api.devices()).every((d) => d.wakeSensitivity === 0.2)).toBe(
+    true,
+  );
+});
