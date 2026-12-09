@@ -32,9 +32,10 @@ pub trait DeviceSender: Send + Sync {
 
 /// Notifications for the server: one hub, and the glue around it.
 ///
-/// Every method that gets messages from the hub sends them while it still
-/// holds the hub lock (`send` does not block), so the order devices receive
-/// them in is the order the hub decided.
+/// Lock order: the connection registry lock may be held while the hub lock is
+/// taken (a disconnect), so nothing here may call into the registry while it
+/// holds the hub lock. Every method builds its envelopes under the hub lock,
+/// drops the guard, and only then sends them.
 pub struct NotificationService {
     hub: Mutex<NotificationHub>,
     store: SqliteNotificationStore,
@@ -98,8 +99,10 @@ impl NotificationService {
                     let at = self.calendar.local_time(now);
                     let mut hub = self.hub.lock().unwrap();
                     let (_, out) = hub.forward(&actor.device, message, now, at);
-                    self.send_all(out);
+                    let sends = self.envelopes(out);
                     self.save(&hub);
+                    drop(hub);
+                    self.send_envelopes(sends);
                 }
                 Err(error) => tracing::warn!("bad notifications.forwarded: {error}"),
             }
@@ -120,10 +123,13 @@ impl NotificationService {
                     );
                     match result {
                         Ok(out) => {
-                            self.send_all(out);
+                            let sends = self.envelopes(out);
                             self.save(&hub);
+                            drop(hub);
+                            self.send_envelopes(sends);
                         }
                         Err(error) => {
+                            drop(hub);
                             tracing::warn!("notification action refused: {error}");
                             self.deny(&actor.device, envelope.id, &error.to_string());
                         }
@@ -142,8 +148,10 @@ impl NotificationService {
         let at = self.calendar.local_time(now);
         let mut hub = self.hub.lock().unwrap();
         let out = hub.device_connected(device, now, at);
-        self.send_all(out);
+        let sends = self.envelopes(out);
         self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// A device disconnected.
@@ -157,8 +165,10 @@ impl NotificationService {
         let at = self.calendar.local_time(now);
         let mut hub = self.hub.lock().unwrap();
         let out = hub.tick(now, at);
-        self.send_all(out);
+        let sends = self.envelopes(out);
         self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
     }
 
     /// Replace the routing rules.
@@ -200,8 +210,10 @@ impl NotificationService {
         };
         let mut hub = self.hub.lock().unwrap();
         let (id, out) = hub.post(new, now, at);
-        self.send_all(out);
+        let sends = self.envelopes(out);
         self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
         id
     }
 
@@ -231,8 +243,10 @@ impl NotificationService {
             Some(device) => hub.post_to_device(new, device, Arrival::Sound, now, at),
             None => hub.post(new, now, at),
         };
-        self.send_all(out);
+        let sends = self.envelopes(out);
         self.save(&hub);
+        drop(hub);
+        self.send_envelopes(sends);
         id
     }
 
@@ -268,8 +282,10 @@ impl NotificationService {
             self.calendar.as_ref(),
         ) {
             Ok(out) => {
-                self.send_all(out);
+                let sends = self.envelopes(out);
                 self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
             }
             Err(error) => tracing::warn!("cannot settle an approval item: {error}"),
         }
@@ -289,7 +305,9 @@ impl NotificationService {
         self.hub.lock().unwrap().notification(id).cloned()
     }
 
-    fn send_all(&self, out: Vec<Outgoing>) {
+    /// Build the envelopes for what the hub handed out. Does not send.
+    fn envelopes(&self, out: Vec<Outgoing>) -> Vec<(DeviceId, Envelope)> {
+        let mut built = Vec::with_capacity(out.len());
         for outgoing in out {
             let id = self.message_ids.lock().unwrap().next();
             let envelope = match &outgoing.message {
@@ -299,9 +317,17 @@ impl NotificationService {
                 OutgoingMessage::SourceAction(message) => wrap(id, message),
             };
             match envelope {
-                Ok(envelope) => self.devices.send(&outgoing.device, envelope),
+                Ok(envelope) => built.push((outgoing.device, envelope)),
                 Err(error) => tracing::error!("cannot build a notification message: {error}"),
             }
+        }
+        built
+    }
+
+    /// Send built envelopes. Never call this with the hub locked.
+    fn send_envelopes(&self, sends: Vec<(DeviceId, Envelope)>) {
+        for (device, envelope) in sends {
+            self.devices.send(&device, envelope);
         }
     }
 
@@ -352,8 +378,10 @@ impl NotificationSender for NotificationService {
                 let new = self.new_notification(NotificationOwner::Person { person }, &request);
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post(new, now, at);
-                self.send_all(out);
+                let sends = self.envelopes(out);
                 self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
                 Ok(id)
             }
             SendTarget::Device(name) => {
@@ -372,8 +400,10 @@ impl NotificationSender for NotificationService {
                 let new = self.new_notification(owner, &request);
                 let mut hub = self.hub.lock().unwrap();
                 let (id, out) = hub.post_to_device(new, device, arrival, now, at);
-                self.send_all(out);
+                let sends = self.envelopes(out);
                 self.save(&hub);
+                drop(hub);
+                self.send_envelopes(sends);
                 Ok(id)
             }
         }
