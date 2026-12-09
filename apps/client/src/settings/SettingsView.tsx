@@ -78,19 +78,20 @@ export function SettingsView({
     [settings.hasUnsavedChanges, onUnsavedChanges],
   );
 
-  const { hasUnsavedChanges } = settings;
+  const { hasUnsavedChanges, saving } = settings;
   // Esc clears a search first, then leaves; unsaved changes ask first.
   useEffect(() => {
     if (!active || asking) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       if (search) setSearch("");
+      else if (saving) return;
       else if (hasUnsavedChanges) setAsking(true);
       else onLeave?.();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active, asking, search, hasUnsavedChanges, onLeave]);
+  }, [active, asking, search, saving, hasUnsavedChanges, onLeave]);
 
   // After a Save from the leave sheet: leave only when nothing was refused or kept back.
   useEffect(() => {
@@ -235,6 +236,9 @@ export function SettingsView({
         }`}
       >
         <PageHead title="Settings" sentence="The settings of this device." />
+        {settings.saveError ? (
+          <Banner kind="error">Your changes were not saved. Try again.</Banner>
+        ) : null}
         {settings.notSaved.map((entry) => {
           const settingKey = entry.change.setting_key;
           const definition = settingDefinitions.find(
@@ -304,8 +308,8 @@ export function SettingsView({
         changes={changedLabels}
         onSave={async () => {
           setAsking(false);
-          await settings.save();
-          setLeaveAfterSave(true);
+          // After a failed save, stay in Settings.
+          if (await settings.save()) setLeaveAfterSave(true);
         }}
         onDiscard={() => {
           setAsking(false);

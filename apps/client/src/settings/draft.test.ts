@@ -7,6 +7,8 @@ import {
   discardDraft,
   dismissNotSaved,
   draftAfterSave,
+  mergeNotSaved,
+  type NotSaved,
 } from "./draft";
 import { fakeSettingsStore } from "./store";
 
@@ -75,6 +77,22 @@ test("a change made while a save is in flight survives the save", async () => {
     glass_level: "thicker",
     other_sounds: false,
   });
+});
+
+test("a later save keeps earlier unanswered refusals", () => {
+  const entry = (settingKey: string, value: string): NotSaved => ({
+    kind: "denied",
+    change: { change: settingKey, setting_key: settingKey, value } as never,
+  });
+  const merged = mergeNotSaved(
+    [entry("density", "a"), entry("glass_level", "b")],
+    [entry("density", "c")],
+  );
+  expect(merged.map((e) => e.change.setting_key)).toEqual([
+    "glass_level",
+    "density",
+  ]);
+  expect(merged[1].change.value).toBe("c");
 });
 
 test("dismissing one refusal keeps the others", async () => {
