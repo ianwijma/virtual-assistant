@@ -509,6 +509,7 @@ async fn an_admin_approval_reaches_every_admin_and_the_first_answer_settles_it_f
             name: "Kitchen tablet".to_string(),
             room: None,
             capabilities: Capabilities::default(),
+            waiting_token: None,
         })
         .await;
     let waiting: WaitingDevices = admin.ask(&ListWaitingDevices {}).await;
