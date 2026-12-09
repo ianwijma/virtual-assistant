@@ -72,8 +72,9 @@ struct DeviceSlot {
     last_speech_ms: u64,
     winding_down: bool,
     close_after_ms: Option<u64>,
-    /// The wake that started the turn and when it was heard, for the false
-    /// wake log. Cleared once something is said after it.
+    /// The wake that started the turn and when it was heard. It marks that a
+    /// wake was detected, so a wake with nothing said is logged as a false
+    /// wake. Cleared once something is said after it.
     wake: Option<(WakeDetection, Timestamp)>,
 }
 

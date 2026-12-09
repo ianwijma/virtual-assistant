@@ -231,6 +231,12 @@ the owner.
     room names. Any signed-in device may read it too. [pairing],
     [packages]
 
+27. Reading: a false wake counts at the time the summoner logs it (the
+    `decided_at` of the summoning log row, when the wake is classified as
+    false, a few seconds after the wake itself), not at the time of the
+    wake. A wake at 23:59:58 that is classified at 00:00:04 counts for the
+    next day. [wake word]
+
 ## 1. Now
 
 None at the moment.

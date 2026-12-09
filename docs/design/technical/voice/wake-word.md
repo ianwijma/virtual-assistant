@@ -132,7 +132,8 @@ The keyword detector planned for later does not use this training.
   person cancelled. [Summoning](summoning.md) logs each one in the
   summoning log with the reason `false_wake`. The count per device is
   worked out from that log by a query in the summoning module. Nothing
-  else keeps a count.
+  else keeps a count. A false wake counts at the time it is logged, a few
+  seconds after the wake itself.
 - A follow-up window that ends with nothing said, after a request that
   succeeded, in silence or after sound that held no words, is not a false
   wake. The summoning log gives it the reason "follow_up_timed_out", and
@@ -143,6 +144,11 @@ The keyword detector planned for later does not use this training.
 
 ## Open questions
 
+- Which day does a false wake count for?
+  Reading: a false wake counts at the time the summoner logs it (the
+  `decided_at` of the summoning log row, a few seconds after the wake
+  itself), not at the time of the wake. A wake at 23:59:58 that is
+  classified at 00:00:04 counts for the next day.
 - Which small model finds the wake word in a stream, after the first
   release, and is its licence fit for hardware that is sold? The first
   release finds the wake word in a transcript, so this is not needed
