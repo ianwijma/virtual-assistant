@@ -95,6 +95,18 @@ Status: draft.
   refused, dismissed, expired or counted as no) in a note that is not
   kept in the conversation. When it was approved, the server runs the
   waiting tool first and the assistant answers with its result.
+- **An approved step survives a restart.** The step that starts the turn
+  after an answer is kept until the tool has finished, and it runs again
+  after a restart. Nothing approved is lost; a tool that was halfway may
+  run twice.
+- **An admin approval asked in a member's conversation goes to every
+  admin** as a notification. The first answer settles it. It expires
+  like the other kinds. The person who asked only sees that it is
+  waiting. It is never shown on a household device.
+- **A tool says that it touches admin matters** in its own description,
+  next to "needs an approval": devices, people, roles or server
+  settings. The gateway reads it, and the server then makes the approval
+  an admin matter.
 - **An answer is final.** Approving, refusing or dismissing settles the
   item. An approval is not reversed from the audit log. See
   [the server design](README.md).
@@ -108,24 +120,9 @@ kept and answered, whatever asks it.
 
 ## Open questions
 
-- After an approval is given, may the waiting tool run at most once or
-  at least once when the server restarts? The step that starts the turn
-  after an answer is removed from its table as soon as it is on a queue
-  in memory. A restart while that turn waits (for the person's turn lock
-  or the model), or a turn that stops early (for example because the
-  device was revoked), loses the tool run. Options: at most once (as
-  built: the run may be lost, never doubled); at least once (keep the
-  step until the turn has run the tool, so a restart may run it twice).
-- Where does an admin approval go when a member's conversation asks for
-  it? Today it goes only to the device the member is talking on, has no
-  time limit and waits there for good, while only an admin may answer it
-  and it is never shown on a household device. No tool asks for an admin
-  approval yet. Options: to every admin's personal devices, as a
-  household item for admins; or to the admins' phones by the routing
-  fallback.
-- How does a tool say that it touches admin matters (devices, people,
-  roles or server settings), so the server always makes its approval an
-  admin matter? Today the turn always says it does not. Options: a flag
-  on the tool's description next to its approval kind; or the server
-  decides from the tool's module (for example devices, people,
-  settings).
+- What happens to an approved tool run whose turn cannot start, for
+  example because the device it was asked on was revoked, or the
+  assistant or the person was removed? The step is kept (decision on
+  restarts) but cannot run. Options: run the turn without a device and
+  tell the person by a notification; or settle it as not run and tell
+  the person by a notification.
