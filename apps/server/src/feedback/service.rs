@@ -6,7 +6,7 @@ use std::sync::Arc;
 use heem_core::ports::PortError;
 use heem_core::ports::clock::Clock;
 use heem_core::ports::permission::{Actor, Role};
-use heem_core::settings::SettingOwner;
+use heem_core::settings::{FEEDBACK_REPOSITORY, SettingOwner};
 use heem_modules::feedback::{FeedbackFiler, FiledReport, ReportKey, ReportKind};
 
 use super::github::IssueTracker;
@@ -15,7 +15,7 @@ use super::store::{
     AttachmentContent, NewReport, ReportStatus, ReportSummary, SentIssue, SqliteFeedbackStore,
     StoredReport,
 };
-use super::{DEFAULT_FEEDBACK_REPOSITORY, FEEDBACK_REPOSITORY_SETTING, github_token_secret_name};
+use super::{DEFAULT_FEEDBACK_REPOSITORY, github_token_secret_name};
 use crate::db::Database;
 use crate::identity::Identity;
 use crate::identity::secrets::new_id;
@@ -275,9 +275,9 @@ impl FeedbackService {
     fn repository(&self) -> Result<String, PortError> {
         let value = self
             .settings
-            .value(&SettingOwner::Household, FEEDBACK_REPOSITORY_SETTING)?;
+            .value(&SettingOwner::Household, FEEDBACK_REPOSITORY)?;
         Ok(value
-            .and_then(|(value, _)| value.as_str().map(str::to_string))
+            .and_then(|value| value.as_str().map(str::to_string))
             .unwrap_or_else(|| DEFAULT_FEEDBACK_REPOSITORY.to_string()))
     }
 }
