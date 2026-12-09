@@ -18,7 +18,7 @@ Providers supported from day one:
 | Claude Code subscription | Uses a subscription instead of paying per request |
 | Codex subscription | Uses a subscription instead of paying per request |
 | OpenRouter | Any model, paid per request |
-| Ollama | Local and private; on the server or elsewhere on the home network |
+| Ollama | Local and private; on the server or elsewhere on the home network. On the AI providers page its row has one "Address" field, with http://localhost:11434 filled in, saved with the Save bar; the row then shows "Set up" |
 
 ### The first working path
 
@@ -125,6 +125,4 @@ every provider, command-line tools included. See [A2UI](../a2ui.md).
 
 ## Open questions
 
-- How is Ollama set up on the AI providers page?
-  Suggested answer: by its address on the home network, with
-  http://localhost:11434 filled in.
+None at the moment.
