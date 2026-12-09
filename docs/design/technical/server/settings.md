@@ -243,3 +243,15 @@ hand is not worth it. See [described screens](../a2ui.md).
   Suggested answer: the label "How long a conversation is remembered", a
   number in minutes, from 1 to 60. A preview picture is made before this
   is asked.
+- The setting "How long a conversation is remembered" can differ per
+  device. A new message uses the value of the device it is sent from. But
+  when the server checks on its own whether a conversation has stopped (to
+  settle unanswered approvals as No), there is no new message. Which
+  device's value counts for that check? (a) The device of the
+  conversation's last entry. (b) The longest value among the person's
+  devices, so a conversation is never counted as stopped while any device
+  could still continue it.
+  Suggested answer: (a) the device of the conversation's last entry. It is
+  what the code does now and needs one lookup; the cost is that a device
+  with a longer value could still have continued the conversation.
+  (from the review of pull request #203)
