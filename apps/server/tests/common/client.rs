@@ -178,6 +178,17 @@ impl TestClient {
 
     /// Sign this connection in as a personal device with an emailed code.
     pub async fn sign_in_personal(&mut self, sink: &SmtpSink, email: &str) -> Granted {
+        self.sign_in_personal_with(sink, email, Capabilities::default())
+            .await
+    }
+
+    /// Like `sign_in_personal`, with the capabilities the device registers.
+    pub async fn sign_in_personal_with(
+        &mut self,
+        sink: &SmtpSink,
+        email: &str,
+        capabilities: Capabilities,
+    ) -> Granted {
         let _: CodeSent = self
             .ask(&SignInEmail {
                 email: email.to_string(),
@@ -201,7 +212,7 @@ impl TestClient {
             kind: DeviceKind::Personal,
             name: format!("{email} laptop"),
             room: None,
-            capabilities: Capabilities::default(),
+            capabilities,
             waiting_token: None,
         })
         .await
