@@ -111,36 +111,24 @@ impl WaitingDevices {
         Ok(token)
     }
 
-    /// Take over the request that belongs to a waiting token. The token is
-    /// replaced by a new one. `None` when no request has this token.
+    /// Take over the request that belongs to a waiting token. The token stays
+    /// the same, so a reply that is lost on the way strands nothing. `None`
+    /// when no request has this token.
     pub fn take_over(
         &self,
         token: &str,
         live: LiveConnection,
-    ) -> Result<Option<(WaitingRequest, String)>, PortError> {
+    ) -> Result<Option<WaitingRequest>, PortError> {
         let hash = hash_credential(&Credential(token.to_string()));
-        let new_token = new_credential().0;
-        let new_hash = hash_credential(&Credential(new_token.clone()));
         let request = self.db.with(|c| {
-            let request = c
-                .query_row(
-                    &format!("SELECT {COLUMNS} FROM waiting_devices WHERE waiting_token_hash = ?1"),
-                    [&hash],
-                    read_request,
-                )
-                .optional()?;
-            if let Some(request) = &request {
-                c.execute(
-                    "UPDATE waiting_devices SET waiting_token_hash = ?2 WHERE device_id = ?1",
-                    params![request.device.0, new_hash],
-                )?;
-            }
-            Ok(request)
+            c.query_row(
+                &format!("SELECT {COLUMNS} FROM waiting_devices WHERE waiting_token_hash = ?1"),
+                [&hash],
+                read_request,
+            )
+            .optional()
         })?;
-        Ok(request.map(|request| {
-            self.link(&request.device, live);
-            (request, new_token)
-        }))
+        Ok(request.inspect(|request| self.link(&request.device, live)))
     }
 
     /// A copy of a request, when it is stored.
@@ -276,7 +264,7 @@ mod tests {
         let listed = waiting.list().unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].device, DeviceId("kitchen-tablet".to_string()));
-        let (taken, _) = waiting.take_over(&token, live()).unwrap().unwrap();
+        let taken = waiting.take_over(&token, live()).unwrap().unwrap();
         assert_eq!(taken.device, DeviceId("kitchen-tablet".to_string()));
         assert!(!taken.approved);
     }
@@ -294,9 +282,9 @@ mod tests {
         assert!(waiting.list().unwrap().is_empty());
 
         assert!(waiting.take_over("wrong", live()).unwrap().is_none());
-        let (taken, new_token) = waiting.take_over(&token, live()).unwrap().unwrap();
+        let taken = waiting.take_over(&token, live()).unwrap().unwrap();
         assert!(taken.approved);
-        assert!(waiting.take_over(&token, live()).unwrap().is_none());
-        assert!(waiting.take_over(&new_token, live()).unwrap().is_some());
+        // The token stays the same, so a lost reply strands nothing.
+        assert!(waiting.take_over(&token, live()).unwrap().is_some());
     }
 }
